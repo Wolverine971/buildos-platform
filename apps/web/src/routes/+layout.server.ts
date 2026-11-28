@@ -131,9 +131,6 @@ async function hasConnectedAgents(
 	}
 }
 
-/** The Workflows nav link: the owner's account in production, anyone signed in during local dev. */
-const WORKFLOW_LAB_NAV_EMAIL = 'djwayne35@gmail.com';
-
 export const load: LayoutServerLoad = async ({
 	locals: { safeGetSession, supabase, serverTiming },
 	url,
@@ -170,8 +167,7 @@ export const load: LayoutServerLoad = async ({
 			billingContext: createEmptyBillingContext(false),
 			pendingInvites: [],
 			hasConnectedAgents: false,
-			emailSuggestionsEnabled: false,
-			workflowLabNavEnabled: false
+			emailSuggestionsEnabled: false
 		};
 	}
 
@@ -280,7 +276,6 @@ export const load: LayoutServerLoad = async ({
 		billingContext,
 		pendingInvites: pendingInvitesResult,
 		hasConnectedAgents: agentConnectionStatus,
-		emailSuggestionsEnabled,
-		workflowLabNavEnabled: dev || user.email?.trim().toLowerCase() === WORKFLOW_LAB_NAV_EMAIL
+		emailSuggestionsEnabled
 	};
 };

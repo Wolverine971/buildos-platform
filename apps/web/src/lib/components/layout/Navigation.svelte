@@ -41,7 +41,6 @@
 		Mail,
 		Bot,
 		CreditCard,
-		Workflow,
 		Users,
 		Search
 	} from '$lib/icons/lucide';
@@ -87,8 +86,6 @@
 		subscription?: any;
 		hasConnectedAgents?: boolean;
 		emailSuggestionsEnabled?: boolean;
-		/** Owner-only (and local dev) link to the Workflow Lab. */
-		workflowLabNavEnabled?: boolean;
 	};
 
 	type IdleWindow = Window & {
@@ -104,8 +101,7 @@
 		stripeEnabled = false,
 		subscription = null,
 		hasConnectedAgents = false,
-		emailSuggestionsEnabled = false,
-		workflowLabNavEnabled = false
+		emailSuggestionsEnabled = false
 	}: Props = $props();
 
 	let showUserMenu = $state(false);
@@ -221,7 +217,7 @@
 		return 'Workspace chat';
 	});
 
-	const baseNavItems = [
+	const navItems = [
 		{ href: '/today', label: 'Today', icon: Sun },
 		// The Workspace: loose notes and tasks beside every project (/projects is its home).
 		{ href: '/projects', label: 'Workspace', icon: FolderOpen },
@@ -230,11 +226,6 @@
 		// The personal knowledge graph: people you know, orgs, websites, videos (tasker 160).
 		{ href: '/knowledge', label: 'Knowledge', icon: BookUser }
 	];
-	const navItems = $derived(
-		workflowLabNavEnabled
-			? [...baseNavItems, { href: '/workflow-lab', label: 'Workflows', icon: Workflow }]
-			: baseNavItems
-	);
 
 	const loadingAccentClass = 'animate-pulse motion-reduce:animate-none';
 	// One easing for every hover/press in the bar; named properties only (unslop pass).

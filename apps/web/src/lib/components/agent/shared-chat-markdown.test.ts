@@ -42,6 +42,24 @@ describe('shared chat renderer', () => {
 		expect(isPublicExternalLink('https://user:pw@example.com')).toBe(false);
 		expect(isPublicExternalLink('//example.com')).toBe(false);
 	});
+	it('rejects https URLs a browser would resolve inside BuildOS', () => {
+		// With one slash or none after the scheme, a page on https://build-os.com treats the
+		// rest as a path on build-os.com, although `new URL()` alone reads a host out of it.
+		for (const href of [
+			'https:/projects/abc',
+			'HTTPS:/auth/logout',
+			'https:foo',
+			'https:\\\\example.com/x',
+			' https://example.com/x'
+		]) {
+			expect(isPublicExternalLink(href), href).toBe(false);
+			const html = renderSharedChatMarkdown(`<a href="${href}">label</a>`);
+			expect(html, href).not.toContain('<a ');
+			expect(html, href).toContain('label');
+		}
+		expect(renderSharedChatMarkdown('[l](https:/projects/abc)')).not.toContain('<a ');
+		expect(isPublicExternalLink('HTTPS://Example.com/a')).toBe(true);
+	});
 	it('still renders tables, code, lists and line breaks', () => {
 		const html = renderSharedChatMarkdown(
 			'line one\nline two\n\n| Task | Owner |\n| --- | --- |\n| ~~Old~~ Draft | You |\n\n- a\n- b\n\n```\ncode\n```'

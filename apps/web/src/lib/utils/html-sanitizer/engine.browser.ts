@@ -15,6 +15,10 @@
 //
 // The policy can only remove more than DOMPurify would on its own; it never re-allows
 // something DOMPurify blocks.
+//
+// The returned string never has a raw `<` or `>` inside an attribute value, in any browser
+// (see the hook), so every `<` in it starts a real tag. Callers that post-process the string
+// depend on that.
 import createDOMPurify, { type Config, type DOMPurify } from 'dompurify';
 import {
 	assertBrowserSafePolicy,
@@ -105,6 +109,20 @@ function compilePolicy(policy: HtmlPolicy): CompiledPolicy {
 				event.attrValue = kept.join(' ');
 			}
 		}
+		// Output guarantee: no attribute value carries a raw `<` or `>`. Browsers older than
+		// the 2025 serializer change (Chrome < 138, Firefox < 140, Safari < 26) write those
+		// characters unescaped inside attribute values, so `title="<table onmouseover=...>"`
+		// would reach callers as literal markup. Callers rewrite this string (the chat and
+		// share renderers wrap `<table>` tags with a pattern), which sanitize-html made safe
+		// by always escaping them. A URL keeps its meaning percent-encoded; anything else
+		// is dropped.
+		if (event.attrValue.includes('<') || event.attrValue.includes('>')) {
+			if (!URL_ATTRIBUTES.has(name)) {
+				event.keepAttr = false;
+				return;
+			}
+			event.attrValue = event.attrValue.replace(/</g, '%3C').replace(/>/g, '%3E');
+		}
 	});
 
 	const exclusiveFilter = policy.exclusiveFilter;
@@ -154,18 +172,29 @@ function applyTransforms(root: HTMLElement, policy: HtmlPolicy): void {
 		const transform = transforms[element.localName];
 		if (!transform) continue;
 
-		const result = transform(element.localName, readAttributes(element));
-		const target =
-			result.tagName === element.localName
-				? element
-				: root.ownerDocument.createElement(result.tagName);
+		const before = readAttributes(element);
+		const result = transform(element.localName, { ...before });
+		const renamed = result.tagName !== element.localName;
+		const target = renamed ? root.ownerDocument.createElement(result.tagName) : element;
 
-		for (const attribute of Array.from(target.attributes)) {
-			target.removeAttribute(attribute.name);
+		// Only touch what the transform changed. Attributes it left alone stay as the parser
+		// made them (DOMPurify judges them next), which matters for names such as `"x` that
+		// the parser accepts and setAttribute refuses.
+		if (!renamed) {
+			for (const name of Object.keys(before)) {
+				if (!Object.prototype.hasOwnProperty.call(result.attribs, name)) {
+					target.removeAttribute(name);
+				}
+			}
 		}
 		for (const [name, value] of Object.entries(result.attribs)) {
 			if (typeof value !== 'string' || !VALID_ATTRIBUTE_NAME.test(name)) continue;
-			target.setAttribute(name, value);
+			if (!renamed && before[name] === value) continue;
+			try {
+				target.setAttribute(name, value);
+			} catch {
+				// A name the DOM will not set cannot reach the output either; skip it.
+			}
 		}
 
 		if (target !== element) {

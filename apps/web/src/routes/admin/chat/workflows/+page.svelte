@@ -330,11 +330,6 @@
 					class="inline-flex items-center gap-1 rounded-md border border-border bg-card px-3 py-2 text-xs text-foreground pressable"
 					><ExternalLink class="h-3.5 w-3.5" /> Session audit</a
 				>{/if}
-			<a
-				href="/workflow-lab"
-				class="inline-flex items-center gap-1 rounded-md border border-border bg-card px-3 py-2 text-xs text-foreground pressable"
-				>Workflow lab</a
-			>
 		{/if}
 	</form>
 

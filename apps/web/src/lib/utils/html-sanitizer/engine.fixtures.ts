@@ -65,7 +65,26 @@ export const HOSTILE_HTML = [
 	`<code class="language-js evil other">x</code>`,
 	`<span data-x="1" aria-label="l" class="c" id="i">s</span>`,
 	`<custom-element onclick="alert(1)">x</custom-element>`,
-	`<a href="https://ok.example"><img src="https://evil.example/in-link.png"></a>`
+	`<a href="https://ok.example"><img src="https://evil.example/in-link.png"></a>`,
+	// Markup hidden inside attribute values. Older browsers serialize `<` and `>` in an
+	// attribute unescaped, and the chat and share renderers rewrite `<table>` tags in the
+	// sanitized string, so these must never come out as literal tags.
+	`[x](https://a.example "<table style=position:fixed;inset:0 onmouseover=alert(1)>")`,
+	`[x](https://a.example "<table><img src=x onerror=alert(1)>")`,
+	`[x](https://a.example "</table><script>alert(1)</script>")`,
+	`<a href="https://a.example/?q=<table onmouseover=alert(1)>">in href</a>`,
+	`<a href="https://a.example/?q=</table><img src=x onerror=alert(1)>">close tag in href</a>`,
+	`<a href="https://a.example" title="--><table onmouseover=alert(1)>">comment-ish title</a>`,
+	`![<table onmouseover=alert(1)>](data:image/png;base64,AAAA "<table onclick=alert(1)>")`,
+	`<img src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><table onmouseover=alert(1)>" alt="<table onmouseover=alert(1)>">`,
+	`<h2 id="<table onmouseover=alert(1)>">heading id</h2>`,
+	`<td align="<table onmouseover=alert(1)>">cell</td>`,
+	`<code class="language-<table onmouseover=alert(1)>">code class</code>`,
+	`| a |\n|---|\n| [x](https://a.example "<table onmouseover=alert(1)>") |`,
+	// Attribute names the HTML parser accepts but DOM setAttribute may refuse.
+	`<a href="https://ok.example" "onclick="alert(1)" a"b='c' '=x \`=y @click="z" [x]="1" (y)="2">odd attribute names</a>`,
+	`<a href="https://ok.example" 🔥="1" x:y="2" :z="3" 1a="4" -b="5">more odd names</a>`,
+	`<a href="/projects/1" "x="1">relative with odd name</a>`
 ];
 
 /** The kind of markdown people and models actually write, raw HTML included. */

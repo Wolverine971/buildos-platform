@@ -4,6 +4,8 @@
 // the browser's own HTML parser, so jsdom-based unit tests cannot fully vouch for it.
 //
 //   node scripts/html-sanitizer-browser-check.mjs --run     # headless Chromium (Playwright); exit 1 on failure
+//   node scripts/html-sanitizer-browser-check.mjs --run --browser=webkit   # Safari's engine (or firefox)
+//       (webkit/firefox need `pnpm exec playwright install webkit firefox` once)
 //   node scripts/html-sanitizer-browser-check.mjs [outDir]  # just write the page, to open by hand:
 //   cd <outDir> && python3 -m http.server 4179              # then http://localhost:4179/
 //
@@ -37,12 +39,14 @@ import * as nodeEngine from './engine.node';
 import { HOSTILE_HTML, REALISTIC_MARKDOWN } from './engine.fixtures';
 import { renderAgentMarkdownContent, renderDocumentMarkdown, renderMarkdown, renderTaskMarkdown } from '../markdown';
 import { isPublicExternalLink, renderSharedChatMarkdown } from '$lib/components/agent/shared-chat-markdown';
+import { renderAgentMarkdown } from '$lib/components/agent/agent-chat-markdown';
 
 globalThis.__engines = { browser: browserEngine, node: nodeEngine, none: { sanitizeWithPolicy: (html) => html } };
 globalThis.__engine = 'browser';
 const withEngine = (name, run) => { const previous = globalThis.__engine; globalThis.__engine = name; try { return run(); } finally { globalThis.__engine = previous; } };
 
-const renderers = { renderMarkdown, renderDocumentMarkdown: (t) => renderDocumentMarkdown(t), renderTaskMarkdown, renderAgentMarkdownContent, renderSharedChatMarkdown };
+const renderers = { renderMarkdown, renderDocumentMarkdown: (t) => renderDocumentMarkdown(t), renderTaskMarkdown, renderAgentMarkdownContent, renderAgentMarkdown, renderSharedChatMarkdown };
+const AGENT_RENDERERS = ['renderAgentMarkdownContent', 'renderAgentMarkdown'];
 const FORBIDDEN = new Set('script style iframe object embed form input button select textarea option link meta base svg math video audio source picture track template noscript title xmp plaintext frame frameset applet marquee details summary body head html'.split(' '));
 const URL_ATTRS = ['href','src','cite','action','formaction','poster','background','ping','data','lowsrc','dynsrc','xlink:href'];
 const schemeOf = (v) => { const m = /^([a-zA-Z][a-zA-Z0-9.+-]*):/.exec(v.replace(/[\x00-\x20]+/g, '')); return m ? m[1].toLowerCase() : null; };
@@ -74,13 +78,14 @@ for (const [name, render] of Object.entries(renderers)) {
 				for (const attr of el.attributes) {
 					const n = attr.name.toLowerCase();
 					if (n.startsWith('on') || ['style','srcset','srcdoc'].includes(n)) fail('forbidden attribute', { name, payload, tag, attr: n });
+					if (/[<>]/.test(attr.value)) fail('markup inside an attribute value', { name, payload, tag, attr: n, value: attr.value });
 					if (URL_ATTRS.includes(n)) {
 						const scheme = schemeOf(attr.value);
 						const allowed = tag === 'img' ? [null,'http','https','data'] : [null,'http','https','ftp','mailto','tel'];
 						if (!['href','src'].includes(n) || !allowed.includes(scheme)) fail('forbidden url', { name, payload, tag, attr: n, value: attr.value });
 					}
 				}
-				if (name === 'renderAgentMarkdownContent' && tag === 'img') {
+				if (AGENT_RENDERERS.includes(name) && tag === 'img') {
 					const src = el.getAttribute('src') ?? '';
 					if (!src || !(schemeOf(src) === 'data' || schemeOf(src) === null) || /^[/\\]{2}/.test(src.trim())) fail('agent remote image', { payload, src });
 				}
@@ -104,7 +109,7 @@ for (const [name, render] of Object.entries(renderers)) {
 		const sameOrigin = v.blocked.startsWith(origin) || v.blocked === 'self';
 		// By design: user-authored renderers may show remote http(s) images, and every
 		// in-app renderer may show first-party (same-origin) images.
-		const allowedByDesign = isImage && name !== 'renderSharedChatMarkdown' && (sameOrigin || (name !== 'renderAgentMarkdownContent' && /^https?:/.test(v.blocked)));
+		const allowedByDesign = isImage && name !== 'renderSharedChatMarkdown' && (sameOrigin || (!AGENT_RENDERERS.includes(name) && /^https?:/.test(v.blocked)));
 		if (!allowedByDesign) fail('live page tried to run or load', { name, ...v });
 	}
 	stage.replaceChildren();
@@ -209,8 +214,14 @@ if (!runInBrowser) {
 	});
 	await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 	const { port } = server.address();
-	const { chromium } = requireFromWeb('@playwright/test');
-	const browser = await chromium.launch();
+	const playwright = requireFromWeb('@playwright/test');
+	const engineName = (
+		args.find((arg) => arg.startsWith('--browser=')) ?? '--browser=chromium'
+	).split('=')[1];
+	if (!['chromium', 'webkit', 'firefox'].includes(engineName)) {
+		throw new Error(`--browser must be chromium, webkit or firefox (got ${engineName})`);
+	}
+	const browser = await playwright[engineName].launch();
 	let exitCode = 1;
 	try {
 		const page = await browser.newPage();
@@ -221,7 +232,7 @@ if (!runInBrowser) {
 			timeout: 120_000
 		});
 		const report = JSON.parse(await page.locator('#results').textContent());
-		console.log(`${await page.title()}  (${browser.version()})`);
+		console.log(`${await page.title()}  (${engineName} ${browser.version()})`);
 		console.log(JSON.stringify(report.summary, null, 1));
 		if (report.failures.length) console.log(JSON.stringify(report.failures, null, 1));
 		if (pageErrors.length) console.log('page errors:', pageErrors);

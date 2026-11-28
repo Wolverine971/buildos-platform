@@ -233,11 +233,13 @@ export default defineConfig(({ mode }) => {
 
 		// SSR options
 		ssr: {
-			// SvelteKit decides the rest. These two are bundled into the server build on purpose:
-			// left external, Node loads every one of date-fns's ~300 ES modules on the first
-			// request that touches a date (measured 2026-11-28 on Node 22: ~380 ms and ~80 MB
-			// per cold start, vs ~10 ms and ~10 MB once bundled and tree-shaken).
-			noExternal: ['date-fns', 'date-fns-tz']
+			// SvelteKit decides the rest. In production builds these two are bundled into the
+			// server on purpose: left external, Node loads every one of date-fns's ~300 ES
+			// modules on the first request that touches a date (measured 2026-11-28 on Node 22:
+			// ~380 ms and ~80 MB per cold start, vs ~10 ms and ~10 MB once bundled and
+			// tree-shaken). Dev keeps them external, as it always has: there is no cold start
+			// to save there.
+			noExternal: isDev ? [] : ['date-fns', 'date-fns-tz']
 		}
 	};
 });

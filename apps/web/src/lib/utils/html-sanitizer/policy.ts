@@ -77,25 +77,19 @@ const BROWSER_UNSUPPORTED_ATTRIBUTES = new Set([
 	'imagesrcset',
 	'sizes'
 ]);
-const BROWSER_UNSUPPORTED_TAGS = new Set([
-	'iframe', // host allowlists
-	'script',
-	'style',
-	'svg',
-	'math',
-	'object',
-	'embed',
-	'form',
-	'input',
-	'button',
-	'select',
-	'textarea',
-	'video', // boolean attributes (controls, autoplay)
-	'audio',
-	'details',
-	'template',
-	'noscript'
-]);
+/**
+ * Tags the browser engine can enforce a policy for: plain text-level, list, table and
+ * sectioning tags, links and images. Everything else is server-only, including tags that
+ * would be dangerous if a policy ever named them (base, meta, link, iframe, form controls)
+ * and tags whose rules need more than this engine implements (media, details, svg).
+ */
+const BROWSER_SUPPORTED_TAGS = new Set(
+	`h1 h2 h3 h4 h5 h6 p br hr span div strong em b i u s del ins small sub sup mark abbr kbd
+	 samp q cite time ul ol li dl dt dd blockquote code pre a img figure figcaption table
+	 caption thead tbody tfoot tr th td section article aside header footer nav main`
+		.split(/\s+/)
+		.filter(Boolean)
+);
 
 /** Throws when a policy relies on something only the server engine can enforce. */
 export function assertBrowserSafePolicy(policy: HtmlPolicy): void {
@@ -103,7 +97,7 @@ export function assertBrowserSafePolicy(policy: HtmlPolicy): void {
 		if (tag !== tag.toLowerCase()) {
 			throw new Error(`HTML policy tag "${tag}" must be lowercase`);
 		}
-		if (BROWSER_UNSUPPORTED_TAGS.has(tag)) {
+		if (!BROWSER_SUPPORTED_TAGS.has(tag)) {
 			throw new Error(`HTML policy allows <${tag}>, which only the server engine supports`);
 		}
 	}
@@ -124,6 +118,13 @@ export function assertBrowserSafePolicy(policy: HtmlPolicy): void {
 					`HTML policy allows ${tag}[${attribute}], which only the server engine supports`
 				);
 			}
+		}
+	}
+	for (const tag of Object.keys(policy.transformTags ?? {})) {
+		// sanitize-html treats a '*' transform as "every tag"; this engine looks tags up by
+		// name, so it would silently never run.
+		if (tag === '*' || tag !== tag.toLowerCase()) {
+			throw new Error(`HTML policy transformTags["${tag}"] is not supported in the browser`);
 		}
 	}
 	if (policy.disallowedTagsMode && policy.disallowedTagsMode !== 'discard') {

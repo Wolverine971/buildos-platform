@@ -3,7 +3,7 @@ import { createCalendarAgentAuthPort } from '@buildos/shared-agent-ops/google/go
 // apps/worker/src/workers/agentic-chat/tools/calendar-services.ts
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import { OAuth2Client } from 'google-auth-library';
-import { calendar as googleCalendar, type calendar_v3 } from '@googleapis/calendar';
+import { type calendar_v3, calendar as googleCalendar } from '@googleapis/calendar';
 import {
 	GoogleCalendarProjectResourceService,
 	GoogleCalendarReadService,

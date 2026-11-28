@@ -31,6 +31,7 @@ import {
 	isPublicExternalLink,
 	renderSharedChatMarkdown
 } from '$lib/components/agent/shared-chat-markdown';
+import { renderAgentMarkdown } from '$lib/components/agent/agent-chat-markdown';
 import { sanitizeWithPolicy as browserSanitize } from './engine.browser';
 import { assertBrowserSafePolicy, isDisallowedUrl, type HtmlPolicy } from './policy';
 import { HOSTILE_HTML, REALISTIC_MARKDOWN } from './engine.fixtures';
@@ -42,6 +43,8 @@ const renderers: Record<string, Renderer> = {
 	renderDocumentMarkdown: (text) => renderDocumentMarkdown(text),
 	renderTaskMarkdown,
 	renderAgentMarkdownContent,
+	// The two renderers that rewrite the sanitized string afterwards (table scroll wrapper).
+	renderAgentMarkdown,
 	renderSharedChatMarkdown
 };
 
@@ -98,6 +101,11 @@ function expectNothingExecutableOrSelfLoading(root: HTMLElement, label: string) 
 		for (const attribute of Array.from(element.attributes)) {
 			const name = attribute.name.toLowerCase();
 			expect(name.startsWith('on'), `${label}: ${tag}[${name}]`).toBe(false);
+			// No markup may hide in an attribute value (see the engine's output guarantee).
+			expect(
+				/[<>]/.test(attribute.value),
+				`${label}: ${tag}[${name}=${attribute.value}]`
+			).toBe(false);
 			expect(['style', 'srcset', 'srcdoc'].includes(name), `${label}: ${tag}[${name}]`).toBe(
 				false
 			);
@@ -193,6 +201,43 @@ describe('browser engine: hostile HTML through every renderer', () => {
 			withEngine('browser', () => renderSharedChatMarkdown('[public](https://example.com/a)'))
 		).toContain('href="https://example.com/a"');
 	});
+});
+
+describe('markup hidden in an attribute cannot become a live tag', () => {
+	// jsdom serializes attribute values the way older browsers do (`<` and `>` unescaped),
+	// which is the case that matters here.
+	const payloads = [
+		'[x](https://a.example "<table style=position:fixed;inset:0 onmouseover=alert(1)>")',
+		'[x](https://a.example "<table><img src=x onerror=alert(1)>")',
+		'<a href="https://a.example/?q=<table onmouseover=alert(1)>">x</a>',
+		'<a href="https://a.example/?q=</table><img src=x onerror=alert(1)>">x</a>'
+	];
+	for (const [name, render] of [
+		['renderAgentMarkdown', renderAgentMarkdown],
+		['renderSharedChatMarkdown', renderSharedChatMarkdown]
+	] as const) {
+		it(`${name}: the table wrapper is only added around real tables`, () => {
+			for (const payload of payloads) {
+				const html = withEngine('browser', () => render(payload));
+				expect(html, payload).not.toContain('agent-markdown-table-shell');
+				const root = parse(html);
+				expect(root.querySelectorAll('table, img, script').length, payload).toBe(0);
+				for (const element of Array.from(root.querySelectorAll('*'))) {
+					for (const attribute of Array.from(element.attributes)) {
+						expect(attribute.name.startsWith('on'), `${payload} -> ${html}`).toBe(
+							false
+						);
+					}
+				}
+			}
+			// A real table still gets its scroll wrapper.
+			const table = withEngine('browser', () => render('| a |\n|---|\n| b |'));
+			expect(table).toContain('<div class="agent-markdown-table-shell">');
+			expect(
+				parse(table).querySelectorAll('.agent-markdown-table-scroll > table').length
+			).toBe(1);
+		});
+	}
 });
 
 describe('browser engine: policy rules', () => {
@@ -299,6 +344,46 @@ describe('browser engine: policy rules', () => {
 		expect(run('<p>a<textarea>typed</textarea>b</p>')).toBe('<p>ab</p>');
 	});
 
+	it('survives attribute names the parser accepts but setAttribute may refuse', () => {
+		// The link transform hands back every original attribute, odd names included.
+		for (const html of [
+			`<a href="https://ok.example" "onclick="alert(1)" a"b='c' '=x \`=y @click="z" [x]="1" (y)="2">odd</a>`,
+			`<a href="https://ok.example" 🔥="1" x:y="2" :z="3" 1a="4" -b="5" title="t">odd</a>`
+		]) {
+			const root = parse(run(html));
+			const link = root.querySelector('a');
+			expect(link, html).not.toBeNull();
+			expect(link!.getAttribute('href'), html).toBe('https://ok.example');
+			expect(link!.getAttribute('target'), html).toBe('_blank');
+			const names = Array.from(link!.attributes).map((attribute) => attribute.name);
+			expect(
+				names.every((name) => ['href', 'target', 'rel', 'title'].includes(name)),
+				html
+			).toBe(true);
+		}
+	});
+
+	it('never returns a raw < or > inside an attribute value', () => {
+		// A title or id that carries markup is dropped; a URL keeps its meaning percent-encoded.
+		expect(run('<a href="https://ok.example" title="<table onmouseover=alert(1)>">x</a>')).toBe(
+			'<a href="https://ok.example" target="_blank" rel="noopener">x</a>'
+		);
+		expect(run('<a href="https://ok.example" title="a > b">x</a>')).toBe(
+			'<a href="https://ok.example" target="_blank" rel="noopener">x</a>'
+		);
+		expect(run('<h2 id="<b>">x</h2>')).toBe('<h2>x</h2>');
+		expect(run('<a href="https://ok.example/?q=<table onmouseover=alert(1)>&r=1">x</a>')).toBe(
+			'<a href="https://ok.example/?q=%3Ctable onmouseover=alert(1)%3E&amp;r=1" target="_blank" rel="noopener">x</a>'
+		);
+		expect(run('<img src="data:image/svg+xml,<svg></svg>" alt="a<b">')).toBe(
+			'<img src="data:image/svg+xml,%3Csvg%3E%3C/svg%3E">'
+		);
+		// Ordinary titles are untouched.
+		expect(run('<a href="https://ok.example" title="5 &amp; 6 &quot;q&quot;">x</a>')).toContain(
+			'title="5 &amp; 6 &quot;q&quot;"'
+		);
+	});
+
 	it('gives each policy its own rules when calls alternate', () => {
 		const loose: HtmlPolicy = { allowedTags: ['p', 'b'], allowedAttributes: { p: ['title'] } };
 		expect(browserSanitize('<p title="t"><b>x</b></p>', loose)).toBe(
@@ -319,6 +404,13 @@ describe('browser engine: refuses policies only the server engine can enforce', 
 		['attribute globs', { ...base, allowedAttributes: { '*': ['data-*'] } }],
 		['event handlers', { ...base, allowedAttributes: { p: ['onclick'] } }],
 		['iframes', { ...base, allowedTags: ['p', 'iframe'] }],
+		['a base tag', { ...base, allowedTags: ['p', 'base'] }],
+		['meta and link tags', { ...base, allowedTags: ['meta', 'link'] }],
+		['unknown tags', { ...base, allowedTags: ['p', 'made-up'] }],
+		[
+			'a transform for every tag',
+			{ ...base, transformTags: { '*': (tagName, attribs) => ({ tagName, attribs }) } }
+		],
 		['scripts', { ...base, allowedTags: ['script'] }],
 		['svg', { ...base, allowedTags: ['svg'] }],
 		['forms', { ...base, allowedTags: ['form'] }]

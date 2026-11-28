@@ -13,6 +13,9 @@ import { normalizeMarkdownTables } from '$lib/utils/markdown-text';
 /** Absolute `https:` links outside BuildOS (and never localhost) are the only links a share keeps. */
 export function isPublicExternalLink(value: unknown): value is string {
 	if (typeof value !== 'string') return false;
+	// `https:/path` and `https:path` parse as absolute here (no base), but a browser resolves
+	// them against the page as same-site relative links. Only `https://` is absolute everywhere.
+	if (!/^https:\/\//i.test(value)) return false;
 	try {
 		const url = new URL(value);
 		const host = url.hostname.toLowerCase().replace(/\.$/, '');
