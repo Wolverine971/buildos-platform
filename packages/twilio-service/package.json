@@ -24,8 +24,7 @@
 	},
 	"dependencies": {
 		"@buildos/shared-types": "workspace:*",
-		"@buildos/supabase-client": "workspace:*",
-		"twilio": "^4.23.0"
+		"@buildos/supabase-client": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^20.11.10",

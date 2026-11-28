@@ -1,5 +1,5 @@
 // packages/shared-agent-ops/src/calendar/google-calendar-project-resource.service.ts
-import { google, type calendar_v3 } from 'googleapis';
+import { calendar as googleCalendar, type calendar_v3 } from '@googleapis/calendar';
 import type { OAuth2Client } from 'google-auth-library';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import type {
@@ -58,7 +58,7 @@ export class GoogleCalendarProjectResourceService {
 		this.targetService = options.targetService ?? new GoogleCalendarTargetService(admin);
 		this.createCalendarApi =
 			options.createCalendarApi ??
-			((auth) => google.calendar({ version: 'v3', auth: auth as OAuth2Client }));
+			((auth) => googleCalendar({ version: 'v3', auth: auth as OAuth2Client }));
 	}
 
 	private async apiForTarget(userId: string, target: CalendarTarget): Promise<CalendarApi> {

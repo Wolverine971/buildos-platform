@@ -1,6 +1,6 @@
 // packages/shared-agent-ops/src/calendar/calendar-change-ingest.test.ts
 import { describe, expect, it, vi } from 'vitest';
-import type { calendar_v3 } from 'googleapis';
+import type { calendar_v3 } from '@googleapis/calendar';
 import {
 	changeHeadline,
 	diffEvent,

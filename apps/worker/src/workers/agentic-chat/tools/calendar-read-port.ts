@@ -45,7 +45,7 @@ import {
 	createLegacyGoogleCalendarReader
 } from '@buildos/shared-agent-ops/calendar/agent-run-calendar-port';
 import { isMultiCalendarUserAllowed } from '@buildos/shared-agent-ops/calendar/google-calendar-feature';
-import type { calendar_v3 } from 'googleapis';
+import type { calendar_v3 } from '@googleapis/calendar';
 import {
 	type AggregatedGoogleCalendarEvent,
 	GoogleCalendarConnectionError,

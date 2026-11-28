@@ -17,7 +17,7 @@
 // Personal calendars are out of scope here: an event there has no project, and guessing one
 // is not a low-risk change.
 
-import type { calendar_v3 } from 'googleapis';
+import type { calendar_v3 } from '@googleapis/calendar';
 import type { Json } from '@buildos/shared-types';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import { civilDateBoundaryInstant, isValidIanaTimezone } from '../dates/civil-date';

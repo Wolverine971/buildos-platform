@@ -4,10 +4,10 @@ import {
 	hasMarkdownFormatting,
 	normalizeMarkdownTables,
 	renderAgentMarkdownContent,
-	renderBlogMarkdown,
 	renderMarkdown,
 	renderTaskMarkdown
 } from './markdown';
+import { renderBlogMarkdown } from '$lib/server/blog-markdown';
 
 describe('markdown utils', () => {
 	it('normalizes LLM-style tables with blank lines between rows', () => {

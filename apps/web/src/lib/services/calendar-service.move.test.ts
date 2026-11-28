@@ -1,9 +1,9 @@
 // apps/web/src/lib/services/calendar-service.move.test.ts
 import { describe, expect, it, vi } from 'vitest';
-import { google } from 'googleapis';
+import { calendar as googleCalendar } from '@googleapis/calendar';
 import { CalendarService } from './calendar-service';
 
-vi.mock('googleapis', () => ({ google: { calendar: vi.fn() } }));
+vi.mock('@googleapis/calendar', () => ({ calendar: vi.fn() }));
 
 function setup() {
 	const query = {
@@ -28,7 +28,7 @@ function setup() {
 			update: vi.fn().mockResolvedValue({ data: event })
 		}
 	};
-	vi.mocked(google.calendar).mockReturnValue(api as never);
+	vi.mocked(googleCalendar).mockReturnValue(api as never);
 	return { service, api, query };
 }
 

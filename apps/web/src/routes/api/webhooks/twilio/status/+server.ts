@@ -1,7 +1,7 @@
 // apps/web/src/routes/api/webhooks/twilio/status/+server.ts
 import { ApiResponse } from '$lib/utils/api-response';
 import type { RequestHandler } from './$types';
-import twilio from 'twilio';
+import { validateTwilioSignature } from '@buildos/twilio-service';
 import { PRIVATE_TWILIO_AUTH_TOKEN } from '$env/static/private';
 import { PUBLIC_APP_URL } from '$env/static/public';
 import { dev } from '$app/environment';
@@ -148,7 +148,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 				webhookUrl.protocol = publicBaseUrl.protocol;
 				webhookUrl.host = publicBaseUrl.host;
 			}
-			const isValid = twilio.validateRequest(
+			const isValid = validateTwilioSignature(
 				PRIVATE_TWILIO_AUTH_TOKEN,
 				twilioSignature,
 				webhookUrl.toString(),

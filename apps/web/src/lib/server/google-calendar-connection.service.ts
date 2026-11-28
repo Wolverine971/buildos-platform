@@ -8,7 +8,7 @@ import {
 	type TokenPayload
 } from 'google-auth-library';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { google, type calendar_v3 } from 'googleapis';
+import { calendar as googleCalendar, type calendar_v3 } from '@googleapis/calendar';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import {
 	GOOGLE_CALENDAR_SCOPES,
@@ -265,7 +265,7 @@ export class GoogleCalendarConnectionService {
 			});
 		this.createCalendarApi =
 			options.createCalendarApi ??
-			((auth) => google.calendar({ version: 'v3', auth: auth as OAuth2Client }));
+			((auth) => googleCalendar({ version: 'v3', auth: auth as OAuth2Client }));
 		this.now = options.now ?? (() => new Date());
 		this.randomToken = options.randomToken ?? (() => randomBytes(32).toString('base64url'));
 		this.randomUuid = options.randomUuid ?? (() => randomUUID());

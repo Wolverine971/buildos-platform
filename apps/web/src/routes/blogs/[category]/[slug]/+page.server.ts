@@ -2,7 +2,7 @@
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { AGENT_SKILLS_CATEGORY_KEY, loadBlogPostMetadata, getRelatedPosts } from '$lib/utils/blog';
-import { renderBlogMarkdown } from '$lib/utils/markdown';
+import { renderBlogMarkdown } from '$lib/server/blog-markdown';
 
 const blogContentModules = import.meta.glob<string>('/src/content/blogs/**/*.md', {
 	eager: true,

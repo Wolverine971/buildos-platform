@@ -5,8 +5,8 @@
 // Human single-account connections retain their existing credentials.
 import { GoogleAgentOAuthError, GoogleAgentOAuthService } from '../google/google-agent-oauth';
 import { randomUUID } from 'node:crypto';
-import { google } from 'googleapis';
-import type { calendar_v3 } from 'googleapis';
+import { calendar as createGoogleCalendar } from '@googleapis/calendar';
+import type { calendar_v3 } from '@googleapis/calendar';
 import type { OAuth2Client } from 'google-auth-library';
 import type { Database, Json } from '@buildos/shared-types';
 import { isValidUUID } from '@buildos/shared-types';
@@ -854,7 +854,10 @@ class AgentRunCalendarPort implements CalendarPort {
 	 */
 	async authorizeLegacyRead(): Promise<calendar_v3.Calendar> {
 		try {
-			return google.calendar({ version: 'v3', auth: await this.getAuthenticatedClient() });
+			return createGoogleCalendar({
+				version: 'v3',
+				auth: await this.getAuthenticatedClient()
+			});
 		} catch (error) {
 			if (error instanceof GoogleAgentOAuthError) {
 				if (error.code === 'provider_error') throw error;
@@ -880,7 +883,7 @@ class AgentRunCalendarPort implements CalendarPort {
 
 	private async googleCalendar(): Promise<calendar_v3.Calendar> {
 		const auth = await this.getAuthenticatedClient();
-		return google.calendar({ version: 'v3', auth });
+		return createGoogleCalendar({ version: 'v3', auth });
 	}
 
 	private async getActorId(): Promise<string> {

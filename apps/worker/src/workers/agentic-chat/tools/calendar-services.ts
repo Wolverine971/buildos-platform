@@ -3,7 +3,7 @@ import { createCalendarAgentAuthPort } from '@buildos/shared-agent-ops/google/go
 // apps/worker/src/workers/agentic-chat/tools/calendar-services.ts
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import { OAuth2Client } from 'google-auth-library';
-import { type calendar_v3, google } from 'googleapis';
+import { calendar as googleCalendar, type calendar_v3 } from '@googleapis/calendar';
 import {
 	GoogleCalendarProjectResourceService,
 	GoogleCalendarReadService,
@@ -45,7 +45,7 @@ export function createWorkerGoogleCalendarServices(
 	const targets = new GoogleCalendarTargetService(admin, { connectionService: sources });
 	const createCalendarApi =
 		options.createCalendarApi ??
-		((auth: unknown) => google.calendar({ version: 'v3', auth: auth as OAuth2Client }));
+		((auth: unknown) => googleCalendar({ version: 'v3', auth: auth as OAuth2Client }));
 	const providerOptions = {
 		connectionService: credentials,
 		targetService: targets,

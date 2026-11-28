@@ -3,6 +3,13 @@
 	"private": true,
 	"version": "0.0.1",
 	"type": "module",
+	"imports": {
+		"#html-sanitizer-engine": {
+			"node": "./src/lib/utils/html-sanitizer/engine.node.ts",
+			"browser": "./src/lib/utils/html-sanitizer/engine.browser.ts",
+			"default": "./src/lib/utils/html-sanitizer/engine.node.ts"
+		}
+	},
 	"scripts": {
 		"dev": "NODE_OPTIONS='--max-http-header-size=65536' vite dev",
 		"dev:host": "NODE_OPTIONS='--max-http-header-size=65536' vite dev --host",
@@ -130,7 +137,6 @@
 		"pnpm": ">=11.0.0"
 	},
 	"dependencies": {
-		"@ambientcss/css": "3.0.1",
 		"@buildos/agentic-chat-client": "workspace:*",
 		"@buildos/agentic-chat-runtime": "workspace:*",
 		"@buildos/shared-agent-ops": "workspace:*",
@@ -150,7 +156,7 @@
 		"@codemirror/search": "6.6.0",
 		"@codemirror/state": "6.5.4",
 		"@codemirror/view": "6.39.12",
-		"@dagrejs/dagre": "^1.1.8",
+		"@googleapis/calendar": "16.0.0",
 		"@jsquash/webp": "1.4.0",
 		"@lezer/common": "1.5.1",
 		"@lezer/highlight": "^1.2.3",
@@ -158,13 +164,8 @@
 		"@resvg/resvg-wasm": "2.6.2",
 		"@supabase/supabase-js": "^2.89.0",
 		"@tiptap/core": "^3.0.9",
-		"@tiptap/extension-color": "^3.0.9",
 		"@tiptap/extension-image": "^3.0.9",
-		"@tiptap/extension-link": "^3.0.9",
-		"@tiptap/extension-text-align": "^3.0.9",
-		"@tiptap/extension-text-style": "^3.0.9",
 		"@tiptap/starter-kit": "^3.0.9",
-		"@vercel/analytics": "^2.0.1",
 		"@vercel/functions": "3.9.5",
 		"cytoscape": "^3.33.1",
 		"cytoscape-cola": "^2.5.1",
@@ -173,16 +174,15 @@
 		"date-fns": "^4.1.0",
 		"date-fns-tz": "^3.2.0",
 		"diff": "^8.0.3",
+		"dompurify": "^3.5.0",
 		"fflate": "^0.8.3",
 		"google-auth-library": "^10.6.2",
-		"googleapis": "^171.4.0",
 		"imapflow": "^2.9.1",
 		"lucide-svelte": "^0.536.0",
 		"marked": "^16.1.1",
 		"marked-gfm-heading-id": "^4.1.3",
 		"mode-watcher": "^1.1.0",
 		"nodemailer": "^8.0.5",
-		"openai": "^5.11.0",
 		"posthog-js": "^1.396.4",
 		"posthog-node": "^5.39.2",
 		"qrcode": "1.5.4",
@@ -194,8 +194,6 @@
 		"swagger-ui-dist": "^5.29.0",
 		"tailwind-merge": "^3.3.1",
 		"turndown": "^7.2.4",
-		"turndown-plugin-gfm": "^1.0.2",
-		"twilio": "^4.23.0",
 		"uuid": "^11.1.0",
 		"zod": "^3.23.0"
 	}

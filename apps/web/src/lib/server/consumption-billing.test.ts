@@ -53,7 +53,9 @@ describe('frozen-account spend gate', () => {
 	);
 
 	it('blocks an endpoint nobody has classified yet', () => {
-		expect(shouldGuardMutationForConsumptionBilling('/api/next-feature/run', 'POST')).toBe(true);
+		expect(shouldGuardMutationForConsumptionBilling('/api/next-feature/run', 'POST')).toBe(
+			true
+		);
 		expect(classifyFrozenMutationCapability('/api/next-feature/run')).toBe('other_mutation');
 	});
 
@@ -194,6 +196,7 @@ describe('write endpoints open to a frozen account', () => {
 			  "/api/visitors",
 			  "/api/webhooks/agentic-chat-queue-alert",
 			  "/api/webhooks/calendar-sync-job",
+			  "/api/webhooks/new-signup-alert",
 			  "/api/webhooks/send-notification-email",
 			  "/api/webhooks/twilio/status",
 			  "/api/workspace/capture/sort/undo",

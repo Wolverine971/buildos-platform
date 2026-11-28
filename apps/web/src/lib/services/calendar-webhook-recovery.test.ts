@@ -1,7 +1,7 @@
 // apps/web/src/lib/services/calendar-webhook-recovery.test.ts
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import type { calendar_v3 } from 'googleapis';
+import type { calendar_v3 } from '@googleapis/calendar';
 import { CalendarWebhookService } from './calendar-webhook-service';
 
 vi.mock('@buildos/shared-agent-ops/calendar/calendar-change-ingest', () => ({

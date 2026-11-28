@@ -1,7 +1,5 @@
 // packages/twilio-service/src/client.ts
-import twilio from 'twilio';
-import type { Twilio } from 'twilio';
-import type { MessageInstance } from 'twilio/lib/rest/api/v2010/account/message';
+import { TwilioRest, type TwilioMessage } from './twilio-rest';
 
 export interface TwilioConfig {
 	accountSid: string;
@@ -11,6 +9,8 @@ export interface TwilioConfig {
 	statusCallbackUrl?: string;
 	/** Fail-closed gate for every operation that sends a text message. */
 	sendingEnabled?: boolean;
+	/** Injected in tests; defaults to the global `fetch`. */
+	fetch?: typeof fetch;
 }
 
 /** Twilio error codes BuildOS maps to user-facing messages. */
@@ -57,12 +57,16 @@ export function formatPhoneNumber(phone: string): string {
 }
 
 export class TwilioClient {
-	private client: Twilio;
+	private client: TwilioRest;
 	private config: TwilioConfig;
 
 	constructor(config: TwilioConfig) {
 		this.config = config;
-		this.client = twilio(config.accountSid, config.authToken);
+		this.client = new TwilioRest({
+			accountSid: config.accountSid,
+			authToken: config.authToken,
+			fetch: config.fetch
+		});
 	}
 
 	async sendSMS(params: {
@@ -70,10 +74,10 @@ export class TwilioClient {
 		body: string;
 		scheduledAt?: Date;
 		metadata?: Record<string, any>;
-	}): Promise<MessageInstance> {
+	}): Promise<TwilioMessage> {
 		this.assertSendingEnabled();
 
-		const messageParams: any = {
+		const messageParams: Parameters<TwilioRest['createMessage']>[0] = {
 			messagingServiceSid: this.config.messagingServiceSid,
 			to: this.formatPhoneNumber(params.to),
 			body: params.body
@@ -106,7 +110,7 @@ export class TwilioClient {
 		}
 
 		try {
-			return await this.client.messages.create(messageParams);
+			return await this.client.createMessage(messageParams);
 		} catch (error: any) {
 			// Handle Twilio-specific errors
 			if (error?.code === TWILIO_INVALID_TO_NUMBER) {
@@ -127,12 +131,10 @@ export class TwilioClient {
 			throw new Error('Verify service SID not configured');
 		}
 
-		const verification = await this.client.verify.v2
-			.services(this.config.verifyServiceSid)
-			.verifications.create({
-				to: this.formatPhoneNumber(phoneNumber),
-				channel: 'sms'
-			});
+		const verification = await this.client.startVerification(this.config.verifyServiceSid, {
+			to: this.formatPhoneNumber(phoneNumber),
+			channel: 'sms'
+		});
 
 		return { verificationSid: verification.sid };
 	}
@@ -143,12 +145,10 @@ export class TwilioClient {
 		}
 
 		try {
-			const verificationCheck = await this.client.verify.v2
-				.services(this.config.verifyServiceSid)
-				.verificationChecks.create({
-					to: this.formatPhoneNumber(phoneNumber),
-					code
-				});
+			const verificationCheck = await this.client.checkVerification(
+				this.config.verifyServiceSid,
+				{ to: this.formatPhoneNumber(phoneNumber), code }
+			);
 
 			return verificationCheck.status === 'approved';
 		} catch (error: any) {
@@ -163,12 +163,12 @@ export class TwilioClient {
 	}
 
 	async getMessageStatus(messageSid: string): Promise<string> {
-		const message = await this.client.messages(messageSid).fetch();
+		const message = await this.client.fetchMessage(messageSid);
 		return message.status;
 	}
 
 	async cancelScheduledMessage(messageSid: string): Promise<void> {
-		await this.client.messages(messageSid).update({ status: 'canceled' });
+		await this.client.cancelMessage(messageSid);
 	}
 
 	private assertSendingEnabled(): void {

@@ -32,7 +32,7 @@ import {
 	logUpdateAsync,
 	type ActivityLogActorContext
 } from '../ops/async-activity-logger';
-import type { calendar_v3 } from 'googleapis';
+import type { calendar_v3 } from '@googleapis/calendar';
 import { civilDateBoundaryInstant, isDateOnlyValue, instantToZonedIso } from '../dates/civil-date';
 import type { GoogleCalendarMutationSelector } from './google-calendar-write.service';
 import type { GoogleCalendarWriteService } from './google-calendar-write.service';

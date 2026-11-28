@@ -22,9 +22,7 @@ const {
 	userSupabase: { authority: 'authenticated' }
 }));
 
-vi.mock('googleapis', () => ({
-	google: { calendar: vi.fn() }
-}));
+vi.mock('@googleapis/calendar', () => ({ calendar: vi.fn() }));
 
 vi.mock('$lib/utils/activityLogger', () => ({
 	ActivityLogger: vi.fn().mockImplementation(function () {
@@ -155,8 +153,8 @@ describe('CalendarService.findAvailableSlots preferred hours', () => {
 		const originalTz = process.env.TZ;
 		process.env.TZ = 'UTC'; // Production servers run in UTC.
 		try {
-			const { google } = await import('googleapis');
-			vi.mocked(google.calendar).mockReturnValue({
+			const { calendar: googleCalendar } = await import('@googleapis/calendar');
+			vi.mocked(googleCalendar).mockReturnValue({
 				freebusy: {
 					query: vi.fn().mockResolvedValue({
 						data: { calendars: { primary: { busy: [] } } }

@@ -27,7 +27,7 @@ import {
 	createLegacyGoogleCalendarReader,
 	type LegacyGoogleCalendarReader
 } from '@buildos/shared-agent-ops/calendar/agent-run-calendar-port';
-import { google } from 'googleapis';
+import { calendar as googleCalendar } from '@googleapis/calendar';
 
 /** A new start with no end keeps the event's length (same rule as the worker port). */
 function endForStartOnlyMove(
@@ -275,7 +275,7 @@ export class CalendarExecutor extends BaseExecutor {
 				{ admin: this.getAdminSupabase(), userId: this.userId },
 				{
 					calendar: async () =>
-						google.calendar({
+						googleCalendar({
 							version: 'v3',
 							auth: await this.googleOAuthService.getAuthenticatedClient(this.userId)
 						})

@@ -2,7 +2,7 @@
 // Standalone version of CalendarWebhookService for migration scripts
 // This avoids SvelteKit-specific imports like $env
 
-import { google } from 'googleapis';
+import { calendar as googleCalendar } from '@googleapis/calendar';
 import { OAuth2Client } from 'google-auth-library';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import * as crypto from 'crypto';
@@ -81,7 +81,7 @@ export class CalendarWebhookMigrationService {
 		try {
 			// Get authenticated client
 			const auth = await this.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			// Generate unique channel ID and security token
 			const channelId = `channel-${userId}-${Date.now()}`;
@@ -188,7 +188,7 @@ export class CalendarWebhookMigrationService {
 		auth: OAuth2Client
 	): Promise<void> {
 		try {
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			// List events to get initial sync token
 			const response = await calendar.events.list({
@@ -231,7 +231,7 @@ export class CalendarWebhookMigrationService {
 			if (channel) {
 				// Stop the channel with Google
 				const auth = await this.getAuthenticatedClient(userId);
-				const calendar = google.calendar({ version: 'v3', auth });
+				const calendar = googleCalendar({ version: 'v3', auth });
 
 				try {
 					await calendar.channels.stop({

@@ -1,5 +1,5 @@
 // apps/web/src/lib/services/calendar-service.ts
-import { calendar_v3, google } from 'googleapis';
+import { calendar as googleCalendar, calendar_v3 } from '@googleapis/calendar';
 import { endForStartOnlyMove } from '@buildos/shared-agent-ops/calendar/agent-run-calendar-port';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@buildos/shared-types';
@@ -543,7 +543,7 @@ export class CalendarService {
 	): Promise<GetCalendarEventsResponse> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			const now = new Date();
 			const weekFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
@@ -588,7 +588,7 @@ export class CalendarService {
 	async getCalendarEvent(userId: string, params: GetCalendarEventParams): Promise<CalendarEvent> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			const { event_id, calendar_id = 'primary' } = params;
 
@@ -620,7 +620,7 @@ export class CalendarService {
 	): Promise<FindAvailableSlotsResponse> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			const {
 				timeMin,
@@ -710,7 +710,7 @@ export class CalendarService {
 	async scheduleTask(userId: string, params: ScheduleTaskParams): Promise<ScheduleTaskResponse> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			const {
 				task_id,
@@ -895,7 +895,7 @@ export class CalendarService {
 	): Promise<CreateStandaloneEventResult> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			const calendarId = params.calendar_id ?? 'primary';
 			const startFormatted = this.formatDateTimeForCalendar(
@@ -947,7 +947,7 @@ export class CalendarService {
 	): Promise<UpdateCalendarEventResponse> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			const {
 				event_id,
@@ -1187,7 +1187,7 @@ export class CalendarService {
 	): Promise<DeleteCalendarEventResponse> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			const {
 				event_id,
@@ -1638,7 +1638,7 @@ export class CalendarService {
 	): Promise<{ success: boolean; calendarId?: string; error?: string }> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			// Get user's timezone if not provided
 			const userTimeZone = options.timeZone || 'America/New_York';
@@ -1800,7 +1800,7 @@ export class CalendarService {
 	): Promise<{ success: boolean; error?: string }> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			// Update calendar properties
 			if (updates.summary || updates.description || updates.timeZone) {
@@ -1854,7 +1854,7 @@ export class CalendarService {
 	): Promise<{ success: boolean; error?: string }> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			// Delete the calendar
 			await calendar.calendars.delete({
@@ -1892,7 +1892,7 @@ export class CalendarService {
 	}> {
 		try {
 			const auth = await this.oAuthService.getAuthenticatedClient(userId);
-			const calendar = google.calendar({ version: 'v3', auth });
+			const calendar = googleCalendar({ version: 'v3', auth });
 
 			const response = await calendar.calendarList.list({
 				showHidden: false,

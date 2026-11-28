@@ -1,7 +1,6 @@
 // apps/web/src/lib/services/google-oauth-service.ts
 import { createGoogleAgentOAuthService } from '$lib/server/google-agent-oauth';
 import { OAuth2Client } from 'google-auth-library';
-import { google } from 'googleapis';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CalendarTokens } from '../../app';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -271,7 +270,7 @@ export class GoogleOAuthService {
 	}
 
 	private createOAuth2Client(): OAuth2Client {
-		return new google.auth.OAuth2(this.requireClientId(), this.requireClientSecret());
+		return new OAuth2Client(this.requireClientId(), this.requireClientSecret());
 	}
 
 	private async upgradeStoredTokensIfNeeded(

@@ -6,7 +6,8 @@
 // load media, link into the workspace, or fire a same-origin request (for
 // example `<img src="/auth/logout">`).
 import { Marked } from 'marked';
-import sanitizeHtml from 'sanitize-html';
+import { sanitizeWithPolicy } from '#html-sanitizer-engine';
+import type { HtmlAttributes, HtmlPolicy } from '$lib/utils/html-sanitizer/policy';
 import { normalizeMarkdownTables } from '$lib/utils/markdown-text';
 
 /** Absolute `https:` links outside BuildOS (and never localhost) are the only links a share keeps. */
@@ -46,7 +47,9 @@ const sharedMarked = new Marked(
 	}
 );
 
-const SHARED_SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
+// Enforced by sanitize-html on the server and DOMPurify in the browser
+// ($lib/utils/html-sanitizer/policy.ts).
+const SHARED_SANITIZE_OPTIONS: HtmlPolicy = {
 	allowedTags: [
 		'p',
 		'br',
@@ -92,7 +95,10 @@ const SHARED_SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
 	// Disallowed tags (img, iframe, video, svg, forms, …) are dropped; their text stays as text.
 	disallowedTagsMode: 'discard',
 	transformTags: {
-		a: (_tagName: string, attribs: sanitizeHtml.Attributes): sanitizeHtml.Tag =>
+		a: (
+			_tagName: string,
+			attribs: HtmlAttributes
+		): { tagName: string; attribs: HtmlAttributes } =>
 			isPublicExternalLink(attribs.href)
 				? {
 						tagName: 'a',
@@ -118,7 +124,7 @@ export function renderSharedChatMarkdown(text: string | null | undefined): strin
 	if (!text || typeof text !== 'string') return '';
 	try {
 		const html = sharedMarked.parse(normalizeMarkdownTables(text.trim())) as string;
-		return sanitizeHtml(html, SHARED_SANITIZE_OPTIONS)
+		return sanitizeWithPolicy(html, SHARED_SANITIZE_OPTIONS)
 			.replace(
 				TABLE_OPEN_TAG,
 				'<div class="agent-markdown-table-shell"><div class="agent-markdown-table-scroll" data-scrollable="false" data-at-end="true" tabindex="-1"><table$1>'

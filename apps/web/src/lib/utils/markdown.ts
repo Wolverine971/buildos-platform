@@ -2,7 +2,8 @@
 import { Marked, marked, type TokenizerAndRendererExtension } from 'marked';
 import { gfmHeadingId } from 'marked-gfm-heading-id';
 import { buildRecordHref } from '@buildos/shared-types';
-import sanitizeHtml from 'sanitize-html';
+import { sanitizeWithPolicy } from '#html-sanitizer-engine';
+import type { HtmlPolicy } from './html-sanitizer/policy';
 import { normalizeMarkdownTables } from './markdown-text';
 import { repairAssistantAppLinkHref } from './assistant-app-links';
 import { normalizePhone } from '@buildos/shared-agent-ops/task-entities';
@@ -25,7 +26,8 @@ marked.setOptions({
 	async: false // Force synchronous operation
 });
 
-// Safe HTML sanitization options
+// Safe HTML sanitization policy. The server enforces it with sanitize-html and the browser
+// with DOMPurify (see ./html-sanitizer/policy.ts); keep it within what both support.
 const sanitizeOptions = {
 	allowedTags: [
 		'h1',
@@ -88,12 +90,12 @@ const sanitizeOptions = {
 			return { tagName, attribs };
 		}
 	}
-};
+} satisfies HtmlPolicy;
 
 // Assistant output is untrusted and renders automatically in the user's browser.
 // Keep first-party relative images and embedded data images available, but never
 // let model-authored markdown trigger a request to an arbitrary remote host.
-const agentSanitizeOptions = {
+const agentSanitizeOptions: HtmlPolicy = {
 	...sanitizeOptions,
 	// Unlinked record links become attribute-less spans (transformTags.a below). The span
 	// must be an allowed tag: transforming into a discarded tag trips a sanitize-html 2.17
@@ -119,168 +121,6 @@ const agentSanitizeOptions = {
 	}
 };
 
-// Permissive sanitization for FIRST-PARTY blog content only.
-//
-// Blog posts live in apps/web/src/content/blogs/ and ship through git review, so
-// authors are trusted. This lets a markdown post drop in rich HTML — styled
-// layout blocks, figures, and embeds (YouTube/Vimeo/Loom...) — that the strict
-// `sanitizeOptions` above intentionally strips. `<script>`/`<style>` and
-// event-handler attributes are still removed, and iframes are restricted to a
-// hostname allowlist. Do NOT use this for user-generated content.
-const TRUSTED_IFRAME_HOSTNAMES = [
-	'youtube.com',
-	'www.youtube.com',
-	'youtube-nocookie.com',
-	'www.youtube-nocookie.com',
-	'player.vimeo.com',
-	'www.loom.com',
-	'codesandbox.io',
-	'codepen.io',
-	'player.cloudinary.com'
-];
-
-const blogSanitizeOptions: sanitizeHtml.IOptions = {
-	allowedTags: [
-		// headings & inline text
-		'h1',
-		'h2',
-		'h3',
-		'h4',
-		'h5',
-		'h6',
-		'p',
-		'br',
-		'hr',
-		'span',
-		'strong',
-		'em',
-		'b',
-		'i',
-		'u',
-		's',
-		'del',
-		'ins',
-		'small',
-		'sub',
-		'sup',
-		'mark',
-		'abbr',
-		'kbd',
-		'samp',
-		'q',
-		'cite',
-		'time',
-		// lists
-		'ul',
-		'ol',
-		'li',
-		'dl',
-		'dt',
-		'dd',
-		// quotes & code
-		'blockquote',
-		'code',
-		'pre',
-		// links & media
-		'a',
-		'img',
-		'picture',
-		'source',
-		'video',
-		'audio',
-		'track',
-		'iframe',
-		'figure',
-		'figcaption',
-		// tables
-		'table',
-		'caption',
-		'colgroup',
-		'col',
-		'thead',
-		'tbody',
-		'tfoot',
-		'tr',
-		'th',
-		'td',
-		// structural / layout
-		'div',
-		'section',
-		'article',
-		'aside',
-		'header',
-		'footer',
-		'nav',
-		'main',
-		'details',
-		'summary'
-	],
-	allowedAttributes: {
-		'*': ['class', 'id', 'style', 'title', 'lang', 'dir', 'role', 'aria-*', 'data-*'],
-		a: ['href', 'title', 'target', 'rel', 'name'],
-		img: ['src', 'alt', 'title', 'width', 'height', 'loading', 'decoding', 'srcset', 'sizes'],
-		source: ['src', 'srcset', 'type', 'media', 'sizes'],
-		video: [
-			'src',
-			'poster',
-			'width',
-			'height',
-			'controls',
-			'autoplay',
-			'muted',
-			'loop',
-			'playsinline',
-			'preload'
-		],
-		audio: ['src', 'controls', 'autoplay', 'muted', 'loop', 'preload'],
-		track: ['src', 'kind', 'srclang', 'label', 'default'],
-		iframe: [
-			'src',
-			'width',
-			'height',
-			'title',
-			'frameborder',
-			'allow',
-			'allowfullscreen',
-			'loading',
-			'referrerpolicy',
-			'sandbox'
-		],
-		th: ['align', 'colspan', 'rowspan', 'scope'],
-		td: ['align', 'colspan', 'rowspan'],
-		col: ['span'],
-		colgroup: ['span'],
-		ol: ['start', 'type', 'reversed'],
-		details: ['open']
-	},
-	// Keep syntax-highlight classes scoped; all other tags allow arbitrary classes
-	// (so Tailwind / Inkprint utility classes survive).
-	allowedClasses: {
-		code: ['language-*'],
-		pre: ['language-*']
-	},
-	// `style` is allowed above; leaving allowedStyles undefined permits inline
-	// styles unfiltered, which is acceptable for trusted authored content.
-	allowedSchemes: ['http', 'https', 'mailto', 'tel'],
-	allowedSchemesByTag: {
-		img: ['http', 'https', 'data']
-	},
-	allowedIframeHostnames: TRUSTED_IFRAME_HOSTNAMES,
-	allowIframeRelativeUrls: true,
-	transformTags: {
-		a: (tagName: string, attribs: Record<string, string>) => {
-			if (
-				attribs.href &&
-				(attribs.href.startsWith('http://') || attribs.href.startsWith('https://'))
-			) {
-				attribs.target = '_blank';
-				attribs.rel = 'noopener noreferrer';
-			}
-			return { tagName, attribs };
-		}
-	}
-};
-
 /**
  * Convert markdown to safe HTML
  */
@@ -290,7 +130,7 @@ export function renderMarkdown(text: string | null | undefined): string {
 	try {
 		// Use marked.parse for synchronous operation (async: false is set globally)
 		const html = marked.parse(normalizeMarkdownTables(text.trim())) as string;
-		return sanitizeHtml(html, sanitizeOptions);
+		return sanitizeWithPolicy(html, sanitizeOptions);
 	} catch (error) {
 		console.error('Error rendering markdown:', error);
 		// Fallback to escaped plain text
@@ -367,7 +207,7 @@ export function renderDocumentMarkdown(
 	try {
 		entityRefProjectId = options.projectId ?? null;
 		const html = documentMarked.parse(normalizeMarkdownTables(text.trim())) as string;
-		return sanitizeHtml(html, sanitizeOptions);
+		return sanitizeWithPolicy(html, sanitizeOptions);
 	} catch (error) {
 		console.error('Error rendering document markdown:', error);
 		return escapeHtml(text);
@@ -419,7 +259,7 @@ export function renderTaskMarkdown(text: string | null | undefined): string {
 
 	try {
 		const html = taskMarked.parse(normalizeMarkdownTables(text.trim())) as string;
-		return sanitizeHtml(html, sanitizeOptions);
+		return sanitizeWithPolicy(html, sanitizeOptions);
 	} catch (error) {
 		console.error('Error rendering task markdown:', error);
 		return escapeHtml(text);
@@ -436,7 +276,7 @@ export function renderAgentMarkdownContent(text: string | null | undefined): str
 
 	try {
 		const html = marked.parse(normalizeMarkdownTables(text.trim())) as string;
-		return sanitizeHtml(html, agentSanitizeOptions);
+		return sanitizeWithPolicy(html, agentSanitizeOptions);
 	} catch (error) {
 		console.error('Error rendering agent markdown:', error);
 		return escapeHtml(text);
@@ -444,27 +284,17 @@ export function renderAgentMarkdownContent(text: string | null | undefined): str
 }
 
 /**
- * Convert markdown to HTML for FIRST-PARTY blog content, preserving rich inline
- * HTML (layout blocks, figures, trusted iframe embeds). Authors are trusted
- * because posts ship through git review. Never call this on user-generated
- * content — use `renderMarkdown` for that.
+ * Markdown -> HTML with the shared `marked` setup, NOT sanitized. For renderers that apply
+ * their own policy (the server-only blog renderer); never put the result on a page as-is.
  */
-export function renderBlogMarkdown(text: string | null | undefined): string {
-	if (!text || typeof text !== 'string') return '';
-
-	try {
-		const html = marked.parse(normalizeMarkdownTables(text.trim())) as string;
-		return sanitizeHtml(html, blogSanitizeOptions);
-	} catch (error) {
-		console.error('Error rendering blog markdown:', error);
-		return escapeHtml(text);
-	}
+export function parseMarkdownUnsanitized(text: string): string {
+	return marked.parse(normalizeMarkdownTables(text.trim())) as string;
 }
 
 /**
  * Escape HTML characters for browser environment
  */
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
 	// Handle both browser and server environments
 	if (typeof document !== 'undefined') {
 		const div = document.createElement('div');

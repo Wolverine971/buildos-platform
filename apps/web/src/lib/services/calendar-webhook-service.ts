@@ -1,5 +1,5 @@
 // apps/web/src/lib/services/calendar-webhook-service.ts
-import { google, calendar_v3 } from 'googleapis';
+import { calendar as googleCalendar, calendar_v3 } from '@googleapis/calendar';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { GoogleOAuthService, isGoogleOAuthReconnectError } from './google-oauth-service';
 import { ScheduledSmsUpdateService } from './scheduledSmsUpdate.service';
@@ -150,7 +150,7 @@ export class CalendarWebhookService {
 			options.targetService ?? new GoogleCalendarTargetService(supabase as any);
 		this.createCalendarApi =
 			options.createCalendarApi ??
-			((auth) => google.calendar({ version: 'v3', auth: auth as any }));
+			((auth) => googleCalendar({ version: 'v3', auth: auth as any }));
 		this.createIngestWriter =
 			options.createIngestWriter ?? (() => new OntoEventSyncService(supabase as any));
 	}

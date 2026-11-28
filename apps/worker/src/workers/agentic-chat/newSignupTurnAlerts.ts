@@ -2,8 +2,9 @@
 //
 // Every 5 minutes: did someone who signed up in the last two weeks send a chat message
 // that ended without a reply? Each such person alerts every admin once per UTC day,
-// in-app, through the admin-only `billing_ops_anomaly` event, with a link to the chat.
-// Free: database reads only.
+// in-app, through the admin-only `billing_ops_anomaly` event, with a link to the chat,
+// and emails the founder once per UTC day through the web app's
+// /api/webhooks/new-signup-alert. Free: database reads and one plain email.
 //
 // Why: in a read of the 30 signups from May to November 2026, seven of the seventeen who
 // typed anything hit a first-session failure (a provider key outage that ate one person's
@@ -45,7 +46,61 @@ type UserRow = {
 /** The slice of the Supabase client this sweep uses. */
 export type NewSignupTurnAlertsDb = { from(table: string): any };
 
-export type NewSignupTurnAlertResult = { people: number; sent: number; skipped: number };
+export type NewSignupTurnAlertResult = {
+	people: number;
+	/** In-app alerts written. */
+	sent: number;
+	/** People whose in-app alert was already written today. */
+	skipped: number;
+	/** People handed to the web app for the email on this run. */
+	emailed: number;
+};
+
+/** The body of POST /api/webhooks/new-signup-alert. */
+export type NewSignupAlertEmail = {
+	alertKey: string;
+	who: string;
+	email: string | null;
+	signedUp: string;
+	message: string | null;
+	reason: string;
+	sessionId: string;
+};
+
+/**
+ * Alert keys this process has already handed to the web app. The web app is what
+ * guarantees one email per key; this only saves repeat calls while a failed turn is
+ * still inside the lookback. A failed hand-off is left out, so the next run retries it.
+ */
+const handedToWebApp = new Set<string>();
+
+async function postAlertEmail(alert: NewSignupAlertEmail): Promise<boolean> {
+	const secret = process.env.PRIVATE_BUILDOS_WEBHOOK_SECRET?.trim();
+	if (!secret) {
+		console.error('[new signup turn] email skipped: PRIVATE_BUILDOS_WEBHOOK_SECRET is missing');
+		return false;
+	}
+	const baseUrl = (process.env.PUBLIC_APP_URL || 'https://build-os.com')
+		.trim()
+		.replace(/\/$/, '');
+	try {
+		const response = await fetch(`${baseUrl}/api/webhooks/new-signup-alert`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
+			body: JSON.stringify(alert),
+			signal: AbortSignal.timeout(30_000)
+		});
+		if (response.ok) return true;
+		console.error(`[new signup turn] email webhook returned ${response.status}`);
+		return false;
+	} catch (error) {
+		console.error(
+			'[new signup turn] email delivery failed:',
+			error instanceof Error ? error.message : error
+		);
+		return false;
+	}
+}
 
 function endedWithoutReply(turn: TurnRow): boolean {
 	return (
@@ -72,10 +127,15 @@ export async function runNewSignupTurnAlerts(deps: {
 	db: NewSignupTurnAlertsDb;
 	now?: Date;
 	notify?: typeof createTrackedInAppNotification;
+	/** Hands one alert to the web app, which emails it once. Resolves false when it could not. */
+	email?: (alert: NewSignupAlertEmail) => Promise<boolean>;
+	handedToWebApp?: Set<string>;
 }): Promise<NewSignupTurnAlertResult> {
 	const { db } = deps;
 	const now = deps.now ?? new Date();
 	const notify = deps.notify ?? createTrackedInAppNotification;
+	const email = deps.email ?? postAlertEmail;
+	const handed = deps.handedToWebApp ?? handedToWebApp;
 	const since = new Date(now.getTime() - LOOKBACK_MINUTES * 60_000).toISOString();
 
 	const { data: turnRows, error: turnError } = await db
@@ -88,7 +148,7 @@ export async function runNewSignupTurnAlerts(deps: {
 		.order('finished_at', { ascending: true });
 	if (turnError) throw new Error(`Load ended turns: ${turnError.message}`);
 	const turns = ((turnRows ?? []) as TurnRow[]).filter(endedWithoutReply);
-	if (!turns.length) return { people: 0, sent: 0, skipped: 0 };
+	if (!turns.length) return { people: 0, sent: 0, skipped: 0, emailed: 0 };
 
 	const { data: userRows, error: userError } = await db
 		.from('users')
@@ -112,8 +172,40 @@ export async function runNewSignupTurnAlerts(deps: {
 		if (newSignups.has(turn.user_id) && !firstByUser.has(turn.user_id))
 			firstByUser.set(turn.user_id, turn);
 	}
-	if (!firstByUser.size) return { people: 0, sent: 0, skipped: 0 };
-	const keyFor = (userId: string) => `${ALERT_KIND}:${userId}:${dayStart.slice(0, 10)}`;
+	if (!firstByUser.size) return { people: 0, sent: 0, skipped: 0, emailed: 0 };
+	const today = dayStart.slice(0, 10);
+	const keyFor = (userId: string) => `${ALERT_KIND}:${userId}:${today}`;
+	const describe = (turn: TurnRow) => {
+		const person = newSignups.get(turn.user_id)!;
+		return {
+			person,
+			who: person.name?.trim() || person.email?.split('@')[0] || 'Someone',
+			why: turn.status === 'cancelled' ? 'timed out' : (turn.failure_code ?? 'failed').trim()
+		};
+	};
+
+	// The email goes first and does not depend on the in-app alert: either can fail and
+	// be retried on the next run without holding the other back.
+	for (const key of handed) if (!key.endsWith(today)) handed.delete(key);
+	let emailed = 0;
+	for (const turn of firstByUser.values()) {
+		const key = keyFor(turn.user_id);
+		if (handed.has(key)) continue;
+		const { person, who, why } = describe(turn);
+		const ok = await email({
+			alertKey: key,
+			who: who.slice(0, 200),
+			email: person.email?.trim() || null,
+			signedUp: signedUpAgo(person.created_at, now),
+			message: turn.request_message?.trim().slice(0, 4000) || null,
+			reason: why.slice(0, 200) || 'failed',
+			sessionId: turn.session_id
+		});
+		if (ok) {
+			handed.add(key);
+			emailed++;
+		}
+	}
 
 	const { data: sentRows, error: sentError } = await db
 		.from('notification_events')
@@ -128,7 +220,8 @@ export async function runNewSignupTurnAlerts(deps: {
 		)
 	);
 	const fresh = [...firstByUser.values()].filter((turn) => !already.has(keyFor(turn.user_id)));
-	if (!fresh.length) return { people: firstByUser.size, sent: 0, skipped: firstByUser.size };
+	if (!fresh.length)
+		return { people: firstByUser.size, sent: 0, skipped: firstByUser.size, emailed };
 
 	const { data: admins, error: adminError } = await db
 		.from('users')
@@ -138,11 +231,8 @@ export async function runNewSignupTurnAlerts(deps: {
 
 	let sent = 0;
 	for (const turn of fresh) {
-		const person = newSignups.get(turn.user_id)!;
-		const who = person.name?.trim() || person.email?.split('@')[0] || 'Someone';
+		const { person, who, why } = describe(turn);
 		const key = keyFor(turn.user_id);
-		const why =
-			turn.status === 'cancelled' ? 'timed out' : (turn.failure_code ?? 'failed').trim();
 		for (const admin of (admins ?? []) as Array<{ id: string }>) {
 			const result = await notify({
 				supabase: db as never,
@@ -169,5 +259,5 @@ export async function runNewSignupTurnAlerts(deps: {
 			else console.warn('[new signup turn] alert not sent:', result.error);
 		}
 	}
-	return { people: firstByUser.size, sent, skipped: firstByUser.size - fresh.length };
+	return { people: firstByUser.size, sent, skipped: firstByUser.size - fresh.length, emailed };
 }

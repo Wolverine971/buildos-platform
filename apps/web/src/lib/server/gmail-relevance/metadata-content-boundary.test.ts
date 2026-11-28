@@ -20,7 +20,7 @@ describe('Slice 3 metadata content boundary', () => {
 		expect(gateway).not.toMatch(/method\s*:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/i);
 		const imports = [...gateway.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((match) => match[1]);
 		expect(imports.join(' ')).not.toMatch(
-			/gmail-read-gateway|^googleapis$|openrouter|openai|embedding/i
+			/gmail-read-gateway|googleapis|openrouter|openai|embedding/i
 		);
 	});
 

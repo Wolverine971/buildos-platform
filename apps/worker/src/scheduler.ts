@@ -509,16 +509,16 @@ export function startScheduler() {
 	});
 	console.log('💸 Knowledge spend alerts scheduled (every 15 minutes)');
 
-	// New signups (2026-11-25): alert admins in-app when someone in their first two weeks
-	// sends a chat message that ends without a reply, so they can be written to the same
-	// hour. Free.
+	// New signups (2026-11-25): alert admins in-app, and the founder by email, when someone
+	// in their first two weeks sends a chat message that ends without a reply, so they can
+	// be written to the same hour. Free.
 	let signupTurnAlertsRunning = false;
 	cron.schedule('*/5 * * * *', async () => {
 		if (signupTurnAlertsRunning) return;
 		signupTurnAlertsRunning = true;
 		try {
 			const result = await runNewSignupTurnAlerts({ db: supabase as never });
-			if (result.sent) console.log('🚪 New signup turn alerts:', result);
+			if (result.sent || result.emailed) console.log('🚪 New signup turn alerts:', result);
 		} catch (error) {
 			console.error('🚪 New signup turn alerts failed:', error);
 		} finally {
