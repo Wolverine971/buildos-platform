@@ -68,8 +68,8 @@ async function openDocument(pdfjs: PdfJs, bytes: Uint8Array): Promise<PdfDocumen
 		return await pdfjs.getDocument({
 			data: bytes.slice(),
 			verbosity: 0,
-			// A document must not make this server fetch anything or run anything.
-			isEvalSupported: false,
+			// A document must not make this server fetch anything. (pdf.js 6 no longer
+			// evaluates code from a document, so there is no eval switch left to turn off.)
 			disableAutoFetch: true,
 			disableStream: true
 		}).promise;
@@ -96,7 +96,7 @@ function pageText(items: ReadonlyArray<unknown>): string {
 	}
 	return out
 		.split('\n')
-		.map((line) => line.replace(/[ \t ]+/g, ' ').trimEnd())
+		.map((line) => line.replace(/[ \t\u00a0]+/g, ' ').trimEnd())
 		.join('\n')
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
@@ -190,7 +190,8 @@ export async function readPdf(bytes: Uint8Array): Promise<PdfRead> {
 		let title: string | null = null;
 		try {
 			const info = (await doc.getMetadata()).info as { Title?: unknown } | undefined;
-			const raw = typeof info?.Title === 'string' ? info.Title.replace(/\s+/g, ' ').trim() : '';
+			const raw =
+				typeof info?.Title === 'string' ? info.Title.replace(/\s+/g, ' ').trim() : '';
 			title = raw ? raw.slice(0, 300) : null;
 		} catch {
 			title = null;
@@ -198,7 +199,7 @@ export async function readPdf(bytes: Uint8Array): Promise<PdfRead> {
 
 		return { pageCount: doc.numPages, pages, title, outline: await readOutline(doc) };
 	} finally {
-		await doc.destroy();
+		await doc.loadingTask.destroy();
 	}
 }
 
@@ -241,6 +242,6 @@ export async function renderPdfPage(
 			page.cleanup();
 		}
 	} finally {
-		await doc.destroy();
+		await doc.loadingTask.destroy();
 	}
 }
