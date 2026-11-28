@@ -1,14 +1,14 @@
 // apps/web/scripts/knowledge-sharing-e2e.mjs
 //
 // Two-account walk-through of knowledge in shared projects (tasker 168) against a running web
-// server and the database it points at. Free (no model or search calls are made by this
-// script; the task insert may queue the normal entity read for the owner, which costs a
-// fraction of a cent on the worker).
+// server and the database it points at. Free: no model or search calls, and the background
+// work the task insert queues is dropped before a worker picks it up.
 //
 //   node apps/web/scripts/knowledge-sharing-e2e.mjs [--base http://localhost:5177] [--keep]
 //
-// Two dedicated test accounts (created once, logins kept in apps/web/.env, gitignored):
-// KNOWLEDGE_E2E_OWNER_* and KNOWLEDGE_E2E_COLLAB_*. The owner gets a project with one task and
+// The owner is the test account and the collaborator is the second test account, which exists
+// only for two-person checks like this one (docs/testing/TEST_ACCOUNTS.md). Neither can receive
+// mail, so the ask and share emails are skipped. The owner gets a project with one task and
 // a person in their People (headline from the web, email from a contacts import, a note); the
 // collaborator joins as editor. Then: the collaborator sees the public detail and "1 contact
 // detail · Ask" but not the email or note → asks → the owner sees the ask and shares contact
@@ -16,30 +16,19 @@
 // → "Add to my People" copies only the public detail → the collaborator leaves → nothing
 // shows. Cleans up the project and entries unless --keep.
 
-import { createClient } from '@supabase/supabase-js';
-import { randomBytes } from 'node:crypto';
-import { appendFileSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+	createAdmin,
+	dropQueuedJobs,
+	readWebEnv,
+	signInTestAccount
+} from './lib/test-accounts.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const envPath = join(here, '..', '.env');
-const env = Object.fromEntries(
-	readFileSync(envPath, 'utf8')
-		.split('\n')
-		.filter((line) => /^[A-Z0-9_]+=/.test(line))
-		.map((line) => {
-			const i = line.indexOf('=');
-			return [line.slice(0, i), line.slice(i + 1).replace(/^["']|["']$/g, '')];
-		})
-);
+const env = readWebEnv();
 const args = process.argv.slice(2);
 const base = args.includes('--base') ? args[args.indexOf('--base') + 1] : 'http://localhost:5177';
 const keep = args.includes('--keep');
 
-const admin = createClient(env.PUBLIC_SUPABASE_URL, env.PRIVATE_SUPABASE_SERVICE_KEY, {
-	auth: { persistSession: false }
-});
+const admin = createAdmin(env);
 
 let failures = 0;
 function check(label, ok, detail) {
@@ -49,70 +38,9 @@ function check(label, ok, detail) {
 	if (!ok) failures++;
 }
 
-async function ensureAccount(role, email, name) {
-	const prefix = `KNOWLEDGE_E2E_${role}`;
-	let password = env[`${prefix}_PASSWORD`];
-	if (!password) {
-		password = randomBytes(18).toString('base64url');
-		appendFileSync(
-			envPath,
-			`\n# tasker 168 two-account check (apps/web/scripts/knowledge-sharing-e2e.mjs)\n${prefix}_EMAIL=${email}\n${prefix}_PASSWORD=${password}\n`
-		);
-		const { error } = await admin.auth.admin.createUser({
-			email,
-			password,
-			email_confirm: true
-		});
-		if (error && !/already/i.test(error.message))
-			throw new Error(`create ${role}: ${error.message}`);
-	}
-	const login = await fetch(`${base}/api/auth/login`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ email, password })
-	});
-	const body = await login.json().catch(() => null);
-	const userId = body?.data?.user?.id;
-	if (!login.ok || !userId) throw new Error(`login ${role} failed (${login.status})`);
-	const cookie = login.headers
-		.getSetCookie()
-		.map((c) => c.split(';')[0])
-		.join('; ');
-	await admin.from('users').upsert({ id: userId, email, name }, { onConflict: 'id' });
-	let { data: actor } = await admin
-		.from('onto_actors')
-		.select('id')
-		.eq('user_id', userId)
-		.maybeSingle();
-	if (!actor) {
-		({ data: actor } = await admin
-			.from('onto_actors')
-			.insert({ user_id: userId, kind: 'human', name })
-			.select('id')
-			.single());
-	}
-	const call = async (method, path, payload) => {
-		const response = await fetch(`${base}${path}`, {
-			method,
-			headers: { cookie, ...(payload ? { 'Content-Type': 'application/json' } : {}) },
-			body: payload ? JSON.stringify(payload) : undefined
-		});
-		const json = await response.json().catch(() => null);
-		return { status: response.status, data: json?.data, error: json?.error };
-	};
-	return { userId, actorId: actor.id, name, call };
-}
-
-const owner = await ensureAccount(
-	'OWNER',
-	env.KNOWLEDGE_E2E_OWNER_EMAIL ?? 'djwayne35+kg-owner@gmail.com',
-	'KG Owner'
-);
-const collab = await ensureAccount(
-	'COLLAB',
-	env.KNOWLEDGE_E2E_COLLAB_EMAIL ?? 'djwayne35+kg-collab@gmail.com',
-	'KG Collaborator'
-);
+const startedAt = new Date().toISOString();
+const owner = await signInTestAccount({ which: 'main', base, env, admin });
+const collab = await signInTestAccount({ which: 'second', base, env, admin });
 console.log('accounts ready');
 
 // --- Fixture: project, task, membership, the owner's entry --------------------------------
@@ -143,6 +71,7 @@ const { data: task } = await admin
 	})
 	.select('id')
 	.single();
+await dropQueuedJobs(admin, owner.userId, startedAt);
 
 const { data: kyle } = await admin
 	.from('knowledge_entities')
@@ -239,7 +168,7 @@ try {
 	);
 	const seen = kyleIn(first.data?.lens);
 	check('collaborator gets a lens entry from the owner', Boolean(seen), first);
-	check('it says whose People it is', seen?.owner?.name === 'KG Owner', seen?.owner);
+	check('it says whose People it is', seen?.owner?.name === owner.name, seen?.owner);
 	check(
 		'headline (web) shows',
 		seen?.facts?.some((f) => f.predicate === 'headline' && f.source_url),
@@ -319,9 +248,7 @@ try {
 	const mine = await owner.call('GET', '/api/knowledge/shares/mine');
 	check(
 		'owner Profile lists the ask',
-		mine.data?.asks?.some(
-			(a) => a.id === ask.data?.id && a.requested_by?.name === 'KG Collaborator'
-		),
+		mine.data?.asks?.some((a) => a.id === ask.data?.id && a.requested_by?.name === collab.name),
 		mine.data?.asks
 	);
 	const card = await owner.call('GET', `/api/knowledge/entities/${kyle.id}`);
@@ -332,7 +259,7 @@ try {
 	);
 	check(
 		'owner card lists the shared project + member',
-		card.data?.sharing?.projects?.[0]?.members?.some((m) => m.name === 'KG Collaborator'),
+		card.data?.sharing?.projects?.[0]?.members?.some((m) => m.name === collab.name),
 		card.data?.sharing?.projects
 	);
 	const noteShare = await owner.call('PATCH', `/api/knowledge/shares/${ask.data?.id}`, {
@@ -468,6 +395,13 @@ try {
 			.in('id', [webSource, importSource, taskSource]);
 		await admin.from('onto_projects').delete().eq('id', project.id);
 		await admin.from('knowledge_runs').delete().eq('id', run.id);
+		// "Add to my People" copies a source into the collaborator's own People.
+		await admin
+			.from('knowledge_sources')
+			.delete()
+			.eq('owner_user_id', collab.userId)
+			.gte('created_at', startedAt);
+		await dropQueuedJobs(admin, owner.userId, startedAt);
 		console.log('cleaned up');
 	}
 }

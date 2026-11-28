@@ -74,6 +74,17 @@ lint, and build are in the same weight class. Unbounded fan-out freezes the mach
   message says: wait at least 60s, retry once, then stop and report. `test-gate status` shows
   what is in flight.
 
+## Test accounts
+
+- There is one test account ("BuildOS Test", `AGENTIC_TEST_USER_*` in `apps/web/.env`). Any
+  test, script, or browser check that needs a signed-in user signs in as it. Do not create
+  another account, and never sign in as DJ or a real user to test something.
+- Leave it empty: prefix fixtures, delete what you made, and drop the paid background jobs the
+  fixture queued. The production chat battery runs as this account and scores what it finds.
+- "BuildOS Test 2" (`TEST_SECOND_USER_*`) is only for checks that need two people. "Riley
+  Hartwell" (`DEMO_USER_*`) is the demo account for screenshots; do not test in it.
+- Details, the script sign-in helper, and the rules: [docs/testing/TEST_ACCOUNTS.md](docs/testing/TEST_ACCOUNTS.md).
+
 ## Decision order
 
 1. Clearest test of the core insight.

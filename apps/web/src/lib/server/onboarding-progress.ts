@@ -21,7 +21,8 @@ export async function saveOnboardingProgress(
 		.single();
 	if (error || !user) throw new Error('Could not load your saved setup. Please try again.');
 	if (user.onboarding_completed_at) return;
-	if (!user.onboarding_intent || !user.onboarding_stakes)
+	// The first project is saved (step 1) before the two questions are asked.
+	if (step >= 2 && (!user.onboarding_intent || !user.onboarding_stakes))
 		throw new Error('Choose your intent and stakes before continuing.');
 
 	let selectedProject = projectId === undefined ? user.onboarding_project_id : projectId;

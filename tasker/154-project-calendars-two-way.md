@@ -2,10 +2,12 @@
 
 # 154 — Project calendars sync both ways (+ Gmail digest, DJ only)
 
+> **Status 2026-11-25 — KEEP (P2).** "From your email" cards have never appeared: the cron is in `apps/web/vercel.json` and has run every night since 11-15 (11 runs), and every run failed with "No Gmail account could be read" — all 3 of DJ's Gmail accounts fail `agent_access_required`. The only `google_agent_grants` row is **calendar** (11-16); Gmail still needs DJ to enable agent access per Gmail account, then the ~$0.004 dry run (needs OK). Calendar both ways is deployed: 17/17 project calendars backfilled with live watch channels, but `calendar_ingest_changes` has 0 rows ever, so a Google-side edit has never been applied — DJ's move-an-event check is still the proof. Code is committed and deployed (6a85acb67); types for both tables are generated.
+>
 > **2026-11-15 (Claude, paid checks):** The Gmail "From your email" cron has **never run** in
 > production: it was registered only in the root `vercel.json`, but Vercel's root directory is
-> `apps/web`, so only `apps/web/vercel.json` counts. Added there (10:30 UTC daily), UNCOMMITTED;
-> ships with the next web deploy. The dry run (local server on prod data) then read **0 of 3**
+> `apps/web`, so only `apps/web/vercel.json` counts. Added there (10:30 UTC daily), ~~UNCOMMITTED;
+> ships with the next web deploy~~ shipped; it runs nightly (see 11-25 status). The dry run (local server on prod data) then read **0 of 3**
 > Gmail accounts: the cron uses agent-only Google access, which is not set up in production
 > (missing `google_agent_grants` table and separate OAuth client). That is tracker
 > [158](158-privacy-fix-first.md) item 4. Card quality stays unjudged until 158 fixes it; then rerun
@@ -103,3 +105,8 @@ Open:
 - [ ] Sent mail isn't read (gateway reads `in:inbox` only); commitments DJ makes in replies are
       missed. Next step if cards look good.
 - [ ] No Undo after Apply (it was the user's explicit click); add to Done for you if wanted.
+
+## Moved in from 156 (closed 2026-11-25)
+
+- [ ] Email-quote check on AI Inbox cards: the dry run that proves a card's quote really comes from
+      the email. Blocked on the same Gmail agent grant as the cards above.

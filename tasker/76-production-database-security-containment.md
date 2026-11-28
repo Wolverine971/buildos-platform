@@ -2,6 +2,15 @@
 
 # 76 — Production database security containment
 
+> **Status 2026-11-25 — KEEP (P2).** Prod re-read 11-25: none of the 5 guard fixes landed, and 158's 11-05/11-15
+> migrations (all applied) don't cover them. Live: a link-holder (anon) still gets the inviter's email from
+> `get_project_invite_preview`; `log_client_error` is anon-executable; `is_admin(uuid)` and
+> `increment_question_display_count` (no `search_path`) and `resolve_onto_public_page_slug_prefix` are
+> authenticated-executable definers. Prod is still PostgreSQL 15.8. Totals: 19 anon-executable and 96
+> authenticated-executable `SECURITY DEFINER` functions in `public`, 27 definers with no pinned `search_path` (not
+> re-triaged). Leaked-password protection, OTP expiry, and the 10-30 default-exposure change were not checked (not
+> readable by SQL).
+>
 > **Audit 2026-10-04 — ACTIVE.** The P0 is closed. The 3 named exposures were contained by `20260924202321` (8e05790b2), and 73 more anon-callable definers by `20260925013000`/`013100` (fe3a44c12); both are verified live. New functions are private by default (`20260925013200`), and no migration since has granted `anon`. Only low-severity residue is left.
 > **Left:** 5 guard fixes from 104: the `is_admin(uuid)` oracle, `resolve_onto_public_page_slug_prefix`, `increment_question_display_count`, the inviter email in the invite preview, and `log_client_error` spam. From WP-4: leaked-password protection, OTP expiry, and the Postgres 15.8 upgrade. Also check whether the Supabase 2026-10-30 default-exposure change affects this project. **Priority:** P2. **Recommend:** keep, trimmed to these residuals, without the paid-launch framing.
 

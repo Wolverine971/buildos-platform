@@ -2,7 +2,7 @@
 
 # 170 — Find where my companies are (free lookup after an import)
 
-**Status:** Built and tested locally. UNCOMMITTED. Migration APPLIED to production 2026-11-24 (DJ's OK) and recorded. Web and worker NOT deployed. No real lookup has run. · **Opened:** 2026-11-23 · **Parent:** 160 (knowledge graph), follows 161 (LinkedIn import)
+**Status:** LIVE. Deployed 6a85acb67; first real run 2026-11-25 23:28–23:52 UTC: 1,088 companies, 0 failed, 142 placed, 238 unconfirmed, 84 asked (DJ answered 46), 3 common, 621 not found. Accuracy read by hand (see "First run review"). · **Opened:** 2026-11-23 · **Parent:** 160 (knowledge graph), follows 161 (LinkedIn import)
 
 **DJ (2026-11-23):** "I imported all my LinkedIn information... I want to know locations where all these companies are... a scalable way that's not going to cost much money." Then: do it inside BuildOS, deconflict same-name companies, use free APIs, ambitious version.
 
@@ -90,3 +90,39 @@ Only the company name leaves BuildOS, to those four services. Never a person's n
 - An import's Undo deletes the companies and their questions; places the lookup created stay.
 - Existing duplicate places ("Annapolis, MD" and "Annapolis, Maryland") are reused by key from now on, not merged.
 - `knowledge_connections` ("who do I know in Maryland") was not changed; whether it counts unconfirmed locations was not checked.
+
+## First run review (2026-11-25, Claude, read by hand)
+
+Coverage: 380 of 1,088 got a town (35%). 371 of 888 people with an employer now have a placed or
+unconfirmed employer location: 114 in MD/DC/VA, 51 in Maryland (17 confirmed). Before the run, 1 of 769
+contacts had any location.
+
+Accuracy:
+
+- **Placed (142): about 95% right.** Wrong: "Independent" → The Independent (London newspaper),
+  "Strategies" → strategies.fr, "Shots" → shots.net (UK), Boeing → Chicago (moved to Arlington VA in
+  2022). Unsure: Cadre / The Cadre → a UPEI site in Charlottetown; Palantir → Miami.
+- **Unconfirmed (238): about 80% right.** Roughly 45 are wrong, in four patterns:
+    1. **Foreign namesake for a short or generic name**: Anduril → anduril.org (Helsinki), LA Industrial → Palma,
+       Carta → Romania, Census → Switzerland, SEC → Czechia, DAU → Panama, UAS → Mexico, KKF → Kazakhstan,
+       Pronto, Red Cell, Step Up, Expo, eMMA, MOMENTUM, Speed Capital, Nasiko.
+    2. **Legal seat instead of HQ**: Braze and HITRUST → Wilmington DE, Saviynt → Germany, Okta → Paris,
+       T-Mobile → Bonn.
+    3. **Wrong-country website for a US company**: **MetroStar → Milwaukee + metrostar.vn (10 contacts, the
+       biggest employer on the list)**; Amtrack → amtrack.es; Webworld → .in.
+    4. **Not a company**: Email, Media, Performance, Not Disclosed, Freelance, Wayne Enterprises, Claude (→ the
+       city of Claude, TX), Blue Water → amtrak.com, Superior (a city), Navy → usna.edu.
+- Duplicates that the run made visible: MetroStar / MetroStar Systems, Cadre / The Cadre, Real News Network
+  ×2, Murtech ×2, Marine Corps ×3, JHU APL ×2, Ideal Aerosmith ×2.
+
+Suggested fixes (free; all use structured fields, no word lists):
+
+- **Home-country prior**: when the user's own contacts at the org are US-based (or the user is), a lone foreign
+  candidate becomes "none" or a question, never unconfirmed.
+- **The website's country code must agree with the candidate's country** before the site counts.
+- **A GLEIF/registry legal seat never counts as the town** when a brand-level source exists. Delaware
+  registration is not an HQ.
+- **Non-company employers**: let the 169 sorter (`not_a_name`) or a Jev decision hide them before lookup;
+  don't add a word list.
+- Fold duplicates before the lookup (161's fold / merge review), so MetroStar's 10 contacts land on the
+  Reston entry.

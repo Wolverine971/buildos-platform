@@ -2,6 +2,16 @@
 
 # 38 — Live verification debt (one place for "built, never exercised live")
 
+> **Status 2026-11-25 — KEEP (P2).** The single "built, never walked live" list. Highest value: a fresh-account walk
+> (signup → onboarding zero-project and explore branches → capture → return) and the funnel-snapshot rerun; pair it
+> with tracker 121's return-use test starting 2026-11-30. **New here (from 109, closed):** chat calendar writes
+> (create/update/delete event, `set_project_calendar`) have 0 executions in prod since 10-04 — one harness
+> create→delete turn (~$0.01, needs DJ's OK); agent Google access is now enabled (158). **Done since 10-04:** account
+> deletion works in prod (one real deletion completed 11-18; receipt clean except PostHog, see 103); welcome-sequence
+> and account-deletion crons now live in `apps/web/vercel.json`. Still unwalked: §1 R1–R8 (re-base on worker),
+> §2 Agent Run calendar port, §3 project audit e2e, §5 rotation check-back, §6, §7, the 74 recurrence pass. The
+> 10-04 live-click checklist below is stale (dates, tracker numbers); rebuild it before using.
+>
 > **Audit 2026-10-04 — SHIPPED, VERIFY LIVE.** Two items are moot: the §2 primary-calendar hardcode was fixed in 833f4b21a (now `providerCalendarId`), and the §5 rotation was replaced by 112 lineages (fbc7b79fa). The §1 R1–R8 were written for the v2 web chat route, which was deleted in 35bbbd3c5 (09-04); re-base them on the worker runtime or fold them into `pnpm agentic:prod-battery`.
 > **Left:** §4 onboarding fresh-account branches + PostHog prod ingestion + funnel snapshot rerun (highest value); Agent Run calendar port; Complete Project Audit e2e; agent-run notification; second-user read-only guard; legacy-chat caller smokes.
 > **Priority:** P1 for §4 (the activation gauges), plus the absorbed items: 74's signed-in calendar
@@ -231,3 +241,18 @@ Directory is `apps/web`, so the crons in the root `vercel.json` never run: welco
 reactivation-sequence, trial-reminders, dunning, and billing-ops-monitoring. `cron_logs` only has the
 `apps/web/vercel.json` jobs. A fix with a backlog guard is in progress (welcome only; the rest are DJ
 decisions).
+
+## Moved in from closed trackers (2026-11-25)
+
+Steps 2, 4, 5, 6 and 9 of the checklist above already cover 96 (receipt chip + Undo), 116 (ChatGPT +
+Codex search) and 115 (skill pages at phone width, sitemap resubmit). New:
+
+- **Phone width (free):** project board, doc and task open at ~500px (from 119); the /projects
+  search pane and ⌘K (from 159); knowledge tags in docs and tasks, and whether task-title tags
+  highlight at all (from 167).
+- **Second account (free, pair with 145's two-account run):** a signed-in collaborator walks a shared
+  project's knowledge lens, Ask → Share and the People tab (from 168).
+- **Paid reruns, now that chat calendar has an agent grant (each needs DJ's OK):** battery case 10
+  (calendar buffer) and Workspace case 5 (from 157); Workspace broad opener, last 2/4 on missing
+  calendar credentials (from 146); five vague Workspace searches, best match was 3/5 against a 4/5
+  bar, check what hop 1 sees first (~$0.007, from 159).

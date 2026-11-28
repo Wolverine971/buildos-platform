@@ -5,14 +5,14 @@
 		AlertTriangle,
 		CheckCircle2,
 		FileImage,
-		ImagePlus,
 		Images,
 		LoaderCircle,
 		Send,
 		Square,
 		X
 	} from 'lucide-svelte';
-	import { Clock, FolderTree, ListChecks } from '$lib/icons/lucide';
+	import { Clock, FolderTree, ListChecks, Paperclip } from '$lib/icons/lucide';
+	import { CHAT_DOCUMENT_ACCEPT } from '$lib/utils/chat-document-text';
 	import TextareaWithVoice from '$lib/components/ui/TextareaWithVoice.svelte';
 	import type TextareaWithVoiceComponent from '$lib/components/ui/TextareaWithVoice.svelte';
 	import type { AgentChatImageAttachment } from './agent-chat.types';
@@ -197,9 +197,11 @@
 		return Array.from(fileList ?? []);
 	}
 
+	// Any dragged file is claimed, not only images: spreadsheets, CSVs and documents are
+	// read as text by the host, and an unclaimed file drop makes the browser navigate away.
 	function hasImageDrag(event: DragEvent): boolean {
 		const items = Array.from(event.dataTransfer?.items ?? []);
-		return items.some((item) => item.kind === 'file' && item.type.startsWith('image/'));
+		return items.some((item) => item.kind === 'file');
 	}
 
 	function handleDragEnter(event: DragEvent) {
@@ -210,7 +212,7 @@
 
 	function handleDragOver(event: DragEvent) {
 		if (!hasImageDrag(event)) return;
-		// Always claim image drags, even while disabled/streaming — without
+		// Always claim file drags, even while disabled/streaming — without
 		// preventDefault the browser's default drop handler NAVIGATES to the
 		// dropped file, blowing away the in-flight conversation view.
 		event.preventDefault();
@@ -294,7 +296,7 @@
 				class="flex items-center gap-3 rounded-full border border-accent/40 bg-card px-4 py-2 text-sm font-semibold text-accent shadow-ink tx tx-grid tx-weak"
 			>
 				<FileImage class="h-4 w-4" />
-				Drop image to attach
+				Drop to attach
 			</div>
 		</div>
 	{/if}
@@ -475,7 +477,7 @@
 			<input
 				bind:this={fileInput}
 				type="file"
-				accept="image/*"
+				accept={`image/*,${CHAT_DOCUMENT_ACCEPT}`}
 				multiple
 				class="sr-only"
 				tabindex="-1"
@@ -485,12 +487,12 @@
 				<button
 					type="button"
 					class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-ink touch-manipulation pressable hover:border-accent hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-8 dark:focus-visible:ring-offset-background"
-					aria-label="Attach image"
-					title="Attach image"
+					aria-label="Attach a file"
+					title="Attach an image, spreadsheet, CSV, Word or text file"
 					{disabled}
 					onclick={() => fileInput?.click()}
 				>
-					<ImagePlus class="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+					<Paperclip class="h-4 w-4 sm:h-3.5 sm:w-3.5" />
 				</button>
 				{#if canAttachExistingImages}
 					<button

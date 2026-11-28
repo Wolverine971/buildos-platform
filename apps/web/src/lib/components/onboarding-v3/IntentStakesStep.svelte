@@ -132,7 +132,9 @@
 				<h1 class="text-3xl sm:text-4xl font-medium text-foreground mb-3">
 					What brings you to BuildOS?
 				</h1>
-				<p class="text-lg text-muted-foreground">This helps us set things up for you</p>
+				<p class="text-lg text-muted-foreground">
+					Two quick questions so BuildOS can tune what it shows you
+				</p>
 			</div>
 
 			<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

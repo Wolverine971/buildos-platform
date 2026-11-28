@@ -2,7 +2,9 @@
 
 # 162 — Read recent tasks the people reader never saw (active accounts only)
 
-**Status:** OPEN · **Opened:** 2026-11-17 · **Parent:** 160
+> **Status 2026-11-25 — PARK (P3).** Nothing is left to build: the catch-up run is DONE (11-17, DJ approved 6 months: 122 tasks, $0.0121; prod `llm_usage_logs` shows 266 `task_entity_extraction` calls ≈ $0.019 that day), and new tasks are read on write. Only option left: an all-time backfill (~382 tasks, ≈ $0.06, paid, needs DJ's OK). Parked by DJ 11-25 (knowledge freeze). Wake: someone other than DJ uses knowledge features. The lead may CLOSE this instead.
+
+**Status:** PARKED (catch-up run done 11-17) · **Opened:** 2026-11-17 · **Parent:** 160
 **DJ (2026-11-17):** only look at recent tasks created within the past few months, for active
 accounts. "I don't want to just try to enrich a bunch of data that doesn't mean anything."
 

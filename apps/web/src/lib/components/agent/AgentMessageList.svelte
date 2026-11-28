@@ -5,6 +5,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { FIRST_PROJECT_EXAMPLES } from '$lib/constants/first-project-examples';
 	import ThinkingBlock from './ThinkingBlock.svelte';
 	import CreatedEntityCards from './CreatedEntityCards.svelte';
 	import DocumentChangeCards from './DocumentChangeCards.svelte';
@@ -898,7 +899,7 @@
 	// Per-context suggestion sets shown in the empty-state card.
 	// Project context branches further on focus type so entity-focused chats
 	// get prompts that operate on the focused entity rather than the project.
-	const emptyStateSuggestions = $derived.by<string[]>(() => {
+	const emptyStateSuggestionLabels = $derived.by<string[]>(() => {
 		const focusType = resolvedProjectFocus?.focusType ?? null;
 		const focusName = resolvedProjectFocus?.focusEntityName ?? null;
 
@@ -913,11 +914,7 @@
 					'Pick up where we left off'
 				];
 			case 'project_create':
-				return [
-					'I have a rough idea for a project',
-					'Help me structure a vague goal',
-					'Turn this brain dump into a project'
-				];
+				return [];
 			case 'project':
 				if (focusType && focusType !== 'project-wide' && focusName) {
 					return [
@@ -957,6 +954,20 @@
 				];
 		}
 	});
+
+	// A suggestion fills the composer with its label, or with `text` when the label is
+	// only a name for a longer worked example.
+	type EmptyStateSuggestion = { label: string; text?: string };
+	const emptyStateSuggestions = $derived.by<EmptyStateSuggestion[]>(() =>
+		selectedContextType === 'project_create'
+			? // A bare starter line gets sent with nothing behind it, so a new project
+				// offers whole made-up notes to run instead.
+				FIRST_PROJECT_EXAMPLES.map((example) => ({
+					label: `Example: ${example.label.toLowerCase()}`,
+					text: example.text
+				}))
+			: emptyStateSuggestionLabels.map((label) => ({ label }))
+	);
 
 	const USER_MESSAGE_PREVIEW_LINES = 10;
 	const USER_MESSAGE_COLLAPSE_CHAR_THRESHOLD = 800;
@@ -1068,25 +1079,29 @@
 						</p>
 						<!-- Body text -->
 						<p class="text-sm font-medium leading-relaxed text-foreground">
-							Ask BuildOS to plan, explain, or take the next step — or try one of
-							these:
+							{selectedContextType === 'project_create'
+								? 'Describe what you’re working on, messy is fine. Nothing ready? Load an example and run it:'
+								: 'Ask BuildOS to plan, explain, or take the next step — or try one of these:'}
 						</p>
 						<!-- Suggestion buttons: prefill the composer on click -->
 						<ul class="space-y-1.5">
-							{#each emptyStateSuggestions as suggestion (suggestion)}
+							{#each emptyStateSuggestions as suggestion (suggestion.label)}
 								<li>
 									<button
 										type="button"
 										class="group flex w-full items-start gap-2 rounded-lg border border-border bg-background/60 px-2.5 py-2 text-left text-sm font-medium text-muted-foreground shadow-ink pressable hover:border-accent hover:bg-accent/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
 										disabled={!onSelectSuggestion}
-										onclick={() => onSelectSuggestion?.(suggestion)}
+										onclick={() =>
+											onSelectSuggestion?.(
+												suggestion.text ?? suggestion.label
+											)}
 									>
 										<span
 											aria-hidden="true"
 											class="mt-0.5 text-accent transition-transform group-hover:translate-x-0.5"
 											>▸</span
 										>
-										<span class="min-w-0 flex-1">{suggestion}</span>
+										<span class="min-w-0 flex-1">{suggestion.label}</span>
 									</button>
 								</li>
 							{/each}

@@ -2,7 +2,7 @@
 
 # BuildOS testing
 
-- **Last updated:** 2026-11-17
+- **Last updated:** 2026-11-25
 - **Status:** Active
 - **Scope:** Free local/CI gates, separately approved live validation, and test selection
 
@@ -14,6 +14,9 @@ For concrete keep/remove/rewrite decisions, see
 [the November test value audit](./TEST_VALUE_AUDIT_2026-11-17.md). The
 [chat failure scenario index](./AGENTIC_CHAT_FAILURE_SCENARIOS.md) maps failure cases to their
 owning tests without treating test names as executable coverage.
+
+A test that needs a signed-in user signs in as the one test account; see
+[test accounts](./TEST_ACCOUNTS.md).
 
 ## Runner inventory
 

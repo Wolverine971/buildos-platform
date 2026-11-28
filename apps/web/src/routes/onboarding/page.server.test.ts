@@ -1,5 +1,11 @@
+// apps/web/src/routes/onboarding/page.server.test.ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const { ensureActor, projects } = vi.hoisted(() => ({ ensureActor: vi.fn(), projects: vi.fn() }));
+const { ensureActor, projects, workspaceItems } = vi.hoisted(() => ({
+	ensureActor: vi.fn(),
+	projects: vi.fn(),
+	workspaceItems: vi.fn()
+}));
+vi.mock('$lib/server/workspace-guard', () => ({ workspaceHasLiveItems: workspaceItems }));
 vi.mock('$lib/services/ontology/ontology-projects.service', () => ({
 	ensureActorId: ensureActor,
 	fetchProjectSummaries: projects
@@ -12,6 +18,52 @@ describe('onboarding entry and resume', () => {
 	beforeEach(() => {
 		ensureActor.mockReset().mockResolvedValue('actor');
 		projects.mockReset().mockResolvedValue([]);
+		workspaceItems.mockReset().mockResolvedValue(false);
+	});
+	const resume = async (user: Record<string, unknown>) =>
+		(
+			(await load({
+				locals: {
+					supabase: {},
+					safeGetSession: async () => ({ user: { id: 'user-1', ...user } })
+				},
+				depends: vi.fn(),
+				url: new URL('https://example.test/onboarding')
+			} as any)) as { savedStep: number }
+		).savedStep;
+	const project = { id: 'project-1', name: 'Launch', kind: 'project', state_key: 'active' };
+
+	it('opens a new account on the project box, before any questions', async () => {
+		expect(await resume({ onboarding_step: 0 })).toBe(0);
+	});
+	it('sends an account that answered the questions but never made a project back to the box', async () => {
+		expect(
+			await resume({
+				onboarding_step: 1,
+				onboarding_intent: 'organize',
+				onboarding_stakes: 'high'
+			})
+		).toBe(0);
+		expect(workspaceItems).toHaveBeenCalledWith({}, 'actor');
+	});
+	it('asks the two questions once a first project exists', async () => {
+		projects.mockResolvedValue([project]);
+		expect(await resume({ onboarding_step: 1 })).toBe(1);
+		expect(workspaceItems).not.toHaveBeenCalled();
+	});
+	it('counts a note saved to the Workspace as a start', async () => {
+		workspaceItems.mockResolvedValue(true);
+		expect(await resume({ onboarding_step: 1 })).toBe(1);
+	});
+	it('moves past the questions once they are answered', async () => {
+		projects.mockResolvedValue([project]);
+		expect(
+			await resume({
+				onboarding_step: 1,
+				onboarding_intent: 'plan',
+				onboarding_stakes: 'low'
+			})
+		).toBe(2);
 	});
 	it('restores server milestones and preserves an OAuth return without duplicate profile queries', async () => {
 		const supabase = { from: vi.fn() };

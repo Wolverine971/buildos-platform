@@ -16,7 +16,8 @@
 
 	let { data }: { data: PageData } = $props();
 	const initial = untrack(() => data);
-	let currentStep = $state(initial.calendarReturn ? 1 : initial.savedStep);
+	// The calendar round trip starts from the first-project screen (step 0).
+	let currentStep = $state(initial.calendarReturn ? 0 : initial.savedStep);
 	let committedStep = $state(initial.savedStep);
 	// Fresh loader data may include a later milestone saved in another tab.
 	const maxStepReached = $derived(Math.max(committedStep, data.savedStep));
@@ -45,7 +46,7 @@
 	});
 
 	onMount(() => {
-		if (!initial.savedIntent) captureEvent('onboarding_started');
+		if (initial.savedStep === 0 && !initial.savedProjectId) captureEvent('onboarding_started');
 	});
 
 	async function focusStep() {
@@ -101,11 +102,50 @@
 		void focusStep();
 	}
 
+	// Saving both answers also saves the milestone on the server.
 	async function handleIntentStakesDone() {
-		committedStep = Math.max(committedStep, 1);
-		currentStep = 1;
+		committedStep = Math.max(committedStep, 2);
+		currentStep = 2;
 		void focusStep();
 		await invalidate('app:onboarding');
+	}
+
+	// "Skip for now" on the first screen means just looking: record that, so setup can
+	// finish without a first project, and go straight past the two questions.
+	async function handleCaptureSkip() {
+		if (isSaving) return;
+		isSaving = true;
+		progressError = null;
+		try {
+			const response = await fetch('/api/onboarding', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					action: 'save_intent_stakes',
+					intent: 'explore',
+					stakes: 'low'
+				})
+			});
+			const result = await response.json().catch(() => null);
+			if (!response.ok || !result?.success)
+				throw new Error('Could not save your progress. Please try again.');
+			v3Data.intent = 'explore';
+			v3Data.stakes = 'low';
+			committedStep = Math.max(committedStep, 2);
+			currentStep = 2;
+			void focusStep();
+			await invalidate('app:onboarding');
+		} catch (error) {
+			pendingStep = null;
+			progressError =
+				error instanceof Error
+					? error.message
+					: 'Could not save your progress. Please try again.';
+			await tick();
+			progressAlert?.focus();
+		} finally {
+			isSaving = false;
+		}
 	}
 
 	async function handleProjectsCreated(ids: string[], counts?: { tasks: number; goals: number }) {
@@ -173,24 +213,26 @@
 
 	<div bind:this={stepContent}>
 		{#if currentStep === 0}
+			<ProjectsCaptureStep
+				userId={data.user.id}
+				userEmail={data.user.email}
+				savedProjectId={projectId}
+				onNext={() => persistProgress(1)}
+				onSkip={handleCaptureSkip}
+				onProjectsCreated={handleProjectsCreated}
+				onPacket={(value) => (packet = value)}
+				busy={isSaving}
+				intent={v3Data.intent ?? undefined}
+				isSkippable={true}
+				initialProjects={data.existingProjects ?? []}
+			/>
+		{:else if currentStep === 1}
 			<IntentStakesStep
 				onNext={handleIntentStakesDone}
 				onIntentSelected={(intent) => (v3Data.intent = intent)}
 				onStakesSelected={(stakes) => (v3Data.stakes = stakes)}
 				defaultIntent={v3Data.intent ?? undefined}
 				defaultStakes={v3Data.stakes ?? undefined}
-			/>
-		{:else if currentStep === 1}
-			<ProjectsCaptureStep
-				userId={data.user.id}
-				savedProjectId={projectId}
-				onNext={() => persistProgress(2)}
-				onProjectsCreated={handleProjectsCreated}
-				onPacket={(value) => (packet = value)}
-				busy={isSaving}
-				intent={v3Data.intent ?? undefined}
-				isSkippable={v3Data.intent === 'explore'}
-				initialProjects={data.existingProjects ?? []}
 			/>
 		{:else if currentStep === 2}
 			<NotificationsStepV3

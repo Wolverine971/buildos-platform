@@ -190,6 +190,7 @@ export { default as Network } from 'lucide-svelte/icons/network';
 export { default as Notebook } from 'lucide-svelte/icons/notebook';
 export { default as Package } from 'lucide-svelte/icons/package';
 export { default as Palette } from 'lucide-svelte/icons/palette';
+export { default as Paperclip } from 'lucide-svelte/icons/paperclip';
 export { default as PanelLeftClose } from 'lucide-svelte/icons/panel-left-close';
 export { default as PanelLeftOpen } from 'lucide-svelte/icons/panel-left-open';
 export { default as PanelRightClose } from 'lucide-svelte/icons/panel-right-close';

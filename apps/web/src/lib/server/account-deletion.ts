@@ -399,6 +399,23 @@ export async function retryPendingDeletionSubscriptionCancellations(limit = 25):
 	return { processed: data?.length ?? 0, completed };
 }
 
+/**
+ * What to keep about a failed purge. Database errors from Supabase are plain objects, not
+ * Error instances, so String() of one is "[object Object]". Their `details` can quote a row's
+ * values (an address in a unique-key error), and this record outlives the account, so only the
+ * message and the code are kept.
+ */
+function failureMessage(error: unknown): string {
+	if (error instanceof Error) return error.message;
+	if (error && typeof error === 'object') {
+		const { message, code } = error as { message?: unknown; code?: unknown };
+		if (typeof message === 'string' && message) {
+			return typeof code === 'string' && code ? `${message} (${code})` : message;
+		}
+	}
+	return String(error);
+}
+
 export async function processDueAccountDeletions(limit = 5): Promise<{
 	claimed: number;
 	completed: number;
@@ -455,8 +472,7 @@ export async function processDueAccountDeletions(limit = 5): Promise<{
 			if (result.posthog === 'failed') posthogDeletionsFailed += 1;
 		} catch (requestError) {
 			failed += 1;
-			const message =
-				requestError instanceof Error ? requestError.message : String(requestError);
+			const message = failureMessage(requestError);
 			const nextAttemptAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 			await (admin as any)
 				.from('account_deletion_requests')

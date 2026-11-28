@@ -2,6 +2,12 @@
 
 # 118 — Marketing backlog (separate from engineering)
 
+> **Status 2026-11-25 — PARK (owner DJ).** Nothing here is active. Wake when DJ turns marketing back
+> on. Item 1 (five-person return-use test) now lives in tracker 121, which restarts 2026-11-30. Item 2:
+> the 71 beta signups were emailed the Builders Brainstorm invite on 10-27, and the 83 July drafts are
+> now 3 draft wave campaigns in /admin/emails (none sent). Item 3: no email to Simon Willison in DJ's
+> Gmail Sent folder. `docs/marketing/START_HERE.md` still shows the July Writer pilot as active.
+
 **Status (2026-10-04):** a single home for every open marketing thread; none are active right now.
 Created in the 2026-10-04 tasker cleanup by merging trackers 10, 12, 18, and 24, which were then
 deleted. **Owner:** DJ. Engineering trackers never depend on anything here, and nothing here blocks

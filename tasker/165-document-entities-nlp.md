@@ -2,7 +2,9 @@
 
 # 165 — People, companies and things from documents (free NLP first)
 
-**Status:** OPEN · **Opened:** 2026-11-17 · **Parent:** 160
+> **Status 2026-11-25 — PARK (P3).** Mostly done and live. The free BERT reader is committed, the 11-17 run for DJ is done (154 docs, 148 new entries, 468 links), and the "keep fresh" path is built and running as tasker 167's `knowledge_doc_mentions` job. Prod: 120 jobs in the last 7 days. There were 29 failures from 11-19 to 11-22 (duplicate or null `knowledge_mentions` id) and none since the 11-22 fix. Left: the one-time backfill ran for DJ only (the other active accounts are only covered by the job when they edit a doc); about 17% of new orgs are junk ("GPU", "Desk"). Parked by DJ 11-25 (knowledge freeze). Wake: someone other than DJ uses knowledge features.
+
+**Status:** PARKED (reader + live run done; keep-fresh shipped via 167; "Built (UNCOMMITTED)" below is stale, the code is committed and deployed) · **Opened:** 2026-11-17 · **Parent:** 160
 **DJ (2026-11-17):** find people, companies and entities in documents, only recent documents
 (last few months) from active accounts. "Documents are tricky because there's a lot of
 information. I would love to try to use an NLP library to identify entities … that's free …

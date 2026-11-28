@@ -6,9 +6,8 @@
 //
 //   node apps/web/scripts/knowledge-import-undo-e2e.mjs [--base http://localhost:5176] [--keep]
 //
-// Uses the dedicated test owner from knowledge-sharing-e2e.mjs (KNOWLEDGE_E2E_OWNER_* in
-// apps/web/.env, gitignored); run that script once first if the account does not exist yet.
-// Every name carries a random tag, and only rows with that tag are removed afterwards.
+// Signs in as the test account (docs/testing/TEST_ACCOUNTS.md). Every name carries a random
+// tag, and only rows with that tag are removed afterwards.
 //
 // The walk: LinkedIn file (two people) → phone file preview (saves nothing) → phone import
 // (same-name contact lands on the LinkedIn person, a nickname raises "same person?", a company
@@ -17,29 +16,15 @@
 // entries and details go; the edited person and the LinkedIn people stay) → a second undo is
 // refused.
 
-import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createAdmin, readWebEnv, signInTestAccount } from './lib/test-accounts.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const env = Object.fromEntries(
-	readFileSync(join(here, '..', '.env'), 'utf8')
-		.split('\n')
-		.filter((line) => /^[A-Z0-9_]+=/.test(line))
-		.map((line) => {
-			const i = line.indexOf('=');
-			return [line.slice(0, i), line.slice(i + 1).replace(/^["']|["']$/g, '')];
-		})
-);
+const env = readWebEnv();
 const args = process.argv.slice(2);
 const base = args.includes('--base') ? args[args.indexOf('--base') + 1] : 'http://localhost:5176';
 const keep = args.includes('--keep');
 
-const admin = createClient(env.PUBLIC_SUPABASE_URL, env.PRIVATE_SUPABASE_SERVICE_KEY, {
-	auth: { persistSession: false }
-});
+const admin = createAdmin(env);
 
 let failures = 0;
 function check(label, ok, detail) {
@@ -49,21 +34,8 @@ function check(label, ok, detail) {
 	if (!ok) failures++;
 }
 
-const email = env.KNOWLEDGE_E2E_OWNER_EMAIL;
-const password = env.KNOWLEDGE_E2E_OWNER_PASSWORD;
-if (!email || !password)
-	throw new Error('No test owner in apps/web/.env. Run knowledge-sharing-e2e.mjs once first.');
-const login = await fetch(`${base}/api/auth/login`, {
-	method: 'POST',
-	headers: { 'Content-Type': 'application/json' },
-	body: JSON.stringify({ email, password })
-});
-const userId = (await login.json().catch(() => null))?.data?.user?.id;
-if (!login.ok || !userId) throw new Error(`login failed (${login.status})`);
-const cookie = login.headers
-	.getSetCookie()
-	.map((c) => c.split(';')[0])
-	.join('; ');
+const startedAt = new Date().toISOString();
+const { userId, cookie } = await signInTestAccount({ which: 'main', base, env, admin });
 
 async function send(method, path, body) {
 	// SvelteKit refuses a form post whose Origin is not the app's own.
@@ -242,8 +214,9 @@ Michael,Smith${tag},https://www.linkedin.com/in/michael-${tag.toLowerCase()},,${
 	const listed = recent.data?.imports?.find((item) => item.id === runId);
 	check('recent imports offers Undo for the phone import', listed?.can_undo === true, listed);
 	check(
-		'recent imports offers no Undo for the LinkedIn import',
-		recent.data?.imports?.some((item) => item.file_name === 'Connections.csv' && !item.can_undo)
+		// Every import stamps what it made since LinkedIn imports became undoable (2026-11-23).
+		'recent imports offers Undo for the LinkedIn import too',
+		recent.data?.imports?.some((item) => item.file_name === 'Connections.csv' && item.can_undo)
 	);
 
 	// --- Undo ------------------------------------------------------------------------------------
@@ -308,6 +281,19 @@ Michael,Smith${tag},https://www.linkedin.com/in/michael-${tag.toLowerCase()},,${
 					rows.map((row) => row.id)
 				);
 			if (error) console.log(`cleanup failed: ${error.message}`);
+		}
+		// The import history and file records this run made, so the test account stays empty.
+		for (const [table, column] of [
+			['knowledge_sources', 'source_type'],
+			['knowledge_runs', 'run_type']
+		]) {
+			const { error } = await admin
+				.from(table)
+				.delete()
+				.eq('owner_user_id', userId)
+				.eq(column, 'import')
+				.gte('created_at', startedAt);
+			if (error) console.log(`cleanup of ${table} failed: ${error.message}`);
 		}
 		const left = (await entities()).length;
 		console.log(left ? `cleanup left ${left} rows tagged ${tag}` : `cleaned up (${tag})`);

@@ -2,7 +2,7 @@
 
 # 121 — Five-person return-use test
 
-**Status:** STAGED — ready to recruit; one product prerequisite in flight  
+**Status:** SCHEDULED: DJ restarts it Monday 2026-11-30 (BuildOS Workspace task, set 11-25). Do the fresh-account dry run first. The daily-brief-by-default prerequisite below is not re-checked; confirm it before P1. Note: OpenRouter credits ran out 11-25, which breaks chat and briefs until they're topped up.  
 **Priority:** P1 · **Opened:** 2026-10-10 · **Owner:** DJ runs the sessions; Claude preps, measures, and records
 
 ## Why this is next

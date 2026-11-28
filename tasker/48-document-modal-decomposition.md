@@ -2,6 +2,8 @@
 
 # 48 — Decompose `DocumentModal` around a document session controller
 
+> **Status 2026-11-25 — PARK (P3).** Not started: no `document-modal/` directory; `DocumentModal.svelte` is now 5,270 lines with 18 direct `fetch` calls (5 more commits since 10-04). Left: W0–W6. Wake: document editing becomes a focus, or a DocumentModal change gets hard to land.
+>
 > **Audit 2026-10-04 — PARKED.** DJ deferred it on 08-26 and nothing has started (no `document-modal/` directory). Since then `DocumentModal.svelte` has grown from 4,647 to 5,193 lines over 14 commits and still has 18 direct `fetch` calls (last touched 4328cf7f4, 09-30).
 > **Left:** W0–W6. Worth doing the next time document editing becomes a focus.
 > **Priority:** P3. **Recommend:** park.

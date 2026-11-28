@@ -205,3 +205,11 @@ INSERT INTO public.onto_public_page_review_attempts (id, project_id, document_id
 	('d9000000-0000-4000-8000-000000000163', 'd9000000-0000-4000-8000-000000000021', 'd9000000-0000-4000-8000-000000000121', 'd9000000-0000-4000-8000-000000000162', 'publish_confirm', 'passed', 'd9000000-0000-4000-8000-000000000011');
 INSERT INTO public.onto_public_page_slug_history (id, public_page_id, project_id, old_slug, new_slug, changed_by) VALUES
 	('d9000000-0000-4000-8000-000000000164', 'd9000000-0000-4000-8000-000000000162', 'd9000000-0000-4000-8000-000000000021', 'notes', 'gone-notes', 'd9000000-0000-4000-8000-000000000011');
+
+-- U joined the beta programme before signing up: the signup and the membership are tied to
+-- the person by address only (production's beta_members rows all have user_id NULL), and the
+-- membership points at the signup with a foreign key that has no ON DELETE action.
+INSERT INTO public.beta_signups (id, email, full_name, signup_status) VALUES
+	('d9000000-0000-4000-8000-000000000191', 'gone.person@example.com', 'Gone Person', 'approved');
+INSERT INTO public.beta_members (id, signup_id, user_id, email, full_name) VALUES
+	('d9000000-0000-4000-8000-000000000192', 'd9000000-0000-4000-8000-000000000191', NULL, 'gone.person@example.com', 'Gone Person');

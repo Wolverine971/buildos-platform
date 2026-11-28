@@ -137,3 +137,17 @@ describe('nameDistance', () => {
 		expect(nameDistance('abc', 'xyz', 1)).toBe(2);
 	});
 });
+
+describe('last-name initials', () => {
+	it('keeps different initials apart', () => {
+		const people = [
+			{ id: 'b', name: 'Nick O' },
+			{ id: 'c', name: 'Nick Owens' },
+			{ id: 'd', name: 'Nick Zeller' }
+		];
+		const ids = findSimilarPeople({ id: 'a', name: 'Nick Z' }, people).map((m) => m.id);
+		expect(ids).not.toContain('b');
+		expect(ids).not.toContain('c');
+		expect(ids).toContain('d');
+	});
+});

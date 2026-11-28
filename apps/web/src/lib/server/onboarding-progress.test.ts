@@ -82,9 +82,18 @@ describe('saved onboarding milestones', () => {
 		);
 		expect(query.update).not.toHaveBeenCalled();
 	});
-	it('requires answers and a reviewed project for non-explorers', async () => {
+	it('saves the first project before the questions, then requires answers and a reviewed project', async () => {
+		// The first project (step 1) comes before the two questions are asked.
+		const unanswered = fixture({ onboarding_intent: null });
 		await expect(
-			saveOnboardingProgress(fixture({ onboarding_intent: null }).locals, 'user-1', 1)
+			saveOnboardingProgress(unanswered.locals, 'user-1', 1, 'project-2')
+		).resolves.toBeUndefined();
+		expect(unanswered.query.update).toHaveBeenCalledWith({
+			onboarding_step: 1,
+			onboarding_project_id: 'project-2'
+		});
+		await expect(
+			saveOnboardingProgress(fixture({ onboarding_intent: null }).locals, 'user-1', 2)
 		).rejects.toThrow('intent and stakes');
 		await expect(saveOnboardingProgress(fixture().locals, 'user-1', 2)).rejects.toThrow(
 			'first project'

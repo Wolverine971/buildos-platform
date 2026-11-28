@@ -26,6 +26,7 @@ import {
 } from './vocabulary';
 import { knowledgeSortDefaultDir } from './types';
 import { findSimilarPairs, findSimilarPeople } from './similar-people';
+import { socialProfileFromUrl } from './social-profiles';
 import { buildOrgIndex } from './similar-orgs';
 import {
 	isKnowledgeSource,
@@ -1199,7 +1200,11 @@ export class KnowledgeStore {
 					predicate: def.key,
 					object_entity_id: object?.id ?? null,
 					value_text: valueText,
-					qualifiers: sanitizeQualifiers(fact.qualifiers, def.qualifierKeys),
+					qualifiers: profilePlatform(
+						def.key,
+						valueText,
+						sanitizeQualifiers(fact.qualifiers, def.qualifierKeys)
+					),
 					scope: 'private',
 					owner_user_id: this.userId,
 					status: fact.status === 'suggested' ? 'suggested' : 'active',
@@ -3744,6 +3749,20 @@ function sanitizeQualifiers(
 		else if (typeof value === 'number' || typeof value === 'boolean') out[key] = value;
 	}
 	return out;
+}
+
+/**
+ * A profile link names its platform ("linkedin", "instagram") whoever saved it: from the link
+ * when it is a known platform, otherwise whatever the writer said.
+ */
+function profilePlatform(
+	predicate: string,
+	value: string | null,
+	qualifiers: Record<string, unknown>
+): Record<string, unknown> {
+	if (predicate !== 'profile_url' || !value) return qualifiers;
+	const profile = socialProfileFromUrl(value);
+	return profile ? { ...qualifiers, platform: profile.platform } : qualifiers;
 }
 
 function isoDateOrNull(value: string | undefined): string | null {

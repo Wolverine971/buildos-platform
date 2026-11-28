@@ -36,7 +36,7 @@ describe('ProgressIndicatorV3', () => {
 			}
 		});
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Go to Capture (completed)' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Go to Intent (completed)' }));
 
 		expect(onStepClick).toHaveBeenCalledWith(1);
 	});

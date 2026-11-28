@@ -2,7 +2,7 @@
 
 # 166 — Find connections fluidly (the payoff)
 
-**Status:** Built and live in the database; LinkedIn contacts loaded (2026-11-22); two-hop answer fix uncommitted; a live chat turn (paid) not run · **Opened:** 2026-11-17 · **Parent:** 160
+**Status:** Deployed (the agentic-chat worker's /health reports 6a85acb67). Free eval re-run 2026-11-26 after the company lookup (170): Baltimore/DC area now returns 104 people; by-region groups 1,421 people across 56 regions. 'Wisconsin 11' is mostly MetroStar's 10, misplaced in Milwaukee (see 170). 'Maryland tech companies' still returns 0: industry is known for 84 of 682 employers. The paid live chat turn needs DJ: the test-account rule (AGENTS.md) forbids agents signing in as DJ, so DJ asks the questions himself. · **Opened:** 2026-11-17 · **Parent:** 160
 **DJ (2026-11-17):** "I do want to be able to find information quickly and be able to find
 interesting connections (like different people working at similar companies or being in similar
 locations) … search through my LinkedIn contacts to find what people are doing."

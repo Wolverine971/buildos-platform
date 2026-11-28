@@ -2,6 +2,8 @@
 
 # 124 — Chat skill routing without regex
 
+> **Status 2026-11-25 — PARK (P2).** The lexical skill gate still reads the user's message: `domain-sensing.ts` (958 lines, ~17 `*_PATTERN` regexes) is still called from `turn-preparation.ts`; prod preloaded a skill on 5 user messages in the last 30 days. The write-routing half is DONE: "verbatim" is now the structured `content_source: 'user_verbatim'` tool argument (`write-routing.ts:150`, 9ce2b0e04, 10-19). Left: the investigation + options A/B/C for the skill gate only.
+
 **Status:** PARKED by DJ (2026-10-18): investigate later; decide what we want before building  
 **Priority:** P2 · **Opened:** 2026-10-18 · **Wake condition:** DJ picks it up, or a misrouted
 skill shows up in a real chat
@@ -86,3 +88,9 @@ based on the acting model (`--preflight-only` reports it; the last full run was 
 No user or model language is classified with regex or keyword lists on the skill and write-routing
 paths, verified by the replay and a battery run. Or DJ decides to keep one path under the AGENTS.md
 exception and documents why.
+
+## Moved in from 115 (closed 2026-11-25)
+
+115's Phase 2 is this tracker's job: choose playbooks from Jev's tool picks, then delete the regex
+router (`operational-skill-intent.ts`) along with the `domains/` sensing. 115's Phase 1 evidence
+(replay of real turns) is the investigation step above.

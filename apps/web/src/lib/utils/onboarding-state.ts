@@ -1,6 +1,7 @@
 // apps/web/src/lib/utils/onboarding-state.ts
 /** Shared milestone math and account-scoped browser drafts. No authorization decisions here. */
-export const ONBOARDING_STEPS = ['Intent', 'Capture', 'Notifications', 'People', 'Ready'] as const;
+// The first project comes first; the two "why are you here" questions follow it.
+export const ONBOARDING_STEPS = ['Capture', 'Intent', 'Notifications', 'People', 'Ready'] as const;
 const LAST_STEP = ONBOARDING_STEPS.length - 1;
 
 export function onboardingStep(
@@ -12,7 +13,26 @@ export function onboardingStep(
 		typeof step === 'number' && Number.isInteger(step)
 			? Math.max(0, Math.min(LAST_STEP, step))
 			: 0;
-	return Math.max(saved, intent && stakes ? 1 : 0);
+	// Answering both questions finishes the Intent step.
+	return Math.max(saved, intent && stakes ? 2 : 0);
+}
+
+/**
+ * Where setup resumes. A saved milestone only counts once there is something to build
+ * on: a first project or loose Workspace items. Accounts that answered the questions
+ * under the old order (questions first) but never made a project start at the box.
+ */
+export function resumeOnboardingStep(input: {
+	step: unknown;
+	intent?: string | null;
+	stakes?: string | null;
+	hasStart: boolean;
+}): number {
+	const answered = Boolean(input.intent && input.stakes);
+	// "Just looking" may skip the first project.
+	if (!input.hasStart && !(answered && input.intent === 'explore')) return 0;
+	if (!answered) return 1;
+	return Math.max(onboardingStep(input.step), 2);
 }
 
 export function onboardingProgress(step: number, completed = false): number {

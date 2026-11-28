@@ -2,7 +2,7 @@
 
 # 169 — Knowledge: only what matters to you (lean)
 
-**Status:** BUILT, UNCOMMITTED · **Opened:** 2026-11-18 · **Parent:** 160, 164, 165
+**Status:** Deployed. Paid preview ran 2026-11-26 after the OpenRouter top-up: 2,564 waiting, 2,077 settled free, 487 to the model, 41 calls, **$0.0151**, nothing saved. Result: 414 your world, 52 just mentioned, 15 unsure, 6 not a name, 63 merge suggestions. Just-mentioned and not-a-name look right (CNN, The Atlantic, Reddit / Email, GPU, Desk, Q3 renewal). **Your world is too generous**: Stripe, Frontier Airlines, Squarespace, ChatGPT, Kai Cenat and fragments ("Strategies", "Performance", "Express") came back inner at 0.9–1.0. A few merges are wrong (Google Workspace ≈ Google, Zach Bryan ≈ Zach). `--write` waits for DJ: either write as-is (hides only the 6 non-names; answers stay reversible) or tighten the prompt first. · **Opened:** 2026-11-18 · **Parent:** 160, 164, 165
 **DJ (2026-11-18):** "some of these entities don't have anything to do with me": San Francisco,
 Yorba Linda, DoorDash ("unless I work at DoorDash or I'm trying to pitch DoorDash"). Picked the
 lean version.

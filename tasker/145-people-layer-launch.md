@@ -2,7 +2,9 @@
 
 # 145 — People layer launch: ship, check live, tidy up
 
-**Status:** STAGED (DJ commits and pushes) · **Priority:** P1 · **Opened:** 2026-10-23 · **Size:** ~half a day of checks  
+> **Status 2026-11-25 — KEEP (P2).** Nobody has used sharing since it shipped (prod: 0 people requests ever, 0 new members and 0 access events since 10-24), so the free two-account run (checks 1–9) has never happened; it also covers what's left of closed trackers 140 (agent walls 1, 3–7 + grant page / upgrade card), 141 (member view, grid "+ Add", Clear expired) and 143 (join emails/push + requesting-connection grant after approval). DJ decision still open: the 7 pre-10-23 editors all still have agents on Write. Done since: everything is committed and deployed (6a85acb67); the invitee-email leak is closed by `20261115180000` (applied); people tables are in the generated types.
+
+**Status:** ~~STAGED (DJ commits and pushes)~~ shipped and deployed · **Priority:** P2 (was P1; no users yet) · **Opened:** 2026-10-23 · **Size:** ~half a day of checks  
 **Owner:** DJ ships; Claude runs the checks · **Needs from DJ:** commit + push, a second test account, his phone for the QR scan
 
 ## What shipped (staged 2026-10-23)

@@ -15,9 +15,11 @@
 		onReview: () => void;
 		/** A web search for the leftovers was queued: show the research tray. */
 		onSearchStarted?: () => void;
+		/** Drawn as a row inside another panel (the Tidy up list): no border or card of its own. */
+		bare?: boolean;
 	}
 
-	let { watch, onReview, onSearchStarted }: Props = $props();
+	let { watch, onReview, onSearchStarted, bare = false }: Props = $props();
 
 	const DISMISSED_KEY = 'buildos:knowledge-locate-dismissed-run';
 	/** One click's worth of web research (the research queue's own limit). */
@@ -117,7 +119,9 @@
 {#if watch.loaded && !tray}
 	<button
 		type="button"
-		class="inline-flex w-fit items-center gap-1.5 rounded-md px-1 text-sm text-muted-foreground hover:text-foreground disabled:opacity-60"
+		class="inline-flex w-fit items-center gap-1.5 rounded-md text-sm text-muted-foreground hover:text-foreground disabled:opacity-60 {bare
+			? 'min-h-11 px-3'
+			: 'px-1'}"
 		disabled={busy !== null}
 		onclick={() => void start()}
 	>
@@ -130,7 +134,9 @@
 	</button>
 {:else if tray && stats && !hidden}
 	<div
-		class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground"
+		class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm text-foreground {bare
+			? ''
+			: 'rounded-md border border-border bg-card'}"
 		role="status"
 	>
 		{#if live}

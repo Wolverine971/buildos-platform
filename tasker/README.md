@@ -1,12 +1,13 @@
 <!-- tasker/README.md -->
 
-# Tasker — Open Work
+# Tasker: Open Work
 
-**Re-audited 2026-11-15** for trackers 125–159 against git and production. Everything through
-`1118ea9d0` is committed and pushed, so "UNCOMMITTED" notes inside older trackers are stale.
-Trackers 125–139, 144, 150–153 and 155 were closed today (finished or superseded); their few
-residuals moved into 157 or the "Needs DJ" list below, and the files remain in git history.
-Trackers numbered 124 and below were last audited on 2026-10-04 and are carried over unchanged.
+**Re-audited 2026-11-25** against git, production (read-only), Vercel/Railway deploys and the
+agentic-chat worker's `/health`. Web, the queue worker and the agentic-chat worker all run
+`6a85acb67`. Libri worker deploy state is unknown. Every "UNCOMMITTED" or "needs deploy" note
+inside an older tracker is stale. Today 24 trackers closed (29, 88, 96, 109, 110, 111, 115, 116, 117,
+119, 120, 140, 141, 143, 146, 147, 156, 157, 158, 159, 160, 161, 167, 168). Their residuals moved into
+38, 103, 124, 145 and 154, or into "Unowned residue" below. The files stay in git history.
 
 This folder is an active-work queue, not a build log. Completed work belongs in feature docs,
 verification receipts, commits, and git history. A tracker stays here only while it has at least one
@@ -23,111 +24,144 @@ When a tracker reaches its exit condition:
 Do not keep a completed file around as an archive. Do not mark a tracker complete when deployment,
 live verification, or a named exit gate is still pending.
 
-## Running now (2026-11-15)
+## Resolved 2026-11-26
 
-| Tracker                                                           | Owner            | What users get                                                                                                                                                                               |
-| ----------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [158 — Privacy and security: fix first](158-privacy-fix-first.md) | agent DJ assigns | The 8 Nov 5 security migrations applied (they were never applied; editors can still change owner/agent columns), collaborator emails sealed at the database, Writing off on DJ's public page |
-| [159 — Workspace search](159-workspace-search.md)                 | Claude agent     | Always-visible search pane on /projects over Workspace + every project, then ⌘K anywhere                                                                                                     |
-| [147 — Builder profiles](147-builder-profiles.md)                 | Claude agent     | Finished /@handle pages: Writing opt-in per doc, share image, polish, approved draft check                                                                                                   |
+- **OpenRouter credits ran out** (about 2026-11-25 05:00 → 2026-11-26 04:00 UTC). For about 23 hours every AI
+  call failed with HTTP 402. DJ added $50 (balance $49.79 after); Jev answered again at once. Still open: no
+  alert fires on 402 (residue below).
+- **CI on main is green again** (`335da65ad`, 2026-11-26). Three fixes: the knowledge_list_sources fixture
+  name sorted differently under en_US collation, a non-scale font size in `KnowledgeCleanup.svelte`, and
+  Libri SQL tests that now accept 23001 (restrict_violation) alongside 23503.
 
-## Open (recent work, 140–157)
+## Running now
 
-| Tracker                                                                           | What's left                                                                                                                                                                                  |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [157 — Chat audit: honest record](157-chat-audit-honest-record.md)                | Battery 46/52 + Workspace 14/16 on 11-15; the misses trace to 158 item 4 (calendar) plus one non-verbatim hostile-note run; save-threshold readings; "Continue in X" first turn unfelt       |
-| [156 — AI Inbox: see under the hood](156-ai-inbox-see-under-the-hood.md)          | Auto-apply has fired once ever (scores sit just under the bar): DJ calibration call; email quote check waits on 158 item 4; DJ decision on storing email body words                          |
-| [154 — Project calendars two-way + Gmail cards](154-project-calendars-two-way.md) | Gmail cards cron never ran (now in `apps/web/vercel.json`, needs deploy) and can't read Gmail until 158 item 4; DJ moves an event in Google, then checks Done for you                        |
-| [145 — People layer launch](145-people-layer-launch.md)                           | The 7-step two-account live run (also closes 140, 141, 143, and checks the brief's "While you were away" lines for another person); review the 7 pre-10-23 editors whose agents are on Write |
-| [140 — Agent access wall](140-agent-access-wall.md)                               | Two-account run (in 145); the editor `external_agent_access` gap is fixed by 158's migration 120200                                                                                          |
-| [141 — One home for sharing](141-one-home-for-sharing-settings.md)                | Two-account run (in 145); email leak moves to 158                                                                                                                                            |
-| [143 — Four ways in, unified](143-four-ways-in-unified.md)                        | Two-account run (in 145)                                                                                                                                                                     |
-| [146 — Workspace chat](146-workspace-chat.md)                                     | Cases 1, 2, 7 pass live (11-15); case 5 waits on 158 item 4; search moved to 159; project chat can't edit Workspace items                                                                    |
-| [148 — Mobile app](148-mobile-app.md)                                             | Blocked on DJ: Apple Developer + Expo accounts, a real-iPhone run. Then web parity (new Today, inbox, chat record)                                                                           |
+| Tracker                                                                 | What users get / what's left                                                                                                                                           |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [170 — Company lookup](170-company-lookup.md)                           | LIVE. First run placed 380 of 1,088 companies (142 confirmed, ~95% right; 238 unconfirmed, ~80% right). Fixes are listed in the tracker.                               |
+| [166 — Find connections](166-find-connections.md)                       | Deployed. Baltimore/DC area now returns 104 people (free eval 11-26). Paid check = DJ asks in chat (agents can't sign in as DJ).                                       |
+| [169 — Knowledge: only what matters](169-knowledge-what-matters.md)     | Preview ran 11-26 ($0.0151): just mentioned / not a name are right; "your world" too generous. `--write` awaits DJ: write as-is, or tighten the prompt and re-preview. |
+| [121 — Five-person return-use test](121-five-person-return-use-test.md) | Scheduled for Monday 2026-11-30 (Workspace task). Do the fresh-account dry run first.                                                                                  |
+
+Knowledge graph is **frozen** after these (DJ, 11-25): 162–165 are parked until someone other than DJ
+uses knowledge features.
+
+## Open
+
+| Tracker                                                                                    | Pri | What's left (user-visible thing first)                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------ | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [103 — Privacy: trustworthy data handling](103-privacy-audit-trustworthy-data-handling.md) | P1  | Deleted users' PostHog profile isn't deleted (the one real deletion, 11-18, recorded `failed`, no retry). Also open: password-reset login CSRF, privacy version bump, DJ env items, paid ZDR check. |
+| [76 — Production database security](76-production-database-security-containment.md)        | P2  | Anyone with an invite link still sees the inviter's email (`get_project_invite_preview`, anon). The other 4 guard fixes and the Postgres 15.8 upgrade are still open in prod.                       |
+| [20 — Chat security](20-agentic-chat-wave3-security-brief.md)                              | P2  | Writes after reading email/web/calendar go to review (live). Left: paid seeded-email injection case (DJ OK) and DJ's call on the second-order gaps.                                                 |
+| [154 — Project calendars + Gmail cards](154-project-calendars-two-way.md)                  | P2  | "From your email" cards have never appeared: the nightly cron fails because no Gmail account has an agent grant. Calendar two-way has never applied a Google-side edit.                             |
+| [145 — People layer launch](145-people-layer-launch.md)                                    | P2  | Nobody has used sharing yet (0 requests, 0 joins). One free two-account run proves it; it now also covers the leftovers of 140, 141 and 143. DJ: the 7 editors with agents on Write.                |
+| [38 — Live verification debt](38-live-verification-debt.md)                                | P2  | The "built, never walked live" list: fresh-account walk (pair with 121), chat calendar writes (0 prod runs since 10-04), phone-width checks, paid reruns moved in from 146/157/159.                 |
+| [148 — iPhone app](148-mobile-app.md)                                                      | P2  | Has never run on a real iPhone. Blocked on DJ's Apple Developer + Expo accounts; the account-deletion proof (103) gates App Review.                                                                 |
 
 ## Needs DJ
 
-- **Apple Developer account** (individual, or company with a D-U-N-S number) and an **Expo account** (148).
-- **A second test account + your phone** for the people-layer live run (145).
-- **Railway cleanup:** remove `AGENTIC_CHAT_CONTEXT_FINDER_CHAT` and `AGENTIC_CHAT_CONTEXT_FINDER_GLOBAL`
-  from agentic-chat-worker. Nothing reads them (checked 2026-11-15); removing them redeploys the service.
-- **Builder page:** review your draft, Publish, set the 9takes/BuildOS links (147).
-- **Inbox:** decide whether highlighting the email-body words a card came from is worth storing them (156).
+- **Enable agent access on each Gmail account.** Only calendar has a grant (one row, created 11-16).
+  Until then, "From your email" cards fail nightly (154) and chat can't read email.
+- **Apple Developer + Expo accounts** and a real-iPhone run (148).
+- **A second test account + your phone** for the people-layer run (145). Also decide on the 7 pre-10-23
+  editors whose agents are on Write.
+- **Supabase dashboard:** leaked-password protection, OTP expiry, Postgres upgrade (76). Env items:
+  Railway models, dead non-ZDR keys, OpenRouter logging off, backup window (103).
+- **Combine The Cadre in chat** (122). "The Cadre Content Operations" still has 4 members, though you
+  wanted Cadre work private. The two events that blocked it have passed.
 - **Move one event on a project calendar in Google**, then open AI Inbox → Done for you (154).
-
-## Older open trackers (audited 2026-10-04, not re-audited)
-
-| Tracker                                                                                        | Status         | Pri | What's left                                                                                                                                                                                      |
-| ---------------------------------------------------------------------------------------------- | -------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [121 — Five-person return-use test](121-five-person-return-use-test.md)                        | STAGED         | P1  | Protocol + message ready, live page matches, signup + welcome + PostHog verified. Blocked on the brief-by-default build; do one fresh-account dry run first. DJ picks P1–P5.                     |
-| [103 — Privacy audit](103-privacy-audit-trustworthy-data-handling.md)                          | ACTIVE         | P0  | Fix account deletion and prove it end to end; owner env/key items; ZDR check (paid); DATA_INVENTORY items 13–18.                                                                                 |
-| [20 — Agentic Chat security](20-agentic-chat-wave3-security-brief.md)                          | ACTIVE         | P1  | S1 rebuilt 10-04, uncommitted. Left: deploy, the calendar-counts-as-external veto, second-order gaps, a paid seeded-email case.                                                                  |
-| [116 — BuildOS plugin reconnect loop](116-buildos-plugin-reconnect-loop.md)                    | VERIFY LIVE    | P1  | App path recovered; refresh works on its own. Direct `.mcp.json` removed (uncommitted). Left: commit, restart Codex, one cloud-thread `search`.                                                  |
-| [109 — Chat spend and speed](109-agentic-chat-session-spend.md)                                | VERIFY LIVE    | P1  | Project Setup repair fix and cron guard built 10-04. Left: deploy, paid Project Setup check (~$0.07), streaming answers, calendar-write check, key split, local queue guard (absorbed 65, 108).  |
-| [38 — Live verification debt](38-live-verification-debt.md)                                    | VERIFY LIVE    | P1  | Live-click checklist ready; welcome-email cron fix built. Left: PostHog 2-min check, chat-worker PostHog key, Google signup event, fresh-account walk after 103 (absorbed 74, 78).               |
-| [115 — Skills: Jev playbooks + connector pack](115-skills-jev-playbooks-and-connector-pack.md) | ACTIVE         | P1  | Lean pass live. Supabase redirect allow-list, post-deploy smoke, then Phase 1 tests (P2).                                                                                                        |
-| [76 — Production database security](76-production-database-security-containment.md)            | ACTIVE         | P2  | 104's 5 guard fixes, leaked-password protection, OTP expiry, Postgres patch, Supabase's 2026-10-30 default-exposure change (absorbed 104).                                                       |
-| [88 — Freshness radar](88-chat-workflow-ordinary-chat.md)                                      | VERIFY LIVE    | P2  | Live for DJ only. auto_apply decision (~20 clean scans), backtest, widen beyond DJ.                                                                                                              |
-| [119 — Project pages overfetch audit](119-project-pages-overfetch-audit.md)                    | AWAITING DJ    | P2  | Fixes built, uncommitted: project load 98→74 KB, START HERE 62→33 KB, task open 2→1 requests, access check 628→0.1 KB, no alt-tab refetch. SQL trim + heavy GET fate await DJ.                   |
-| [122 — Project nesting and merge in chat](122-project-nesting-and-merge-in-chat.md)            | AWAITING DJ    | P2  | Chat claimed projects can't nest (8 are nested; Wayne holds 7). Plan: ~1-day truth fix, then a nest card, then a move card on Organize (click = consent, Undo); fold stays parked. Q1–Q6 for DJ. |
-| [120 — Vercel project RPC errors](120-vercel-project-rpc-errors.md)                            | LOCAL VERIFIED | P2  | Auth guard + request context built; 16 tests, full web lint/build and both typechecks pass. Not deployed; live correlation pending. Grants unchanged.                                            |
-| [96 — Capture follow-ups](96-capture-followups-from-book-loop.md)                              | VERIFY LIVE    | P2  | Click the receipt chip + Undo once; delete the dead `reconcileStartHereAuthoredSections`.                                                                                                        |
-| [114 — Large write batches](114-large-batch-cleanup-budget-and-review-deadlock.md)             | VERIFY LIVE    | P2  | Reconcile effect `094a68ea`; first live click on the cleanup card (absorbed 112); then one approved batch turn (~$0.06–0.10).                                                                    |
-| [110 — Project steward beta](110-project-steward-beta.md)                                      | WAITING ON DJ  | P2  | Behind the `project_steward` flag (DJ only). Charter edits; 9takes scorecard; second project?                                                                                                    |
-| [29 — Deep Research](29-deep-research-production-track.md)                                     | PARKED + GATED | P2  | Kill switch built 10-04 (`PRIVATE_DEEP_RESEARCH_ENABLED`, off). Quotas and an eval only if it is ever turned back on (absorbed 32).                                                              |
+- **Approve repairs (prod writes):** merge a real non-DJ user's duplicate people (20 and 15 copies,
+  from 167); fix 18 of your people with more than one current employer (from 161); reconcile effect
+  `094a68ea` (114).
+- **Decide:** keep or delete the dormant project-steward code (from 110); backfill knowledge ops onto
+  old MCP connections vs ask users to reconnect (from 160); store email-body words for inbox
+  highlighting (from 156); add a "client work" flag so your builder bio stops borrowing Cadre's
+  shooting background, and set your builder page links (from 147).
+- **Paid runs awaiting OK:** each is listed in its tracker (20, 38, 103, 154, 166, 169).
 
 ## Parked
 
-| Tracker                                                                                         | Wake condition                                                            |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [73 — Libri post-migration safety audit](73-libri-post-migration-safety-audit.md)               | Libri's live backend cuts over from Convex.                               |
-| [77 — Billing commercial contract](77-billing-commercial-contract-reconciliation.md)            | The owner decides to charge (Stripe flag is off).                         |
-| [111 — Loop unit economics](111-loop-unit-economics.md)                                         | Building the digest pass (= the Project Pulse reconciler) (absorbed 107). |
-| [46 — Legacy project-generation retirement](46-legacy-project-generation-retirement.md)         | Someone needs the legacy tables gone.                                     |
-| [48 — `DocumentModal` decomposition](48-document-modal-decomposition.md)                        | Before the next document feature (now 5,193 lines and growing).           |
-| [62 — Agent Chat modal decomposition](62-agent-chat-modal-state-orchestration-decomposition.md) | A chat-modal feature that the 3,365-line component blocks.                |
-| [123 — Chat admission backpressure](123-chat-admission-backpressure.md)                         | Before a launch or ad push, or once chat turns wait seconds to start.     |
-| [124 — Chat skill routing without regex](124-chat-skill-routing-without-regex.md)               | DJ picks it up, or a misrouted skill shows up in a real chat.             |
-
-## Chat workflow pilot
-
-[117 — Pilot status](117-chat-workflow-pilot-status.md) recommends switching it all off for DJ now
-(~10 min, reversible), then removing the code. Before any tables are dropped, rewire the freshness
-radar trigger, which reads the workflow runs table and swallows errors. The "Workflows" nav tab is
-hard-coded to DJ's email.
-
-## Marketing (separate from engineering)
-
-[118 — Marketing backlog](118-marketing-backlog.md) covers the five-person return-use test,
-past-signup reactivation, the Simon Willison email (re-run the MCP self-audit first), and unposted
-assets. It is paused by the owner. Content cadence lives in `docs/marketing/ops/queue.json`.
+| Tracker                                                                                         | What's parked                                                                  | Wake condition                                                        |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| [162 — Read recent tasks](162-read-recent-unread-tasks.md)                                      | Catch-up read done; optional all-time backfill (~$0.06)                        | Someone other than DJ uses knowledge features.                        |
+| [163 — YouTube videos](163-youtube-videos.md)                                                   | Watch history + transcripts; not started                                       | Same, plus DJ supplies a Takeout file.                                |
+| [164 — Find more at scale](164-enrichment-at-scale.md)                                          | Phase 1 live; Phase 2 eval + research loop                                     | Someone other than DJ uses knowledge features.                        |
+| [165 — Document name reader](165-document-entities-nlp.md)                                      | Live; ~17% of new orgs are junk                                                | Someone other than DJ uses knowledge features.                        |
+| [124 — Chat skill routing without regex](124-chat-skill-routing-without-regex.md)               | Regex still picks skills (5 preloads in 30 days); now also holds 115's Phase 2 | DJ picks it up, or a misrouted skill shows up in a real chat.         |
+| [122 — Project nesting and merge](122-project-nesting-and-merge-in-chat.md)                     | Nest + combine are live; Organize move card never built                        | DJ runs the Cadre combine, or asks for the move card.                 |
+| [114 — Large write batches](114-large-batch-cleanup-budget-and-review-deadlock.md)              | ~25-change cleanup batches never proven in prod                                | A large batch fails in a real chat, or DJ OKs the ~$0.06–0.10 replay. |
+| [123 — Chat admission backpressure](123-chat-admission-backpressure.md)                         | Nothing built; queue wait p99 0.63 s                                           | A launch or ad push, or turns wait seconds to start.                  |
+| [118 — Marketing backlog](118-marketing-backlog.md)                                             | Reactivation drafts + Simon Willison email unsent                              | DJ turns marketing back on.                                           |
+| [73 — Libri post-migration safety audit](73-libri-post-migration-safety-audit.md)               | Safety audit                                                                   | Libri's live backend cuts over from Convex.                           |
+| [77 — Billing commercial contract](77-billing-commercial-contract-reconciliation.md)            | Contract reconciliation                                                        | DJ decides to charge (Stripe flag is off).                            |
+| [46 — Legacy project-generation retirement](46-legacy-project-generation-retirement.md)         | Old tables still there (no user payoff)                                        | A schema change the old foreign keys block, or DJ wants them gone.    |
+| [48 — `DocumentModal` decomposition](48-document-modal-decomposition.md)                        | 5,270 lines                                                                    | Document editing becomes a focus, or a change gets hard to land.      |
+| [62 — Agent Chat modal decomposition](62-agent-chat-modal-state-orchestration-decomposition.md) | 3,651 lines                                                                    | A modal change gets hard to land.                                     |
 
 ## Unowned residue
 
 No tracker owns these. Pick them up or drop them knowingly.
 
-- **Local queue claiming.** A local `pnpm dev` worker still claims all 24 prod job types (briefs,
-  SMS, notifications, agent runs, loops). Proposed: an opt-in that limits a local worker to DJ's own
-  jobs.
-- **Schema drift.** `agent_permission_tree_metadata`, `apply_agent_permission_edit`, and
-  `lock_agent_permission_authority` exist in prod but in no repo migration; the daily drift check
-  fails.
-- **Root `vercel.json` is dead config.** Vercel reads `apps/web/vercel.json`. Its reactivation,
-  trial-reminder, dunning, and billing-ops crons have never run. Reactivation: re-pick the May 7
-  cohort and turn it on after a clean week of welcome emails.
-- **`llms.txt`:** 4 dead blog links, and it says "$20/month" while billing is off.
-- **Answers aren't streamed.** The first words arrive at ~99% of turn time (109 proposal).
+**Reliability and alerts**
 
-- **`/history` fails soft.** A broken RPC shows users an empty archive instead of an error.
+- **No alert fires when OpenRouter returns 402; we found out by accident.**
+- **`/history` fails soft.** A broken RPC shows users an empty archive instead of an error
+  (`apps/web/src/routes/history/+page.server.ts`, re-checked 11-25).
+- **Doc-mentions job** failed 29 of 120 runs between 11-19 and 11-22; 0 failures since the fix, but
+  only 9 runs since.
+- **Answers aren't streamed.** The first words arrive at ~99% of turn time (old 109 proposal).
 - **Duplicate creates.** Only byte-identical re-proposals are blocked.
-- **Calendar buffer (old Case 10) never re-verified.** The prod-battery harness account has no
-  calendar.
+- **P3 hardening (old 102).** The prompt-snapshot RPC holds the turn row `FOR UPDATE`, and finalize
+  never retries a transient DB code.
+- **Agent-run cost reconciler** is off by default; quotas and a price registry were never built
+  (from 29). Fix 4 from 109: synthesis passes still drop tools (`forceToolFreeRequest`); needs a paid
+  battery. GPT-6 reviewer replay and the prod key split are DJ calls.
+
+**Security and privacy (low)**
+
 - **Saving a static key in Agent keys rotates its secret.** This breaks the keychain stdio bridge.
-- **P3 hardening from old 102.** The prompt-snapshot RPC holds the turn row `FOR UPDATE`, and
-  finalize never retries a transient DB code.
-- **Dormant code to delete.** Gmail Phase A routes and their hourly retention cron (old 36); the
-  caller-less `/api/search` (46); the pilot code, pending 117.
+- **Nameless actors get named after their email** in `ensure_actor_for_user` and
+  `decide_people_request` (0 such users in prod today; from 158). Find-by-handle has no rate limit
+  (tracked in 145).
+- **Two stale OAuth refresh tokens** from before 10-05 are unrevoked; ~13 "missing authorization
+  header" calls since 10-06 can't be traced to a client (from 116).
+
+**Product loose ends**
+
+- **Sharing:** non-owner editors see their agent badge as "Read" while the owner's standing approval
+  is on; no Block button on upgrade cards (from 140). No retry if the post-approval agent-connection
+  step fails (from 143).
+- **Workspace:** project chat can't edit Workspace items; Phase 4 (research saved into the
+  Workspace, MCP write-only lane) not built (from 146). "Continue in X" has never felt live (from 157).
+- **AI Inbox:** tidy-up questions may offer "Already archived — close the finding" (not
+  re-verified); a doc title stored as "Marketing &amp;amp; Email"; no receipts for changes the worker
+  applies itself (from 156).
+- **Knowledge:** your phone-import card isn't merged into your "you" entry (from 161); rename
+  suggestions shouldn't fire inside link text or quoted titles (from 167); tech debt: parallel page
+  fetch, unused `value`/`content_hash` columns, split the add-entry modal (from 160).
+- **Project pages:** the app shell may fetch `/api/agent-runs` twice per load; the 628 KB
+  `GET /api/onto/projects/[id]` is still unslimmed; write the "Data diet" note into
+  `docs/specs/PROJECTS_DESKTOP_PLAN_2026-10-01.md` (from 119).
+- **Loops:** measure which loop suggestions get accepted (free query); 2 audit-synthesis timeouts of
+  12 runs, none since 10-30; 4 untagged "other" LLM rows (from 111).
+- **Connector skill pack** (Phase 3 of 115): interview DJ first.
+- **Builder pages:** real-phone check; optional `BUILDER_STATS_SECRET` (falls back to the service key).
+
+**Config and dormant code**
+
+- **Root `vercel.json` is dead config.** Vercel reads `apps/web/vercel.json`. Reactivation,
+  trial-reminder, dunning and billing-ops crons exist only in the root file and have never run.
+  Reactivation: re-pick the May 7 cohort before turning it on.
+- **`llms.txt`:** 2 dead blog links (`/blogs/buildos-vs-chatgpt-context-that-compounds` and
+  `/blogs/buildos-vs-notion-adhd-minds` are missing the `case-studies/` category), and it says
+  "$20/month" while billing is off.
+- **Dormant code to delete or revive:** freshness radar (off since 11-14; ~5 tables plus the
+  worker's `freshness-radar/`). Its turn trigger reads `chat_turn_workflow_runs`, so redefine it
+  before Project Review's tables ever go (from 88). Unused `reconcileStartHereAuthoredSections` in
+  `packages/shared-agent-ops/src/ontology/start-here.ts` (from 96). Caller-less `/api/search` and
+  `/api/search/more`. The Gmail relevance retention cron (old 36).
+- **Stale references:** `PRIVATE_DEEP_RESEARCH_ENABLED` in `.env.example` files and a `utility.ts`
+  comment; mark the `DEEP_RESEARCH_*` docs point-in-time (deep research was deleted 10-19).
+  `docs/testing/chat-workflow-pilot-acceptance.md` still reads "implementation in progress"; Project
+  Review was kept (DJ, 10-19), so mark it point-in-time.
 - **Public-content hygiene (old 79).** Blog TODO comment blocks and "Start your free trial" CTAs in 4
   posts; some prototype routes are still public.
-- **Stale acceptance doc.** `docs/testing/chat-workflow-pilot-acceptance.md` still reads
-  "implementation in progress"; mark it point-in-time when 89 goes.

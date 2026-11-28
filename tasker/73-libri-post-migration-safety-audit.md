@@ -2,6 +2,10 @@
 
 # 73 — Libri post-migration BuildOS safety audit
 
+> **Status 2026-11-25 — PARK (P2).** Unchanged: no Convex-exit commit in this repo since 10-04 (only small
+> libri-worker edits 10-22, 11-05). **Wake:** the Libri frontend cuts over off Convex — then record the activation
+> receipt and run the 5 open checks.
+>
 > **Audit 2026-10-04 — PARKED.** This audit has not been triggered. Libri's live backend is still Convex, and the 10-03/10-04 upload and research PRs (#34–#56, e.g. 6bdbfde48, 85504f4c2) say they "do not complete the Convex exit". The libri-worker is deployed, but uploads and research sit behind default-off switches. The 09-01 conditional pass still stands.
 > **Left:** after cutover: the activation receipt plus 5 open checks (no Convex calls, non-Libri schema fingerprint, BuildOS performance through the rollback window, worker queue/cost limits, global backlog/enqueue caps). **Priority:** P2. **Recommend:** park until the Libri frontend cutover, then reopen.
 

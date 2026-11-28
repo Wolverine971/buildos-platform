@@ -7,6 +7,7 @@ import {
 	onboardingStep,
 	onboardingStorageKey,
 	readOnboardingDraft,
+	resumeOnboardingStep,
 	saveSignupHandle,
 	takeSignupHandle,
 	writeOnboardingDraft
@@ -21,8 +22,29 @@ describe('onboarding milestones and account isolation', () => {
 		expect(onboardingProgress(3)).toBe(60);
 		expect(onboardingProgress(4)).toBe(80);
 		expect(onboardingProgress(4, true)).toBe(100);
-		expect(onboardingStep(undefined, 'explore', 'low')).toBe(1);
+		// Answering both questions finishes the second step (the first project is step one).
+		expect(onboardingStep(undefined, 'explore', 'low')).toBe(2);
+		expect(onboardingStep(1, 'organize', null)).toBe(1);
 		expect(onboardingStep(99)).toBe(4);
+	});
+	it('resumes at the box until there is something to build on, then at the questions', () => {
+		const answered = { intent: 'organize', stakes: 'high' };
+		// Brand new.
+		expect(resumeOnboardingStep({ step: 0, hasStart: false })).toBe(0);
+		// Answered the questions under the old order (questions first) but never made a project.
+		expect(resumeOnboardingStep({ step: 1, ...answered, hasStart: false })).toBe(0);
+		// First project made, questions not answered yet.
+		expect(resumeOnboardingStep({ step: 1, hasStart: true })).toBe(1);
+		expect(
+			resumeOnboardingStep({ step: 1, intent: 'plan', stakes: null, hasStart: true })
+		).toBe(1);
+		// Project and answers: on to notifications, or wherever they had reached.
+		expect(resumeOnboardingStep({ step: 1, ...answered, hasStart: true })).toBe(2);
+		expect(resumeOnboardingStep({ step: 3, ...answered, hasStart: true })).toBe(3);
+		// "Just looking" may skip the first project.
+		expect(
+			resumeOnboardingStep({ step: 0, intent: 'explore', stakes: 'low', hasStart: false })
+		).toBe(2);
 	});
 	it('keeps drafts separate between accounts and rejects an owner mismatch', () => {
 		writeOnboardingDraft('alice', 'capture', { draft: 'Private idea' });

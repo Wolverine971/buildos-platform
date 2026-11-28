@@ -2,6 +2,8 @@
 
 # 123 — Chat admission backpressure
 
+> **Status 2026-11-25 — PARK (P3).** Still no need: last 30 days 225 chat turns, queue wait p99 0.63 s, max 1.12 s. Nothing built. Wake unchanged (launch, ad push, or turns waiting seconds to start).
+
 **Status:** PARKED by DJ (2026-10-18): hold until growth makes it matter  
 **Priority:** P3 · **Opened:** 2026-10-18 · **Wake condition:** before a launch, an ad push, or
 any week where chat turns wait more than a few seconds to start

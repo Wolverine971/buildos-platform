@@ -137,6 +137,13 @@
 		reviewDeeperPromptFor
 	} from './freshness-radar-card';
 	import { toastService } from '$lib/stores/toast.store';
+	import {
+		chatDocumentKind,
+		formatChatDocumentBlock,
+		isReadableChatDocumentKind,
+		readChatDocument,
+		unreadableDocumentMessage
+	} from '$lib/utils/chat-document-text';
 	import { haptic } from '$lib/utils/haptic';
 	import { initKeyboardAvoiding } from '$lib/utils/keyboard-avoiding';
 	import { notifyDataMutation } from '$lib/stores/projectDataMutations';
@@ -2424,8 +2431,45 @@
 		}
 	}
 
-	function handleImageAttachmentFiles(files: File[]) {
-		attachments.handleFiles(files);
+	// Images upload as attachments. Spreadsheets, CSVs, Word and text files are read here
+	// in the browser and their text goes into the message box, so the person sees exactly
+	// what BuildOS will read and the turn never waits on a background extraction.
+	const MESSAGE_ROOM_FOR_FILES = 90_000;
+	async function handleImageAttachmentFiles(files: File[]) {
+		const images: File[] = [];
+		const documents: File[] = [];
+		for (const file of files) {
+			if (file.type.startsWith('image/')) {
+				images.push(file);
+				continue;
+			}
+			const kind = chatDocumentKind(file);
+			if (isReadableChatDocumentKind(kind)) documents.push(file);
+			else
+				toastService.error(
+					kind
+						? unreadableDocumentMessage(kind, file.name)
+						: `${file.name || 'That file'} can't be attached here. Attach an image, spreadsheet, CSV, Word or text file.`
+				);
+		}
+		if (images.length) attachments.handleFiles(images);
+		for (const file of documents) {
+			try {
+				const block = formatChatDocumentBlock(await readChatDocument(file));
+				const existing = inputValue.trimEnd();
+				if (existing.length + block.length > MESSAGE_ROOM_FOR_FILES) {
+					toastService.error(
+						`${file.name || 'That file'} won't fit in this message. Send what's here first, then attach it.`
+					);
+					continue;
+				}
+				inputValue = existing ? `${existing}\n\n${block}\n\n` : `${block}\n\n`;
+			} catch (error) {
+				toastService.error(
+					error instanceof Error ? error.message : 'That file could not be read.'
+				);
+			}
+		}
 	}
 
 	function handleAttachExistingImage(asset: OntologyImageAsset) {

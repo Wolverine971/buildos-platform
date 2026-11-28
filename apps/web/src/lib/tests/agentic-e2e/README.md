@@ -35,6 +35,8 @@ stream client, and rendered message list.
     AGENTIC_TEST_USER_EMAIL=agentic-e2e@example.com
     AGENTIC_TEST_USER_PASSWORD=<a strong password>
     ```
+    This is the one test account every other test and script shares
+    ([docs/testing/TEST_ACCOUNTS.md](../../../../../../docs/testing/TEST_ACCOUNTS.md)).
     Also needs the already-present `PUBLIC_SUPABASE_URL`,
     `PRIVATE_SUPABASE_SERVICE_KEY`, and `PRIVATE_OPENROUTER_API_KEY`.
 2. The test user (auth row + `public.users` row + ontology actor) is

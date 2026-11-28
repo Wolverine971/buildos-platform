@@ -133,7 +133,7 @@ describe('AgentComposer', () => {
 			})
 		});
 
-		expect(screen.getAllByRole('button', { name: /attach image/i }).length).toBeGreaterThan(0);
+		expect(screen.getAllByRole('button', { name: 'Attach a file' }).length).toBeGreaterThan(0);
 		expect(screen.queryByRole('button', { name: /attach existing project image/i })).toBeNull();
 	});
 
@@ -171,6 +171,35 @@ describe('AgentComposer', () => {
 
 		expect(onAttachmentFiles).toHaveBeenCalledWith([image, pdf]);
 	});
+
+	it('offers spreadsheets, CSVs, Word and text files in the file picker, not only images', () => {
+		const { container } = render(AgentComposer, { props: createProps({}) });
+		const accept = (container.querySelector('input[type="file"]') as HTMLInputElement).accept
+			.split(',')
+			.map((entry) => entry.trim());
+		expect(accept).toEqual(
+			expect.arrayContaining(['image/*', '.xlsx', '.csv', '.docx', '.txt', '.md'])
+		);
+	});
+
+	it('claims a dragged spreadsheet so the browser does not navigate to it, and hands it over on drop', async () => {
+		const onAttachmentFiles = vi.fn();
+		const { container } = render(AgentComposer, { props: createProps({ onAttachmentFiles }) });
+		const sheet = new File(['a,b'], 'tasks.xlsx', {
+			type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+		});
+		const dataTransfer = {
+			items: [{ kind: 'file', type: sheet.type }],
+			files: [sheet],
+			dropEffect: 'none'
+		};
+		const dropZone = container.firstElementChild as HTMLElement;
+
+		// fireEvent returns false when a handler called preventDefault.
+		expect(await fireEvent.dragOver(dropZone, { dataTransfer })).toBe(false);
+		expect(await fireEvent.drop(dropZone, { dataTransfer })).toBe(false);
+		expect(onAttachmentFiles).toHaveBeenCalledWith([sheet]);
+	});
 });
 
 describe('Project review composer', () => {
@@ -190,7 +219,7 @@ describe('Project review composer', () => {
 		expect(
 			screen.getAllByRole('button', { name: 'Send project review' }).length
 		).toBeGreaterThan(0);
-		expect(screen.queryByRole('button', { name: 'Attach image' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Attach a file' })).toBeNull();
 	});
 
 	it('hides the review choice outside the rollout and blocks incompatible drafts', async () => {
@@ -252,7 +281,7 @@ describe('Document organization composer', () => {
 				/A specialist suggests a document structure. Read-only; no project changes./
 			)
 		).toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Attach image' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Attach a file' })).toBeNull();
 		for (const button of screen.getAllByRole('button', {
 			name: 'Send document organization review'
 		})) {

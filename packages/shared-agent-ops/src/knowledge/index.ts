@@ -23,3 +23,5 @@ export * from './guided-search';
 export * from './place-names';
 export * from './company-lookup';
 export * from './company-locate';
+export * from './social-profiles';
+export * from './linkedin-match';

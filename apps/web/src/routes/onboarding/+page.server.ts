@@ -2,7 +2,8 @@
 import { redirectToLogin } from '$lib/server/auth-redirects';
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
-import { onboardingStep } from '$lib/utils/onboarding-state';
+import { resumeOnboardingStep } from '$lib/utils/onboarding-state';
+import { workspaceHasLiveItems } from '$lib/server/workspace-guard';
 import {
 	ensureActorId,
 	fetchProjectSummaries
@@ -58,6 +59,7 @@ export const load: PageServerLoad = async ({
 	// New users start with none; users who created a project mid-onboarding
 	// (and reloaded or returned via OAuth) will see what they already have.
 	let existingProjects: OnboardingProjectPreview[] = [];
+	let hasWorkspaceItems = false;
 	try {
 		const actorId = await ensureActorId(supabase, user.id);
 		const summaries = await fetchProjectSummaries(supabase, actorId);
@@ -77,6 +79,9 @@ export const load: PageServerLoad = async ({
 				created_at: p.created_at,
 				task_count: p.task_count ?? 0
 			}));
+		// A note saved to the Workspace in place of a first project also counts as a start.
+		if (!existingProjects.length && !user.onboarding_project_id)
+			hasWorkspaceItems = await workspaceHasLiveItems(supabase, actorId);
 	} catch (error) {
 		console.error('Error fetching existing projects for onboarding:', error);
 	}
@@ -85,11 +90,15 @@ export const load: PageServerLoad = async ({
 		user,
 		existingProjects,
 		calendarReturn: url.searchParams.get('calendar') === '1',
-		savedStep: onboardingStep(
-			user.onboarding_step,
-			user.onboarding_intent,
-			user.onboarding_stakes
-		),
+		savedStep: resumeOnboardingStep({
+			step: user.onboarding_step,
+			intent: user.onboarding_intent,
+			stakes: user.onboarding_stakes,
+			hasStart:
+				existingProjects.length > 0 ||
+				Boolean(user.onboarding_project_id) ||
+				hasWorkspaceItems
+		}),
 		savedProjectId: user.onboarding_project_id ?? null,
 		savedIntent: user.onboarding_intent,
 		savedStakes: user.onboarding_stakes

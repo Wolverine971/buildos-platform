@@ -49,6 +49,7 @@
 	import KnowledgeEnrichDialog from '$lib/components/knowledge/KnowledgeEnrichDialog.svelte';
 	import KnowledgeMergeDialog from '$lib/components/knowledge/KnowledgeMergeDialog.svelte';
 	import KnowledgeCleanup from '$lib/components/knowledge/KnowledgeCleanup.svelte';
+	import KnowledgeLinkedInMatch from '$lib/components/knowledge/KnowledgeLinkedInMatch.svelte';
 	import KnowledgeSourceTags from '$lib/components/knowledge/KnowledgeSourceTags.svelte';
 	import KnowledgeReviewDetails from '$lib/components/knowledge/KnowledgeReviewDetails.svelte';
 	import KnowledgeReviewWhy from '$lib/components/knowledge/KnowledgeReviewWhy.svelte';
@@ -68,7 +69,7 @@
 		type KnowledgeWhereProject,
 		type KnowledgeWhereRecord
 	} from '$lib/components/knowledge/where-types';
-	import { fly } from 'svelte/transition';
+	import { fly, slide } from 'svelte/transition';
 	import {
 		knowledgeResearch,
 		knowledgeResearchStarted,
@@ -125,8 +126,10 @@
 		Upload,
 		X,
 		ListChecks,
+		Linkedin,
 		ListFilter,
-		Network
+		Network,
+		SlidersHorizontal
 	} from '$lib/icons/lucide';
 	import { toastService } from '$lib/stores/toast.store';
 	import type { PageData } from './$types';
@@ -220,6 +223,32 @@
 		)
 	);
 	const reviewCount = $derived(pairQuestions.length + twins.length);
+	/** The Filters panel (where it came from, research, place): closed until asked for. */
+	let filtersOpen = $state(false);
+	/** The Tidy up panel: duplicates, company places, the one-at-a-time clean up. */
+	let tidyOpen = $state(false);
+	const tidyCount = $derived(reviewCount + (companyLocate.tray?.open_questions ?? 0));
+	/** "Match to LinkedIn": phone contacts with a likely LinkedIn twin (loaded when Tidy up opens). */
+	let linkedinMatchable = $state<number | null>(null);
+	let linkedinMatchOpen = $state(false);
+	function loadLinkedInCount() {
+		knowledgeApi
+			.linkedinQueueCount()
+			.then((page) => (linkedinMatchable = page.matchable))
+			// A nicety: Tidy up works without it.
+			.catch(() => {});
+	}
+	$effect(() => {
+		if (tidyOpen && linkedinMatchable === null) loadLinkedInCount();
+	});
+	function closeLinkedInMatch(changed: boolean) {
+		linkedinMatchOpen = false;
+		linkedinMatchable = null;
+		if (!changed) return;
+		forgetWhere(() => true);
+		void refresh();
+		void refreshDuplicates();
+	}
 	let chatOpen = $state(false);
 	let chatDraft = $state('');
 	let chatFocus = $state<KnowledgeFocusRef | null>(null);
@@ -323,6 +352,46 @@
 			? [{ key: 'dropped' as const, label: 'Not names' }]
 			: [])
 	]);
+	const viewHint = $derived(
+		connectionsOpen
+			? 'Where your people work and live, and who overlaps.'
+			: view === 'world'
+				? 'People and organizations you deal with.'
+				: view === 'reference'
+					? 'Names that only come up in passing. Still found by search and chat.'
+					: "Words the sorter decided aren't people or organizations."
+	);
+	/** The narrowing set in the Filters panel, shown as removable chips while it's closed. */
+	const activeFilters = $derived.by(() => {
+		const out: Array<{ key: string; label: string; clear: () => void }> = [];
+		if (source && !projectLens)
+			out.push({
+				key: 'source',
+				label: KNOWLEDGE_SOURCE_LABEL[source].filter,
+				clear: () => choose({ source: null })
+			});
+		if (researched !== 'any')
+			out.push({
+				key: 'researched',
+				label: researched === 'yes' ? 'Researched' : 'Not researched',
+				clear: () => choose({ researched: 'any' })
+			});
+		if (place)
+			out.push({
+				key: 'place',
+				label: places.find((p) => p.id === place)?.name ?? 'One place',
+				clear: () => choose({ place: null })
+			});
+		return out;
+	});
+	function clearFilters() {
+		// Only touch what's set: a place change also drops the project lens.
+		choose({
+			researched: 'any',
+			...(source ? { source: null } : {}),
+			...(place ? { place: null } : {})
+		});
+	}
 	const graphSize = $derived(
 		views ? views.world + views.reference + views.dropped : everythingCount
 	);
@@ -1082,6 +1151,8 @@
 		'inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 	const chipOn = 'border-accent bg-accent/10 font-medium text-foreground';
 	const chipOff = 'border-border bg-card text-muted-foreground hover:text-foreground';
+	const tidyAction =
+		'inline-flex min-h-8 shrink-0 items-center rounded-md px-2 text-sm font-medium text-foreground pressable hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 </script>
 
 <svelte:head>
@@ -1116,26 +1187,18 @@
 	<div class="mx-auto max-w-7xl space-y-4 px-4 py-4 lg:px-6 lg:py-6">
 		<header class="flex flex-wrap items-center gap-x-3 gap-y-2">
 			<h1 class="text-2xl font-medium text-foreground">Knowledge</h1>
-			<p class="hidden text-sm text-muted-foreground sm:block">
+			<p class="hidden text-sm text-muted-foreground md:block">
 				The people you know and everything you've looked into, linked.
 			</p>
 			<div class="ml-auto flex gap-2">
-				{#if !data.unavailable && !isEmpty}
-					<button
-						type="button"
-						class="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground pressable hover:bg-muted"
-						title="Go through your organizations one at a time, likeliest junk first"
-						onclick={() => (cleanupOpen = true)}
-					>
-						<ListChecks class="h-4 w-4" aria-hidden="true" /> Clean up
-					</button>
-				{/if}
 				<button
 					type="button"
 					class="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground pressable hover:bg-muted"
 					onclick={() => (importOpen = true)}
 				>
-					<Upload class="h-4 w-4" aria-hidden="true" /> Import contacts
+					<Upload class="h-4 w-4" aria-hidden="true" /> Import<span
+						class="-ml-0.5 hidden sm:inline">contacts</span
+					>
 				</button>
 				<button
 					type="button"
@@ -1185,223 +1248,248 @@
 			</section>
 		{:else}
 			<div class="flex flex-col gap-3">
-				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<!-- Row 1: which part of your knowledge, and the housekeeping behind one button. -->
+				<div class="flex flex-wrap items-center gap-2">
 					<div
-						class="inline-flex w-fit rounded-md border border-border bg-card p-0.5"
-						role="tablist"
-						aria-label="What to show"
+						class="-mx-4 flex min-w-0 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
 					>
-						{#each viewTabs as tab (tab.key)}
+						<div
+							class="inline-flex shrink-0 rounded-md border border-border bg-card p-0.5"
+							role="tablist"
+							aria-label="What to show"
+						>
+							{#each viewTabs as tab (tab.key)}
+								{@const on = !connectionsOpen && view === tab.key}
+								<button
+									type="button"
+									role="tab"
+									aria-selected={on}
+									title={on ? viewHint : undefined}
+									class="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded px-3 text-sm pressable {on
+										? 'bg-muted font-medium text-foreground'
+										: 'text-muted-foreground hover:text-foreground'}"
+									onclick={() => choose({ view: tab.key })}
+								>
+									{tab.label}
+									{#if views}<span class="stamp text-xs text-muted-foreground"
+											>{views[tab.key].toLocaleString()}</span
+										>{/if}
+								</button>
+							{/each}
 							<button
 								type="button"
 								role="tab"
-								aria-selected={!connectionsOpen && view === tab.key}
-								class="inline-flex min-h-8 items-center gap-1.5 rounded px-3 text-sm pressable {!connectionsOpen &&
-								view === tab.key
+								aria-selected={connectionsOpen}
+								title={connectionsOpen ? viewHint : undefined}
+								class="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded px-3 text-sm pressable {connectionsOpen
 									? 'bg-muted font-medium text-foreground'
 									: 'text-muted-foreground hover:text-foreground'}"
-								onclick={() => choose({ view: tab.key })}
-							>
-								{tab.label}
-								{#if views}<span class="stamp text-xs text-muted-foreground"
-										>{views[tab.key]}</span
-									>{/if}
-							</button>
-						{/each}
-						<button
-							type="button"
-							role="tab"
-							aria-selected={connectionsOpen}
-							class="inline-flex min-h-8 items-center gap-1.5 rounded px-3 text-sm pressable {connectionsOpen
-								? 'bg-muted font-medium text-foreground'
-								: 'text-muted-foreground hover:text-foreground'}"
-							onclick={() => {
-								connectionsSeen = true;
-								connectionsOpen = true;
-							}}
-						>
-							<Network class="h-3.5 w-3.5" aria-hidden="true" />
-							Connections
-						</button>
-					</div>
-					<p class="text-xs text-muted-foreground">
-						{connectionsOpen
-							? 'Where your people work and live, and who overlaps.'
-							: view === 'world'
-								? 'People and organizations you deal with.'
-								: view === 'reference'
-									? 'Names that only come up in passing. Still found by search and chat.'
-									: "Words the sorter decided aren't people or organizations."}
-					</p>
-				</div>
-				{#if !connectionsOpen}
-					<label class="relative block">
-						<span class="sr-only">Search your knowledge</span>
-						<Search
-							class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-							aria-hidden="true"
-						/>
-						<input
-							type="search"
-							class="w-full rounded-md border border-border bg-card py-2 pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-							placeholder="Search names, companies, emails, links"
-							bind:value={query}
-							oninput={onSearchInput}
-						/>
-						{#if query}
-							<button
-								type="button"
-								class="absolute right-2 top-1/2 inline-grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted"
-								aria-label="Clear search"
 								onclick={() => {
-									query = '';
-									void refresh();
+									connectionsSeen = true;
+									connectionsOpen = true;
+									tidyOpen = false;
+									filtersOpen = false;
 								}}
 							>
-								<X class="h-3.5 w-3.5" />
+								<Network class="h-3.5 w-3.5" aria-hidden="true" />
+								Connections
 							</button>
-						{/if}
-					</label>
-					<div
-						class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0"
-						role="toolbar"
-						aria-label="Filter"
-					>
-						<button
-							type="button"
-							class="{chip} {filter === 'all' && !kind ? chipOn : chipOff}"
-							aria-pressed={filter === 'all' && !kind}
-							onclick={() => choose({ filter: 'all', kind: null })}
-						>
-							Everything <span class="stamp text-xs text-muted-foreground"
-								>{everythingCount}</span
-							>
-						</button>
-						<button
-							type="button"
-							class="{chip} {filter === 'known' ? chipOn : chipOff}"
-							aria-pressed={filter === 'known'}
-							onclick={() => choose({ filter: 'known', kind: null })}
-						>
-							People I know {#if knownCount !== null}<span
-									class="stamp text-xs text-muted-foreground">{knownCount}</span
-								>{/if}
-						</button>
-						<button
-							type="button"
-							class="{chip} {filter === 'owned' ? chipOn : chipOff}"
-							aria-pressed={filter === 'owned'}
-							onclick={() => choose({ filter: 'owned', kind: null })}
-						>
-							Mine
-						</button>
-						{#each KIND_ORDER.filter((k) => counts[k]) as k (k)}
-							{@const KindIcon = KIND_ICON[k]}
-							<button
-								type="button"
-								class="{chip} {filter === 'all' && kind === k ? chipOn : chipOff}"
-								aria-pressed={filter === 'all' && kind === k}
-								onclick={() => choose({ filter: 'all', kind: k })}
-							>
-								<KindIcon class="h-3.5 w-3.5" aria-hidden="true" />
-								{KIND_LABEL[k].many}
-								<span class="stamp text-xs text-muted-foreground">{counts[k]}</span>
-							</button>
-						{/each}
+						</div>
 					</div>
-					{#if sourceChips.length && !projectLens}
-						<div
-							class="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0"
-							role="toolbar"
-							aria-label="Where it came from"
+					<p class="sr-only" aria-live="polite">{viewHint}</p>
+					{#if !connectionsOpen}
+						<button
+							type="button"
+							class="ml-auto inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {tidyOpen
+								? 'bg-muted font-medium text-foreground'
+								: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+							aria-expanded={tidyOpen}
+							aria-controls="knowledge-tidy"
+							onclick={() => (tidyOpen = !tidyOpen)}
 						>
-							<span class="shrink-0 text-sm text-muted-foreground">From</span>
-							<button
-								type="button"
-								class="{chip} {source === null ? chipOn : chipOff}"
-								aria-pressed={source === null}
-								onclick={() => choose({ source: null })}
-							>
-								Anywhere
-							</button>
-							{#each sourceChips as key (key)}
+							{#if companyLocate.live}
+								<Loader2
+									class="h-4 w-4 animate-spin text-accent motion-reduce:animate-none"
+									aria-hidden="true"
+								/>
+							{:else}
+								<ListChecks class="h-4 w-4" aria-hidden="true" />
+							{/if}
+							Tidy up
+							{#if tidyCount}
+								<span
+									class="stamp rounded-full bg-accent/15 px-1.5 text-xs font-medium text-accent"
+									>{tidyCount.toLocaleString()}</span
+								>
+							{/if}
+							<ChevronDown
+								class="h-3.5 w-3.5 transition-transform {tidyOpen
+									? 'rotate-180'
+									: ''}"
+								aria-hidden="true"
+							/>
+						</button>
+					{/if}
+				</div>
+				{#if !connectionsOpen}
+					{#if tidyOpen}
+						<div
+							id="knowledge-tidy"
+							class="divide-y divide-border rounded-lg border border-border bg-card"
+							transition:slide={{ duration: 160 }}
+						>
+							{#if reviewCount}
+								<div class="flex items-center gap-3 px-3 py-2">
+									<GitMerge
+										class="h-4 w-4 shrink-0 text-muted-foreground"
+										aria-hidden="true"
+									/>
+									<span class="min-w-0 flex-1 text-sm text-foreground">
+										{reviewCount.toLocaleString()} possible duplicate{reviewCount ===
+										1
+											? ''
+											: 's'}
+										<span class="text-muted-foreground"
+											>· the same one saved twice?</span
+										>
+									</span>
+									<button
+										type="button"
+										class={tidyAction}
+										onclick={() => {
+											tidyOpen = false;
+											duplicatesOpen = true;
+										}}
+									>
+										Review
+									</button>
+								</div>
+							{/if}
+							{#if !companyLocate.live}
+								<div class="empty:hidden">
+									<KnowledgeLocateBanner
+										bare
+										watch={companyLocate}
+										onReview={() => {
+											tidyOpen = false;
+											companyQuestionsOpen = true;
+										}}
+										onSearchStarted={() => knowledgeResearchStarted()}
+									/>
+								</div>
+							{/if}
+							{#if linkedinMatchable}
+								<div class="flex items-center gap-3 px-3 py-2">
+									<Linkedin
+										class="h-4 w-4 shrink-0 text-muted-foreground"
+										aria-hidden="true"
+									/>
+									<span class="min-w-0 flex-1 text-sm text-foreground">
+										{linkedinMatchable.toLocaleString()} phone contact{linkedinMatchable ===
+										1
+											? ''
+											: 's'} might be on LinkedIn
+										<span class="text-muted-foreground"
+											>· same person, two cards?</span
+										>
+									</span>
+									<button
+										type="button"
+										class={tidyAction}
+										onclick={() => {
+											tidyOpen = false;
+											linkedinMatchOpen = true;
+										}}
+									>
+										Match
+									</button>
+								</div>
+							{/if}
+							<div class="flex items-center gap-3 px-3 py-2">
+								<ListChecks
+									class="h-4 w-4 shrink-0 text-muted-foreground"
+									aria-hidden="true"
+								/>
+								<span class="min-w-0 flex-1 text-sm text-foreground">
+									Go through your organizations
+									<span class="text-muted-foreground"
+										>· one at a time, likeliest junk first</span
+									>
+								</span>
 								<button
 									type="button"
-									class="{chip} {source === key ? chipOn : chipOff}"
-									aria-pressed={source === key}
-									onclick={() => choose({ source: source === key ? null : key })}
+									class={tidyAction}
+									onclick={() => {
+										tidyOpen = false;
+										cleanupOpen = true;
+									}}
 								>
-									{KNOWLEDGE_SOURCE_LABEL[key].filter}
-									<span class="stamp text-xs text-muted-foreground"
-										>{sourceCounts?.[key] ?? 0}</span
-									>
+									Start
 								</button>
-							{/each}
+							</div>
 						</div>
 					{/if}
+					{#if companyLocate.live}
+						<!-- A running lookup stays in view: its progress and Stop. -->
+						<KnowledgeLocateBanner
+							watch={companyLocate}
+							onReview={() => (companyQuestionsOpen = true)}
+							onSearchStarted={() => knowledgeResearchStarted()}
+						/>
+					{/if}
+
+					<!-- Row 2: find. Search, then the rarer narrowing behind Filters, then sort. -->
 					<div class="flex flex-wrap items-center gap-2">
-						<div
-							class="-mx-4 flex min-w-0 flex-[1_1_14rem] gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0"
-							role="toolbar"
-							aria-label="Research filter"
-						>
-							<button
-								type="button"
-								class="{chip} {researched === 'any' ? chipOn : chipOff}"
-								aria-pressed={researched === 'any'}
-								onclick={() => choose({ researched: 'any' })}
-							>
-								Any
-							</button>
-							<button
-								type="button"
-								class="{chip} {researched === 'yes' ? chipOn : chipOff}"
-								aria-pressed={researched === 'yes'}
-								onclick={() => choose({ researched: 'yes' })}
-							>
-								<Sparkles class="h-3.5 w-3.5" aria-hidden="true" /> Researched
-								{#if researchedCounts}<span
-										class="stamp text-xs text-muted-foreground"
-										>{researchedCounts.yes}</span
-									>{/if}
-							</button>
-							<button
-								type="button"
-								class="{chip} {researched === 'no' ? chipOn : chipOff}"
-								aria-pressed={researched === 'no'}
-								onclick={() => choose({ researched: 'no' })}
-							>
-								Not researched
-								{#if researchedCounts}<span
-										class="stamp text-xs text-muted-foreground"
-										>{researchedCounts.no}</span
-									>{/if}
-							</button>
-						</div>
-						{#if places.length}
-							<label
-								class="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground"
-							>
-								Place
-								<select
-									class="min-h-8 max-w-44 rounded-md border border-border bg-card px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-									value={place ?? ''}
-									onchange={(e) =>
-										choose({ place: e.currentTarget.value || null })}
+						<label class="relative block min-w-0 flex-[1_1_18rem]">
+							<span class="sr-only">Search your knowledge</span>
+							<Search
+								class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+								aria-hidden="true"
+							/>
+							<input
+								type="search"
+								class="min-h-9 w-full rounded-md border border-border bg-card py-1.5 pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+								placeholder="Search names, companies, emails, links"
+								bind:value={query}
+								oninput={onSearchInput}
+							/>
+							{#if query}
+								<button
+									type="button"
+									class="absolute right-1 top-1/2 inline-grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted"
+									aria-label="Clear search"
+									onclick={() => {
+										query = '';
+										void refresh();
+									}}
 								>
-									<option value="">Any place</option>
-									{#each places as p (p.id)}
-										<option value={p.id}>{p.name} ({p.count})</option>
-									{/each}
-								</select>
-							</label>
-						{/if}
-						<label
-							class="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground"
+									<X class="h-3.5 w-3.5" />
+								</button>
+							{/if}
+						</label>
+						<button
+							type="button"
+							class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {filtersOpen ||
+							activeFilters.length
+								? 'border-accent/60 bg-accent/5 font-medium text-foreground'
+								: 'border-border bg-card text-muted-foreground hover:text-foreground'}"
+							aria-expanded={filtersOpen}
+							aria-controls="knowledge-filters"
+							onclick={() => (filtersOpen = !filtersOpen)}
 						>
-							Sort
+							<SlidersHorizontal class="h-4 w-4" aria-hidden="true" />
+							Filters
+							{#if activeFilters.length}
+								<span
+									class="stamp rounded-full bg-accent px-1.5 text-xs font-medium text-accent-foreground"
+									>{activeFilters.length}</span
+								>
+							{/if}
+						</button>
+						<label class="relative flex shrink-0 items-center">
+							<span class="sr-only">Sort</span>
 							<select
-								class="min-h-8 rounded-md border border-border bg-card px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+								class="min-h-9 rounded-md border border-border bg-card px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
 								value={sort}
 								onchange={(e) => choose({ sort: e.currentTarget.value as Sort })}
 							>
@@ -1415,6 +1503,187 @@
 								{/each}
 							</select>
 						</label>
+					</div>
+
+					{#if filtersOpen}
+						<div
+							id="knowledge-filters"
+							class="grid gap-x-4 gap-y-2 rounded-lg border border-border bg-card p-3 sm:grid-cols-[5rem_minmax(0,1fr)] sm:items-center"
+							transition:slide={{ duration: 160 }}
+						>
+							{#if sourceChips.length && !projectLens}
+								<span class="text-xs font-medium text-muted-foreground">From</span>
+								<div
+									class="flex flex-wrap gap-2"
+									role="toolbar"
+									aria-label="Where it came from"
+								>
+									<button
+										type="button"
+										class="{chip} {source === null ? chipOn : chipOff}"
+										aria-pressed={source === null}
+										onclick={() => choose({ source: null })}
+									>
+										Anywhere
+									</button>
+									{#each sourceChips as key (key)}
+										<button
+											type="button"
+											class="{chip} {source === key ? chipOn : chipOff}"
+											aria-pressed={source === key}
+											onclick={() =>
+												choose({ source: source === key ? null : key })}
+										>
+											{KNOWLEDGE_SOURCE_LABEL[key].filter}
+											<span class="stamp text-xs text-muted-foreground"
+												>{(sourceCounts?.[key] ?? 0).toLocaleString()}</span
+											>
+										</button>
+									{/each}
+								</div>
+							{/if}
+							<span class="text-xs font-medium text-muted-foreground">Research</span>
+							<div
+								class="flex flex-wrap gap-2"
+								role="toolbar"
+								aria-label="Research filter"
+							>
+								<button
+									type="button"
+									class="{chip} {researched === 'any' ? chipOn : chipOff}"
+									aria-pressed={researched === 'any'}
+									onclick={() => choose({ researched: 'any' })}
+								>
+									Any
+								</button>
+								<button
+									type="button"
+									class="{chip} {researched === 'yes' ? chipOn : chipOff}"
+									aria-pressed={researched === 'yes'}
+									onclick={() => choose({ researched: 'yes' })}
+								>
+									<Sparkles class="h-3.5 w-3.5" aria-hidden="true" /> Researched
+									{#if researchedCounts}<span
+											class="stamp text-xs text-muted-foreground"
+											>{researchedCounts.yes.toLocaleString()}</span
+										>{/if}
+								</button>
+								<button
+									type="button"
+									class="{chip} {researched === 'no' ? chipOn : chipOff}"
+									aria-pressed={researched === 'no'}
+									onclick={() => choose({ researched: 'no' })}
+								>
+									Not researched
+									{#if researchedCounts}<span
+											class="stamp text-xs text-muted-foreground"
+											>{researchedCounts.no.toLocaleString()}</span
+										>{/if}
+								</button>
+							</div>
+							{#if places.length}
+								<label
+									for="knowledge-place"
+									class="text-xs font-medium text-muted-foreground">Place</label
+								>
+								<div>
+									<select
+										id="knowledge-place"
+										class="min-h-8 max-w-60 rounded-md border border-border bg-card px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+										value={place ?? ''}
+										onchange={(e) =>
+											choose({ place: e.currentTarget.value || null })}
+									>
+										<option value="">Any place</option>
+										{#each places as p (p.id)}
+											<option value={p.id}>{p.name} ({p.count})</option>
+										{/each}
+									</select>
+								</div>
+							{/if}
+							{#if activeFilters.length}
+								<div class="sm:col-start-2">
+									<button
+										type="button"
+										class="inline-flex min-h-8 items-center gap-1 rounded-md px-1 text-sm text-muted-foreground pressable hover:text-foreground"
+										onclick={clearFilters}
+									>
+										<X class="h-3.5 w-3.5" aria-hidden="true" /> Clear filters
+									</button>
+								</div>
+							{/if}
+						</div>
+					{/if}
+
+					<!-- Row 3: what kind of thing. One pick at a time; set filters ride along at the end. -->
+					<div
+						class="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0"
+						role="toolbar"
+						aria-label="Show"
+					>
+						<button
+							type="button"
+							class="{chip} {filter === 'all' && !kind ? chipOn : chipOff}"
+							aria-pressed={filter === 'all' && !kind}
+							onclick={() => choose({ filter: 'all', kind: null })}
+						>
+							Everything <span class="stamp text-xs text-muted-foreground"
+								>{everythingCount.toLocaleString()}</span
+							>
+						</button>
+						{#each KIND_ORDER.filter((k) => counts[k]) as k (k)}
+							{@const KindIcon = KIND_ICON[k]}
+							<button
+								type="button"
+								class="{chip} {filter === 'all' && kind === k ? chipOn : chipOff}"
+								aria-pressed={filter === 'all' && kind === k}
+								onclick={() => choose({ filter: 'all', kind: k })}
+							>
+								<KindIcon class="h-3.5 w-3.5" aria-hidden="true" />
+								{KIND_LABEL[k].many}
+								<span class="stamp text-xs text-muted-foreground"
+									>{(counts[k] ?? 0).toLocaleString()}</span
+								>
+							</button>
+						{/each}
+						<span class="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden="true"></span>
+						<button
+							type="button"
+							class="{chip} {filter === 'known' ? chipOn : chipOff}"
+							aria-pressed={filter === 'known'}
+							onclick={() => choose({ filter: 'known', kind: null })}
+						>
+							People I know {#if knownCount !== null}<span
+									class="stamp text-xs text-muted-foreground"
+									>{knownCount.toLocaleString()}</span
+								>{/if}
+						</button>
+						<button
+							type="button"
+							class="{chip} {filter === 'owned' ? chipOn : chipOff}"
+							aria-pressed={filter === 'owned'}
+							onclick={() => choose({ filter: 'owned', kind: null })}
+						>
+							Mine
+						</button>
+						{#if activeFilters.length && !filtersOpen}
+							<span class="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden="true"
+							></span>
+							{#each activeFilters as f (f.key)}
+								<button
+									type="button"
+									class="{chip} border-accent/60 bg-accent/5 text-foreground"
+									aria-label="Remove filter: {f.label}"
+									onclick={f.clear}
+								>
+									{f.label}
+									<X
+										class="h-3.5 w-3.5 text-muted-foreground"
+										aria-hidden="true"
+									/>
+								</button>
+							{/each}
+						{/if}
 					</div>
 					{#if projectLens}
 						<div
@@ -1439,21 +1708,6 @@
 								<X class="h-3.5 w-3.5" aria-hidden="true" /> Clear
 							</button>
 						</div>
-					{/if}
-					<KnowledgeLocateBanner
-						watch={companyLocate}
-						onReview={() => (companyQuestionsOpen = true)}
-						onSearchStarted={() => knowledgeResearchStarted()}
-					/>
-					{#if reviewCount}
-						<button
-							type="button"
-							class="inline-flex w-fit items-center gap-1.5 rounded-md px-1 text-sm text-muted-foreground hover:text-foreground"
-							onclick={() => (duplicatesOpen = true)}
-						>
-							<GitMerge class="h-4 w-4" aria-hidden="true" />
-							{reviewCount} possible duplicate{reviewCount === 1 ? '' : 's'} to review
-						</button>
 					{/if}
 				{/if}
 			</div>
@@ -1493,8 +1747,9 @@
 											: 'Nothing here yet.'}
 						</p>
 					{:else}
+						<!-- Phones: no table header, so select-all sits above the list. -->
 						<div
-							class="mb-1.5 flex min-h-9 items-center gap-2 text-sm text-muted-foreground"
+							class="mb-1.5 flex min-h-9 items-center gap-2 text-sm text-muted-foreground lg:hidden"
 						>
 							<label
 								class="inline-flex min-h-9 cursor-pointer items-center gap-2.5 pl-3.5"
@@ -1506,9 +1761,7 @@
 									{@attach setIndeterminate}
 									onchange={toggleAllShown}
 								/>
-								{pickedCount
-									? `${pickedCount} selected`
-									: 'Select all shown, or tick a few to research, merge or remove at once'}
+								{pickedCount ? `${pickedCount} selected` : 'Select all shown'}
 							</label>
 						</div>
 						<div
@@ -1521,7 +1774,19 @@
 								role="group"
 								aria-label="Sort by column"
 							>
-								<span></span>
+								<label
+									class="flex cursor-pointer items-center justify-center"
+									title="Select all shown. Tick a few to research, merge or remove at once."
+								>
+									<input
+										type="checkbox"
+										class="h-4 w-4 rounded border-border"
+										aria-label="Select all shown"
+										checked={allShownPicked}
+										{@attach setIndeterminate}
+										onchange={toggleAllShown}
+									/>
+								</label>
 								{#each KNOWLEDGE_SORT_COLUMNS as column (column.key)}
 									{@const active = sort === column.key}
 									<button
@@ -1860,6 +2125,18 @@
 			onClose={closeCleanup}
 			onOpenEntry={(id) => {
 				closeCleanup(true);
+				open(id);
+			}}
+		/>
+	</ErrorBoundary>
+{/if}
+
+{#if linkedinMatchOpen}
+	<ErrorBoundary area="LinkedIn matching">
+		<KnowledgeLinkedInMatch
+			onClose={closeLinkedInMatch}
+			onOpenEntry={(id) => {
+				closeLinkedInMatch(true);
 				open(id);
 			}}
 		/>

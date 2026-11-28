@@ -2,7 +2,15 @@
 
 # 122 — Project nesting and merge in chat
 
-**Status:** BUILDING. DJ picked the ambitious plan on 2026-10-17. See "DJ's picks and the build
+> **Status 2026-11-25 — PARK (P3).** Chat can nest and combine projects with a card, and both work
+> live (WP1–WP6 shipped in `184fdb859` + `c98f2a687`; the paid check passed). Left: the real Cadre
+> combine. "The Cadre" is nested under Wayne Strategies, but "The Cadre Content Operations" is still
+> a separate project with 4 members, and prod has 0 merged projects. Its blocker, the 2 upcoming
+> events, is gone: they passed. Also left: WP7, the Organize move card (never built), and 4 polish
+> items. Wake when DJ runs the combine in chat or asks for the move card. The
+> `20261017190000` CHECK is applied in prod.
+
+**Status:** ~~BUILDING~~ (see 2026-11-25 status above). DJ picked the ambitious plan on 2026-10-17. See "DJ's picks and the build
 plan" directly below; it supersedes the owner questions and phase table further down.  
 **Priority:** P2 · **Opened:** 2026-10-17 · **Owner:** DJ picks the forks; Claude builds
 

@@ -22,6 +22,7 @@
 		GitMerge,
 		Globe,
 		Info,
+		Linkedin,
 		Loader2,
 		Lock,
 		MessageSquare,
@@ -35,10 +36,12 @@
 	import { toastService } from '$lib/stores/toast.store';
 	import { safeHref } from '$lib/components/tables/table-cell-format';
 	import {
-		addablePredicates,
 		CONTACT_PREDICATES,
 		contactAction,
 		contactHref,
+		contactLabel,
+		addDetailOptions,
+		profileOf,
 		DETAIL_PREDICATES,
 		displayValue,
 		KIND_ICON,
@@ -56,6 +59,7 @@
 	import KnowledgeNameUpdates from './KnowledgeNameUpdates.svelte';
 	import KnowledgeSharePanel from './KnowledgeSharePanel.svelte';
 	import KnowledgeSimilarPeople from './KnowledgeSimilarPeople.svelte';
+	import KnowledgeAddDetail from './KnowledgeAddDetail.svelte';
 	import KnowledgeCompanyQuestion from './KnowledgeCompanyQuestion.svelte';
 	import { companyLocate } from './company-locate.svelte';
 	import type { CompanyQuestionChoice } from './company-locate-client';
@@ -118,10 +122,8 @@
 	let openSource = $state<string | null>(null);
 	let editingName = $state(false);
 	let nameDraft = $state('');
-	let adding = $state(false);
-	let addPredicate = $state('');
-	let addValue = $state('');
-	let saving = $state(false);
+	/** The add form is open, on this choice ("email", "profile_url:linkedin"). */
+	let adding = $state<string | null>(null);
 	let confirmDelete = $state(false);
 	let confirmNotThis = $state(false);
 	let rejecting = $state(false);
@@ -182,8 +184,11 @@
 		(detail?.incoming ?? []).find((f) => f.predicate === 'owns' && f.entity?.is_self) ?? null
 	);
 	const incoming = $derived(group((detail?.incoming ?? []).filter((f) => !f.entity?.is_self)));
-	const addOptions = $derived(
-		entity ? addablePredicates(entity.kind).filter((p) => !p.entity) : []
+	/** A person with no LinkedIn yet: offer to find theirs among the LinkedIn people. */
+	const needsLinkedIn = $derived(
+		entity?.kind === 'person' &&
+			!entity.is_self &&
+			!visibleFacts.some((f) => profileOf(f)?.platform === 'linkedin')
 	);
 
 	async function load(id: string, quiet = false) {
@@ -312,25 +317,6 @@
 			onChanged?.();
 		} catch (error) {
 			toastService.error(error instanceof Error ? error.message : 'Could not remove');
-		}
-	}
-
-	async function addDetail(event: SubmitEvent) {
-		event.preventDefault();
-		if (!entity || !addPredicate || !addValue.trim()) return;
-		saving = true;
-		try {
-			await knowledgeApi.addFacts(entity.id, [
-				{ predicate: addPredicate, value: addValue.trim() }
-			]);
-			addValue = '';
-			adding = false;
-			await load(entity.id, true);
-			onChanged?.();
-		} catch (error) {
-			toastService.error(error instanceof Error ? error.message : 'Could not save');
-		} finally {
-			saving = false;
 		}
 	}
 
@@ -816,7 +802,7 @@
 									class="{rowClass} flex-1"
 								>
 									<span class="w-16 shrink-0 text-xs text-muted-foreground"
-										>{fact.label}</span
+										>{contactLabel(fact)}</span
 									>
 									<span class="min-w-0 flex-1 truncate">{displayValue(fact)}</span
 									>
@@ -833,7 +819,12 @@
 									class={iconButton}
 									aria-label="Copy {displayValue(fact)}"
 									title="Copy"
-									onclick={() => void copy(displayValue(fact))}
+									onclick={() =>
+										void copy(
+											fact.predicate === 'profile_url'
+												? (fact.value ?? '')
+												: displayValue(fact)
+										)}
 								>
 									<Copy class="h-3.5 w-3.5" />
 								</button>
@@ -960,56 +951,50 @@
 		{/if}
 
 		{#if adding}
-			<form
-				class="flex min-w-0 flex-col gap-2 rounded-md border border-border p-2.5"
-				onsubmit={addDetail}
-			>
-				<div class="flex min-w-0 gap-2">
-					<select
-						class="w-36 shrink-0 rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-						bind:value={addPredicate}
-						aria-label="What to add"
-					>
-						{#each addOptions as option (option.key)}
-							<option value={option.key}>{option.label}</option>
-						{/each}
-					</select>
-					<input
-						class="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-						bind:value={addValue}
-						aria-label="Value"
-						placeholder="Value"
-						maxlength="2000"
-					/>
-				</div>
-				<div class="flex justify-end gap-2">
-					<button
-						type="button"
-						class="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted"
-						onclick={() => (adding = false)}>Cancel</button
-					>
-					<button
-						type="submit"
-						class="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-accent-foreground disabled:opacity-60"
-						disabled={saving || !addValue.trim()}
-					>
-						Save
-					</button>
-				</div>
-			</form>
+			{#key adding}
+				<KnowledgeAddDetail
+					entity={{ id: entity.id, name: entity.name, kind: entity.kind }}
+					initial={adding}
+					canMerge={isOwn && !entity.is_self}
+					onSaved={() => {
+						adding = null;
+						void load(entity.id, true);
+						onChanged?.();
+					}}
+					onCancel={() => (adding = null)}
+					onMerge={onMerge
+						? (otherId) => {
+								adding = null;
+								onMerge?.({
+									id: entity.id,
+									name: entity.name,
+									kind: entity.kind,
+									with: [otherId]
+								});
+							}
+						: undefined}
+				/>
+			{/key}
 		{/if}
 
 		<div class="flex flex-wrap items-center gap-1 border-t border-border pt-3">
 			<button
 				type="button"
 				class="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground pressable hover:bg-muted hover:text-foreground"
-				onclick={() => {
-					addPredicate = addOptions[0]?.key ?? '';
-					adding = true;
-				}}
+				onclick={() => (adding = addDetailOptions(entity.kind)[0]?.key ?? null)}
 			>
 				<Plus class="h-3.5 w-3.5" aria-hidden="true" /> Add detail
 			</button>
+			{#if needsLinkedIn && adding !== 'profile_url:linkedin'}
+				<button
+					type="button"
+					class="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground pressable hover:bg-muted hover:text-foreground"
+					title="Find them among your LinkedIn people, or paste their link"
+					onclick={() => (adding = 'profile_url:linkedin')}
+				>
+					<Linkedin class="h-3.5 w-3.5" aria-hidden="true" /> LinkedIn…
+				</button>
+			{/if}
 			{#if sortable}
 				{#if droppedAsNotName || entity?.circle === 'public'}
 					<button

@@ -2,6 +2,17 @@
 
 # Tasker 103 — Privacy audit: keep less, delete for real, say exactly what we do
 
+> **Status 2026-11-25 — KEEP (P1).** Deletion now works in prod: the tombstone fix (`20261004213000`) and handoff/Trash
+> (`20261004220000`) are applied and their code is deployed; one real account deletion completed 2026-11-18
+> (requested 10-19), and the receipt shows auth user gone, 0 storage objects, actor tombstoned. **But the PostHog step
+> recorded `failed`** (env is set, so the API call failed) and there is no retry, so /privacy's "we also delete your
+> analytics profile" (CLAIMS D6) was false for that person. **Left:** fix/retry PostHog deletion and re-run it for that
+> user; DJ's env items (Railway models, dead non-ZDR keys, OpenRouter logging off, Supabase backup window); the paid
+> ZDR check (needs DJ's OK); the two-account handoff/Trash live check; DATA_INVENTORY open items 13–18. Gmail
+> backfill is moot (0 stored rows). `scripts/account-deletion-proof/run.sh` fails on the current Supabase CLI (inline
+> SQL needs `-f`). The project_calendars leave gap is covered: fan-out filters to current members (`20261105120600`).
+> The body's "uncommitted / web NOT deployed" notes are stale.
+>
 > **Audit 2026-10-04 — ACTIVE.** The code is pushed and deployed (76302509d + ef6840078), all 10 migrations `190000`–`190600` are applied, the crons run, and the first purge ran clean (memory, 09-25). The "uncommitted / not deployed" status below is stale. The exit is blocked: **account deletion fails in prod**. `finalize_account_deletion_database` (`20260924190100`, line 674) sets human actors' `user_id` to NULL, which violates `chk_actor_identity`. This was found on 09-30 and noted in e10cd5e68; there have been 0 deletion requests so far.
 > **Left:** fix deletion, then prove it end to end on a test account. DJ's env items: Railway models, removing the dead non-ZDR keys, and turning OpenRouter logging off. The paid ZDR check needs DJ's OK. Retention windows and delete edge cases are in DATA_INVENTORY Open items 13–18. **Priority:** P0. **Recommend:** keep.
 
@@ -311,3 +322,13 @@ went with them.
 - Related: [36 — Gmail relevance Phase A](36-gmail-project-relevance-phase-a.md) (retention receipt),
   [76 — Production database security](76-production-database-security-containment.md),
   `docs/architecture/JEV_EMAIL_SCAN_2026-09-24.md`.
+
+## Moved in from closed trackers (2026-11-25)
+
+- **Password-reset login CSRF (low, from 115):** `apps/web/src/routes/auth/reset-password/+page.server.ts`
+  still accepts a bare recovery `token_hash` through `verifyOtp`, so someone can mail a victim their
+  own recovery link and the victim lands signed into the sender's account (they do see the reset
+  page). `/auth/confirm` closed this same gap on 10-04; apply the same rule here. Re-confirmed in
+  code 2026-11-25.
+- **Privacy version (from 147):** `CURRENT_PRIVACY_VERSION` is still `'2026-10-23'` though the privacy
+  page changed on 11-15. Decide whether that change needs re-consent; bump or record why not.

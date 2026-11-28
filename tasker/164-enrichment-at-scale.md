@@ -2,7 +2,9 @@
 
 # 164 — Find more at scale: async queue, bulk enrich, hill-climbing research agent
 
-**Status:** PHASE 1 BUILT · PART A "GET IT RIGHT" SHIPPED (code committed by 2026-11-18; migration 20261118100000 APPLIED, file committed 22bc8dad1) · **Opened:** 2026-11-17 · **Parent:** 160 · **Size:** ambitious
+> **Status 2026-11-25 — PARK (P3).** Phase 1 is live. The /knowledge Researched filter, multi-select, "Enrich N", the dialog, the tray, card Find more, chat wrap-up capture and "Not this one" are all committed and deployed. Migrations `20261117100000` and `20261118100000` are in the prod ledger. Prod has 12 enrichment runs, 32 targets (all done) and 2 runs of 5 or more targets, the last on 11-24. Every "UNCOMMITTED" and "Not applied" note below is stale. Phase 1 loose ends (not blocking): no sign of a 15-entry tray run by DJ (the runs since 11-18 are single entries); tray and selection bar never checked at phone width; DJ's veto-able calls (chat web facts active vs suggested, 3 Part A defaults) were never answered. Phase 2 (the 45-entry scored eval, which needs DJ to confirm `truth.json`; the Jev research loop; parallel reads; the scale layer) is PARKED by DJ 11-25 (knowledge freeze). Wake: someone other than DJ uses knowledge features. Unknown: whether the agentic-chat worker has redeployed since `PRIVATE_SERPER_API_KEY` was set with `--skip-deploys`, so chat web search may still be on Tavily.
+
+**Status:** PARKED · Phase 1 + Part A "Get it right" SHIPPED (migrations 20261117100000 + 20261118100000 APPLIED) · Phase 2 parked · **Opened:** 2026-11-17 · **Parent:** 160 · **Size:** ambitious
 **DJ (2026-11-17):** "a hill-climbing agentic task … I really want to be able to enrich this
 data and have this scale … use a combination of Jev and searching the web and just be able to
 find good information … I really like what we got so far. I want to make this really nice."

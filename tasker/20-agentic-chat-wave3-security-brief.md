@@ -2,13 +2,16 @@
 
 # Task 20 — Agentic Chat Backend: Wave 3 (Security) + Wave 2 tail
 
-> **Audit 2026-10-04 — ACTIVE (new gap).** The original scope shipped by 08-30. D4b's off-in-Production flag is moot: the
-> legacy engine it gated was deleted (`35bbbd3c5`, merged `6d787284c`, 09-04). **Left:** nothing listed here.
-> New gap: S1's "writes need review after email/web content is read" rule lived in the deleted
-> `turn-security-policy.ts`. I found no worker equivalent, and calendar writes go through the direct-write lane.
-> (Re-checked: `write-routing.ts` review reasons cover only target resolution and source fidelity. Email
-> text is framed as untrusted in the prompt, and web egress taint still blocks exfiltration.)
-> **Priority:** P1 (that gap). **Recommend:** keep (rescope to that gap + 35's injection test).
+> **Status 2026-11-25 — KEEP (P2).** The S1 gap is closed and live: once a chat turn reads email, web or calendar
+> content, its writes go to the reviewer (`external_content_requires_review` in `write-routing.ts`, committed
+> b3968cb4c/f03d04d2f; the Railway agentic-chat worker `/health` reports 6a85acb67). The seeded-email injection is a
+> free passing test. **Left:** (1) the paid seeded-email prod-battery case proving the reviewer resists the
+> injection (a few cents, needs DJ's OK); (2) DJ's call on the known second-order gaps listed at the bottom
+> (email pasted into a doc, next-turn action on an email summary, the unreviewed Research Log append).
+> D4b's Production flag is moot (legacy engine deleted 09-04).
+
+> **Audit 2026-10-04 — superseded by the 2026-11-25 line above.** ~~New gap: no worker equivalent of S1~~ — rebuilt
+> on the worker 10-04 and now deployed.
 
 > **2026-08-30 implementation update:** the Wave 3 security work is implemented and deployed. The
 > immediate boundary slice is live: **S2** blocks automatic third-party images only in assistant Markdown; **C1**

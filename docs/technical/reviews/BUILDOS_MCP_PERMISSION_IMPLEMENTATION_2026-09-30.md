@@ -88,3 +88,16 @@ Rollback through `set_agent_permission_feature(false)`: it increments the epoch 
 Proposal payloads expire 30 days after terminal status; durable minimal receipts/hashes remain with the connection. Account deletion cascades to the new stores, and deletion-requested accounts fail authentication/approval immediately. See [DATA_INVENTORY](../../privacy/DATA_INVENTORY.md) and [CLAIMS](../../privacy/CLAIMS.md).
 
 No deployment, feature enablement, plugin publication, live browser consent or paid test was performed in this implementation task.
+
+## Follow-up: ChatGPT/Codex reconnect loop (2026-10-04, closed 2026-11-25)
+
+After this change, every new consent failed at token exchange: `exchange_agent_oauth_credential`
+compared `(source->'policy_snapshot'-'epoch')`, where subtraction binds before JSON extraction, so
+PostgreSQL raised `42725 operator is not unique: unknown - unknown`. Codes were issued but never
+exchanged, and hosts showed "authorization is invalid or has expired" and asked to reconnect.
+Fixed by `20261004192534_agent_oauth_consent_snapshot_precedence.sql` (applied 2026-10-04). The
+OAuth connector now returns `server_error` for unexpected exchange failures, and the duplicate
+direct `plugins/buildos/.mcp.json` was removed (f52586c25). On 2026-11-25 the ChatGPT client was
+still rotating refresh tokens and reading on its own. Loose ends: about 13 "missing authorization
+header" calls since 10-06 carry no client metadata; two stale refresh tokens from before 10-05 are
+unrevoked. Full investigation: tracker 116 in git history.

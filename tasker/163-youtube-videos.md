@@ -2,7 +2,9 @@
 
 # 163 — YouTube watch history + local transcripts (index, don't hoard)
 
-**Status:** OPEN (needs DJ's Takeout file) · **Opened:** 2026-11-17 · **Parent:** 160
+> **Status 2026-11-25 — PARK (P3).** Not started: nothing in the code reads a Takeout `watch-history.json` or local transcripts. DJ parked it 11-25 (knowledge freeze). Wake: someone other than DJ uses knowledge features, and DJ supplies his Takeout file.
+
+**Status:** PARKED (not started; needs DJ's Takeout file) · **Opened:** 2026-11-17 · **Parent:** 160
 **DJ (2026-11-17):** not his channel. He'll upload his **YouTube watch history** (Google Takeout),
 plus **transcripts he made locally** of videos. "I don't want to ingest a ton of random
 information for information's sake," but wants to find things fast and see connections.

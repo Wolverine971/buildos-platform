@@ -53,6 +53,8 @@ interface Prepared {
 	name: string;
 	tokens: string[];
 	employers: Set<string>;
+	/** "Nick Z" → "z": a last-name initial, which personNameTokens drops. */
+	lastInitial: string | null;
 }
 
 function prepare(person: SimilarPersonInput): Prepared {
@@ -60,8 +62,35 @@ function prepare(person: SimilarPersonInput): Prepared {
 		id: person.id,
 		name: person.name,
 		tokens: personNameTokens(person.name),
-		employers: new Set(person.employerIds ?? [])
+		employers: new Set(person.employerIds ?? []),
+		lastInitial: lastInitialOf(person.name)
 	};
+}
+
+function lastInitialOf(name: string): string | null {
+	const words = name
+		.normalize('NFD')
+		.replace(/\p{M}+/gu, '')
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
+		.trim()
+		.split(' ');
+	const last = words[words.length - 1];
+	return words.length >= 2 && last?.length === 1 ? last : null;
+}
+
+/**
+ * A last-name initial that rules the pair out: "Nick Z" is not "Nick O" and not "Nick Owens".
+ * ("Nick Z" / "Nick Zeller" and "Ian T" / "Ian" stay possible.)
+ */
+function initialsClash(a: Prepared, b: Prepared): boolean {
+	const clash = (x: Prepared, y: Prepared) => {
+		if (!x.lastInitial) return false;
+		if (y.lastInitial) return y.lastInitial !== x.lastInitial;
+		const last = y.tokens.length >= 2 ? y.tokens[y.tokens.length - 1]! : null;
+		return last !== null && !last.startsWith(x.lastInitial);
+	};
+	return clash(a, b) || clash(b, a);
 }
 
 const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -102,6 +131,7 @@ function differentEmployers(a: Prepared, b: Prepared): boolean {
 
 function compare(a: Prepared, b: Prepared): SimilarMatch | null {
 	if (!a.tokens.length || !b.tokens.length || a.id === b.id) return null;
+	if (initialsClash(a, b)) return null;
 	if (a.tokens.join(' ') === b.tokens.join(' '))
 		return differentEmployers(a, b)
 			? { rule: 'same_name', reason: 'Same name, different company', score: 0.5 }

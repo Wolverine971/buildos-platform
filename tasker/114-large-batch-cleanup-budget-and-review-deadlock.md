@@ -2,6 +2,12 @@
 
 # Tasker 114 — Large write batches fail: reasoning eats the output budget, and the reviewer deadlocks on completeness
 
+> **Status 2026-11-25 — PARK (P3).** The fixes are live (committed and deployed long ago), but a
+> large cleanup batch (~25 changes) has never been proven to land in one go in prod: no replay since
+> the two failed ones on 09-30. Wake when a large write batch fails in a real chat, or DJ approves the
+> ~$0.06–0.10 replay. Still true in prod 11-25: effect `094a68ea` is `uncertain` (the only one), "AI
+> Workshop Outline at iCode 2" is still a draft. The cleanup-card click-through lives in tracker 38.
+>
 > **Audit 2026-10-04 — SHIPPED, VERIFY LIVE.** Shipped in `ef69ffd8c` + `5f95206ca` (09-30); 3
 > migrations applied; deployed. No replay has run on this code; both earlier replays failed.
 > **Left:** reconcile uncertain effect `094a68ea` (free), then one approved batch turn (~$0.06–0.10).
@@ -12,8 +18,9 @@
 final repair migrations are applied and recorded in production, with function hashes and
 server-only grants verified. Archive concurrency, failed-turn disclosure/continuity, reviewer
 candidate grounding, full proposal recall, and provider-budget telemetry are repaired and
-covered by free focused checks. Web and worker still report `baa0f470c` in the free preflight;
-deploy both before validating this code. Two separately approved production replays **failed
+covered by free focused checks. ~~Web and worker still report `baa0f470c` in the free preflight;
+deploy both before validating this code.~~ (Deployed; prod web + queue worker are at `6a85acb67`
+as of 2026-11-25.) Two separately approved production replays **failed
 cleanup acceptance**; neither is a passing result. Reconcile ws07's uncertain archive before
 replaying that target, and obtain fresh approval for any paid replay. See the final closeout below.
 · **Opened:** 2026-09-29

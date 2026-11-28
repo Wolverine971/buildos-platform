@@ -2,6 +2,8 @@
 
 # 62 — Agent Chat modal state/orchestration decomposition
 
+> **Status 2026-11-25 — PARK (P3).** Still not done: `AgentChatModal.svelte` grew to 3,651 lines (21 commits since 10-04). Small pieces did move out (history, URL, pending-change, capture-receipts controllers, 10-18..10-26) and the chat core moved to `packages/agentic-chat-client` for mobile, but subscription/lifecycle orchestration still lives in the modal. Wake: a modal change gets hard to land.
+>
 > **Audit 2026-10-04 — PARKED.** Never started. `AgentChatModal.svelte` grew from ~2,990 to 3,365 lines
 > after 08-25. No controller has been extracted since June; later chat UI work (leases, live preview,
 > shared-doc cards) kept landing in the modal.

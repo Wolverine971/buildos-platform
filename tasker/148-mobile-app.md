@@ -2,7 +2,9 @@
 
 # 148 — BuildOS iPhone app (Expo): Phase 0 groundwork + Phase 1 shell
 
-**Status (2026-11-18):** Phases 0–4, native chat, the daily brief, the new Today and the Account & data entry are COMMITTED (latest `c3eba8749`, 11-13). The AI Inbox on the phone is BUILT 11-18, UNCOMMITTED (see the last two sections). Never run on a real iPhone; no Apple Developer or Expo account yet. · **Opened:** 2026-10-28 · **Owner:** Claude
+> **Status 2026-11-25 — KEEP (P2).** The app has still never run on a real iPhone and can't ship: Apple Developer + Expo accounts (DJ) gate Phase 5 (dev build, push, sign-in, TestFlight), and account-deletion proof (with DJ, tracker 103) gates App Review. Also left: inbox extras (Next 2026-11-18 items 4–5), the phone still says "Pulled in N" where the web now says "Looked through · opened · changed" (from closed 157), and a web `svelte-check` after the inbox package move (CI hasn't reached typecheck; it fails earlier on SQL contracts). The inbox chunk is committed (`6caae885e`).
+
+**Status (2026-11-18):** Phases 0–4, native chat, the daily brief, the new Today and the Account & data entry are COMMITTED (latest `c3eba8749`, 11-13). The AI Inbox on the phone is BUILT 11-18, ~~UNCOMMITTED~~ committed in `6caae885e` (see the last two sections). Never run on a real iPhone; no Apple Developer or Expo account yet. · **Opened:** 2026-10-28 · **Owner:** Claude
 **Plan:** `docs/specs/MOBILE_APP_PLAN_2026-10-23.md` · **App:** `apps/mobile/README.md` · **Auth design:** `docs/architecture/AUTHENTICATION_AND_PERMISSIONS.md` → "Native app sessions"
 
 ## What users get

@@ -28,6 +28,9 @@ import {
 	KNOWLEDGE_SOURCE_LABEL,
 	KNOWLEDGE_SOURCES,
 	knowledgeSortDefaultDir,
+	describeSocialProfile,
+	SOCIAL_PLATFORMS,
+	type SocialPlatform,
 	type KnowledgeSource,
 	type ContactFileSummary,
 	type ParsedContactFile
@@ -101,6 +104,34 @@ export function knowledgeAddedLine(
 	return via ? `Added ${date} from ${via}` : `Added ${date}`;
 }
 export { MERGE_MAX } from '@buildos/shared-agent-ops/knowledge';
+export {
+	parseSocialProfile,
+	socialProfileFromUrl,
+	type SocialPlatform
+} from '@buildos/shared-agent-ops/knowledge';
+
+/** A LinkedIn person this entry might be ("Match to LinkedIn"). */
+export interface LinkedInCandidate extends KnowledgeEntitySummary {
+	/** "in/jane-doe". */
+	linkedin: string | null;
+	/** Why it came up; null for a typed search hit. */
+	reason: string | null;
+	score: number | null;
+	about: KnowledgeReviewAbout | null;
+}
+
+export interface LinkedInQueueItem {
+	person: KnowledgeEntitySummary & { about: KnowledgeReviewAbout | null };
+	candidates: LinkedInCandidate[];
+}
+
+export interface LinkedInQueuePage {
+	/** Phone contacts with no LinkedIn yet. */
+	phone_only: number;
+	/** Of those, how many have a likely LinkedIn twin (before `skip`). */
+	matchable: number;
+	items: LinkedInQueueItem[];
+}
 
 export interface KnowledgeLinkedRecord {
 	id: string;
@@ -483,6 +514,22 @@ export const knowledgeApi = {
 			`/api/knowledge/entities/${entityId}/similar`
 		);
 	},
+	/** LinkedIn people this one might be: look-alikes, or name matches for `query`. */
+	linkedinMatches(entityId: string, query = '', signal?: AbortSignal) {
+		const q = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+		return call<{ people: LinkedInCandidate[] }>(
+			`/api/knowledge/entities/${entityId}/linkedin-match${q}`,
+			{ signal }
+		);
+	},
+	/** Phone contacts with a likely LinkedIn twin, likeliest first (`skip`: skipped already). */
+	linkedinQueue(skip: string[] = []) {
+		const q = skip.length ? `?skip=${skip.join(',')}` : '';
+		return call<LinkedInQueuePage>(`/api/knowledge/linkedin-match${q}`);
+	},
+	linkedinQueueCount() {
+		return call<LinkedInQueuePage>(`/api/knowledge/linkedin-match?count=1`);
+	},
 	/** Look through every person for look-alikes and add them to the duplicates review. */
 	sweepDuplicates() {
 		return call<KnowledgeSimilarSweep>(`/api/knowledge/merge/sweep`, { method: 'POST' });
@@ -576,8 +623,11 @@ export function displayUrl(value: string): string {
 export function displayValue(fact: KnowledgeFactView): string {
 	const value = fact.value ?? '';
 	if (fact.predicate === 'phone') return displayPhone(value);
-	if (['homepage', 'url', 'profile_url', 'thumbnail_url'].includes(fact.predicate))
-		return displayUrl(value);
+	if (fact.predicate === 'profile_url') {
+		const profile = describeSocialProfile(value, fact.qualifiers?.platform);
+		return profile ? profile.handle : displayUrl(value);
+	}
+	if (['homepage', 'url', 'thumbnail_url'].includes(fact.predicate)) return displayUrl(value);
 	if (fact.predicate === 'duration_seconds') {
 		const total = Number(value);
 		if (Number.isFinite(total)) {
@@ -601,12 +651,77 @@ export function displayValue(fact: KnowledgeFactView): string {
 }
 
 /** Short text for qualifiers worth showing: a job title, how you know someone, a label. */
+/** A profile link read as a known platform ("LinkedIn", "@djwayne"); null for other links. */
+export function profileOf(fact: KnowledgeFactView) {
+	if (fact.predicate !== 'profile_url' || !fact.value) return null;
+	return describeSocialProfile(fact.value, fact.qualifiers?.platform);
+}
+
+/** The row label on a card: the platform for a profile link, else the detail's own label. */
+export function contactLabel(fact: KnowledgeFactView): string {
+	return profileOf(fact)?.label ?? fact.label;
+}
+
+/** One choice in a card's "add a detail" menu. */
+export interface AddDetailOption {
+	/** Unique in the menu: the predicate, or "profile_url:<platform>". */
+	key: string;
+	label: string;
+	predicate: string;
+	platform: SocialPlatform | null;
+	placeholder: string;
+	/** Menu section: social profiles sit together. */
+	group: 'detail' | 'social';
+}
+
+/**
+ * The value details a person can add by hand: the kind's plain predicates, with "Profile link"
+ * opened up into one choice per platform (LinkedIn, Instagram, X…) right after Website.
+ */
+export function addDetailOptions(kind: KnowledgeKind): AddDetailOption[] {
+	const out: AddDetailOption[] = [];
+	for (const p of addablePredicates(kind)) {
+		if (p.entity) continue;
+		if (p.key !== 'profile_url') {
+			out.push({
+				key: p.key,
+				label: p.label,
+				predicate: p.key,
+				platform: null,
+				placeholder: 'Value',
+				group: 'detail'
+			});
+			continue;
+		}
+		for (const platform of SOCIAL_PLATFORMS)
+			out.push({
+				key: `profile_url:${platform.key}`,
+				label: platform.label,
+				predicate: 'profile_url',
+				platform: platform.key,
+				placeholder: platform.placeholder,
+				group: 'social'
+			});
+		out.push({
+			key: 'profile_url',
+			label: 'Other profile link',
+			predicate: 'profile_url',
+			platform: null,
+			placeholder: 'https://…',
+			group: 'social'
+		});
+	}
+	return out;
+}
+
 export function qualifierNote(fact: KnowledgeFactView): string | null {
 	const q = fact.qualifiers ?? {};
 	const parts: string[] = [];
 	if (typeof q.title === 'string') parts.push(q.title);
 	if (typeof q.label === 'string') parts.push(q.label);
-	if (typeof q.platform === 'string') parts.push(q.platform);
+	// A profile row is already labelled with its platform ("Instagram").
+	if (typeof q.platform === 'string' && !(fact.predicate === 'profile_url' && profileOf(fact)))
+		parts.push(q.platform);
 	if (typeof q.role === 'string') parts.push(q.role);
 	if (q.current === false || fact.valid_to) parts.push('past');
 	return parts.length ? parts.join(' · ') : null;

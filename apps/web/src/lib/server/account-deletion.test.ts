@@ -98,7 +98,7 @@ const REQUEST = {
 };
 
 type FakeAdminOptions = {
-	libriPurgeError?: Error;
+	libriPurgeError?: Error | { message: string; code?: string; details?: string };
 	tableRows?: Record<string, unknown[]>;
 };
 
@@ -275,6 +275,32 @@ describe('processDueAccountDeletions', () => {
 			table: 'account_deletion_requests',
 			values: expect.objectContaining({ status: 'failed', last_error: 'libri blocked' })
 		});
+	});
+
+	it('records a readable reason when the database refuses the purge', async () => {
+		// Supabase returns a plain object, not an Error: this is the shape production threw
+		// when a beta membership row blocked the purge (2026-11-25) and the request recorded
+		// "[object Object]".
+		const fake = createFakeAdmin({
+			libriPurgeError: {
+				message:
+					'update or delete on table "beta_signups" violates foreign key constraint "beta_members_signup_id_fkey"',
+				code: '23503',
+				details: 'Key (email)=(gone.person@example.com) is still referenced.'
+			}
+		});
+		mocks.createAdminSupabaseClient.mockReturnValue(fake.admin);
+
+		const result = await processDueAccountDeletions();
+
+		expect(result).toMatchObject({ completed: 0, failed: 1 });
+		const failure = fake.updates.find(
+			(update) =>
+				update.table === 'account_deletion_requests' && update.values.status === 'failed'
+		);
+		expect(failure?.values.last_error).toBe(
+			'update or delete on table "beta_signups" violates foreign key constraint "beta_members_signup_id_fkey" (23503)'
+		);
 	});
 });
 

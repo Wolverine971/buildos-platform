@@ -9,6 +9,8 @@ import { saveOnboardingProgress } from '$lib/server/onboarding-progress';
 import { workspaceHasLiveItems } from '$lib/server/workspace-guard';
 import { isValidUUID } from '$lib/utils/operations/validation-utils';
 import { ONBOARDING_STEPS } from '$lib/utils/onboarding-state';
+import { enableFirstProjectBriefEmail } from '$lib/server/first-project-brief';
+import { createAdminSupabaseClient } from '$lib/supabase/admin';
 
 const VALID_INTENTS = new Set(['organize', 'plan', 'unstuck', 'explore']);
 const VALID_STAKES = new Set(['high', 'medium', 'low']);
@@ -47,6 +49,21 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				}
 				await saveOnboardingProgress(locals, user.id, step, projectId);
 				return ApiResponse.success({ step });
+			}
+			case 'enable_first_brief': {
+				// First project just landed: switch the morning brief email on unless the
+				// person has already made a brief choice. Safe to call again.
+				const brief = await enableFirstProjectBriefEmail({
+					supabase,
+					admin: createAdminSupabaseClient(),
+					user,
+					browserTimezone: body.timezone
+				});
+				if (brief.turnedOn)
+					await captureServerEvent(user.id, 'first_brief_email_enabled', {
+						timezone: brief.timezone
+					});
+				return ApiResponse.success({ brief });
 			}
 			case 'save_intent_stakes': {
 				const { intent, stakes } = body;

@@ -2,6 +2,8 @@
 
 # 46 — Finish and retire the legacy project/task/phase generation
 
+> **Status 2026-11-25 — PARK (P3).** No user-facing payoff; nothing moved. Prod still holds 64 legacy `projects` / 650 `tasks` / 113 `phases` (newest edit 2025-11-26) and `routes/admin/migration` still exists. Left: W1–W4. Wake: a schema change that the legacy FKs block, or DJ wants the tables gone.
+>
 > **Audit 2026-10-04 — PARKED.** Nothing has moved since 08-04. The legacy `projects`/`tasks`/`phases`/`phase_tasks` tables and the admin migration UI (`routes/admin/migration`) remain. `search_all_content` still reads legacy tables, but its `/api/search` endpoint has no UI caller. Tasker 104 contained the legacy admin RPCs (`20260924202321`).
 > **Left:** W1–W4 (258 unmapped rows, FK cutover, archive, guarded drop). There's no user-facing payoff.
 > **Priority:** P3. **Recommend:** park.

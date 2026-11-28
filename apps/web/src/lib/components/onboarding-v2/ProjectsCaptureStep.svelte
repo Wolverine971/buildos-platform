@@ -1,5 +1,9 @@
 <!-- apps/web/src/lib/components/onboarding-v2/ProjectsCaptureStep.svelte -->
-<!-- Onboarding Step 2: inline first brain dump -> transformation receipt (tasker/26 WP-1/2/3).
+<!-- Onboarding Step 1: inline first brain dump -> transformation receipt (tasker/26 WP-1/2/3).
+     This is the first screen a new account sees. Anyone with nothing ready can load a
+     made-up example into the box and run it. The receipt also switches the morning brief
+     email on (with a preview and an off switch) and asks for the calendar next to the
+     tasks it would place.
      Capture phase: the user dumps messy thinking into an inline composer; submit hands the
      draft to the agentic project-create chat (the processing vehicle, auto-sent). Receipt
      phase: a compact activation packet proves what BuildOS understood, created, and will
@@ -8,15 +12,23 @@
 	import { BRAND_TAGLINE, FIRST_PROJECT_PROMPT } from '$lib/constants/brand';
 	import {
 		ArrowRight,
+		CalendarDays,
 		CheckCircle,
 		ExternalLink,
 		FolderOpen,
 		ListChecks,
 		LoaderCircle,
+		Mail,
 		MessageCircle,
 		Sparkles,
 		StickyNote
 	} from '$lib/icons/lucide';
+	import {
+		FIRST_PROJECT_EXAMPLES,
+		isUntouchedFirstProjectExample,
+		type FirstProjectExample
+	} from '$lib/constants/first-project-examples';
+	import { captureEvent } from '$lib/services/posthog';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ActivationReceipt from '$lib/components/onboarding-v3/ActivationReceipt.svelte';
 	import ProjectCreationRecovery from '$lib/components/agent/ProjectCreationRecovery.svelte';
@@ -50,10 +62,14 @@
 
 	interface Props {
 		userId: string;
+		/** Where the morning brief will be sent; shown in the receipt. */
+		userEmail?: string | null;
 		savedProjectId?: string | null;
 		busy?: boolean;
 		onPacket?: (packet: ActivationPacket) => void;
 		onNext: () => void | Promise<void>;
+		/** "Skip for now": leave without a first project. Falls back to onNext. */
+		onSkip?: () => void | Promise<void>;
 		onProjectsCreated: (
 			projectIds: string[],
 			ontologyCounts?: {
@@ -80,10 +96,12 @@
 
 	let {
 		userId,
+		userEmail = null,
 		savedProjectId = null,
 		busy = false,
 		onPacket,
 		onNext,
+		onSkip,
 		onProjectsCreated,
 		onCalendarAnalyzed,
 		intent,
@@ -104,13 +122,6 @@
 			? { duration: 0, start: 1 }
 			: { duration: 320, start: 0.96 };
 	}
-
-	const PROMPT_CHIPS = [
-		'What are you trying to finish?',
-		'What feels messy right now?',
-		'What deadlines or meetings matter?',
-		'What have you already started?'
-	];
 
 	// Raw input stays on this device, under this account. The project/milestone also live on the server.
 	type CaptureDraft = {
@@ -186,9 +197,96 @@
 		}
 	});
 
-	function appendChip(chip: string) {
-		draftText = draftText.trim() ? `${draftText.trimEnd()}\n\n${chip}\n` : `${chip}\n`;
+	// Examples only show while the box is empty or still holds one, so they never
+	// overwrite the person's own words.
+	const exampleLoaded = $derived(isUntouchedFirstProjectExample(draftText));
+	const showExamples = $derived(!creationSessionId && (!draftText.trim() || exampleLoaded));
+	// The project on the receipt was made from an example exactly as shipped.
+	const fromExample = $derived(isUntouchedFirstProjectExample(sourceText));
+
+	function loadExample(example: FirstProjectExample) {
+		draftText = example.text;
+		captureEvent('first_project_example_loaded', { example_id: example.id });
 	}
+
+	// --- Morning brief email: on by default once a first project of their own exists ---
+	type FirstBrief = { emailOn: boolean; turnedOn: boolean; timeOfDay: string; timezone: string };
+	let brief = $state<FirstBrief | null>(null);
+	let briefSaving = $state(false);
+	let briefError = $state<string | null>(null);
+	let briefRequested = false;
+
+	async function ensureFirstBrief() {
+		if (briefRequested) return;
+		briefRequested = true;
+		try {
+			const response = await fetch('/api/onboarding', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					action: 'enable_first_brief',
+					timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
+				})
+			});
+			const payload = await response.json().catch(() => null);
+			if (!response.ok || !payload?.data?.brief) throw new Error('brief not enabled');
+			brief = payload.data.brief as FirstBrief;
+		} catch {
+			// The project is saved either way; the brief can still be turned on in Profile.
+			briefRequested = false;
+		}
+	}
+
+	async function setBriefEmail(enabled: boolean) {
+		if (!brief || briefSaving) return;
+		briefSaving = true;
+		briefError = null;
+		try {
+			const response = await fetch('/api/notification-preferences', {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ should_email_daily_brief: enabled })
+			});
+			const payload = await response.json().catch(() => null);
+			if (!response.ok || payload?.success !== true) throw new Error('not saved');
+			brief = { ...brief, emailOn: enabled };
+			captureEvent(enabled ? 'first_brief_email_turned_on' : 'first_brief_email_turned_off');
+		} catch {
+			briefError = enabled
+				? 'The brief email could not be turned on. Please try again.'
+				: 'The brief email could not be turned off. Please try again.';
+		} finally {
+			briefSaving = false;
+		}
+	}
+
+	const briefTimeLabel = $derived.by(() => {
+		if (!brief) return '';
+		const [hour = 8, minute = 0] = brief.timeOfDay.split(':').map(Number);
+		const suffix = hour >= 12 ? 'PM' : 'AM';
+		return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${suffix}`;
+	});
+	// Leave the scheduler an hour of room before promising "this morning".
+	const briefFirstDay = $derived.by(() => {
+		if (!brief) return 'tomorrow';
+		try {
+			const localHour = Number(
+				new Intl.DateTimeFormat('en-US', {
+					timeZone: brief.timezone,
+					hour: 'numeric',
+					hourCycle: 'h23'
+				}).format(new Date())
+			);
+			const briefHour = Number(brief.timeOfDay.split(':')[0] ?? 8);
+			return localHour < briefHour - 1 ? 'today' : 'tomorrow';
+		} catch {
+			return 'tomorrow';
+		}
+	});
+	const receiptTasks = $derived(
+		(packet?.sample_entities ?? []).filter((entity) => entity.kind === 'task').slice(0, 3)
+	);
+	const taskCount = $derived(packet?.counts.tasks ?? 0);
 
 	// --- Agentic chat modal (project_create context, the processing vehicle) ---
 	let AgentChatModal = $state<any>(null);
@@ -375,6 +473,8 @@
 			if (requestId !== packetRequest) return;
 			packet = loaded;
 			onPacket?.(loaded);
+			// A project made from an example isn't theirs, so it doesn't start the brief.
+			if (!fromExample) void ensureFirstBrief();
 			// loadPacket also runs on OAuth restore and after adjust-in-chat closes —
 			// the review event should count the first reveal only.
 			if (!reviewedTracked) {
@@ -415,7 +515,13 @@
 		createdProjectIds = [];
 		sourceText = '';
 		await onProjectsCreated([]);
-		await onNext();
+		await (onSkip ?? onNext)();
+	}
+
+	function startOwnProject() {
+		captureEvent('first_project_example_replaced');
+		draftText = '';
+		phase = 'capture';
 	}
 
 	function handleContinue() {
@@ -613,12 +719,12 @@
 		<div class="mb-8 text-center">
 			<p class="mb-3 text-xs font-medium text-muted-foreground">{BRAND_TAGLINE}</p>
 			<h1 class="text-2xl sm:text-3xl font-medium mb-3 text-foreground">
-				{v3Prompts?.heading ?? 'Tell BuildOS what you’re working on.'}
+				{v3Prompts?.heading ?? 'What are you working on?'}
 			</h1>
 			<p class="text-base text-muted-foreground leading-relaxed max-w-xl mx-auto">
 				{isExplore
 					? 'Try one project to see how a conversation becomes a workspace. You can also skip for now.'
-					: 'Start with one project. Paste your notes or describe what you have so far. BuildOS will organize the pieces into tasks, documents, and next steps.'}
+					: 'Paste your notes or describe what you have so far. Messy is fine. BuildOS turns it into a project with tasks, documents and a next step.'}
 			</p>
 		</div>
 
@@ -651,19 +757,31 @@
 				voiceNoteSource="onboarding_first_braindump"
 			/>
 
-			<!-- Prompt chips for blank-state freeze -->
-			<div class="mt-3 flex flex-wrap gap-2">
-				{#each PROMPT_CHIPS as chip (chip)}
-					<button
-						type="button"
-						onclick={() => appendChip(chip)}
-						disabled={Boolean(creationSessionId)}
-						class="inline-flex min-h-11 items-center rounded-lg border border-border bg-muted/40 px-3 py-1 text-2xs font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-muted/50 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-					>
-						{chip}
-					</button>
-				{/each}
-			</div>
+			<!-- Nothing ready? One tap loads a whole made-up note to run. -->
+			{#if showExamples}
+				<div class="mt-3">
+					<p class="mb-2 text-xs font-medium text-muted-foreground">
+						{exampleLoaded
+							? 'This is a made-up example. Run it as-is, or change it to match yours.'
+							: 'Nothing ready? See it work on an example:'}
+					</p>
+					<div class="flex flex-wrap gap-2">
+						{#each FIRST_PROJECT_EXAMPLES as example (example.id)}
+							<button
+								type="button"
+								onclick={() => loadExample(example)}
+								aria-pressed={draftText.trim() === example.text}
+								class="inline-flex min-h-11 items-center rounded-lg border px-3 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none
+									{draftText.trim() === example.text
+									? 'border-accent bg-accent/5 text-foreground'
+									: 'border-border bg-muted/40 text-muted-foreground hover:border-foreground/20 hover:bg-muted/50 hover:text-foreground'}"
+							>
+								{example.label}
+							</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
 
 			<Button
 				variant="primary"
@@ -679,11 +797,11 @@
 				class="mt-4 w-full"
 			>
 				<Sparkles class="w-5 h-5 mr-2" />
-				Shape my first project
+				{exampleLoaded ? 'Try it with this example' : 'Shape my first project'}
 			</Button>
 			<p class="mt-2 text-center text-2xs text-muted-foreground">
-				BuildOS reads your dump and builds a structured project — you'll see exactly what it
-				understood before you continue.
+				You'll see exactly what BuildOS understood before you continue. It organizes and
+				tracks the work. It doesn't write the app or the document for you.
 			</p>
 			<div class="mt-3 flex justify-center">
 				<Button
@@ -770,7 +888,7 @@
 					onclick={handleExploreSkip}
 					class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-muted-foreground underline underline-offset-2 transition-colors hover:bg-muted/50 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
 				>
-					Skip for now — start with an empty workspace
+					Skip for now and look around
 				</button>
 			{/if}
 		</div>
@@ -788,9 +906,15 @@
 				Your project is ready
 			</h1>
 			<p class="text-base text-muted-foreground max-w-xl mx-auto">
-				Review what BuildOS created. Open a task or document, then use chat to tell BuildOS
-				what you want to change.
+				{fromExample
+					? 'This came from the example. See what BuildOS made of it, then start your own.'
+					: 'Review what BuildOS created. Open a task or document, then use chat to tell BuildOS what you want to change.'}
 			</p>
+			{#if fromExample}
+				<Button variant="primary" class="mt-4" disabled={busy} onclick={startOwnProject}>
+					Start my own project
+				</Button>
+			{/if}
 		</div>
 
 		<ActivationReceipt
@@ -825,11 +949,83 @@
 			</div>
 		{/if}
 
+		{#if brief?.emailOn || brief?.turnedOn}
+			<!-- Morning brief: on by default for a first project, with what it will say -->
+			<section
+				class="mt-6 rounded-xl border border-border bg-card p-4 sm:p-5"
+				aria-label="Morning brief email"
+			>
+				<p class="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+					<Mail class="h-4 w-4" /> Your morning brief
+				</p>
+				{#if brief.emailOn}
+					<h3 class="text-base font-medium text-foreground">
+						Your first brief arrives {briefFirstDay} at {briefTimeLabel}
+					</h3>
+					<p class="mt-1 text-sm leading-relaxed text-muted-foreground">
+						One short email each morning{userEmail ? ` to ${userEmail}` : ''} with what matters
+						on this project, so you can pick it back up without opening anything.
+					</p>
+					{#if packet}
+						<div
+							class="mt-3 rounded-lg border border-border bg-background p-3 text-sm"
+							aria-label="Preview of your first brief"
+						>
+							<p class="text-xs text-muted-foreground">Preview</p>
+							<p class="mt-1 font-medium text-foreground [overflow-wrap:anywhere]">
+								{packet.project.name}
+							</p>
+							{#if packet.project.next_step_short}
+								<p class="mt-1 text-foreground [overflow-wrap:anywhere]">
+									Start here: {packet.project.next_step_short}
+								</p>
+							{/if}
+							{#if receiptTasks.length}
+								<ul class="mt-2 space-y-1 text-muted-foreground">
+									{#each receiptTasks as task (task.id)}
+										<li class="[overflow-wrap:anywhere]">• {task.name}</li>
+									{/each}
+								</ul>
+							{/if}
+							<p class="mt-2 text-xs text-muted-foreground">
+								The real one is written each morning from what changed.
+							</p>
+						</div>
+					{/if}
+					<Button
+						variant="ghost"
+						size="sm"
+						class="mt-2"
+						loading={briefSaving}
+						disabled={briefSaving}
+						onclick={() => setBriefEmail(false)}>Turn the email off</Button
+					>
+				{:else}
+					<p class="text-sm text-muted-foreground" role="status">
+						The brief email is off. You can turn it on any time in Profile.
+					</p>
+					<Button
+						variant="outline"
+						size="sm"
+						class="mt-2"
+						loading={briefSaving}
+						disabled={briefSaving}
+						onclick={() => setBriefEmail(true)}>Turn it back on</Button
+					>
+				{/if}
+				{#if briefError}<p class="mt-2 text-sm text-destructive" role="alert">
+						{briefError}
+					</p>{/if}
+			</section>
+		{/if}
+
 		<section
 			class="mt-6 rounded-xl border border-border bg-card p-4 sm:p-5"
-			aria-label="Optional calendar connection"
+			aria-label="Calendar connection"
 		>
-			<p class="mb-2 text-xs font-medium text-muted-foreground">Optional · your real week</p>
+			<p class="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+				<CalendarDays class="h-4 w-4" /> Your week
+			</p>
 			{#if isCheckingConnection}
 				<p class="text-sm text-muted-foreground" role="status">
 					Checking your calendar connection…
@@ -882,13 +1078,23 @@
 						{analysisError ?? 'Calendar analysis failed. Retry when you’re ready.'}
 					</p>{/if}
 			{:else}
-				<h3 class="text-base font-medium text-foreground">Make room for this project</h3>
+				<!-- The tasks are listed twice above already; name the count, not the list. -->
+				<h3 class="text-base font-medium text-foreground">
+					{taskCount > 1
+						? `Put these ${taskCount} tasks on your week`
+						: taskCount === 1
+							? 'Put this task on your week'
+							: 'Make room for this project'}
+				</h3>
 				<p class="mt-1 text-sm leading-relaxed text-muted-foreground">
-					Connect Google Calendar to find open time around real commitments. You can do
-					this later in Profile.
+					Connect Google Calendar and BuildOS finds open time for {taskCount > 1
+						? 'them'
+						: taskCount === 1
+							? 'it'
+							: 'this project'} around your real commitments.
 				</p>
 				<Button
-					variant="outline"
+					variant={fromExample ? 'outline' : 'primary'}
 					class="mt-3"
 					onclick={handleConnectCalendar}
 					loading={isConnectingCalendar}
@@ -902,7 +1108,7 @@
 		<!-- Continue -->
 		<div class="mt-6 flex justify-center">
 			<Button
-				variant="primary"
+				variant={hasCalendarConnected ? 'primary' : 'outline'}
 				size="lg"
 				onclick={handleContinue}
 				loading={busy}
