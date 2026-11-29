@@ -2,7 +2,7 @@
 
 # 171 — Worker job safety net (Codex run)
 
-**Status:** W0 mapped. W1 implemented and verified locally. W2–W4 open. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P2
+**Status:** W0 mapped. W1 and W2 implemented and verified. W3–W4 open. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P2
 
 **DJ (2026-11-28):** has spare Codex usage and wants it spent on a big, finishable job inside BuildOS. Picked "give the worker a safety net".
 
@@ -129,6 +129,10 @@ Then delete this tracker and its README row (see `tasker/README.md`, "Maintenanc
 - `a09e6f658` — The batch processor would flush another recipient's batch. A real database replay of an owned batch emits one event.
 - `af79c38fd` — Replaying after an audio upload synthesized and uploaded again. Revocation during synthesis also allowed publication.
 
+- `67cdea673` — The personal ZIP included collaborator-authored project records and could read an object belonging to a different upload. It now selects the requester’s records and checks the stored object against the asset ID.
+- `cb9a30d7b` — Overlapping builds reused multipart names and a lost completion response could erase the published archive. Each reclaimed build has its own paths, and only the current claim can publish or mark the export failed.
+- `ed8f33137` — A last-minute download could outlive the export, and a saved pointer could sign the wrong archive. The route validates the selected parts and the expiry returned by Storage.
+
 ### W1 verification
 
 Tested code revision `af79c38fd`. DJ requested direct commits on main. All transport, synthesis and storage calls in these checks are fakes. The database checks use disposable local PostgreSQL.
@@ -146,7 +150,28 @@ pnpm db:rehearse supabase/migrations/20261125210000_account_deletion_beta_member
 
 **Broken on purpose.** Before the fixes, the lost-response test observed sends A, A, B. The opt-out, same-transport overlap, lost email receipt, foreign batch and lost audio receipt cases also failed against their original implementations. Removing owner filters, object recovery, eligibility, malformed-input or batch error handling made the corresponding tests fail. Suppressing the SQL quota increment and bypassing the existing flushed-batch guard each failed its database assertion.
 
-**Release dependency.** Apply `20261129024335_schedule_calendar_sms_once.sql` before enabling daily SMS. An overlap before the first model result is saved can still incur duplicate generation. The worker cannot determine provider acceptance after an ambiguous network error. W2–W4 remain open.
+**Release dependency.** Apply `20261129024335_schedule_calendar_sms_once.sql` before enabling daily SMS. An overlap before the first model result is saved can still incur duplicate generation. The worker cannot determine provider acceptance after an ambiguous network error. W2–W4 were open after W1.
+
+### W2 verification
+
+Tested code revision `38d5aa113` on main. The ZIP tests use two synthetic accounts and inspect filenames, document content, structured data and stored file bytes. The database race uses two connections to a disposable PostgreSQL instance. The route replay uses the worker entry point and the same published row for downloads on either side of a retry.
+
+```sh
+test-gate run env VITEST_MAX_WORKERS=1 pnpm --filter @buildos/worker exec vitest run tests/userDataExportWorker.test.ts tests/userDataPanel.postgres.test.ts tests/privacyRetention.test.ts tests/privacyRetention.postgres.test.ts tests/privacyGaps.postgres.test.ts
+test-gate run env VITEST_MAX_WORKERS=1 pnpm --filter @buildos/web exec vitest run download/server.test.ts src/lib/privacy/user-data.test.ts src/lib/privacy/retention-policy.test.ts src/routes/api/onto/assets/shared.storage-location.test.ts src/routes/api/account/exports/server.test.ts
+test-gate run pnpm --filter @buildos/worker typecheck
+test-gate run pnpm --filter @buildos/worker typecheck:tests
+test-gate run pnpm --filter @buildos/worker lint
+test-gate run pnpm --filter @buildos/web typecheck:tests
+test-gate run pnpm --filter @buildos/web check
+pnpm db:rehearse supabase/migrations/20261125210000_account_deletion_beta_membership.sql supabase/migrations/20261129165434_fence_user_data_export_completion.sql --max-age-hours 720 --role-probe
+```
+
+74 worker and database tests and 59 web tests passed. Both worker typechecks and the web application and test typechecks passed. Worker lint reported zero errors and 78 existing warnings. The rehearsal used the November 23 production schema cache and passed all four standing checks. The role probes found no new failures.
+
+**Broken on purpose.** The original ZIP included collaborator-authored records and bytes from a mismatched asset. Removing the contact-method owner filter exposed the second account's marker. Removing the export owner filter let a foreign reference reach the claim. Tracking uploads only after acknowledgement left an obsolete part. Ignoring completion errors falsely reported success, while losing a committed response originally deleted the ready archive. PostgreSQL accepted a displaced completion before the fix, and removing the path-shape check let a foreign stored pointer publish. The original route gave a last-minute link a full hour. Ignoring Storage's actual token expiry released a late signature.
+
+**Rollout.** Apply `20261129165434_fence_user_data_export_completion.sql` before relying on concurrent retries. Existing ready archives retain their original availability window. These checks used simulated Storage and synthetic records. They did not inspect or rewrite previously generated production ZIPs.
 
 ## Not covered by this run
 
