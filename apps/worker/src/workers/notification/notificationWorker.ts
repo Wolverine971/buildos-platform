@@ -28,6 +28,7 @@ import {
 	transformEventPayload,
 	validateNotificationPayload
 } from '@buildos/shared-types';
+import { PermanentQueueError } from '../../lib/queueErrors.js';
 import type { ProcessingJob } from '../../lib/supabaseQueue.js';
 import { getErrorMessage, getErrorStatusCode } from '../../lib/utils/errors.js';
 import webpush from 'web-push';
@@ -40,6 +41,9 @@ import { checkUserPreferences } from './preferenceChecker.js';
 import { getStaleBriefJobDecision } from '../brief/briefDateGuard.js';
 import { DEFAULT_VAPID_SUBJECT } from '../../config/vapid';
 
+// Persisted before a non-idempotent email/push call. A crash with this marker
+// needs reconciliation because the provider might already have accepted it.
+const DISPATCH_IN_PROGRESS = 'external_dispatch_in_progress';
 const supabase = createServiceClient();
 const logger = createLogger('worker:notification', supabase);
 
@@ -760,7 +764,16 @@ async function sendNotification(
 export async function processNotification(
 	job: ProcessingJob<NotificationJobMetadata>
 ): Promise<void> {
-	const { delivery_id, channel } = job.data;
+	const { delivery_id, channel } = job.data ?? {};
+	if (
+		typeof delivery_id !== 'string' ||
+		!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(delivery_id)
+	) {
+		throw new PermanentQueueError(
+			'invalid_job_payload',
+			'Notification job requires a delivery UUID'
+		);
+	}
 
 	// Extract or generate correlation ID for tracking across systems
 	const correlationId = job.data.correlationId || generateCorrelationId();
@@ -780,23 +793,28 @@ export async function processNotification(
 	// True once this run has written the delivery outcome (attempt count + status).
 	// The catch-path cleanup must not write a second time or attempts double-count.
 	let deliveryOutcomeRecorded = false;
-	let preserveDeliveryAttempts = false;
+	let preserveDeliveryAttempts = true;
+	let claimedDispatch = false;
 
 	try {
 		// Get delivery record
 		const { data: delivery, error: fetchError } = await supabase
 			.from('notification_deliveries')
-			.select('*')
+			.select(
+				'*, users!notification_deliveries_recipient_user_id_fkey!inner(deletion_status)'
+			)
 			.eq('id', delivery_id)
-			.single();
-
-		if (fetchError || !delivery) {
-			jobLogger.error('Delivery not found', fetchError, {
-				notificationDeliveryId: delivery_id
-			});
-			throw new Error(`Delivery ${delivery_id} not found: ${fetchError?.message}`);
-		}
-
+			.eq('recipient_user_id', job.userId)
+			.maybeSingle();
+		if (fetchError)
+			throw new Error(`Failed to read notification delivery: ${fetchError.message}`);
+		if (!delivery) return;
+		if (channel !== delivery.channel)
+			throw new PermanentQueueError(
+				'notification_channel_mismatch',
+				'Delivery channel differs from queue metadata'
+			);
+		const dispatchInProgress = delivery.last_error === DISPATCH_IN_PROGRESS;
 		// Define final states that should not be retried.
 		// 'failed' is terminal-only: retryable failures return the delivery to
 		// 'pending' so a queue retry actually re-sends.
@@ -818,11 +836,18 @@ export async function processNotification(
 			return;
 		}
 
+		if (dispatchInProgress)
+			throw new PermanentQueueError(
+				'notification_dispatch_outcome_unknown',
+				'External notification dispatch requires reconciliation'
+			);
+		preserveDeliveryAttempts = false;
+
 		const cancelDelivery = async (reason: string): Promise<void> => {
 			// A policy cancellation is not a provider attempt. Failed persistence
 			// must fail the queue job, otherwise it leaves a permanently pending row.
 			preserveDeliveryAttempts = true;
-			const { error, count } = await supabase
+			const cancel = supabase
 				.from('notification_deliveries')
 				.update(
 					{
@@ -835,11 +860,18 @@ export async function processNotification(
 				)
 				.eq('id', delivery_id)
 				.eq('status', delivery.status);
+			const { error, count } = await (delivery.last_error === null
+				? cancel.is('last_error', null)
+				: cancel.eq('last_error', delivery.last_error));
 			if (error) throw new Error(`Failed to cancel notification: ${error.message}`);
 			if (count === 0) throw new Error('Delivery changed before cancellation; retrying');
 			deliveryOutcomeRecorded = true;
 		};
 
+		if (delivery.users.deletion_status) {
+			await cancelDelivery('cancelled: recipient_deleting');
+			return;
+		}
 		if (delivery.channel === 'sms') {
 			preserveDeliveryAttempts = true;
 			if (!(await isNotificationSmsSendingEnabled(supabase))) {
@@ -1033,9 +1065,29 @@ export async function processNotification(
 			channel
 		});
 
+		if (channel === 'email' || channel === 'push') {
+			preserveDeliveryAttempts = true;
+			const claim = supabase
+				.from('notification_deliveries')
+				.update({ last_error: DISPATCH_IN_PROGRESS }, { count: 'exact' })
+				.eq('id', delivery_id)
+				.eq('status', 'pending')
+				.eq('attempts', currentAttempts);
+			const { error, count } = await (delivery.last_error === null
+				? claim.is('last_error', null)
+				: claim.eq('last_error', delivery.last_error));
+			if (error || count !== 1)
+				throw new Error(
+					`Failed to claim notification dispatch: ${error?.message ?? 'delivery changed'}`
+				);
+			claimedDispatch = true;
+			preserveDeliveryAttempts = false;
+		}
+
 		const startTime = Date.now();
 		const result = await sendNotification(channel, typedDelivery, jobLogger);
 		const durationMs = Date.now() - startTime;
+		if (claimedDispatch) preserveDeliveryAttempts = true;
 
 		if (result.outcome === 'deferred') {
 			preserveDeliveryAttempts = true;
@@ -1090,6 +1142,7 @@ export async function processNotification(
 
 		const updateData: Database['public']['Tables']['notification_deliveries']['Update'] = {
 			attempts: nextAttempts,
+			...(claimedDispatch ? { last_error: null } : {}),
 			updated_at: new Date().toISOString()
 		};
 
@@ -1120,7 +1173,7 @@ export async function processNotification(
 		} else if (attemptsExhausted) {
 			updateData.status = 'failed';
 			updateData.failed_at = new Date().toISOString();
-			updateData.last_error = result.error;
+			updateData.last_error = result.error || 'Notification delivery failed';
 
 			jobLogger.error('Notification send failed; attempts exhausted', undefined, {
 				durationMs,
@@ -1130,7 +1183,7 @@ export async function processNotification(
 			});
 		} else {
 			updateData.status = 'pending';
-			updateData.last_error = result.error;
+			updateData.last_error = result.error || 'Notification delivery failed';
 
 			jobLogger.warn('Notification send failed; queue retry will re-send', {
 				durationMs,
@@ -1195,9 +1248,10 @@ export async function processNotification(
 			try {
 				const { data: currentDelivery } = await supabase
 					.from('notification_deliveries')
-					.select('status, attempts, max_attempts')
+					.select('status, attempts, max_attempts, last_error')
 					.eq('id', delivery_id)
-					.single();
+					.eq('recipient_user_id', job.userId)
+					.maybeSingle();
 
 				// Never touch terminal deliveries; 'failed' is terminal now.
 				const CLEANUP_EXCLUDED_STATES: NotificationStatus[] = [
@@ -1212,6 +1266,7 @@ export async function processNotification(
 
 				if (
 					currentDelivery &&
+					(claimedDispatch || currentDelivery.last_error !== DISPATCH_IN_PROGRESS) &&
 					!CLEANUP_EXCLUDED_STATES.includes(currentDelivery.status as NotificationStatus)
 				) {
 					const cleanupAttempts = currentDelivery.attempts || 0;
@@ -1219,7 +1274,7 @@ export async function processNotification(
 					const cleanupNext = cleanupAttempts + 1;
 					const cleanupExhausted = cleanupNext >= cleanupMax;
 
-					const { error: updateError, count } = await supabase
+					const cleanup = supabase
 						.from('notification_deliveries')
 						.update(
 							{
@@ -1236,6 +1291,9 @@ export async function processNotification(
 						.eq('id', delivery_id)
 						.eq('status', currentDelivery.status) // Optimistic lock
 						.eq('attempts', cleanupAttempts);
+					const { error: updateError, count } = await (currentDelivery.last_error === null
+						? cleanup.is('last_error', null)
+						: cleanup.eq('last_error', currentDelivery.last_error));
 
 					if (updateError) {
 						jobLogger.error('Could not record failed attempt', updateError);

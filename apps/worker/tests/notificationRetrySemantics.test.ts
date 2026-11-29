@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
 	const state = {
 		delivery: {} as Record<string, any>,
 		smsEnabled: true,
+		deleted: false,
 		updateError: null as { message: string } | null,
 		queueError: null as { message: string } | null
 	};
@@ -53,6 +54,9 @@ const mocks = vi.hoisted(() => {
 						builder._payload = payload;
 						return builder;
 					},
+					is(column: string, value: unknown) {
+						return builder.eq(column, value);
+					},
 					eq(column: string, value: unknown) {
 						filters.push([column, value]);
 						return builder;
@@ -62,8 +66,20 @@ const mocks = vi.hoisted(() => {
 					},
 					async single() {
 						if (table === 'notification_deliveries') {
-							return { data: { ...state.delivery }, error: null };
+							return {
+								data:
+									!state.deleted &&
+									filters.every(([key, value]) => state.delivery[key] === value)
+										? { ...state.delivery, users: { deletion_status: null } }
+										: null,
+								error: null
+							};
 						}
+						if (table === 'users')
+							return {
+								data: state.deleted ? null : { id: USER_ID, deletion_status: null },
+								error: null
+							};
 						return { data: null, error: { message: `no fixture for ${table}` } };
 					},
 					then(
@@ -174,6 +190,7 @@ function resetDelivery(overrides: Record<string, any> = {}) {
 		channel: 'email',
 		channel_identifier: 'dj@example.com',
 		status: 'pending',
+		last_error: null,
 		attempts: 0,
 		max_attempts: 3,
 		payload: {
@@ -203,6 +220,7 @@ function makeJob(): any {
 beforeEach(() => {
 	resetDelivery();
 	mocks.state.smsEnabled = true;
+	mocks.state.deleted = false;
 	mocks.state.updateError = null;
 	mocks.state.queueError = null;
 	mocks.rpc.mockClear();
@@ -419,8 +437,10 @@ describe('notification retry semantics', () => {
 		expect(mocks.state.delivery.attempts).toBe(1);
 		expect(mocks.state.delivery.last_error).toBe('provider 500');
 		expect(mocks.state.delivery.failed_at).toBeUndefined();
-		// Exactly one delivery update — no catch-path double write
-		const deliveryUpdates = mocks.updates.filter((u) => u.table === 'notification_deliveries');
+		// Only the outcome write spends an attempt.
+		const deliveryUpdates = mocks.updates.filter(
+			(u) => u.table === 'notification_deliveries' && u.payload.attempts !== undefined
+		);
 		expect(deliveryUpdates).toHaveLength(1);
 	});
 
@@ -518,4 +538,51 @@ describe('notification retry semantics', () => {
 		expect(mocks.state.delivery.attempts).toBe(3);
 		expect(mocks.sendEmailNotification).toHaveBeenCalledTimes(3);
 	});
+});
+
+// Failure: an invalid queue reference releases a real recipient's email.
+// Trigger: another owner's delivery ID, a mismatched channel, or a deleted recipient.
+// Expected: no provider call. A foreign delivery keeps its attempts and status.
+it.each(['foreign', 'channel', 'deleted'])(
+	'does not dispatch an invalid recipient or channel (%s)',
+	async (change) => {
+		const queued = makeJob();
+		if (change === 'foreign') queued.userId = EVENT_ID;
+		if (change === 'channel') queued.data.channel = 'sms';
+		if (change === 'deleted') mocks.state.deleted = true;
+		mocks.sendEmailNotification.mockResolvedValue({ success: true });
+		mocks.sendSMSNotification.mockResolvedValue({ success: true });
+		await Promise.allSettled([processNotification(queued)]);
+		expect(mocks.sendEmailNotification).not.toHaveBeenCalled();
+		expect(mocks.sendSMSNotification).not.toHaveBeenCalled();
+		expect(mocks.state.delivery.attempts).toBe(0);
+		if (change === 'foreign') expect(mocks.updates).toHaveLength(0);
+	}
+);
+
+// Failure: an accepted email is submitted again when saving its receipt fails.
+// Trigger: provider acceptance followed by an unavailable database, then replay.
+// Expected: one provider call and an explicit unresolved outcome on retry.
+it('keeps an accepted external dispatch from replaying after receipt persistence fails', async () => {
+	mocks.sendEmailNotification.mockImplementation(async () => {
+		mocks.state.updateError = { message: 'receipt unavailable' };
+		return { success: true, external_id: 'receipt' };
+	});
+	await expect(processNotification(makeJob())).rejects.toThrow('receipt unavailable');
+	mocks.state.updateError = null;
+	await expect(processNotification(makeJob())).rejects.toThrow(/reconcil/i);
+	expect(mocks.sendEmailNotification).toHaveBeenCalledTimes(1);
+});
+
+// Failure: malformed queue metadata enters lookup and failure accounting.
+// Trigger: a delivery ID is missing, or a non-UUID is supplied.
+// Expected: permanent payload rejection before provider calls or writes.
+it.each([undefined, 'malformed'])('rejects an invalid delivery id (%s)', async (id) => {
+	const queued = makeJob();
+	queued.data.delivery_id = id;
+	await expect(processNotification(queued)).rejects.toMatchObject({
+		code: 'invalid_job_payload'
+	});
+	expect(mocks.updates).toHaveLength(0);
+	expect(mocks.sendEmailNotification).not.toHaveBeenCalled();
 });
