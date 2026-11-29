@@ -67,6 +67,14 @@ export function fakeUserClient(
 					filters.push((row) => row[column] !== value);
 					return builder;
 				},
+				or(expression: string) {
+					const match = /^error_code\.is\.null,error_code\.neq\.([a-z_]+)$/.exec(
+						expression
+					);
+					if (!match) throw new Error('unexpected export filter: ' + expression);
+					filters.push((row) => row.error_code !== match[1]);
+					return builder;
+				},
 				gt(column: keyof UserDataExportRow, value: string) {
 					filters.push((row) => String(row[column] ?? '') > value);
 					return builder;

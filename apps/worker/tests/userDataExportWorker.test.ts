@@ -20,10 +20,7 @@ import {
 	UniquePaths
 } from '../src/workers/export/exportContent';
 import type { ExportDb } from '../src/workers/export/exportContent';
-import {
-	processUserDataExportJob,
-	userDataExportObjectPath
-} from '../src/workers/export/userDataExportWorker';
+import { processUserDataExportJob } from '../src/workers/export/userDataExportWorker';
 
 type Row = Record<string, unknown>;
 
@@ -564,7 +561,11 @@ describe('user data export worker', () => {
 		const result = await processUserDataExportJob(job(), { db });
 
 		expect(result).toMatchObject({ success: true, partCount: 1 });
-		expect([...uploads.keys()]).toEqual([`user-exports/${USER}/${EXPORT_ID}.zip`]);
+		const firstPath = String(tables.user_data_exports![0]!.storage_path);
+		expect(firstPath).toMatch(
+			new RegExp(`^${USER}/${EXPORT_ID}\\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.zip$`)
+		);
+		expect([...uploads.keys()]).toEqual(['user-exports/' + firstPath]);
 		const files = unzipAll(uploads);
 		expect([...files.keys()].sort()).toEqual(
 			[
@@ -620,8 +621,8 @@ describe('user data export worker', () => {
 				name: 'complete_user_data_export',
 				args: {
 					p_export_id: EXPORT_ID,
-					p_storage_path: `${USER}/${EXPORT_ID}.zip`,
-					p_byte_size: uploads.get(`user-exports/${USER}/${EXPORT_ID}.zip`)?.length,
+					p_storage_path: firstPath,
+					p_byte_size: uploads.get('user-exports/' + firstPath)?.length,
 					p_part_count: 1
 				}
 			}
@@ -835,8 +836,8 @@ describe('user data export worker', () => {
 		expect(result.success).toBe(true);
 		const names = [...uploads.keys()];
 		expect(names.length).toBeGreaterThan(1);
-		expect(names[0]).toBe(`user-exports/${USER}/${EXPORT_ID}.zip`);
-		expect(names[1]).toBe(`user-exports/${userDataExportObjectPath(USER, EXPORT_ID, 2)}`);
+		expect(names[0]).toBe('user-exports/' + rpcCalls[0]?.args.p_storage_path);
+		expect(names[1]).toBe(names[0]!.slice(0, -4) + '.part2.zip');
 		const files = unzipAll(uploads);
 		expect(files.has('README.md')).toBe(true);
 		expect(files.has('contacts.json')).toBe(true);
@@ -897,7 +898,8 @@ describe('user data export worker', () => {
 		);
 
 		expect((error as PermanentQueueError).code).toBe('upload_failed');
-		expect(removed).toEqual([`${USER}/${EXPORT_ID}.zip`, `${USER}/${EXPORT_ID}.part2.zip`]);
+		const path = String(tables.user_data_exports![0]!.storage_path);
+		expect(removed).toEqual([path, path.slice(0, -4) + '.part2.zip']);
 		expect(uploads.size).toBe(0);
 		expect(tables.user_data_exports?.[0]).toMatchObject({
 			status: 'failed',

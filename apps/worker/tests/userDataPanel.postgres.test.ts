@@ -492,6 +492,100 @@ describePostgres('Your data SQL (disposable PostgreSQL)', () => {
 			).toEqual({ storage_path: winner, byte_size: '200', expires_at: published.expires_at });
 		});
 
+		// Failure: old archives stay downloadable, existing jobs republish them, or quota blocks a safe replacement.
+		// Trigger: roll out with ready, running and queued exports, then replay the migration after a fresh publication.
+		// Expected: every old request expires once, its parts become eligible for removal, and the replacement survives.
+		it('retires existing exports once at rollout and admits a replacement immediately', async () => {
+			const rollout = readFileSync(
+				resolve(
+					REPOSITORY_ROOT,
+					'supabase/migrations/20261129170905_expire_unverified_account_exports.sql'
+				),
+				'utf8'
+			);
+			const first = 'aaaaaaaa-0000-4000-8000-000000000001';
+			const second = 'aaaaaaaa-0000-4000-8000-000000000002';
+			const running = 'aaaaaaaa-0000-4000-8000-000000000003';
+			const complete = 'SELECT public.complete_user_data_export($1, $2, 200, 2) AS deadline';
+			await sql('BEGIN');
+			try {
+				await sql(
+					`INSERT INTO public.user_data_exports (id,user_id,status,storage_path,part_count,expires_at)
+					VALUES ($2::uuid, $1::uuid, 'ready', $1::uuid::text || '/' || $2::uuid::text || '.zip',2,now() + interval '7 days'),
+					($4::uuid,$1,'ready',$6,1,now() + interval '7 days'),
+					($5::uuid,$1,'running',NULL,NULL,NULL),
+					(gen_random_uuid(),$3,'queued',NULL,NULL,NULL)`,
+					[
+						USER,
+						first,
+						OTHER,
+						second,
+						running,
+						`${USER}/${second}.bbbbbbbb-0000-4000-8000-000000000001.zip`
+					]
+				);
+				const oldParts = [`${USER}/${first}.zip`, `${USER}/${first}.part2.zip`];
+				await sql(
+					`INSERT INTO storage.objects(bucket_id,name,created_at) SELECT 'user-exports',name,now()-interval '2 hours' FROM unnest($1::text[]) name`,
+					[oldParts]
+				);
+				await sql(rollout);
+				expect(
+					(
+						await sql(
+							`SELECT count(*)::int AS n FROM public.user_data_exports WHERE status='expired' AND storage_path IS NULL AND expires_at <= clock_timestamp()`
+						)
+					).rows[0].n
+				).toBe(4);
+				expect(
+					(
+						await sql(
+							'SELECT object_name FROM public.list_privacy_expired_user_exports(100)'
+						)
+					).rows
+						.map((r) => r.object_name)
+						.sort()
+				).toEqual(oldParts.sort());
+				await sql('SET LOCAL ROLE authenticated');
+				await sql("SELECT set_config('request.jwt.claim.sub',$1,true)", [USER]);
+				const {
+					rows: [{ r }]
+				} = await sql('SELECT public.request_user_data_export() AS r');
+				expect(r.outcome).toBe('created');
+				await sql('RESET ROLE');
+				await sql('SET LOCAL ROLE service_role');
+				await sql('SAVEPOINT old_worker');
+				await expect(sql(complete, [running, `${USER}/${running}.zip`])).rejects.toThrow(
+					'user_data_export_not_completable'
+				);
+				await sql('ROLLBACK TO SAVEPOINT old_worker');
+				await expect(
+					sql(complete, [r.export_id, `${USER}/${r.export_id}.zip`])
+				).rejects.toThrow('user_data_exports_ready_has_attempt');
+				await sql('ROLLBACK TO SAVEPOINT old_worker');
+				const freshPath = `${USER}/${r.export_id}.bbbbbbbb-0000-4000-8000-000000000001.zip`;
+				await sql(
+					"UPDATE public.user_data_exports SET status='running',storage_path=$2 WHERE id=$1",
+					[r.export_id, freshPath]
+				);
+				const {
+					rows: [{ deadline }]
+				} = await sql(complete, [r.export_id, freshPath]);
+				await sql('RESET ROLE');
+				await sql(rollout);
+				expect(
+					(
+						await sql(
+							'SELECT status,storage_path,expires_at FROM public.user_data_exports WHERE id=$1',
+							[r.export_id]
+						)
+					).rows[0]
+				).toEqual({ status: 'ready', storage_path: freshPath, expires_at: deadline });
+			} finally {
+				await sql('ROLLBACK');
+			}
+		});
+
 		it('expires, fails stale, deletes old rows, and lists only objects whose export is over', async () => {
 			const insert = async (
 				status: string,

@@ -96,7 +96,7 @@ export async function processUserDataExportJob(
 		return { success: false, exportId, skipped: true, reason: row.status };
 	}
 
-	const attemptId = row.status === 'running' ? randomUUID() : undefined;
+	const attemptId = randomUUID();
 	const firstPath = userDataExportObjectPath(userId, exportId, 1, attemptId);
 	const claim = db
 		.from('user_data_exports')

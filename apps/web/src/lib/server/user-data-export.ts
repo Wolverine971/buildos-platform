@@ -36,7 +36,7 @@ export async function loadExportById(
 
 /**
  * The latest export plus how many more the user may start in the rolling 24 hours
- * (request_user_data_export() counts every request that did not fail).
+ * (request_user_data_export() excludes failed and privacy-withdrawn requests).
  */
 export async function loadExportStatus(
 	supabase: UserClient,
@@ -58,6 +58,7 @@ export async function loadExportStatus(
 			.eq('user_id', userId)
 			.gt('requested_at', since)
 			.neq('status', 'failed')
+			.or('error_code.is.null,error_code.neq.privacy_rebuild_required')
 	]);
 	if (latest.error) throw latest.error;
 	if (recent.error) throw recent.error;

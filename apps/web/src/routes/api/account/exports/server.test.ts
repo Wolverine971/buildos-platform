@@ -31,6 +31,12 @@ describe('GET /api/account/exports', () => {
 		const { client } = fakeUserClient([
 			exportRow({ id: 'a', status: 'expired', requested_at: hoursAgo(30) }),
 			exportRow({
+				id: 'withdrawn',
+				status: 'expired',
+				requested_at: hoursAgo(4),
+				error_code: 'privacy_rebuild_required'
+			}),
+			exportRow({
 				id: 'b',
 				status: 'failed',
 				requested_at: hoursAgo(5),

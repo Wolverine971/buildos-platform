@@ -1,7 +1,7 @@
 // packages/shared-types/src/user-data-export.ts
 import { isValidUUID } from './validation';
 
-/** The first build uses the original name. A retry of a running build owns a new set of parts. */
+/** Each build owns its own parts. Omitting the attempt ID describes a legacy archive. */
 export function userDataExportObjectPath(
 	userId: string,
 	exportId: string,
