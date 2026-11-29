@@ -24,6 +24,23 @@ export async function processProjectActivityBatchFlushJob(
 		throw new Error('Missing batch_id in project activity batch flush job');
 	}
 
+	const { data: batch, error: readError } = await supabase
+		.from('project_notification_batches')
+		.select(
+			'id, users!project_notification_batches_recipient_user_id_fkey!inner(deletion_status)'
+		)
+		.eq('id', batchId)
+		.eq('recipient_user_id', job.userId)
+		.maybeSingle();
+	if (readError) throw new Error(`Batch lookup failed: ${readError.message}`);
+	if (!batch || batch.users.deletion_status)
+		return {
+			batch_id: batchId,
+			status: 'missing',
+			event_id: null,
+			message: 'No active batch for recipient'
+		};
+
 	const { data, error } = await supabase.rpc('flush_project_activity_notification_batch', {
 		p_batch_id: batchId
 	});
