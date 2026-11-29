@@ -14,7 +14,7 @@
 	<div>
 		<h3 class="micro-label font-semibold">Tools</h3>
 		<div class="mt-3 space-y-2">
-			{#each userDetail.tools.slice(0, 8) as tool}
+			{#each userDetail.tools.slice(0, 8) as tool (JSON.stringify([tool.tool_name, tool.gateway_op]))}
 				<div class="rounded-lg border border-border bg-card p-3 text-sm">
 					<p class="font-semibold text-foreground">{tool.tool_name}</p>
 					<p class="text-xs text-muted-foreground">
@@ -29,6 +29,7 @@
 	<div>
 		<h3 class="micro-label font-semibold">Errors</h3>
 		<div class="mt-3 space-y-2">
+			<!-- eslint-disable-next-line svelte/require-each-key -- The redacted error response omits record IDs and a turn can repeat the same error. -->
 			{#each userDetail.errors.slice(0, 8) as item}
 				<div class="rounded-lg border border-border bg-card p-3 text-sm">
 					<p class="font-semibold text-foreground">

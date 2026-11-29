@@ -50,7 +50,7 @@
 
 	{#if isLoadingSessions}
 		<div class="p-2 space-y-2">
-			{#each Array(6) as _}
+			{#each { length: 6 }}
 				<div
 					class="border border-border rounded-lg p-2.5 animate-pulse motion-reduce:animate-none"
 				>

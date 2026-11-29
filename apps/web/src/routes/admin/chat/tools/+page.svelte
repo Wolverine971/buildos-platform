@@ -403,7 +403,7 @@
 
 	{#if isLoading}
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-			{#each Array(8) as _}
+			{#each { length: 8 }}
 				<div
 					class="rounded-lg border border-border bg-card p-4 shadow-ink animate-pulse motion-reduce:animate-none"
 				>
@@ -951,6 +951,7 @@
 				{:else}
 					<!-- Mobile card list -->
 					<div class="block space-y-2 p-3 lg:hidden">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Offset pages sorted by creation time can overlap and repeat a tool execution ID. -->
 						{#each toolData.reliability.recent_failures as failure}
 							<a
 								href={sessionHref(failure.session_id)}
@@ -1036,6 +1037,7 @@
 								</tr>
 							</thead>
 							<tbody class="divide-y divide-border">
+								<!-- eslint-disable-next-line svelte/require-each-key -- Offset pages sorted by creation time can overlap and repeat a tool execution ID. -->
 								{#each toolData.reliability.recent_failures as failure}
 									<tr class="hover:bg-muted/30">
 										<td class="max-w-[18rem] px-4 py-3">

@@ -123,6 +123,7 @@
 	};
 
 	type AlertRow = {
+		code: string;
 		severity: 'P1' | 'P2' | 'P3';
 		message: string;
 		detail: string;
@@ -303,7 +304,7 @@
 	{#if !data.statsError}
 		<div class="grid gap-4 lg:grid-cols-3">
 			{#if alerts.length > 0}
-				{#each alerts as alert}
+				{#each alerts as alert (alert.code)}
 					<AdminCard tone={alertTone(alert.severity)} padding="md">
 						<div class="flex items-start gap-3">
 							<TriangleAlert class="mt-0.5 h-5 w-5 shrink-0" />
@@ -1255,7 +1256,7 @@
 			<AdminCard padding="none" class="overflow-hidden">
 				<!-- Mobile card list -->
 				<ul class="divide-y divide-border lg:hidden">
-					{#each rows as row}
+					{#each rows as row (row.userId)}
 						<li class={`space-y-3 p-4 ${row.diffCount > 0 ? 'bg-warning/5' : ''}`}>
 							<div class="min-w-0">
 								<div class="max-w-full truncate font-medium text-foreground">
@@ -1356,7 +1357,7 @@
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-border">
-							{#each rows as row}
+							{#each rows as row (row.userId)}
 								<tr class={row.diffCount > 0 ? 'bg-warning/5' : ''}>
 									<td class="px-4 py-3 align-top">
 										<div

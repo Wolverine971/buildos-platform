@@ -127,7 +127,7 @@
 					</div>
 					{#if sessionBadges.length > 0}
 						<div class="mt-3 flex flex-wrap gap-1.5">
-							{#each sessionBadges as badge}
+							{#each sessionBadges as badge (badge.kind)}
 								<span
 									class={`rounded border px-2 py-0.5 text-2xs font-semibold ${alertBadgeClass(badge.tone)}`}
 									title={badge.title}

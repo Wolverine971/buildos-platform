@@ -51,7 +51,7 @@
 
 		{#if isLoadingSession}
 			<div class="mt-3 space-y-2">
-				{#each Array.from({ length: 4 }) as _}
+				{#each { length: 4 }}
 					<div
 						class="h-10 animate-pulse rounded bg-muted motion-reduce:animate-none"
 					></div>
@@ -204,6 +204,7 @@
 							{#if turn.error_summaries.length > 0}
 								<div class="mt-3 space-y-1">
 									<p class="micro-label font-semibold">Errors</p>
+									<!-- eslint-disable-next-line svelte/require-each-key -- A turn can report the same tool or message failure several times without individual IDs. -->
 									{#each turn.error_summaries as item}
 										<p class="text-xs text-muted-foreground">
 											<span class="font-semibold text-foreground"
@@ -218,6 +219,7 @@
 								<div class="mt-3 space-y-1">
 									<p class="micro-label font-semibold">Entity Changes</p>
 									<div class="flex flex-wrap gap-1">
+										<!-- eslint-disable-next-line svelte/require-each-key -- Several changes can apply the same action to one entity in a turn. -->
 										{#each turn.entity_changes as change}
 											{@const href = entityHref(
 												change.project_id,

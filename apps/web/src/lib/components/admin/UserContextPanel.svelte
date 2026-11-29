@@ -39,15 +39,17 @@
 		/<img\b[^>]*\bsrc=["'][^"']*\/api\/email-tracking\/[^"']*["'][^>]*>/gi;
 	const emailTrackingHrefPattern = /\s+href=(["'])[^"']*\/api\/email-tracking\/[^"']*\1/gi;
 
+	type HealthSignal = { kind: 'last-visit' | 'tasks'; text: string };
+
 	// Computed user health score and signals
 	let userHealth = $derived(computeUserHealth());
 
 	function computeUserHealth(): {
 		score: number;
 		status: 'healthy' | 'at-risk' | 'churning' | 'new';
-		signals: string[];
+		signals: HealthSignal[];
 	} {
-		const signals: string[] = [];
+		const signals: HealthSignal[] = [];
 		let score = 50; // Base score
 
 		// Check last visit
@@ -58,10 +60,10 @@
 			);
 			if (daysSinceVisit > 14) {
 				score -= 20;
-				signals.push(`Inactive ${daysSinceVisit}d`);
+				signals.push({ kind: 'last-visit', text: `Inactive ${daysSinceVisit}d` });
 			} else if (daysSinceVisit > 7) {
 				score -= 10;
-				signals.push(`Last seen ${daysSinceVisit}d ago`);
+				signals.push({ kind: 'last-visit', text: `Last seen ${daysSinceVisit}d ago` });
 			} else {
 				score += 10;
 			}
@@ -75,7 +77,7 @@
 		else if (tasks_created > 5) score += 10;
 		else if (tasks_created === 0) {
 			score -= 15;
-			signals.push('No tasks created');
+			signals.push({ kind: 'tasks', text: 'No tasks created' });
 		}
 
 		if (tasks_completed > 5) score += 10;
@@ -575,8 +577,8 @@
 			<div class="px-3 py-2 border-b border-border bg-warning/5">
 				<div class="flex items-center gap-2 flex-wrap">
 					<AlertCircle class="w-3.5 h-3.5 text-warning shrink-0" />
-					{#each userHealth.signals as signal}
-						<span class="text-xs text-warning">{signal}</span>
+					{#each userHealth.signals as signal (signal.kind)}
+						<span class="text-xs text-warning">{signal.text}</span>
 					{/each}
 				</div>
 			</div>

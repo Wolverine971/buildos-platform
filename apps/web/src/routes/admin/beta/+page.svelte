@@ -1206,6 +1206,7 @@
 										<div class="max-w-48">
 											{#if signup.productivity_tools && signup.productivity_tools.length > 0}
 												<div class="flex flex-wrap gap-1">
+													<!-- eslint-disable-next-line svelte/require-each-key -- Signup responses are arrays of tool names and can contain repeated entries. -->
 													{#each signup.productivity_tools.slice(0, 3) as tool}
 														<span
 															class="inline-flex px-2 py-1 text-xs bg-muted text-foreground rounded-full dark:text-muted-foreground"
@@ -2406,6 +2407,7 @@
 								Current Tools
 							</div>
 							<div class="mt-1 flex flex-wrap gap-2">
+								<!-- eslint-disable-next-line svelte/require-each-key -- Signup responses are arrays of tool names and can contain repeated entries. -->
 								{#each selectedItem.productivity_tools as tool}
 									<span
 										class="inline-flex px-3 py-1 text-sm font-medium bg-info/10 text-info rounded-full"
@@ -2625,6 +2627,7 @@
 										Current Tools
 									</div>
 									<div class="mt-1 flex flex-wrap gap-2">
+										<!-- eslint-disable-next-line svelte/require-each-key -- Signup responses are arrays of tool names and can contain repeated entries. -->
 										{#each selectedItem.beta_signups.productivity_tools as tool}
 											<span
 												class="inline-flex px-3 py-1 text-sm font-medium bg-info/10 text-info rounded-full"

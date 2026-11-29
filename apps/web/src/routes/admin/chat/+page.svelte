@@ -798,7 +798,7 @@
 
 	{#if isLoading}
 		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-			{#each Array(8) as _}
+			{#each { length: 8 }}
 				<div
 					class="bg-card border border-border rounded-lg p-4 shadow-ink animate-pulse motion-reduce:animate-none"
 				>
@@ -1147,6 +1147,7 @@
 						</div>
 					</div>
 					<div class="space-y-3">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Issues without a turn ID omit the fallback event ID used by the aggregator. -->
 						{#each skillGateDiagnostics.recent_issues.slice(0, 5) as issue}
 							<div class="rounded-lg border border-border bg-muted/20 p-3">
 								<div
@@ -1474,6 +1475,7 @@
 					role="log"
 					aria-label="Recent activity feed"
 				>
+					<!-- eslint-disable-next-line svelte/require-each-key -- The activity feed combines events from several tables and omits their record IDs. -->
 					{#each activityFeed as event}
 						{@const ActivityIcon = getActivityIcon(event.type)}
 						<div class="flex items-start gap-3 text-sm">

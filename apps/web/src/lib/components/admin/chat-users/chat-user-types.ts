@@ -43,6 +43,7 @@ export type ComparisonMetric = {
 };
 
 export type AlertBadge = {
+	kind: string;
 	label: string;
 	tone: Exclude<ComparisonTone, 'good'>;
 	title: string;

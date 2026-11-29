@@ -201,6 +201,7 @@ export function buildUserAlertBadges(
 	const threshold = slowThresholdValue(slowThresholdMs);
 	if (user.slow_turn_count >= 3 || (user.ttfr_p95_ms ?? 0) >= threshold) {
 		badges.push({
+			kind: 'slow',
 			label: `${formatNumber(user.slow_turn_count)} slow`,
 			tone: user.slow_turn_count >= 5 ? 'bad' : 'warning',
 			title: `Slow turns above ${formatMs(threshold)}; p95 ${formatMs(user.ttfr_p95_ms)}`
@@ -208,6 +209,7 @@ export function buildUserAlertBadges(
 	}
 	if (user.tool_failure_count > 0) {
 		badges.push({
+			kind: 'tool-failure',
 			label: `${formatRate(user.tool_failure_rate)} tool fail`,
 			tone: user.tool_failure_rate >= 25 || user.tool_failure_count >= 5 ? 'bad' : 'warning',
 			title: `${formatNumber(user.tool_failure_count)} failed tool calls from ${formatNumber(user.tool_call_count)} total`
@@ -216,6 +218,7 @@ export function buildUserAlertBadges(
 	const errorCount = userErrorLoad(user);
 	if (errorCount > 0) {
 		badges.push({
+			kind: 'errors',
 			label: `${formatNumber(errorCount)} errors`,
 			tone: errorCount >= 5 ? 'bad' : 'warning',
 			title: 'Message, tool, LLM, and validation failures'
@@ -223,6 +226,7 @@ export function buildUserAlertBadges(
 	}
 	if (user.running_turn_count > 0) {
 		badges.push({
+			kind: 'running',
 			label: `${formatNumber(user.running_turn_count)} running`,
 			tone: 'neutral',
 			title: 'Turns still marked running in this window'
@@ -235,6 +239,7 @@ export function buildSessionAlertBadges(session: SessionMetric): AlertBadge[] {
 	const badges: AlertBadge[] = [];
 	if (session.has_slow_response || session.slow_turn_count > 0) {
 		badges.push({
+			kind: 'slow',
 			label: `${formatNumber(session.slow_turn_count)} slow`,
 			tone: session.slow_turn_count >= 3 ? 'bad' : 'warning',
 			title: `Slow session response; p95 ${formatMs(session.ttfr_p95_ms)}`
@@ -242,6 +247,7 @@ export function buildSessionAlertBadges(session: SessionMetric): AlertBadge[] {
 	}
 	if (session.tool_failure_count > 0) {
 		badges.push({
+			kind: 'tool-failure',
 			label: `${formatNumber(session.tool_failure_count)} tool fail`,
 			tone: session.tool_failure_count >= 3 ? 'bad' : 'warning',
 			title: 'Failed tool calls in this session'
@@ -249,6 +255,7 @@ export function buildSessionAlertBadges(session: SessionMetric): AlertBadge[] {
 	}
 	if (session.llm_failure_count > 0) {
 		badges.push({
+			kind: 'llm-failure',
 			label: `${formatNumber(session.llm_failure_count)} LLM`,
 			tone: 'bad',
 			title: 'LLM failures in this session'
@@ -256,6 +263,7 @@ export function buildSessionAlertBadges(session: SessionMetric): AlertBadge[] {
 	}
 	if (session.validation_failure_count > 0) {
 		badges.push({
+			kind: 'validation-failure',
 			label: `${formatNumber(session.validation_failure_count)} validation`,
 			tone: 'warning',
 			title: 'Validation failures in this session'
@@ -263,6 +271,7 @@ export function buildSessionAlertBadges(session: SessionMetric): AlertBadge[] {
 	}
 	if (session.classification_state !== 'classified') {
 		badges.push({
+			kind: 'classification',
 			label: session.classification_state,
 			tone: 'neutral',
 			title: 'Classifier status for this session'
@@ -272,6 +281,7 @@ export function buildSessionAlertBadges(session: SessionMetric): AlertBadge[] {
 		const label = classificationJobStatusLabel(session.classification_job);
 		const status = session.classification_job.status.toLowerCase();
 		badges.push({
+			kind: 'classification-job',
 			label: label ?? 'Job status',
 			tone:
 				status === 'failed' || status === 'cancelled' || status === 'canceled'

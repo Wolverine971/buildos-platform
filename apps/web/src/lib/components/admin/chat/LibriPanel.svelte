@@ -86,6 +86,7 @@
 
 		{#if libriExtraction.candidates.length > 0}
 			<div class="mt-3 grid gap-2 lg:grid-cols-2">
+				<!-- eslint-disable-next-line svelte/require-each-key -- The extraction payload can repeat a candidate and supplies no candidate ID. -->
 				{#each libriExtraction.candidates as candidate}
 					<div class="rounded border border-border bg-card p-2">
 						<div class="flex flex-wrap items-start justify-between gap-2">
@@ -149,6 +150,7 @@
 					Libri Results
 				</div>
 				<div class="grid gap-1.5 lg:grid-cols-2">
+					<!-- eslint-disable-next-line svelte/require-each-key -- Handoff results may share a resource or omit their job ID. -->
 					{#each libriHandoff.results as result}
 						<div class="rounded border border-border bg-card px-2.5 py-2 text-xs">
 							<div class="flex flex-wrap items-center justify-between gap-2">

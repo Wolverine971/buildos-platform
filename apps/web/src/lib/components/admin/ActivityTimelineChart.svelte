@@ -185,6 +185,7 @@
 
 								<!-- Activities for this day -->
 								<div class="space-y-1.5">
+									<!-- eslint-disable-next-line svelte/require-each-key -- The activity feed can contain several actions on the same entity and omits the event IDs. -->
 									{#each dayActivities as activity}
 										{@const Activity_type = getActivityIcon(
 											activity.entity_type,

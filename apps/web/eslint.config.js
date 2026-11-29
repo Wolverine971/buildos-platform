@@ -100,8 +100,7 @@ export default [
 	 * `svelte.configs.recommended` is an array in eslint-plugin-svelte v3 (plugin setup,
 	 * the .svelte processor, the .svelte.ts parser, then the rules). It must be spread
 	 * into this list; spreading `.recommended.rules` is `undefined` and silently turns
-	 * every Svelte rule off, which is what happened here until 2026-10-31.
-	 * Violations that predate turning the rules on live in eslint-suppressions.json. */
+	 * every Svelte rule off, which is what happened here until 2026-10-31. */
 	...svelte.configs.recommended,
 	{
 		rules: {

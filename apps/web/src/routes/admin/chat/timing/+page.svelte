@@ -444,7 +444,7 @@
 
 	{#if isLoading}
 		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-			{#each Array(8) as _}
+			{#each { length: 8 }}
 				<div
 					class="bg-card border border-border rounded-lg p-4 shadow-ink animate-pulse motion-reduce:animate-none"
 				>
@@ -970,7 +970,8 @@
 
 				{#if timingData.distributions.ttfr.length > 0}
 					<div class="flex items-end justify-between gap-1 h-32">
-						{#each timingData.distributions.ttfr as bucket, _i}
+						<!-- eslint-disable-next-line svelte/require-each-key -- Rounded histogram boundaries can be identical when the timing range is narrow. -->
+						{#each timingData.distributions.ttfr as bucket}
 							{@const maxCount = getHistogramMax(timingData.distributions.ttfr)}
 							{@const height = (bucket.count / maxCount) * 100}
 							<div
@@ -1049,6 +1050,7 @@
 			{#if timingData.slow_sessions.length > 0}
 				<!-- Mobile card list -->
 				<div class="block space-y-2 p-4 lg:hidden">
+					<!-- eslint-disable-next-line svelte/require-each-key -- Several timing samples can belong to one session and the response omits their sample IDs. -->
 					{#each timingData.slow_sessions as session}
 						<a
 							href="/admin/chat/sessions?search={session.session_id}"
@@ -1159,6 +1161,7 @@
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-border">
+							<!-- eslint-disable-next-line svelte/require-each-key -- Several timing samples can belong to one session and the response omits their sample IDs. -->
 							{#each timingData.slow_sessions as session}
 								<tr
 									class="hover:bg-muted/30 transition-colors motion-reduce:transition-none"

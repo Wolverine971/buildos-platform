@@ -914,6 +914,7 @@
 												</div>
 												{#if project.recent_activity?.length > 0}
 													<div class="space-y-1.5">
+														<!-- eslint-disable-next-line svelte/require-each-key -- Repeated edits share an entity ID and the activity response omits the log row ID. -->
 														{#each project.recent_activity as item}
 															<div
 																class="rounded border border-border bg-card px-2 py-1.5"
@@ -1176,7 +1177,7 @@
 
 				{#if errorLogs.length > 0}
 					<div class="space-y-1.5">
-						{#each errorLogs as error}
+						{#each errorLogs as error (error.id)}
 							<div
 								class="rounded-lg border border-border bg-card px-3 py-2 cursor-pointer hover:bg-muted/30 transition-colors"
 								role="button"

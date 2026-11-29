@@ -230,7 +230,7 @@
 
 	{#if isLoading}
 		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-			{#each Array(8) as _}
+			{#each { length: 8 }}
 				<div
 					class="bg-card border border-border rounded-lg p-4 shadow-ink animate-pulse motion-reduce:animate-none"
 				>

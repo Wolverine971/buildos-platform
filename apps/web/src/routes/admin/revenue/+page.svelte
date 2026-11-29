@@ -20,8 +20,11 @@
 	let isLoading = $state(true);
 	let error = $state<string | null>(null);
 	let selectedPeriod = $state('month');
-	let selectedYear = $state(new Date().getFullYear());
+	const currentYear = new Date().getFullYear();
+	let selectedYear = $state(currentYear);
 	let selectedMonth = $state(new Date().getMonth() + 1);
+	const months = Array.from({ length: 12 }, (_, offset) => offset + 1);
+	const years = Array.from({ length: 5 }, (_, offset) => currentYear - offset);
 
 	type DeferredRevenueBreakdownItem = {
 		period: string;
@@ -173,18 +176,18 @@
 
 			{#if selectedPeriod === 'month'}
 				<Select bind:value={selectedMonth} size="md">
-					{#each Array(12) as _, i}
-						<option value={i + 1}>
-							{new Date(2000, i).toLocaleString('default', { month: 'long' })}
+					{#each months as month (month)}
+						<option value={month}>
+							{new Date(2000, month - 1).toLocaleString('default', { month: 'long' })}
 						</option>
 					{/each}
 				</Select>
 			{/if}
 
 			<Select bind:value={selectedYear} size="md">
-				{#each Array(5) as _, i}
-					<option value={new Date().getFullYear() - i}>
-						{new Date().getFullYear() - i}
+				{#each years as year (year)}
+					<option value={year}>
+						{year}
 					</option>
 				{/each}
 			</Select>

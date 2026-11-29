@@ -133,6 +133,7 @@
 		{#if details && details.length > 0}
 			<div class="mb-4 rounded-lg border border-border bg-muted p-3">
 				<div class="space-y-2 text-left">
+					<!-- eslint-disable-next-line svelte/require-each-key -- Callers supply display labels and values without a detail ID. -->
 					{#each details as detail}
 						<div class="flex justify-between text-sm">
 							<span class="text-muted-foreground">{detail.label}</span>

@@ -163,6 +163,7 @@
 			</p>
 		{:else}
 			<div class="space-y-2">
+				<!-- eslint-disable-next-line svelte/require-each-key -- Validation and rollback write separate migration log entries for the same run ID. -->
 				{#each recentRuns as run}
 					{@const StatusIcon = getStatusIcon(run.status)}
 					<div

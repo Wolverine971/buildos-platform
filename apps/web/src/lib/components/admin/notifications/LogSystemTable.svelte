@@ -139,7 +139,7 @@
 <div class="bg-card rounded-lg shadow-ink border border-border overflow-hidden">
 	{#if loading}
 		<div class="p-3 space-y-2">
-			{#each Array(10) as _}
+			{#each { length: 10 }}
 				<div class="animate-pulse motion-reduce:animate-none">
 					<div class="h-12 bg-muted rounded-md"></div>
 				</div>

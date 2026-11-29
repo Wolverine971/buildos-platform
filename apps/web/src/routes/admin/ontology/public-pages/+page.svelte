@@ -326,6 +326,7 @@
 								<ul
 									class="mt-1 list-disc pl-4 text-xs text-muted-foreground space-y-0.5"
 								>
+									<!-- eslint-disable-next-line svelte/require-each-key -- Review reasons are stored strings and repeated reasons are preserved. -->
 									{#each review.reasons.slice(0, 2) as reason}
 										<li>{reason}</li>
 									{/each}
@@ -466,6 +467,7 @@
 										<ul
 											class="mt-1 list-disc pl-4 text-xs text-muted-foreground space-y-0.5"
 										>
+											<!-- eslint-disable-next-line svelte/require-each-key -- Review reasons are stored strings and repeated reasons are preserved. -->
 											{#each review.reasons.slice(0, 2) as reason}
 												<li>{reason}</li>
 											{/each}
