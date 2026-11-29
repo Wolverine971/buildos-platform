@@ -21,7 +21,8 @@ overrides:
     # esrap 2.3.x can emit TypeScript syntax into Svelte SSR JavaScript,
     # causing Rollup parse failures in otherwise valid .svelte files.
     esrap: 2.2.4
-    cookie@<0.7.0: '>=0.7.0'
+    # SvelteKit's server imports parse and serialize, which cookie 2.x removed.
+    cookie@<0.7.0: 1.0.2
     brace-expansion@>=1.0.0 <=1.1.11: 1.1.12
     brace-expansion@>=2.0.0 <=2.0.1: 2.0.2
     '@isaacs/brace-expansion@<=5.0.0': '>=5.0.1'
@@ -31,15 +32,15 @@ overrides:
     glob@>=10.2.0 <10.5.0: '>=10.5.0'
     '@sveltejs/kit@>=2.38.0 <2.70.2': 2.70.2
     vite@>=7.0.0 <7.3.5: 7.3.5
-    '@codemirror/autocomplete': 6.20.0
+    '@codemirror/autocomplete': 6.20.4
     '@codemirror/commands': 6.10.2
     '@codemirror/lang-css': 6.3.1
-    '@codemirror/lang-html': 6.4.11
-    '@codemirror/lang-javascript': 6.2.4
-    '@codemirror/lang-markdown': 6.5.0
+    '@codemirror/lang-html': 6.4.12
+    '@codemirror/lang-javascript': 6.2.5
+    '@codemirror/lang-markdown': 6.5.2
     '@codemirror/language': 6.12.1
-    '@codemirror/lint': 6.9.3
-    '@codemirror/search': 6.6.0
+    '@codemirror/lint': 6.9.8
+    '@codemirror/search': 6.7.2
     '@codemirror/state': 6.5.4
     '@codemirror/view': 6.39.12
     ajv@>=8.0.0 <8.18.0: '>=8.18.0'

@@ -483,6 +483,8 @@ describe('ProjectDesktop', () => {
 			desktopPeek: { kind: 'document', id: 'd1' },
 			desktopPeekPushed: true
 		});
+		// The pane loads DesktopReader on demand. Wait for its module before querying the body.
+		await import('./DesktopReader.svelte');
 		expect(await screen.findByText('Body of d1')).toBeTruthy();
 		// The card stays a card: no modal opened.
 		expect(screen.queryByRole('dialog')).toBeNull();
