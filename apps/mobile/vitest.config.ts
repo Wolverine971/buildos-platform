@@ -1,6 +1,6 @@
 // apps/mobile/vitest.config.ts
 import { defineConfig } from 'vitest/config';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 import { localWorkerLimits } from '../../vitest.workers';
 
 // Pure TypeScript only (config, storage, API wiring). Screens are checked by tsc and Expo.
