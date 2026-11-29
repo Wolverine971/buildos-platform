@@ -110,7 +110,9 @@ describe('chatDocumentKind', () => {
 
 describe('readChatDocument', () => {
 	it('turns a workbook into a labelled CSV block', async () => {
-		const file = new File([workbook()], 'outages.xlsx');
+		// A copy, because File takes bytes backed by a plain ArrayBuffer and fflate's return
+		// type also allows a shared one.
+		const file = new File([new Uint8Array(workbook())], 'outages.xlsx');
 		const document = await readChatDocument(file);
 		expect(document.summary).toBe('sheet "Plan & dates", 4 rows');
 		expect(document.truncated).toBe(false);
