@@ -65,6 +65,7 @@
 			</div>
 		{/if}
 		<div class="flex flex-wrap gap-1.5">
+			<!-- eslint-disable-next-line svelte/require-each-key -- Entity props can contain the same tag more than once. -->
 			{#each displayTags as tag}
 				<Badge variant="default" {size} class="font-normal">
 					{tag}

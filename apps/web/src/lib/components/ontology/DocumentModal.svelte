@@ -5113,6 +5113,7 @@
 						{/if}
 					</div>
 					<article class={getProseClasses('base')}>
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes the document preview. -->
 						{@html renderMarkdown(preview.content)}
 					</article>
 				</div>

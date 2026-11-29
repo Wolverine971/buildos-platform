@@ -1173,7 +1173,7 @@
 				<!-- Mobile-Optimized Brief History List -->
 				{#if isLoading}
 					<div class="space-y-3 sm:space-y-4">
-						{#each Array(3) as _}
+						{#each Array(3)}
 							<div class="bg-card rounded-lg shadow-ink p-3 sm:p-4 animate-pulse">
 								<div class="h-3 bg-muted rounded w-1/4 mb-2"></div>
 								<div class="h-4 bg-muted rounded w-3/4 mb-3"></div>
@@ -1262,6 +1262,7 @@
 
 									{#if brief.priority_actions && brief.priority_actions.length > 0}
 										<div class="flex flex-wrap gap-1">
+											<!-- eslint-disable-next-line svelte/require-each-key -- Generated priority actions are strings and can repeat. -->
 											{#each brief.priority_actions.slice(0, 3) as action}
 												<span
 													class="px-1.5 py-0.5 text-xs bg-accent/15 text-accent rounded"
@@ -1425,6 +1426,7 @@
 							prose-p:text-sm sm:prose-p:text-base
 							prose-li:text-sm sm:prose-li:text-base"
 						>
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderAgentMarkdownContent sanitizes the daily brief summary. -->
 							{@html renderAgentMarkdownContent(displayDailyBrief.summary_content)}
 						</div>
 
@@ -1439,6 +1441,7 @@
 									Priority Actions
 								</h3>
 								<ul class="space-y-1.5 sm:space-y-2">
+									<!-- eslint-disable-next-line svelte/require-each-key -- Generated priority actions are strings and can repeat. -->
 									{#each displayDailyBrief.priority_actions as action}
 										<li class="flex items-start text-xs sm:text-sm text-accent">
 											<ArrowRight

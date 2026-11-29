@@ -159,6 +159,7 @@
 									>
 										{#if row.left}
 											{#if row.left.wordSpans && row.left.wordSpans.length > 0}
+												<!-- eslint-disable-next-line svelte/require-each-key -- A word diff can contain multiple spans with the same text and change type. -->
 												{#each row.left.wordSpans as span}
 													{#if span.type === 'removed'}
 														<span class="bg-destructive/25 rounded-sm"
@@ -189,6 +190,7 @@
 									>
 										{#if row.right}
 											{#if row.right.wordSpans && row.right.wordSpans.length > 0}
+												<!-- eslint-disable-next-line svelte/require-each-key -- A word diff can contain multiple spans with the same text and change type. -->
 												{#each row.right.wordSpans as span}
 													{#if span.type === 'added'}
 														<span class="bg-success/25 rounded-sm"

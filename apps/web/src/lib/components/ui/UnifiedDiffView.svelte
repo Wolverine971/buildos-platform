@@ -210,6 +210,7 @@
 								<!-- Line content with optional word-level highlighting -->
 								<span class="flex-1 px-2 py-px whitespace-pre-wrap break-words">
 									{#if line.wordSpans && line.wordSpans.length > 0}
+										<!-- eslint-disable-next-line svelte/require-each-key -- A word diff can contain multiple spans with the same text and change type. -->
 										{#each line.wordSpans as span}
 											{#if span.type === 'added'}
 												<span class="bg-success/30 rounded-sm"

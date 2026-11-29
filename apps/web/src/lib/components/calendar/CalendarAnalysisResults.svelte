@@ -674,6 +674,7 @@
 										<div
 											class="mt-3 space-y-1.5 pl-4 border-l-2 border-accent/20"
 										>
+											<!-- eslint-disable-next-line svelte/require-each-key -- Suggested tasks have no IDs and several can refer to one calendar event. -->
 											{#each tasks as task, index}
 												{@const taskKey = `${suggestion.id}-${index}`}
 												{@const isPastTask = isTaskInPast(task)}
@@ -860,6 +861,7 @@
 																		<div
 																			class="flex flex-wrap gap-1.5 mt-2"
 																		>
+																			<!-- eslint-disable-next-line svelte/require-each-key -- Suggested task tags are strings and can repeat. -->
 																			{#each task.tags as tag}
 																				<span
 																					class="inline-flex px-2 py-0.5 text-xs font-medium bg-muted text-foreground rounded-full"
@@ -945,6 +947,7 @@
 													<span class="text-xs text-muted-foreground"
 														>Keywords detected:
 													</span>
+													<!-- eslint-disable-next-line svelte/require-each-key -- The analysis stores model-provided keywords, including duplicates. -->
 													{#each suggestion.detected_keywords as keyword}
 														<span
 															class="inline-flex px-2 py-1 text-xs font-medium bg-muted text-foreground rounded-full"
@@ -960,6 +963,7 @@
 													<span class="text-xs text-muted-foreground"
 														>Project tags:
 													</span>
+													<!-- eslint-disable-next-line svelte/require-each-key -- The analysis stores model-provided tags, including duplicates. -->
 													{#each patterns.tags as tag}
 														<span
 															class="inline-flex px-2 py-1 text-xs font-medium bg-muted text-muted-foreground rounded-full"

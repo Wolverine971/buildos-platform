@@ -268,6 +268,7 @@
 		{:else}
 			<!-- Compact log entries -->
 			<div class="divide-y divide-border/50">
+				<!-- eslint-disable-next-line svelte/require-each-key -- Offset pages can overlap when a new activity arrives between requests. -->
 				{#each logs as log}
 					{@const ActionIcon = getActionIcon(log.action)}
 					{@const sourceBadge = getSourceBadge(log.change_source)}
@@ -337,7 +338,7 @@
 								<p class="leading-relaxed">{summary.description}</p>
 								{#if summary.changes.length > 0}
 									<div class="mt-2 space-y-1">
-										{#each summary.changes.slice(0, 4) as change}
+										{#each summary.changes.slice(0, 4) as change (change.path)}
 											<div
 												class="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2"
 											>

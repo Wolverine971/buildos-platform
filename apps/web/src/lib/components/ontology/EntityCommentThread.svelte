@@ -186,6 +186,7 @@
 				</CommentTextareaWithVoice>
 			</div>
 		{:else}
+			<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderBody passes the comment through renderMarkdown. -->
 			<div class="mt-1.5 {getProseClasses('sm')}">{@html renderBody(comment.body)}</div>
 		{/if}
 

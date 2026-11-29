@@ -1342,6 +1342,7 @@
 															</div>
 														{:else if activePlan?.slots?.length}
 															<div class="grid gap-2">
+																<!-- eslint-disable-next-line svelte/require-each-key -- Suggested slots have no IDs; local clock times can map to the same instant at a DST transition. -->
 																{#each activePlan.slots as slot}
 																	<button
 																		type="button"

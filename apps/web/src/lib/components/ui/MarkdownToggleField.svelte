@@ -179,6 +179,7 @@
 					</span>
 				{:else}
 					<div class={getProseClasses(size)}>
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes the field preview. -->
 						{@html renderMarkdown(displayValue)}
 					</div>
 				{/if}

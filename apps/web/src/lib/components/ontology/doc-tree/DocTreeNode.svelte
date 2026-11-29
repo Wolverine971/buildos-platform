@@ -409,7 +409,7 @@
 				datetime={node.updated_at}
 				class="stamp ml-2 hidden shrink-0 whitespace-nowrap text-xs text-muted-foreground sm:inline"
 			>
-				<span class="sr-only">Updated </span>{' '}{formatRelativeTime(node.updated_at)}
+				<span class="sr-only">Updated </span> {formatRelativeTime(node.updated_at)}
 			</time>
 
 			<!-- Converting indicator -->
