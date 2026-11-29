@@ -197,14 +197,9 @@ export async function processUserDataExportJob(
 			if (readError) throw new Error('user_data_export outcome unavailable');
 			currentStatus = current?.status;
 			if (current?.storage_path === firstPath && current.status === 'ready') {
-				if (
-					!built ||
-					current.byte_size !== built.byteSize ||
-					current.part_count !== built.partCount
-				) {
-					throw new Error('user_data_export publication mismatch');
-				}
-				return built;
+				if (built?.byteSize === current.byte_size && built.partCount === current.part_count)
+					return built;
+				throw new Error('user_data_export publication mismatch');
 			}
 		}
 		if (attemptedPaths.length > 0) {
