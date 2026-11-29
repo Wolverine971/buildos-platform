@@ -177,7 +177,7 @@
 								</tr>
 							</thead>
 							<tbody class="divide-y divide-border">
-								{#each context.preferences as pref}
+								{#each context.preferences as pref (pref.event_type)}
 									<tr class="hover:bg-muted">
 										<td class="px-2 py-1 text-foreground">{pref.event_type}</td>
 										<td class="px-2 py-1 text-center">

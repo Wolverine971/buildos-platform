@@ -905,7 +905,7 @@
 						</p>
 					</div>
 					<div class="grid gap-2 md:grid-cols-2 2xl:grid-cols-3">
-						{#each group.options as option}
+						{#each group.options as option (option.variantKey)}
 							<a
 								href={copyHref(option)}
 								onclick={(event) => openCopyModal(event, option)}
@@ -1460,6 +1460,7 @@
 						<h3 class="text-sm font-semibold text-foreground">Reactivation Timeline</h3>
 					</div>
 					<div class="max-h-[520px] overflow-auto divide-y divide-border">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Tracking IDs in this timeline combine email, event type and time, which can repeat. -->
 						{#each activityData.timeline ?? [] as event}
 							<div class="grid gap-1 px-4 py-3">
 								<div class="flex items-start justify-between gap-3">
@@ -1494,7 +1495,7 @@
 						<h3 class="text-sm font-semibold text-foreground">BuildOS Activity</h3>
 					</div>
 					<div class="max-h-[520px] overflow-auto divide-y divide-border">
-						{#each activityData.activity ?? [] as item}
+						{#each activityData.activity ?? [] as item (item.id)}
 							<div class="px-4 py-3">
 								<div class="flex items-start justify-between gap-3">
 									<div>

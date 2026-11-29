@@ -62,7 +62,7 @@
 
 	{#if loading}
 		<div class="p-6 space-y-3">
-			{#each Array(3) as _}
+			{#each { length: 3 }}
 				<div class="animate-pulse motion-reduce:animate-none">
 					<div class="h-16 bg-muted rounded-md"></div>
 				</div>

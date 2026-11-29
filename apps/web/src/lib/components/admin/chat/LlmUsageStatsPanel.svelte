@@ -405,7 +405,7 @@
 
 	{#if loading}
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-			{#each Array(8) as _}
+			{#each { length: 8 }}
 				<div class="rounded-lg border border-border bg-card p-4 shadow-ink animate-pulse">
 					<div class="h-4 w-2/3 rounded bg-muted"></div>
 					<div class="mt-3 h-8 w-1/2 rounded bg-muted"></div>

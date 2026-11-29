@@ -446,7 +446,7 @@
 
 	{#if isInitialLoading}
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-			{#each Array(8) as _}
+			{#each { length: 8 }}
 				<div
 					class="animate-pulse motion-reduce:animate-none rounded-lg border border-border bg-card p-4 shadow-ink"
 				>
@@ -577,6 +577,7 @@
 							</p>
 							{#if row.domain_ids.length > 0}
 								<div class="mt-2 flex flex-wrap gap-1">
+									<!-- eslint-disable-next-line svelte/require-each-key -- The queue returns the stored domain array directly and storage allows repeated domain IDs. -->
 									{#each row.domain_ids as domainId}
 										<span
 											class="rounded-md bg-muted px-2 py-0.5 font-mono text-2xs text-muted-foreground break-all"
@@ -724,6 +725,7 @@
 										</p>
 										{#if row.domain_ids.length > 0}
 											<div class="mt-2 flex flex-wrap gap-1">
+												<!-- eslint-disable-next-line svelte/require-each-key -- The queue returns the stored domain array directly and storage allows repeated domain IDs. -->
 												{#each row.domain_ids as domainId}
 													<span
 														class="rounded-md bg-muted px-2 py-0.5 font-mono text-2xs text-muted-foreground break-all"

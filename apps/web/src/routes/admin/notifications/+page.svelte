@@ -289,7 +289,7 @@
 							<td class="px-4 py-5 text-muted-foreground" colspan="6">No sends</td>
 						</tr>
 					{:else}
-						{#each dailyBriefEngagement as metric}
+						{#each dailyBriefEngagement as metric (JSON.stringify([metric.week_start, metric.engagement_stage]))}
 							<tr class="border-b border-border last:border-0">
 								<td class="px-4 py-3 text-foreground"
 									>{formatWeekStart(metric.week_start)}</td

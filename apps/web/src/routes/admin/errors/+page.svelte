@@ -728,7 +728,7 @@
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-border">
-					{#each errors as error}
+					{#each errors as error (error.id)}
 						{@const styles = getSeverityStyles(error.severity)}
 						{@const isSelected = error.id && selectedErrorIds.includes(error.id)}
 						<tr

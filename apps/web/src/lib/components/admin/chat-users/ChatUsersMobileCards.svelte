@@ -18,13 +18,11 @@
 	}
 
 	let { users = [], isInitialLoading = false, slowThresholdMs, onSelectUser }: Props = $props();
-
-	const skeletonCards = Array.from({ length: 5 });
 </script>
 
 <div class="space-y-3 p-3 md:hidden">
 	{#if isInitialLoading}
-		{#each skeletonCards as _}
+		{#each { length: 5 }}
 			<div
 				class="h-40 animate-pulse rounded-lg border border-border bg-muted motion-reduce:animate-none"
 				aria-hidden="true"
@@ -61,7 +59,7 @@
 
 				{#if userBadges.length > 0}
 					<div class="mt-3 flex flex-wrap gap-1">
-						{#each userBadges.slice(0, 3) as badge}
+						{#each userBadges.slice(0, 3) as badge (badge.kind)}
 							<span
 								class={`rounded border px-1.5 py-0.5 text-2xs font-semibold ${alertBadgeClass(badge.tone)}`}
 								title={badge.title}

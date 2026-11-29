@@ -236,7 +236,7 @@
 			<div class="flex-1 overflow-y-auto p-5">
 				{#if isLoadingDetail}
 					<div class="space-y-3">
-						{#each Array.from({ length: 8 }) as _}
+						{#each { length: 8 }}
 							<div
 								class="h-8 animate-pulse rounded bg-muted motion-reduce:animate-none"
 							></div>
@@ -254,7 +254,7 @@
 							<section>
 								<h3 class="micro-label font-semibold">Alert Badges</h3>
 								<div class="mt-3 flex flex-wrap gap-2">
-									{#each userAlertBadges as badge}
+									{#each userAlertBadges as badge (badge.kind)}
 										<span
 											class={`rounded border px-2 py-1 text-xs font-semibold ${alertBadgeClass(badge.tone)}`}
 											title={badge.title}

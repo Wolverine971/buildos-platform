@@ -141,9 +141,16 @@ const COPY_SOURCE_PATH =
 	'/Users/djwayne/buildos-platform/apps/web/src/lib/server/welcome-sequence.content.ts';
 const PREVIEW_STARTED_AT = '2026-03-01T10:00:00.000Z';
 
+type WelcomeAlert = {
+	code: string;
+	severity: 'P1' | 'P2' | 'P3';
+	message: string;
+	detail: string;
+};
+
 const EMPTY_ADMIN_OPERATIONAL_STATE = {
 	queueRows: [] as Array<SequenceEnrollmentRow & { branchPreview: string | null }>,
-	alerts: [] as Array<{ severity: 'P1' | 'P2' | 'P3'; message: string; detail: string }>,
+	alerts: [] as WelcomeAlert[],
 	engagement: null as ReturnType<typeof computeEngagementStats> | null
 };
 
@@ -681,10 +688,11 @@ function buildAlerts(input: {
 		input.cronLogs
 			.slice(0, 2)
 			.every((log) => log.status === 'failed' || log.status === 'error');
-	const alerts: Array<{ severity: 'P1' | 'P2' | 'P3'; message: string; detail: string }> = [];
+	const alerts: WelcomeAlert[] = [];
 
 	if (email1Attempts24h > 0 && metricRate(email1Sent24h, email1Attempts24h) < 0.9) {
 		alerts.push({
+			code: 'delivery-rate',
 			severity: 'P1',
 			message: 'Email 1 delivery rate below 90%',
 			detail: `${email1Sent24h}/${email1Attempts24h} Email 1 attempts succeeded in the last 24 hours.`
@@ -693,6 +701,7 @@ function buildAlerts(input: {
 
 	if (consecutiveCronFailures) {
 		alerts.push({
+			code: 'cron-failures',
 			severity: 'P1',
 			message: 'Welcome cron failed twice in a row',
 			detail: 'The two most recent cron_logs rows for welcome_sequence have failed/error status.'
@@ -701,6 +710,7 @@ function buildAlerts(input: {
 
 	if (erroredEnrollments > 10) {
 		alerts.push({
+			code: 'errored-enrollments',
 			severity: 'P2',
 			message: 'Errored enrollments above threshold',
 			detail: `${erroredEnrollments} welcome enrollments are currently errored.`
@@ -709,6 +719,7 @@ function buildAlerts(input: {
 
 	if (stuckProcessing > 0) {
 		alerts.push({
+			code: 'stuck-enrollments',
 			severity: 'P2',
 			message: 'Processing enrollment stuck over 2 hours',
 			detail: `${stuckProcessing} processing enrollment${stuckProcessing === 1 ? '' : 's'} exceeded the reaper window.`
@@ -717,6 +728,7 @@ function buildAlerts(input: {
 
 	if (sent24h > 0 && metricRate(suppressions24h, sent24h) > 0.1) {
 		alerts.push({
+			code: 'suppression-rate',
 			severity: 'P3',
 			message: 'Suppression rate above 10%',
 			detail: `${suppressions24h} suppressions against ${sent24h} sends in the last 24 hours.`

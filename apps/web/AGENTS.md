@@ -12,11 +12,9 @@ These instructions apply to work under `apps/web`.
   `svelte-code-writer`). Follow them, and run the official autofixer on components you
   write or change: `npx @sveltejs/mcp svelte-autofixer <file> --svelte-version 5.57.1`
   (free, local). Treat its `$effect` suggestions as prompts to think, its `issues` as errors.
-- `eslint-plugin-svelte`'s recommended rules are on (they were silently off until
-  2026-10-31). Violations that predate that are grandfathered in
-  `apps/web/eslint-suppressions.json`. Don't add to it to dodge a rule; fix new code. When
-  you fix a grandfathered violation, ESLint reports the stale entry: run
-  `pnpm --filter @buildos/web exec eslint . --prune-suppressions` and commit the smaller file.
+- The web app uses the recommended `eslint-plugin-svelte` rules. Keep exceptions at the
+  affected expression. At each `{@html}`, name the sanitizer or the trusted source in the
+  lint comment. Escape `<` when inserting JSON-LD into a script element.
 - Keyed `{#each}` needs a key that is unique in that list (a DB id, never the index).
   Duplicate keys break rendering, so leave a list unkeyed with an eslint-disable comment
   saying why when uniqueness isn't guaranteed.

@@ -13,6 +13,16 @@ Method: the official autofixer (`@sveltejs/mcp` 0.1.28) run over all 655 `.svelt
 files, plus `eslint-plugin-svelte` 3.12.4's recommended rules run over all 624 `.svelte` files,
 plus targeted greps. Nothing was changed in source.
 
+## November 28 follow-up
+
+Task 172 reviewed the remaining 183 bulk suppressions and removed the suppression file.
+Lists with stable row identities now use those keys. Lists that can receive repeated values
+document the collision beside the loop, including overlapping activity-log pages and replayed
+project briefs. The 40 raw HTML insertions in the web app name their sanitizer or trusted
+source inline. The project next-move preview now passes its escaped badge markup through
+the shared HTML sanitizer. Public JSON-LD templates participate in lint and escape `<`.
+The signed-in, public and admin PRs document the source of each key and the limits of the review.
+
 ## Verdict
 
 The Svelte 5 migration is complete: 0 `<slot>`, 0 `export let`, 0 `$:`, 0 `on:` directives,

@@ -189,7 +189,7 @@
 	{:else}
 		<!-- Mobile Card View -->
 		<div class="block max-h-[60vh] space-y-3 overflow-y-auto sm:hidden">
-			{#each users as user}
+			{#each users as user (user.userId)}
 				<button
 					class="w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:bg-muted"
 					onclick={() => onUserClick(user.userId)}
@@ -261,7 +261,7 @@
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-border bg-card">
-					{#each users as user}
+					{#each users as user (user.userId)}
 						<tr class="transition-colors hover:bg-muted/30">
 							<td class="px-4 py-3">
 								<div class="flex items-center gap-3">

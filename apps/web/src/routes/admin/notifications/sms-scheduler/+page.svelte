@@ -57,6 +57,7 @@
 		date: string;
 		message_count: number;
 		messages?: Array<{
+			id: string;
 			scheduled_for: string;
 			event_title: string;
 			message_content: string;
@@ -730,6 +731,7 @@
 												View {result.event_details.length} Event Details
 											</summary>
 											<div class="mt-2 space-y-2 max-h-64 overflow-y-auto">
+												<!-- eslint-disable-next-line svelte/require-each-key -- The preview omits calendar event IDs and separate events can share a title and start time. -->
 												{#each result.event_details as event}
 													<div
 														class="text-sm p-2 rounded-md {event.would_trigger_sms
@@ -790,6 +792,7 @@
 								<!-- Errors -->
 								{#if result.errors.length > 0}
 									<div class="mt-3">
+										<!-- eslint-disable-next-line svelte/require-each-key -- Preview errors are messages and several events can produce the same message. -->
 										{#each result.errors as error}
 											<div
 												class="text-sm text-destructive bg-destructive/10 p-2 rounded-md flex items-center gap-2"
@@ -1021,7 +1024,7 @@
 							<div
 								class="block lg:hidden border border-border rounded-lg divide-y divide-border"
 							>
-								{#each status.messages as msg}
+								{#each status.messages as msg (msg.id)}
 									<div class="p-3 space-y-3">
 										<div class="flex items-start justify-between gap-2">
 											<div class="text-xs text-muted-foreground">
@@ -1078,7 +1081,7 @@
 										</tr>
 									</thead>
 									<tbody class="divide-y divide-border">
-										{#each status.messages as msg}
+										{#each status.messages as msg (msg.id)}
 											<tr>
 												<td class="p-2">
 													{format(new Date(msg.scheduled_for), 'HH:mm')}

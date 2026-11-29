@@ -561,6 +561,7 @@
 							</div>
 							{#if finding.evidence.length}
 								<ul class="mt-3 space-y-1 text-sm text-muted-foreground">
+									<!-- eslint-disable-next-line svelte/require-each-key -- Different security events can yield identical evidence text. -->
 									{#each finding.evidence as item}
 										<li class="flex gap-2">
 											<span
@@ -1186,6 +1187,7 @@
 					<div class="mt-5">
 						<p class="text-sm font-semibold text-foreground">Regex patterns</p>
 						<div class="mt-2 flex flex-wrap gap-2">
+							<!-- eslint-disable-next-line svelte/require-each-key -- Stored matches can repeat the same pattern, severity and category within an event. -->
 							{#each selectedSecurityEvent.patterns as pattern}
 								<Badge size="sm" variant={severityBadge(pattern.severity)}>
 									{pattern.pattern} - {pattern.category}

@@ -143,8 +143,8 @@
 				class="bg-muted/50 rounded-lg p-4 sm:p-5 md:p-6 border border-border prose dark:prose-invert max-w-none email-body"
 			>
 				{#if email.html}
-					<!-- Render sanitized HTML email content -->
 					<div class="break-words">
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitize-html filters email.html with the email preview allowlist. -->
 						{@html safeEmailHtml}
 					</div>
 				{:else if email.body}

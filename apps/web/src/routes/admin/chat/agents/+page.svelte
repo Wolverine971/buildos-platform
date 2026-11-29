@@ -240,7 +240,7 @@
 
 	{#if isLoading}
 		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-			{#each Array(8) as _}
+			{#each { length: 8 }}
 				<div
 					class="bg-card border border-border rounded-lg p-4 shadow-ink animate-pulse motion-reduce:animate-none"
 				>
@@ -570,6 +570,7 @@
 					Recent Errors ({formatNumber(errorEvents.length)})
 				</h3>
 				<div class="space-y-3 max-h-48 overflow-y-auto scrollbar-thin">
+					<!-- eslint-disable-next-line svelte/require-each-key -- The activity feed combines events from several tables and omits their record IDs. -->
 					{#each errorEvents as errorItem}
 						<div class="flex items-start gap-3 p-3 bg-destructive/10 rounded-lg">
 							<XCircle class="h-5 w-5 text-destructive shrink-0 mt-0.5" />
@@ -595,6 +596,7 @@
 					role="log"
 					aria-label="Recent runtime activity"
 				>
+					<!-- eslint-disable-next-line svelte/require-each-key -- The activity feed combines events from several tables and omits their record IDs. -->
 					{#each dashboardData.activity_feed as activity}
 						{@const ActivityIcon = getActivityIcon(activity.type)}
 						<div class="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">

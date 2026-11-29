@@ -31,7 +31,6 @@
 		onSelectUser
 	}: Props = $props();
 
-	const skeletonRows = Array.from({ length: 8 });
 	const sortButtonClass =
 		'inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -137,7 +136,7 @@
 		</thead>
 		<tbody>
 			{#if isInitialLoading}
-				{#each skeletonRows as _, index}
+				{#each { length: 8 }, index}
 					<tr class="border-b border-border/60" aria-hidden="true">
 						<td class="px-4 py-4" colspan="11">
 							<div
@@ -179,7 +178,7 @@
 							</button>
 							{#if userBadges.length > 0}
 								<div class="mt-2 flex max-w-[240px] flex-wrap gap-1">
-									{#each userBadges.slice(0, 3) as badge}
+									{#each userBadges.slice(0, 3) as badge (badge.kind)}
 										<span
 											class={`rounded border px-1.5 py-0.5 text-2xs font-semibold ${alertBadgeClass(badge.tone)}`}
 											title={badge.title}
