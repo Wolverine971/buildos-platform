@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
 		const write: Write = { table, values: {}, filters: [] };
 		const query: any = {
 			select: () => query,
+			is: () => query,
 			update: (values: Record<string, unknown>) => {
 				write.values = values;
 				writes.push(write);
@@ -29,7 +30,8 @@ const mocks = vi.hoisted(() => {
 								user_id: 'user-1',
 								phone_number: '+15551234567',
 								message_content: 'Standup in 15 mins',
-								attempt_count: 0
+								attempt_count: 0,
+								status: 'queued'
 							}
 						: null,
 				error: null
@@ -38,11 +40,13 @@ const mocks = vi.hoisted(() => {
 				data:
 					table === 'user_sms_preferences'
 						? { phone_number: '+15551234567', phone_verified: true }
-						: null,
+						: table === 'users'
+							? { deletion_status: null }
+							: null,
 				error: null
 			}),
 			then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
-				Promise.resolve({ data: null, error: null }).then(resolve, reject)
+				Promise.resolve({ data: null, error: null, count: 1 }).then(resolve, reject)
 		};
 		return query;
 	};

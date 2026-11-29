@@ -6,7 +6,7 @@
  * daily calendar SMS scheduler still has separate pre-launch findings tracked
  * in docs/operations/worker/queue-architecture-audit-verification-2026-07-23.md.
  */
-import type { Json } from '@buildos/shared-types';
+import { getNotificationString, isNotificationJsonObject, type Json } from '@buildos/shared-types';
 import type { LegacyJob } from './shared/jobAdapter';
 import { SMSService, TwilioClient } from '@buildos/twilio-service';
 import { createServiceClient } from '@buildos/supabase-client';
@@ -101,7 +101,7 @@ export async function processSMSJob(job: LegacyJob<SMSJobData>) {
 	// These checks and policy writes are outside the provider failure handler:
 	// no provider attempt has happened, so an outage must not spend one.
 	const jobData = validateSMSJobData(job.data, job.data.userId);
-	const { message_id, priority, scheduled_sms_id, user_id } = jobData;
+	const { message_id, priority, user_id } = jobData;
 	const { data: smsMessage, error: messageError } = await supabase
 		.from('sms_messages')
 		.select('*')
@@ -119,22 +119,42 @@ export async function processSMSJob(job: LegacyJob<SMSJobData>) {
 	}
 	const phone_number = smsMessage.phone_number;
 	const message = smsMessage.message_content;
-	const validatedData: SMSJobData = { ...jobData, phone_number, message };
-	if (scheduled_sms_id) {
-		const { data: scheduledOwner, error: scheduledOwnerError } = await supabase
-			.from('scheduled_sms_messages')
-			.select('user_id')
-			.eq('id', scheduled_sms_id)
-			.maybeSingle();
-		if (scheduledOwnerError)
-			throw new Error(`Failed to load scheduled SMS: ${scheduledOwnerError.message}`);
-		if (scheduledOwner && scheduledOwner.user_id !== user_id) {
-			throw new PermanentQueueError(
-				'sms_owner_mismatch',
-				`Scheduled SMS ${scheduled_sms_id} does not belong to the queue row owner`
-			);
-		}
+	const storedReminderId = isNotificationJsonObject(smsMessage.metadata)
+		? getNotificationString(smsMessage.metadata, 'scheduled_sms_id')
+		: undefined;
+	if (
+		storedReminderId &&
+		jobData.scheduled_sms_id &&
+		storedReminderId !== jobData.scheduled_sms_id
+	) {
+		throw new PermanentQueueError(
+			'sms_owner_mismatch',
+			'Queued reminder differs from stored SMS'
+		);
 	}
+	const scheduled_sms_id = storedReminderId || jobData.scheduled_sms_id;
+	const validatedData: SMSJobData = { ...jobData, scheduled_sms_id, phone_number, message };
+	const scheduled = scheduled_sms_id
+		? await supabase
+				.from('scheduled_sms_messages')
+				.select('*')
+				.eq('id', scheduled_sms_id)
+				.maybeSingle()
+		: null;
+	if (scheduled?.error)
+		throw new Error(`Failed to load scheduled SMS: ${scheduled.error.message}`);
+	const scheduledSms = scheduled?.data;
+	if (
+		scheduledSms &&
+		(scheduledSms.user_id !== user_id ||
+			(scheduledSms.sms_message_id && scheduledSms.sms_message_id !== message_id))
+	) {
+		throw new PermanentQueueError(
+			'sms_owner_mismatch',
+			'Scheduled SMS does not belong to this recipient and message'
+		);
+	}
+	if (scheduled_sms_id && !scheduledSms) return { success: false, reason: 'reminder_missing' };
 	// A queued provider receipt is already an accepted send. Replaying the job
 	// must not submit it again or rewrite its delivery history as cancelled.
 	if (
@@ -154,10 +174,12 @@ export async function processSMSJob(job: LegacyJob<SMSJobData>) {
 		supabase,
 		smsMessage,
 		user_id,
-		phone_number
+		phone_number,
+		new Date(),
+		Boolean(scheduled_sms_id)
 	);
 	if (decision.kind === 'cancel') {
-		if (decision.cancelDelivery) {
+		if (decision.cancelDelivery && decision.deliveryId) {
 			const { error } = await supabase
 				.from('notification_deliveries')
 				.update({
@@ -169,6 +191,19 @@ export async function processSMSJob(job: LegacyJob<SMSJobData>) {
 				.eq('id', decision.deliveryId)
 				.eq('status', 'pending');
 			if (error) throw new Error(`Failed to cancel SMS notification: ${error.message}`);
+		}
+		if (scheduledSms && scheduledSms.status !== 'cancelled') {
+			const { error } = await supabase
+				.from('scheduled_sms_messages')
+				.update({
+					status: 'cancelled',
+					cancelled_at: new Date().toISOString(),
+					last_error: decision.reason
+				})
+				.eq('id', scheduledSms.id)
+				.eq('user_id', user_id)
+				.eq('status', scheduledSms.status);
+			if (error) throw new Error(`Failed to cancel calendar reminder: ${error.message}`);
 		}
 		const { error, count } = await supabase
 			.from('sms_messages')
@@ -261,233 +296,189 @@ export async function processSMSJob(job: LegacyJob<SMSJobData>) {
 		throw new Error(errorMessage);
 	}
 
-	if (!decision.notificationDeliveryId) {
-		// Direct and calendar SMS: send only to the owner's verified number.
-		// (The notification path checks this in checkNotificationSmsDispatch.)
-		const { data: smsPrefs, error: prefsError } = await supabase
-			.from('user_sms_preferences')
-			.select('phone_number, phone_verified')
-			.eq('user_id', user_id)
-			.maybeSingle();
-		if (prefsError) throw new Error(`Failed to read SMS preferences: ${prefsError.message}`);
-		if (smsPrefs?.phone_verified !== true || smsPrefs.phone_number !== phone_number) {
-			throw new PermanentQueueError(
-				'sms_recipient_not_verified',
-				`SMS ${message_id} recipient is not the owner's verified number`
+	await updateJobStatus(job.id, 'processing', 'send_sms', undefined, job.processingToken);
+
+	// Update progress
+	await job.updateProgress({
+		current: 1,
+		total: scheduled_sms_id ? 5 : 3,
+		message: scheduled_sms_id ? 'Pre-send validation...' : 'Sending SMS...'
+	});
+
+	// Phase 4: Pre-send validation for scheduled SMS
+	if (scheduled_sms_id && scheduledSms) {
+		// Check if message was cancelled
+		if (scheduledSms.status === 'cancelled') {
+			console.log(
+				`[SMS Worker] Scheduled SMS ${scheduled_sms_id} was cancelled, skipping send`
 			);
+
+			// Track cancelled metrics (non-blocking)
+			smsMetricsService
+				.recordCancelled(user_id, scheduled_sms_id, 'User cancelled')
+				.catch((err: unknown) =>
+					console.error('[SMS Worker] Error tracking cancelled metrics:', err)
+				);
+
+			await updateJobStatus(
+				job.id,
+				'completed',
+				'send_sms',
+				'Message cancelled',
+				job.processingToken
+			);
+			return { success: false, reason: 'cancelled' };
 		}
-	}
-	if (decision.notificationDeliveryId) {
-		// Claim the existing message before dispatch. Duplicate queue jobs cannot
-		// both send; a process crash leaves 'sending' for reconciliation, not replay.
-		const { error, count } = await supabase
-			.from('sms_messages')
-			.update(
-				{
-					status: 'sending',
-					updated_at: new Date().toISOString()
-				},
-				{ count: 'exact' }
-			)
-			.eq('id', message_id)
-			.eq('status', smsMessage.status)
-			.is('twilio_sid', null);
-		if (error || count === 0)
-			throw new Error(
-				`Failed to claim SMS dispatch: ${error?.message ?? 'message changed; retrying'}`
+
+		if (!decision.calendar)
+			throw new PermanentQueueError(
+				'sms_calendar_policy_missing',
+				'Missing calendar dispatch settings'
 			);
-	}
-	let acceptedProviderSid: string | null = null;
-	try {
-		await updateJobStatus(job.id, 'processing', 'send_sms', undefined, job.processingToken);
+		const { preferences: userPrefs, timezone: userTimezone } = decision.calendar;
 
-		// Update progress
-		await job.updateProgress({
-			current: 1,
-			total: scheduled_sms_id ? 5 : 3,
-			message: scheduled_sms_id ? 'Pre-send validation...' : 'Sending SMS...'
-		});
+		// Check quiet hours using correct function that handles minutes
+		const now = new Date();
+		const quietHoursResult = checkQuietHours(
+			now,
+			userPrefs.quiet_hours_start,
+			userPrefs.quiet_hours_end,
+			userTimezone
+		);
 
-		// Phase 4: Pre-send validation for scheduled SMS
-		if (scheduled_sms_id) {
-			console.log(`[SMS Worker] Pre-send validation for scheduled SMS ${scheduled_sms_id}`);
+		if (quietHoursResult.inQuietHours && quietHoursResult.rescheduleTime) {
+			console.log(
+				`[SMS Worker] ${quietHoursResult.reason}, rescheduling to ${quietHoursResult.rescheduleTime.toISOString()}`
+			);
 
-			// Check if scheduled SMS is still valid
-			const { data: scheduledSms, error: scheduledError } = await supabase
+			await supabase
 				.from('scheduled_sms_messages')
-				.select('*')
-				.eq('id', scheduled_sms_id)
-				.single();
+				.update({
+					scheduled_for: quietHoursResult.rescheduleTime.toISOString(),
+					updated_at: new Date().toISOString()
+				})
+				.eq('id', scheduled_sms_id);
 
-			if (scheduledError || !scheduledSms) {
+			// Re-queue job with deduplication to prevent duplicate reschedules
+			const deferred = await supabase.rpc('add_queue_job', {
+				p_user_id: user_id,
+				p_job_type: 'send_sms',
+				p_metadata: validatedData as unknown as Json,
+				p_scheduled_for: quietHoursResult.rescheduleTime.toISOString(),
+				p_priority: priority === 'urgent' ? 1 : 10,
+				p_dedup_key: `sms_reschedule_${scheduled_sms_id}_${quietHoursResult.rescheduleTime.getTime()}`
+			});
+
+			if (deferred.error || !deferred.data)
 				throw new Error(
-					`Scheduled SMS not found: ${scheduledError?.message || 'Unknown error'}`
+					`Failed to defer calendar SMS: ${deferred.error?.message ?? 'missing job'}`
 				);
-			}
-
-			// Check if message was cancelled
-			if (scheduledSms.status === 'cancelled') {
-				console.log(
-					`[SMS Worker] Scheduled SMS ${scheduled_sms_id} was cancelled, skipping send`
-				);
-
-				// Track cancelled metrics (non-blocking)
-				smsMetricsService
-					.recordCancelled(user_id, scheduled_sms_id, 'User cancelled')
-					.catch((err: unknown) =>
-						console.error('[SMS Worker] Error tracking cancelled metrics:', err)
-					);
-
-				await updateJobStatus(
-					job.id,
-					'completed',
-					'send_sms',
-					'Message cancelled',
-					job.processingToken
-				);
-				return { success: false, reason: 'cancelled' };
-			}
-
-			// Fetch user preferences and timezone separately
-			const { data: userPrefData } = await supabase
-				.from('user_sms_preferences')
-				.select('quiet_hours_start, quiet_hours_end, daily_sms_limit, daily_sms_count')
-				.eq('user_id', user_id)
-				.single();
-
-			const { data: userData } = await supabase
-				.from('users')
-				.select('timezone')
-				.eq('id', user_id)
-				.single();
-
-			const userTimezone = userData?.timezone || 'UTC';
-			const userPrefs = userPrefData || {
-				quiet_hours_start: null,
-				quiet_hours_end: null,
-				daily_sms_limit: null,
-				daily_sms_count: null
-			};
-
-			// Check quiet hours using correct function that handles minutes
-			const now = new Date();
-			const quietHoursResult = checkQuietHours(
-				now,
-				userPrefs.quiet_hours_start,
-				userPrefs.quiet_hours_end,
-				userTimezone
+			await updateJobStatus(
+				job.id,
+				'completed',
+				'send_sms',
+				'Rescheduled due to quiet hours',
+				job.processingToken
 			);
+			return { success: false, reason: 'quiet_hours' };
+		}
 
-			if (quietHoursResult.inQuietHours && quietHoursResult.rescheduleTime) {
+		// Atomic calendar handoffs already charged the quota. Older rows still use the send-time check.
+		if (userPrefs.daily_sms_limit !== null && userPrefs.daily_sms_count !== null) {
+			if (
+				!smsMessage.queue_job_id &&
+				userPrefs.daily_sms_count >= userPrefs.daily_sms_limit
+			) {
 				console.log(
-					`[SMS Worker] ${quietHoursResult.reason}, rescheduling to ${quietHoursResult.rescheduleTime.toISOString()}`
+					`[SMS Worker] Daily SMS limit reached (${userPrefs.daily_sms_count}/${userPrefs.daily_sms_limit}), skipping`
 				);
 
 				await supabase
 					.from('scheduled_sms_messages')
 					.update({
-						scheduled_for: quietHoursResult.rescheduleTime.toISOString(),
-						updated_at: new Date().toISOString()
+						status: 'cancelled',
+						cancelled_at: new Date().toISOString(),
+						last_error: 'Daily SMS limit reached'
 					})
 					.eq('id', scheduled_sms_id);
-
-				// Re-queue job with deduplication to prevent duplicate reschedules
-				await supabase.rpc('add_queue_job', {
-					p_user_id: user_id,
-					p_job_type: 'send_sms',
-					p_metadata: validatedData as unknown as Json,
-					p_scheduled_for: quietHoursResult.rescheduleTime.toISOString(),
-					p_priority: priority === 'urgent' ? 1 : 10,
-					p_dedup_key: `sms_reschedule_${scheduled_sms_id}_${quietHoursResult.rescheduleTime.getTime()}`
-				});
 
 				await updateJobStatus(
 					job.id,
 					'completed',
 					'send_sms',
-					'Rescheduled due to quiet hours',
+					'Daily limit reached',
 					job.processingToken
 				);
-				return { success: false, reason: 'quiet_hours' };
+				return { success: false, reason: 'daily_limit' };
 			}
-
-			// Check daily limit
-			// BUG FIX #1: Use null-check instead of truthy check to handle daily_sms_count = 0
-			if (userPrefs.daily_sms_limit !== null && userPrefs.daily_sms_count !== null) {
-				if (userPrefs.daily_sms_count >= userPrefs.daily_sms_limit) {
-					console.log(
-						`[SMS Worker] Daily SMS limit reached (${userPrefs.daily_sms_count}/${userPrefs.daily_sms_limit}), skipping`
-					);
-
-					await supabase
-						.from('scheduled_sms_messages')
-						.update({
-							status: 'cancelled',
-							cancelled_at: new Date().toISOString(),
-							last_error: 'Daily SMS limit reached'
-						})
-						.eq('id', scheduled_sms_id);
-
-					await updateJobStatus(
-						job.id,
-						'completed',
-						'send_sms',
-						'Daily limit reached',
-						job.processingToken
-					);
-					return { success: false, reason: 'daily_limit' };
-				}
-			}
-
-			// Verify event still exists if calendar_event_id present
-			if (scheduledSms.calendar_event_id) {
-				const { data: event } = await supabase
-					.from('task_calendar_events')
-					.select('sync_status')
-					.eq('calendar_event_id', scheduledSms.calendar_event_id)
-					.single();
-
-				if (!event || event.sync_status === 'cancelled') {
-					console.log(
-						`[SMS Worker] Calendar event ${scheduledSms.calendar_event_id} no longer exists, cancelling SMS`
-					);
-
-					await supabase
-						.from('scheduled_sms_messages')
-						.update({
-							status: 'cancelled',
-							cancelled_at: new Date().toISOString(),
-							last_error: 'Calendar event deleted'
-						})
-						.eq('id', scheduled_sms_id);
-
-					await updateJobStatus(
-						job.id,
-						'completed',
-						'send_sms',
-						'Event deleted',
-						job.processingToken
-					);
-					return { success: false, reason: 'event_deleted' };
-				}
-			}
-
-			// Update scheduled SMS status to 'sending'
-			await supabase
-				.from('scheduled_sms_messages')
-				.update({
-					status: 'sending',
-					updated_at: new Date().toISOString()
-				})
-				.eq('id', scheduled_sms_id);
-
-			await job.updateProgress({
-				current: 2,
-				total: 5,
-				message: 'Validation passed, sending SMS...'
-			});
 		}
 
+		// Verify event still exists if calendar_event_id present
+		if (scheduledSms.calendar_event_id) {
+			let eventQuery = supabase
+				.from('task_calendar_events')
+				.select('sync_status')
+				.eq('calendar_event_id', scheduledSms.calendar_event_id)
+				.eq('user_id', user_id);
+			if (scheduledSms.event_start)
+				eventQuery = eventQuery.eq('event_start', scheduledSms.event_start);
+			if (scheduledSms.calendar_source_id)
+				eventQuery = eventQuery.eq('calendar_source_id', scheduledSms.calendar_source_id);
+			const { data: event, error: eventError } = await eventQuery.maybeSingle();
+			if (eventError) throw new Error(`Failed to read calendar event: ${eventError.message}`);
+
+			if (!event || event.sync_status === 'cancelled') {
+				console.log(
+					`[SMS Worker] Calendar event ${scheduledSms.calendar_event_id} no longer exists, cancelling SMS`
+				);
+
+				await supabase
+					.from('scheduled_sms_messages')
+					.update({
+						status: 'cancelled',
+						cancelled_at: new Date().toISOString(),
+						last_error: 'Calendar event deleted'
+					})
+					.eq('id', scheduled_sms_id);
+
+				await updateJobStatus(
+					job.id,
+					'completed',
+					'send_sms',
+					'Event deleted',
+					job.processingToken
+				);
+				return { success: false, reason: 'event_deleted' };
+			}
+		}
+
+		await job.updateProgress({
+			current: 2,
+			total: 5,
+			message: 'Validation passed, sending SMS...'
+		});
+	}
+
+	// Claim the existing message before dispatch. Duplicate queue jobs cannot
+	// both send; a process crash leaves 'sending' for reconciliation, not replay.
+	const { error, count } = await supabase
+		.from('sms_messages')
+		.update(
+			{
+				status: 'sending',
+				updated_at: new Date().toISOString()
+			},
+			{ count: 'exact' }
+		)
+		.eq('id', message_id)
+		.eq('status', smsMessage.status)
+		.is('twilio_sid', null);
+	if (error || count === 0)
+		throw new Error(
+			`Failed to claim SMS dispatch: ${error?.message ?? 'message changed; retrying'}`
+		);
+	let acceptedProviderSid: string | null = null;
+	try {
 		// Send via Twilio
 		const twilioMessage = await twilioClient.sendSMS({
 			to: phone_number,

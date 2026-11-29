@@ -387,3 +387,121 @@ describe('notification SMS final dispatch', () => {
 		expect(mocks.state.rows.sms_messages?.status).toBe('queued');
 	});
 });
+
+// Failure: direct or calendar sends bypass the last eligibility check.
+// Trigger: opt-out, reminder disablement, or account deletion after enqueue.
+// Expected: no provider submission and the transport is cancelled.
+it.each(['opted_out', 'reminders_off', 'account_deletion'])(
+	'cancels direct transport after %s',
+	async (change) => {
+		const queued = job();
+		mocks.state.rows.sms_messages!.notification_delivery_id = null;
+		if (change === 'opted_out') mocks.state.rows.user_sms_preferences!.opted_out = true;
+		if (change === 'account_deletion') mocks.state.rows.users!.deletion_status = 'pending';
+		if (change === 'reminders_off') {
+			queued.data.scheduled_sms_id = 'scheduled';
+			mocks.state.rows.scheduled_sms_messages = {
+				id: 'scheduled',
+				user_id: 'user-1',
+				status: 'queued',
+				sms_message_id: 'sms-1'
+			};
+			mocks.state.rows.user_sms_preferences!.event_reminders_enabled = false;
+		}
+		await processSMSJob(queued);
+		expect(mocks.sendSMS).not.toHaveBeenCalled();
+		expect(mocks.state.rows.sms_messages?.status).toBe('cancelled');
+	}
+);
+
+// Failure: overlapping calendar/direct jobs send the same transport twice.
+// Trigger: both workers read the pending message before either calls Twilio.
+// Expected: exactly one accepted send and a persisted receipt.
+it('claims a direct message before concurrent provider submission', async () => {
+	mocks.state.rows.sms_messages!.notification_delivery_id = null;
+	await Promise.allSettled([processSMSJob(job()), processSMSJob(job())]);
+	expect(mocks.sendSMS).toHaveBeenCalledTimes(1);
+	expect(mocks.state.rows.sms_messages?.twilio_sid).toBe('SM_accepted');
+});
+
+// Failure: the scheduler reserves the final slot and the sender drops the reminder.
+// Trigger: a committed calendar reservation brings the daily count to the limit.
+// Expected: the reserved reminder can send once.
+it('honors a calendar reservation at the daily limit', async () => {
+	const queued = job();
+	queued.data.scheduled_sms_id = 'scheduled';
+	mocks.state.rows.sms_messages!.notification_delivery_id = null;
+	mocks.state.rows.sms_messages!.queue_job_id = 'job-1';
+	mocks.state.rows.scheduled_sms_messages = {
+		id: 'scheduled',
+		user_id: 'user-1',
+		sms_message_id: 'sms-1',
+		status: 'queued'
+	};
+	Object.assign(mocks.state.rows.user_sms_preferences!, {
+		daily_sms_limit: 1,
+		daily_sms_count: 1,
+		event_reminders_enabled: true
+	});
+	await processSMSJob(queued);
+	expect(mocks.sendSMS).toHaveBeenCalledOnce();
+});
+
+// Failure: removing the calendar ID from job metadata bypasses the reminder preference.
+// Trigger: a stored calendar transport is replayed as a direct SMS after reminders are disabled.
+// Expected: the stored relationship enforces calendar policy and prevents Twilio dispatch.
+it('uses the stored reminder even when replay metadata omits it', async () => {
+	mocks.state.rows.sms_messages!.notification_delivery_id = null;
+	mocks.state.rows.sms_messages!.metadata = { scheduled_sms_id: 'scheduled' };
+	mocks.state.rows.scheduled_sms_messages = {
+		id: 'scheduled',
+		user_id: 'user-1',
+		sms_message_id: 'sms-1',
+		status: 'queued'
+	};
+	mocks.state.rows.user_sms_preferences!.event_reminders_enabled = false;
+	await processSMSJob(job());
+	expect(mocks.sendSMS).not.toHaveBeenCalled();
+	expect(mocks.state.rows.sms_messages?.status).toBe('cancelled');
+});
+
+// Failure: the quiet-hours job completes after losing the deferred enqueue.
+// Trigger: a queued calendar SMS wakes at 23:00 local time and the queue write fails once.
+// Expected: the failed attempt leaves it unsent, then retry defers the same transport to 08:00.
+it('retries a failed calendar quiet-hours handoff without a carrier attempt', async () => {
+	vi.setSystemTime(new Date('2026-10-20T03:00:00Z'));
+	const queued = job();
+	queued.data.scheduled_sms_id = 'scheduled';
+	mocks.state.rows.sms_messages!.notification_delivery_id = null;
+	mocks.state.rows.scheduled_sms_messages = {
+		id: 'scheduled',
+		user_id: 'user-1',
+		status: 'queued',
+		sms_message_id: 'sms-1'
+	};
+	mocks.state.rows.user_sms_preferences!.event_reminders_enabled = true;
+	mocks.state.queueError = true;
+	await expect(processSMSJob(queued)).rejects.toThrow('queue unavailable');
+	mocks.state.queueError = false;
+	await processSMSJob(queued);
+	expect(mocks.rpc).toHaveBeenLastCalledWith(
+		'add_queue_job',
+		expect.objectContaining({
+			p_scheduled_for: '2026-10-20T12:00:00.000Z',
+			p_metadata: expect.objectContaining({ message_id: 'sms-1' })
+		})
+	);
+	expect(mocks.sendSMS).not.toHaveBeenCalled();
+	expect(mocks.state.rows.sms_messages?.attempt_count).toBe(0);
+});
+
+// Failure: malformed identities consume a send attempt.
+// Trigger: a queue payload supplies an object as the message ID.
+// Expected: permanent rejection before table access or a provider call.
+it('rejects malformed SMS metadata at dispatch', async () => {
+	const queued = job();
+	queued.data.message_id = {};
+	await expect(processSMSJob(queued)).rejects.toMatchObject({ code: 'invalid_job_payload' });
+	expect(mocks.from).not.toHaveBeenCalled();
+	expect(mocks.sendSMS).not.toHaveBeenCalled();
+});
