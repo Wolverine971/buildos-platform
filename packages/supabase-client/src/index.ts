@@ -8,6 +8,7 @@ import type { Database } from '@buildos/shared-types';
 import { refuseDotSegmentFetch } from './request-path-guard';
 
 export {
+	isCanonicalAssetStorageLocation,
 	isPlainStorageObjectPath,
 	refuseDotSegmentFetch,
 	urlHasDotSegment

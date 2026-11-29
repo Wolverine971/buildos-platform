@@ -6,7 +6,10 @@
 // llm_usage_logs, OAuth tokens, connection credentials, calendar or email content.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@buildos/shared-types';
-import { isPlainStorageObjectPath } from '@buildos/supabase-client';
+import {
+	isCanonicalAssetStorageLocation,
+	isPlainStorageObjectPath
+} from '@buildos/supabase-client';
 import { isOwnVoiceNoteObject } from '../voice-notes/voiceNoteStorage';
 
 export type ExportDb = SupabaseClient<Database>;
@@ -202,10 +205,10 @@ export const README = `# Your BuildOS data
 This archive holds what BuildOS keeps for you, as of the export date.
 
 - profile.json — your account, profile, and preferences. No passwords, keys, or tokens.
-- projects/<project>/project.md — each project you created.
-- projects/<project>/documents/ — its documents as Markdown, in your document tree.
-- projects/<project>/tasks.json and tasks.csv — its tasks.
-- projects/<project>/goals.json, plans.json, milestones.json, risks.json.
+- projects/<project>/project.md — each project you own.
+- projects/<project>/documents/ — documents you created, as Markdown, in your document tree.
+- projects/<project>/tasks.json and tasks.csv — tasks you created.
+- projects/<project>/goals.json, plans.json, milestones.json, risks.json — records you created.
 - chats/<date>-<title>.md — your chats: your messages and BuildOS replies.
 - briefs/<date>.md — your daily briefs.
 - brain-dumps/<date>-<title>.md — your brain dumps, as you wrote them.
@@ -403,6 +406,7 @@ export async function buildUserDataExport(params: {
 							'id, title, description, content, state_key, type_key, created_at, updated_at'
 						)
 						.eq('project_id', project.id)
+						.eq('created_by', actorId)
 						.is('deleted_at', null)
 						.order('created_at')
 						.order('id')
@@ -415,6 +419,7 @@ export async function buildUserDataExport(params: {
 							'id, title, description, state_key, priority, start_at, due_at, completed_at, type_key, created_at, updated_at'
 						)
 						.eq('project_id', project.id)
+						.eq('created_by', actorId)
 						.is('deleted_at', null)
 						.order('created_at')
 						.order('id')
@@ -427,6 +432,7 @@ export async function buildUserDataExport(params: {
 							'id, name, goal, description, state_key, target_date, completed_at, created_at, updated_at'
 						)
 						.eq('project_id', project.id)
+						.eq('created_by', actorId)
 						.is('deleted_at', null)
 						.order('created_at')
 						.order('id')
@@ -437,6 +443,7 @@ export async function buildUserDataExport(params: {
 						.from('onto_plans')
 						.select('id, name, plan, description, state_key, created_at, updated_at')
 						.eq('project_id', project.id)
+						.eq('created_by', actorId)
 						.is('deleted_at', null)
 						.order('created_at')
 						.order('id')
@@ -449,6 +456,7 @@ export async function buildUserDataExport(params: {
 							'id, title, milestone, description, state_key, due_at, completed_at, created_at, updated_at'
 						)
 						.eq('project_id', project.id)
+						.eq('created_by', actorId)
 						.is('deleted_at', null)
 						.order('created_at')
 						.order('id')
@@ -461,6 +469,7 @@ export async function buildUserDataExport(params: {
 							'id, title, content, impact, probability, state_key, mitigated_at, created_at, updated_at'
 						)
 						.eq('project_id', project.id)
+						.eq('created_by', actorId)
 						.is('deleted_at', null)
 						.order('created_at')
 						.order('id')
@@ -753,7 +762,7 @@ export async function buildUserDataExport(params: {
 			db
 				.from('onto_assets')
 				.select(
-					'id, project_id, kind, original_filename, content_type, storage_bucket, storage_path, caption, alt_text, extracted_text, created_at'
+					'id, project_id, storage_project_id, kind, original_filename, content_type, storage_bucket, storage_path, caption, alt_text, extracted_text, created_at'
 				)
 				.eq('created_by', actorId)
 				.is('deleted_at', null)
@@ -773,7 +782,9 @@ export async function buildUserDataExport(params: {
 					asset.id.slice(0, 8)
 				);
 				const file = uploadPaths.claim(`uploads/${folder}/${baseName}`, `.${extension}`);
-				const bytes = await download(db, asset.storage_bucket, asset.storage_path);
+				const bytes = isCanonicalAssetStorageLocation(asset)
+					? await download(db, asset.storage_bucket, asset.storage_path)
+					: null;
 				if (bytes) {
 					await addFile(file, bytes, { compress: false });
 					counts.uploads += 1;

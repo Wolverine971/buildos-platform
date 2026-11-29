@@ -117,6 +117,7 @@ function seed(): Record<string, Row[]> {
 			{
 				id: 'd1',
 				project_id: PROJECT,
+				created_by: ACTOR,
 				title: 'Brief',
 				content: 'The plan.',
 				state_key: 'draft',
@@ -128,6 +129,7 @@ function seed(): Record<string, Row[]> {
 			{
 				id: 'd2',
 				project_id: PROJECT,
+				created_by: ACTOR,
 				title: 'Child Doc',
 				content: '# Child Doc\n\nDetails.',
 				state_key: 'draft',
@@ -139,6 +141,7 @@ function seed(): Record<string, Row[]> {
 			{
 				id: 'd3',
 				project_id: PROJECT,
+				created_by: ACTOR,
 				title: 'Loose notes',
 				content: 'Outside the tree.',
 				state_key: 'draft',
@@ -150,6 +153,7 @@ function seed(): Record<string, Row[]> {
 			{
 				id: 'd4',
 				project_id: PROJECT,
+				created_by: ACTOR,
 				title: 'Deleted',
 				content: `${SECRET}_deleted_doc`,
 				created_at: '2026-09-04',
@@ -160,6 +164,7 @@ function seed(): Record<string, Row[]> {
 			{
 				id: 't1',
 				project_id: PROJECT,
+				created_by: ACTOR,
 				title: 'Book venue, "big" room',
 				description: null,
 				state_key: 'todo',
@@ -177,6 +182,7 @@ function seed(): Record<string, Row[]> {
 			{
 				id: 'g1',
 				project_id: PROJECT,
+				created_by: ACTOR,
 				name: 'Launch',
 				created_at: '2026-09-01',
 				deleted_at: null
@@ -308,7 +314,7 @@ function seed(): Record<string, Row[]> {
 				original_filename: 'Whiteboard.PNG',
 				content_type: 'image/png',
 				storage_bucket: 'onto-assets',
-				storage_path: `projects/${PROJECT}/a1.png`,
+				storage_path: `projects/${PROJECT}/assets/a1000000-0000/original.png`,
 				caption: 'Whiteboard',
 				alt_text: null,
 				extracted_text: 'venue list',
@@ -367,7 +373,10 @@ function fakeDb(
 		[`voice_notes/${CLIMBING_VOICE_PATH}`, new Uint8Array([9, 9, 9])],
 		[`voice_notes/${USER}/v1.webm`, new Uint8Array([1, 2, 3, 4, 5])],
 		[`voice_notes/${USER}/v2.webm`, new TextEncoder().encode(`${SECRET}_deleted_audio`)],
-		[`onto-assets/projects/${PROJECT}/a1.png`, new Uint8Array(64).fill(9)]
+		[
+			`onto-assets/projects/${PROJECT}/assets/a1000000-0000/original.png`,
+			new Uint8Array(64).fill(9)
+		]
 	]);
 
 	const db = {
@@ -489,7 +498,7 @@ function fakeDb(
 			}
 		}
 	};
-	return { db: db as unknown as ExportDb, queried, uploads, removed, rpcCalls };
+	return { db: db as unknown as ExportDb, queried, uploads, objects, removed, rpcCalls };
 }
 
 function job(data: Row = { exportId: EXPORT_ID, userId: USER }) {
@@ -609,7 +618,7 @@ describe('user data export worker', () => {
 			user_id: USER,
 			transcript: 'Pointer row',
 			storage_bucket: 'onto-assets',
-			storage_path: `projects/${PROJECT}/a1.png`,
+			storage_path: `projects/${PROJECT}/assets/a1000000-0000/original.png`,
 			mime_type: 'audio/webm',
 			created_at: '2026-09-22T10:00:00Z',
 			deleted_at: null
@@ -665,6 +674,139 @@ describe('user data export worker', () => {
 			false
 		);
 		expect(files.get('voice-notes/2026-09-22-v4000000.md')).toContain('Audio: not available');
+	});
+
+	// Failure: a project owner receives records authored by another account.
+	// Trigger: both actors create each kind of record inside the same exported project.
+	// Expected: every format in every ZIP part contains only the requesting actor's records.
+	it('exports only the requester’s contributions in a shared project', async () => {
+		const tables = seed();
+		const collections = [
+			['onto_documents', 'title', 'documents'],
+			['onto_tasks', 'title', 'tasks'],
+			['onto_goals', 'name', 'goals'],
+			['onto_plans', 'name', 'plans'],
+			['onto_milestones', 'title', 'milestones'],
+			['onto_risks', 'title', 'risks']
+		] as const;
+		for (const [table, field, label] of collections) {
+			for (const [actor, marker] of [
+				[ACTOR, 'personal'],
+				['actor-2', 'collaborator']
+			]) {
+				tables[table]!.push({
+					id: marker + '-' + label,
+					project_id: PROJECT,
+					created_by: actor,
+					deleted_at: null,
+					[field]: marker + '-' + label,
+					content: marker + '-' + label,
+					created_at: '2026-09-01'
+				});
+			}
+		}
+		const { db, uploads } = fakeDb(tables);
+		await processUserDataExportJob(job(), { db, partMaxBytes: 1500 });
+		const files = unzipAll(uploads);
+		const archive = [...files.entries()].flat().join('\n');
+		for (const [, , label] of collections) {
+			expect(archive).toContain('personal-' + label);
+			expect(archive).not.toContain('collaborator-' + label);
+		}
+		expect(files.get('projects/launch-plan/tasks.csv')).toContain('personal-tasks');
+	});
+
+	// Failure: personal account data or linked contact details from another owner enters a ZIP.
+	// Trigger: both accounts have records in the same tables, including methods attached to the same contact ID.
+	// Expected: the requester's personal entries survive and no filename or content carries the other account's marker.
+	it('keeps personal records and related contact methods scoped across ZIP parts', async () => {
+		const tables = seed();
+		const foreign = 'second-account-private';
+		tables.users!.unshift({ id: OTHER, email: foreign, deletion_status: null });
+		tables.user_context!.unshift({ user_id: OTHER, background: foreign });
+		tables.user_sms_preferences!.push({ user_id: OTHER, phone_number: foreign });
+		tables.user_brief_preferences!.push({ user_id: OTHER, frequency: foreign });
+		tables.user_calendar_preferences!.push({ user_id: OTHER, holiday_country_code: foreign });
+		tables.user_notification_preferences!.push({ user_id: OTHER, priority: foreign });
+		tables.ontology_daily_briefs!.push({
+			id: 'other-brief',
+			user_id: OTHER,
+			brief_date: '2026-09-21',
+			executive_summary: foreign
+		});
+		tables.ontology_project_briefs!.push({
+			id: 'other-section',
+			daily_brief_id: 'other-brief',
+			project_id: PROJECT,
+			brief_content: foreign
+		});
+		tables.onto_braindumps!.push({
+			id: 'other-dump',
+			user_id: OTHER,
+			title: foreign,
+			content: foreign,
+			deleted_at: null
+		});
+		tables.voice_notes!.push({
+			id: 'other-voice',
+			user_id: OTHER,
+			transcript: foreign,
+			created_at: '2026-09-22',
+			deleted_at: null
+		});
+		tables.onto_assets!.push({
+			...tables.onto_assets![0],
+			id: 'other-upload',
+			created_by: 'actor-2',
+			caption: foreign
+		});
+		tables.user_contacts!.push({
+			id: 'other-contact',
+			user_id: OTHER,
+			display_name: foreign,
+			deleted_at: null
+		});
+		tables.user_contact_methods!.push({
+			id: 'other-method',
+			contact_id: 'c1',
+			user_id: OTHER,
+			value_raw: foreign,
+			deleted_at: null
+		});
+		const { db, uploads } = fakeDb(tables);
+		await processUserDataExportJob(job(), { db, partMaxBytes: 1500 });
+		const files = unzipAll(uploads);
+		expect(JSON.parse(files.get('profile.json')!).account.id).toBe(USER);
+		expect(files.get('contacts.json')).toContain('sam@example.com');
+		expect(files.get('briefs/2026-09-21.md')).toContain('Venue is next.');
+		expect([...files.entries()].flat().join('\n')).not.toContain(foreign);
+	});
+
+	// Failure: an upload record can accidentally refer to another stored file.
+	// Trigger: two synthetic uploads have distinct physical locations, including a moved asset.
+	// Expected: the moved owner file is present, while mismatched object references supply no bytes.
+	it('reads only the stored object belonging to each requester-owned asset', async () => {
+		const tables = seed();
+		const original = tables.onto_assets![0]!;
+		original.storage_project_id = 'previous-project';
+		original.storage_path = 'projects/previous-project/assets/a1000000-0000/original.png';
+		tables.onto_assets!.push({
+			...original,
+			id: 'other-reference',
+			original_filename: 'unavailable.png'
+		});
+		const { db, uploads, objects } = fakeDb(tables);
+		objects.set(
+			'onto-assets/' + original.storage_path,
+			new TextEncoder().encode('own moved file')
+		);
+		await processUserDataExportJob(job(), { db });
+		const files = unzipAll(uploads);
+		expect(files.get('uploads/launch-plan/whiteboard.png')).toBe('own moved file');
+		expect(files.has('uploads/launch-plan/unavailable.png')).toBe(false);
+		expect(JSON.parse(files.get('uploads/uploads.json')!)).toContainEqual(
+			expect.objectContaining({ original_filename: 'unavailable.png', file: null })
+		);
 	});
 
 	it('splits a large export into complete zip parts with stable names', async () => {

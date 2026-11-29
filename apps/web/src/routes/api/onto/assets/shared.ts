@@ -2,7 +2,8 @@
 import { ApiResponse } from '$lib/utils/api-response';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@buildos/shared-types';
-import { isPlainStorageObjectPath } from '@buildos/supabase-client';
+import { isCanonicalAssetStorageLocation } from '@buildos/supabase-client';
+export { isCanonicalAssetStorageLocation };
 
 export type OntoAssetRow = Database['public']['Tables']['onto_assets']['Row'];
 
@@ -128,26 +129,6 @@ export async function ensureAssetAccess(
 	}
 
 	return { asset, actorId: actorResult.actorId };
-}
-
-/** Mirrors enforce_onto_asset_storage_location(): `projects/<project>/assets/<asset>/…`. */
-export function isCanonicalAssetStorageLocation(asset: {
-	id: string;
-	project_id: string;
-	storage_project_id?: string | null;
-	storage_bucket: string | null;
-	storage_path: string | null;
-}): boolean {
-	// The database pins this physical owner at upload; project_id controls current access.
-	// Fallback supports a code-first rollout before the migration adds the anchor.
-	const prefix = `projects/${asset.storage_project_id ?? asset.project_id}/assets/${asset.id}/`;
-	return (
-		asset.storage_bucket === 'onto-assets' &&
-		typeof asset.storage_path === 'string' &&
-		asset.storage_path.startsWith(prefix) &&
-		// Plain segments only: an encoded `%2e%2e` is resolved by fetch just like `..`.
-		isPlainStorageObjectPath(asset.storage_path)
-	);
 }
 
 export async function ensureEntityInProject(
