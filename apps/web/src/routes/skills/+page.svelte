@@ -346,6 +346,7 @@
 	<meta name="twitter:image:alt" content={DEFAULT_SOCIAL_IMAGE_ALT} />
 	<meta name="robots" content="index, follow" />
 
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- escapeSerializedJsonLd escapes the skill catalog JSON for this script. -->
 	{@html jsonLdScriptHtml}
 </svelte:head>
 
@@ -608,7 +609,7 @@
 							</a>
 						{/each}
 
-						{#each matchingReferences as result}
+						{#each matchingReferences as result (JSON.stringify([result.skill.slug, result.reference.id]))}
 							<a
 								href={result.reference.url}
 								data-sveltekit-reload
@@ -713,6 +714,7 @@
 								{getSkillPromise(skill, postBySlug.get(skill.slug))}
 							</p>
 							<div class="mt-auto flex flex-wrap gap-1.5 pt-4">
+								<!-- eslint-disable-next-line svelte/require-each-key -- Gallery output shapes are display labels without IDs. -->
 								{#each getOutputShapes(skill).slice(0, 3) as output}
 									<span
 										class="rounded-full border border-border bg-background px-2 py-1 text-2xs font-medium text-muted-foreground"
@@ -774,6 +776,7 @@
 									{preview.description}
 								</p>
 								<div class="mt-4 flex flex-wrap gap-1.5">
+									<!-- eslint-disable-next-line svelte/require-each-key -- Preview output shapes are display labels without IDs. -->
 									{#each preview.output_shapes.slice(0, 3) as output}
 										<span
 											class="rounded-full border border-border bg-background px-2 py-1 text-2xs font-medium text-muted-foreground"
@@ -867,6 +870,7 @@
 								{domain.promise}
 							</p>
 							<div class="mt-4 flex flex-wrap gap-1.5">
+								<!-- eslint-disable-next-line svelte/require-each-key -- Domain path steps are ordered text and can repeat. -->
 								{#each domain.path.slice(0, 3) as step}
 									<span
 										class="rounded-full border border-border bg-background px-2 py-1 text-2xs font-medium text-muted-foreground"
@@ -950,6 +954,7 @@
 								{pack.job}
 							</p>
 							<ol class="mt-4 space-y-1.5 text-sm text-muted-foreground">
+								<!-- eslint-disable-next-line svelte/require-each-key -- Pack steps are ordered instructions without IDs. -->
 								{#each pack.order.slice(0, 3) as step, index}
 									<li class="flex min-w-0 items-center gap-2">
 										<span
@@ -1053,6 +1058,7 @@
 									<div class="mt-4">
 										<p class="micro-label">People</p>
 										<div class="mt-2 flex flex-wrap gap-2">
+											<!-- eslint-disable-next-line svelte/require-each-key -- Frontmatter can credit a name twice, and some people have no profile. -->
 											{#each skillPeople.slice(0, 3) as person}
 												<SkillExpertLink {person} />
 											{/each}
@@ -1068,6 +1074,7 @@
 								{/if}
 
 								<div class="mt-4 flex flex-wrap gap-1.5">
+									<!-- eslint-disable-next-line svelte/require-each-key -- Gallery output shapes are display labels without IDs. -->
 									{#each outputShapes.slice(0, 3) as output}
 										<span
 											class="rounded-full border border-border bg-background px-2 py-1 text-2xs font-medium text-muted-foreground"
@@ -1195,6 +1202,7 @@
 							'Pick a domain to see the path from broad problem to concrete skill.'}
 					</p>
 					<ol class="mt-4 space-y-2">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Domain path steps are ordered text and can repeat. -->
 						{#each selectedDomain?.path ?? ['Pick a domain', 'Open a family', 'Choose a skill'] as step, index}
 							<li class="flex gap-2 text-sm text-muted-foreground">
 								<span

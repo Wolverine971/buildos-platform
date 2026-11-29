@@ -106,7 +106,8 @@
 	<meta name="robots" content="index, follow" />
 	<meta name="author" content="DJ Wayne" />
 
-	{@html `<script type="application/ld+json">${landingStructuredData}</script>`}
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- serializeJsonLd escapes the homepage structured data. -->
+	{@html '<script type="application/ld+json">' + landingStructuredData + '</script>'}
 </svelte:head>
 
 <HomepageV2 />

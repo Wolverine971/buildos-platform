@@ -180,6 +180,7 @@
 				prose-blockquote:border-l-2 prose-blockquote:pl-4
 				prose-img:rounded-lg prose-img:border prose-img:border-border prose-img:shadow-ink"
 			>
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes the published page with the shared HTML policy. -->
 				{@html renderMarkdown(page.content)}
 			</div>
 
@@ -188,6 +189,7 @@
 				<section class="mt-8 border-t border-border pt-4">
 					<p class="micro-label text-muted-foreground mb-2">SOURCES</p>
 					<ol class="space-y-1.5">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Published citations can omit or repeat their URL. -->
 						{#each page.citations as citation, index}
 							<li class="flex items-baseline gap-2 text-sm">
 								<span class="text-xs text-muted-foreground tabular-nums shrink-0">

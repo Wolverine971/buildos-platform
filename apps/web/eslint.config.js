@@ -29,12 +29,7 @@ export default [
 			'node_modules/**',
 			'.svelte-kit/**',
 			'build/**',
-			'dist/**',
-			// Files with @html JSON-LD that cause parser false positives
-			'**/SEOHead.svelte',
-			'**/src/routes/+page.svelte',
-			'**/blogs/+page.svelte',
-			'**/blogs/*/+page.svelte'
+			'dist/**'
 		]
 	},
 

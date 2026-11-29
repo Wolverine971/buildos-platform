@@ -22,6 +22,7 @@
 		<p class="micro-label">Why BuildOS listens</p>
 		<p class="mt-1.5 text-sm leading-6 text-muted-foreground">{expert.cardReason}</p>
 		<div class="mt-3 flex flex-wrap gap-1.5">
+			<!-- eslint-disable-next-line svelte/require-each-key -- Specialties are profile labels without IDs. -->
 			{#each expert.specialties.slice(0, 2) as specialty}
 				<span
 					class="rounded-full border border-border bg-card px-2 py-1 text-xs font-medium text-muted-foreground"

@@ -119,24 +119,6 @@
 			"count": 1
 		}
 	},
-	"src/lib/components/skills/SkillExpertCard.svelte": {
-		"svelte/require-each-key": {
-			"count": 1
-		}
-	},
-	"src/routes/(public)/p/[slug]/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		},
-		"svelte/require-each-key": {
-			"count": 1
-		}
-	},
-	"src/routes/+layout.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		}
-	},
 	"src/routes/admin/beta/+page.svelte": {
 		"svelte/require-each-key": {
 			"count": 3
@@ -210,83 +192,6 @@
 	"src/routes/admin/welcome-sequence/+page.svelte": {
 		"svelte/require-each-key": {
 			"count": 3
-		}
-	},
-	"src/routes/agent-skills/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		},
-		"svelte/require-each-key": {
-			"count": 1
-		}
-	},
-	"src/routes/blogs/[category]/[slug]/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 2
-		},
-		"svelte/require-each-key": {
-			"count": 5
-		}
-	},
-	"src/routes/skills/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		},
-		"svelte/require-each-key": {
-			"count": 8
-		}
-	},
-	"src/routes/skills/[slug]/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		},
-		"svelte/require-each-key": {
-			"count": 12
-		}
-	},
-	"src/routes/skills/domain/[domain]/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		},
-		"svelte/require-each-key": {
-			"count": 2
-		}
-	},
-	"src/routes/skills/family/[family]/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		},
-		"svelte/require-each-key": {
-			"count": 3
-		}
-	},
-	"src/routes/skills/path/[path]/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		},
-		"svelte/require-each-key": {
-			"count": 2
-		}
-	},
-	"src/routes/skills/people/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		}
-	},
-	"src/routes/skills/people/[slug]/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		},
-		"svelte/require-each-key": {
-			"count": 4
-		}
-	},
-	"src/routes/skills/preview/[slug]/+page.svelte": {
-		"svelte/no-at-html-tags": {
-			"count": 1
-		},
-		"svelte/require-each-key": {
-			"count": 5
 		}
 	}
 }

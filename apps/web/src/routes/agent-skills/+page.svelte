@@ -244,6 +244,7 @@
 	<meta name="twitter:image:alt" content={DEFAULT_SOCIAL_IMAGE_ALT} />
 	<meta name="robots" content="index, follow" />
 
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- escapeSerializedJsonLd escapes the skill catalog JSON for this script. -->
 	{@html jsonLdScriptHtml}
 </svelte:head>
 
@@ -425,6 +426,7 @@
 							<div class="mt-4">
 								<p class="micro-label">People</p>
 								<div class="mt-2 flex flex-wrap gap-2">
+									<!-- eslint-disable-next-line svelte/require-each-key -- Frontmatter can credit a name twice, and some people have no profile. -->
 									{#each skillPeople.slice(0, 3) as person}
 										<SkillExpertLink {person} />
 									{/each}

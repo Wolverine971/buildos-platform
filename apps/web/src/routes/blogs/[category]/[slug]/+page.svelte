@@ -506,6 +506,7 @@
 	<meta property="article:published_time" content={data.post.date} />
 	<meta property="article:modified_time" content={data.post.lastmod || data.post.date} />
 	<meta property="article:section" content={categoryDisplayName} />
+	<!-- eslint-disable-next-line svelte/require-each-key -- Blog frontmatter preserves repeated tags. -->
 	{#each data.post.tags as tag}
 		<meta property="article:tag" content={tag} />
 	{/each}
@@ -524,6 +525,7 @@
 	<meta name="robots" content="index, follow" />
 
 	<!-- JSON-LD Structured Data -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- serializeJsonLd escapes the repo-authored blog metadata for this script. -->
 	{@html '<script type="application/ld+json">' + serializeJsonLd(jsonLd) + '</script>'}
 </svelte:head>
 
@@ -603,6 +605,7 @@
 
 				{#if data.post.tags.length > 0}
 					<div class="flex min-w-0 flex-wrap gap-1.5 sm:justify-end">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Blog frontmatter preserves repeated tags. -->
 						{#each data.post.tags.slice(0, 3) as tag}
 							<span
 								class="inline-flex items-center rounded-full bg-muted px-2 py-1 text-2xs font-medium text-muted-foreground"
@@ -704,6 +707,7 @@
 						<div class="mt-3">
 							<p class="micro-label">People</p>
 							<div class="mt-2 flex flex-wrap gap-2">
+								<!-- eslint-disable-next-line svelte/require-each-key -- Frontmatter can credit a name twice, and some people have no profile. -->
 								{#each resolvedLineagePeople as person}
 									<SkillExpertLink {person} />
 								{/each}
@@ -738,6 +742,7 @@
 					{#if relatedSkills.length}
 						<p class="mt-2 text-xs">
 							<span class="font-medium text-foreground">Related skills:</span>
+							<!-- eslint-disable-next-line svelte/require-each-key -- The relatedSkills frontmatter array can repeat a slug. -->
 							{#each relatedSkills as skill, index}
 								{#if index > 0}<span>, </span>{/if}
 								<a
@@ -771,6 +776,7 @@
 					{/if}
 					{#if lineageSources.length}
 						<ul class="mt-2 space-y-1.5 text-xs">
+							<!-- eslint-disable-next-line svelte/require-each-key -- Lineage sources can share or omit their URL. -->
 							{#each lineageSources as source}
 								{@const creatorExpert = getSourceExpert(source, 'creator')}
 								{@const channelExpert = getSourceExpert(source, 'channel')}
@@ -883,6 +889,7 @@
 				prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg"
 			>
 				{#if data.contentHtml}
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderBlogMarkdown sanitizes the repo-authored src/content/blogs markdown. -->
 					{@html data.contentHtml}
 				{:else}
 					<div class="text-center py-12">

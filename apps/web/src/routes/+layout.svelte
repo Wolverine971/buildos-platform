@@ -1135,6 +1135,7 @@
 		one fall back to the default in SEOHead.
 	-->
 	<!-- PERFORMANCE: System fonts used — no external font loading needed -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- serializeJsonLd escapes the site metadata constants for this script. -->
 	{@html '<script type="application/ld+json">' + siteStructuredData + '<' + '/script>'}
 </svelte:head>
 
