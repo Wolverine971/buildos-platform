@@ -7,12 +7,22 @@ export function buildBriefAudioStoragePath(userId: string, briefId: string): str
 	return `${userId}/${briefId}.mp3`;
 }
 
+// The object name identifies this narration request and its input. A previous
+// version of the same brief cannot satisfy a retry's storage receipt.
+export async function hasBriefAudioObject(userId: string, path: string): Promise<boolean> {
+	const name = path.slice(userId.length + 1);
+	const { data, error } = await supabase.storage
+		.from(BRIEF_AUDIO_BUCKET)
+		.list(userId, { search: name });
+	if (error) throw new Error(`Failed to inspect brief audio: ${error.message}`);
+	return data.some((object) => object.name === name);
+}
+
 export async function uploadBriefAudio(params: {
-	userId: string;
-	briefId: string;
+	storagePath: string;
 	audio: Buffer;
 }): Promise<string> {
-	const storagePath = buildBriefAudioStoragePath(params.userId, params.briefId);
+	const { storagePath } = params;
 
 	const { error } = await supabase.storage
 		.from(BRIEF_AUDIO_BUCKET)

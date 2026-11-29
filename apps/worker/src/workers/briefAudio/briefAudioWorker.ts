@@ -1,10 +1,11 @@
 // apps/worker/src/workers/briefAudio/briefAudioWorker.ts
+import { createHash } from 'node:crypto';
 import type {
 	GenerateBriefAudioJobMetadata,
 	GenerateBriefAudioResult
 } from '@buildos/shared-types';
 import { logWorkerError } from '../../lib/errorLogger';
-import { uploadBriefAudio } from '../../lib/storage/briefAudio';
+import { hasBriefAudioObject, uploadBriefAudio } from '../../lib/storage/briefAudio';
 import { supabase } from '../../lib/supabase';
 import type { ProcessingJob } from '../../lib/supabaseQueue';
 import { buildBriefNarrationText } from '../../lib/tts/textCleanup';
@@ -22,10 +23,15 @@ type BriefRecord = {
 	priority_actions: string[] | null;
 	audio_status: string | null;
 	audio_storage_path: string | null;
-	audio_generation_started_at: string | null;
+	audio_requested_at: string | null;
+	audio_model: string | null;
+	audio_voice: string | null;
+	audio_duration_ms: number | null;
+	audio_generation_ms: number | null;
 };
 
 type UserRecord = {
+	deletion_status: string | null;
 	is_admin: boolean | null;
 	voice_narration_enabled: boolean | null;
 };
@@ -54,7 +60,12 @@ function truncateErrorMessage(message: string): string {
 	return message.length > 1000 ? `${message.slice(0, 997)}...` : message;
 }
 
-async function markAudioFailed(briefId: string, userId: string, message: string): Promise<void> {
+async function markAudioFailed(
+	briefId: string,
+	userId: string,
+	startedAt: string,
+	message: string
+): Promise<void> {
 	const { error } = await supabase
 		.from('ontology_daily_briefs')
 		.update({
@@ -64,7 +75,9 @@ async function markAudioFailed(briefId: string, userId: string, message: string)
 			updated_at: new Date().toISOString()
 		})
 		.eq('id', briefId)
-		.eq('user_id', userId);
+		.eq('user_id', userId)
+		.eq('audio_generation_started_at', startedAt)
+		.eq('audio_status', 'generating');
 
 	if (error) {
 		console.error(`Failed to mark brief audio failed for ${briefId}:`, error);
@@ -98,7 +111,7 @@ async function resetAudioState(briefId: string, userId: string): Promise<void> {
 async function fetchUser(userId: string): Promise<UserRecord | null> {
 	const { data, error } = await supabase
 		.from('users')
-		.select('is_admin, voice_narration_enabled')
+		.select('is_admin, voice_narration_enabled, deletion_status')
 		.eq('id', userId)
 		.maybeSingle();
 
@@ -113,7 +126,7 @@ async function fetchBrief(briefId: string, userId: string): Promise<BriefRecord>
 	const { data, error } = await supabase
 		.from('ontology_daily_briefs')
 		.select(
-			'id, user_id, brief_date, executive_summary, llm_analysis, priority_actions, audio_status, audio_storage_path, audio_generation_started_at'
+			'id, user_id, brief_date, executive_summary, llm_analysis, priority_actions, audio_status, audio_storage_path, audio_requested_at, audio_voice, audio_model, audio_duration_ms, audio_generation_ms'
 		)
 		.eq('id', briefId)
 		.eq('user_id', userId)
@@ -127,7 +140,7 @@ async function fetchBrief(briefId: string, userId: string): Promise<BriefRecord>
 }
 
 function isEligible(user: UserRecord | null): boolean {
-	return Boolean(user?.is_admin && user.voice_narration_enabled);
+	return Boolean(user?.is_admin && user.voice_narration_enabled && !user.deletion_status);
 }
 
 function startAudioJobHeartbeat(job: ProcessingJob<GenerateBriefAudioJobMetadata>): () => void {
@@ -158,6 +171,7 @@ async function processBriefAudioInner(
 ): Promise<GenerateBriefAudioResult> {
 	const userId = job.userId;
 	let briefId: string | null = null;
+	let startedAt: string | null = null;
 	let stage: 'eligibility' | 'fetch' | 'mark_generating' | 'synthesize' | 'upload' | 'persist' =
 		'eligibility';
 	let model: string | undefined;
@@ -204,7 +218,7 @@ async function processBriefAudioInner(
 		}
 
 		stage = 'mark_generating';
-		const startedAt = new Date().toISOString();
+		startedAt = new Date().toISOString();
 		const { data: claimedBrief, error: markError } = await supabase
 			.from('ontology_daily_briefs')
 			.update({
@@ -251,30 +265,67 @@ async function processBriefAudioInner(
 			priorityActions: brief.priority_actions
 		});
 
-		stage = 'synthesize';
-		provider = resolveBriefAudioProviderForWorker();
-		await job.updateProgress({
-			current: 40,
-			total: 100,
-			message: 'Generating audio narration'
-		});
-		const synthesis = await synthesizeBriefAudioForWorker(
-			narrationText,
-			getSynthesisTimeoutMs()
-		);
-		model = synthesis.model;
-
-		stage = 'upload';
-		await job.updateProgress({
-			current: 80,
-			total: 100,
-			message: 'Uploading audio narration'
-		});
-		const storagePath = await uploadBriefAudio({
-			userId,
-			briefId,
-			audio: synthesis.mp3
-		});
+		const version = createHash('sha256')
+			.update(JSON.stringify([brief.audio_requested_at ?? job.id, narrationText]))
+			.digest('hex');
+		const storagePath = `${userId}/${briefId}-${version}.mp3`;
+		let durationMs = brief.audio_duration_ms;
+		let generationMs = brief.audio_generation_ms;
+		const uploaded =
+			brief.audio_storage_path === storagePath &&
+			typeof generationMs === 'number' &&
+			(await hasBriefAudioObject(userId, storagePath));
+		if (!uploaded) {
+			stage = 'synthesize';
+			provider = resolveBriefAudioProviderForWorker();
+			await job.updateProgress({
+				current: 40,
+				total: 100,
+				message: 'Generating audio narration'
+			});
+			const synthesis = await synthesizeBriefAudioForWorker(
+				narrationText,
+				getSynthesisTimeoutMs()
+			);
+			model = synthesis.model;
+			durationMs = synthesis.durationMs;
+			generationMs = synthesis.generationMs;
+			stage = 'upload';
+			await job.updateProgress({
+				current: 80,
+				total: 100,
+				message: 'Uploading audio narration'
+			});
+			if (!isEligible(await fetchUser(userId))) {
+				await resetAudioState(briefId, userId);
+				return {
+					success: true,
+					briefId,
+					skipped: true,
+					reason: 'voice_narration_disabled'
+				};
+			}
+			// Save the metadata before the upload. A missing object can be retried,
+			// and an existing object can be published without another synthesis.
+			const { error, count } = await supabase
+				.from('ontology_daily_briefs')
+				.update(
+					{
+						audio_storage_path: storagePath,
+						audio_voice: synthesis.voice,
+						audio_model: model,
+						audio_duration_ms: durationMs,
+						audio_generation_ms: generationMs
+					},
+					{ count: 'exact' }
+				)
+				.eq('id', briefId)
+				.eq('user_id', userId)
+				.eq('audio_generation_started_at', startedAt);
+			if (error) throw new Error(`Failed to stage brief audio: ${error.message}`);
+			if (!count) return { success: true, briefId, skipped: true, reason: 'request_changed' };
+			await uploadBriefAudio({ storagePath, audio: synthesis.mp3 });
+		}
 
 		stage = 'persist';
 		await job.updateProgress({
@@ -283,32 +334,30 @@ async function processBriefAudioInner(
 			message: 'Saving audio metadata'
 		});
 		const completedAt = new Date().toISOString();
-		const { error: updateError } = await supabase
+		const { error: updateError, count: published } = await supabase
 			.from('ontology_daily_briefs')
-			.update({
-				audio_status: 'ready',
-				audio_storage_path: storagePath,
-				audio_voice: synthesis.voice,
-				audio_model: synthesis.model,
-				audio_duration_ms: synthesis.durationMs,
-				audio_generation_ms: synthesis.generationMs,
-				audio_generated_at: completedAt,
-				audio_generation_started_at: null,
-				audio_error: null,
-				updated_at: completedAt
-			})
+			.update(
+				{
+					audio_status: 'ready',
+					audio_storage_path: storagePath,
+
+					audio_generated_at: completedAt,
+					audio_generation_started_at: null,
+					audio_error: null,
+					updated_at: completedAt
+				},
+				{ count: 'exact' }
+			)
 			.eq('id', briefId)
-			.eq('user_id', userId);
+			.eq('user_id', userId)
+			.eq('audio_generation_started_at', startedAt);
 
 		if (updateError) {
 			throw new Error(`Failed to persist brief audio metadata: ${updateError.message}`);
 		}
 
-		await job.log(
-			`Brief audio generated in ${synthesis.generationMs}ms, duration ${
-				synthesis.durationMs === null ? 'unknown' : `${synthesis.durationMs}ms`
-			}`
-		);
+		if (!published) return { success: true, briefId, skipped: true, reason: 'request_changed' };
+		await job.log(`Brief audio ready at ${storagePath}`);
 		await job.updateProgress({
 			current: 100,
 			total: 100,
@@ -319,13 +368,13 @@ async function processBriefAudioInner(
 			success: true,
 			briefId,
 			storagePath,
-			durationMs: synthesis.durationMs ?? undefined,
-			generationMs: synthesis.generationMs
+			durationMs: durationMs ?? undefined,
+			generationMs: generationMs ?? undefined
 		};
 	} catch (error: unknown) {
 		const message = error instanceof Error ? error.message : 'Brief audio generation failed';
-		if (briefId) {
-			await markAudioFailed(briefId, userId, message);
+		if (briefId && startedAt) {
+			await markAudioFailed(briefId, userId, startedAt, message);
 		}
 		await logWorkerError(error, {
 			userId,
