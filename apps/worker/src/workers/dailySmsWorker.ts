@@ -5,8 +5,7 @@
  * docs/operations/worker/queue-architecture-audit-verification-2026-07-23.md:
  * N2 (schedules the WRONG local day — cron fires 00:00 UTC and computes "today"
  * in the user's timezone at that instant, so US users only get post-8PM
- * reminders) and N3 (non-idempotent on retry — a queue retry re-runs LLM
- * generation and inserts a duplicate set of scheduled messages + send jobs).
+ * reminders).
  *
  * Daily SMS Worker - Phase 2 with LLM Message Generation
  *
@@ -18,12 +17,11 @@
  * - Queues send_sms jobs for scheduled times
  */
 
-import type { Database } from '@buildos/shared-types';
+import { PermanentQueueError } from '../lib/queueErrors';
 import { supabase } from '../lib/supabase';
 import type { LegacyJob } from './shared/jobAdapter';
 import { fromZonedTime, toZonedTime } from 'date-fns-tz';
-import { addMinutes, endOfDay, format, isBefore, parseISO, startOfDay } from 'date-fns';
-import { queue } from '../lib/queue';
+import { addMinutes, format, isBefore, parseISO } from 'date-fns';
 import { type EventContext, SMSMessageGenerator } from '../lib/services/smsMessageGenerator';
 import { smsMetricsService } from '@buildos/shared-utils';
 import { SMS_SENDING_DISABLED_REASON, SMS_SENDING_ENABLED } from '../config/sms';
@@ -50,6 +48,19 @@ export async function processDailySMS(job: LegacyJob<DailySMSJobData>) {
 		return { success: true, scheduled_count: 0, message: SMS_SENDING_DISABLED_REASON };
 	}
 
+	if (
+		typeof date !== 'string' ||
+		!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+		!Number.isFinite(parseISO(date).getTime()) ||
+		!Number.isInteger(leadTimeMinutes) ||
+		leadTimeMinutes < 0
+	) {
+		throw new PermanentQueueError(
+			'invalid_job_payload',
+			'Daily SMS requires a calendar date and a nonnegative lead time in minutes'
+		);
+	}
+
 	console.log(`📱 [DailySMS] Processing for user ${userId}, date ${date}, timezone ${timezone}`);
 
 	try {
@@ -63,99 +74,53 @@ export async function processDailySMS(job: LegacyJob<DailySMSJobData>) {
 		// ALWAYS fetch user's timezone from users table (centralized source of truth)
 		const { data: user, error: userError } = await supabase
 			.from('users')
-			.select('timezone')
+			.select('timezone, deletion_status')
 			.eq('id', userId)
-			.single();
-
-		if (userError || !user) {
-			console.warn(
-				`Failed to fetch user timezone: ${userError?.message || 'User not found'}, using fallback`
-			);
+			.maybeSingle();
+		if (userError) throw userError;
+		if (!user || user.deletion_status)
+			return { success: true, scheduled_count: 0, message: 'Account inactive' };
+		const userTimezone = user.timezone || timezone || 'UTC';
+		try {
+			new Intl.DateTimeFormat('en', { timeZone: userTimezone });
+		} catch {
+			throw new PermanentQueueError('invalid_job_payload', 'Invalid daily SMS timezone');
 		}
-
-		// Use timezone from users table (centralized), fallback to job data, then UTC
-		// No type assertion needed - properly handle null cases
-		const userTimezone = user?.timezone || timezone || 'UTC';
-
-		console.log(
-			`🕐 [DailySMS] Using timezone: ${userTimezone} (from: ${user?.timezone ? 'users.timezone' : timezone ? 'job.data' : 'UTC default'})`
-		);
 
 		// Get user SMS preferences
 		const { data: smsPrefs, error: prefsError } = await supabase
 			.from('user_sms_preferences')
 			.select('*')
 			.eq('user_id', userId)
-			.single();
+			.maybeSingle();
 
-		if (prefsError || !smsPrefs) {
-			console.error(`❌ [DailySMS] No SMS preferences found for user ${userId}`);
-			throw new Error('SMS preferences not found');
-		}
-
-		// Verify user is still opted in and phone verified
-		// Explicit null checks for boolean fields - null/false/undefined all mean "not enabled"
+		if (prefsError) throw prefsError;
 		if (
-			smsPrefs.phone_verified !== true ||
+			smsPrefs?.phone_verified !== true ||
 			!smsPrefs.phone_number ||
 			smsPrefs.opted_out === true ||
 			smsPrefs.event_reminders_enabled !== true
 		) {
-			console.log(
-				`⏭️ [DailySMS] User ${userId} not eligible for SMS (phone_verified: ${smsPrefs.phone_verified}, phone_number: ${!!smsPrefs.phone_number}, opted_out: ${smsPrefs.opted_out}, event_reminders_enabled: ${smsPrefs.event_reminders_enabled})`
-			);
-			return { success: true, message: 'User not eligible for SMS reminders' };
+			return {
+				success: true,
+				scheduled_count: 0,
+				message: 'User not eligible for SMS reminders'
+			};
 		}
 
-		// Check daily SMS limit
-		const today = format(new Date(), 'yyyy-MM-dd');
-		const needsReset = smsPrefs.daily_count_reset_at
-			? format(parseISO(smsPrefs.daily_count_reset_at), 'yyyy-MM-dd') !== today
-			: true;
-
-		if (needsReset) {
-			// Reset daily count
-			await supabase
-				.from('user_sms_preferences')
-				.update({
-					daily_sms_count: 0,
-					daily_count_reset_at: new Date().toISOString()
-				})
-				.eq('user_id', userId);
-		}
-
-		const currentCount = needsReset ? 0 : smsPrefs.daily_sms_count || 0;
-		const limit = smsPrefs.daily_sms_limit || 10;
-
-		// Check daily SMS limit (unless manually overridden)
-		if (!job.data.skipDailyLimit) {
-			if (currentCount >= limit) {
-				console.log(
-					`⏭️ [DailySMS] User ${userId} has reached daily SMS limit (${currentCount}/${limit})${job.data.manualTrigger ? ' - manual override available' : ''}`
-				);
-				return {
-					success: true,
-					message: 'Daily SMS limit reached',
-					manualOverrideAvailable: job.data.manualTrigger
-				};
-			}
-		} else {
-			console.log(
-				`⚠️ [DailySMS] Skipping daily limit check (manual override by ${job.data.triggeredBy || 'admin'})`
-			);
-		}
-
-		// Calculate date range for calendar events
-		const userDate = parseISO(`${date}T00:00:00`);
-		const startOfUserDay = toZonedTime(startOfDay(userDate), userTimezone);
-		const endOfUserDay = toZonedTime(endOfDay(userDate), userTimezone);
-
-		const startUTC = fromZonedTime(startOfUserDay, userTimezone);
-		const endUTC = fromZonedTime(endOfUserDay, userTimezone);
-
-		console.log(
-			`📅 [DailySMS] Fetching events from ${startUTC.toISOString()} to ${endUTC.toISOString()}`
-		);
+		const localDay = (timestamp: Date) =>
+			format(toZonedTime(timestamp, userTimezone), 'yyyy-MM-dd');
+		const currentCount =
+			smsPrefs.daily_count_reset_at &&
+			localDay(parseISO(smsPrefs.daily_count_reset_at)) === localDay(new Date())
+				? (smsPrefs.daily_sms_count ?? 0)
+				: 0;
+		const remaining =
+			job.data.skipDailyLimit === true
+				? Infinity
+				: (smsPrefs.daily_sms_limit ?? 10) - currentCount;
+		const startUTC = fromZonedTime(date + 'T00:00:00', userTimezone);
+		const endUTC = fromZonedTime(date + 'T23:59:59.999', userTimezone);
 
 		// Update progress
 		await job.updateProgress({
@@ -198,8 +163,17 @@ export async function processDailySMS(job: LegacyJob<DailySMSJobData>) {
 
 		// Filter events that need SMS reminders
 		const now = new Date();
-		const scheduledMessages: Database['public']['Tables']['scheduled_sms_messages']['Insert'][] =
-			[];
+		const { data: prior, error: priorError } = await supabase
+			.from('scheduled_sms_messages')
+			.select(
+				'calendar_event_id, calendar_source_id, event_start, event_details, status, message_content, generated_via, scheduled_for'
+			)
+			.eq('user_id', userId)
+			.eq('message_type', 'event_reminder')
+			.gte('event_start', startUTC.toISOString())
+			.lte('event_start', endUTC.toISOString());
+		if (priorError) throw priorError;
+		let scheduledCount = 0;
 		let quietHoursSkipCount = 0;
 
 		for (const event of calendarEvents) {
@@ -228,7 +202,7 @@ export async function processDailySMS(job: LegacyJob<DailySMSJobData>) {
 
 			// Check quiet hours (unless manually overridden)
 			if (
-				!job.data.skipQuietHours &&
+				job.data.skipQuietHours !== true &&
 				smsPrefs.quiet_hours_start &&
 				smsPrefs.quiet_hours_end
 			) {
@@ -265,6 +239,27 @@ export async function processDailySMS(job: LegacyJob<DailySMSJobData>) {
 				);
 			}
 
+			if (scheduledCount >= remaining) {
+				await smsMetricsService.recordDailyLimitHit(userId).catch(console.error);
+				break;
+			}
+			const existing = prior?.find((row) => {
+				const details = row.event_details;
+				const calendar =
+					details && typeof details === 'object' && !Array.isArray(details)
+						? details.calendar_id
+						: null;
+				return (
+					row.calendar_event_id === event.calendar_event_id &&
+					row.event_start &&
+					Date.parse(row.event_start) === parsedEventStart.getTime() &&
+					(!row.calendar_source_id ||
+						row.calendar_source_id === event.calendar_source_id) &&
+					(!calendar || calendar === event.calendar_id)
+				);
+			});
+			if (existing && existing.status !== 'scheduled') continue;
+
 			// Generate message using LLM (with template fallback)
 			const eventTitle = event.event_title || 'Untitled Event';
 			const eventStart = parseISO(event.event_start);
@@ -285,60 +280,52 @@ export async function processDailySMS(job: LegacyJob<DailySMSJobData>) {
 
 			// Generate intelligent SMS message
 			let generatedMessage;
-			try {
-				generatedMessage = await smsGenerator.generateEventReminder(
-					eventContext,
-					leadTimeMinutes,
-					userId
-				);
-			} catch (error) {
-				console.error(
-					`❌ [DailySMS] Error generating message for event ${event.calendar_event_id}:`,
-					error
-				);
-				// Skip this event if message generation fails completely
-				continue;
+			if (!existing) {
+				try {
+					generatedMessage = await smsGenerator.generateEventReminder(
+						eventContext,
+						leadTimeMinutes,
+						userId
+					);
+				} catch (error) {
+					console.error(
+						`❌ [DailySMS] Error generating message for event ${event.calendar_event_id}:`,
+						error
+					);
+					// Skip this event if message generation fails completely
+					continue;
+				}
+
+				// Track LLM generation metrics (non-blocking)
+				smsMetricsService
+					.recordLLMGeneration(
+						userId,
+						generatedMessage.generatedVia,
+						generatedMessage.costUsd,
+						generatedMessage.metadata?.generationTimeMs
+					)
+					.catch((err: unknown) =>
+						console.error('[DailySMS] Error tracking LLM metrics:', err)
+					);
 			}
-
-			const message = generatedMessage.content;
-
-			// Track LLM generation metrics (non-blocking)
-			smsMetricsService
-				.recordLLMGeneration(
-					userId,
-					generatedMessage.generatedVia,
-					generatedMessage.costUsd,
-					generatedMessage.metadata?.generationTimeMs
-				)
-				.catch((err: unknown) =>
-					console.error('[DailySMS] Error tracking LLM metrics:', err)
-				);
-
-			scheduledMessages.push({
-				user_id: userId,
-				message_content: message,
-				message_type: 'event_reminder',
-				calendar_event_id: event.calendar_event_id,
-				event_title: eventTitle,
-				event_start: event.event_start,
-				event_end: event.event_end,
-				event_details: null, // Future: Will store location, description, attendees from Google Calendar API
-				scheduled_for: reminderTime.toISOString(),
-				timezone: userTimezone,
-				status: 'scheduled',
-				generated_via: generatedMessage.generatedVia, // 'llm' or 'template'
-				llm_model: generatedMessage.model,
-				generation_cost_usd: generatedMessage.costUsd || null
-			});
-
-			console.log(
-				`✅ [DailySMS] Created ${generatedMessage.generatedVia} reminder for event ${event.calendar_event_id} at ${format(reminderTime, 'yyyy-MM-dd HH:mm:ss')} (${message.length} chars)`
+			const { data: reserved, error: reserveError } = await supabase.rpc(
+				'schedule_calendar_sms_once',
+				{
+					p_user_id: userId,
+					p_event_id: event.id,
+					p_skip_daily_limit: job.data.skipDailyLimit === true,
+					p_reminder: {
+						event_start: event.event_start,
+						scheduled_for: existing?.scheduled_for ?? reminderTime.toISOString(),
+						message_content: existing?.message_content ?? generatedMessage?.content,
+						generated_via: existing?.generated_via ?? generatedMessage?.generatedVia,
+						llm_model: generatedMessage?.model,
+						generation_cost_usd: generatedMessage?.costUsd
+					}
+				}
 			);
-		}
-
-		if (scheduledMessages.length === 0) {
-			console.log('📝 [DailySMS] No eligible events for SMS reminders');
-			return { success: true, message: 'No eligible events for reminders' };
+			if (reserveError) throw reserveError;
+			if (reserved) scheduledCount++;
 		}
 
 		// Track quiet hours skips (non-blocking)
@@ -350,124 +337,8 @@ export async function processDailySMS(job: LegacyJob<DailySMSJobData>) {
 				);
 		}
 
-		// Check if scheduled messages would exceed daily limit
-		const remainingQuota = limit - currentCount;
-		if (scheduledMessages.length > remainingQuota) {
-			console.log(
-				`⚠️ [DailySMS] Would exceed daily limit. Limiting to ${remainingQuota} messages`
-			);
-
-			// Track daily limit hit (non-blocking)
-			smsMetricsService
-				.recordDailyLimitHit(userId)
-				.catch((err: unknown) =>
-					console.error('[DailySMS] Error tracking daily limit hit:', err)
-				);
-
-			scheduledMessages.splice(remainingQuota);
-		}
-
-		// Update progress
-		await job.updateProgress({
-			current: 4,
-			total: 5,
-			message: `Creating ${scheduledMessages.length} scheduled messages`
-		});
-
-		// Insert scheduled messages
-		const { data: insertedMessages, error: insertError } = await supabase
-			.from('scheduled_sms_messages')
-			.insert(scheduledMessages)
-			.select();
-
-		if (insertError) {
-			console.error('❌ [DailySMS] Error inserting scheduled messages:', insertError);
-			throw insertError;
-		}
-
-		console.log(`✅ [DailySMS] Created ${insertedMessages?.length} scheduled SMS message(s)`);
-
-		// Track scheduled count metrics (non-blocking)
-		if (insertedMessages && insertedMessages.length > 0) {
-			smsMetricsService
-				.recordScheduled(userId, insertedMessages.length)
-				.catch((err: unknown) =>
-					console.error('[DailySMS] Error tracking scheduled count:', err)
-				);
-		}
-
-		// Phase 4: Create sms_messages records and link to scheduled SMS
-		for (const msg of insertedMessages || []) {
-			// Create sms_messages record
-			const { data: smsMessage, error: smsError } = await supabase
-				.from('sms_messages')
-				.insert({
-					user_id: userId,
-					phone_number: smsPrefs.phone_number,
-					message_content: msg.message_content,
-					status: 'scheduled',
-					priority: 'normal',
-					scheduled_for: msg.scheduled_for,
-					metadata: {
-						scheduled_sms_id: msg.id,
-						calendar_event_id: msg.calendar_event_id,
-						event_title: msg.event_title
-					}
-				})
-				.select()
-				.single();
-
-			if (smsError || !smsMessage) {
-				console.error('❌ [DailySMS] Error creating sms_message:', smsError);
-
-				// BUG FIX #4: Mark scheduled SMS as failed instead of orphaning it
-				await supabase
-					.from('scheduled_sms_messages')
-					.update({
-						status: 'failed',
-						last_error: `Failed to create SMS message: ${smsError?.message || 'Unknown error'}`
-					})
-					.eq('id', msg.id);
-
-				continue; // Skip this message but continue with others
-			}
-
-			// Link sms_message_id back to scheduled SMS
-			await supabase
-				.from('scheduled_sms_messages')
-				.update({ sms_message_id: smsMessage.id })
-				.eq('id', msg.id);
-
-			// Queue send_sms job with both IDs
-			await queue.add(
-				'send_sms',
-				userId,
-				{
-					message_id: smsMessage.id, // sms_messages.id
-					scheduled_sms_id: msg.id, // scheduled_sms_messages.id
-					phone_number: smsPrefs.phone_number,
-					message: msg.message_content,
-					user_id: userId
-				},
-				{
-					priority: 5,
-					scheduledFor: new Date(msg.scheduled_for),
-					dedupKey: `send-scheduled-sms-${msg.id}`
-				}
-			);
-
-			console.log(
-				`✅ [DailySMS] Created sms_message ${smsMessage.id} for scheduled SMS ${msg.id}`
-			);
-		}
-
-		// Update daily SMS count
-		await supabase
-			.from('user_sms_preferences')
-			.update({
-				daily_sms_count: currentCount + (insertedMessages?.length || 0)
-			})
-			.eq('user_id', userId);
+		if (scheduledCount)
+			await smsMetricsService.recordScheduled(userId, scheduledCount).catch(console.error);
 
 		// Update progress
 		await job.updateProgress({
@@ -478,8 +349,8 @@ export async function processDailySMS(job: LegacyJob<DailySMSJobData>) {
 
 		return {
 			success: true,
-			scheduled_count: insertedMessages?.length || 0,
-			message: `Scheduled ${insertedMessages?.length} SMS reminders`
+			scheduled_count: scheduledCount,
+			message: `Scheduled ${scheduledCount} SMS reminders`
 		};
 	} catch (error: unknown) {
 		console.error(`❌ [DailySMS] Error processing daily SMS for user ${userId}:`, error);

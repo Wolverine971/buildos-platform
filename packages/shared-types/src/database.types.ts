@@ -31712,6 +31712,15 @@ export type Database = {
         }
         Returns: Json
       }
+      schedule_calendar_sms_once: {
+        Args: {
+          p_event_id: string
+          p_reminder: Json
+          p_skip_daily_limit: boolean
+          p_user_id: string
+        }
+        Returns: boolean
+      }
       search_all_content: {
         Args: {
           current_user_id: string
