@@ -7,8 +7,6 @@
 
 	let { message }: { message: SharedChatSnapshotV1['messages'][number] } = $props();
 	const html = $derived(renderSharedChatMarkdown(message.markdown));
-	// The strict share sanitizer (no media, https-only external links) runs before
-	// the only raw-HTML insertion below.
 	const withheld = $derived(
 		[
 			{ count: message.withheld?.images ?? 0, label: 'image' },
@@ -24,6 +22,7 @@
 			class="shared-chat-markdown {getProseClasses('sm')} min-w-0 max-w-none break-words"
 			{@attach observeAgentMarkdownTables}
 		>
+			<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderSharedChatMarkdown applies the shared-chat sanitizer policy. -->
 			{@html html}
 		</div>
 	{/if}

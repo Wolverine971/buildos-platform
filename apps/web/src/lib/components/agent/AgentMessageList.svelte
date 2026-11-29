@@ -1274,6 +1274,7 @@
 										: undefined}
 								>
 									{#each body.blocks as blockHtml, blockIndex (blockIndex)}
+										<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderAgentMarkdownContent sanitizes each markdown block with the agent policy. -->
 										{@html blockHtml}
 									{/each}
 								</div>
@@ -1329,6 +1330,7 @@
 									<div
 										class="agent-markdown {proseClasses} overflow-x-auto break-words"
 									>
+										<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderAgentMarkdownContent sanitizes the message with the agent policy. -->
 										{@html renderAgentMarkdown(message.content)}
 									</div>
 								{:else}
@@ -1380,6 +1382,7 @@
 								{#if message.data?.questions?.length}
 									<!-- INKPRINT questions list -->
 									<ol class="mt-3 space-y-2 text-sm text-foreground">
+										<!-- eslint-disable-next-line svelte/require-each-key -- Clarification questions are strings and the same question can appear twice. -->
 										{#each message.data.questions as question, i}
 											<li
 												class="flex gap-2 font-medium leading-relaxed sm:gap-2.5"

@@ -538,9 +538,12 @@
 			};
 		return null;
 	}
+
+	// Svelte trims the spaces around a literal separator in its own span.
+	const stepSeparator = ' · ';
 </script>
 
-{#snippet sep()}<span class="thinking-step-sep" aria-hidden="true">{' · '}</span>{/snippet}
+{#snippet sep()}<span class="thinking-step-sep" aria-hidden="true">{stepSeparator}</span>{/snippet}
 
 {#snippet stepDetails(step: StepRow)}
 	{@const details = step.details}

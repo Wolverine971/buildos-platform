@@ -178,21 +178,20 @@
 
 	// --- Live search highlighting ---
 
-	function highlightMatch(
-		text: string,
-		query: string
-	): Array<{ text: string; highlight: boolean }> {
+	type HighlightPart = { text: string; role: 'before' | 'match' | 'after' };
+
+	function highlightMatch(text: string, query: string): HighlightPart[] {
 		const q = query.trim().toLowerCase();
-		if (!q) return [{ text, highlight: false }];
+		if (!q) return [{ text, role: 'before' }];
 
 		const idx = text.toLowerCase().indexOf(q);
-		if (idx === -1) return [{ text, highlight: false }];
+		if (idx === -1) return [{ text, role: 'before' }];
 
-		const parts: Array<{ text: string; highlight: boolean }> = [];
-		if (idx > 0) parts.push({ text: text.slice(0, idx), highlight: false });
-		parts.push({ text: text.slice(idx, idx + q.length), highlight: true });
+		const parts: HighlightPart[] = [];
+		if (idx > 0) parts.push({ text: text.slice(0, idx), role: 'before' });
+		parts.push({ text: text.slice(idx, idx + q.length), role: 'match' });
 		if (idx + q.length < text.length)
-			parts.push({ text: text.slice(idx + q.length), highlight: false });
+			parts.push({ text: text.slice(idx + q.length), role: 'after' });
 		return parts;
 	}
 
@@ -375,8 +374,8 @@
 							title={entity.name}
 						>
 							{#if isSearchActive}
-								{#each highlightMatch(entity.name, searchTerm) as part}
-									{#if part.highlight}<mark
+								{#each highlightMatch(entity.name, searchTerm) as part (part.role)}
+									{#if part.role === 'match'}<mark
 											class="rounded-sm bg-accent/20 text-accent"
 											>{part.text}</mark
 										>{:else}{part.text}{/if}

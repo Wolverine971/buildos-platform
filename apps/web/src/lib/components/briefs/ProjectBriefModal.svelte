@@ -74,7 +74,7 @@
 					prose-strong:text-foreground prose-a:text-accent prose-blockquote:text-muted-foreground
 					prose-hr:border-border"
 			>
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderAgentMarkdownContent sanitizes the project brief. -->
 				{@html renderAgentMarkdownContent(brief.brief_content)}
 			</div>
 
@@ -85,6 +85,7 @@
 				>
 					<h3 class="text-xs font-medium text-muted-foreground mb-2">Key insights</h3>
 					<ul class="space-y-1">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Generated insights can repeat and carry no IDs. -->
 						{#each brief.metadata.key_insights as insight}
 							<li class="flex items-start gap-2 text-xs sm:text-sm text-foreground">
 								<span class="shrink-0 text-muted-foreground">&#8226;</span>

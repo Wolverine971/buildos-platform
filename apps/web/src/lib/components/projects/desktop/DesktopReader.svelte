@@ -1274,6 +1274,7 @@
 								onPeek: (id, trigger) => docKnowledge.peekAt(id, trigger)
 							})}
 						>
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderDocumentMarkdown sanitizes the document body. -->
 							{@html bodyHtml}
 						</div>
 					{:else if canEdit}
@@ -1404,6 +1405,7 @@
 									)
 							})}
 						>
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderTaskMarkdown sanitizes the task description. -->
 							{@html descriptionHtml}
 						</div>
 					{:else if canEdit}
@@ -1542,6 +1544,7 @@
 				{#snippet goalText()}
 					{#if description.trim()}
 						<div class="{prose} text-foreground">
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes the goal description. -->
 							{@html renderMarkdown(description)}
 						</div>
 					{:else if canEdit}

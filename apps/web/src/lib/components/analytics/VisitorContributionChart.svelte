@@ -493,7 +493,7 @@
 				<div class="overflow-x-auto">
 					<svg class="w-full min-w-[300px] h-48 sm:h-64" viewBox="0 0 800 200">
 						<!-- Grid lines -->
-						{#each Array(6) as _, i}
+						{#each Array(6), i}
 							<line
 								x1="50"
 								y1={30 + i * 28}

@@ -404,6 +404,7 @@
 					<div class="px-4 sm:px-6 py-4 sm:py-6">
 						{#if suggestionCount > 0}
 							<div class="space-y-3">
+								<!-- eslint-disable-next-line svelte/require-each-key -- Generated suggestions have no IDs and the optional task reference can repeat. -->
 								{#each suggestions as suggestion, index}
 									<div
 										class="rounded-xl border border-border bg-card p-4 tx tx-frame tx-weak"
@@ -529,7 +530,7 @@
 							<div
 								class="space-y-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
 							>
-								{#each validationErrors as error}
+								{#each validationErrors as error (error)}
 									<p>{error}</p>
 								{/each}
 								{#if saveError}

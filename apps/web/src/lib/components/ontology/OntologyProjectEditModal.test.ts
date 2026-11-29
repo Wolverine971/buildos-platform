@@ -57,7 +57,7 @@ function commentsResponse(): Response {
 	);
 }
 
-describe('OntologyProjectEditModal date saving', () => {
+describe('OntologyProjectEditModal', () => {
 	const originalTimezone = process.env.TZ;
 
 	beforeEach(() => {
@@ -105,6 +105,29 @@ describe('OntologyProjectEditModal date saving', () => {
 		cleanup();
 		vi.unstubAllGlobals();
 		vi.clearAllMocks();
+	});
+
+	it('keeps next-move markup literal while rendering the entity badge', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => commentsResponse())
+		);
+		render(OntologyProjectEditModal, {
+			props: {
+				isOpen: true,
+				project: project({
+					next_step_long:
+						'Review <em>today</em>: [[task:draft|A & B <strong>draft</strong>]]'
+				})
+			}
+		});
+
+		const badge = await screen.findByText('A & B <strong>draft</strong>', { selector: 'span' });
+		expect(badge).toHaveClass('bg-muted', 'text-foreground');
+		expect(badge.parentElement).toHaveTextContent(
+			'Review <em>today</em>: A & B <strong>draft</strong>'
+		);
+		expect(badge.parentElement?.querySelector('em, strong')).toBeNull();
 	});
 
 	it('does not rewrite unchanged timestamped dates to midnight', async () => {

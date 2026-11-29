@@ -170,7 +170,7 @@
 
 	{#if isLoading}
 		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-			{#each Array(8) as _}
+			{#each Array(8)}
 				<Card variant="default">
 					<CardBody
 						padding="sm"
@@ -443,7 +443,7 @@
 						</div>
 						<div class="mt-3">
 							<div class="flex items-center space-x-1">
-								{#each Array(7) as _, i}
+								{#each Array(7), i}
 									<div
 										class="flex-1 h-3 rounded-sm transition-colors {i <
 										analytics.generation_frequency.briefs_this_week

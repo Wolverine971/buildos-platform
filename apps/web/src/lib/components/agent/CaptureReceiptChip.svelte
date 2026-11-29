@@ -79,7 +79,7 @@
 							class="font-medium text-foreground underline-offset-2 hover:underline"
 							href={documentHref(receipt.projectId, receipt.startHereDocumentId)}
 							>START HERE</a
-						>{#if receipt.thinkingLogDocumentId}{' · '}{/if}
+						>{receipt.thinkingLogDocumentId ? ' · ' : ''}
 					{/if}
 					{#if receipt.thinkingLogDocumentId}
 						<a

@@ -160,6 +160,7 @@
 							{event.attendees.length === 1 ? 'attendee' : 'attendees'}
 						</div>
 						<div class="mt-2 space-y-1">
+							<!-- eslint-disable-next-line svelte/require-each-key -- Calendar sync preserves repeated attendee emails and supplies no attendee IDs. -->
 							{#each event.attendees as attendee}
 								<div class="flex items-center gap-2 text-xs">
 									<span

@@ -204,7 +204,7 @@
 				{#if liveWords}
 					<p>
 						<span>{dictation.confirmedText}</span>
-						{#if dictation.confirmedText && dictation.draftText}{' '}{/if}
+						{dictation.confirmedText && dictation.draftText ? ' ' : ''}
 						<span class="text-muted-foreground">{dictation.draftText}</span>
 					</p>
 				{:else}

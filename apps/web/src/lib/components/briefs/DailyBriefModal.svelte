@@ -494,6 +494,7 @@
 					prose-blockquote:border-border prose-code:bg-muted prose-code:text-foreground
 					prose-pre:bg-muted prose-pre:text-foreground prose-hr:border-border"
 				>
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderAgentMarkdownContent sanitizes the brief summary. -->
 					{@html renderAgentMarkdownContent(displayBrief.summary_content)}
 				</div>
 			</div>

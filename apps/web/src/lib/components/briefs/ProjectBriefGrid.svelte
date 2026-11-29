@@ -41,6 +41,7 @@
 		{/if}
 
 		<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+			<!-- eslint-disable-next-line svelte/require-each-key -- The streaming client appends each project_brief event, so a replay can repeat a brief ID. -->
 			{#each briefs as brief}
 				<ProjectBriefCard {brief} onopen={() => handleOpenBrief(brief)} />
 			{/each}

@@ -1224,6 +1224,7 @@
 													taskEntities.openCardFor(id, trigger)
 											})}
 										>
+											<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderTaskMarkdown sanitizes the task description. -->
 											{@html descriptionHtml}
 										</div>
 									{/if}

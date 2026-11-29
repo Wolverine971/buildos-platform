@@ -556,6 +556,7 @@
 					</div>
 					{#if result?.open_questions?.length}
 						<ul class="list-disc list-inside space-y-1">
+							<!-- eslint-disable-next-line svelte/require-each-key -- Generated questions have no IDs and can repeat. -->
 							{#each result.open_questions as q}
 								<li class="text-sm text-foreground">{q}</li>
 							{/each}
@@ -592,6 +593,7 @@
 							<div>
 								<div class="text-xs font-medium text-muted-foreground">Summary</div>
 								<div class="agent-run-prose {proseClasses} mt-1 break-words">
+									<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderAgentMarkdownContent sanitizes the run summary. -->
 									{@html renderAgentMarkdownContent(result.summary)}
 								</div>
 							</div>
@@ -600,6 +602,7 @@
 							<div>
 								<div class="text-xs font-medium text-muted-foreground">Answer</div>
 								<div class="agent-run-prose {proseClasses} mt-1 break-words">
+									<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderAgentMarkdownContent sanitizes the run answer. -->
 									{@html renderAgentMarkdownContent(result.answer)}
 								</div>
 							</div>
@@ -658,6 +661,7 @@
 							Open questions
 						</div>
 						<ul class="list-disc list-inside space-y-1">
+							<!-- eslint-disable-next-line svelte/require-each-key -- Generated questions have no IDs and can repeat. -->
 							{#each result.open_questions as q}
 								<li class="text-sm text-foreground">{q}</li>
 							{/each}

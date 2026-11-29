@@ -13,6 +13,7 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { sanitizeWithPolicy } from '#html-sanitizer-engine';
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import TextInput from '$lib/components/ui/TextInput.svelte';
@@ -655,6 +656,14 @@
 		return hasEntityReferences(text);
 	}
 
+	const nextStepBadgeClasses =
+		'inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-foreground text-xs font-medium';
+	const nextStepPreviewPolicy = {
+		allowedTags: ['span'],
+		allowedAttributes: { span: ['class'] },
+		allowedClasses: { span: nextStepBadgeClasses.split(' ') }
+	};
+
 	// Render next step content with entity references as styled badges
 	function renderNextStepContent(text: string): string {
 		if (!text) return '';
@@ -671,15 +680,11 @@
 		// Pattern: [[type:id|displayText]] where id can be UUID or slug
 		const regex = /\[\[(\w+):([\w-]+)\|([^\]]+)\]\]/gi;
 
-		html = html.replace(regex, (_match, type, _id, displayText) => {
-			// Use semantic accent color with opacity for entity badges
-			// Entity type is already clear from displayText, no need for different colors
-			const colorClass = 'bg-muted text-foreground';
-
-			return `<span class="inline-flex items-center px-1.5 py-0.5 rounded ${colorClass} text-xs font-medium">${displayText}</span>`;
+		html = html.replace(regex, (_match, _type, _id, displayText) => {
+			return `<span class="${nextStepBadgeClasses}">${displayText}</span>`;
 		});
 
-		return html;
+		return sanitizeWithPolicy(html, nextStepPreviewPolicy);
 	}
 
 	// Chat about this project handlers
@@ -909,6 +914,7 @@
 											<div
 												class="text-sm text-muted-foreground leading-relaxed"
 											>
+												<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderNextStepContent sanitizes the preview with sanitizeWithPolicy. -->
 												{@html renderNextStepContent(nextStepLong)}
 											</div>
 										</div>

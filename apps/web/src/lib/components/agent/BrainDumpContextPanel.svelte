@@ -79,6 +79,7 @@
 							<span>Topics</span>
 						</div>
 						<div class="flex flex-wrap gap-1.5">
+							<!-- eslint-disable-next-line svelte/require-each-key -- Brain dump topics are stored as strings and can repeat. -->
 							{#each context.topics as topic}
 								<span
 									class="rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-foreground"

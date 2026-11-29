@@ -244,7 +244,7 @@
 <div class="space-y-1.5">
 	{#if selectedSummaries.length > 0}
 		<div class="flex flex-wrap items-center gap-1">
-			{#each selectedSummaries as selected}
+			{#each selectedSummaries as selected (selected.actorId)}
 				<button
 					type="button"
 					onclick={() => removeSelected(selected.actorId)}

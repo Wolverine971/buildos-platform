@@ -234,7 +234,7 @@
 
 	{#if loading}
 		<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-			{#each { length: compact ? 2 : 4 } as _}
+			{#each { length: compact ? 2 : 4 }}
 				<div class="rounded-lg border border-border bg-muted overflow-hidden">
 					<div class="aspect-[4/3] animate-pulse bg-muted"></div>
 					<div class="px-2 py-1.5 space-y-1 border-t border-border">

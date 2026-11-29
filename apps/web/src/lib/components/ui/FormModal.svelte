@@ -412,6 +412,7 @@
 				<div class="flex items-start gap-2">
 					<AlertCircle class="w-4 h-4 text-destructive mt-0.5 flex-shrink-0" />
 					<div class="text-xs sm:text-sm text-destructive">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Two required fields can share a label and produce identical messages. -->
 						{#each errors as error}
 							<p>{error}</p>
 						{/each}
@@ -503,6 +504,7 @@
 								size="md"
 							>
 								<option value="">Select {config.label}</option>
+								<!-- eslint-disable-next-line svelte/require-each-key -- FormConfig accepts repeated option values and supplies no option IDs. -->
 								{#each config.options || [] as option}
 									{#if typeof option === 'object' && 'value' in option && 'label' in option}
 										<option value={option.value}>

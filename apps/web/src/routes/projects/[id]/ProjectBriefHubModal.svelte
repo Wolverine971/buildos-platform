@@ -204,7 +204,7 @@
 						<div
 							class="brief-prose prose prose-sm max-w-none overflow-x-auto break-words"
 						>
-							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderAgentMarkdownContent sanitizes the project brief. -->
 							{@html renderAgentMarkdownContent(latestBrief.brief_content)}
 						</div>
 					</div>
@@ -249,7 +249,7 @@
 							<div
 								class="brief-prose prose prose-sm max-w-none overflow-x-auto break-words"
 							>
-								<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+								<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes the context document. -->
 								{@html renderMarkdown(contextDocument.content)}
 							</div>
 						{:else}

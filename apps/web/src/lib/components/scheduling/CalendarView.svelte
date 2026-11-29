@@ -936,136 +936,134 @@
 		{/if}
 
 		{#if viewMode === 'day'}
+			{@const dayEvents = getEventsForDay(internalDate)}
+				{@const allDayEvents = getAllDayLaneEvents(dayEvents)}
+				{@const timedEvents = getTimedEvents(dayEvents)}
 			<!-- Day View -->
 			<div class="mx-auto max-w-2xl space-y-4 py-1">
-				{#each [getEventsForDay(internalDate)] as dayEvents}
-					{@const allDayEvents = getAllDayLaneEvents(dayEvents)}
-					{@const timedEvents = getTimedEvents(dayEvents)}
-
-					{#if allDayEvents.length > 0}
-						<section>
-							<h3 class="micro-label mb-1.5">All day</h3>
-							<div class="space-y-1">
-								{#each allDayEvents as event (getEventIdentity(event))}
-									{@const markerKind = getTaskMarkerKind(event)}
-									<button
-										onclick={() => handleEventClick(event)}
-										{...intentHandlers(event)}
-										class="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left transition-[filter] hover:brightness-[0.97] motion-reduce:transition-none pressable {event.color} {getContinuationClass(
-											event
-										)}"
-										style={event.colorStyle}
-									>
-										{@render glyph(event)}
-										<div class="min-w-0 flex-1">
-											<div class="flex min-w-0 items-center gap-2">
-												{#if markerKind}
-													<span
-														class="shrink-0 text-2xs font-semibold uppercase tracking-wide text-muted-foreground"
-														>{getTaskMarkerLabel(markerKind)}</span
-													>
-												{/if}
-												<h4
-													class="min-w-0 truncate text-sm font-medium text-foreground"
-												>
-													{event.title}
-												</h4>
-												{#if event.type === 'existing' && event.htmlLink}
-													<ExternalLink
-														class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-													/>
-												{/if}
-											</div>
-											<p class="mt-0.5 text-xs text-muted-foreground">
-												{#if getContinuationLabel(event)}
-													<span class="font-medium"
-														>{getContinuationLabel(event)}</span
-													>
-													<span> - </span>
-												{/if}
-												{getEventRangeLabel(event)}
-												{#if event.sourceLabel}
-													<span> · {event.sourceLabel}</span>
-												{/if}
-											</p>
-										</div>
-									</button>
-								{/each}
-							</div>
-						</section>
-					{/if}
-
-					{#if timedEvents.length > 0}
-						<section class="space-y-0.5">
-							{#each timedEvents as event (getEventIdentity(event))}
+				{#if allDayEvents.length > 0}
+					<section>
+						<h3 class="micro-label mb-1.5">All day</h3>
+						<div class="space-y-1">
+							{#each allDayEvents as event (getEventIdentity(event))}
 								{@const markerKind = getTaskMarkerKind(event)}
 								<button
 									onclick={() => handleEventClick(event)}
 									{...intentHandlers(event)}
-									class="flex w-full items-stretch gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted/60 motion-reduce:transition-none pressable"
+									class="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left transition-[filter] hover:brightness-[0.97] motion-reduce:transition-none pressable {event.color} {getContinuationClass(
+										event
+									)}"
+									style={event.colorStyle}
 								>
-									<span
-										class="w-16 shrink-0 pt-px text-right text-xs tabular-nums text-muted-foreground"
-									>
-										{formatTime(getEventClockTime(event))}
-									</span>
-									<span
-										class="w-1 shrink-0 rounded-full {getBarClass(event)}"
-										style={event.accentColor
-											? `background-color: ${event.accentColor}`
-											: undefined}
-										aria-hidden="true"
-									></span>
-									<span class="min-w-0 flex-1">
-										<span class="flex min-w-0 items-center gap-2">
+									{@render glyph(event)}
+									<div class="min-w-0 flex-1">
+										<div class="flex min-w-0 items-center gap-2">
 											{#if markerKind}
 												<span
 													class="shrink-0 text-2xs font-semibold uppercase tracking-wide text-muted-foreground"
 													>{getTaskMarkerLabel(markerKind)}</span
 												>
 											{/if}
-											<span
+											<h4
 												class="min-w-0 truncate text-sm font-medium text-foreground"
 											>
 												{event.title}
-											</span>
+											</h4>
 											{#if event.type === 'existing' && event.htmlLink}
 												<ExternalLink
 													class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
 												/>
 											{/if}
-											{#if event.type === 'proposed'}
-												<Clock
-													class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-												/>
+										</div>
+										<p class="mt-0.5 text-xs text-muted-foreground">
+											{#if getContinuationLabel(event)}
+												<span class="font-medium"
+													>{getContinuationLabel(event)}</span
+												>
+												<span> - </span>
 											{/if}
-										</span>
-										<span class="mt-0.5 block text-xs text-muted-foreground">
-											{getEventDayLabel(event)}
+											{getEventRangeLabel(event)}
 											{#if event.sourceLabel}
 												<span> · {event.sourceLabel}</span>
 											{/if}
-										</span>
-										{#if event.type === 'proposed' && event.schedule?.hasConflict}
-											<span class="mt-0.5 block text-xs text-destructive">
-												{event.schedule.conflictReason}
-											</span>
-										{/if}
-									</span>
+										</p>
+									</div>
 								</button>
 							{/each}
-						</section>
-					{/if}
-
-					{#if dayEvents.length === 0}
-						<div class="py-10 text-center text-muted-foreground">
-							<Calendar class="mx-auto mb-2 h-8 w-8 opacity-40" />
-							<p class="text-sm">
-								{loading ? 'Loading…' : 'No events scheduled for this day'}
-							</p>
 						</div>
-					{/if}
-				{/each}
+					</section>
+				{/if}
+
+				{#if timedEvents.length > 0}
+					<section class="space-y-0.5">
+						{#each timedEvents as event (getEventIdentity(event))}
+							{@const markerKind = getTaskMarkerKind(event)}
+							<button
+								onclick={() => handleEventClick(event)}
+								{...intentHandlers(event)}
+								class="flex w-full items-stretch gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted/60 motion-reduce:transition-none pressable"
+							>
+								<span
+									class="w-16 shrink-0 pt-px text-right text-xs tabular-nums text-muted-foreground"
+								>
+									{formatTime(getEventClockTime(event))}
+								</span>
+								<span
+									class="w-1 shrink-0 rounded-full {getBarClass(event)}"
+									style={event.accentColor
+										? `background-color: ${event.accentColor}`
+										: undefined}
+									aria-hidden="true"
+								></span>
+								<span class="min-w-0 flex-1">
+									<span class="flex min-w-0 items-center gap-2">
+										{#if markerKind}
+											<span
+												class="shrink-0 text-2xs font-semibold uppercase tracking-wide text-muted-foreground"
+												>{getTaskMarkerLabel(markerKind)}</span
+											>
+										{/if}
+										<span
+											class="min-w-0 truncate text-sm font-medium text-foreground"
+										>
+											{event.title}
+										</span>
+										{#if event.type === 'existing' && event.htmlLink}
+											<ExternalLink
+												class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+											/>
+										{/if}
+										{#if event.type === 'proposed'}
+											<Clock
+												class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+											/>
+										{/if}
+									</span>
+									<span class="mt-0.5 block text-xs text-muted-foreground">
+										{getEventDayLabel(event)}
+										{#if event.sourceLabel}
+											<span> · {event.sourceLabel}</span>
+										{/if}
+									</span>
+									{#if event.type === 'proposed' && event.schedule?.hasConflict}
+										<span class="mt-0.5 block text-xs text-destructive">
+											{event.schedule.conflictReason}
+										</span>
+									{/if}
+								</span>
+							</button>
+						{/each}
+					</section>
+				{/if}
+
+				{#if dayEvents.length === 0}
+					<div class="py-10 text-center text-muted-foreground">
+						<Calendar class="mx-auto mb-2 h-8 w-8 opacity-40" />
+						<p class="text-sm">
+							{loading ? 'Loading…' : 'No events scheduled for this day'}
+						</p>
+					</div>
+				{/if}
 			</div>
 		{:else if viewMode === 'week'}
 			<!-- Week View - Desktop: time grid -->

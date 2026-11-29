@@ -784,10 +784,12 @@
 								onMakeLiveTable: disabled ? undefined : onMakeLiveTable
 							})}
 						>
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderDocumentMarkdown sanitizes the document preview. -->
 							{@html previewHtml}
 						</div>
 					{:else}
 						<div class={`${proseClasses} text-foreground`}>
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes the editor preview. -->
 							{@html renderMarkdown(value)}
 						</div>
 					{/if}
