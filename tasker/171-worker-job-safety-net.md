@@ -133,6 +133,8 @@ Then delete this tracker and its README row (see `tasker/README.md`, "Maintenanc
 - `cb9a30d7b` — Overlapping builds reused multipart names and a lost completion response could erase the published archive. Each reclaimed build has its own paths, and only the current claim can publish or mark the export failed.
 - `ed8f33137` — A last-minute download could outlive the export, and a saved pointer could sign the wrong archive. The route validates the selected parts and the expiry returned by Storage.
 
+- `ddc9460d3` — At rollout, previously generated ZIPs could still be downloaded. The migration expires existing requests and returns their allowance. Only a worker that claims attempt-specific parts can publish a replacement.
+
 ### W1 verification
 
 Tested code revision `af79c38fd`. DJ requested direct commits on main. All transport, synthesis and storage calls in these checks are fakes. The database checks use disposable local PostgreSQL.
@@ -154,7 +156,7 @@ pnpm db:rehearse supabase/migrations/20261125210000_account_deletion_beta_member
 
 ### W2 verification
 
-Tested code revision `38d5aa113` on main. The ZIP tests use two synthetic accounts and inspect filenames, document content, structured data and stored file bytes. The database race uses two connections to a disposable PostgreSQL instance. The route replay uses the worker entry point and the same published row for downloads on either side of a retry.
+Tested code revision `ddc9460d3` on main. The ZIP tests use two synthetic accounts and inspect filenames, document content, structured data and stored file bytes. The database race uses two connections to a disposable PostgreSQL instance. The route replay uses the worker entry point and the same published row for downloads on either side of a retry.
 
 ```sh
 test-gate run env VITEST_MAX_WORKERS=1 pnpm --filter @buildos/worker exec vitest run tests/userDataExportWorker.test.ts tests/userDataPanel.postgres.test.ts tests/privacyRetention.test.ts tests/privacyRetention.postgres.test.ts tests/privacyGaps.postgres.test.ts
@@ -164,14 +166,14 @@ test-gate run pnpm --filter @buildos/worker typecheck:tests
 test-gate run pnpm --filter @buildos/worker lint
 test-gate run pnpm --filter @buildos/web typecheck:tests
 test-gate run pnpm --filter @buildos/web check
-pnpm db:rehearse supabase/migrations/20261125210000_account_deletion_beta_membership.sql supabase/migrations/20261129165434_fence_user_data_export_completion.sql --max-age-hours 720 --role-probe
+pnpm db:rehearse supabase/migrations/20261125210000_account_deletion_beta_membership.sql supabase/migrations/20261129165434_fence_user_data_export_completion.sql supabase/migrations/20261129170905_expire_unverified_account_exports.sql --max-age-hours 720 --role-probe
 ```
 
-74 worker and database tests and 59 web tests passed. Both worker typechecks and the web application and test typechecks passed. Worker lint reported zero errors and 78 existing warnings. The rehearsal used the November 23 production schema cache and passed all four standing checks. The role probes found no new failures.
+75 worker and database tests and 59 web tests passed. Both worker typechecks and the web application and test typechecks passed. Worker lint reported zero errors and 78 existing warnings. The rehearsal used the November 23 production schema cache and passed all four standing checks. The role probes found no new failures.
 
-**Broken on purpose.** The original ZIP included collaborator-authored records and bytes from a mismatched asset. Removing the contact-method owner filter exposed the second account's marker. Removing the export owner filter let a foreign reference reach the claim. Tracking uploads only after acknowledgement left an obsolete part. Ignoring completion errors falsely reported success, while losing a committed response originally deleted the ready archive. PostgreSQL accepted a displaced completion before the fix, and removing the path-shape check let a foreign stored pointer publish. The original route gave a last-minute link a full hour. Ignoring Storage's actual token expiry released a late signature.
+**Broken on purpose.** The original ZIP included collaborator-authored records and bytes from a mismatched asset. Removing the contact-method owner filter exposed the second account's marker. Removing the export owner filter let a foreign reference reach the claim. Tracking uploads only after acknowledgement left an obsolete part. Ignoring completion errors falsely reported success, while losing a committed response originally deleted the ready archive. PostgreSQL accepted a displaced completion before the fix, and removing the path-shape check let a foreign stored pointer publish. The original route gave a last-minute link a full hour. Ignoring Storage's actual token expiry released a late signature. Before the cutover migration, all four old requests stayed active or ready. The account panel also counted a withdrawn request against the daily allowance.
 
-**Rollout.** Apply `20261129165434_fence_user_data_export_completion.sql` before relying on concurrent retries. Existing ready archives retain their original availability window. These checks used simulated Storage and synthetic records. They did not inspect or rewrite previously generated production ZIPs.
+**Rollout.** Apply `20261129165434_fence_user_data_export_completion.sql`, deploy the updated worker and web app, then apply `20261129170905_expire_unverified_account_exports.sql`. The second migration expires every queued, running or ready export at that point and restores its request allowance. Reapplying it preserves replacements. Old download pages stop signing immediately. A Storage URL issued before the cutover can work until its existing expiry, up to one hour. The existing retention job removes withdrawn objects. Both migrations were rehearsed on local PostgreSQL. Production application is pending.
 
 ## Not covered by this run
 
