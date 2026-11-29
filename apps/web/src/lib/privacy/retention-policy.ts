@@ -154,7 +154,7 @@ export const RETENTION_WINDOWS = {
 		label: '7 days',
 		source: {
 			kind: 'function_interval',
-			migration: '20260924190300_user_data_panel_and_exports.sql',
+			migration: '20261129165434_fence_user_data_export_completion.sql',
 			fn: 'complete_user_data_export'
 		}
 	},

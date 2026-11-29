@@ -15,7 +15,8 @@ const REPOSITORY_ROOT = resolve(process.cwd(), '../..');
 const FILES = [
 	'supabase/tests/fixtures/user_data_panel_base.sql',
 	'supabase/migrations/20260924190250_user_data_export_queue_type.sql',
-	'supabase/migrations/20260924190300_user_data_panel_and_exports.sql'
+	'supabase/migrations/20260924190300_user_data_panel_and_exports.sql',
+	'supabase/migrations/20261129165434_fence_user_data_export_completion.sql'
 ];
 
 const USER = '0f000000-0000-4000-8000-000000000001';
@@ -407,6 +408,20 @@ describePostgres('Your data SQL (disposable PostgreSQL)', () => {
 				])
 			).rejects.toThrow(/user_data_export_not_completable/);
 
+			// Even a saved pointer must identify this account's own export.
+			await sql('UPDATE public.user_data_exports SET storage_path = $2 WHERE id = $1', [
+				id,
+				`${OTHER}/${id}.zip`
+			]);
+			await expect(
+				service.query('SELECT public.complete_user_data_export($1, $2, 10, 1)', [
+					id,
+					`${OTHER}/${id}.zip`
+				])
+			).rejects.toThrow('user_data_export_not_completable');
+			await sql('UPDATE public.user_data_exports SET storage_path = NULL WHERE id = $1', [
+				id
+			]);
 			const { rows } = await service.query(
 				`SELECT public.complete_user_data_export($1, $2, 1234, 2) AS expires_at`,
 				[id, `${USER}/${id}.zip`]
@@ -422,6 +437,59 @@ describePostgres('Your data SQL (disposable PostgreSQL)', () => {
 					)
 				).rows[0]
 			).toEqual({ status: 'ready', byte_size: '1234', part_count: 2 });
+		});
+
+		// Failure: a displaced builder publishes its stale parts or extends a ready export.
+		// Trigger: its completion waits on a row locked by a new attempt, then a ready export is replayed.
+		// Expected: only the new path can publish and the first deadline and byte count survive replay.
+		it('publishes only the current attempt after a conflicting update commits', async () => {
+			const { export_id: id } = await request(USER);
+			const canonical = `${USER}/${id}.zip`;
+			const winner = `${USER}/${id}.aaaaaaaa-0000-4000-8000-000000000001.zip`;
+			const complete = 'SELECT public.complete_user_data_export($1, $2, $3, 2) AS expires_at';
+			const {
+				rows: [backend]
+			} = await service.query('SELECT pg_backend_pid() AS pid');
+			await sql('BEGIN');
+			let stale;
+			try {
+				await sql(
+					"UPDATE public.user_data_exports SET status = 'running', storage_path = $2 WHERE id = $1",
+					[id, winner]
+				);
+				stale = service.query(complete, [id, canonical, 100]).then(
+					() => 'published',
+					(error) => error.message
+				);
+				await expect
+					.poll(
+						async () =>
+							(
+								await sql(
+									'SELECT pg_backend_pid() = ANY(pg_blocking_pids($1)) AS waiting',
+									[backend.pid]
+								)
+							).rows[0].waiting
+					)
+					.toBe(true);
+			} finally {
+				await sql('COMMIT');
+			}
+			expect(await stale).toBe('user_data_export_not_completable');
+			const {
+				rows: [published]
+			} = await service.query(complete, [id, winner, 200]);
+			await expect(service.query(complete, [id, winner, 300])).rejects.toThrow(
+				'user_data_export_not_completable'
+			);
+			expect(
+				(
+					await sql(
+						'SELECT storage_path, byte_size, expires_at FROM public.user_data_exports WHERE id = $1',
+						[id]
+					)
+				).rows[0]
+			).toEqual({ storage_path: winner, byte_size: '200', expires_at: published.expires_at });
 		});
 
 		it('expires, fails stale, deletes old rows, and lists only objects whose export is over', async () => {

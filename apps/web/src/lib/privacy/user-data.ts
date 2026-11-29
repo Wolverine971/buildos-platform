@@ -86,10 +86,7 @@ const EXPORT_STATUSES = new Set<UserDataExportStatus>([
 	'expired'
 ]);
 
-/** Part 1 is {user_id}/{export_id}.zip; later parts add .part{n} (the worker writes the same names). */
-export function userDataExportObjectPath(userId: string, exportId: string, part = 1): string {
-	return part <= 1 ? `${userId}/${exportId}.zip` : `${userId}/${exportId}.part${part}.zip`;
-}
+export { userDataExportObjectPath } from '@buildos/shared-types';
 
 export function userDataExportFileName(completedAt: string | null, part: number, parts: number) {
 	const day = (completedAt ?? new Date().toISOString()).slice(0, 10);

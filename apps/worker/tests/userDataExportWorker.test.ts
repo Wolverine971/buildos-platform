@@ -361,6 +361,8 @@ function fakeDb(
 	options: {
 		onQuery?: (table: string) => void;
 		failUpload?: (path: string) => boolean;
+		afterUpload?: (path: string) => Promise<void>;
+		completionFault?: 'before' | 'after';
 	} = {}
 ) {
 	const queried: Array<{ table: string; columns: string }> = [];
@@ -393,7 +395,7 @@ function fakeDb(
 				let result = rows().filter((row) => filters.every((filter) => filter(row)));
 				if (update) {
 					for (const row of result) Object.assign(row, update);
-					return { data: null, error: null };
+					if (!columns) return { data: null, error: null };
 				}
 				result = [...result].sort((a, b) => {
 					for (const key of orders) {
@@ -467,8 +469,23 @@ function fakeDb(
 				const row = tables.user_data_exports?.find(
 					(entry) => entry.id === args.p_export_id
 				);
-				if (row) Object.assign(row, { status: 'ready', storage_path: args.p_storage_path });
-				return { data: '2026-10-01T00:00:00Z', error: null };
+				if (
+					options.completionFault === 'before' ||
+					!row ||
+					!['queued', 'running'].includes(String(row.status)) ||
+					(row.storage_path && row.storage_path !== args.p_storage_path)
+				)
+					return { data: null, error: { code: 'P0001' } };
+				const expires = new Date(Date.now() + 7 * 86_400_000).toISOString();
+				Object.assign(row, {
+					status: 'ready',
+					storage_path: args.p_storage_path,
+					expires_at: expires,
+					byte_size: args.p_byte_size,
+					part_count: args.p_part_count
+				});
+				if (options.completionFault === 'after') throw new Error('response lost');
+				return { data: expires, error: null };
 			}
 			return { data: null, error: { code: 'PGRST202' } };
 		},
@@ -485,6 +502,7 @@ function fakeDb(
 						if (options.failUpload?.(path))
 							return { data: null, error: { message: 'too big' } };
 						uploads.set(`${bucket}/${path}`, bytes);
+						await options.afterUpload?.(path);
 						return { data: { path }, error: null };
 					},
 					async remove(paths: string[]) {
@@ -879,7 +897,7 @@ describe('user data export worker', () => {
 		);
 
 		expect((error as PermanentQueueError).code).toBe('upload_failed');
-		expect(removed).toEqual([`${USER}/${EXPORT_ID}.zip`]);
+		expect(removed).toEqual([`${USER}/${EXPORT_ID}.zip`, `${USER}/${EXPORT_ID}.part2.zip`]);
 		expect(uploads.size).toBe(0);
 		expect(tables.user_data_exports?.[0]).toMatchObject({
 			status: 'failed',
@@ -905,6 +923,116 @@ describe('user data export worker', () => {
 			}
 		).catch((caught) => caught);
 		expect((mismatch as PermanentQueueError).code).toBe('invalid_metadata');
+	});
+
+	// Failure: a displaced builder removes or overwrites the published multipart ZIP.
+	// Trigger: pause A after its first upload, finish B, then let A finish or fail.
+	// Expected: B's exact parts and deadline survive both A's cleanup and a later replay.
+	it.each(['finish', 'fail'])(
+		'preserves the winning archive when an older builder resumes to %s',
+		async (end) => {
+			const tables = seed();
+			let resume!: () => void;
+			let arrived!: () => void;
+			const blocked = new Promise<void>((resolve) => {
+				resume = resolve;
+			});
+			const firstUploaded = new Promise<void>((resolve) => {
+				arrived = resolve;
+			});
+			let first = true;
+			const { db, uploads } = fakeDb(tables, {
+				afterUpload: async () => {
+					if (!first) return;
+					first = false;
+					arrived();
+					await blocked;
+					if (end === 'fail') throw new Error('response lost after first upload');
+				}
+			});
+			const a = processUserDataExportJob(job(), { db, partMaxBytes: 1500 });
+			await firstUploaded;
+			const row = tables.user_data_exports![0]!;
+			let winner: Map<string, Uint8Array>;
+			let deadline: unknown;
+			try {
+				tables.onto_documents![0]!.content = 'Version published by B';
+				expect(
+					await processUserDataExportJob(job(), { db, partMaxBytes: 1500 })
+				).toMatchObject({ success: true });
+				const firstPart = 'user-exports/' + row.storage_path;
+				winner = new Map();
+				for (let part = 1; part <= Number(row.part_count); part++) {
+					const key =
+						part === 1 ? firstPart : firstPart.slice(0, -4) + '.part' + part + '.zip';
+					winner.set(key, new Uint8Array(uploads.get(key)!));
+				}
+				deadline = row.expires_at;
+			} finally {
+				resume();
+				await Promise.allSettled([a]);
+			}
+			expect(unzipAll(winner).get('projects/launch-plan/documents/brief.md')).toContain(
+				'Version published by B'
+			);
+			await processUserDataExportJob(job(), { db });
+			expect(row).toMatchObject({ status: 'ready', expires_at: deadline });
+			expect(uploads).toEqual(winner);
+		}
+	);
+
+	// Failure: an RPC failure erases a ready ZIP, or an unpublished ZIP reports success.
+	// Trigger: the completion request fails before commit or loses its response after commit.
+	// Expected: the durable row decides the outcome and only a published archive is retained.
+	it.each(['before', 'after'] as const)(
+		'reconciles a completion fault %s commit',
+		async (fault) => {
+			const tables = seed();
+			const { db, uploads } = fakeDb(tables, { completionFault: fault });
+			const result = processUserDataExportJob(job(), { db });
+			if (fault === 'before') {
+				await expect(result).rejects.toMatchObject({ code: 'complete_failed' });
+				expect(tables.user_data_exports![0]).toMatchObject({
+					status: 'failed',
+					error_code: 'complete_failed'
+				});
+				await expect(processUserDataExportJob(job(), { db })).rejects.toMatchObject({
+					code: 'export_failed'
+				});
+				expect(uploads.size).toBe(0);
+			} else {
+				await expect(result).resolves.toMatchObject({ success: true });
+				const deadline = tables.user_data_exports![0]!.expires_at;
+				await processUserDataExportJob(job(), { db });
+				expect(tables.user_data_exports![0]).toMatchObject({
+					status: 'ready',
+					expires_at: deadline
+				});
+				expect(unzipAll(uploads).has('profile.json')).toBe(true);
+			}
+		}
+	);
+
+	// Failure: malformed or foreign export metadata reaches the account builder.
+	// Trigger: a queue owner supplies a malformed ID or the other account's export ID.
+	// Expected: rejection before account reads, uploads, or changes to either export.
+	it.each(['malformed', 'foreign'])('rejects a %s export reference', async (kind) => {
+		const tables = seed();
+		tables.user_data_exports![0]!.user_id = OTHER;
+		const { db, queried, uploads } = fakeDb(tables);
+		await expect(
+			processUserDataExportJob(
+				job({ userId: USER, exportId: kind === 'foreign' ? EXPORT_ID : 'invalid' }),
+				{ db }
+			)
+		).rejects.toMatchObject({
+			code: kind === 'foreign' ? 'export_not_found' : 'invalid_metadata'
+		});
+		expect(queried.map((q) => q.table)).toEqual(
+			kind === 'foreign' ? ['user_data_exports'] : []
+		);
+		expect(uploads.size).toBe(0);
+		expect(tables.user_data_exports![0]!.status).toBe('queued');
 	});
 
 	it('schedules the export retention functions the migration defines', () => {
