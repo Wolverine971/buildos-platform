@@ -182,7 +182,8 @@
 
 	<!-- JSON-LD Structured Data -->
 	{#if jsonLdString}
-		{@html `<script type="application/ld+json">${escapeSerializedJsonLd(jsonLdString)}</script>`}
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -- escapeSerializedJsonLd escapes the blog category structured data. -->
+		{@html '<script type="application/ld+json">' + escapeSerializedJsonLd(jsonLdString) + '</script>'}
 	{/if}
 </svelte:head>
 
@@ -239,7 +240,7 @@
 		<div class="mx-auto max-w-7xl px-2 sm:px-4 lg:px-6">
 			{#if data.posts.length > 0}
 				<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-					{#each data.posts as post}
+					{#each data.posts as post (post.slug)}
 						<article class="group">
 							<a
 								href={getContentPostPath(post)}
@@ -271,6 +272,7 @@
 
 									{#if post.tags.length > 0}
 										<div class="flex flex-wrap gap-1 mb-3">
+											<!-- eslint-disable-next-line svelte/require-each-key -- Blog frontmatter can include the same tag more than once. -->
 											{#each post.tags.slice(0, 3) as tag}
 												<span
 													class="inline-flex items-center rounded-full bg-muted px-2 py-1 text-2xs font-medium text-muted-foreground"
@@ -325,7 +327,7 @@
 				</h2>
 
 				<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-					{#each Object.entries(data.allCategories) as [key, category]}
+					{#each Object.entries(data.allCategories) as [key, category] (key)}
 						{#if key !== categoryKey && (data.categoryCounts?.[key] ?? 0) > 0}
 							{@const OtherIconComponent =
 								categoryIcons[key as keyof typeof categoryIcons] ?? Brain}

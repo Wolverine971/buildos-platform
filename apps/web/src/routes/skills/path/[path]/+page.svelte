@@ -148,6 +148,7 @@
 	<meta name="twitter:image:alt" content={DEFAULT_SOCIAL_IMAGE_ALT} />
 	<meta name="robots" content={isThinPath ? 'noindex, follow' : 'index, follow'} />
 
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- escapeSerializedJsonLd escapes the skill catalog JSON for this script. -->
 	{@html jsonLdScriptHtml}
 </svelte:head>
 
@@ -308,6 +309,7 @@
 								</div>
 
 								<div class="mt-4 flex flex-wrap gap-1.5">
+									<!-- eslint-disable-next-line svelte/require-each-key -- Gallery output shapes are display labels without IDs. -->
 									{#each getOutputShapes(skill).slice(0, 4) as output}
 										<span
 											class="rounded-full border border-border bg-background px-2 py-1 text-2xs font-medium text-muted-foreground"
@@ -390,6 +392,7 @@
 						</h2>
 					</div>
 					<ul class="mt-4 space-y-2">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Pack handoff rules are instructions without unique IDs. -->
 						{#each pack.handoff as rule}
 							<li class="flex gap-2 text-sm leading-6 text-muted-foreground">
 								<CheckCircle2 class="mt-1 h-4 w-4 shrink-0 text-success" />

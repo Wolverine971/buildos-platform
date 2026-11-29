@@ -89,6 +89,7 @@
 		return haystack.includes(query);
 	}
 
+	// eslint-disable-next-line svelte/prefer-writable-derived -- Read the URL after prerendering, when the client navigation effect runs.
 	let searchQuery = $state('');
 	let normalizedSearchQuery = $derived(searchQuery.trim().toLowerCase());
 	let hasActiveSearch = $derived(normalizedSearchQuery.length > 0);
@@ -206,6 +207,7 @@
 
 	<!-- JSON-LD Structured Data -->
 	{#if jsonLdString}
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -- escapeSerializedJsonLd escapes the blog index structured data. -->
 		{@html jsonLdScriptHtml}
 	{/if}
 </svelte:head>

@@ -95,6 +95,7 @@
 	<meta name="twitter:image:alt" content={DEFAULT_SOCIAL_IMAGE_ALT} />
 	<!-- Thin synopsis pages: reachable from the gallery, kept out of search. -->
 	<meta name="robots" content="noindex, follow" />
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- escapeSerializedJsonLd escapes the skill catalog JSON for this script. -->
 	{@html jsonLdScriptHtml}
 </svelte:head>
 
@@ -170,6 +171,7 @@
 						When to use it
 					</h2>
 					<div class="mt-5 grid gap-3 md:grid-cols-3">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Preview use cases are authored strings without IDs. -->
 						{#each preview.use_cases as useCase}
 							<div class="rounded-lg border border-border bg-card p-4 shadow-ink">
 								<p class="text-sm leading-6 text-muted-foreground">{useCase}</p>
@@ -185,6 +187,7 @@
 					</div>
 					<h2 id="preview-workflow" class="mt-1 text-2xl font-semibold">How it works</h2>
 					<ol class="mt-5 grid gap-3 md:grid-cols-2">
+						<!-- eslint-disable-next-line svelte/require-each-key -- An instruction can occur at multiple points in a workflow. -->
 						{#each preview.workflow as step, index}
 							<li
 								class="flex gap-3 rounded-lg border border-border bg-card p-4 shadow-ink"
@@ -205,6 +208,7 @@
 						Start with an editable prompt
 					</h2>
 					<div class="mt-5 space-y-3">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Preview starter prompts are authored strings without IDs. -->
 						{#each preview.starter_prompts as prompt}
 							<div class="rounded-lg border border-border bg-card p-4 shadow-ink">
 								<p class="text-sm leading-6 text-foreground">{prompt}</p>
@@ -243,6 +247,7 @@
 						<h2 class="text-lg font-semibold">Outputs</h2>
 					</div>
 					<div class="mt-4 flex flex-wrap gap-1.5">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Preview output shapes are display labels without IDs. -->
 						{#each preview.output_shapes as output}
 							<span
 								class="rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground"
@@ -260,6 +265,7 @@
 						<h2 class="text-lg font-semibold">Guardrails</h2>
 					</div>
 					<ul class="mt-4 space-y-3">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Preview guardrails are authored instructions without IDs. -->
 						{#each preview.guardrails as guardrail}
 							<li class="flex gap-2 text-sm leading-6 text-muted-foreground">
 								<Check class="mt-1 h-4 w-4 shrink-0 text-accent" />

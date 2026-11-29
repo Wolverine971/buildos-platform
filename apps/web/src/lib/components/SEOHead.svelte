@@ -95,6 +95,7 @@
 	<meta name="robots" content={noindex ? 'noindex, nofollow' : 'index, follow'} />
 
 	<!-- Additional custom meta tags -->
+	<!-- eslint-disable-next-line svelte/require-each-key -- Callers can supply multiple metadata values with the same name or property. -->
 	{#each additionalMeta as meta}
 		{#if meta.name}
 			<meta name={meta.name} content={meta.content} />
@@ -105,6 +106,7 @@
 
 	<!-- Structured Data (JSON-LD) for better SEO -->
 	{#if jsonLd}
-		{@html `<script type="application/ld+json">${serializeJsonLd(jsonLd)}</script>`}
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -- serializeJsonLd escapes JSON-LD supplied by the page. -->
+		{@html '<script type="application/ld+json">' + serializeJsonLd(jsonLd) + '</script>'}
 	{/if}
 </svelte:head>

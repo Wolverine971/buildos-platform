@@ -184,6 +184,7 @@
 	<meta name="twitter:image:alt" content={DEFAULT_SOCIAL_IMAGE_ALT} />
 	<meta name="robots" content="index, follow" />
 
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- escapeSerializedJsonLd escapes the skill catalog JSON for this script. -->
 	{@html jsonLdScriptHtml}
 </svelte:head>
 
@@ -298,6 +299,7 @@
 					</h2>
 					<div class="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
 						<div class="space-y-3">
+							<!-- eslint-disable-next-line svelte/require-each-key -- Skill use cases can repeat after runtime text normalization. -->
 							{#each useCases.slice(0, 5) as useCase}
 								<div
 									class="flex gap-3 rounded-lg border border-border bg-card p-3 shadow-ink"
@@ -312,6 +314,7 @@
 						>
 							<p class="micro-label">Outputs</p>
 							<div class="mt-3 flex flex-wrap gap-2">
+								<!-- eslint-disable-next-line svelte/require-each-key -- Gallery output shapes are display labels without IDs. -->
 								{#each outputShapes as output}
 									<span
 										class="rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground"
@@ -337,6 +340,7 @@
 						{TRY_IN_BUILDOS_NEXT_STEP}
 					</p>
 					<div class="mt-5 grid gap-3 md:grid-cols-2">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Starter prompts are authored strings without unique IDs. -->
 						{#each tryPrompts as prompt}
 							<div
 								class="flex min-h-[8rem] flex-col rounded-lg border border-border bg-card p-4 shadow-ink tx tx-grid tx-weak"
@@ -375,6 +379,7 @@
 						The operating path
 					</h2>
 					<ol class="mt-5 space-y-3">
+						<!-- eslint-disable-next-line svelte/require-each-key -- An instruction can occur at multiple points in a workflow. -->
 						{#each workflow as step, index}
 							<li
 								class="grid gap-3 rounded-lg border border-border bg-card p-4 shadow-ink sm:grid-cols-[3rem_minmax(0,1fr)]"
@@ -396,6 +401,7 @@
 						What the skill refuses or checks carefully
 					</h2>
 					<div class="mt-5 grid gap-3 md:grid-cols-2">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Guardrails are authored instructions without unique IDs. -->
 						{#each guardrails.slice(0, 6) as guardrail}
 							<div
 								class="flex gap-3 rounded-lg border border-border bg-card p-3 shadow-ink"
@@ -414,6 +420,7 @@
 							Runtime examples
 						</h2>
 						<div class="mt-5 space-y-3">
+							<!-- eslint-disable-next-line svelte/require-each-key -- Runtime examples have a description and next steps but no ID. -->
 							{#each runtimeExamples as example}
 								<div class="rounded-lg border border-border bg-card p-4 shadow-ink">
 									<p class="font-semibold text-foreground">
@@ -421,6 +428,7 @@
 									</p>
 									{#if example.next_steps.length}
 										<ul class="mt-3 space-y-1.5 text-sm text-muted-foreground">
+											<!-- eslint-disable-next-line svelte/require-each-key -- A runtime example can repeat a next step. -->
 											{#each example.next_steps.slice(0, 4) as step}
 												<li class="flex gap-2">
 													<span
@@ -585,6 +593,7 @@
 						<div class="mt-4">
 							<p class="micro-label">People</p>
 							<div class="mt-2 space-y-2">
+								<!-- eslint-disable-next-line svelte/require-each-key -- Frontmatter can credit a name twice, and some people have no profile. -->
 								{#each lineagePeople as person}
 									{#if person.profile}
 										<SkillExpertCard expert={person.profile} />
@@ -604,6 +613,7 @@
 						<div class="mt-4">
 							<p class="micro-label">Source Highlights</p>
 							<div class="mt-2 space-y-2">
+								<!-- eslint-disable-next-line svelte/require-each-key -- Lineage sources can share or omit their URL. -->
 								{#each lineageSources as source}
 									{@const sourceExperts = getLineageSourceExperts(source)}
 									<div class="rounded-md border border-border bg-background p-3">
@@ -628,6 +638,7 @@
 										{/if}
 										{#if sourceExperts.length}
 											<div class="mt-1 flex flex-wrap gap-x-3">
+												<!-- eslint-disable-next-line svelte/require-each-key -- Repeated lineage credits can resolve to the same expert profile. -->
 												{#each sourceExperts as sourceExpert}
 													<a
 														href={getSkillExpertPath(
@@ -721,7 +732,7 @@
 							<div class="mt-4">
 								<p class="micro-label">Child Skills</p>
 								<div class="mt-2 space-y-2">
-									{#each data.childSkills as child}
+									{#each data.childSkills as child (child.id)}
 										{#if child.slug}
 											<a
 												href={getSkillPath({ slug: child.slug })}
@@ -774,7 +785,7 @@
 							<div class="mt-4">
 								<p class="micro-label">References</p>
 								<div class="mt-2 space-y-2">
-									{#each skill.references as reference}
+									{#each skill.references as reference (reference.id)}
 										<a
 											href={reference.url}
 											data-sveltekit-reload

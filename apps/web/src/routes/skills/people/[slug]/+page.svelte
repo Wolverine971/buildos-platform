@@ -104,6 +104,7 @@
 	<meta name="twitter:image:alt" content={DEFAULT_SOCIAL_IMAGE_ALT} />
 	<meta name="robots" content="index, follow" />
 
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- escapeSerializedJsonLd escapes the skill catalog JSON for this script. -->
 	{@html jsonLdScriptHtml}
 </svelte:head>
 
@@ -143,6 +144,7 @@
 						{expert.shortBio}
 					</p>
 					<div class="mt-5 flex flex-wrap gap-2">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Specialties are profile labels without IDs. -->
 						{#each expert.specialties as specialty}
 							<span
 								class="rounded-full border border-border bg-background px-3 py-1.5 text-sm font-medium text-muted-foreground"
@@ -260,6 +262,7 @@
 					<div
 						class="mt-5 divide-y divide-border overflow-hidden rounded-md border border-border bg-background"
 					>
+						<!-- eslint-disable-next-line svelte/require-each-key -- A reviewed source can lack a URL, leaving only its skill and title. -->
 						{#each data.reviewedSources as source}
 							<div class="p-4">
 								<div class="flex min-w-0 items-start justify-between gap-3">
@@ -305,6 +308,7 @@
 						<h2 class="text-lg font-semibold">Work and background</h2>
 					</div>
 					<div class="mt-4 space-y-4">
+						<!-- eslint-disable-next-line svelte/require-each-key -- Several roles can cite the same verification URL. -->
 						{#each expert.work as item}
 							<div class="border-l-2 border-border pl-3">
 								<p class="font-semibold text-foreground">{item.title}</p>
@@ -336,6 +340,7 @@
 						<h2 class="text-lg font-semibold">Profile sources</h2>
 					</div>
 					<div class="mt-3 space-y-2">
+						<!-- eslint-disable-next-line svelte/require-each-key -- The Michael Seibel profile cites one URL for two sources. -->
 						{#each expert.sources as source}
 							<a
 								href={source.url}
