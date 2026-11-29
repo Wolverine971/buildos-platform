@@ -937,8 +937,8 @@
 
 		{#if viewMode === 'day'}
 			{@const dayEvents = getEventsForDay(internalDate)}
-				{@const allDayEvents = getAllDayLaneEvents(dayEvents)}
-				{@const timedEvents = getTimedEvents(dayEvents)}
+			{@const allDayEvents = getAllDayLaneEvents(dayEvents)}
+			{@const timedEvents = getTimedEvents(dayEvents)}
 			<!-- Day View -->
 			<div class="mx-auto max-w-2xl space-y-4 py-1">
 				{#if allDayEvents.length > 0}

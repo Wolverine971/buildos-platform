@@ -21,7 +21,10 @@ document the collision beside the loop, including overlapping activity-log pages
 project briefs. The 40 raw HTML insertions in the web app name their sanitizer or trusted
 source inline. The project next-move preview now passes its escaped badge markup through
 the shared HTML sanitizer. Public JSON-LD templates participate in lint and escape `<`.
-The signed-in, public and admin PRs document the source of each key and the limits of the review.
+The PRs document the source of each key and the limits of the review.
+[Signed-in product](https://github.com/Wolverine971/buildos-platform/pull/69),
+[public pages](https://github.com/Wolverine971/buildos-platform/pull/70), and
+[admin](https://github.com/Wolverine971/buildos-platform/pull/71).
 
 ## Verdict
 
