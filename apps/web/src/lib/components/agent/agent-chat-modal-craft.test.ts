@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AgentChatHeader from './AgentChatHeader.svelte';
-import AgentMessageList from './AgentMessageList.svelte';
+import AgentMessageListHarness from './__fixtures__/AgentMessageListHarness.svelte';
 import type { UIMessage } from './agent-chat.types';
 
 function headerProps() {
@@ -120,7 +120,7 @@ describe('conversation scrolling', () => {
 			onScroll: vi.fn(),
 			displayContextLabel: 'Global'
 		};
-		const view = render(AgentMessageList, props);
+		const view = render(AgentMessageListHarness, props);
 		const scroller = view.container.querySelector<HTMLElement>('.agent-chat-scroll')!;
 		const contentEnd = scroller.querySelector<HTMLElement>('.agent-chat-aux')!;
 		Object.defineProperties(scroller, {
