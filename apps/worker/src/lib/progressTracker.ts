@@ -2,7 +2,7 @@
 // This addresses Critical Issue #4 in QUEUE_FIXES_DESIGN.md
 
 import { supabase } from './supabase';
-import { JobProgress } from './supabaseQueue';
+import type { JobProgress } from './supabaseQueue';
 import { queueConfig } from '../config/queueConfig';
 import { LLMRequestTimeoutError } from '@buildos/smart-llm';
 

@@ -1,5 +1,6 @@
 // apps/web/src/routes/api/account/exports/[id]/download/server.test.ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { loadExportById } from '$lib/server/user-data-export';
 import type { RequestHandler } from './$types';
 import { exportRow, fakeUserClient, routeEvent } from '$lib/test-helpers/fake-user-data-exports';
 
@@ -22,11 +23,21 @@ vi.mock('$lib/server/route-error', async () => {
 	};
 });
 
+vi.mock('../../../../../../../../worker/src/lib/supabase', () => ({ supabase: {} }));
+import { processUserDataExportJob } from '../../../../../../../../worker/src/workers/export/userDataExportWorker';
 import { GET } from './+server';
 
 type Event = Parameters<RequestHandler>[0];
 const EXPORT_ID = '33333333-3333-4333-8333-333333333333';
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+
+function signedResponse(exp: number) {
+	const payload = Buffer.from(JSON.stringify({ exp })).toString('base64url');
+	return {
+		data: { signedUrl: `https://storage.test/signed?token=header.${payload}.signature` },
+		error: null
+	};
+}
 
 function readyRow(overrides: Parameters<typeof exportRow>[0] = {}) {
 	return exportRow({
@@ -60,10 +71,9 @@ function download(
 describe('GET /api/account/exports/[id]/download', () => {
 	beforeEach(() => {
 		createSignedUrl.mockReset();
-		createSignedUrl.mockResolvedValue({
-			data: { signedUrl: 'https://storage.test/signed?token=t' },
-			error: null
-		});
+		createSignedUrl.mockImplementation((_bucket, _path, ttl) =>
+			signedResponse(Math.floor(Date.now() / 1000) + ttl)
+		);
 	});
 
 	it('requires a session', async () => {
@@ -76,7 +86,9 @@ describe('GET /api/account/exports/[id]/download', () => {
 		const response = await download([readyRow()]);
 
 		expect(response.status).toBe(303);
-		expect(response.headers.get('location')).toBe('https://storage.test/signed?token=t');
+		expect(response.headers.get('location')).toBe(
+			createSignedUrl.mock.results[0]!.value.data.signedUrl
+		);
 		expect(response.headers.get('cache-control')).toBe('no-store');
 		expect(createSignedUrl).toHaveBeenCalledWith(
 			'user-exports',
@@ -133,6 +145,85 @@ describe('GET /api/account/exports/[id]/download', () => {
 		expect((await download([readyRow()], { part: 'x' })).status).toBe(400);
 		expect((await download([readyRow()], { id: 'not-a-uuid' })).status).toBe(404);
 		expect(createSignedUrl).not.toHaveBeenCalled();
+	});
+
+	// Failure: a late download remains usable beyond the original export deadline.
+	// Trigger: download a published retry, replay its queue job, then download again near the original expiry.
+	// Expected: both signed lifetimes end at the original deadline and a subsecond window gets no link.
+	it('bounds every signature by the remaining whole seconds', async () => {
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(new Date('2026-11-29T12:00:00Z'));
+			const userId = '00000000-0000-4000-8000-000000000001';
+			const row = readyRow({
+				user_id: userId,
+				storage_path: `${userId}/${EXPORT_ID}.aaaaaaaa-0000-4000-8000-000000000001.zip`,
+				expires_at: '2026-11-29T12:01:30.500Z'
+			});
+			expect((await download([row], { userId })).status).toBe(303);
+			vi.advanceTimersByTime(60_000);
+			const { client, rpcCalls } = fakeUserClient([row]);
+			const replay = await processUserDataExportJob(
+				{
+					id: 'export-replay',
+					correlationId: null,
+					userId,
+					attempts: 1,
+					data: { userId, exportId: EXPORT_ID },
+					signal: new AbortController().signal,
+					updateProgress: vi.fn(),
+					log: vi.fn()
+				},
+				{ db: client as unknown as Parameters<typeof loadExportById>[0] }
+			);
+			expect(replay).toMatchObject({ success: false, skipped: true, reason: 'ready' });
+			expect(rpcCalls).toHaveLength(0);
+			expect((await download([row], { userId })).status).toBe(303);
+			vi.advanceTimersByTime(30_000);
+			expect((await download([row], { userId })).status).toBe(410);
+			expect(createSignedUrl.mock.calls.map((call) => call[2])).toEqual([90, 30]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	// Failure: a slow signer starts the requested relative lifetime after the route calculated it.
+	// Trigger: Storage returns tokens whose actual expiry exceeds the export deadline.
+	// Expected: a late token never reaches the browser, including on a second signing attempt.
+	it('withholds links that Storage signed past the deadline', async () => {
+		const deadline = Date.parse('2026-11-30T12:00:00Z');
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(deadline - 90_000);
+			const row = readyRow({ expires_at: new Date(deadline).toISOString() });
+			const late = signedResponse(deadline / 1000 + 1);
+			createSignedUrl.mockResolvedValueOnce(late);
+			const response = await download([row]);
+			expect(response.status).toBe(303);
+			expect(response.headers.get('location')).not.toBe(late.data.signedUrl);
+			createSignedUrl.mockResolvedValue(late);
+			const refused = await download([row]);
+			expect(refused.headers.get('location')).toBeNull();
+			expect(refused.status).toBe(500);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	// Failure: the signer follows another archive's saved pointer or mixes parts from a retry.
+	// Trigger: an owned row points to a different export, or contains the winning retry's first part.
+	// Expected: reject a mismatched pointer and sign exactly the winning set's second part.
+	it('binds every part to the owner, export and published attempt', async () => {
+		const base = `user-1/${EXPORT_ID}.aaaaaaaa-0000-4000-8000-000000000001`;
+		for (const storage_path of [
+			`user-2/${EXPORT_ID}.zip`,
+			'user-1/aaaaaaaa-0000-4000-8000-000000000001.zip'
+		]) {
+			expect((await download([readyRow({ storage_path })])).status).not.toBe(303);
+		}
+		const row = readyRow({ storage_path: base + '.zip', part_count: 2 });
+		expect((await download([row], { part: '2' })).status).toBe(303);
+		expect(createSignedUrl.mock.calls.map((call) => call[1])).toEqual([base + '.part2.zip']);
 	});
 
 	it('fails closed when signing fails', async () => {
