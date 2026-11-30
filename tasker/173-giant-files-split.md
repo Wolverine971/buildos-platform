@@ -2,7 +2,7 @@
 
 # 173 — Split the three giant files (Codex run)
 
-**Status:** In progress. Part 1 Steps 0–5 are on main. Step 6 is committed on local main for review. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
+**Status:** In progress. Part 1 Steps 0–6 are on main. Step 7 is committed on local main for review. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
 
 **DJ (2026-11-28):** has spare Codex usage; picked this as one of three cleanup runs. That is the
 "selected as its own focused workstream" that tracker 48 was waiting for.
@@ -172,6 +172,10 @@ to `completeAuditPacket.ts` (439 lines). The worker entry goes from 3,893 to 3,4
 Step 6 (`6e3101dee`) moves the 15 synthesis decoding functions and six raw response types to
 `auditSynthesisResult.ts` (496 lines). The worker entry goes from 3,480 to 3,009 lines and keeps
 all ten exports, including `applyCompleteAuditSynthesis`.
+
+Step 7 (`8a1e00e51`) moves the synthesis request, system prompt, scaffold formatting and retryable
+synthesis error to `completeAuditSynthesis.ts` (239 lines). The worker entry goes from 3,009 to
+2,773 lines and retains its ten exports.
 
 ### Local baseline
 
