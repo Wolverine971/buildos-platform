@@ -60,6 +60,7 @@ export const AGENTIC_CHAT_TOOL_STORAGE_CLASSES_V1: Readonly<
 	get_document_path: 'workspace',
 	search_onto_assets: 'workspace',
 	get_onto_asset: 'workspace',
+	read_onto_asset_pages: 'workspace',
 	get_workspace_overview: 'workspace',
 	get_project_overview: 'workspace',
 	get_project_cleanup: 'workspace',

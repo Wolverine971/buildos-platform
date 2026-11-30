@@ -28,7 +28,7 @@ import {
 	type AgenticChatSharedReadContextV1
 } from './ontology-reads';
 import { getCalendarEventDetails, getProjectCalendar, listCalendarEvents } from './calendar-reads';
-import { getOntoAsset, searchOntoAssets } from './ontology-asset-reads';
+import { getOntoAsset, readOntoAssetPages, searchOntoAssets } from './ontology-asset-reads';
 import {
 	getEmailMessage,
 	getExternalAccountStatus,
@@ -106,6 +106,8 @@ const AGENTIC_CHAT_SHARED_READ_TOOL_REGISTRY_V1 = Object.freeze({
 	// Project images (2026-09-22): find an image and where the tree files it.
 	search_onto_assets: searchOntoAssets,
 	get_onto_asset: getOntoAsset,
+	// PDFs kept as project files (2026-11-29): a few pages at a time, pictures included.
+	read_onto_asset_pages: readOntoAssetPages,
 	get_workspace_overview: getWorkspaceOverview,
 	get_project_overview: getProjectOverview,
 	// Tasker 112 (2026-09-29): the nightly Project cleanup change set, the same view the

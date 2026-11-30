@@ -154,9 +154,9 @@ describe('readChatDocument', () => {
 		expect(block.endsWith('\n~~~~')).toBe(true);
 	});
 
-	it('explains what to do with a PDF instead of failing silently', async () => {
+	it('does not read a PDF in the browser: chat saves it as a file instead', async () => {
 		await expect(readChatDocument(new File(['%PDF-1.7'], 'contract.pdf'))).rejects.toThrow(
-			"contract.pdf: PDFs can't be read here yet. Paste the text, or attach a spreadsheet, CSV, Word or text file."
+			"contract.pdf: a PDF is saved to your files and read there, not here. Attach it from the chat's attach button."
 		);
 	});
 

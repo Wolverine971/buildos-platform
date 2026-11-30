@@ -83,6 +83,10 @@ describe('three stable surfaces (one-engine stage S6, 2026-09-04)', () => {
 			'get_document_outline',
 			'read_document_section',
 			'get_onto_document_details',
+			// 2026-11-29: project files (images and PDFs) are readable from any chat.
+			'search_onto_assets',
+			'get_onto_asset',
+			'read_onto_asset_pages',
 			// 2026-10-23 Workspace: a save that fits no project lands in the Workspace.
 			'create_onto_document',
 			'list_onto_tasks',
@@ -207,8 +211,6 @@ describe('three stable surfaces (one-engine stage S6, 2026-09-04)', () => {
 			'get_document_path',
 			'create_task_document',
 			'unlink_onto_edge',
-			'search_onto_assets',
-			'get_onto_asset',
 			'update_onto_asset',
 			'get_project_cleanup',
 			// 2026-10-04 (Tables tool suite): table writes are project-scoped.
@@ -235,20 +237,25 @@ describe('three stable surfaces (one-engine stage S6, 2026-09-04)', () => {
 	// Images attached in a project chat are stored as project assets. Naming or
 	// filing one is a project-surface capability and must be worker-executable,
 	// or admission refuses the whole turn as capability_unavailable.
-	it('mounts the project image tools on the project surface only, all worker-executable', () => {
-		const imageTools = ['search_onto_assets', 'get_onto_asset', 'update_onto_asset'];
+	it('mounts the file reads everywhere and the image write on the project surface only', () => {
+		// A PDF dropped into a chat with no project is kept in the Workspace, so a global
+		// turn has to be able to find and read it (2026-11-29).
+		const fileReads = ['search_onto_assets', 'get_onto_asset', 'read_onto_asset_pages'];
 		const project = getGatewayDirectToolNamesForProfile('project');
-		for (const name of imageTools) {
+		const global = getGatewayDirectToolNamesForProfile('global');
+		for (const name of fileReads) {
 			expect(project, name).toContain(name);
+			expect(global, name).toContain(name);
 			expect(isAgenticChatWorkerExecutableToolNameV1(name), name).toBe(true);
-			expect(getGatewayDirectToolNamesForProfile('global'), name).not.toContain(name);
 		}
-		expect(surfaceNames(getGatewaySurfaceForContextType('project'))).toEqual(
-			expect.arrayContaining(imageTools)
-		);
-		expect(surfaceNames(getGatewaySurfaceForContextType('ontology'))).toEqual(
-			expect.arrayContaining(imageTools)
-		);
+		expect(project).toContain('update_onto_asset');
+		expect(isAgenticChatWorkerExecutableToolNameV1('update_onto_asset')).toBe(true);
+		expect(global).not.toContain('update_onto_asset');
+		for (const contextType of ['project', 'ontology'] as const) {
+			expect(surfaceNames(getGatewaySurfaceForContextType(contextType))).toEqual(
+				expect.arrayContaining([...fileReads, 'update_onto_asset'])
+			);
+		}
 	});
 
 	it('mounts delegate_task only where its adapter can succeed', () => {

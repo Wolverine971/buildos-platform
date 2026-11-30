@@ -147,7 +147,12 @@ describe('chat task documents keep to the present', () => {
 				{
 					data: [
 						{ id: liveId, title: 'Brief', state_key: 'draft', archived_at: null },
-						{ id: scratchId, title: 'Scratch', state_key: 'archived', archived_at: null },
+						{
+							id: scratchId,
+							title: 'Scratch',
+							state_key: 'archived',
+							archived_at: null
+						},
 						{
 							id: connectorArchivedId,
 							title: 'Old pitch',
@@ -167,4 +172,3 @@ describe('chat task documents keep to the present', () => {
 		expect(result.message).toBe('Found 1 documents linked to this task.');
 	});
 });
-

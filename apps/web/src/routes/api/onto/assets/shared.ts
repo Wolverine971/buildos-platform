@@ -177,6 +177,8 @@ export function getFileExtension(filename: string, contentType: string): string 
 	if (byFilename && byFilename.length <= 8) return byFilename;
 
 	switch (contentType) {
+		case 'application/pdf':
+			return 'pdf';
 		case 'image/png':
 			return 'png';
 		case 'image/webp':

@@ -100,6 +100,13 @@ const GLOBAL_DIRECT_TOOL_NAMES = [
 	'get_document_outline',
 	'read_document_section',
 	'get_onto_document_details',
+	// Project files (2026-11-29). A PDF dropped into a chat with no project is kept in the
+	// user's Workspace, so a global turn must be able to find it, open it, and read its
+	// pages. These are reads over every project the user can read; filing an image
+	// (`update_onto_asset`) stays on the project surface.
+	'search_onto_assets',
+	'get_onto_asset',
+	'read_onto_asset_pages',
 	// Document create (2026-10-23, Workspace): a save that fits no project lands
 	// in the user's Workspace, so global chat must be able to create a document.
 	// The project_id argument is the target; write routing treats the Workspace
@@ -236,10 +243,8 @@ const PROJECT_DIRECT_TOOL_NAMES = [
 	'create_task_document',
 	'unlink_onto_edge',
 	// Project images (2026-09-22). Images attached in a project chat are stored
-	// as project assets; the write names them and files them in the document
-	// tree, the reads find one on a later turn and show where it is filed.
-	'search_onto_assets',
-	'get_onto_asset',
+	// as project assets; this write names them and files them in the document
+	// tree. The reads that find a file on a later turn come from the global list.
 	'update_onto_asset',
 	// Tasker 112 (2026-09-29): the nightly Project cleanup change set. A cleanup or
 	// "what's out of date?" turn starts from it instead of re-deriving it with ~18 reads.

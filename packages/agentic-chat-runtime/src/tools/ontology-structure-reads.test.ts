@@ -261,7 +261,10 @@ describe('chat structure reads keep to the present', () => {
 	it('drops archived graph records and every edge that reaches them', async () => {
 		sharedOps.loadProjectGraphData.mockResolvedValue({
 			project: { id: PROJECT_ID },
-			tasks: [{ id: 'task-live' }, { id: 'task-archived', archived_at: '2026-07-02T00:00:00Z' }],
+			tasks: [
+				{ id: 'task-live' },
+				{ id: 'task-archived', archived_at: '2026-07-02T00:00:00Z' }
+			],
 			goals: [{ id: 'goal-archived', archived_at: '2026-07-02T00:00:00Z' }],
 			documents: [{ id: 'doc-tree-archived', state_key: 'archived' }],
 			edges: [

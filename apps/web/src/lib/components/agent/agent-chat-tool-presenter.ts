@@ -1721,10 +1721,19 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 			target: resolveEntityName('document', args?.document_id)
 		}),
 		search_onto_assets: (args) => ({
-			action: 'Searching images',
+			action: 'Searching files',
 			target: searchTarget(args)
 		}),
-		get_onto_asset: () => ({ action: 'Loading image' }),
+		get_onto_asset: () => ({ action: 'Opening file' }),
+		read_onto_asset_pages: (args) => ({
+			action: 'Reading PDF',
+			target:
+				typeof args?.start_page === 'number'
+					? typeof args?.end_page === 'number' && args.end_page > args.start_page
+						? `pages ${args.start_page} to ${args.end_page}`
+						: `page ${args.start_page}`
+					: undefined
+		}),
 		update_onto_asset: (args) => ({
 			action:
 				typeof args?.document_id === 'string'

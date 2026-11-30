@@ -12,6 +12,7 @@ export * from './entity-field-info';
 export * from './knowledge-reads';
 export * from './milestone-state';
 export * from './ontology-asset-reads';
+export * from './pdf-page-pictures';
 export * from './email-reads';
 export * from './embeddings-port';
 export * from './external-ports';

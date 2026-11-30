@@ -6,7 +6,7 @@ import {
 	canonicalizeAgenticChatJson
 } from '@buildos/shared-types';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { JevDecider } from '@buildos/smart-llm';
+import { OPENROUTER_PRIVATE_PROVIDER, type JevDecider } from '@buildos/smart-llm';
 import type { ContextFinderReadClient } from '@buildos/agentic-chat-runtime/context-finder';
 import {
 	type WebResearchPort,
@@ -29,6 +29,8 @@ import {
 	type AgenticChatCalendarReadPortV1,
 	type AgenticChatEmailReadPortV1,
 	type AgenticChatEmbeddingsPortV1,
+	createOpenRouterPdfPageVisionV1,
+	type PdfPageVisionV1,
 	type AgenticChatSharedReadContextV1,
 	type AgenticChatToolAccessPortV1,
 	executeAgenticChatSharedReadToolV1,
@@ -127,6 +129,19 @@ function createWorkerEmbeddingsPortFromEnv(): AgenticChatEmbeddingsPortV1 | unde
 	const client = createEmbeddingsClientFromEnv(process.env);
 	if (!client) return undefined;
 	return { embedQuery: (text, options) => client.embedOne(text, options) };
+}
+
+/**
+ * Reading a chart, diagram or scanned page of a project PDF (read_onto_asset_pages) is one
+ * vision call per page through OpenRouter under the private provider policy, made the
+ * first time the page is opened and saved. Without a key the port stays unset and those
+ * pages come back with their text and a note that the picture is unread.
+ */
+function createWorkerPdfPageVisionFromEnv(): PdfPageVisionV1 | undefined {
+	const apiKey =
+		process.env.PRIVATE_OPENROUTER_API_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim();
+	if (!apiKey) return undefined;
+	return createOpenRouterPdfPageVisionV1({ apiKey, provider: OPENROUTER_PRIVATE_PROVIDER });
 }
 
 const MAX_RESULT_BYTES = 480 * 1024;
@@ -374,6 +389,7 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 	private readonly maxTurnSecurityStatesPerUser: number;
 	private readonly turnSecurityStateTtlMs: number;
 	private readonly embeddings: AgenticChatEmbeddingsPortV1 | undefined;
+	private readonly pdfPageVision: PdfPageVisionV1 | undefined;
 	private readonly verifyArchiveState: (input: {
 		userId: string;
 		projectId: string | null;
@@ -416,6 +432,8 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 			/** Jev check that a Gmail search serves what the user asked for. */
 			emailSearchProvenance?: EmailSearchProvenanceJudge;
 			embeddings?: AgenticChatEmbeddingsPortV1;
+			/** Vision read of a PDF page picture; `null` turns it off. Defaults from the environment. */
+			pdfPageVision?: PdfPageVisionV1 | null;
 			securityNow?: () => number;
 			maxTurnSecurityStates?: number;
 			maxTurnSecurityStatesPerUser?: number;
@@ -499,6 +517,10 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 					}
 				}));
 		this.embeddings = options.embeddings ?? createWorkerEmbeddingsPortFromEnv();
+		this.pdfPageVision =
+			options.pdfPageVision === null
+				? undefined
+				: (options.pdfPageVision ?? createWorkerPdfPageVisionFromEnv());
 		this.verifyArchiveState =
 			options.verifyArchiveState ??
 			((input) =>
@@ -622,6 +644,7 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 						sessionId: input.executionInput.claim.sessionId
 					}),
 					embeddings: this.embeddings,
+					...(this.pdfPageVision ? { pdfPageVision: this.pdfPageVision } : {}),
 					focusProjectId: focusProjectIdFromRequest(input.executionInput.requestPayload),
 					// The card rail: the row this call persists under is the card's id.
 					...(input.toolExecutionId

@@ -29,8 +29,9 @@ describe('shared read dispatch', () => {
 		// list_workspace_suggestions, propose_workspace_filing, propose_workspace_project)
 		// + the three knowledge graph reads added 2026-11-16 (tasker 160: search_knowledge,
 		// get_knowledge_entity, query_knowledge) + the shared-project knowledge lens added
-		// 2026-11-18 (tasker 168: get_project_knowledge_lens).
-		expect(AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1).toHaveLength(58);
+		// 2026-11-18 (tasker 168: get_project_knowledge_lens) + the PDF page read added
+		// 2026-11-29 (read_onto_asset_pages).
+		expect(AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1).toHaveLength(59);
 		for (const toolName of AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1) {
 			expect(TOOL_METADATA[toolName], `${toolName} is missing TOOL_METADATA`).toBeDefined();
 			expect(isAgenticChatSharedReadToolNameV1(toolName)).toBe(true);

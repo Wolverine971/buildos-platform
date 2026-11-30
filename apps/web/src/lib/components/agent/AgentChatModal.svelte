@@ -138,12 +138,18 @@
 	} from './freshness-radar-card';
 	import { toastService } from '$lib/stores/toast.store';
 	import {
+		CHAT_DOCUMENT_MAX_CHARS,
 		chatDocumentKind,
 		formatChatDocumentBlock,
 		isReadableChatDocumentKind,
 		readChatDocument,
 		unreadableDocumentMessage
 	} from '$lib/utils/chat-document-text';
+	import {
+		attachPdfToChat,
+		formatChatPdfBlock,
+		type ChatPdfStep
+	} from '$lib/utils/chat-pdf-attach';
 	import { haptic } from '$lib/utils/haptic';
 	import { initKeyboardAvoiding } from '$lib/utils/keyboard-avoiding';
 	import { notifyDataMutation } from '$lib/stores/projectDataMutations';
@@ -196,7 +202,7 @@
 		type KnowledgeSelectionRef
 	} from './knowledge-search-tray';
 	import { KIND_ICON } from '$lib/components/knowledge/knowledge-client';
-	import { X } from '$lib/icons/lucide';
+	import { LoaderCircle, X } from '$lib/icons/lucide';
 	import { createVoiceAdapter } from './agent-chat-voice.svelte';
 	import { createPrewarmController } from './agent-chat-prewarm.svelte';
 	import {
@@ -1302,6 +1308,8 @@
 		!shellRouter.selectedContextType ||
 			isLoadingSession ||
 			hasBlockedImageAttachments ||
+			// A PDF still being saved and read will add its label and text to this message.
+			pdfsInProgress.length > 0 ||
 			(!inputValue.trim() && !voice.isRecording && !hasSendableImageAttachments) || // Allow send if recording (will get transcribed text)
 			(stream.isTurnBusy && hasSendableImageAttachments) ||
 			voice.isInitializing ||
@@ -2434,36 +2442,76 @@
 	// Images upload as attachments. Spreadsheets, CSVs, Word and text files are read here
 	// in the browser and their text goes into the message box, so the person sees exactly
 	// what BuildOS will read and the turn never waits on a background extraction.
+	// A PDF is kept: it is saved to the chat's project (or the Workspace), the worker reads
+	// its pages, and the message gets a label naming the saved file plus the page text
+	// that fits. The agent reads the rest, and any chart or scanned page, from the file.
 	const MESSAGE_ROOM_FOR_FILES = 90_000;
+	/** PDFs being saved and read right now, shown under the composer. */
+	let pdfsInProgress = $state<Array<{ id: string; name: string; step: ChatPdfStep }>>([]);
+
+	function addBlockToMessage(block: string, fileName: string): boolean {
+		const existing = inputValue.trimEnd();
+		if (existing.length + block.length > MESSAGE_ROOM_FOR_FILES) {
+			toastService.error(
+				`${fileName || 'That file'} won't fit in this message. Send what's here first, then attach it.`
+			);
+			return false;
+		}
+		inputValue = existing ? `${existing}\n\n${block}\n\n` : `${block}\n\n`;
+		return true;
+	}
+
+	async function attachPdf(file: File) {
+		const id = crypto.randomUUID();
+		const name = file.name || 'document.pdf';
+		pdfsInProgress = [...pdfsInProgress, { id, name, step: 'uploading' }];
+		try {
+			const pdf = await attachPdfToChat(file, {
+				projectId: attachmentProjectId ?? null,
+				onStep: (step) => {
+					pdfsInProgress = pdfsInProgress.map((entry) =>
+						entry.id === id ? { ...entry, step } : entry
+					);
+				}
+			});
+			// Leave room for what is already typed and for other files.
+			const room = Math.max(
+				0,
+				Math.min(CHAT_DOCUMENT_MAX_CHARS, MESSAGE_ROOM_FOR_FILES - inputValue.length - 600)
+			);
+			addBlockToMessage(formatChatPdfBlock(pdf, room), name);
+		} catch (error) {
+			toastService.error(
+				error instanceof Error ? error.message : `${name} could not be attached.`
+			);
+		} finally {
+			pdfsInProgress = pdfsInProgress.filter((entry) => entry.id !== id);
+		}
+	}
+
 	async function handleImageAttachmentFiles(files: File[]) {
 		const images: File[] = [];
 		const documents: File[] = [];
+		const pdfs: File[] = [];
 		for (const file of files) {
 			if (file.type.startsWith('image/')) {
 				images.push(file);
 				continue;
 			}
 			const kind = chatDocumentKind(file);
-			if (isReadableChatDocumentKind(kind)) documents.push(file);
+			if (kind === 'pdf') pdfs.push(file);
+			else if (isReadableChatDocumentKind(kind)) documents.push(file);
 			else
 				toastService.error(
 					kind
 						? unreadableDocumentMessage(kind, file.name)
-						: `${file.name || 'That file'} can't be attached here. Attach an image, spreadsheet, CSV, Word or text file.`
+						: `${file.name || 'That file'} can't be attached here. Attach an image, PDF, spreadsheet, CSV, Word or text file.`
 				);
 		}
 		if (images.length) attachments.handleFiles(images);
 		for (const file of documents) {
 			try {
-				const block = formatChatDocumentBlock(await readChatDocument(file));
-				const existing = inputValue.trimEnd();
-				if (existing.length + block.length > MESSAGE_ROOM_FOR_FILES) {
-					toastService.error(
-						`${file.name || 'That file'} won't fit in this message. Send what's here first, then attach it.`
-					);
-					continue;
-				}
-				inputValue = existing ? `${existing}\n\n${block}\n\n` : `${block}\n\n`;
+				addBlockToMessage(formatChatDocumentBlock(await readChatDocument(file)), file.name);
 			} catch (error) {
 				toastService.error(
 					error instanceof Error ? error.message : 'That file could not be read.'
@@ -3493,6 +3541,20 @@
 						Clear
 					</button>
 				{/if}
+			</div>
+		{/if}
+		{#if pdfsInProgress.length > 0}
+			<div class="flex flex-wrap items-center gap-1.5 px-1 pb-1.5" aria-live="polite">
+				{#each pdfsInProgress as pdf (pdf.id)}
+					<span
+						class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-2xs font-semibold text-muted-foreground"
+					>
+						<LoaderCircle class="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />
+						<span class="truncate"
+							>{pdf.step === 'uploading' ? 'Saving' : 'Reading'} {pdf.name}</span
+						>
+					</span>
+				{/each}
 			</div>
 		{/if}
 		<AgentComposer

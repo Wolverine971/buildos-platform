@@ -17060,6 +17060,74 @@ export type Database = {
           },
         ]
       }
+      onto_asset_pages: {
+        Row: {
+          asset_id: string
+          created_at: string
+          id: string
+          image_height: number | null
+          image_path: string | null
+          image_width: number | null
+          page_number: number
+          picture_claimed_at: string | null
+          picture_error: string | null
+          picture_kind: string
+          picture_model: string | null
+          picture_read_at: string | null
+          picture_status: string
+          picture_text: string | null
+          search_vector: unknown
+          text: string
+          updated_at: string
+        }
+        Insert: {
+          asset_id: string
+          created_at?: string
+          id?: string
+          image_height?: number | null
+          image_path?: string | null
+          image_width?: number | null
+          page_number: number
+          picture_claimed_at?: string | null
+          picture_error?: string | null
+          picture_kind?: string
+          picture_model?: string | null
+          picture_read_at?: string | null
+          picture_status?: string
+          picture_text?: string | null
+          search_vector?: unknown
+          text?: string
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string
+          created_at?: string
+          id?: string
+          image_height?: number | null
+          image_path?: string | null
+          image_width?: number | null
+          page_number?: number
+          picture_claimed_at?: string | null
+          picture_error?: string | null
+          picture_kind?: string
+          picture_model?: string | null
+          picture_read_at?: string | null
+          picture_status?: string
+          picture_text?: string | null
+          search_vector?: unknown
+          text?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onto_asset_pages_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "onto_assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       onto_assets: {
         Row: {
           alt_text: string | null

@@ -15,8 +15,10 @@
 const PICTURE_MIN_EDGE = 120;
 /** Pages of plain prose have a handful of rules and boxes; charts and diagrams have many. */
 const DRAWING_MIN_PATHS = 40;
-/** Fewer characters than this on a page that paints anything means a scan or a full-page image. */
+/** A page with fewer characters than this and a sizeable image is a scan or a full-page picture. */
 const NEAR_EMPTY_TEXT_CHARS = 40;
+/** With next to no text, even a small drawing is the page's whole content. */
+const SPARSE_DRAWING_MIN_PATHS = 5;
 
 export const PDF_MAX_PAGES = 500;
 export const PDF_PAGE_IMAGE_MAX_EDGE = 1400;
@@ -148,7 +150,6 @@ export async function readPdf(bytes: Uint8Array): Promise<PdfRead> {
 				const ops = await page.getOperatorList();
 				let imageCount = 0;
 				let drawingCount = 0;
-				let paintsAnything = false;
 				for (let i = 0; i < ops.fnArray.length; i++) {
 					const fn = ops.fnArray[i];
 					if (
@@ -156,7 +157,6 @@ export async function readPdf(bytes: Uint8Array): Promise<PdfRead> {
 						fn === OPS.paintInlineImageXObject ||
 						fn === OPS.paintImageXObjectRepeat
 					) {
-						paintsAnything = true;
 						// Arguments are [id, width, height] for stored images and an object
 						// with width and height for inline ones.
 						const args = ops.argsArray[i] as unknown[] | null;
@@ -169,18 +169,18 @@ export async function readPdf(bytes: Uint8Array): Promise<PdfRead> {
 						);
 						if (width >= PICTURE_MIN_EDGE && height >= PICTURE_MIN_EDGE) imageCount++;
 					} else if (fn === OPS.constructPath) {
-						paintsAnything = true;
 						drawingCount++;
 					}
 				}
+				const nearEmpty = text.length < NEAR_EMPTY_TEXT_CHARS;
 				const pictureKind: PdfPictureKind =
-					text.length < NEAR_EMPTY_TEXT_CHARS && paintsAnything
-						? 'scan'
-						: imageCount > 0
-							? 'image'
-							: drawingCount >= DRAWING_MIN_PATHS
-								? 'drawing'
-								: 'none';
+					imageCount > 0
+						? nearEmpty
+							? 'scan'
+							: 'image'
+						: drawingCount >= (nearEmpty ? SPARSE_DRAWING_MIN_PATHS : DRAWING_MIN_PATHS)
+							? 'drawing'
+							: 'none';
 				pages.push({ pageNumber, text, pictureKind, imageCount, drawingCount });
 			} finally {
 				page.cleanup();
@@ -203,43 +203,54 @@ export async function readPdf(bytes: Uint8Array): Promise<PdfRead> {
 	}
 }
 
-/** One page as a JPEG, longest edge PDF_PAGE_IMAGE_MAX_EDGE, for a vision model or a preview. */
-export async function renderPdfPage(
+export type PdfPageImage = { pageNumber: number; jpeg: Buffer; width: number; height: number };
+
+/**
+ * Each page as a JPEG, longest edge PDF_PAGE_IMAGE_MAX_EDGE, handed to `onPage` one at a
+ * time so a long document never holds more than one page picture in memory.
+ */
+export async function renderPdfPages(
 	bytes: Uint8Array,
-	pageNumber: number,
-	options: { maxEdge?: number; quality?: number } = {}
-): Promise<{ jpeg: Buffer; width: number; height: number }> {
+	onPage: (image: PdfPageImage) => Promise<void>,
+	options: { pageNumbers?: number[]; maxEdge?: number; quality?: number } = {}
+): Promise<void> {
 	const pdfjs = await loadPdfJs();
 	const { createCanvas } = await import('@napi-rs/canvas');
 	const doc = await openDocument(pdfjs, bytes);
 	try {
-		if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > doc.numPages) {
-			throw new RangeError(`Page ${pageNumber} is outside 1 to ${doc.numPages}.`);
-		}
-		const page = await doc.getPage(pageNumber);
-		try {
-			const base = page.getViewport({ scale: 1 });
-			const maxEdge = options.maxEdge ?? PDF_PAGE_IMAGE_MAX_EDGE;
-			const viewport = page.getViewport({
-				scale: maxEdge / Math.max(base.width, base.height)
-			});
-			const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
-			const context = canvas.getContext('2d');
-			// A transparent page would encode as black in JPEG.
-			context.fillStyle = '#ffffff';
-			context.fillRect(0, 0, canvas.width, canvas.height);
-			await page.render({
-				canvas: canvas as never,
-				canvasContext: context as never,
-				viewport
-			}).promise;
-			return {
-				jpeg: canvas.toBuffer('image/jpeg', options.quality ?? 80),
-				width: canvas.width,
-				height: canvas.height
-			};
-		} finally {
-			page.cleanup();
+		const wanted =
+			options.pageNumbers ??
+			Array.from({ length: Math.min(doc.numPages, PDF_MAX_PAGES) }, (_, i) => i + 1);
+		for (const pageNumber of wanted) {
+			if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > doc.numPages) {
+				throw new RangeError(`Page ${pageNumber} is outside 1 to ${doc.numPages}.`);
+			}
+			const page = await doc.getPage(pageNumber);
+			try {
+				const base = page.getViewport({ scale: 1 });
+				const maxEdge = options.maxEdge ?? PDF_PAGE_IMAGE_MAX_EDGE;
+				const viewport = page.getViewport({
+					scale: maxEdge / Math.max(base.width, base.height)
+				});
+				const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+				const context = canvas.getContext('2d');
+				// A transparent page would encode as black in JPEG.
+				context.fillStyle = '#ffffff';
+				context.fillRect(0, 0, canvas.width, canvas.height);
+				await page.render({
+					canvas: canvas as never,
+					canvasContext: context as never,
+					viewport
+				}).promise;
+				await onPage({
+					pageNumber,
+					jpeg: canvas.toBuffer('image/jpeg', options.quality ?? 80),
+					width: canvas.width,
+					height: canvas.height
+				});
+			} finally {
+				page.cleanup();
+			}
 		}
 	} finally {
 		await doc.loadingTask.destroy();

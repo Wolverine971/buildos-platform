@@ -3,11 +3,17 @@ import type { RequestHandler } from './$types';
 import { ApiResponse } from '$lib/utils/api-response';
 import { ensureProjectAccess, getFileExtension, isEntityKind, parsePositiveInt } from './shared';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
+import { ensureWorkspaceProjectId } from '@buildos/shared-agent-ops/ontology/ontology-projects.service';
 
 const MAX_IMAGE_SIZE_BYTES = 25 * 1024 * 1024; // 25MB
+/** A project file is an image or, since 2026-11-29, a PDF the worker reads page by page. */
+const PDF_CONTENT_TYPE = 'application/pdf';
+const ASSET_KINDS = new Set(['image', 'pdf']);
 
 type CreateAssetRequest = {
 	project_id?: string;
+	/** In place of project_id: keep the file in the signed-in person's Workspace. */
+	workspace?: boolean;
 	file_name?: string;
 	content_type?: string;
 	file_size_bytes?: number;
@@ -43,6 +49,12 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 	const entityId = url.searchParams.get('entity_id');
 	const role = url.searchParams.get('role');
 	const ocrStatus = url.searchParams.get('ocr_status');
+	// Every caller before PDFs existed shows these rows as images, so images stay the
+	// default and a caller that wants PDFs asks for them.
+	const kind = url.searchParams.get('kind') ?? 'image';
+	if (!ASSET_KINDS.has(kind)) {
+		return ApiResponse.badRequest('kind must be image or pdf');
+	}
 	const limit = Math.min(parsePositiveInt(url.searchParams.get('limit'), 50), 200);
 	const offset = Math.max(0, Number(url.searchParams.get('offset') ?? '0') || 0);
 
@@ -82,6 +94,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 		.from('onto_assets')
 		.select('*', { count: 'exact' })
 		.eq('project_id', projectId)
+		.eq('kind', kind)
 		.is('deleted_at', null)
 		.order('created_at', { ascending: false })
 		.range(offset, offset + limit - 1);
@@ -115,25 +128,37 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return ApiResponse.badRequest('Invalid request body');
 	}
 
-	const projectId = body.project_id?.trim();
 	const fileName = body.file_name?.trim();
 	const contentType = body.content_type?.trim().toLowerCase();
 	const fileSizeBytes = Number(body.file_size_bytes ?? 0);
+	const isPdf = contentType === PDF_CONTENT_TYPE;
 
+	let projectId = body.project_id?.trim();
+	if (!projectId && body.workspace === true) {
+		// A file dropped into a chat that is not inside a project is kept with the
+		// person's loose notes and tasks.
+		try {
+			projectId = await ensureWorkspaceProjectId(locals.supabase);
+		} catch (error) {
+			return ApiResponse.internalError(error, 'Could not open your Workspace');
+		}
+	}
 	if (!projectId) {
 		return ApiResponse.badRequest('project_id is required');
 	}
 	if (!fileName) {
 		return ApiResponse.badRequest('file_name is required');
 	}
-	if (!contentType || !contentType.startsWith('image/')) {
-		return ApiResponse.badRequest('content_type must be an image/* MIME type');
+	if (!contentType || !(contentType.startsWith('image/') || isPdf)) {
+		return ApiResponse.badRequest(
+			'content_type must be an image/* MIME type or application/pdf'
+		);
 	}
 	if (!Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) {
 		return ApiResponse.badRequest('file_size_bytes must be a positive number');
 	}
 	if (fileSizeBytes > MAX_IMAGE_SIZE_BYTES) {
-		return ApiResponse.badRequest('Image exceeds 25MB limit');
+		return ApiResponse.badRequest(`${isPdf ? 'PDF' : 'Image'} exceeds 25MB limit`);
 	}
 
 	const accessResult = await ensureProjectAccess(
@@ -153,7 +178,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const insertPayload = {
 		id: assetId,
 		project_id: projectId,
-		kind: 'image',
+		kind: isPdf ? 'pdf' : 'image',
 		storage_bucket: 'onto-assets',
 		storage_path: storagePath,
 		original_filename: fileName,

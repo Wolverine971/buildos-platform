@@ -2,6 +2,7 @@
 import type { RequestHandler } from './$types';
 import { ApiResponse } from '$lib/utils/api-response';
 import { ensureAssetAccess } from '../shared';
+import { createAdminSupabaseClient } from '$lib/supabase/admin';
 
 type UpdateAssetRequest = {
 	alt_text?: string | null;
@@ -143,6 +144,26 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 	await (locals.supabase as any).from('onto_asset_links').delete().eq('asset_id', assetId);
 
 	await locals.supabase.storage.from(asset.storage_bucket).remove([asset.storage_path]);
+
+	// A PDF also has a saved picture of every page beside the original.
+	if (asset.kind === 'pdf') {
+		const { data: pages } = await (locals.supabase as any)
+			.from('onto_asset_pages')
+			.select('image_path')
+			.eq('asset_id', assetId);
+		const paths = ((pages ?? []) as Array<{ image_path: string | null }>)
+			.map((page) => page.image_path)
+			.filter(
+				(path): path is string =>
+					typeof path === 'string' &&
+					path.startsWith(`projects/${asset.project_id}/assets/${asset.id}/pages/`)
+			);
+		for (let i = 0; i < paths.length; i += 100) {
+			await createAdminSupabaseClient()
+				.storage.from(asset.storage_bucket)
+				.remove(paths.slice(i, i + 100));
+		}
+	}
 
 	return ApiResponse.success({ deleted: true });
 };

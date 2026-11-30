@@ -269,18 +269,33 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 	},
 	search_onto_assets: {
 		summary:
-			'Find project images (logos, screenshots, photos) by caption, file name, or OCR text, with where each is filed.',
+			'Find project files: images (logos, screenshots, photos) and PDFs, by file name, caption, or the text in them. With a PDF asset_id, finds the pages inside it that match.',
 		capabilities: [
-			'Returns asset_id, caption, and OCR summary',
-			"Shows the document each image is filed under, or the project's Images shelf"
+			'Returns asset_id, kind (image or pdf), caption, and a summary',
+			'For a PDF, the matching pages with a snippet each',
+			"Shows the document each file is filed under, or the project's shelf"
 		],
 		contexts: ['project'],
 		category: 'read'
 	},
 	get_onto_asset: {
 		summary:
-			'Get one project image: caption, OCR text preview, and the document it is filed under.',
-		capabilities: ['Bounded OCR text preview', 'Current placement in the document tree'],
+			'Get one project file. An image: caption, OCR text preview, where it is filed. A PDF: its contents list and a page-by-page index showing which pages have charts, pictures or scans.',
+		capabilities: [
+			'Bounded OCR text preview for an image',
+			'Contents list and page index for a PDF',
+			'Current placement in the document tree'
+		],
+		contexts: ['project'],
+		category: 'read'
+	},
+	read_onto_asset_pages: {
+		summary:
+			'Read pages of a PDF kept in a project, a few at a time: each page’s text, plus what its chart, picture or scan shows.',
+		capabilities: [
+			'Up to 10 pages per call, with next_page to continue',
+			'Reads a chart, diagram or scanned page the first time it is opened'
+		],
 		contexts: ['project'],
 		category: 'read'
 	},

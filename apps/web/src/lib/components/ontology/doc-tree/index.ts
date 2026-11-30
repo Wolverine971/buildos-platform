@@ -15,6 +15,7 @@ export { default as UnlinkedDocuments } from './UnlinkedDocuments.svelte';
 export { default as DocMoveModal } from './DocMoveModal.svelte';
 export { default as DocDeleteConfirmModal } from './DocDeleteConfirmModal.svelte';
 export { default as DocTreeDragLayer } from './DocTreeDragLayer.svelte';
+export { default as DocTreeFileShelf } from './DocTreeFileShelf.svelte';
 
 // Drag-drop state and types
 export {

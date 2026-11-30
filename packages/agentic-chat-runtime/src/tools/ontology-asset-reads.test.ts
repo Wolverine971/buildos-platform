@@ -48,6 +48,12 @@ function createClient(tables: Record<string, Row[]>) {
 				return query;
 			},
 			order: () => query,
+			// The page search added with PDFs: these fixtures hold images only.
+			textSearch: () => {
+				filters.push(() => false);
+				return query;
+			},
+			limit: () => query,
 			range: (from: number, to: number) => {
 				range = [from, to];
 				return query;

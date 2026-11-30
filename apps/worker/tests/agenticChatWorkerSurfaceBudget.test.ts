@@ -274,9 +274,17 @@ describe('Agentic Chat worker-projected surface budget', () => {
 		// onboarding receipt can say what BuildOS does instead. No new tool. Measured
 		// global 77,829 B (+350), project_create 9,717 B (+~350), project unchanged
 		// (create_onto_project is not on it). Caps at measured + ~0.1%.
-		expect(global.openingBytes).toBeLessThanOrEqual(77_910);
-		expect(project.openingBytes).toBeLessThanOrEqual(93_850);
-		expect(project.admittedBytes).toBeLessThanOrEqual(93_850);
+		// RE-BASELINED 2026-11-29 (PDFs kept as project files): read_onto_asset_pages joined,
+		// and search_onto_assets / get_onto_asset now cover PDFs (search gained asset_id to
+		// search inside one file). All three moved from the project surface to both
+		// surfaces, because a PDF dropped into a chat with no project is kept in the
+		// Workspace and a global turn has to read it. Descriptions trimmed first. Measured
+		// global 70 tools / 79,355 B (+1,526), project 80 tools / 94,499 B (+744),
+		// project_create unchanged. Jev mounts them only on turns about files. Caps at
+		// measured + ~0.1%.
+		expect(global.openingBytes).toBeLessThanOrEqual(79_440);
+		expect(project.openingBytes).toBeLessThanOrEqual(94_600);
+		expect(project.admittedBytes).toBeLessThanOrEqual(94_600);
 		expect(projectCreate.admittedBytes).toBeLessThanOrEqual(9_730);
 	});
 

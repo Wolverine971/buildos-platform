@@ -14,6 +14,7 @@ import { logWorkerError } from '../../lib/errorLogger';
 import { PermanentQueueError } from '../../lib/queueErrors';
 import { supabase } from '../../lib/supabase';
 import type { LegacyJob } from '../shared/jobAdapter';
+import { processPdfAsset } from './pdfAssetWorker';
 
 type AssetOcrJobMetadata = {
 	assetId: string;
@@ -28,6 +29,7 @@ type AssetRecord = Pick<
 	| 'project_id'
 	| 'storage_bucket'
 	| 'storage_path'
+	| 'original_filename'
 	| 'content_type'
 	| 'ocr_status'
 	| 'ocr_version'
@@ -164,14 +166,14 @@ async function updateAsset(
 export async function processAssetOcrJob(job: LegacyJob<AssetOcrJobMetadata>) {
 	const { assetId, userId, forceOverwrite = false } = job.data;
 	let asset: AssetRecord | null = null;
-	let stage: 'fetch' | 'signed_url' | 'ocr' | 'persist' | 'unknown' = 'fetch';
+	let stage: 'fetch' | 'signed_url' | 'ocr' | 'persist' | 'pdf' | 'unknown' = 'fetch';
 	let startedAt: number | null = Date.now();
 
 	try {
 		const { data: fetched, error: fetchError } = await supabase
 			.from('onto_assets')
 			.select(
-				'id, project_id, storage_bucket, storage_path, content_type, ocr_status, ocr_version, extracted_text, extracted_text_source, extraction_summary, extraction_metadata, deleted_at'
+				'id, project_id, storage_bucket, storage_path, original_filename, content_type, ocr_status, ocr_version, extracted_text, extracted_text_source, extraction_summary, extraction_metadata, deleted_at'
 			)
 			.eq('id', assetId)
 			.maybeSingle();
@@ -187,6 +189,28 @@ export async function processAssetOcrJob(job: LegacyJob<AssetOcrJobMetadata>) {
 
 		if (asset.deleted_at) {
 			return { success: true, assetId, skipped: true, reason: 'deleted' };
+		}
+
+		// A PDF kept as a project file is read page by page, with no model call.
+		if (asset.content_type === 'application/pdf') {
+			stage = 'pdf';
+			await updateAsset(
+				assetId,
+				buildAssetOcrProcessingUpdate(new Date().toISOString()),
+				'mark PDF reading'
+			);
+			const pdf = await processPdfAsset({
+				db: supabase,
+				asset,
+				startedAt: startedAt ?? undefined
+			});
+			return {
+				success: true,
+				assetId,
+				projectId: asset.project_id,
+				ocrStatus: 'complete',
+				...pdf
+			};
 		}
 
 		if (!String(asset.content_type || '').startsWith('image/')) {
@@ -273,10 +297,11 @@ export async function processAssetOcrJob(job: LegacyJob<AssetOcrJobMetadata>) {
 			tableName: 'onto_assets',
 			recordId: assetId,
 			operationType: 'extract_onto_asset_ocr',
-			llmProvider: 'openai',
-			llmModel: OCR_MODEL,
+			// Reading a PDF calls no model.
+			llmProvider: stage === 'pdf' ? undefined : 'openai',
+			llmModel: stage === 'pdf' ? undefined : OCR_MODEL,
 			responseTimeMs: startedAt ? Date.now() - startedAt : undefined,
-			errorType: 'llm_error',
+			errorType: stage === 'pdf' ? 'unknown' : 'llm_error',
 			metadata: {
 				stage,
 				queue_job_id: job.id,

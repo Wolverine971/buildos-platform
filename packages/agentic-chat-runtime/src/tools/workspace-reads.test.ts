@@ -275,7 +275,11 @@ describe('loadWorkspaceItemsV1', () => {
 			{ entity: 'document', id: DOC, kind: 'doc', title: 'Reading list' }
 		]);
 		// Deleted, pinned (the thinking log) and items in another project are not loose.
-		expect(view.missing.map((item) => item.id)).toEqual([DELETED, THINKING_LOG, DONE_ELSEWHERE]);
+		expect(view.missing.map((item) => item.id)).toEqual([
+			DELETED,
+			THINKING_LOG,
+			DONE_ELSEWHERE
+		]);
 		expect(view.nested_documents).toBe(1);
 	});
 

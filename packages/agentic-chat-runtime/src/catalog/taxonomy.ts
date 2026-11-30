@@ -80,6 +80,7 @@ export const TOOL_CATEGORIES = {
 			'read_document_section',
 			'search_onto_assets',
 			'get_onto_asset',
+			'read_onto_asset_pages',
 			'get_project_cleanup',
 			'get_onto_table_details',
 			'read_table_rows',

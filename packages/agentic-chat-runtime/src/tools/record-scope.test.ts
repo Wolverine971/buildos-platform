@@ -29,7 +29,10 @@ describe('record scope', () => {
 	it('recognizes every archive form', () => {
 		expect(isArchivedOrDeletedRecord({ archived_at: '2026-07-02' }, 'task')).toBe(true);
 		expect(
-			isArchivedOrDeletedRecord({ archived_at: '2026-07-02', deleted_at: '2026-07-02' }, 'task')
+			isArchivedOrDeletedRecord(
+				{ archived_at: '2026-07-02', deleted_at: '2026-07-02' },
+				'task'
+			)
 		).toBe(true);
 		expect(isArchivedOrDeletedRecord({ state_key: 'archived' }, 'document')).toBe(true);
 		expect(isArchivedOrDeletedRecord({ state_key: 'archived' }, 'goal')).toBe(false);

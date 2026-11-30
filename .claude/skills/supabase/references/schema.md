@@ -1,9 +1,9 @@
 # BuildOS Database Schema Reference
 
-Complete column listing for all 319 tables, grouped by domain.
+Complete column listing for all 320 tables, grouped by domain.
 
 **Source:** `packages/shared-types/src/database.schema.ts`
-**Schema generated:** 2026-11-30T03:30:36.734Z
+**Schema generated:** 2026-11-30T16:27:11.354Z
 
 GENERATED FILE — do not edit by hand. Regenerate with `pnpm gen:schema`
 (script: `scripts/generate-supabase-skill-schema.ts`).
@@ -15,7 +15,7 @@ For enum values, constraints, and RLS, check migrations in `supabase/migrations/
 
 - [Users & Auth](#users--auth) (6 tables)
 - [People & Contacts](#people--contacts) (7 tables)
-- [Ontology System](#ontology-system) (47 tables)
+- [Ontology System](#ontology-system) (48 tables)
 - [Projects & Tasks (Legacy)](#projects--tasks-legacy) (23 tables)
 - [Chat & Agents](#chat--agents) (47 tables)
 - [Calendar](#calendar) (14 tables)
@@ -101,6 +101,10 @@ account_deleted_at `string?` · created_at `string` · email `string?` · id `st
 ### onto_asset_links
 
 asset_id `string` · created_at `string` · created_by `string` · entity_id `string` · entity_kind `string` · id `string` · project_id `string` · props `Json` · role `string`
+
+### onto_asset_pages
+
+asset_id `string` · created_at `string` · id `string` · image_height `number?` · image_path `string?` · image_width `number?` · page_number `number` · picture_claimed_at `string?` · picture_error `string?` · picture_kind `string` · picture_model `string?` · picture_read_at `string?` · picture_status `string` · picture_text `string?` · search_vector `unknown` · text `string` · updated_at `string`
 
 ### onto_assets
 

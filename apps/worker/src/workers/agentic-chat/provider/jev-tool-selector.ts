@@ -134,6 +134,10 @@ const SUPPORTING_TOOLS: Readonly<Record<string, readonly string[]>> = {
 	set_project_calendar: ['get_project_calendar'],
 	// Filing an image under a document needs the document found first.
 	update_onto_asset: [...DOCUMENT_READS, 'search_onto_assets', 'get_onto_asset'],
+	// A PDF kept as a project file is found, then opened, then read a few pages at a time.
+	search_onto_assets: ['get_onto_asset', 'read_onto_asset_pages'],
+	get_onto_asset: ['search_onto_assets', 'read_onto_asset_pages'],
+	read_onto_asset_pages: ['search_onto_assets', 'get_onto_asset'],
 	// BuildOS Tables (2026-10-04): a table is read schema-first, then queried; a
 	// row or column change needs the table's columns and row handles first.
 	get_onto_table_details: ['read_table_rows'],

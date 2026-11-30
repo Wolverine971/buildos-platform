@@ -901,17 +901,21 @@ Useful for showing where a document lives in the hierarchy.`,
 		function: {
 			name: 'search_onto_assets',
 			description:
-				'Find project images by caption, file name, or OCR text. Returns asset_id and filed_under (its document; null = Images shelf).',
+				'Find project files (images, PDFs) by file name, caption, or text. Returns asset_id, kind, filed_under (document; null = shelf); a PDF adds matching_pages. With a PDF asset_id, searches inside that file.',
 			parameters: {
 				type: 'object',
 				properties: {
 					query: {
 						type: 'string',
-						description: 'Keywords; omit to list recent images.'
+						description: 'Keywords; omit to list recent files.'
 					},
 					project_id: {
 						type: 'string',
 						description: 'Optional project UUID filter.'
+					},
+					asset_id: {
+						type: 'string',
+						description: 'PDF UUID: search inside it (needs query).'
 					},
 					limit: {
 						type: 'integer',
@@ -929,16 +933,45 @@ Useful for showing where a document lives in the hierarchy.`,
 		function: {
 			name: 'get_onto_asset',
 			description:
-				'Get one project image: caption, file name, OCR summary/text preview, and the document it is filed under.',
+				'Get one project file. Image: caption, OCR preview, where it is filed. PDF: outline and a page index marking pages with a chart, picture or scan.',
 			parameters: {
 				type: 'object',
 				properties: {
 					asset_id: {
 						type: 'string',
-						description: 'Image asset UUID.'
+						description: 'Image or PDF asset UUID.'
 					}
 				},
 				required: ['asset_id']
+			}
+		}
+	},
+
+	{
+		type: 'function',
+		function: {
+			name: 'read_onto_asset_pages',
+			description:
+				'Read pages of a project PDF: the text, plus what a chart, picture or scan on the page shows. Max 10 pages per call; continue from next_page.',
+			parameters: {
+				type: 'object',
+				properties: {
+					asset_id: {
+						type: 'string',
+						description: 'PDF asset UUID.'
+					},
+					start_page: {
+						type: 'integer',
+						minimum: 1,
+						description: 'First page (from 1).'
+					},
+					end_page: {
+						type: 'integer',
+						minimum: 1,
+						description: 'Last page; omit for one page.'
+					}
+				},
+				required: ['asset_id', 'start_page']
 			}
 		}
 	},

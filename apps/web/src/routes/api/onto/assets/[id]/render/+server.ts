@@ -24,7 +24,8 @@ const EXTENSION_BY_CONTENT_TYPE: Record<string, string> = {
 	'image/gif': 'gif',
 	'image/svg+xml': 'svg',
 	'image/avif': 'avif',
-	'image/heic': 'heic'
+	'image/heic': 'heic',
+	'application/pdf': 'pdf'
 };
 
 /** "<image name>.<ext>", falling back to the uploaded filename. */

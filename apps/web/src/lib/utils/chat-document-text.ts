@@ -23,7 +23,7 @@ const MAX_COLUMNS = 60;
 
 /** File-picker filter for everything the composer reads as text. */
 export const CHAT_DOCUMENT_ACCEPT =
-	'.csv,.tsv,.xlsx,.docx,.txt,.md,.markdown,.json,text/csv,text/tab-separated-values,text/plain,text/markdown,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+	'.pdf,.csv,.tsv,.xlsx,.docx,.txt,.md,.markdown,.json,application/pdf,text/csv,text/tab-separated-values,text/plain,text/markdown,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 export type ChatDocumentKind = 'csv' | 'tsv' | 'xlsx' | 'docx' | 'text' | 'markdown' | 'json';
 /** Recognized, but not readable here. Each has a specific way out to tell the person. */
@@ -85,7 +85,7 @@ export function isReadableChatDocumentKind(
 export function unreadableDocumentMessage(kind: UnreadableDocumentKind, fileName: string): string {
 	const name = fileName || 'That file';
 	if (kind === 'pdf')
-		return `${name}: PDFs can't be read here yet. Paste the text, or attach a spreadsheet, CSV, Word or text file.`;
+		return `${name}: a PDF is saved to your files and read there, not here. Attach it from the chat's attach button.`;
 	if (kind === 'xls') return `${name}: save it as .xlsx or CSV, then attach it again.`;
 	return `${name}: save it as .docx, then attach it again.`;
 }

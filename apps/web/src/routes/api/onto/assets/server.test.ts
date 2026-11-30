@@ -1,10 +1,22 @@
 // apps/web/src/routes/api/onto/assets/server.test.ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { ensureProjectAccessMock, getFileExtensionMock, adminSignedUploadMock } = vi.hoisted(() => ({
+const {
+	ensureProjectAccessMock,
+	getFileExtensionMock,
+	adminSignedUploadMock,
+	ensureWorkspaceProjectIdMock
+} = vi.hoisted(() => ({
 	ensureProjectAccessMock: vi.fn(),
-	getFileExtensionMock: vi.fn(() => 'png'),
-	adminSignedUploadMock: vi.fn()
+	getFileExtensionMock: vi.fn((_name: string, contentType: string) =>
+		contentType === 'application/pdf' ? 'pdf' : 'png'
+	),
+	adminSignedUploadMock: vi.fn(),
+	ensureWorkspaceProjectIdMock: vi.fn()
+}));
+
+vi.mock('@buildos/shared-agent-ops/ontology/ontology-projects.service', () => ({
+	ensureWorkspaceProjectId: ensureWorkspaceProjectIdMock
 }));
 
 vi.mock('./shared', () => ({
@@ -81,10 +93,33 @@ function createCreateSupabase(insertedAsset: AssetRow) {
 	};
 
 	return {
+		assetsTable,
 		from: vi.fn((table: string) => {
 			if (table === 'onto_assets') return assetsTable;
 			throw new Error(`Unexpected table: ${table}`);
 		})
+	};
+}
+
+const CREATED: AssetRow = {
+	id: 'asset-created',
+	project_id: 'project-1',
+	caption: null,
+	alt_text: null,
+	ocr_status: 'pending',
+	storage_bucket: 'onto-assets',
+	storage_path: 'projects/project-1/assets/asset-created/original.pdf'
+};
+
+function postFile(body: Record<string, unknown>, supabase = createCreateSupabase(CREATED)) {
+	const request = new Request('http://localhost/api/onto/assets', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(body)
+	});
+	return {
+		supabase,
+		response: POST({ request, locals: createSessionLocals(supabase) } as any)
 	};
 }
 
@@ -220,5 +255,97 @@ describe('/api/onto/assets', () => {
 		} as any);
 
 		expect(response.status).toBe(403);
+	});
+
+	it('GET lists images unless PDFs are asked for, so image screens never get a PDF', async () => {
+		const images = createListSupabase([]);
+		await GET({
+			url: new URL('http://localhost/api/onto/assets?project_id=project-1'),
+			locals: createSessionLocals(images)
+		} as any);
+		const imageQuery = images.from.mock.results[0]!.value;
+		expect(imageQuery.eq).toHaveBeenCalledWith('kind', 'image');
+
+		const pdfs = createListSupabase([]);
+		await GET({
+			url: new URL('http://localhost/api/onto/assets?project_id=project-1&kind=pdf'),
+			locals: createSessionLocals(pdfs)
+		} as any);
+		expect(pdfs.from.mock.results[0]!.value.eq).toHaveBeenCalledWith('kind', 'pdf');
+
+		const bad = await GET({
+			url: new URL('http://localhost/api/onto/assets?project_id=project-1&kind=video'),
+			locals: createSessionLocals(createListSupabase([]))
+		} as any);
+		expect(bad.status).toBe(400);
+	});
+
+	it('POST keeps a PDF as a project file of kind pdf', async () => {
+		const { supabase, response } = postFile({
+			project_id: 'project-1',
+			file_name: 'lease.pdf',
+			content_type: 'application/pdf',
+			file_size_bytes: 2048
+		});
+		expect((await response).status).toBe(201);
+		const saved = supabase.assetsTable.insert.mock.calls[0]![0];
+		expect(saved).toMatchObject({
+			project_id: 'project-1',
+			kind: 'pdf',
+			content_type: 'application/pdf',
+			original_filename: 'lease.pdf',
+			ocr_status: 'pending'
+		});
+		expect(saved.storage_path).toBe(`projects/project-1/assets/${saved.id}/original.pdf`);
+	});
+
+	it('POST puts a file in the Workspace when the chat has no project', async () => {
+		ensureWorkspaceProjectIdMock.mockResolvedValue('workspace-9');
+		const { supabase, response } = postFile({
+			workspace: true,
+			file_name: 'lease.pdf',
+			content_type: 'application/pdf',
+			file_size_bytes: 2048
+		});
+		expect((await response).status).toBe(201);
+		expect(supabase.assetsTable.insert.mock.calls[0]![0]).toMatchObject({
+			project_id: 'workspace-9',
+			kind: 'pdf'
+		});
+		// The Workspace is still access-checked like any project.
+		expect(ensureProjectAccessMock).toHaveBeenCalledWith(
+			expect.anything(),
+			'workspace-9',
+			'user-1',
+			'write'
+		);
+	});
+
+	it('POST still refuses other file types, oversized files, and a missing project', async () => {
+		const word = postFile({
+			project_id: 'project-1',
+			file_name: 'notes.docx',
+			content_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+			file_size_bytes: 2048
+		});
+		expect((await word.response).status).toBe(400);
+
+		const huge = postFile({
+			project_id: 'project-1',
+			file_name: 'scan.pdf',
+			content_type: 'application/pdf',
+			file_size_bytes: 26 * 1024 * 1024
+		});
+		const hugeResponse = await huge.response;
+		expect(hugeResponse.status).toBe(400);
+		expect((await hugeResponse.json()).error).toBe('PDF exceeds 25MB limit');
+
+		const nowhere = postFile({
+			file_name: 'lease.pdf',
+			content_type: 'application/pdf',
+			file_size_bytes: 2048
+		});
+		expect((await nowhere.response).status).toBe(400);
+		expect(ensureWorkspaceProjectIdMock).not.toHaveBeenCalled();
 	});
 });

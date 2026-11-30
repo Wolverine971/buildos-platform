@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-11-30T03:30:36.734Z
+// Generated on: 2026-11-30T16:27:11.354Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -3196,6 +3196,25 @@ export type DatabaseSchema = {
 		props: Json;
 		role: string;
 	};
+	onto_asset_pages: {
+		asset_id: string;
+		created_at: string;
+		id: string;
+		image_height: number | null;
+		image_path: string | null;
+		image_width: number | null;
+		page_number: number;
+		picture_claimed_at: string | null;
+		picture_error: string | null;
+		picture_kind: string;
+		picture_model: string | null;
+		picture_read_at: string | null;
+		picture_status: string;
+		picture_text: string | null;
+		search_vector: unknown;
+		text: string;
+		updated_at: string;
+	};
 	onto_assets: {
 		alt_text: string | null;
 		caption: string | null;
@@ -5628,6 +5647,7 @@ export const tableNames = [
 	'notification_tracking_links',
 	'onto_actors',
 	'onto_asset_links',
+	'onto_asset_pages',
 	'onto_assets',
 	'onto_assignments',
 	'onto_braindumps',

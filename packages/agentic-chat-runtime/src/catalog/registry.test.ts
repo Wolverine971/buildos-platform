@@ -102,6 +102,7 @@ const FROZEN_TOOL_OPERATION_ROWS_2026_09_04: readonly string[] = Object.freeze([
 	'propose_workspace_project onto.workspace.project.propose read',
 	'query_knowledge knowledge.query read',
 	'read_document_section x.misc.read_document_section read',
+	'read_onto_asset_pages onto.asset.pages.read read',
 	'read_table_rows onto.table.rows.query read',
 	'record_knowledge knowledge.record write',
 	'reorganize_onto_project_graph onto.project.graph.reorganize write',

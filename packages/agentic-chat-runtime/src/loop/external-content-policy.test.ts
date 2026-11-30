@@ -49,6 +49,8 @@ describe('agenticChatReadIngestsExternalContentV1 (S1)', () => {
 		'read_document_section',
 		'search_onto_tasks',
 		'get_onto_asset',
+		// A PDF the user put in their own project is their record, like an image's OCR text.
+		'read_onto_asset_pages',
 		'get_project_calendar',
 		'get_field_info'
 	])('treats %s (the user’s own data or plumbing) as not external', (toolName) => {

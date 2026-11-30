@@ -84,6 +84,7 @@ export const TOOL_OPERATIONS: Readonly<Record<string, ToolOperation>> = Object.f
 	get_document_outline: { op: 'onto.document_outline.get', kind: 'read' },
 	search_onto_assets: { op: 'onto.asset.search', kind: 'read' },
 	get_onto_asset: { op: 'onto.asset.get', kind: 'read' },
+	read_onto_asset_pages: { op: 'onto.asset.pages.read', kind: 'read' },
 	read_document_section: { op: 'x.misc.read_document_section', kind: 'read' },
 	get_entity_relationships: { op: 'onto.entity.relationships.get', kind: 'read' },
 	get_linked_entities: { op: 'onto.entity.links.get', kind: 'read' },

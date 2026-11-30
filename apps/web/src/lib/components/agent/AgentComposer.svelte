@@ -488,7 +488,7 @@
 					type="button"
 					class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-ink touch-manipulation pressable hover:border-accent hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-8 dark:focus-visible:ring-offset-background"
 					aria-label="Attach a file"
-					title="Attach an image, spreadsheet, CSV, Word or text file"
+					title="Attach an image, PDF, spreadsheet, CSV, Word or text file"
 					{disabled}
 					onclick={() => fileInput?.click()}
 				>
