@@ -172,3 +172,4 @@ errors, and the HTTP module size guard passed.
 ## Findings
 
 - Adding the build-request flag on `288a9889a` exceeded the worker and canonical project-creation tool budgets. [Worker fix 855504ee6](https://github.com/Wolverine971/buildos-platform/commit/855504ee65ff2df37a25d3f2691bc4c7dcb778ef) saves 458 bytes per affected request. [Catalog fix 8bae88cf4](https://github.com/Wolverine971/buildos-platform/commit/8bae88cf4eb3c79b1b3b48fad2cc36c5ced19541) saves 214 characters per affected request.
+- The OpenRouter balance-alert test on `2f9b900ee` read the email subject from a fake typed with only `alertId`, blocking the web test typecheck. [Test signature fix 1d8cfe5d5](https://github.com/Wolverine971/buildos-platform/commit/1d8cfe5d5c1b8ee4c6450ca6fb497a7e9d4ee4c6).
