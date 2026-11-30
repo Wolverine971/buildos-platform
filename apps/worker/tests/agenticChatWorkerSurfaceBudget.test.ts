@@ -92,6 +92,19 @@ function collectDescriptionText(value: unknown, key?: string): string[] {
 }
 
 describe('Agentic Chat worker-projected surface budget', () => {
+	it.each(['global', 'project_create'] as const)(
+		'keeps the build-request flag available on the %s project creation surface',
+		(profile) => {
+			const tool = measure(profile).opening.find(
+				(tool) => tool.function.name === 'create_onto_project'
+			);
+			expect(tool?.function.parameters.properties).toMatchObject({
+				project: {
+					properties: { props: { properties: { build_request: { type: 'boolean' } } } }
+				}
+			});
+		}
+	);
 	it('keeps the structured source-preservation signal on both document write tools', () => {
 		for (const name of ['create_onto_document', 'update_onto_document']) {
 			const tool = measure('project').admitted.find((tool) => tool.function.name === name);
