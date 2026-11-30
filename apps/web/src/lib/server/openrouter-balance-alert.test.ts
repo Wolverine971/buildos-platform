@@ -29,11 +29,14 @@ function sendOnceFake() {
 describe('checkOpenRouterBalance', () => {
 	it('does nothing at $2.00 or more', async () => {
 		const sendOnce = sendOnceFake();
-		const result = await checkOpenRouterBalance({
-			apiKey: 'k',
-			fetcher: credits(250, 248),
-			sendOnce
-		});
+		const fetcher = credits(250, 248);
+		const result = await checkOpenRouterBalance({ apiKey: 'k', fetcher, sendOnce });
+		expect(vi.mocked(fetcher).mock.calls).toEqual([
+			[
+				'https://openrouter.ai/api/v1/credits',
+				{ headers: { Authorization: 'Bearer k' }, signal: expect.any(AbortSignal) }
+			]
+		]);
 		expect(result.outcome).toBe('ok');
 		expect(sendOnce).not.toHaveBeenCalled();
 	});
