@@ -2,7 +2,7 @@
 
 # 173 — Split the three giant files (Codex run)
 
-**Status:** In progress. Part 1 inventory, detector reporting, shared value readers and the audit evidence catalog are on main. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
+**Status:** In progress. Part 1 Steps 0–4 are on main, through recommendation identity and ordering. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
 
 **DJ (2026-11-28):** has spare Codex usage; picked this as one of three cleanup runs. That is the
 "selected as its own focused workstream" that tracker 48 was waiting for.
@@ -166,6 +166,9 @@ The worker entry goes from 4,291 to 3,996 lines and retains its ten exports.
 Step 4 (`db73b83a3`) moves nine recommendation identity and ordering helpers to
 `auditRecommendations.ts` (124 lines). The worker entry goes from 3,996 to 3,893 lines.
 
+Step 5 (`2a99c7829`) moves the deterministic audit packet builder, metrics and dimension helpers
+to `completeAuditPacket.ts` (439 lines). The worker entry goes from 3,893 to 3,480 lines and retains its ten exports.
+
 ### Local baseline
 
 On `94cae548d`, the 22 focused worker suites passed 257 tests. The disposable PostgreSQL
@@ -182,3 +185,4 @@ errors, and the HTTP module size guard passed.
 
 - Adding the build-request flag on `288a9889a` exceeded the worker and canonical project-creation tool budgets. [Worker fix 855504ee6](https://github.com/Wolverine971/buildos-platform/commit/855504ee65ff2df37a25d3f2691bc4c7dcb778ef) saves 458 bytes per affected request. [Catalog fix f7efcf1ad](https://github.com/Wolverine971/buildos-platform/commit/f7efcf1ad10ec0d47f233219b2ffbfab86fe12c7) saves 214 characters per affected request.
 - The OpenRouter balance-alert test on `2f9b900ee` read the email subject from a fake typed with only `alertId`, blocking the web test typecheck. [Upstream test fix d446c5594](https://github.com/Wolverine971/buildos-platform/commit/d446c5594c973ea7ab0f8a713809dfe5a0ce1012). The same change introduced an unregistered billing endpoint. Main registered the credits endpoint in the [provider privacy check](https://github.com/Wolverine971/buildos-platform/commit/66d08f21b0562d34b0dd9f2fb3d296b9929f2cb3).
+- The PDF changes on `7c1897bf4` blocked CI on composer and test types, the provider privacy check, and two prompt budgets. [PR #89](https://github.com/Wolverine971/buildos-platform/pull/89) fixed those separately. The canonical project prompt fell from 101,644 to 100,314 characters.
