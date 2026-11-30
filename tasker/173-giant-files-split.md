@@ -2,7 +2,7 @@
 
 # 173 — Split the three giant files (Codex run)
 
-**Status:** In progress. Part 1 Steps 0–4 are on main, through recommendation identity and ordering. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
+**Status:** In progress. Part 1 Steps 0–5 are on main. Step 6 is committed on local main for review. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
 
 **DJ (2026-11-28):** has spare Codex usage; picked this as one of three cleanup runs. That is the
 "selected as its own focused workstream" that tracker 48 was waiting for.
@@ -139,7 +139,7 @@ described as indirect cover a caller or collaborator. They do not assert every f
 | 4. Recommendation identity and ordering → `auditRecommendations.ts` | `asAuditDimensionKey`, `auditRecommendationRole`, `recommendationRiskTier`, `sortAuditRecommendationsForDecision`, `recommendationMemoryKey`, `auditRecommendationKey`, `storedAuditRecommendationKey`, `auditChildSuggestionKey`, `openAuditRecommendationKey`. Preserve the title fallback for older rows. | `projectLoopAuditSynthesis` covers reworded decisions, dimension/record deduplication and stored draft identity. |
 | 5. Deterministic audit packet → `completeAuditPacket.ts` | `computeAuditMetrics`, `dimension`, `withoutDimensionRecommendations`, `buildCompleteAuditPacket` and its inferred `CompleteAuditPacket` type. Use type-only imports wherever the catalog or readers need the shape. | `projectLoopWorkerCompleteAuditClaim` runs the builder with fixture rows. `projectLoopAuditSynthesis` starts from a supplied packet, so it cannot prove every scaffold field. |
 | 6. Synthesis decoding → `auditSynthesisResult.ts` | `asAuditRating`, `asDeliveryConfidence`, `asRecommendationRole`, `asRecommendationPriority`, `sanitizeAuditFindings`, `sanitizeAuditDimensionUpdates`, `sanitizeAuditRisks`, `sanitizeAuditOpenQuestions`, `sanitizeAuditRecommendations`, `mergeAuditRecommendations`, `auditPriorityForRating`, `recommendationsFromDimensionUpdates`, `recommendationsFromOpenQuestions`, `removePreviouslyReviewedRecommendations`, `applyCompleteAuditSynthesis`. Move the raw envelope types with their decoder. | `projectLoopAuditSynthesis` exercises unsupported evidence, fallback actions, resolved dimensions and suppression. |
-| 7. Synthesis request → `completeAuditSynthesis.ts` | `describeAuditScaffold`, `synthesizeCompleteAuditPacket`, the system prompt, timeout, model tag and synthesis error. Preserve the same usage callback and abort signal. | `projectLoopAuditSynthesis` checks prompt content. `projectLoopWorkerCompleteAuditClaim` forces model failure and abort on both resolution and rejection. |
+| 7. Synthesis request → `completeAuditSynthesis.ts` | `describeAuditScaffold`, `synthesizeCompleteAuditPacket`, the system prompt, timeout and synthesis error. Import the shared model tag from `auditSynthesisResult.ts`. Preserve the same usage callback and abort signal. | `projectLoopAuditSynthesis` checks prompt content. `projectLoopWorkerCompleteAuditClaim` forces model failure and abort on both resolution and rejection. |
 | 8. Prior decisions and suppression → `reviewDecisions.ts` | `loadPriorDecisions`, `loadDecidedSuggestionKeys`, their distinct status sets and lookbacks. Keep delegated rows in suppression and open findings available for confirmation. | `projectLoopSuppression` directly tests keys in `generators.ts`. `projectCleanupRollup` checks decisions passed to the generator. Neither directly proves the database predicates. |
 | 9. Project context → `reviewContext.ts` | `loadLoopContext`, `loadDocumentFacts`, `loadLoopStartHere`, the full/compact document windows and project eligibility. Both job modes call this loader. | `projectLoopDegradedRun` exercises the Workspace exclusion. `projectLoopsShared` covers tree/recency helpers. `projectCleanupRollup` uses a supplied context. |
 | 10. Audit history → `auditMemory.ts` | `loadAuditRecentActivity`, `loadAuditMemory`, history row types and lookbacks. Share the activity window used in the packet. | `projectLoopWorkerCompleteAuditClaim` exercises readers indirectly. The decision fixtures in `projectLoopAuditSynthesis` start after the database reads. |
@@ -168,6 +168,10 @@ Step 4 (`db73b83a3`) moves nine recommendation identity and ordering helpers to
 
 Step 5 (`2a99c7829`) moves the deterministic audit packet builder, metrics and dimension helpers
 to `completeAuditPacket.ts` (439 lines). The worker entry goes from 3,893 to 3,480 lines and retains its ten exports.
+
+Step 6 (`6e3101dee`) moves the 15 synthesis decoding functions and six raw response types to
+`auditSynthesisResult.ts` (496 lines). The worker entry goes from 3,480 to 3,009 lines and keeps
+all ten exports, including `applyCompleteAuditSynthesis`.
 
 ### Local baseline
 
