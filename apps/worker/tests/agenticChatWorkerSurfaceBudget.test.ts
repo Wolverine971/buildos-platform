@@ -268,10 +268,16 @@ describe('Agentic Chat worker-projected surface budget', () => {
 		// report (website, social, people, industry); explore_knowledge can bring back
 		// channels and its query hint says how a person search differs from a company one.
 		// Measured global 77,479 B (+491), project 93,755 B (+491). Caps at measured + ~0.1%.
-		expect(global.openingBytes).toBeLessThanOrEqual(77_560);
+		// RE-BASELINED 2026-11-29 (build requests): create_onto_project's project.props
+		// gained build_request (BUILD_REQUEST_FLAG_DESCRIPTION), the flag the model sets
+		// when a signup asks BuildOS to make the thing itself, so the reply, reviewer and
+		// onboarding receipt can say what BuildOS does instead. No new tool. Measured
+		// global 77,829 B (+350), project_create 9,717 B (+~350), project unchanged
+		// (create_onto_project is not on it). Caps at measured + ~0.1%.
+		expect(global.openingBytes).toBeLessThanOrEqual(77_910);
 		expect(project.openingBytes).toBeLessThanOrEqual(93_850);
 		expect(project.admittedBytes).toBeLessThanOrEqual(93_850);
-		expect(projectCreate.admittedBytes).toBeLessThanOrEqual(9_380);
+		expect(projectCreate.admittedBytes).toBeLessThanOrEqual(9_730);
 	});
 
 	it('mounts document reads on the global worker surface', () => {
