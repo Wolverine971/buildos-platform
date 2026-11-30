@@ -1304,6 +1304,8 @@
 			voice.noteGroupId !== null ||
 			attachments.imageAttachments.length > 0
 	);
+	/** PDFs being saved and read right now, shown under the composer. */
+	let pdfsInProgress = $state<Array<{ id: string; name: string; step: ChatPdfStep }>>([]);
 	const isSendDisabled = $derived(
 		!shellRouter.selectedContextType ||
 			isLoadingSession ||
@@ -2446,8 +2448,6 @@
 	// its pages, and the message gets a label naming the saved file plus the page text
 	// that fits. The agent reads the rest, and any chart or scanned page, from the file.
 	const MESSAGE_ROOM_FOR_FILES = 90_000;
-	/** PDFs being saved and read right now, shown under the composer. */
-	let pdfsInProgress = $state<Array<{ id: string; name: string; step: ChatPdfStep }>>([]);
 
 	function addBlockToMessage(block: string, fileName: string): boolean {
 		const existing = inputValue.trimEnd();
