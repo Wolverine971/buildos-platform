@@ -171,4 +171,4 @@ errors, and the HTTP module size guard passed.
 
 ## Findings
 
-- The Agentic Chat project-creation tool on `288a9889a` exceeded the global and project-creation byte budgets. Compacting its descriptions saved 458 bytes per affected request. [Separate fix in 855504ee6](https://github.com/Wolverine971/buildos-platform/commit/855504ee65ff2df37a25d3f2691bc4c7dcb778ef).
+- Adding the build-request flag on `288a9889a` exceeded the worker and canonical project-creation tool budgets. [Worker fix 855504ee6](https://github.com/Wolverine971/buildos-platform/commit/855504ee65ff2df37a25d3f2691bc4c7dcb778ef) saves 458 bytes per affected request. [Catalog fix 8bae88cf4](https://github.com/Wolverine971/buildos-platform/commit/8bae88cf4eb3c79b1b3b48fad2cc36c5ced19541) saves 214 characters per affected request.
