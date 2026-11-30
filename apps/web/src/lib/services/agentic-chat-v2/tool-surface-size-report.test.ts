@@ -87,7 +87,10 @@ describe('tool surface size report', () => {
 		// guidance never to confuse the two. This is deliberate creation guidance for
 		// weaker routed models, not description-bloat. Serializes to ~5772 chars; 6200
 		// keeps ~428 chars of headroom.
-		expect(createProject?.chars).toBeLessThanOrEqual(6200);
+		// 2026-11-29 (build requests): project.props gained build_request, the flag the
+		// model sets when a signup asks BuildOS to make the thing itself, and the
+		// description names it. Measured 6,360 chars; 6,500 keeps ~140 of headroom.
+		expect(createProject?.chars).toBeLessThanOrEqual(6500);
 		// 2026-09-08 (F28): declare_read_only_turn was retired from the acting
 		// surface, leaving three controls plus the shell and its child creates.
 		expect(projectCreate.toolCount).toBe(4);
@@ -245,7 +248,10 @@ describe('tool surface size report', () => {
 		// report; explore_knowledge can bring back channels and its query hint says how a
 		// person search differs from a company one. Measured 78,087 -> 78,578 chars (+491).
 		// Cap at measured + ~0.3%.
-		expect(global?.totalChars).toBeLessThanOrEqual(78_810);
+		// RE-BASELINED 2026-11-29 (build requests): create_onto_project's build_request
+		// flag (see the per-tool note above). No new tool. Measured 78,578 -> 78,910
+		// chars (+332). Cap at measured + ~0.3%.
+		expect(global?.totalChars).toBeLessThanOrEqual(79_150);
 		// Reviewed 2026-09-05 against the previous signed snapshot: +838 for
 		// contract reference/null handling, +321 for typed task estimates, +396
 		// for get_onto_document_details, +1,190 for link_onto_entities. These
