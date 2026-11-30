@@ -964,7 +964,7 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 		// validateToolCalls applies schema defaults before it runs
 		// (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 F29).
 		descriptionOverride:
-			'Create one standard project and its generated Context document. Then create requested goals or tasks with their own tools, using the returned project_id. No custom Context documents, clarifications, embedded child records, or relationships. project.props accepts only facets (context, scale, stage) and build_request; put other detail in project.description. Synthetic QA data is supported.',
+			'Create one standard project and its generated Context document. Add requested goals or tasks separately with the returned project_id. Omit custom Context, clarifications, entities and relationships. Synthetic QA data is supported.',
 		requiredNames: ['project'],
 		reviewedArgumentNames: ['project', 'entities', 'relationships'],
 		propertyOverrides: {
@@ -976,8 +976,7 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 					name: {
 						type: 'string',
 						minLength: 1,
-						description:
-							'Project name. When the user names the project, use their full name exactly; never shorten it.'
+						description: 'Use the exact full project name the user gives.'
 					},
 					type_key: {
 						type: 'string',
@@ -985,11 +984,10 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 						description:
 							'project.{realm}.{domain}[.{variant}]; realm is creative, technical, business, service, education, or personal, e.g. project.technical.software or project.creative.book.nonfiction.'
 					},
-					description: { type: 'string', description: 'Optional project description.' },
+					description: { type: 'string', description: 'Project details beyond props.' },
 					state_key: {
 						type: 'string',
-						enum: ['planning', 'active', 'paused', 'completed', 'cancelled'],
-						description: 'Initial project status.'
+						enum: ['planning', 'active', 'paused', 'completed', 'cancelled']
 					},
 					props: {
 						type: 'object',
@@ -1043,11 +1041,11 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 					start_at: {
 						type: 'string',
 						description:
-							"Start date. YYYY-MM-DD for day-level intent (stored as that civil day in the user's timezone); a full ISO datetime only when a clock time was given. Never convert a date to a timestamp yourself."
+							'Use YYYY-MM-DD for a local calendar day. Send a full ISO datetime only for an explicit time.'
 					},
 					end_at: {
 						type: 'string',
-						description: 'End date. Same date rule as start_at.'
+						description: 'Same rule as start_at.'
 					}
 				},
 				required: ['name', 'type_key']
@@ -1059,14 +1057,14 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 				// Replace the catalog's 1.2k-character item union; the shell admits
 				// no child records.
 				items: { type: 'object', additionalProperties: false },
-				description: 'Omit. Child records are created afterwards with their own tools.'
+				description: 'Omit.'
 			},
 			relationships: {
 				type: 'array',
 				maxItems: 0,
 				default: [],
 				items: { type: 'object', additionalProperties: false },
-				description: 'Omit. This tool creates no relationships.'
+				description: 'Omit.'
 			}
 		}
 	},
