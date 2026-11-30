@@ -185,6 +185,7 @@ export async function processVoiceNoteTranscriptionJob(
 			},
 			userId,
 			vocabularyTerms: BASE_VOCABULARY,
+			stopOnProviderLimit: true,
 			models
 		});
 		const transcript = transcription.text.trim();
@@ -247,7 +248,14 @@ export async function processVoiceNoteTranscriptionJob(
 			transcription_service: 'openrouter'
 		};
 
-		if (voiceNote) {
+		const status = error instanceof Error && 'status' in error ? error.status : undefined;
+		const retryingProviderLimit =
+			stage === 'transcribe' &&
+			(status === 402 || status === 429) &&
+			job.maxAttempts !== undefined &&
+			job.attempts + 1 < job.maxAttempts;
+
+		if (voiceNote && !retryingProviderLimit) {
 			await updateUnchangedNote(voiceNote, {
 				transcription_status: 'failed',
 				transcription_model: transcriptionModel,

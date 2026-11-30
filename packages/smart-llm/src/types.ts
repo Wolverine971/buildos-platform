@@ -203,6 +203,8 @@ export interface TranscriptionOptions {
 	deadlineMs?: number;
 	models?: string[]; // Ordered OpenRouter model list
 	timeoutMs?: number;
+	/** Let a background queue schedule the next attempt after a credit or rate limit. */
+	stopOnProviderLimit?: boolean;
 	maxRetries?: number;
 	initialRetryDelayMs?: number;
 }

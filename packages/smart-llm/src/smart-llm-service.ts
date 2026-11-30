@@ -2235,6 +2235,9 @@ export class SmartLLMService {
 				} catch (error) {
 					lastError = error as Error;
 					const status = (error as { status?: number } | null)?.status;
+					if (options.stopOnProviderLimit && (status === 402 || status === 429)) {
+						break outer;
+					}
 					if (sendPrompt && (status === 400 || status === 422)) {
 						sendPrompt = false;
 						attempt -= 1; // same attempt, no backoff, without the prompt

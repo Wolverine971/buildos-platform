@@ -1,10 +1,14 @@
 // apps/worker/tests/voiceNoteTranscriptionJob.test.ts
 import { beforeEach, expect, it, vi } from 'vitest';
+import { SmartLLMService, type TranscriptionOptions } from '@buildos/smart-llm';
+import { classifyQueueError } from '../src/lib/queueErrors';
 import type { ProcessingJob } from '../src/lib/supabaseQueue';
 import type { VoiceNoteTranscriptionJobMetadata } from '@buildos/shared-types';
 
 const ports = vi.hoisted(() => {
 	vi.stubEnv('PRIVATE_OPENROUTER_API_KEY', 'unit-test-only');
+	vi.stubEnv('TRANSCRIPTION_OPENROUTER_MODEL', 'first-test-model');
+	vi.stubEnv('TRANSCRIPTION_OPENROUTER_FALLBACK_MODELS', 'second-test-model');
 	return { from: vi.fn(), download: vi.fn(), transcribe: vi.fn(), logError: vi.fn() };
 });
 vi.mock('../src/lib/supabase', () => ({
@@ -214,4 +218,29 @@ it('saves the existing result across an unrelated edit', async () => {
 		metadata: { tag: 'later' }
 	});
 	expect(ports.transcribe).toHaveBeenCalledTimes(1);
+});
+
+// Failure: a provider limit triggers retries and fallback calls inside every queue attempt.
+// Trigger: the HTTP transport returns 402 or 429 with two models configured, including on the last allowed job attempt.
+// Expected: exactly one HTTP call per queue attempt, an eligible note stays pending, and exhaustion records failure.
+it.each([402, 429])('lets the queue back off after HTTP %i', async (status) => {
+	const http = vi.fn(
+		async () => new Response('{}', { status, headers: { 'content-type': 'application/json' } })
+	);
+	const service = new SmartLLMService({ apiKey: 'unit-test-only', fetch: http });
+	ports.transcribe.mockImplementation((options: TranscriptionOptions) =>
+		service.transcribeAudio({ ...options, initialRetryDelayMs: 0 })
+	);
+	const { note } = fixture();
+	for (const attempts of [0, 1]) {
+		const result = await processVoiceNoteTranscriptionJob({
+			...job(),
+			attempts,
+			maxAttempts: 2
+		}).catch((error) => error);
+		expect(result).toBeInstanceOf(Error);
+		expect(classifyQueueError(result).kind).toBe('transient');
+		expect(http).toHaveBeenCalledTimes(attempts + 1);
+		expect(note.transcription_status).toBe(attempts === 0 ? 'pending' : 'failed');
+	}
 });
