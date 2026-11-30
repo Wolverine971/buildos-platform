@@ -3,7 +3,7 @@
 Complete column listing for all 320 tables, grouped by domain.
 
 **Source:** `packages/shared-types/src/database.schema.ts`
-**Schema generated:** 2026-11-30T19:08:37.446Z
+**Schema generated:** 2026-11-30T22:56:09.157Z
 
 GENERATED FILE — do not edit by hand. Regenerate with `pnpm gen:schema`
 (script: `scripts/generate-supabase-skill-schema.ts`).

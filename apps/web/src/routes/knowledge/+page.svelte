@@ -49,7 +49,6 @@
 	import KnowledgeEnrichDialog from '$lib/components/knowledge/KnowledgeEnrichDialog.svelte';
 	import KnowledgeMergeDialog from '$lib/components/knowledge/KnowledgeMergeDialog.svelte';
 	import KnowledgeCleanup from '$lib/components/knowledge/KnowledgeCleanup.svelte';
-	import KnowledgeLinkedInMatch from '$lib/components/knowledge/KnowledgeLinkedInMatch.svelte';
 	import KnowledgeSourceTags from '$lib/components/knowledge/KnowledgeSourceTags.svelte';
 	import KnowledgeReviewDetails from '$lib/components/knowledge/KnowledgeReviewDetails.svelte';
 	import KnowledgeReviewWhy from '$lib/components/knowledge/KnowledgeReviewWhy.svelte';
@@ -126,10 +125,10 @@
 		Upload,
 		X,
 		ListChecks,
-		Linkedin,
 		ListFilter,
 		Network,
-		SlidersHorizontal
+		SlidersHorizontal,
+		Users
 	} from '$lib/icons/lucide';
 	import { toastService } from '$lib/stores/toast.store';
 	import type { PageData } from './$types';
@@ -228,27 +227,6 @@
 	/** The Tidy up panel: duplicates, company places, the one-at-a-time clean up. */
 	let tidyOpen = $state(false);
 	const tidyCount = $derived(reviewCount + (companyLocate.tray?.open_questions ?? 0));
-	/** "Match to LinkedIn": phone contacts with a likely LinkedIn twin (loaded when Tidy up opens). */
-	let linkedinMatchable = $state<number | null>(null);
-	let linkedinMatchOpen = $state(false);
-	function loadLinkedInCount() {
-		knowledgeApi
-			.linkedinQueueCount()
-			.then((page) => (linkedinMatchable = page.matchable))
-			// A nicety: Tidy up works without it.
-			.catch(() => {});
-	}
-	$effect(() => {
-		if (tidyOpen && linkedinMatchable === null) loadLinkedInCount();
-	});
-	function closeLinkedInMatch(changed: boolean) {
-		linkedinMatchOpen = false;
-		linkedinMatchable = null;
-		if (!changed) return;
-		forgetWhere(() => true);
-		void refresh();
-		void refreshDuplicates();
-	}
 	let chatOpen = $state(false);
 	let chatDraft = $state('');
 	let chatFocus = $state<KnowledgeFocusRef | null>(null);
@@ -1378,33 +1356,19 @@
 									/>
 								</div>
 							{/if}
-							{#if linkedinMatchable}
-								<div class="flex items-center gap-3 px-3 py-2">
-									<Linkedin
-										class="h-4 w-4 shrink-0 text-muted-foreground"
-										aria-hidden="true"
-									/>
-									<span class="min-w-0 flex-1 text-sm text-foreground">
-										{linkedinMatchable.toLocaleString()} phone contact{linkedinMatchable ===
-										1
-											? ''
-											: 's'} might be on LinkedIn
-										<span class="text-muted-foreground"
-											>· same person, two cards?</span
-										>
-									</span>
-									<button
-										type="button"
-										class={tidyAction}
-										onclick={() => {
-											tidyOpen = false;
-											linkedinMatchOpen = true;
-										}}
+							<div class="flex items-center gap-3 px-3 py-2">
+								<Users
+									class="h-4 w-4 shrink-0 text-muted-foreground"
+									aria-hidden="true"
+								/>
+								<span class="min-w-0 flex-1 text-sm text-foreground">
+									Match accounts
+									<span class="text-muted-foreground"
+										>· phone, LinkedIn and Instagram, one card per person</span
 									>
-										Match
-									</button>
-								</div>
-							{/if}
+								</span>
+								<a href="/knowledge/accounts" class={tidyAction}>Open</a>
+							</div>
 							<div class="flex items-center gap-3 px-3 py-2">
 								<ListChecks
 									class="h-4 w-4 shrink-0 text-muted-foreground"
@@ -2125,18 +2089,6 @@
 			onClose={closeCleanup}
 			onOpenEntry={(id) => {
 				closeCleanup(true);
-				open(id);
-			}}
-		/>
-	</ErrorBoundary>
-{/if}
-
-{#if linkedinMatchOpen}
-	<ErrorBoundary area="LinkedIn matching">
-		<KnowledgeLinkedInMatch
-			onClose={closeLinkedInMatch}
-			onOpenEntry={(id) => {
-				closeLinkedInMatch(true);
 				open(id);
 			}}
 		/>

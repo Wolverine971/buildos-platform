@@ -1,7 +1,8 @@
 <!-- apps/web/src/lib/components/knowledge/KnowledgeImportDialog.svelte -->
 <!--
 	Import contacts into the knowledge graph: pick a phone export (.vcf), LinkedIn's
-	Connections.csv or ZIP, or a Google Contacts CSV → see what's in it → import. The file is read in the
+	Connections.csv or ZIP, Instagram's export ZIP, or a Google Contacts CSV → see what's in it →
+	import. The file is read in the
 	browser, and only the contacts are ever sent (no photos). For phone and Google files the preview
 	also says how the file lines up with who is already here: who lands on an existing card, who
 	is new, and who will raise a "same person?" question. Nothing is saved until the second step,
@@ -37,8 +38,9 @@
 	let { isOpen, onClose, onImported, onUndone }: Props = $props();
 
 	const fileTypes = {
-		auto: { accept: '.zip,.csv,.vcf', hint: 'LinkedIn ZIP · CSV · vCard (.vcf)' },
+		auto: { accept: '.zip,.csv,.vcf', hint: 'LinkedIn or Instagram ZIP · CSV · vCard (.vcf)' },
 		linkedin: { accept: '.zip,.csv', hint: 'LinkedIn ZIP or Connections.csv' },
+		instagram: { accept: '.zip', hint: 'Instagram ZIP (JSON format)' },
 		phone: { accept: '.vcf', hint: 'vCard (.vcf)' },
 		google: { accept: '.csv,.vcf', hint: 'Google CSV or vCard (.vcf)' }
 	};
@@ -48,6 +50,8 @@
 	let readSeq = 0;
 	let preview = $state.raw<ContactFileSummary | null>(null);
 	let dated = $state(0);
+	/** Instagram: who follows each other, who you DM, and who has a real name (not "@handle"). */
+	let instagramCounts = $state<{ mutual: number; dm: number; named: number } | null>(null);
 	let saved = $state(0);
 	let result = $state<ImportSummary | null>(null);
 	let busy = $state<'reading' | 'importing' | null>(null);
@@ -69,6 +73,7 @@
 		fileName = '';
 		pendingImport = null;
 		preview = null;
+		instagramCounts = null;
 		matching = null;
 		matchingBusy = false;
 		saved = 0;
@@ -147,10 +152,23 @@
 			if (seq !== readSeq) return;
 			if (source === 'linkedin' && read.format !== 'linkedin_csv')
 				throw new Error('Choose Connections.csv or the ZIP from your LinkedIn export.');
+			if (source === 'instagram' && read.format !== 'instagram_zip')
+				throw new Error('Choose the ZIP from your Instagram export.');
 			fileName = next.name;
 			preview = summarizeContactFile(read);
 			dated = read.contacts.filter((contact) => contact.connectedOn).length;
-			const uploadName = /\.zip$/i.test(next.name) ? 'Connections.csv' : next.name;
+			instagramCounts =
+				read.format === 'instagram_zip'
+					? {
+							mutual: read.contacts.filter((c) => c.instagram?.mutual).length,
+							dm: read.contacts.filter((c) => c.instagram?.dm).length,
+							named: read.contacts.filter((c) => !c.name.startsWith('@')).length
+						}
+					: null;
+			const uploadName =
+				read.format === 'linkedin_csv' && /\.zip$/i.test(next.name)
+					? 'Connections.csv'
+					: next.name;
 			pendingImport = prepareContactImport(read, uploadName, preview);
 			if (read.format !== 'linkedin_csv') void checkMatches(read, uploadName, seq);
 		} catch (err) {
@@ -298,32 +316,59 @@
 				<p class="text-base font-semibold text-foreground">
 					{n(preview.contacts)} contacts
 				</p>
-				<ul class="grid grid-cols-3 gap-2 text-center">
-					<li class="rounded-md bg-muted/50 px-2 py-2">
-						<span class="block text-base font-semibold text-foreground"
-							>{n(preview.with_email)}</span
-						>
-						<span class="text-xs text-muted-foreground">with email</span>
-					</li>
-					<li class="rounded-md bg-muted/50 px-2 py-2">
-						<span class="block text-base font-semibold text-foreground"
-							>{n(
-								preview.format === 'linkedin_csv' ? dated : preview.with_phone
-							)}</span
-						>
-						<span class="text-xs text-muted-foreground"
-							>{preview.format === 'linkedin_csv'
-								? 'with connection date'
-								: 'with phone'}</span
-						>
-					</li>
-					<li class="rounded-md bg-muted/50 px-2 py-2">
-						<span class="block text-base font-semibold text-foreground"
-							>{n(preview.with_company)}</span
-						>
-						<span class="text-xs text-muted-foreground">with company</span>
-					</li>
-				</ul>
+				{#if instagramCounts}
+					<ul class="grid grid-cols-3 gap-2 text-center">
+						<li class="rounded-md bg-muted/50 px-2 py-2">
+							<span class="block text-base font-semibold text-foreground"
+								>{n(instagramCounts.mutual)}</span
+							>
+							<span class="text-xs text-muted-foreground">follow each other</span>
+						</li>
+						<li class="rounded-md bg-muted/50 px-2 py-2">
+							<span class="block text-base font-semibold text-foreground"
+								>{n(instagramCounts.dm)}</span
+							>
+							<span class="text-xs text-muted-foreground">you DM</span>
+						</li>
+						<li class="rounded-md bg-muted/50 px-2 py-2">
+							<span class="block text-base font-semibold text-foreground"
+								>{n(instagramCounts.named)}</span
+							>
+							<span class="text-xs text-muted-foreground">with a name</span>
+						</li>
+					</ul>
+					<p class="text-xs text-muted-foreground">
+						Only names and usernames are sent. Your messages are never read, and
+						accounts you follow that don't follow back are left out.
+					</p>
+				{:else}
+					<ul class="grid grid-cols-3 gap-2 text-center">
+						<li class="rounded-md bg-muted/50 px-2 py-2">
+							<span class="block text-base font-semibold text-foreground"
+								>{n(preview.with_email)}</span
+							>
+							<span class="text-xs text-muted-foreground">with email</span>
+						</li>
+						<li class="rounded-md bg-muted/50 px-2 py-2">
+							<span class="block text-base font-semibold text-foreground"
+								>{n(
+									preview.format === 'linkedin_csv' ? dated : preview.with_phone
+								)}</span
+							>
+							<span class="text-xs text-muted-foreground"
+								>{preview.format === 'linkedin_csv'
+									? 'with connection date'
+									: 'with phone'}</span
+							>
+						</li>
+						<li class="rounded-md bg-muted/50 px-2 py-2">
+							<span class="block text-base font-semibold text-foreground"
+								>{n(preview.with_company)}</span
+							>
+							<span class="text-xs text-muted-foreground">with company</span>
+						</li>
+					</ul>
+				{/if}
 				{#if preview.sample.length}
 					<ul
 						class="flex flex-col divide-y divide-border rounded-md border border-border text-sm"
@@ -454,6 +499,7 @@
 				>
 					<option value="auto">Detect from file</option>
 					<option value="linkedin">LinkedIn connections</option>
+					<option value="instagram">Instagram</option>
 					<option value="phone">Phone contacts</option>
 					<option value="google">Google Contacts</option>
 				</select>
@@ -476,6 +522,23 @@
 						Choose the ZIP below, or unzip it and choose <strong>Connections.csv</strong
 						>.
 					</li>
+				</ol>
+			{:else if source === 'instagram'}
+				<ol class="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+					<li>
+						Open <a
+							href="https://accountscenter.instagram.com/info_and_permissions/dyi/"
+							target="_blank"
+							rel="noopener noreferrer"
+							class="font-medium text-accent underline">Download your information</a
+						> in Instagram’s Accounts Center.
+					</li>
+					<li>
+						Choose <strong>Some of your information</strong>, then
+						<strong>Followers and following</strong> and <strong>Messages</strong>.
+					</li>
+					<li>Pick <strong>All time</strong> and the <strong>JSON</strong> format.</li>
+					<li>Choose the ZIP below. Only names and usernames leave your device.</li>
 				</ol>
 			{:else if source === 'phone'}
 				<p class="text-sm text-muted-foreground">

@@ -25,3 +25,5 @@ export * from './company-lookup';
 export * from './company-locate';
 export * from './social-profiles';
 export * from './linkedin-match';
+export * from './account-board';
+export * from './instagram-export';

@@ -8,7 +8,7 @@
 // Parses URL and handle formats only (hosts, path segments, handle characters): structured
 // values, not language.
 
-import { normalizeUrl } from './normalize';
+import { normalizeUrl, type KnowledgeKey } from './normalize';
 
 export type SocialPlatform =
 	| 'linkedin'
@@ -316,4 +316,19 @@ export function describeSocialProfile(
 	const parts = linkParts(url);
 	const tail = parts?.segments.at(-1);
 	return { platform: rule.key, label: rule.label, url, handle: tail ?? url };
+}
+
+/** Platforms with their own key type (linkedin, youtube_channel); every other one keys by link. */
+const OWN_KEY_PLATFORMS = new Set<SocialPlatform>(['linkedin', 'youtube']);
+
+/**
+ * The identity key a social profile link carries: the canonical link, lowercased (handles on
+ * these platforms ignore case). It lets an Instagram import, a pasted handle and a re-import all
+ * land on the same person. Null for other links and for LinkedIn and YouTube, which have keys of
+ * their own.
+ */
+export function socialProfileKey(value: string): KnowledgeKey | null {
+	const profile = socialProfileFromUrl(value);
+	if (!profile || OWN_KEY_PLATFORMS.has(profile.platform)) return null;
+	return { type: 'url', value: profile.url.toLowerCase() };
 }

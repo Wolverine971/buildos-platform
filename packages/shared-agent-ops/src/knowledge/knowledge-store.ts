@@ -26,7 +26,7 @@ import {
 } from './vocabulary';
 import { knowledgeSortDefaultDir } from './types';
 import { findSimilarPairs, findSimilarPeople } from './similar-people';
-import { socialProfileFromUrl } from './social-profiles';
+import { socialProfileFromUrl, socialProfileKey } from './social-profiles';
 import { buildOrgIndex } from './similar-orgs';
 import {
 	isKnowledgeSource,
@@ -1168,7 +1168,11 @@ export class KnowledgeStore {
 					});
 					return;
 				}
-				for (const key of keysForKnowledgeValue(def.key, valueText)) {
+				const social = def.key === 'profile_url' ? socialProfileKey(valueText) : null;
+				for (const key of [
+					...keysForKnowledgeValue(def.key, valueText),
+					...(social ? [social] : [])
+				]) {
 					derivedKeys.push({
 						entity_id: subject.id,
 						key_type: key.type,

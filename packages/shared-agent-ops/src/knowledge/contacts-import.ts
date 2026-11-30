@@ -12,9 +12,17 @@ import {
 	normalizePhone,
 	normalizeUrl
 } from './normalize';
+import { socialProfileKey } from './social-profiles';
 import type { KnowledgeWriteBatch, KnowledgeWriteEntity, KnowledgeWriteFact } from './types';
 
-export type ContactFileFormat = 'vcard' | 'linkedin_csv' | 'google_csv';
+export type ContactFileFormat = 'vcard' | 'linkedin_csv' | 'google_csv' | 'instagram_zip';
+
+const CONTACT_FILE_FORMATS: readonly ContactFileFormat[] = [
+	'vcard',
+	'linkedin_csv',
+	'google_csv',
+	'instagram_zip'
+];
 
 export interface ImportedContactValue {
 	value: string;
@@ -39,6 +47,8 @@ export interface ImportedContact {
 	connectedOn?: string;
 	/** A business card (dentist, bank, restaurant): saved as an organization, not a person. */
 	isCompany?: boolean;
+	/** From an Instagram export: their username, and how you know them there. */
+	instagram?: { handle?: string; mutual: boolean; dm: boolean };
 }
 
 export interface ParsedContactFile {
@@ -52,7 +62,8 @@ export const MAX_IMPORT_CONTACTS = 10_000;
 export const CONTACT_FORMAT_LABELS: Record<ContactFileFormat, string> = {
 	vcard: 'Phone contacts (vCard)',
 	linkedin_csv: 'LinkedIn connections',
-	google_csv: 'Google Contacts'
+	google_csv: 'Google Contacts',
+	instagram_zip: 'Instagram'
 };
 
 export interface ContactFileSummary {
@@ -100,7 +111,8 @@ export function readParsedContactPayload(value: unknown): ParsedContactFile | nu
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
 	const raw = value as Record<string, unknown>;
 	const format = raw.format;
-	if (format !== 'vcard' && format !== 'linkedin_csv' && format !== 'google_csv') return null;
+	if (!CONTACT_FILE_FORMATS.includes(format as ContactFileFormat)) return null;
+	const fileFormat = format as ContactFileFormat;
 	if (!Array.isArray(raw.contacts)) return null;
 	const text = (v: unknown, max = 500): string | undefined =>
 		typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined;
@@ -113,7 +125,7 @@ export function readParsedContactPayload(value: unknown): ParsedContactFile | nu
 			return [label ? { value, label } : { value }];
 		});
 	const contacts: ImportedContact[] = [];
-	for (const item of format === 'linkedin_csv'
+	for (const item of fileFormat === 'linkedin_csv'
 		? raw.contacts
 		: raw.contacts.slice(0, MAX_IMPORT_CONTACTS)) {
 		if (!item || typeof item !== 'object') continue;
@@ -143,11 +155,23 @@ export function readParsedContactPayload(value: unknown): ParsedContactFile | nu
 		const note = text(c.note, 4000);
 		if (note) contact.note = note;
 		if (c.isCompany === true) contact.isCompany = true;
+		if (fileFormat === 'instagram_zip' && c.instagram && typeof c.instagram === 'object') {
+			const ig = c.instagram as Record<string, unknown>;
+			const handle =
+				typeof ig.handle === 'string' && /^[a-z0-9._]{1,30}$/.test(ig.handle)
+					? ig.handle
+					: undefined;
+			contact.instagram = {
+				...(handle ? { handle } : {}),
+				mutual: ig.mutual === true,
+				dm: ig.dm === true
+			};
+		}
 		contacts.push(contact);
 	}
 	const skipped =
 		typeof raw.skipped === 'number' && raw.skipped >= 0 ? Math.floor(raw.skipped) : 0;
-	return { format, contacts, skipped };
+	return { format: fileFormat, contacts, skipped };
 }
 
 export function detectContactFileFormat(fileName: string, text: string): ContactFileFormat | null {
@@ -773,7 +797,12 @@ export function planContactImportWithRefs(
 	contacts: ImportedContact[],
 	options: { format: ContactFileFormat; sourceRef?: string }
 ): ContactImportPlan {
-	const via = options.format === 'linkedin_csv' ? 'linkedin' : 'phone';
+	const via =
+		options.format === 'linkedin_csv'
+			? 'linkedin'
+			: options.format === 'instagram_zip'
+				? 'instagram'
+				: 'phone';
 	const sourceRef = options.sourceRef ?? 'import';
 	const entities: KnowledgeWriteEntity[] = [
 		{ ref: 'self', self: true, kind: 'person', name: 'Me' }
@@ -871,6 +900,12 @@ export function planContactImportWithRefs(
 			if (v && v.startsWith('+')) keys.push({ type: 'phone', value: v });
 		}
 		if (contact.linkedinUrl) keys.push({ type: 'linkedin', value: contact.linkedinUrl });
+		// An Instagram, Facebook or X link is who someone is there: a re-import lands on them.
+		for (const url of contact.urls) {
+			const key = socialProfileKey(url.value);
+			if (key && !keys.some((k) => k.type === key.type && k.value === key.value))
+				keys.push(key);
+		}
 
 		const summary =
 			contact.title && contact.org
@@ -890,7 +925,9 @@ export function planContactImportWithRefs(
 			object: ref,
 			qualifiers: {
 				via,
-				...(contact.connectedOn ? { since: contact.connectedOn } : {})
+				...(contact.connectedOn ? { since: contact.connectedOn } : {}),
+				...(contact.instagram?.mutual ? { mutual: true } : {}),
+				...(contact.instagram?.dm ? { dm: true } : {})
 			},
 			sources
 		});

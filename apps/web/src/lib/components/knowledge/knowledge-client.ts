@@ -2,6 +2,8 @@
 // Browser-side calls and display helpers for the /knowledge page (tasker 160).
 
 import type {
+	AccountPlatform,
+	AccountSuggestion,
 	KnowledgeCleanupEntry,
 	KnowledgeCleanupQueue,
 	KnowledgeCleanupSimilar,
@@ -120,17 +122,34 @@ export interface LinkedInCandidate extends KnowledgeEntitySummary {
 	about: KnowledgeReviewAbout | null;
 }
 
-export interface LinkedInQueueItem {
-	person: KnowledgeEntitySummary & { about: KnowledgeReviewAbout | null };
-	candidates: LinkedInCandidate[];
+export type { AccountPlatform, AccountSuggestion } from '@buildos/shared-agent-ops/knowledge';
+
+/** One person on the accounts board (/knowledge/accounts). */
+export interface AccountBoardRow {
+	id: string;
+	name: string;
+	summary: string | null;
+	/** Places this person is linked to, in column order. */
+	has: AccountPlatform[];
+	/** Of those, places known only from a DM or a connection, with no handle yet. */
+	weak: AccountPlatform[];
+	/** What each column shows: a number, a handle, "DM", "Contact". */
+	values: Partial<Record<AccountPlatform, string>>;
+	handles: Partial<Record<'instagram' | 'facebook' | 'linkedin', string>>;
+	/** Places the owner said they are not on. */
+	absent: AccountPlatform[];
+	/** Rows that are probably the same person, best first. */
+	suggestions: AccountSuggestion[];
 }
 
-export interface LinkedInQueuePage {
-	/** Phone contacts with no LinkedIn yet. */
-	phone_only: number;
-	/** Of those, how many have a likely LinkedIn twin (before `skip`). */
-	matchable: number;
-	items: LinkedInQueueItem[];
+export interface AccountBoard {
+	rows: AccountBoardRow[];
+	counts: {
+		people: number;
+		/** "Same person?" pairs left to answer. */
+		to_review: number;
+		linked: Record<AccountPlatform, number>;
+	};
 }
 
 export interface KnowledgeLinkedRecord {
@@ -522,13 +541,16 @@ export const knowledgeApi = {
 			{ signal }
 		);
 	},
-	/** Phone contacts with a likely LinkedIn twin, likeliest first (`skip`: skipped already). */
-	linkedinQueue(skip: string[] = []) {
-		const q = skip.length ? `?skip=${skip.join(',')}` : '';
-		return call<LinkedInQueuePage>(`/api/knowledge/linkedin-match${q}`);
+	/** The accounts board: everyone, what is in each column, and who is probably the same. */
+	accountBoard() {
+		return call<AccountBoard>(`/api/knowledge/accounts`);
 	},
-	linkedinQueueCount() {
-		return call<LinkedInQueuePage>(`/api/knowledge/linkedin-match?count=1`);
+	/** "Not on LinkedIn" (absent: true), or take that answer back. */
+	setAccountAbsent(entityId: string, platform: AccountPlatform, absent: boolean) {
+		return call<{ entity_id: string; platform: AccountPlatform; absent: boolean }>(
+			`/api/knowledge/accounts/absent`,
+			{ ...json({ entity_id: entityId, platform, absent }), method: 'POST' }
+		);
 	},
 	/** Look through every person for look-alikes and add them to the duplicates review. */
 	sweepDuplicates() {
@@ -736,11 +758,15 @@ export function knownVia(fact: KnowledgeFactView): string {
 			? 'Connected on LinkedIn'
 			: via === 'phone'
 				? 'In your phone contacts'
-				: via === 'client'
-					? 'A client'
-					: via
-						? `Via ${via}`
-						: 'You know them';
+				: via === 'instagram'
+					? q.dm === true
+						? 'You DM on Instagram'
+						: 'You follow each other on Instagram'
+					: via === 'client'
+						? 'A client'
+						: via
+							? `Via ${via}`
+							: 'You know them';
 	if (!since) return how;
 	const date = new Date(`${since}T00:00:00`);
 	return Number.isNaN(date.getTime())
