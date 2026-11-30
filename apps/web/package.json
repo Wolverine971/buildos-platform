@@ -153,7 +153,7 @@
 		"@codemirror/lang-markdown": "6.5.2",
 		"@codemirror/language": "6.12.1",
 		"@codemirror/lint": "6.9.8",
-		"@codemirror/search": "6.7.2",
+		"@codemirror/search": "6.7.3",
 		"@codemirror/state": "6.5.4",
 		"@codemirror/view": "6.39.12",
 		"@googleapis/calendar": "16.0.0",
