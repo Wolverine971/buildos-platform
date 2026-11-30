@@ -58,6 +58,18 @@ const OPENROUTER_ALLOWLIST: Record<string, AllowlistEntry> = {
 		policy: 'JEV_PROVIDER_POLICY',
 		reason: 'Tool-selection Jev body carries the shared Jev provider policy.'
 	},
+	'packages/agentic-chat-runtime/src/tools/pdf-page-pictures.ts': {
+		policy: 'provider: config.provider',
+		reason: 'PDF page vision forwards the private provider policy supplied by the web and worker hosts.'
+	},
+	'apps/web/src/routes/api/onto/assets/[id]/pages/[page]/read/+server.ts': {
+		policy: 'provider: OPENROUTER_PRIVATE_PROVIDER',
+		reason: 'The web PDF reader supplies the private provider policy to page vision.'
+	},
+	'apps/worker/src/workers/agentic-chat/tools/execution-adapter.ts': {
+		policy: 'provider: OPENROUTER_PRIVATE_PROVIDER',
+		reason: 'The worker PDF reader supplies the private provider policy to page vision.'
+	},
 	'apps/worker/src/workers/assets/assetOcrWorker.ts': {
 		policy: 'OPENROUTER_PRIVATE_PROVIDER',
 		reason: 'Image OCR body carries the private provider policy.'
