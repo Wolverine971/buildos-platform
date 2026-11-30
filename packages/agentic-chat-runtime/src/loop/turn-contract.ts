@@ -319,7 +319,9 @@ const OUTCOME_FIELD_ALIASES: Readonly<
 		facet_stage: 'props.facets.stage',
 		'facets.context': 'props.facets.context',
 		'facets.scale': 'props.facets.scale',
-		'facets.stage': 'props.facets.stage'
+		'facets.stage': 'props.facets.stage',
+		// The build-request flag (2026-11-29) lives in props beside the facets.
+		build_request: 'props.build_request'
 	})
 });
 

@@ -28,6 +28,7 @@ import {
 	doesToolExecutionRequireUserAction,
 	extractReviewedRequestExpectation,
 	isAgenticChatRequestFulfilledV1,
+	isBuildRequestProjectCreateArgs,
 	isControlToolName,
 	isPendingProposalCardExecution,
 	mutationBatchSha256,
@@ -81,6 +82,7 @@ import {
 	buildPartialMutationBatchSynthesisInstruction,
 	buildProviderPassBudgetSynthesisInstruction,
 	buildValidationRepairExhaustedSynthesisInstruction,
+	buildBuildRequestClosingInstruction,
 	renderDirectWriteReceipt,
 	renderOutputBudgetFailure,
 	renderWriteReceiptFallback
@@ -1195,6 +1197,24 @@ export class ProviderTurnState implements ToolRoundStreamState {
 			!clarificationRequiresToolFreeSynthesis
 				? this.directWriteReceiptText(completedToolRound.calls, roundExecutions)
 				: null;
+		if (writeReceipt && this.turnCreatedBuildRequestProject()) {
+			// The user asked BuildOS to build the thing itself (2026-11-29: a new
+			// signup pasted a Linux-distribution spec). "Done — created project"
+			// reads as "it's built", so the model writes the closing reply. The
+			// work is complete by the same checks as the receipt, so the pass is
+			// tool-free: it cannot re-propose the project or add unreviewed writes.
+			this.currentRequest = appendSystemInstruction(
+				forceToolFreeRequest(this.currentRequest),
+				buildBuildRequestClosingInstruction(buildWriteLedger(this.turnToolExecutions))
+			);
+			this.advance({ type: 'budget', limit: 'force_synthesis' });
+			return {
+				lane: 'forced_synthesis',
+				request: this.currentRequest,
+				usage: completedToolRound.usage,
+				clarification: null
+			};
+		}
 		if (writeReceipt) {
 			this.advance({ type: 'budget', limit: 'force_synthesis' });
 			return {
@@ -1219,6 +1239,16 @@ export class ProviderTurnState implements ToolRoundStreamState {
 			request: this.currentRequest,
 			usage: completedToolRound.usage
 		};
+	}
+
+	/** The model marked a project it created this turn as a build request (a tool argument). */
+	private turnCreatedBuildRequestProject(): boolean {
+		return this.turnToolExecutions.some(
+			({ toolCall, result }) =>
+				result.success &&
+				toolCall.function.name === 'create_onto_project' &&
+				isBuildRequestProjectCreateArgs(toolCall.function.arguments)
+		);
 	}
 
 	/**

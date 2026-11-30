@@ -1,6 +1,42 @@
 // packages/agentic-chat-runtime/src/loop/project-create-args.test.ts
 import { describe, expect, it } from 'vitest';
-import { normalizeProjectCreateArgs, validateProjectCreateArgs } from './project-create-args';
+import {
+	isBuildRequestProjectCreateArgs,
+	normalizeProjectCreateArgs,
+	validateProjectCreateArgs
+} from './project-create-args';
+
+describe('build-request flag', () => {
+	const project = { name: 'DehdashtOS', type_key: 'project.technical.software' };
+
+	it('is read from the tool argument, as an object or the raw JSON string', () => {
+		const flagged = { project: { ...project, props: { build_request: true } } };
+		expect(isBuildRequestProjectCreateArgs(flagged)).toBe(true);
+		expect(isBuildRequestProjectCreateArgs(JSON.stringify(flagged))).toBe(true);
+	});
+
+	it('is false unless the model set exactly true', () => {
+		expect(isBuildRequestProjectCreateArgs({ project })).toBe(false);
+		expect(
+			isBuildRequestProjectCreateArgs({
+				project: { ...project, props: { build_request: false } }
+			})
+		).toBe(false);
+		expect(
+			isBuildRequestProjectCreateArgs({
+				project: { ...project, props: { build_request: 'true' } }
+			})
+		).toBe(false);
+		// A project that merely talks about building something is not flagged.
+		expect(
+			isBuildRequestProjectCreateArgs({
+				project: { ...project, description: 'Build a complete bootable Linux distribution' }
+			})
+		).toBe(false);
+		expect(isBuildRequestProjectCreateArgs('{not json')).toBe(false);
+		expect(isBuildRequestProjectCreateArgs(null)).toBe(false);
+	});
+});
 
 describe('project create argument normalization', () => {
 	it('hoists nested entities and relationships without mutating the model payload', () => {

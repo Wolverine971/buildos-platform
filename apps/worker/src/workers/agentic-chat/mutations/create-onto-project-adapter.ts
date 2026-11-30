@@ -8,6 +8,7 @@ import { runGatewayWriteOp } from '@buildos/shared-agent-ops/gateway/op-executio
 import { type Database, type JsonObject } from '@buildos/shared-types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+	PROJECT_BUILD_REQUEST_PROP,
 	buildAgenticChatProjectContextDocumentV1,
 	normalizeAgenticChatProjectStateV1
 } from '@buildos/agentic-chat-runtime/loop';
@@ -292,14 +293,25 @@ function normalizeProjectProps(value: unknown): JsonObject {
 	if (!isRecord(value)) {
 		throw knownFailure('mutation_arguments_not_admitted', 'project.props must be an object');
 	}
-	const unsupported = Object.keys(value).filter((key) => key !== 'facets');
+	const unsupported = Object.keys(value).filter(
+		(key) => key !== 'facets' && key !== PROJECT_BUILD_REQUEST_PROP
+	);
 	if (unsupported.length > 0) {
 		throw knownFailure(
 			'mutation_arguments_not_admitted',
 			`project.props contains unsupported fields: ${unsupported.sort().join(', ')}`
 		);
 	}
-	if (value.facets === undefined) return {};
+	// Stored only when true: the onboarding receipt reads it off the project.
+	const buildRequest = value[PROJECT_BUILD_REQUEST_PROP];
+	if (buildRequest !== undefined && typeof buildRequest !== 'boolean') {
+		throw knownFailure(
+			'mutation_arguments_not_admitted',
+			`project.props.${PROJECT_BUILD_REQUEST_PROP} must be true or false`
+		);
+	}
+	const flags: JsonObject = buildRequest === true ? { [PROJECT_BUILD_REQUEST_PROP]: true } : {};
+	if (value.facets === undefined) return flags;
 	if (!isRecord(value.facets)) {
 		throw knownFailure(
 			'mutation_arguments_not_admitted',
@@ -325,7 +337,7 @@ function normalizeProjectProps(value: unknown): JsonObject {
 		}
 		facets[key] = candidate;
 	}
-	return Object.keys(facets).length > 0 ? { facets } : {};
+	return Object.keys(facets).length > 0 ? { ...flags, facets } : flags;
 }
 
 function normalizeProjectState(value: unknown): string {

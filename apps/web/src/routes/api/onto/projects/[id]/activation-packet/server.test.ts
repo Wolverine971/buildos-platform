@@ -101,6 +101,29 @@ describe('GET /api/onto/projects/[id]/activation-packet', () => {
 		expect(response.status).toBe(404);
 	});
 
+	it('says whether the person asked BuildOS to build the thing itself', async () => {
+		const recorded: RecordedQuery[] = [];
+		const flagFor = async (props: unknown) => {
+			const response = await GET(
+				createEvent(
+					{ onto_projects: { data: { ...PROJECT_ROW.data, props }, error: null } },
+					recorded
+				)
+			);
+			const body = await response.json();
+			return body.data.project.build_request;
+		};
+
+		expect(await flagFor({ build_request: true, facets: { stage: 'planning' } })).toBe(true);
+		expect(await flagFor({ facets: { stage: 'planning' } })).toBe(false);
+		// Only the model's own true counts; anything else is an ordinary project.
+		expect(await flagFor({ build_request: 'true' })).toBe(false);
+		expect(await flagFor(null)).toBe(false);
+		// The stub returns props whatever is selected; the real query has to ask for them.
+		const projectSelect = recorded.find((query) => query.table === 'onto_projects')?.select;
+		expect(projectSelect?.split(',').map((column) => column.trim())).toContain('props');
+	});
+
 	it('assembles project, counts, Start Here orientation, and sample entities', async () => {
 		const recorded: RecordedQuery[] = [];
 		const response = await GET(

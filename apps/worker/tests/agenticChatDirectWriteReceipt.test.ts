@@ -87,7 +87,8 @@ const SURFACE: ChatToolDefinition[] = [
 	readDefinition('get_project_overview'),
 	writeDefinition('create_onto_task'),
 	writeDefinition('create_onto_goal'),
-	writeDefinition('link_onto_entities')
+	writeDefinition('link_onto_entities'),
+	writeDefinition('create_onto_project')
 ];
 
 function executionInput(): AgenticChatWorkerExecutionInputV1 {
@@ -357,7 +358,12 @@ function batchLaneProvider(
 		},
 		2_000,
 		16,
-		{ createOntoTask: true, createOntoGoal: true, linkOntoEntities: true }
+		{
+			createOntoTask: true,
+			createOntoGoal: true,
+			linkOntoEntities: true,
+			createOntoProject: true
+		}
 	);
 }
 
@@ -553,6 +559,177 @@ describe('reviewed write receipt text', () => {
 			.join('');
 		expect(text).toContain('unfinished');
 		expect(text).not.toContain('Done:');
+	});
+});
+
+/**
+ * A reviewed create_onto_project through its closing step. `buildRequest`: the
+ * model marked the project as something the user asked BuildOS to build itself.
+ * `tasks`: the reviewer's checklist also holds a goal and tasks, created in a
+ * second reviewed stage after the project returns its id.
+ */
+async function runReviewedProjectCreate(buildRequest: boolean, options: { tasks?: number } = {}) {
+	const taskCount = options.tasks ?? 0;
+	const projectId = 'b0000000-0000-4000-8000-000000000001';
+	const call = {
+		id: 'create-project',
+		name: 'create_onto_project',
+		args: {
+			project: {
+				name: 'DehdashtOS',
+				type_key: 'project.technical.software',
+				...(buildRequest ? { props: { build_request: true } } : {})
+			},
+			entities: [],
+			relationships: []
+		}
+	};
+	const planCalls = Array.from({ length: taskCount }, (_, index) => ({
+		id: `create-task-${index}`,
+		name: 'create_onto_task',
+		args: { project_id: projectId, title: `Stage ${index + 1}` }
+	}));
+	const sha = (calls: Array<{ id: string; name: string; args: JsonObject }>) =>
+		mutationBatchSha256(
+			buildMutationBatch(
+				calls.map((entry) => ({
+					...entry,
+					canonicalProviderArguments: canonicalizeAgenticChatJson(entry.args)
+				}))
+			)
+		);
+	const request_expectation = {
+		outcomes: [
+			{ action: 'create', entity_kind: 'project', minimum_successful_effects: 1 },
+			...(taskCount > 0
+				? [{ action: 'create', entity_kind: 'task', minimum_successful_effects: 1 }]
+				: [])
+		]
+	};
+	const approvalArgs = (batchSha: string, first: boolean) => ({
+		reason: 'Requested plan',
+		batch_sha256: batchSha,
+		reference_candidates: [],
+		...(first ? { request_expectation } : {})
+	});
+	const reviewer = clientWithRounds([
+		toolRound([
+			{
+				id: 'approval-1',
+				name: 'approve_mutation_batch_review',
+				args: approvalArgs(sha([call]), true)
+			}
+		]),
+		...(taskCount > 0
+			? [
+					toolRound([
+						{
+							id: 'approval-2',
+							name: 'approve_mutation_batch_review',
+							args: approvalArgs(sha(planCalls), false)
+						}
+					])
+				]
+			: [])
+	]);
+	const client = clientWithRounds([
+		toolRound([call]),
+		...(taskCount > 0 ? [toolRound(planCalls)] : []),
+		synthesisRound('I cannot build DehdashtOS itself. I saved your brief as a project.')
+	]);
+	const invocation = await prepare(batchLaneProvider(client, { reviewer }));
+	let round = 2;
+	const approve = (steps: AgenticChatProviderStepV1[], batchSha: string) => {
+		const approval = steps.find(
+			(step): step is ReadStep =>
+				step.type === 'read_tool' && step.toolName === 'approve_mutation_batch_review'
+		);
+		expect(approval).toBeDefined();
+		return collect(
+			invocation.continueWithToolResults!({
+				round: round++,
+				results: [
+					readResult(approval!, {
+						status: 'mutation_batch_review_approved',
+						batch_sha256: batchSha,
+						request_expectation
+					})
+				]
+			})
+		);
+	};
+	const projectWrites = await approve(await collect(invocation.stream()), sha([call]));
+	expect(mutatingSteps(projectWrites)).toHaveLength(1);
+	let closing = await collect(
+		invocation.continueWithToolResults!({
+			round: round++,
+			results: [
+				succeeded(mutatingSteps(projectWrites)[0]!, {
+					project_id: projectId,
+					project: { id: projectId, name: 'DehdashtOS' }
+				})
+			]
+		})
+	);
+	if (taskCount > 0) {
+		const taskWrites = await approve(closing, sha(planCalls));
+		expect(mutatingSteps(taskWrites)).toHaveLength(taskCount);
+		closing = await collect(
+			invocation.continueWithToolResults!({
+				round: round++,
+				results: taskResults(taskWrites)
+			})
+		);
+	}
+	const text = closing
+		.filter((step) => step.type === 'text_delta')
+		.map((step) => step.text)
+		.join('');
+	const lastRequest = client.stream.mock.calls.at(-1)![0];
+	const lastInstruction = String(lastRequest.messages.at(-1)?.content ?? '');
+	return { client, text, closing, lastRequest, lastInstruction };
+}
+
+describe('a project the user asked BuildOS to build', () => {
+	it('closes an ordinary project create on the receipt', async () => {
+		const { client, text } = await runReviewedProjectCreate(false);
+		expect(client.stream).toHaveBeenCalledTimes(1);
+		expect(text).toBe('Done — created project “DehdashtOS”.');
+	});
+
+	it('has the model write the closing reply, with no tools, when nothing else was owed', async () => {
+		const { client, text, closing, lastRequest, lastInstruction } =
+			await runReviewedProjectCreate(true);
+		expect(client.stream).toHaveBeenCalledTimes(2);
+		expect(text).toContain('I cannot build DehdashtOS itself');
+		expect(text).not.toContain('Done — created project');
+		// Tool-free: the reply cannot re-propose the project or add unreviewed writes.
+		expect(lastRequest.toolChoice).toBe('none');
+		expect(lastRequest.tools).toEqual([]);
+		// No tasks were saved, so the reply is told to name none.
+		expect(lastInstruction).toContain('BuildOS cannot build it itself');
+		expect(lastInstruction).toContain('No tasks were created: name no task');
+		expect(closing.at(-1)).toMatchObject({ type: 'finish', finishedReason: 'stop' });
+	});
+
+	it('keeps working until the plan is saved, then closes the same way', async () => {
+		const { client, text, closing, lastRequest, lastInstruction } =
+			await runReviewedProjectCreate(true, { tasks: 3 });
+		// Project stage, task stage, closing reply.
+		expect(client.stream).toHaveBeenCalledTimes(3);
+		expect(text).toContain('I cannot build DehdashtOS itself');
+		expect(text).not.toContain('Done');
+		expect(lastRequest.toolChoice).toBe('none');
+		expect(lastInstruction).toContain('3 tasks were created: name the one to start with');
+		expect(closing.at(-1)).toMatchObject({ type: 'finish', finishedReason: 'stop' });
+	});
+
+	it('still closes an ordinary project and its tasks on the receipt', async () => {
+		const { client, text } = await runReviewedProjectCreate(false, { tasks: 3 });
+		expect(client.stream).toHaveBeenCalledTimes(2);
+		expect(text).toContain('Created project “DehdashtOS”');
+		expect(text).toContain('Stage 3');
+		expect(text).not.toContain('I cannot build');
 	});
 });
 

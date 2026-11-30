@@ -1707,6 +1707,9 @@ describe('buildLitePromptEnvelope', () => {
 		expect(envelope.systemPrompt).not.toContain('declare_turn_contract');
 		expect(envelope.systemPrompt).not.toContain('create_onto_goal');
 		expect(envelope.systemPrompt).not.toContain('create_onto_task');
+		// The build-request guidance speaks of separate goal and task calls; only
+		// the reviewed workflow has them.
+		expect(envelope.systemPrompt).not.toContain('build_request');
 		// The surface is owned by the runtime catalog; this builder only needs the
 		// creation tools its prose names to be mounted.
 		expect(envelope.toolsSummary.directTools).toEqual(
@@ -1748,9 +1751,21 @@ describe('buildLitePromptEnvelope', () => {
 		const workflow = envelope.sections.find((section) => section.id === 'focus_purpose');
 		const workflowLines = (workflow?.content ?? '')
 			.split('Project creation workflow:')[1]
+			?.split('\n\n')[0]
 			?.split('\n')
 			.filter((line) => line.startsWith('- '));
 		expect(workflowLines).toHaveLength(4);
+		// 2026-11-29: half of recent signups asked BuildOS to make the thing itself.
+		// The model states that through a tool argument and owes them a plain reply.
+		const buildRequestLines = (workflow?.content ?? '')
+			.split('When the user asks BuildOS to make the thing itself:')[1]
+			?.split('\n')
+			.filter((line) => line.startsWith('- '));
+		expect(buildRequestLines).toHaveLength(3);
+		expect(envelope.systemPrompt).toContain(
+			'set project.props.build_request to true on create_onto_project'
+		);
+		expect(envelope.systemPrompt).toContain('one sentence that BuildOS cannot build it itself');
 		expect(envelope.systemPrompt).not.toContain(
 			'Keep project status separate from lifecycle stage'
 		);

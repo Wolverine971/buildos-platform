@@ -30,6 +30,37 @@ function isRecord(value: unknown): value is JsonRecord {
 	return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+/**
+ * `project.props.build_request`: the model's own statement that the user asked
+ * BuildOS to produce the finished thing (write the software, build the system,
+ * generate the file) instead of organizing the work. BuildOS cannot do that.
+ * 5 of 10 new accounts in late 2026 opened this way and were answered "Done —
+ * created project"; four never sent a second message. The flag is a tool
+ * argument, never inferred from the words of the message, and three places read
+ * it: the closing reply (kept as a model pass), the reviewer (the plan is the
+ * commission), and the onboarding receipt.
+ */
+export const PROJECT_BUILD_REQUEST_PROP = 'build_request';
+
+export const BUILD_REQUEST_FLAG_DESCRIPTION =
+	'true only when the user asked BuildOS to produce the finished thing itself: write the software, build the system, generate the file, or carry out the work. BuildOS organizes and tracks work and cannot produce it. Omit when they asked to organize, plan, or track work they will do.';
+
+/** True when create_onto_project arguments carry the build-request flag. */
+export function isBuildRequestProjectCreateArgs(args: unknown): boolean {
+	let value = args;
+	if (typeof value === 'string') {
+		try {
+			value = JSON.parse(value);
+		} catch {
+			return false;
+		}
+	}
+	if (!isRecord(value) || !isRecord(value.project) || !isRecord(value.project.props)) {
+		return false;
+	}
+	return value.project.props[PROJECT_BUILD_REQUEST_PROP] === true;
+}
+
 function areJsonValuesEquivalent(left: unknown, right: unknown): boolean {
 	if (Object.is(left, right)) return true;
 

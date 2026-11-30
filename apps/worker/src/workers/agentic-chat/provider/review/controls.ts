@@ -33,7 +33,11 @@ export const SEMANTIC_COMMISSION_GUIDANCE = Object.freeze([
 	"A required_fields entry without a declared change is a postcondition the agent satisfies at execution, not a missing value. Implementation defaults such as type_key, state_key, position, or a description or short heading for a new container are the agent's choice and are validated or defaulted by the tool at execution; never revise a contract or ask the user over them.",
 	'An unstated optional classification such as a task type_key on a create is an implementation default: approve it omitted or plausibly set; revise only a contradiction of a stated one. Reclassifying an entity unasked is uncommissioned.',
 	"When the user gives a day without a time, the entity's existing time of day carries over; that is a resolved value, not a missing one. Never ask what time to use.",
-	'A priority, scheduling, or completion instruction commissions only that change. Do not add workflow-state transitions the user did not state (for example in_progress because something became top priority).'
+	'A priority, scheduling, or completion instruction commissions only that change. Do not add workflow-state transitions the user did not state (for example in_progress because something became top priority).',
+	// 2026-11-29: a new user pasted a full build spec for a Linux distribution; the
+	// checklist held the project alone and the turn closed on "Done — created project"
+	// with nothing to act on. The acting model states the reading through this argument.
+	"project.props.build_request on a create_onto_project call, held or already executed this turn, says the user asked BuildOS to produce a finished thing (software, a built system, a file), which BuildOS cannot do. Check it against the user's own message: when they asked only to organize, plan, or track work, it is a wrong value on the held call. When it holds, setting that work up as a plan is the commission, and the one sanctioned substitution for it: the project, one goal for the finished thing, and a task for each stage or part of the work their message describes (at most 7). A stage their message does not describe stays uncommissioned. In request_expectation record this plan as a floor: the project create, one goal create, and one task create with minimum_successful_effects 1, with no labels and no changes on the goal or task outcomes, and do not list build_request."
 ]);
 
 /**
