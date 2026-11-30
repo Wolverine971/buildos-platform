@@ -88,7 +88,7 @@ function createCreateSupabase(insertedAsset: AssetRow) {
 	const deleteEq = vi.fn().mockResolvedValue({ data: null, error: null });
 
 	const assetsTable = {
-		insert: vi.fn(() => insertSelectChain),
+		insert: vi.fn((_row: AssetRow) => insertSelectChain),
 		delete: vi.fn(() => ({ eq: deleteEq }))
 	};
 
