@@ -2,7 +2,7 @@
 
 # 171 — Worker job safety net (Codex run)
 
-**Status:** W0 mapped. W1 and W2 implemented and verified. W3–W4 open. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P2
+**Status:** W0 mapped. W1 verified. W2 live in production. W3 voice-note transcription verified. Other W3 jobs and W4 remain open. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P2
 
 **DJ (2026-11-28):** has spare Codex usage and wants it spent on a big, finishable job inside BuildOS. Picked "give the worker a safety net".
 
@@ -135,6 +135,9 @@ Then delete this tracker and its README row (see `tasker/README.md`, "Maintenanc
 
 - `ddc9460d3` — At rollout, previously generated ZIPs could still be downloaded. The migration expires existing requests and returns their allowance. Only a worker that claims attempt-specific parts can publish a replacement.
 
+- `312e1b849` — A transcription failure could modify another owner's note. Losing the response to a successful transcript save could also downgrade the note and charge the next attempt. Reads and writes now check the queue owner, writes compare the note revision, and the worker rereads the row before repeating a save.
+- `a62ec4d50` — One background job made two HTTP requests on a credit error and six on a rate limit. Background transcription now returns the first limit to the queue for its normal spaced retry. The note reports failure when the queue exhausts its attempts.
+
 ### W1 verification
 
 Tested code revision `af79c38fd`. DJ requested direct commits on main. All transport, synthesis and storage calls in these checks are fakes. The database checks use disposable local PostgreSQL.
@@ -173,7 +176,26 @@ pnpm db:rehearse supabase/migrations/20261125210000_account_deletion_beta_member
 
 **Broken on purpose.** The original ZIP included collaborator-authored records and bytes from a mismatched asset. Removing the contact-method owner filter exposed the second account's marker. Removing the export owner filter let a foreign reference reach the claim. Tracking uploads only after acknowledgement left an obsolete part. Ignoring completion errors falsely reported success, while losing a committed response originally deleted the ready archive. PostgreSQL accepted a displaced completion before the fix, and removing the path-shape check let a foreign stored pointer publish. The original route gave a last-minute link a full hour. Ignoring Storage's actual token expiry released a late signature. Before the cutover migration, all four old requests stayed active or ready. The account panel also counted a withdrawn request against the daily allowance.
 
-**Rollout.** Apply `20261129165434_fence_user_data_export_completion.sql`, deploy the updated worker and web app, then apply `20261129170905_expire_unverified_account_exports.sql`. The second migration expires every queued, running or ready export at that point and restores its request allowance. Reapplying it preserves replacements. Old download pages stop signing immediately. A Storage URL issued before the cutover can work until its existing expiry, up to one hour. The existing retention job removes withdrawn objects. Both migrations were rehearsed on local PostgreSQL. Production application is pending.
+**Production rollout, November 29.** Vercel and the general Railway worker were serving the CI-verified revision `b35245c4e`. Rehearsal on a fresh schema snapshot passed all standing checks and found no new role-probe failures. Applied and recorded `20261129165434` and then `20261129170905` on linked production. The deployed function fingerprints matched the rehearsal and the attempt constraint was validated. The worker role can complete exports. The authenticated role can request exports and cannot complete them. The cutover withdrew zero requests. The worker remained healthy and the anonymous download route returned HTTP 401 for a synthetic ID.
+
+### W3 voice-note verification
+
+Tested code revision `a62ec4d50`. The processor tests drive two owners, changes during a simulated provider call, failures on either side of a transcript commit and repeated queue attempts. The provider-limit cases run the shared transcription client with a fake HTTP transport.
+
+```sh
+test-gate run pnpm --filter @buildos/smart-llm build
+test-gate run env VITEST_MAX_WORKERS=1 pnpm --filter @buildos/worker exec vitest run tests/voiceNoteTranscriptionJob.test.ts tests/voiceNoteStorage.test.ts
+test-gate run env VITEST_MAX_WORKERS=1 pnpm --filter @buildos/smart-llm exec vitest run src/smart-llm-service.test.ts
+test-gate run pnpm --filter @buildos/worker typecheck
+test-gate run pnpm --filter @buildos/worker typecheck:tests
+test-gate run pnpm --filter @buildos/worker lint
+```
+
+22 worker and storage tests and 76 shared-client tests passed. Both worker typechecks passed. Worker lint reported zero errors and 78 existing warnings.
+
+**Broken on purpose.** The original worker read a foreign row, accepted mismatched metadata, overwrote edited notes and repeated a paid call after a lost save reply. Removing the revision and deletion checks lost an unrelated metadata edit and allowed work on a deleted note. Ignoring pre-commit and post-commit write faults failed both replay cases. Without the provider-limit guard, the HTTP transport received two requests for 402 and six for 429 in a single attempt.
+
+**Open W3 risk.** Overlapping builds can both reach the transcription provider. A process crash after the provider accepts audio and before a durable result exists can also lead to a second charge. OCR, indexing and the other paid-read jobs remain open.
 
 ## Not covered by this run
 

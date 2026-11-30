@@ -56,7 +56,7 @@ uses knowledge features.
 | [145 — People layer launch](145-people-layer-launch.md)                                    | P2  | Nobody has used sharing yet (0 requests, 0 joins). One free two-account run proves it; it now also covers the leftovers of 140, 141 and 143. DJ: the 7 editors with agents on Write.                |
 | [38 — Live verification debt](38-live-verification-debt.md)                                | P2  | The "built, never walked live" list: fresh-account walk (pair with 121), chat calendar writes (0 prod runs since 10-04), phone-width checks, paid reruns moved in from 146/157/159.                 |
 | [148 — iPhone app](148-mobile-app.md)                                                      | P2  | Has never run on a real iPhone. Blocked on DJ's Apple Developer + Expo accounts; the account-deletion proof (103) gates App Review.                                                                 |
-| [171 — Worker job safety net](171-worker-job-safety-net.md) | P2 | Outbound jobs and account export verified. Paid reads and state machines remain. Rollout migrations are listed in the tracker. |
+| [171 — Worker job safety net](171-worker-job-safety-net.md) | P2 | Account export is live. Outbound jobs and the first voice transcription fixes are verified. Other paid reads and worker state machines remain. |
 
 ## Needs DJ
 
