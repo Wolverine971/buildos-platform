@@ -529,6 +529,7 @@ export class OpenRouterClient {
 	async callOpenRouterTranscription(params: {
 		model: string;
 		inputAudio: { data: string; format: string };
+		singleAttempt?: boolean;
 		temperature?: number;
 		timeoutMs: number;
 		provider?: Record<string, unknown>;
@@ -547,6 +548,7 @@ export class OpenRouterClient {
 		try {
 			const response = await this.fetchImpl(transcriptionUrl, {
 				method: 'POST',
+				...(params.singleAttempt ? { redirect: 'error' as const } : {}),
 				headers,
 				body: JSON.stringify({
 					model: params.model,
@@ -554,7 +556,11 @@ export class OpenRouterClient {
 					...(params.temperature === undefined
 						? {}
 						: { temperature: params.temperature }),
-					...(params.provider ? { provider: params.provider } : {})
+					...(params.singleAttempt
+						? { provider: { ...params.provider, allow_fallbacks: false } }
+						: params.provider
+							? { provider: params.provider }
+							: {})
 				}),
 				signal: AbortSignal.timeout(Math.max(1, Math.floor(params.timeoutMs)))
 			});

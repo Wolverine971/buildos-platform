@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / 'scripts/migration-rehearsal'))
 from rehearse import LocalCluster, RehearsalError, bootstrap_sql, prepare_dump, resolve_pg_bin
 from campaign_claim_races import check_campaign_claim_races
 from calendar_sms_race import check_calendar_sms_race
+from voice_transcription_race import check_voice_transcription_race
 
 FIXTURE = ROOT / 'supabase/tests/fixtures/current-schema'
 
@@ -136,7 +137,8 @@ def run(args):
                 finally:
                     db.sql(f'DROP DATABASE {name} WITH (FORCE);')
             for contract, race in [('email_campaign_daily_cap.check.sql', check_campaign_claim_races),
-                                   ('schedule_calendar_sms_once.check.sql', check_calendar_sms_race)]:
+                                   ('schedule_calendar_sms_once.check.sql', check_calendar_sms_race),
+                                   ('voice_note_transcription_dispatch.check.sql', check_voice_transcription_race)]:
                 if args.check and contract not in args.check:
                     continue
                 name = template + '_race'

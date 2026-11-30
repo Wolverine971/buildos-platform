@@ -94,6 +94,7 @@ const SAFE_LLM_ERROR_NAMES = new Set([
 	'LLMRequestCancelledError',
 	'LLMRequestTimeoutError',
 	'OpenRouterEmptyContentError',
+	'OpenRouterHTTPError',
 	'OpenRouterTruncatedContentError',
 	'SyntaxError',
 	'TimeoutError',

@@ -40,16 +40,8 @@ function getTranscriptionSource(metadata: Json): string {
 const OPENROUTER_API_KEY =
 	process.env.PRIVATE_OPENROUTER_API_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim();
 const DEFAULT_TRANSCRIPTION_MODEL = 'openai/gpt-transcribe';
-const DEFAULT_TRANSCRIPTION_FALLBACK_MODELS = ['openai/gpt-4o-mini-transcribe'];
 const TRANSCRIPTION_MODEL =
 	process.env.TRANSCRIPTION_OPENROUTER_MODEL?.trim() || DEFAULT_TRANSCRIPTION_MODEL;
-const TRANSCRIPTION_FALLBACK_MODELS =
-	process.env.TRANSCRIPTION_OPENROUTER_FALLBACK_MODELS === undefined
-		? DEFAULT_TRANSCRIPTION_FALLBACK_MODELS
-		: process.env.TRANSCRIPTION_OPENROUTER_FALLBACK_MODELS.split(',')
-				.map((model) => model.trim())
-				.filter(Boolean);
-
 const BASE_VOCABULARY = 'BuildOS, ontology, daily brief, phase, project context';
 
 function normalizeMimeType(mimeType: string | null): string {
@@ -122,7 +114,8 @@ export async function processVoiceNoteTranscriptionJob(
 		throw new PermanentQueueError('invalid_metadata', 'Invalid voice note transcription job');
 	}
 	let voiceNote: VoiceNoteRecord | null = null;
-	let stage: 'validate' | 'fetch' | 'download' | 'transcribe' | 'update' | 'unknown' = 'validate';
+	let stage: 'validate' | 'fetch' | 'download' | 'claim' | 'transcribe' | 'update' = 'validate';
+	let dispatchId: string | null = null;
 	let errorType: 'validation_error' | 'database_error' | 'api_error' | 'llm_error' | 'unknown' =
 		'unknown';
 	let transcriptionStartTime: number | null = null;
@@ -165,10 +158,34 @@ export async function processVoiceNoteTranscriptionJob(
 
 		const mimeType = normalizeMimeType(voiceNote.mime_type || audioBlob.type);
 		const audioBuffer = await audioBlob.arrayBuffer();
-		const models = [TRANSCRIPTION_MODEL, ...TRANSCRIPTION_FALLBACK_MODELS].filter(
-			(model, index, candidates) => candidates.indexOf(model) === index
-		);
+		stage = 'claim';
+		errorType = 'database_error';
+		job.signal.throwIfAborted();
+		if (!job.queueRowId || !job.processingToken) {
+			throw new PermanentQueueError(
+				'missing_queue_claim',
+				'Voice transcription requires a claimed queue job'
+			);
+		}
+		const claim = await supabase.rpc('claim_voice_note_transcription', {
+			p_voice_note_id: voiceNoteId,
+			p_queue_row_id: job.queueRowId,
+			p_processing_token: job.processingToken,
+			p_note_updated_at: voiceNote.updated_at
+		});
+		if (claim.error) throw new Error(claim.error.message);
+		dispatchId = claim.data;
+		if (!dispatchId) {
+			if (voiceNote.transcription_status === 'failed') {
+				throw new PermanentQueueError(
+					'transcription_held',
+					'Transcription already attempted or no longer eligible'
+				);
+			}
+			return { success: true, voiceNoteId, skipped: true, reason: 'dispatch_not_granted' };
+		}
 
+		job.signal.throwIfAborted();
 		stage = 'transcribe';
 		errorType = 'llm_error';
 		transcriptionStartTime = Date.now();
@@ -185,8 +202,8 @@ export async function processVoiceNoteTranscriptionJob(
 			},
 			userId,
 			vocabularyTerms: BASE_VOCABULARY,
-			stopOnProviderLimit: true,
-			models
+			singleAttempt: true,
+			models: [TRANSCRIPTION_MODEL]
 		});
 		const transcript = transcription.text.trim();
 		if (!transcript) {
@@ -249,17 +266,29 @@ export async function processVoiceNoteTranscriptionJob(
 		};
 
 		const status = error instanceof Error && 'status' in error ? error.status : undefined;
-		const retryingProviderLimit =
+		const providerRejected =
 			stage === 'transcribe' &&
-			(status === 402 || status === 429) &&
-			job.maxAttempts !== undefined &&
-			job.attempts + 1 < job.maxAttempts;
+			error instanceof Error &&
+			error.name === 'OpenRouterHTTPError' &&
+			(status === 402 || status === 429);
+		if (dispatchId && providerRejected) {
+			const release = await supabase.rpc('release_rejected_voice_note_transcription', {
+				p_voice_note_id: voiceNoteId,
+				p_dispatch_id: dispatchId
+			});
+			if (release.error) throw new Error(release.error.message);
+		}
+		const retryingProviderLimit =
+			providerRejected && job.maxAttempts !== undefined && job.attempts + 1 < job.maxAttempts;
 
-		if (voiceNote && !retryingProviderLimit) {
+		const heldFailure = dispatchId !== null && !providerRejected;
+		if (voiceNote && stage !== 'claim' && !retryingProviderLimit) {
 			await updateUnchangedNote(voiceNote, {
 				transcription_status: 'failed',
 				transcription_model: transcriptionModel,
-				transcription_error: message,
+				transcription_error: heldFailure
+					? message + ' Automatic resubmission is disabled to prevent a second charge.'
+					: message,
 				metadata: fallbackMetadata
 			});
 		}
@@ -283,6 +312,7 @@ export async function processVoiceNoteTranscriptionJob(
 			}
 		});
 
+		if (heldFailure) throw new PermanentQueueError('transcription_dispatch_held', message);
 		throw error;
 	}
 }

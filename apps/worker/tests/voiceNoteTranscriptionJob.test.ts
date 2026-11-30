@@ -1,6 +1,7 @@
 // apps/worker/tests/voiceNoteTranscriptionJob.test.ts
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SmartLLMService, type TranscriptionOptions } from '@buildos/smart-llm';
+import { deferred } from './helpers/deferred';
 import { classifyQueueError } from '../src/lib/queueErrors';
 import type { ProcessingJob } from '../src/lib/supabaseQueue';
 import type { VoiceNoteTranscriptionJobMetadata } from '@buildos/shared-types';
@@ -9,10 +10,20 @@ const ports = vi.hoisted(() => {
 	vi.stubEnv('PRIVATE_OPENROUTER_API_KEY', 'unit-test-only');
 	vi.stubEnv('TRANSCRIPTION_OPENROUTER_MODEL', 'first-test-model');
 	vi.stubEnv('TRANSCRIPTION_OPENROUTER_FALLBACK_MODELS', 'second-test-model');
-	return { from: vi.fn(), download: vi.fn(), transcribe: vi.fn(), logError: vi.fn() };
+	return {
+		from: vi.fn(),
+		rpc: vi.fn(),
+		download: vi.fn(),
+		transcribe: vi.fn(),
+		logError: vi.fn()
+	};
 });
 vi.mock('../src/lib/supabase', () => ({
-	supabase: { from: ports.from, storage: { from: () => ({ download: ports.download }) } }
+	supabase: {
+		rpc: ports.rpc,
+		from: ports.from,
+		storage: { from: () => ({ download: ports.download }) }
+	}
 }));
 vi.mock('../src/lib/errorLogger', () => ({ logWorkerError: ports.logError }));
 vi.mock('../src/lib/services/smart-llm-service', () => ({
@@ -32,6 +43,8 @@ function job(
 ): ProcessingJob<VoiceNoteTranscriptionJobMetadata> {
 	return {
 		id: 'voice-1',
+		queueRowId: '40000000-0000-4000-8000-000000000001',
+		processingToken: '50000000-0000-4000-8000-000000000001',
 		userId: owner,
 		correlationId: null,
 		attempts: 0,
@@ -42,7 +55,10 @@ function job(
 	};
 }
 
-function fixture(overrides: Record<string, unknown> = {}, fault?: 'before' | 'after') {
+function fixture(
+	overrides: Record<string, unknown> = {},
+	fault?: 'before' | 'after' | (() => Promise<never>)
+) {
 	const note: Record<string, unknown> = {
 		id,
 		user_id: owner,
@@ -56,6 +72,21 @@ function fixture(overrides: Record<string, unknown> = {}, fault?: 'before' | 'af
 		updated_at: now,
 		...overrides
 	};
+	let held: string | null = null;
+	ports.rpc.mockImplementation(async (name: string, args: Record<string, string>) => {
+		if (name === 'claim_voice_note_transcription') {
+			expect(args.p_voice_note_id).toBe(id);
+			expect(args.p_queue_row_id).toBeTruthy();
+			expect(args.p_processing_token).toBeTruthy();
+			if (held) return { data: null, error: null };
+			held = crypto.randomUUID();
+			return { data: held, error: null };
+		}
+		expect(name).toBe('release_rejected_voice_note_transcription');
+		expect(args).toEqual({ p_voice_note_id: id, p_dispatch_id: held });
+		held = null;
+		return { data: null, error: null };
+	});
 	const reads: unknown[] = [];
 	let revision = 0;
 	ports.from.mockImplementation(() => {
@@ -65,6 +96,8 @@ function fixture(overrides: Record<string, unknown> = {}, fault?: 'before' | 'af
 			if (!filters.every((matches) => matches())) return { data: null, error: null };
 			if (!patch) reads.push(note.user_id);
 			else {
+				if (typeof fault === 'function' && patch.transcription_status === 'complete')
+					return fault();
 				if (fault === 'before' && patch.transcription_status === 'complete') {
 					fault = undefined;
 					return { data: null, error: { message: 'write interrupted' } };
@@ -93,7 +126,7 @@ function fixture(overrides: Record<string, unknown> = {}, fault?: 'before' | 'af
 			},
 			single: async () => run(),
 			maybeSingle: async () => run(),
-			then: (resolve: (value: ReturnType<typeof run>) => unknown) =>
+			then: (resolve: (value: Awaited<ReturnType<typeof run>>) => unknown) =>
 				Promise.resolve(run()).then(resolve)
 		};
 		return query;
@@ -221,7 +254,7 @@ it('saves the existing result across an unrelated edit', async () => {
 });
 
 // Failure: a provider limit triggers retries and fallback calls inside every queue attempt.
-// Trigger: the HTTP transport returns 402 or 429 with two models configured, including on the last allowed job attempt.
+// Trigger: the HTTP transport returns 402 or 429 on both eligible and exhausted queue attempts.
 // Expected: exactly one HTTP call per queue attempt, an eligible note stays pending, and exhaustion records failure.
 it.each([402, 429])('lets the queue back off after HTTP %i', async (status) => {
 	const http = vi.fn(
@@ -244,3 +277,112 @@ it.each([402, 429])('lets the queue back off after HTTP %i', async (status) => {
 		expect(note.transcription_status).toBe(attempts === 0 ? 'pending' : 'failed');
 	}
 });
+
+// Failure: overlapping jobs send the same audio twice or discard the first worker's result.
+// Trigger: hold its provider reply while another queue row handles the same note.
+// Expected: one send, the note stays pending during overlap and the original transcript completes it.
+it('admits one of two overlapping jobs for one note', async () => {
+	const { note } = fixture();
+	const started = deferred<void>();
+	const reply = deferred<void>();
+	ports.transcribe.mockImplementationOnce(async () => {
+		started.resolve();
+		await reply.promise;
+		return { text: 'Only paid result', model: 'test' };
+	});
+	const first = processVoiceNoteTranscriptionJob(job());
+	await started.promise;
+	try {
+		await expect(
+			processVoiceNoteTranscriptionJob({ ...job(), queueRowId: other })
+		).resolves.toMatchObject({ skipped: true });
+		expect(note.transcription_status).toBe('pending');
+		expect(ports.transcribe).toHaveBeenCalledTimes(1);
+	} finally {
+		reply.resolve();
+		await first;
+	}
+	expect(note).toMatchObject({
+		transcript: 'Only paid result',
+		transcription_status: 'complete'
+	});
+});
+
+// Failure: a worker resends audio after an ambiguous provider or database response.
+// Trigger: lose a request response, get invalid or empty output, or interrupt every transcript save, then replay with a fresh token.
+// Expected: one HTTP POST across both jobs, an observable failure, and no replacement charge.
+it.each(['network', 'server', 'prompt rejection', 'empty', 'malformed', 'save'])(
+	'holds the dispatch after %s failure',
+	async (fault) => {
+		const { note } = fixture();
+		const http = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
+			if (fault === 'network') throw new TypeError('lost response');
+			if (fault === 'server') return new Response('{}', { status: 503 });
+			if (fault === 'prompt rejection') return new Response('{}', { status: 422 });
+			if (fault === 'malformed') return new Response('{');
+			return Response.json({ text: fault === 'empty' ? '' : 'Paid result' });
+		});
+		const service = new SmartLLMService({ apiKey: 'unit-test-only', fetch: http });
+		ports.transcribe.mockImplementation(async (options: TranscriptionOptions) => {
+			const result = await service.transcribeAudio({ ...options, initialRetryDelayMs: 0 });
+			if (fault === 'save') {
+				// The paid result is lost before the first save reaches the database.
+				ports.from.mockImplementationOnce(() => {
+					throw new Error('database disconnected');
+				});
+			}
+			return result;
+		});
+		await expect(processVoiceNoteTranscriptionJob(job())).rejects.toThrow();
+		await expect(
+			processVoiceNoteTranscriptionJob({ ...job(), processingToken: other })
+		).rejects.toMatchObject({ kind: 'permanent' });
+		expect(note.transcription_status).toBe('failed');
+		expect(http).toHaveBeenCalledTimes(1);
+		const request = http.mock.calls[0]?.[1];
+		expect(request?.redirect).toBe('error');
+		expect(JSON.parse(String(request?.body)).provider.allow_fallbacks).toBe(false);
+	}
+);
+
+// Failure: a lost acknowledgement of a committed claim authorizes a fresh worker to send.
+// Trigger: commit the claim, lose its acknowledgement before sending any audio, and restart the job.
+// Expected: both invocations together make zero paid requests.
+it('fails closed when the dispatch acknowledgement is lost', async () => {
+	fixture();
+	const reserve = ports.rpc.getMockImplementation()!;
+	ports.rpc.mockImplementationOnce(async (...args) => {
+		await reserve(...args);
+		return { data: null, error: { message: 'lost claim response' } };
+	});
+	await expect(processVoiceNoteTranscriptionJob(job())).rejects.toThrow('lost claim response');
+	await expect(
+		processVoiceNoteTranscriptionJob({ ...job(), processingToken: other })
+	).resolves.toMatchObject({ skipped: true });
+	expect(ports.transcribe).not.toHaveBeenCalled();
+});
+
+// Failure: a process dies after the provider accepts audio, so its cleanup never runs.
+// Trigger: strand the first invocation at the provider or at the first database save, then redeliver to a fresh worker.
+// Expected: recovery can run with zero help from the first worker and makes no second submission.
+it.each(['provider response', 'transcript save'])(
+	'survives process loss awaiting %s',
+	async (cut) => {
+		const reachedCut = deferred<void>();
+		const stopHere = () => {
+			reachedCut.resolve();
+			return new Promise<never>(() => {});
+		};
+		fixture({}, cut === 'transcript save' ? stopHere : undefined);
+		ports.transcribe.mockImplementationOnce(async () => {
+			if (cut === 'provider response') return stopHere();
+			return { text: 'Paid result', model: 'test' };
+		});
+		void processVoiceNoteTranscriptionJob(job());
+		await reachedCut.promise;
+		await expect(
+			processVoiceNoteTranscriptionJob({ ...job(), processingToken: other })
+		).resolves.toMatchObject({ skipped: true });
+		expect(ports.transcribe).toHaveBeenCalledTimes(1);
+	}
+);
