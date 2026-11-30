@@ -70,9 +70,17 @@ const OPENROUTER_ALLOWLIST: Record<string, AllowlistEntry> = {
 		policy: 'OPENROUTER_PRIVATE_PROVIDER',
 		reason: 'Libri OCR body carries the private provider policy.'
 	},
+	'apps/web/src/lib/server/openrouter-balance-alert.ts': {
+		policy: null,
+		reason: 'GET /credits for the low-balance alert; sends no user content.'
+	},
 	'apps/worker/src/workers/agent-run/agentRunCostReconciler.ts': {
 		policy: null,
 		reason: 'GET /generation by id for cost reconciliation; sends no user content.'
+	},
+	'apps/web/src/lib/server/openrouter-balance-alert.ts': {
+		policy: null,
+		reason: 'GET /credits for the low-balance alert cron; reads account totals and sends no user content.'
 	},
 	'apps/worker/src/lib/tts/openrouter.ts': {
 		policy: null,
