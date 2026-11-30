@@ -166,7 +166,7 @@ describe('circles from structured signals', () => {
 	});
 
 	it('asks the model once for many entries and stores unsure picks as unknown', async () => {
-		const { decider, asked } = fakeDecider({ e1: 'inner', e2: 'public' });
+		const { decider, asked } = fakeDecider({ e1: 'contact', e2: 'public_figure' });
 		const result = await decideCirclesWithModel(
 			[
 				{ ...base, entityId: 'a', mentions: ['Call Louis Arnette, 410-555-0199'] },
