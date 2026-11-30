@@ -11,8 +11,7 @@ import type { ChatToolDefinition, ToolJsonSchema } from '@buildos/shared-types';
 const ARCHIVED_FILTER_PARAMETER: ToolJsonSchema = {
 	type: 'boolean',
 	default: false,
-	description:
-		'When true, return archived records only. Omitted or false returns active records only.'
+	description: 'True returns archived records only. Otherwise, active records only.'
 };
 
 export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
@@ -31,10 +30,7 @@ export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
 			parameters: {
 				type: 'object',
 				properties: {
-					project_id: {
-						type: 'string',
-						description: 'Filter tasks by project ID'
-					},
+					project_id: { type: 'string' },
 					state_key: {
 						type: 'string',
 						enum: ['todo', 'in_progress', 'blocked', 'done']
@@ -44,8 +40,7 @@ export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
 						type: 'integer',
 						default: 20,
 						minimum: 1,
-						maximum: 50,
-						description: 'Maximum tasks to return'
+						maximum: 50
 					}
 				}
 			}
@@ -60,10 +55,7 @@ export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
 			parameters: {
 				type: 'object',
 				properties: {
-					project_id: {
-						type: 'string',
-						description: 'Filter goals by project ID'
-					},
+					project_id: { type: 'string' },
 					archived: ARCHIVED_FILTER_PARAMETER,
 					limit: {
 						type: 'integer',
@@ -85,10 +77,7 @@ export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
 			parameters: {
 				type: 'object',
 				properties: {
-					project_id: {
-						type: 'string',
-						description: 'Filter documents by project ID'
-					},
+					project_id: { type: 'string' },
 					type_key: {
 						type: 'string',
 						description:
@@ -103,8 +92,7 @@ export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
 						type: 'integer',
 						default: 20,
 						minimum: 1,
-						maximum: 50,
-						description: 'Maximum number of documents to return'
+						maximum: 50
 					}
 				}
 			}
@@ -118,10 +106,7 @@ export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
 			parameters: {
 				type: 'object',
 				properties: {
-					project_id: {
-						type: 'string',
-						description: 'Filter milestones by project ID'
-					},
+					project_id: { type: 'string' },
 					state_key: {
 						type: 'string',
 						enum: ['pending', 'in_progress', 'completed', 'missed']
@@ -131,8 +116,7 @@ export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
 						type: 'integer',
 						default: 20,
 						minimum: 1,
-						maximum: 50,
-						description: 'Maximum number of milestones to return'
+						maximum: 50
 					}
 				}
 			}
@@ -146,10 +130,7 @@ export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
 			parameters: {
 				type: 'object',
 				properties: {
-					project_id: {
-						type: 'string',
-						description: 'Filter risks by project ID'
-					},
+					project_id: { type: 'string' },
 					state_key: {
 						type: 'string',
 						enum: ['identified', 'mitigated', 'occurred', 'closed']
@@ -163,8 +144,7 @@ export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
 						type: 'integer',
 						default: 20,
 						minimum: 1,
-						maximum: 50,
-						description: 'Maximum number of risks to return'
+						maximum: 50
 					}
 				}
 			}
@@ -179,10 +159,7 @@ export const ONTOLOGY_READ_TOOLS: ChatToolDefinition[] = [
 			parameters: {
 				type: 'object',
 				properties: {
-					project_id: {
-						type: 'string',
-						description: 'Filter plans by project ID'
-					},
+					project_id: { type: 'string' },
 					archived: ARCHIVED_FILTER_PARAMETER,
 					limit: {
 						type: 'integer',
@@ -413,10 +390,7 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						description:
 							'Keyword query to match against task titles and descriptions. Explicit OR queries such as "blog OR Instagram" are treated as alternatives.'
 					},
-					project_id: {
-						type: 'string',
-						description: 'Optional project filter to limit matches'
-					},
+					project_id: { type: 'string' },
 					state_key: {
 						type: 'string',
 						enum: ['todo', 'in_progress', 'blocked', 'done']
@@ -426,8 +400,7 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						type: 'integer',
 						default: 20,
 						minimum: 1,
-						maximum: 50,
-						description: 'Maximum number of search results'
+						maximum: 50
 					}
 				},
 				required: ['query']
@@ -461,8 +434,7 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						type: 'integer',
 						default: 10,
 						minimum: 1,
-						maximum: 30,
-						description: 'Maximum search matches to return'
+						maximum: 30
 					}
 				},
 				required: ['query']
@@ -484,10 +456,7 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						minLength: 1,
 						description: 'Keyword query.'
 					},
-					project_id: {
-						type: 'string',
-						description: 'Optional project filter to limit matches'
-					},
+					project_id: { type: 'string' },
 					type_key: {
 						type: 'string',
 						description: 'Filter by document type key'
@@ -501,8 +470,7 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						type: 'integer',
 						default: 20,
 						minimum: 1,
-						maximum: 50,
-						description: 'Maximum number of search results'
+						maximum: 50
 					}
 				},
 				required: ['query']
@@ -524,17 +492,13 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						minLength: 1,
 						description: 'Keyword query.'
 					},
-					project_id: {
-						type: 'string',
-						description: 'Optional project filter to limit matches'
-					},
+					project_id: { type: 'string' },
 					archived: ARCHIVED_FILTER_PARAMETER,
 					limit: {
 						type: 'integer',
 						default: 20,
 						minimum: 1,
-						maximum: 50,
-						description: 'Maximum number of search results'
+						maximum: 50
 					}
 				},
 				required: ['query']
@@ -556,17 +520,13 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						minLength: 1,
 						description: 'Keyword query.'
 					},
-					project_id: {
-						type: 'string',
-						description: 'Optional project filter to limit matches'
-					},
+					project_id: { type: 'string' },
 					archived: ARCHIVED_FILTER_PARAMETER,
 					limit: {
 						type: 'integer',
 						default: 20,
 						minimum: 1,
-						maximum: 50,
-						description: 'Maximum number of search results'
+						maximum: 50
 					}
 				},
 				required: ['query']
@@ -588,10 +548,7 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						minLength: 1,
 						description: 'Keyword query.'
 					},
-					project_id: {
-						type: 'string',
-						description: 'Optional project filter to limit matches'
-					},
+					project_id: { type: 'string' },
 					state_key: {
 						type: 'string',
 						enum: ['pending', 'in_progress', 'completed', 'missed']
@@ -601,8 +558,7 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						type: 'integer',
 						default: 20,
 						minimum: 1,
-						maximum: 50,
-						description: 'Maximum number of search results'
+						maximum: 50
 					}
 				},
 				required: ['query']
@@ -624,10 +580,7 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						minLength: 1,
 						description: 'Keyword query.'
 					},
-					project_id: {
-						type: 'string',
-						description: 'Optional project filter to limit matches'
-					},
+					project_id: { type: 'string' },
 					state_key: {
 						type: 'string',
 						enum: ['identified', 'mitigated', 'occurred', 'closed']
@@ -641,8 +594,7 @@ Do not call for plain task metadata updates (title/state/priority) unless docume
 						type: 'integer',
 						default: 20,
 						minimum: 1,
-						maximum: 50,
-						description: 'Maximum number of search results'
+						maximum: 50
 					}
 				},
 				required: ['query']
