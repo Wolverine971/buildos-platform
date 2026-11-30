@@ -103,6 +103,14 @@ import {
 	loadProjectDriftEvidence
 } from './driftEvidence';
 import { PROJECT_REVIEW_CLIPPED_TEXT_RULE } from './promptText';
+import {
+	asRecord,
+	asString,
+	asUnknownArray,
+	nowIso,
+	parseDateMs,
+	parseDecisionFeedback
+} from './reviewValues';
 import { randomUUID } from 'node:crypto';
 import type { ProjectCleanupSynthesis } from '@buildos/shared-types';
 import {
@@ -272,31 +280,6 @@ async function supersedeOlderProjectManagerBriefs(params: {
 		}
 	}
 	return olderRunIds.length;
-}
-
-function nowIso(): string {
-	return new Date().toISOString();
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-	return value && typeof value === 'object' && !Array.isArray(value)
-		? (value as Record<string, unknown>)
-		: null;
-}
-
-function asString(value: unknown): string | null {
-	return typeof value === 'string' && value.trim() ? value.trim() : null;
-}
-
-function parseDecisionFeedback(value: unknown): {
-	reason?: string | null;
-	note?: string | null;
-} {
-	const record = asRecord(value);
-	return {
-		reason: asString(record?.reason),
-		note: asString(record?.note)
-	};
 }
 
 async function loadPriorDecisions(projectId: string): Promise<LoopPriorDecision[]> {
@@ -1086,12 +1069,6 @@ export class CompleteAuditSynthesisError extends TransientQueueError {
 	}
 }
 
-function parseDateMs(value: string | null | undefined): number | null {
-	if (!value) return null;
-	const parsed = Date.parse(value);
-	return Number.isFinite(parsed) ? parsed : null;
-}
-
 function compactAuditText(value: string | null | undefined, maxLength: number): string | null {
 	const normalized = value?.replace(/\s+/g, ' ').trim();
 	if (!normalized) return null;
@@ -1383,10 +1360,6 @@ function storedAuditRecommendationKey(preview: unknown): string | null {
 		dimension: asAuditDimensionKey(stored.dimension) ?? undefined,
 		target_entity_id: asString(stored.target_entity_id) ?? undefined
 	});
-}
-
-function asUnknownArray(value: unknown): unknown[] {
-	return Array.isArray(value) ? value : [];
 }
 
 const AUDIT_DIMENSION_KEYS = new Set<ProjectAuditDimensionKey>([
