@@ -2,7 +2,7 @@
 
 # 173 — Split the three giant files (Codex run)
 
-**Status:** Open, not started. Written as a brief for an unattended Codex run. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
+**Status:** In progress. Part 1 inventoried on 2026-11-29. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
 
 **DJ (2026-11-28):** has spare Codex usage; picked this as one of three cleanup runs. That is the
 "selected as its own focused workstream" that tracker 48 was waiting for.
@@ -22,8 +22,8 @@ Measured 2026-11-28 on `cffaacb60`.
 
 ## Order, and why
 
-1. **Project loop worker first.** Plain TypeScript, no screen, and 21 test files already exercise
-   the folder. Codex can prove "nothing changed" by itself.
+1. **Project loop worker first.** The 22 focused worker suites exercise the existing queue entry and its
+   collaborators. The before-and-after checks can run locally.
 2. **Document modal second.** Tracker 48 has a finished plan, locked decisions and 11 focused tests.
 3. **Chat modal last.** Tracker 62 starts with an investigation, and it is the most-used surface in
    the product. Its chat core already moved to `packages/agentic-chat-client`.
@@ -68,7 +68,8 @@ friends were split out earlier and each has its own test file.
   No new file over 1,000 lines.
 
 ```bash
-pnpm --filter @buildos/worker exec vitest run tests/projectLoop*.test.ts tests/projectCleanup*.test.ts tests/projectReviewRollup.test.ts tests/projectAuditEnqueueActiveRun.test.ts
+cd apps/worker
+pnpm --filter @buildos/worker exec vitest run tests/projectLoop*.test.ts tests/projectCleanup*.test.ts tests/projectReviewRollup.test.ts tests/projectAuditEnqueueActiveRun.test.ts tests/projectReviewV2.postgres.test.ts
 pnpm --filter @buildos/worker typecheck && pnpm --filter @buildos/worker typecheck:tests
 pnpm --filter @buildos/worker lint
 ```
@@ -119,8 +120,56 @@ Then delete trackers 48, 62 and this one, with their README rows (see `tasker/RE
 
 ## Part 1 plan
 
-_(Codex: the function grouping from Step 0 goes here.)_
+At `94cae548d`, the TypeScript syntax tree has **80 top-level function declarations** in
+4,364 lines. Six test files import this module directly. The worker registration and all ten
+existing exports keep their current import path. Use re-exports for moved public symbols,
+including the same `CompleteAuditSynthesisError` class so queue retry checks retain their identity.
+
+### Extraction order
+
+Each row is a separate PR. Paths are relative to `apps/worker/src/workers/project-loop/`.
+Test names below are basenames under `apps/worker/tests/` with `.test.ts` omitted. Tests
+described as indirect cover a caller or collaborator. They do not assert every field or query.
+
+| Step and target | Functions and boundaries | Existing evidence |
+| --- | --- | --- |
+| 1. Detector reporting → existing `detectorFailure.ts` | `getErrorMessage`, `getProviderRequestId`, `buildSkippedLensSummary` and the two generator label maps. All callers are in the light review pass. | `projectLoopDegradedRun` checks the visible timeout summary, retained drift finding, provider request ID and cost-cap skips. `projectLoopDetectorFailure` covers the adjacent classification. |
+| 2. Shared value readers → `reviewValues.ts` | `asRecord`, `asString`, `asUnknownArray`, `parseDecisionFeedback`, `parseDateMs`, `nowIso`. Keep their null, trimming and clock semantics for both review and audit callers. | `projectLoopAuditSynthesis`, `projectLoopDegradedRun` and `projectLoopWorkerCompleteAuditClaim` exercise consumers indirectly. |
+| 3. Audit evidence catalog → `auditEvidence.ts` | `compactAuditText`, `auditEvidenceRef`, `auditEvidenceKey`, `buildCompleteAuditEvidenceCatalog`, `describeAuditEvidenceCatalog`, `auditCatalogEntry`, `auditProse`, `sanitizeAuditEvidenceRefs`, `auditTargetRecords`, `withAuditRecommendationTargets`, `suggestionEvidenceType`, `auditEvidenceToSuggestionEvidence`. Keep the handle prefix, catalog bound and allowed target types here. | `projectLoopAuditSynthesis` exercises handle and legacy numeric citations, unknown handles, prose, target IDs and fallback evidence. |
+| 4. Recommendation identity and ordering → `auditRecommendations.ts` | `asAuditDimensionKey`, `auditRecommendationRole`, `recommendationRiskTier`, `sortAuditRecommendationsForDecision`, `recommendationMemoryKey`, `auditRecommendationKey`, `storedAuditRecommendationKey`, `auditChildSuggestionKey`, `openAuditRecommendationKey`. Preserve the title fallback for older rows. | `projectLoopAuditSynthesis` covers reworded decisions, dimension/record deduplication and stored draft identity. |
+| 5. Deterministic audit packet → `completeAuditPacket.ts` | `computeAuditMetrics`, `dimension`, `withoutDimensionRecommendations`, `buildCompleteAuditPacket` and its inferred `CompleteAuditPacket` type. Use type-only imports wherever the catalog or readers need the shape. | `projectLoopWorkerCompleteAuditClaim` runs the builder with fixture rows. `projectLoopAuditSynthesis` starts from a supplied packet, so it cannot prove every scaffold field. |
+| 6. Synthesis decoding → `auditSynthesisResult.ts` | `asAuditRating`, `asDeliveryConfidence`, `asRecommendationRole`, `asRecommendationPriority`, `sanitizeAuditFindings`, `sanitizeAuditDimensionUpdates`, `sanitizeAuditRisks`, `sanitizeAuditOpenQuestions`, `sanitizeAuditRecommendations`, `mergeAuditRecommendations`, `auditPriorityForRating`, `recommendationsFromDimensionUpdates`, `recommendationsFromOpenQuestions`, `removePreviouslyReviewedRecommendations`, `applyCompleteAuditSynthesis`. Move the raw envelope types with their decoder. | `projectLoopAuditSynthesis` exercises unsupported evidence, fallback actions, resolved dimensions and suppression. |
+| 7. Synthesis request → `completeAuditSynthesis.ts` | `describeAuditScaffold`, `synthesizeCompleteAuditPacket`, the system prompt, timeout, model tag and synthesis error. Preserve the same usage callback and abort signal. | `projectLoopAuditSynthesis` checks prompt content. `projectLoopWorkerCompleteAuditClaim` forces model failure and abort on both resolution and rejection. |
+| 8. Prior decisions and suppression → `reviewDecisions.ts` | `loadPriorDecisions`, `loadDecidedSuggestionKeys`, their distinct status sets and lookbacks. Keep delegated rows in suppression and open findings available for confirmation. | `projectLoopSuppression` directly tests keys in `generators.ts`. `projectCleanupRollup` checks decisions passed to the generator. Neither directly proves the database predicates. |
+| 9. Project context → `reviewContext.ts` | `loadLoopContext`, `loadDocumentFacts`, `loadLoopStartHere`, the full/compact document windows and project eligibility. Both job modes call this loader. | `projectLoopDegradedRun` exercises the Workspace exclusion. `projectLoopsShared` covers tree/recency helpers. `projectCleanupRollup` uses a supplied context. |
+| 10. Audit history → `auditMemory.ts` | `loadAuditRecentActivity`, `loadAuditMemory`, history row types and lookbacks. Share the activity window used in the packet. | `projectLoopWorkerCompleteAuditClaim` exercises readers indirectly. The decision fixtures in `projectLoopAuditSynthesis` start after the database reads. |
+| 11. Suggestion writes and cleanup → `reviewSuggestionStore.ts` | `isProjectLoopCancellationInsertError`, `createCodedDatabaseError`, `insertProjectLoopSuggestionRows`, `supersedePendingSuggestionsForFailedRun`, `supersedeOlderProjectManagerBriefs` and their row types. Preserve the two recognized parent constraints. | `projectLoopCancellation` asserts the database error code and constraint. `projectLoopWorkerCompleteAuditClaim` checks failed-run cleanup filters. |
+| 12. Audit follow-ups → `auditFollowups.ts` | `buildAuditChildSuggestionDrafts`, `createAuditChildSuggestions`, `supersedeOlderReadyAudits`, child-row types and maximum. Preserve carried links when retiring older audits. | `projectLoopAuditSynthesis` tests draft identity and row shape. The claim fixture exercises publication indirectly and has limited coverage of multi-audit carry-forward writes. |
+| 13. Claim, cancellation and retry → `reviewRunState.ts` | `claimLoopRun`, `requeueInterruptedLoopRun`, `requeueInterruptedAudit`, `failRun`, `failCompleteAuditState`. Keep the job ID and start-time predicates at the write sites. The periodic stall sweeper already lives in `enqueue.ts`. | `projectLoopDegradedRun` and `projectLoopWorkerCompleteAuditClaim` exercise stale, fresh and newer claims and abort recovery. `projectLoopStallReclaim` covers the separate sweeper. |
+| 14. Debounced jobs → `reviewSignalJob.ts` | `scheduleDebouncedProjectReviewSignalWakeup`, `processDebouncedProjectReviewSignalJob`, `runClaimedProjectReviewSignal` and their signal row. Preserve light review enqueue before audit enqueue. | `projectLoopDebouncedReviewSignal` covers not-yet-due, lost claim, same-job resume and final failure. `projectAuditEnqueueActiveRun` covers the downstream audit gate. `projectLoopEnqueueGate` and `projectLoopOwnerResolution` exercise the enqueue path. |
+| 15. Complete Project Audit job → `completeProjectAuditJob.ts` | `processCompleteProjectAuditJob` owns the paired claims, durable ready packet, publication and completion. A retry after the ready write completes the run without synthesizing again. | `projectLoopWorkerCompleteAuditClaim` checks that sequence and counts model calls across attempts. A model result lost before the ready write is a separate coverage gap. |
+| 16. Light review checks → `reviewChecks.ts` | `getProjectLoopJev` with its lazy cache, `loadOpenRadarConcerns`, `loadDriftEvidenceForRun`, and the nested generator/skip functions in the entry. Keep one shared usage budget and the ownership checks around the parallel detectors. Pass the same Jev client to cleanup auto-apply. | `projectLoopDegradedRun`, `projectLoopGenerators`, `projectLoopLensInputs`, `projectLoopTaskPairs`, `projectLoopDriftEvidence`, `projectLoopDriftFixes`. |
+| 17. Reconcile findings → `reviewPassFindings.ts` | Extract the block that suppresses proposals, stamps scoped fingerprints and writes deterministic lineage events (original lines 3821–4019). Reuse `reviewRollup.ts` and `reviewRollupStore.ts`. Signal the first successful write phase at the existing `rollupPersisted` boundary. | `projectLoopSuppression`, `projectReviewRollup`, `projectLoopCancellation` and `projectLoopDegradedRun`. |
+| 18. Judge the cleanup list → `reviewPassCleanup.ts` | Extract verification, synthesis, judgment and auto-apply after that boundary. Keep the lazy gateway writers, budget fallback and order of writes. Leave terminal completion, inbox sync and failure handling together in the caller. | `projectCleanupRollup`, `projectCleanupAutoApply` and `projectLoopDegradedRun` cover judgment, gateway writes and loss of ownership across synthesis. |
+| 19. Queue entry → `projectLoopWorker.ts` | Retain `processProjectLoopJob` and `isProjectAuditTriggerReason` here. Compose the feature gate, owner check, mode dispatch and light pass from the extracted phases. The original entry alone spans 865 lines (3500–4364), so moving only its siblings cannot meet the 800-line target. | `projectLoopJobIdentity`, `projectLoopDebouncedReviewSignal`, `projectLoopWorkerCompleteAuditClaim` and `projectLoopDegradedRun` import the real entry. `projectLoopQueueAbortGrace` exercises the enclosing queue. |
+
+Keep existing exported names available from the worker during the moves. Types may cross the
+module boundary with `import type`. Runtime helpers must have a single owner, with no import
+back into the queue entry. Recount the entry and each destination after its PR.
+
+### Local baseline
+
+On `94cae548d`, the 22 focused worker suites passed 257 tests. The disposable PostgreSQL
+suite passed seven more. It exercises Agentic Chat's Project Review specialist through SQL
+admission and completion. The light review and Complete Project Audit queue tests above use
+database and provider doubles. The PostgreSQL result applies to the specialist.
+
+The Part 1 command expands the test filenames from the worker directory. In a fresh checkout, run
+`pnpm --filter @buildos/web exec svelte-kit sync` first for the specialist's web-side import.
+Both worker typechecks passed (zero test-type errors). Worker lint reported 78 warnings and zero
+errors, and the HTTP module size guard passed.
 
 ## Findings
 
-_(Codex: one line per real bug found on the way, with the commit.)_
+- Adding the build-request flag on `288a9889a` exceeded the worker and canonical project-creation tool budgets. [Worker fix 855504ee6](https://github.com/Wolverine971/buildos-platform/commit/855504ee65ff2df37a25d3f2691bc4c7dcb778ef) saves 458 bytes per affected request. [Catalog fix f7efcf1ad](https://github.com/Wolverine971/buildos-platform/commit/f7efcf1ad10ec0d47f233219b2ffbfab86fe12c7) saves 214 characters per affected request.
+- The OpenRouter balance-alert test on `2f9b900ee` read the email subject from a fake typed with only `alertId`, blocking the web test typecheck. [Upstream test fix d446c5594](https://github.com/Wolverine971/buildos-platform/commit/d446c5594c973ea7ab0f8a713809dfe5a0ce1012). The same change introduced an unregistered billing endpoint. Main registered the credits endpoint in the [provider privacy check](https://github.com/Wolverine971/buildos-platform/commit/66d08f21b0562d34b0dd9f2fb3d296b9929f2cb3).
