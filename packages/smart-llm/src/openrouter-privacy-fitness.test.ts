@@ -72,7 +72,7 @@ const OPENROUTER_ALLOWLIST: Record<string, AllowlistEntry> = {
 	},
 	'apps/web/src/lib/server/openrouter-balance-alert.ts': {
 		policy: null,
-		reason: 'GET /credits reads the account balance using the API key and sends no user content.'
+		reason: 'GET /credits for the low-balance alert; sends no user content.'
 	},
 	'apps/worker/src/workers/agent-run/agentRunCostReconciler.ts': {
 		policy: null,
