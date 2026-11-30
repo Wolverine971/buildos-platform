@@ -27,8 +27,8 @@ live verification, or a named exit gate is still pending.
 ## Resolved 2026-11-26
 
 - **OpenRouter credits ran out** (about 2026-11-25 05:00 → 2026-11-26 04:00 UTC). For about 23 hours every AI
-  call failed with HTTP 402. DJ added $50 (balance $49.79 after); Jev answered again at once. Still open: no
-  alert fires on 402 (residue below).
+  call failed with HTTP 402. DJ added $50 (balance $49.79 after); Jev answered again at once. Low-balance alert added
+  2026-11-29 (08a2c4a7c): one email to dj@build-os.com per top-up when the balance is under $2.
 - **CI on main is green again** (`335da65ad`, 2026-11-26). Three fixes: the knowledge_list_sources fixture
   name sorted differently under en_US collation, a non-scale font size in `KnowledgeCleanup.svelte`, and
   Libri SQL tests that now accept 23001 (restrict_violation) alongside 23503.
@@ -38,8 +38,8 @@ live verification, or a named exit gate is still pending.
 | Tracker                                                                 | What users get / what's left                                                                                                                                           |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [170 — Company lookup](170-company-lookup.md)                           | LIVE. First run placed 380 of 1,088 companies (142 confirmed, ~95% right; 238 unconfirmed, ~80% right). Fixes are listed in the tracker.                               |
-| [166 — Find connections](166-find-connections.md)                       | Deployed. Baltimore/DC area now returns 104 people (free eval 11-26). Paid check = DJ asks in chat (agents can't sign in as DJ).                                       |
-| [169 — Knowledge: only what matters](169-knowledge-what-matters.md)     | Preview ran 11-26 ($0.0151): just mentioned / not a name are right; "your world" too generous. `--write` awaits DJ: write as-is, or tighten the prompt and re-preview. |
+| [166 — Find connections](166-find-connections.md)                       | Live check passed 11-29 (DJ asked chat "Who do I know in the Baltimore DC area?"). Gaps: MetroStar misplaced; industry known for 84 of 682 employers. |
+| [169 — Knowledge: only what matters](169-knowledge-what-matters.md)     | Question rewritten 11-29 (a3c87d452); preview $0.0158: your world 435 → 288, just mentioned 44 → 147. `--write` (~$0.016) awaits DJ. |
 | [121 — Five-person return-use test](121-five-person-return-use-test.md) | Scheduled for Monday 2026-11-30 (Workspace task). Do the fresh-account dry run first.                                                                                  |
 
 Knowledge graph is **frozen** after these (DJ, 11-25): 162–165 are parked until someone other than DJ
@@ -80,7 +80,7 @@ uses knowledge features.
   old MCP connections vs ask users to reconnect (from 160); store email-body words for inbox
   highlighting (from 156); add a "client work" flag so your builder bio stops borrowing Cadre's
   shooting background, and set your builder page links (from 147).
-- **Paid runs awaiting OK:** each is listed in its tracker (20, 38, 103, 154, 166, 169).
+- **Paid runs awaiting OK:** each is listed in its tracker (20, 38, 103, 154, 169).
 
 ## Parked
 
@@ -105,7 +105,6 @@ No tracker owns these. Pick them up or drop them knowingly.
 
 **Reliability and alerts**
 
-- **No alert fires when OpenRouter returns 402; we found out by accident.**
 - **`/history` fails soft.** A broken RPC shows users an empty archive instead of an error
   (`apps/web/src/routes/history/+page.server.ts`, re-checked 11-25).
 - **Doc-mentions job** failed 29 of 120 runs between 11-19 and 11-22; 0 failures since the fix, but
