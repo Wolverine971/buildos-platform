@@ -827,7 +827,7 @@ Infer clear values and start minimal: goals for outcomes, tasks for actions, pla
 											stage: {
 												type: 'string',
 												description:
-													'Lifecycle stage only. Valid: discovery, planning, execution, launch, maintenance, complete. Use project.state_key for active/paused/completed/cancelled status.',
+													'Lifecycle stage. Use project.state_key for project status.',
 												enum: [
 													'discovery',
 													'planning',
@@ -856,7 +856,7 @@ Infer clear values and start minimal: goals for outcomes, tasks for actions, pla
 					entities: {
 						type: 'array',
 						description:
-							'Top-level entity list; never nest this under project. Use [] when empty. Labels: goal/plan/metric name; task/milestone/document/risk title; requirement text; source uri.',
+							'Top-level entities alongside project. Use [] when empty.',
 						items: {
 							type: 'object',
 							properties: {
