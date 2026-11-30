@@ -22,8 +22,8 @@ Measured 2026-11-28 on `cffaacb60`.
 
 ## Order, and why
 
-1. **Project loop worker first.** Plain TypeScript, no screen, and 21 test files already exercise
-   the folder. Codex can prove "nothing changed" by itself.
+1. **Project loop worker first.** The 22 focused worker suites exercise the existing queue entry and its
+   collaborators. The before-and-after checks can run locally.
 2. **Document modal second.** Tracker 48 has a finished plan, locked decisions and 11 focused tests.
 3. **Chat modal last.** Tracker 62 starts with an investigation, and it is the most-used surface in
    the product. Its chat core already moved to `packages/agentic-chat-client`.
@@ -120,7 +120,7 @@ Then delete trackers 48, 62 and this one, with their README rows (see `tasker/RE
 
 ## Part 1 plan
 
-At `b35245c4e`, the TypeScript syntax tree has **80 top-level function declarations** in
+At `94cae548d`, the TypeScript syntax tree has **80 top-level function declarations** in
 4,364 lines. Six test files import this module directly. The worker registration and all ten
 existing exports keep their current import path. Use re-exports for moved public symbols,
 including the same `CompleteAuditSynthesisError` class so queue retry checks retain their identity.
@@ -159,7 +159,7 @@ back into the queue entry. Recount the entry and each destination after its PR.
 
 ### Local baseline
 
-On `b35245c4e`, the 22 focused worker suites passed 257 tests. The disposable PostgreSQL
+On `94cae548d`, the 22 focused worker suites passed 257 tests. The disposable PostgreSQL
 suite passed seven more. It exercises Agentic Chat's Project Review specialist through SQL
 admission and completion. The light review and Complete Project Audit queue tests above use
 database and provider doubles. The PostgreSQL result applies to the specialist.
