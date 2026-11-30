@@ -195,7 +195,18 @@ test-gate run pnpm --filter @buildos/worker lint
 
 **Broken on purpose.** The original worker read a foreign row, accepted mismatched metadata, overwrote edited notes and repeated a paid call after a lost save reply. Removing the revision and deletion checks lost an unrelated metadata edit and allowed work on a deleted note. Ignoring pre-commit and post-commit write faults failed both replay cases. Without the provider-limit guard, the HTTP transport received two requests for 402 and six for 429 in a single attempt.
 
-**Open W3 risk.** Overlapping builds can both reach the transcription provider. A process crash after the provider accepts audio and before a durable result exists can also lead to a second charge. OCR, indexing and the other paid-read jobs remain open.
+**Background transcription billing.** Tested revision `5880c8286`. PostgreSQL grants a single dispatch per note across queue rows and token changes. Only an explicit provider credit or rate rejection releases it. If a worker dies after acquiring the dispatch, queue recovery marks the unfinished note failed. The original worker can still save a late transcript. A crash before the provider even receives the request can also leave the note without a transcript.
+
+32 worker and storage tests and 93 shared-client tests passed with synthetic audio and HTTP. Both worker typechecks and lint passed. The SQL check passed on the repository schema and on the refreshed production schema copy. Two independent database sessions contended for the same note and only the first received a dispatch. Removing the worker guard broke the overlap and restart tests. Disabling single-request mode sent up to three HTTP requests. Returning a fresh receipt on conflict failed the SQL assertion on the second delivery.
+
+```sh
+test-gate run env VITEST_MAX_WORKERS=1 pnpm --filter @buildos/worker exec vitest run tests/voiceNoteTranscriptionJob.test.ts tests/voiceNoteStorage.test.ts
+test-gate run env VITEST_MAX_WORKERS=1 pnpm --filter @buildos/smart-llm exec vitest run src/smart-llm-service.test.ts src/openrouter-client.test.ts src/errors.test.ts
+python3 scripts/database/current_schema.py --check voice_note_transcription_dispatch.check.sql
+pnpm db:rehearse supabase/migrations/20261130030052_fence_voice_note_transcription_dispatch.sql --role-probe --check supabase/tests/voice_note_transcription_dispatch.check.sql
+```
+
+OCR, indexing and the other W3 paid-read jobs remain open.
 
 ## Not covered by this run
 
