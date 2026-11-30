@@ -87,8 +87,13 @@ import {
 import { enqueueProjectLoop } from './enqueue';
 import {
 	DetectorFinderUnavailableError,
+	GENERATOR_LABEL_TO_KIND,
+	GENERATOR_LABEL_TO_USER_FACING_LENS,
 	type SkippedLens,
-	classifyDetectorFailure
+	buildSkippedLensSummary,
+	classifyDetectorFailure,
+	getErrorMessage,
+	getProviderRequestId
 } from './detectorFailure';
 import { loadUnchangedLensInputs } from './lensInputs';
 import type { FreshnessDb } from '../freshness-radar/dataPort';
@@ -171,57 +176,6 @@ const SUGGESTION_SUPPRESSION_STATUSES = ['delegated', 'addressed', 'rejected', '
 const PRIOR_DECISION_STATUSES = ['addressed', 'rejected', 'applied'];
 /** Older live documents listed compactly beyond the full-description window. */
 const MAX_COMPACT_CONTEXT_DOCUMENTS = 200;
-// runGenerator labels → suggestion kinds, so a generator that did not finish never ages
-// the findings it produced on earlier runs (no evidence either way this run).
-const GENERATOR_LABEL_TO_KIND: Record<string, string> = {
-	'doc organization': 'doc_org',
-	'outdated docs': 'doc_outdated',
-	drift: 'drift',
-	'task conflicts': 'task_conflict'
-};
-
-const GENERATOR_LABEL_TO_USER_FACING_LENS: Record<string, string> = {
-	'doc organization': 'document organization',
-	'outdated docs': 'outdated documents',
-	drift: 'drift',
-	'task conflicts': 'task conflicts'
-};
-
-function getErrorMessage(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
-}
-
-function getProviderRequestId(error: unknown): string | null {
-	let candidate = error;
-	const seen = new Set<object>();
-	while (candidate && typeof candidate === 'object' && !seen.has(candidate)) {
-		seen.add(candidate);
-		const record = candidate as {
-			openrouter?: { generationId?: unknown };
-			cause?: unknown;
-		};
-		const generationId = record.openrouter?.generationId;
-		if (typeof generationId === 'string' && generationId.trim()) return generationId;
-		candidate = record.cause;
-	}
-	return null;
-}
-
-function buildSkippedLensSummary(skippedLenses: SkippedLens[]): string {
-	if (!skippedLenses.length) return '';
-	const sentences: string[] = [];
-	const costCapLabels = skippedLenses
-		.filter((lens) => lens.reason === 'cost_cap')
-		.map((lens) => lens.label);
-	if (costCapLabels.length) {
-		sentences.push(`Skipped ${costCapLabels.join(', ')} after cost cap.`);
-	}
-	for (const lens of skippedLenses.filter((item) => item.reason !== 'cost_cap')) {
-		const userFacingLens = GENERATOR_LABEL_TO_USER_FACING_LENS[lens.label] ?? lens.label;
-		sentences.push(`The ${userFacingLens} check didn't finish this pass.`);
-	}
-	return sentences.join(' ');
-}
 
 type ProjectSuggestionInsert = Database['public']['Tables']['project_suggestions']['Insert'];
 type ProjectSuggestionRow = Database['public']['Tables']['project_suggestions']['Row'];
