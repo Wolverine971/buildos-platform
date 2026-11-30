@@ -15,7 +15,7 @@ function credits(totalCredits: number, totalUsage: number) {
 /** Behaves like sendOperationsAlertEmailOnce: the same alert id sends once. */
 function sendOnceFake() {
 	const sent = new Set<string>();
-	const fn = vi.fn(async (input: { alertId: string }) => {
+	const fn = vi.fn(async (input: { alertId: string; subject: string }) => {
 		if (sent.has(input.alertId)) {
 			return { outcome: 'skipped' as const, emailId: 'e', reason: 'already_sent' as const };
 		}
