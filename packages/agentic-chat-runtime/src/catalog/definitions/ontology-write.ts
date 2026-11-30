@@ -8,6 +8,7 @@
 
 import { ONTO_TASK_PRIORITY_DEFAULT, ONTO_TASK_PRIORITY_DESCRIPTION } from '@buildos/shared-types';
 import type { ChatToolDefinition } from '@buildos/shared-types';
+import { BUILD_REQUEST_FLAG_DESCRIPTION } from '../../loop/project-create-args';
 
 export const ONTOLOGY_WRITE_TOOLS = [
 	// ============================================
@@ -797,6 +798,10 @@ Infer clear values and start minimal: goals for outcomes, tasks for actions, pla
 								type: 'object',
 								description: 'Optional JSONB properties from the user message.',
 								properties: {
+									build_request: {
+										type: 'boolean',
+										description: BUILD_REQUEST_FLAG_DESCRIPTION
+									},
 									facets: {
 										type: 'object',
 										description: 'Optional standard facets',

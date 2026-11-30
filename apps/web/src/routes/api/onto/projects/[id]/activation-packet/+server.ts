@@ -6,6 +6,7 @@
 import type { RequestHandler } from './$types';
 import { ApiResponse } from '$lib/utils/api-response';
 import { requireProjectMemberAccess } from '$lib/server/ontology-project-access';
+import { PROJECT_BUILD_REQUEST_PROP } from '@buildos/agentic-chat-runtime/loop';
 import {
 	START_HERE_DOCUMENT_TYPE_KEY,
 	extractStartHereOrientation,
@@ -39,7 +40,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		] = await Promise.all([
 			supabase
 				.from('onto_projects')
-				.select('id, name, description, next_step_short, created_at')
+				.select('id, name, description, next_step_short, props, created_at')
 				.eq('id', projectId)
 				.is('deleted_at', null)
 				.maybeSingle(),
@@ -134,7 +135,10 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 				id: projectRes.data.id,
 				name: projectRes.data.name,
 				description: projectRes.data.description ?? null,
-				next_step_short: projectRes.data.next_step_short ?? null
+				next_step_short: projectRes.data.next_step_short ?? null,
+				// The chat set this when the person asked BuildOS to make the thing
+				// itself; the receipt then says plainly that it didn't.
+				build_request: isBuildRequestProject(projectRes.data.props)
 			},
 			start_here: startHereDoc
 				? {
@@ -158,6 +162,15 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		return ApiResponse.internalError(error, 'Failed to load project summary');
 	}
 };
+
+function isBuildRequestProject(props: unknown): boolean {
+	return (
+		typeof props === 'object' &&
+		props !== null &&
+		!Array.isArray(props) &&
+		(props as Record<string, unknown>)[PROJECT_BUILD_REQUEST_PROP] === true
+	);
+}
 
 /** Bound a very long orientation paragraph at a word boundary, never mid-word. */
 function fitReceiptExcerpt(text: string): { text: string; truncated: boolean } {

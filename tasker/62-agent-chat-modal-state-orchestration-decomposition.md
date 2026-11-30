@@ -2,6 +2,8 @@
 
 # 62 — Agent Chat modal state/orchestration decomposition
 
+> **Status 2026-11-28 — OPEN (P3).** Woken by DJ as Part 3 of [tracker 173](173-giant-files-split.md), a Codex run, after the project loop worker and `DocumentModal`. The modal is 3,695 lines today. Finish the investigation below and write it here before moving code. The PR waits for DJ's click-through before merging.
+>
 > **Status 2026-11-25 — PARK (P3).** Still not done: `AgentChatModal.svelte` grew to 3,651 lines (21 commits since 10-04). Small pieces did move out (history, URL, pending-change, capture-receipts controllers, 10-18..10-26) and the chat core moved to `packages/agentic-chat-client` for mobile, but subscription/lifecycle orchestration still lives in the modal. Wake: a modal change gets hard to land.
 >
 > **Audit 2026-10-04 — PARKED.** Never started. `AgentChatModal.svelte` grew from ~2,990 to 3,365 lines

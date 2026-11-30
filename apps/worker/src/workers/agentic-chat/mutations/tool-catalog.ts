@@ -5,6 +5,7 @@ import {
 	type JsonObject
 } from '@buildos/shared-types';
 import { TOOL_METADATA } from '@buildos/agentic-chat-runtime/catalog';
+import { BUILD_REQUEST_FLAG_DESCRIPTION } from '@buildos/agentic-chat-runtime/loop';
 
 export type AgenticChatMutationCapabilityNameV1 =
 	| 'createOntoDocument'
@@ -963,7 +964,7 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 		// validateToolCalls applies schema defaults before it runs
 		// (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 F29).
 		descriptionOverride:
-			'Create one standard project and its generated Context document. Then create requested goals or tasks with their own tools, using the returned project_id. No custom Context documents, clarifications, embedded child records, or relationships. project.props accepts only facets (context, scale, stage); put other detail in project.description. Synthetic QA data is supported.',
+			'Create one standard project and its generated Context document. Then create requested goals or tasks with their own tools, using the returned project_id. No custom Context documents, clarifications, embedded child records, or relationships. project.props accepts only facets (context, scale, stage) and build_request; put other detail in project.description. Synthetic QA data is supported.',
 		requiredNames: ['project'],
 		reviewedArgumentNames: ['project', 'entities', 'relationships'],
 		propertyOverrides: {
@@ -994,6 +995,14 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 						type: 'object',
 						additionalProperties: false,
 						properties: {
+							// 2026-11-29: half of recent signups asked BuildOS to make
+							// the thing itself and got "Done — created project". The
+							// flag is how the model says so; the reply, the reviewer,
+							// and the onboarding receipt all read it.
+							build_request: {
+								type: 'boolean',
+								description: BUILD_REQUEST_FLAG_DESCRIPTION
+							},
 							facets: {
 								type: 'object',
 								additionalProperties: false,
