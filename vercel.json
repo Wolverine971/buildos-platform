@@ -54,6 +54,10 @@
 			"schedule": "15 * * * *"
 		},
 		{
+			"path": "/api/cron/openrouter-balance",
+			"schedule": "*/15 * * * *"
+		},
+		{
 			"path": "/api/cron/gmail-connection-health",
 			"schedule": "45 * * * *"
 		},
