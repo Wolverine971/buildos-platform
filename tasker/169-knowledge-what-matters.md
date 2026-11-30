@@ -2,7 +2,7 @@
 
 # 169 — Knowledge: only what matters to you (lean)
 
-**Status:** Deployed. Paid preview ran 2026-11-26 after the OpenRouter top-up: 2,564 waiting, 2,077 settled free, 487 to the model, 41 calls, **$0.0151**, nothing saved. Result: 414 your world, 52 just mentioned, 15 unsure, 6 not a name, 63 merge suggestions. Just-mentioned and not-a-name look right (CNN, The Atlantic, Reddit / Email, GPU, Desk, Q3 renewal). **Your world is too generous**: Stripe, Frontier Airlines, Squarespace, ChatGPT, Kai Cenat and fragments ("Strategies", "Performance", "Express") came back inner at 0.9–1.0. A few merges are wrong (Google Workspace ≈ Google, Zach Bryan ≈ Zach). `--write` waits for DJ: either write as-is (hides only the 6 non-names; answers stay reversible) or tighten the prompt first. · **Opened:** 2026-11-18 · **Parent:** 160, 164, 165
+**Status:** Question rewritten 2026-11-29 (a3c87d452): the model now says what a name is (contact / brand / public figure / not a name) instead of whether it matters; brand or public figure = just mentioned. Rewording the old question did nothing (Stripe, Frontier Airlines stayed "your world" at 1.0). New preview on DJ's graph, 514 entries, 43 calls, **$0.0158**, nothing saved: your world 435 → **288**, just mentioned 44 → **147**, not a name 6 → **29**, unsure 50, 61 merge suggestions. Stripe, ChatGPT, Squarespace, airlines, celebrities, podcasters and news outlets are now just mentioned; real clients and contacts stay. Known misses: Resend hidden as not a name; Pistol, Shots, Twenty, Lindsay Clancy, BGE, Breaking Points still "your world"; merges still loose (Glen Burnie ≈ Glen Burnie Transmissions, Zach Bryan ≈ Zach). All answers are reversible on the card. `--write` (~$0.016) waits for DJ's OK, then deploy the worker and set `KNOWLEDGE_SORT_USER_IDS`. · **Opened:** 2026-11-18 · **Parent:** 160, 164, 165
 **DJ (2026-11-18):** "some of these entities don't have anything to do with me": San Francisco,
 Yorba Linda, DoorDash ("unless I work at DoorDash or I'm trying to pitch DoorDash"). Picked the
 lean version.
@@ -63,7 +63,7 @@ lean version.
 
 ## Next
 
-1. Paid preview on DJ's graph (514 waiting, 43 calls of 12, ≈ $0.02): needs OK.
+1. ~~Paid preview~~ done 11-26 and again 11-29 with the new question (see Status).
 2. `--write`, then deploy web + worker; set `KNOWLEDGE_SORT_USER_IDS` on the general worker.
 3. Ambitious version (not built): "why it's here" line per card, weekly keep/drop tray, readers
    stop creating dropped names at the source.
