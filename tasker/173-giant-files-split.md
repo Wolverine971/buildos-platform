@@ -2,7 +2,7 @@
 
 # 173 — Split the three giant files (Codex run)
 
-**Status:** In progress. Part 1 inventoried on 2026-11-29. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
+**Status:** In progress. Part 1 inventory and detector reporting are on main. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
 
 **DJ (2026-11-28):** has spare Codex usage; picked this as one of three cleanup runs. That is the
 "selected as its own focused workstream" that tracker 48 was waiting for.
@@ -156,6 +156,9 @@ described as indirect cover a caller or collaborator. They do not assert every f
 Keep existing exported names available from the worker during the moves. Types may cross the
 module boundary with `import type`. Runtime helpers must have a single owner, with no import
 back into the queue entry. Recount the entry and each destination after its PR.
+
+Step 2 (`15061df4a`) moves the six shared readers to `reviewValues.ts` (35 lines).
+The worker entry goes from 4,318 to 4,291 lines.
 
 ### Local baseline
 
