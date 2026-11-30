@@ -27764,6 +27764,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      claim_voice_note_transcription: {
+        Args: {
+          p_note_updated_at: string
+          p_processing_token: string
+          p_queue_row_id: string
+          p_voice_note_id: string
+        }
+        Returns: string
+      }
       cleanup_agentic_chat_prompt_artifacts: {
         Args: {
           p_batch_size?: number
@@ -31209,6 +31218,10 @@ export type Database = {
       }
       release_organize_calendar_sync: {
         Args: { p_task_id: string; p_token: string }
+        Returns: undefined
+      }
+      release_rejected_voice_note_transcription: {
+        Args: { p_dispatch_id: string; p_voice_note_id: string }
         Returns: undefined
       }
       renew_agentic_chat_turn_lease: {

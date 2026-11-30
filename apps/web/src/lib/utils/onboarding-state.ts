@@ -146,6 +146,8 @@ export type ActivationPacket = {
 		name: string;
 		description: string | null;
 		next_step_short: string | null;
+		/** The person asked BuildOS to make the thing itself; the receipt says it didn't. */
+		build_request?: boolean;
 	};
 	start_here: {
 		id: string;

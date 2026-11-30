@@ -226,6 +226,21 @@ const PROJECT_CREATE_REVIEWED_SHELL_WORKFLOW_LITE = [
 	'- The available creation tools do not create plans, documents, milestones, risks, or relationships; do not promise those records.'
 ].join('\n');
 
+// 2026-11-29: a new signup pasted a full Linux-distribution build spec into
+// onboarding and got "Done — created project" with no tasks. 5 of 10 recent new
+// accounts opened by asking BuildOS to make the thing itself, and four never
+// sent a second message. The model states that reading through
+// project.props.build_request (a tool argument, never a keyword match); these
+// lines say when to set it and what the user is then owed. Seven tasks plus the
+// goal fit one reviewed stage of eight writes. Only the reviewed workflow (every
+// production turn) carries them: the one-call workflow builds its own entity list.
+const PROJECT_CREATE_BUILD_REQUEST_LITE = [
+	'When the user asks BuildOS to make the thing itself:',
+	'- BuildOS organizes and tracks work. It does not write software, build systems, generate files, or carry out the work. When the user asks BuildOS to produce the finished thing (a "build me this" request or a full build specification), set project.props.build_request to true on create_onto_project. Leave it out when they describe work they are doing or want organized.',
+	'- Then give them a plan they can build from: the finished thing is the requested outcome (one goal), and each stage or part of the work their message describes is a requested action (one task each, in build order, at most 7). Take the stages from their words; add none of your own.',
+	'- Close with a short reply in plain prose: one sentence that BuildOS cannot build it itself, what you set up instead, which task to start with, and that they do the building in their own tools and tell you what changed. No apology and no list of other products.'
+].join('\n');
+
 const DAILY_BRIEF_GUARDRAILS_LITE = [
 	'Workflow hints when daily-brief context is loaded:',
 	'- Prefer acting on entities explicitly mentioned in the brief.',
@@ -622,7 +637,7 @@ function buildFocusPurposeSection(
 	const workflowBlock =
 		focus.contextType === 'project_create'
 			? projectCreateWorkflow === 'reviewed_shell'
-				? PROJECT_CREATE_REVIEWED_SHELL_WORKFLOW_LITE
+				? `${PROJECT_CREATE_REVIEWED_SHELL_WORKFLOW_LITE}\n\n${PROJECT_CREATE_BUILD_REQUEST_LITE}`
 				: PROJECT_CREATE_COMPOUND_WORKFLOW_LITE
 			: focus.contextType === 'global' || focus.contextType === 'general'
 				? OVERVIEW_GUIDANCE_LITE

@@ -169,6 +169,7 @@ vi.mock('web-push', () => ({
 
 import { processNotification } from '../src/workers/notification/notificationWorker';
 import { checkUserPreferences } from '../src/workers/notification/preferenceChecker.js';
+import webpush from 'web-push';
 
 afterAll(() => {
 	if (mocks.originalSmsSendingEnabled === undefined) {
@@ -560,18 +561,95 @@ it.each(['foreign', 'channel', 'deleted'])(
 	}
 );
 
-// Failure: an accepted email is submitted again when saving its receipt fails.
+// Failure: an email whose receipt could not be saved is held as pending forever.
 // Trigger: provider acceptance followed by an unavailable database, then replay.
-// Expected: one provider call and an explicit unresolved outcome on retry.
-it('keeps an accepted external dispatch from replaying after receipt persistence fails', async () => {
-	mocks.sendEmailNotification.mockImplementation(async () => {
+// Expected: the replay goes back to the adapter, which owns the sent-record check
+// (notificationEmailWebhookContract.test.ts proves it does not call the webhook
+// again), and the delivery settles as sent with one attempt.
+it('settles an interrupted email as sent on replay instead of holding it', async () => {
+	mocks.sendEmailNotification.mockImplementationOnce(async () => {
 		mocks.state.updateError = { message: 'receipt unavailable' };
-		return { success: true, external_id: 'receipt' };
+		return { success: true, external_id: 'email-record' };
 	});
 	await expect(processNotification(makeJob())).rejects.toThrow('receipt unavailable');
+	expect(mocks.state.delivery).toMatchObject({
+		status: 'pending',
+		last_error: 'external_dispatch_in_progress',
+		attempts: 0
+	});
+
 	mocks.state.updateError = null;
-	await expect(processNotification(makeJob())).rejects.toThrow(/reconcil/i);
+	mocks.sendEmailNotification.mockResolvedValueOnce({
+		success: true,
+		external_id: 'email-record'
+	});
+	await expect(processNotification(makeJob())).resolves.toBeUndefined();
+	expect(mocks.state.delivery).toMatchObject({
+		status: 'sent',
+		last_error: null,
+		attempts: 1,
+		external_id: 'email-record'
+	});
+});
+
+// Failure: a worker killed mid-send leaves an email pending that no retry will touch.
+// Trigger: a delivery already carrying the in-progress marker, with no outcome.
+// Expected: one adapter call, then sent.
+it('sends an email whose earlier attempt died before any outcome was written', async () => {
+	resetDelivery({ last_error: 'external_dispatch_in_progress' });
+	mocks.sendEmailNotification.mockResolvedValue({ success: true, external_id: 'email-record' });
+	await expect(processNotification(makeJob())).resolves.toBeUndefined();
 	expect(mocks.sendEmailNotification).toHaveBeenCalledTimes(1);
+	expect(mocks.state.delivery).toMatchObject({ status: 'sent', last_error: null, attempts: 1 });
+});
+
+// Failure: an interrupted push is either re-sent (a second buzz) or left pending forever.
+// Trigger: a push delivery already carrying the in-progress marker.
+// Expected: no push call, the delivery closes as failed with a reason, and the job
+// finishes so nothing stays held. A later replay does nothing.
+it('closes an interrupted push as failed without sending it again', async () => {
+	resetDelivery({
+		channel: 'push',
+		channel_identifier: 'https://push.example/endpoint',
+		last_error: 'external_dispatch_in_progress'
+	});
+	const job = makeJob();
+	job.data.channel = 'push';
+
+	await expect(processNotification(job)).resolves.toBeUndefined();
+	expect(mocks.state.delivery).toMatchObject({
+		status: 'failed',
+		last_error: 'interrupted: send outcome unknown, not re-sent',
+		attempts: 0
+	});
+	expect(mocks.state.delivery.failed_at).toEqual(expect.any(String));
+
+	await expect(processNotification(job)).resolves.toBeUndefined();
+	expect(mocks.updates).toHaveLength(1);
+	expect(webpush.sendNotification).not.toHaveBeenCalled();
+});
+
+// Failure: a failed close reopens the push for sending, or reports the job done.
+// Trigger: the database rejects the closing write.
+// Expected: the job fails so the queue retries it; the marker and attempts are untouched.
+it('retries closing an interrupted push when the write fails', async () => {
+	resetDelivery({
+		channel: 'push',
+		channel_identifier: 'https://push.example/endpoint',
+		last_error: 'external_dispatch_in_progress'
+	});
+	const job = makeJob();
+	job.data.channel = 'push';
+	mocks.state.updateError = { message: 'database unavailable' };
+
+	await expect(processNotification(job)).rejects.toThrow('database unavailable');
+	expect(mocks.state.delivery).toMatchObject({
+		status: 'pending',
+		last_error: 'external_dispatch_in_progress',
+		attempts: 0
+	});
+	expect(mocks.updates).toHaveLength(1);
+	expect(webpush.sendNotification).not.toHaveBeenCalled();
 });
 
 // Failure: malformed queue metadata enters lookup and failure accounting.

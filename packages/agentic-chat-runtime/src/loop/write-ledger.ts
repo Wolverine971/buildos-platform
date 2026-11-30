@@ -13,6 +13,7 @@
 // designed to prevent.
 
 import type { ChatToolCall } from '@buildos/shared-types';
+import { PROJECT_BUILD_REQUEST_PROP } from './project-create-args';
 import { parseToolArguments } from './tool-arguments';
 import type { FastToolExecution } from './shared';
 import { didGatewayExecSucceed, isWriteLedgerToolExecution } from './tool-classification';
@@ -261,6 +262,21 @@ function projectFacets(toolName: string, args: ParsedArgs): ParsedArgs | null {
 	return extractResultObject(props?.facets);
 }
 
+/**
+ * `props.build_request` on a project create (the model's statement that the user
+ * asked BuildOS to build the thing itself). The reviewer sees the argument and may
+ * name it in its checklist like any other project field; unrecorded, that checklist
+ * could never be proved and the turn would end on "Some requested work is still
+ * unfinished" in place of the reply the flag exists to produce.
+ */
+function projectBuildRequest(toolName: string, args: ParsedArgs): boolean | undefined {
+	if (toolName !== 'create_onto_project') return undefined;
+	const value = extractResultObject(projectCreateFields(toolName, args)?.props)?.[
+		PROJECT_BUILD_REQUEST_PROP
+	];
+	return typeof value === 'boolean' ? value : undefined;
+}
+
 /** Canonical effect fields recorded for these tool arguments, excluding routing metadata. */
 export function getWriteLedgerChangedFields(toolName: string, args: ParsedArgs): string[] {
 	const fields = Object.entries(args)
@@ -287,6 +303,9 @@ export function getWriteLedgerChangedFields(toolName: string, args: ParsedArgs):
 	}
 	for (const [key, value] of Object.entries(projectFacets(toolName, args) ?? {})) {
 		if (value !== undefined) fields.push(`props.facets.${normalizeFieldName(key)}`);
+	}
+	if (projectBuildRequest(toolName, args) !== undefined) {
+		fields.push(`props.${PROJECT_BUILD_REQUEST_PROP}`);
 	}
 	return Array.from(new Set(fields)).sort();
 }
@@ -336,6 +355,10 @@ function extractChangedValues(
 	for (const [key, value] of Object.entries(projectFacets(toolName, args) ?? {})) {
 		const canonical = canonicalScalarEffectValue(value);
 		if (canonical !== undefined) values[`props.facets.${normalizeFieldName(key)}`] = canonical;
+	}
+	const buildRequest = projectBuildRequest(toolName, args);
+	if (buildRequest !== undefined) {
+		values[`props.${PROJECT_BUILD_REQUEST_PROP}`] = String(buildRequest);
 	}
 	if (moveSelectsParent(toolName, args)) {
 		// The receipt's resolved parent wins: a parent selected by title only

@@ -2211,6 +2211,7 @@ export class SmartLLMService {
 							format: audioFormat
 						},
 						temperature: 0,
+						singleAttempt: options.singleAttempt,
 						// Integer ms: AbortSignal.timeout rejects fractional delays in Node.
 						timeoutMs: Math.floor(Math.min(timeoutMs, remainingMs)),
 						provider:
@@ -2235,7 +2236,10 @@ export class SmartLLMService {
 				} catch (error) {
 					lastError = error as Error;
 					const status = (error as { status?: number } | null)?.status;
-					if (options.stopOnProviderLimit && (status === 402 || status === 429)) {
+					if (
+						options.singleAttempt ||
+						(options.stopOnProviderLimit && (status === 402 || status === 429))
+					) {
 						break outer;
 					}
 					if (sendPrompt && (status === 400 || status === 422)) {

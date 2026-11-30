@@ -41,9 +41,17 @@ import { checkUserPreferences } from './preferenceChecker.js';
 import { getStaleBriefJobDecision } from '../brief/briefDateGuard.js';
 import { DEFAULT_VAPID_SUBJECT } from '../../config/vapid';
 
-// Persisted before a non-idempotent email/push call. A crash with this marker
-// needs reconciliation because the provider might already have accepted it.
+// Persisted before an email/push call. A delivery found with this marker was
+// interrupted mid-send (worker crash, or the outcome write failed), so the
+// provider might already have accepted it. The replay settles it by channel:
+//   - email: the email adapter and the web webhook already make a send
+//     at-most-once per delivery (the `emails` row is claimed before Gmail and
+//     an already-sent row is reused), so the replay goes back through them.
+//   - push: there is no record of what the push service accepted, so it is
+//     closed as failed and never re-sent. The in-app copy is a separate delivery.
+// Either way the delivery leaves 'pending'; it must not be held forever.
 const DISPATCH_IN_PROGRESS = 'external_dispatch_in_progress';
+const DISPATCH_OUTCOME_UNKNOWN = 'interrupted: send outcome unknown, not re-sent';
 const supabase = createServiceClient();
 const logger = createLogger('worker:notification', supabase);
 
@@ -836,11 +844,38 @@ export async function processNotification(
 			return;
 		}
 
+		if (dispatchInProgress && delivery.channel !== 'email') {
+			// preserveDeliveryAttempts is still true: a failed write here retries
+			// this settlement without the catch path reopening the delivery.
+			const { error, count } = await supabase
+				.from('notification_deliveries')
+				.update(
+					{
+						status: 'failed',
+						failed_at: new Date().toISOString(),
+						last_error: DISPATCH_OUTCOME_UNKNOWN,
+						updated_at: new Date().toISOString()
+					},
+					{ count: 'exact' }
+				)
+				.eq('id', delivery_id)
+				.eq('status', delivery.status)
+				.eq('last_error', DISPATCH_IN_PROGRESS);
+			if (error)
+				throw new Error(`Failed to close interrupted notification: ${error.message}`);
+			if (count === 1) {
+				deliveryOutcomeRecorded = true;
+				jobLogger.error('Interrupted notification closed without re-sending', undefined, {
+					notificationDeliveryId: delivery_id,
+					channel: delivery.channel
+				});
+			}
+			return;
+		}
 		if (dispatchInProgress)
-			throw new PermanentQueueError(
-				'notification_dispatch_outcome_unknown',
-				'External notification dispatch requires reconciliation'
-			);
+			jobLogger.warn('Replaying interrupted email through its sent-record check', {
+				notificationDeliveryId: delivery_id
+			});
 		preserveDeliveryAttempts = false;
 
 		const cancelDelivery = async (reason: string): Promise<void> => {

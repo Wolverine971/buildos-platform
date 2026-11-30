@@ -12,10 +12,13 @@ const mocks = vi.hoisted(() => {
 		PRIVATE_BUILDOS_WEBHOOK_SECRET: process.env.PRIVATE_BUILDOS_WEBHOOK_SECRET
 	};
 
+	const state = { existingEmails: [] as Array<Record<string, unknown>> };
+
 	function createQuery(table: string) {
 		let action: 'select' | 'insert' | 'update' = 'select';
 		const resolveResult = () => {
-			if (table === 'emails' && action === 'select') return { data: [], error: null };
+			if (table === 'emails' && action === 'select')
+				return { data: state.existingEmails, error: null };
 			if (table === 'emails') return { data: { id: 'email-1' }, error: null };
 			if (table === 'users')
 				return { data: { email: 'user@example.com', name: 'User' }, error: null };
@@ -51,7 +54,7 @@ const mocks = vi.hoisted(() => {
 		fatal: () => {}
 	};
 
-	return { originalEnv, createQuery, noopLogger };
+	return { originalEnv, state, createQuery, noopLogger };
 });
 
 vi.mock('@buildos/supabase-client', () => ({
@@ -91,6 +94,7 @@ beforeEach(() => {
 	process.env.PUBLIC_APP_URL = 'https://build-os.test';
 	process.env.PRIVATE_BUILDOS_WEBHOOK_SECRET = 'secret';
 	fetchMock.mockReset();
+	mocks.state.existingEmails = [];
 	vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -103,6 +107,21 @@ afterAll(() => {
 });
 
 describe('email adapter webhook status contract', () => {
+	// Failure: replaying a delivery whose email already went out sends it twice.
+	// Trigger: the delivery's email row is already in a sent state.
+	// Expected: no webhook call; the existing record is reported as the receipt.
+	it.each(['sent', 'delivered', 'opened', 'clicked'])(
+		'reuses a %s email instead of calling the webhook again',
+		async (status) => {
+			mocks.state.existingEmails = [{ id: 'email-earlier', status, tracking_id: 'track-1' }];
+
+			const result = await sendEmailNotification(delivery(), mocks.noopLogger);
+
+			expect(result).toEqual({ success: true, external_id: 'email-earlier' });
+			expect(fetchMock).not.toHaveBeenCalled();
+		}
+	);
+
 	it('records a 2xx send as sent', async () => {
 		fetchMock.mockResolvedValue(
 			jsonResponse(200, { success: true, data: { success: true, messageId: 'msg-1' } })

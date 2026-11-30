@@ -205,6 +205,8 @@ export interface TranscriptionOptions {
 	timeoutMs?: number;
 	/** Let a background queue schedule the next attempt after a credit or rate limit. */
 	stopOnProviderLimit?: boolean;
+	/** A durable caller has authorized exactly one HTTP POST. */
+	singleAttempt?: boolean;
 	maxRetries?: number;
 	initialRetryDelayMs?: number;
 }

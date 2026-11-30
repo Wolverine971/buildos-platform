@@ -343,6 +343,27 @@ export function renderDirectWriteReceipt(
 	].join('\n');
 }
 
+/**
+ * Closing instruction for a finished turn whose new project the model marked as
+ * a build request: the user asked BuildOS to build the thing itself, and the
+ * reply has to say it did not. Counted from the durable ledger, so a turn that
+ * saved no tasks is told to name none.
+ */
+export function buildBuildRequestClosingInstruction(ledger: readonly WriteLedgerEntry[]): string {
+	const tasks = ledger.filter(
+		(entry) =>
+			entry.status === 'success' && entry.action === 'create' && entry.entityKind === 'task'
+	).length;
+	return [
+		'The user asked BuildOS to build the finished thing itself. BuildOS organizes and tracks work; it cannot build it. Everything set up this turn is saved and no further tool call can run.',
+		'Reply now in short plain prose. First, one sentence that BuildOS cannot build it itself. Then what you set up instead, using only the saved results above.',
+		tasks > 0
+			? `${tasks} ${tasks === 1 ? 'task was' : 'tasks were'} created: name the one to start with.`
+			: 'No tasks were created: name no task, and offer to break the work into steps when they ask.',
+		'End by saying they do the building in their own tools and tell you what changed. No apology and no list of other products.'
+	].join(' ');
+}
+
 /** A failed model pass cannot establish whether an earlier unconfirmed write committed. */
 export function renderOutputBudgetFailure(
 	ledger: readonly WriteLedgerEntry[],

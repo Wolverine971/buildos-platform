@@ -1,6 +1,6 @@
 <!-- apps/web/src/lib/components/onboarding-v3/ActivationReceipt.svelte -->
 <script lang="ts">
-	import { ArrowRight, FileText, LoaderCircle } from '$lib/icons/lucide';
+	import { ArrowRight, FileText, Info, LoaderCircle } from '$lib/icons/lucide';
 	import Button from '$lib/components/ui/Button.svelte';
 	import type { ActivationPacket } from '$lib/utils/onboarding-state';
 	let {
@@ -43,6 +43,30 @@
 		class="overflow-hidden rounded-xl border border-border bg-card tx tx-frame tx-weak"
 		aria-label="Your project receipt"
 	>
+		{#if packet.project.build_request}
+			<!-- They asked BuildOS to make the thing itself. Say plainly that it didn't,
+			     and what they have instead. -->
+			<div class="flex items-start gap-3 border-b border-border bg-muted/40 p-4 sm:p-5">
+				<Info class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+				<div class="min-w-0">
+					<p class="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+						BuildOS didn’t build {packet.project.name}
+					</p>
+					<p class="mt-1 text-sm leading-relaxed text-muted-foreground">
+						It organizes and tracks the work. It doesn’t write the code or produce the
+						files.
+						{#if packet.counts.tasks > 0}
+							It saved your brief and laid out {packet.counts.tasks}
+							{packet.counts.tasks === 1 ? 'step' : 'steps'} to build from.
+						{:else}
+							It saved your brief as a project. Ask in chat to break the work into
+							steps.
+						{/if}
+						Do the building in your own tools, then tell BuildOS what changed.
+					</p>
+				</div>
+			</div>
+		{/if}
 		<div class="space-y-4 p-4 sm:p-5">
 			{#if sourceText.trim()}
 				<div>

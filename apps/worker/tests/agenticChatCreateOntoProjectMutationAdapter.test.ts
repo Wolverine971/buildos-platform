@@ -231,6 +231,40 @@ describe('AgenticChatCreateOntoProjectMutationAdapter', () => {
 		}
 	});
 
+	it('stores the build-request flag only when the model set it true', async () => {
+		const propsSent = async (props: Record<string, unknown>) => {
+			const runGateway = vi.fn(async (_input: Record<string, unknown>) => ({
+				ok: true,
+				data: successData()
+			}));
+			const adapter = new AgenticChatCreateOntoProjectMutationAdapter({} as never, {
+				runGateway: runGateway as never,
+				now: () => NOW
+			});
+			const input = mutationInput() as any;
+			input.arguments.project.props = props;
+			await adapter.execute(input);
+			return (runGateway.mock.calls[0] as any)[0].args.project.props;
+		};
+
+		expect(await propsSent({ build_request: true })).toEqual({ build_request: true });
+		expect(
+			await propsSent({ build_request: true, facets: { context: 'open_source' } })
+		).toEqual({ build_request: true, facets: { context: 'open_source' } });
+		expect(await propsSent({ build_request: false })).toBeUndefined();
+
+		const runGateway = vi.fn();
+		const adapter = new AgenticChatCreateOntoProjectMutationAdapter({} as never, {
+			runGateway: runGateway as never
+		});
+		const wrongType = mutationInput() as any;
+		wrongType.arguments.project.props = { build_request: 'yes' };
+		await expect(adapter.execute(wrongType)).rejects.toMatchObject({
+			failureCode: 'mutation_arguments_not_admitted'
+		});
+		expect(runGateway).not.toHaveBeenCalled();
+	});
+
 	it('rejects graph creation, project scope, and unreviewed props', async () => {
 		const runGateway = vi.fn();
 		const adapter = new AgenticChatCreateOntoProjectMutationAdapter({} as never, {

@@ -100,6 +100,44 @@ describe('project-create request completion', () => {
 		).toEqual([]);
 	});
 
+	// 2026-11-29: the build-request flag is a project argument the reviewer can see,
+	// so its checklist may name it like a facet. An unprovable entry would end the
+	// turn on "Some requested work is still unfinished" in place of the reply.
+	it.each(['build_request', 'props.build_request'])(
+		'proves a checklist that names the build-request flag as %s',
+		(field) => {
+			const contract = parseRequestExpectation({
+				summary: 'Set the build up as a project plan.',
+				outcomes: [
+					{
+						id: 'create_project',
+						action: 'create',
+						entity_kind: 'project',
+						changes: [
+							{ field: 'name', value: 'Garden Planner' },
+							{ field, value: 'true' }
+						],
+						required_fields: ['name', field],
+						minimum_successful_effects: 1
+					}
+				]
+			})!;
+			const flagged = projectCreate({
+				name: 'Garden Planner',
+				type_key: 'project.technical.software',
+				props: { build_request: true, facets: { stage: 'planning' } }
+			});
+			expect(
+				resolveRequestExpectationOutcome({ contract, toolExecutions: [flagged] })
+			).toMatchObject({ fulfilled: true });
+			// A project created without the flag does not satisfy that checklist.
+			expect(
+				resolveRequestExpectationOutcome({ contract, toolExecutions: [projectCreate()] })
+					.fulfilled
+			).toBe(false);
+		}
+	);
+
 	it('still reports a project created with a different name or facet as unfinished', () => {
 		expect(
 			resolveRequestExpectationOutcome({
