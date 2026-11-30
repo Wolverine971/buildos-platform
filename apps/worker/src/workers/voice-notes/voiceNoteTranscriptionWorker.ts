@@ -1,9 +1,15 @@
 // apps/worker/src/workers/voice-notes/voiceNoteTranscriptionWorker.ts
-import type { Database, Json, VoiceNoteTranscriptionJobMetadata } from '@buildos/shared-types';
+import {
+	type Database,
+	type Json,
+	type VoiceNoteTranscriptionJobMetadata,
+	isValidUUID
+} from '@buildos/shared-types';
 import { logWorkerError } from '../../lib/errorLogger';
 import { SmartLLMService } from '../../lib/services/smart-llm-service';
 import { supabase } from '../../lib/supabase';
-import type { LegacyJob } from '../shared/jobAdapter';
+import type { ProcessingJob } from '../../lib/supabaseQueue';
+import { PermanentQueueError } from '../../lib/queueErrors';
 import { isOwnVoiceNoteObject } from './voiceNoteStorage';
 
 type VoiceNoteRecord = Pick<
@@ -17,6 +23,7 @@ type VoiceNoteRecord = Pick<
 	| 'transcription_status'
 	| 'metadata'
 	| 'deleted_at'
+	| 'updated_at'
 >;
 
 type JsonObject = { [key: string]: Json | undefined };
@@ -65,10 +72,55 @@ function getAudioFormat(mimeType: string): string {
 	return formats[mimeType] || 'webm';
 }
 
-export async function processVoiceNoteTranscriptionJob(
-	job: LegacyJob<VoiceNoteTranscriptionJobMetadata>
+async function loadOwnedNote(voiceNoteId: string, userId: string) {
+	const { data, error } = await supabase
+		.from('voice_notes')
+		.select(
+			'id, user_id, storage_bucket, storage_path, mime_type, transcript, transcription_status, metadata, deleted_at, updated_at'
+		)
+		.eq('id', voiceNoteId)
+		.eq('user_id', userId)
+		.maybeSingle();
+	if (error) throw new Error(error.message);
+	return data;
+}
+
+function skipReason(note: VoiceNoteRecord) {
+	if (note.deleted_at) return 'deleted';
+	if (note.transcription_status === 'complete') return 'already_transcribed';
+	if (note.transcription_status === 'skipped') return 'skipped';
+	return null;
+}
+
+function updateUnchangedNote(
+	note: VoiceNoteRecord,
+	values: Database['public']['Tables']['voice_notes']['Update']
 ) {
-	const { voiceNoteId, userId } = job.data;
+	return supabase
+		.from('voice_notes')
+		.update(values)
+		.eq('id', note.id)
+		.eq('user_id', note.user_id)
+		.is('deleted_at', null)
+		.eq('updated_at', note.updated_at)
+		.select('id')
+		.maybeSingle();
+}
+
+export async function processVoiceNoteTranscriptionJob(
+	job: ProcessingJob<VoiceNoteTranscriptionJobMetadata>
+) {
+	const userId = job.userId;
+	const voiceNoteId = job.data?.voiceNoteId;
+	if (
+		typeof voiceNoteId !== 'string' ||
+		!isValidUUID(voiceNoteId) ||
+		typeof userId !== 'string' ||
+		!isValidUUID(userId) ||
+		job.data?.userId !== userId
+	) {
+		throw new PermanentQueueError('invalid_metadata', 'Invalid voice note transcription job');
+	}
 	let voiceNote: VoiceNoteRecord | null = null;
 	let stage: 'validate' | 'fetch' | 'download' | 'transcribe' | 'update' | 'unknown' = 'validate';
 	let errorType: 'validation_error' | 'database_error' | 'api_error' | 'llm_error' | 'unknown' =
@@ -78,47 +130,25 @@ export async function processVoiceNoteTranscriptionJob(
 	console.log(`🎙️  Transcribing voice note ${voiceNoteId} for user ${userId}`);
 
 	try {
-		if (!OPENROUTER_API_KEY) {
-			errorType = 'validation_error';
-			throw new Error('Missing OpenRouter API key for voice note transcription');
-		}
-
 		stage = 'fetch';
 		errorType = 'database_error';
-		const { data: fetchedNote, error: fetchError } = await supabase
-			.from('voice_notes')
-			.select(
-				'id, user_id, storage_bucket, storage_path, mime_type, transcript, transcription_status, metadata, deleted_at'
-			)
-			.eq('id', voiceNoteId)
-			.single();
-
-		if (fetchError || !fetchedNote) {
-			throw new Error(fetchError?.message || 'Voice note not found');
-		}
-
-		voiceNote = fetchedNote;
-
-		if (voiceNote.user_id !== userId) {
-			throw new Error('Voice note user mismatch');
-		}
-
-		if (voiceNote.deleted_at) {
-			console.log(`⏭️  Voice note ${voiceNoteId} deleted, skipping`);
-			return { success: true, voiceNoteId, skipped: true, reason: 'deleted' };
-		}
-
-		if (voiceNote.transcription_status === 'complete' && voiceNote.transcript) {
-			console.log(`⏭️  Voice note ${voiceNoteId} already transcribed, skipping`);
+		voiceNote = await loadOwnedNote(voiceNoteId, userId);
+		if (!voiceNote)
+			throw new PermanentQueueError('voice_note_not_found', 'Voice note not found');
+		const reason = skipReason(voiceNote);
+		if (reason)
 			return {
 				success: true,
 				voiceNoteId,
 				skipped: true,
-				reason: 'already_transcribed',
-				transcriptLength: voiceNote.transcript.length
+				reason,
+				transcriptLength: voiceNote.transcript?.length
 			};
-		}
 
+		if (!OPENROUTER_API_KEY) {
+			errorType = 'validation_error';
+			throw new Error('Missing OpenRouter API key for voice note transcription');
+		}
 		if (!isOwnVoiceNoteObject(userId, voiceNote.storage_bucket, voiceNote.storage_path)) {
 			throw new Error('Voice note audio is not in the owner storage folder');
 		}
@@ -165,29 +195,49 @@ export async function processVoiceNoteTranscriptionJob(
 
 		stage = 'update';
 		errorType = 'database_error';
-		const metadata: Json = {
-			...getJsonObject(voiceNote.metadata),
-			transcription_source: getTranscriptionSource(voiceNote.metadata),
-			transcription_service: 'openrouter',
-			transcription_latency_ms: Date.now() - (transcriptionStartTime ?? Date.now())
-		};
-
-		const { error: updateError } = await supabase
-			.from('voice_notes')
-			.update({
+		// Linking a note or editing unrelated metadata also advances updated_at.
+		// Reuse the paid result against those edits while the source audio still matches.
+		const source = voiceNote;
+		let saveFailure = 'Voice note changed during transcript save';
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const { data, error } = await updateUnchangedNote(voiceNote, {
 				transcript,
 				transcription_status: 'complete',
 				transcription_model: transcriptionModel,
 				transcription_error: null,
-				metadata
-			})
-			.eq('id', voiceNoteId);
-
-		if (updateError) {
-			throw new Error(updateError.message);
+				metadata: {
+					...getJsonObject(voiceNote.metadata),
+					transcription_source: getTranscriptionSource(voiceNote.metadata),
+					transcription_service: 'openrouter',
+					transcription_latency_ms: Date.now() - transcriptionStartTime
+				}
+			});
+			// The reply can be lost on either side of commit. Read the durable
+			// row before retrying this write with the transcript already in memory.
+			if (error) saveFailure = error.message;
+			if (!error && data)
+				return { success: true, voiceNoteId, transcriptLength: transcript.length };
+			const latest = await loadOwnedNote(voiceNoteId, userId);
+			if (!latest)
+				return { success: true, voiceNoteId, skipped: true, reason: 'unavailable' };
+			const reason = skipReason(latest);
+			if (reason)
+				return {
+					success: true,
+					voiceNoteId,
+					skipped: true,
+					reason
+				};
+			if (
+				source.storage_path !== latest.storage_path ||
+				source.storage_bucket !== latest.storage_bucket ||
+				source.mime_type !== latest.mime_type
+			) {
+				throw new Error('Voice note audio changed during transcription');
+			}
+			voiceNote = latest;
 		}
-
-		return { success: true, voiceNoteId, transcriptLength: transcript.length };
+		throw new Error(saveFailure);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : 'Transcription failed';
 		const previousMetadata = voiceNote?.metadata ?? {};
@@ -197,16 +247,13 @@ export async function processVoiceNoteTranscriptionJob(
 			transcription_service: 'openrouter'
 		};
 
-		if (voiceNoteId) {
-			await supabase
-				.from('voice_notes')
-				.update({
-					transcription_status: 'failed',
-					transcription_model: transcriptionModel,
-					transcription_error: message,
-					metadata: fallbackMetadata
-				})
-				.eq('id', voiceNoteId);
+		if (voiceNote) {
+			await updateUnchangedNote(voiceNote, {
+				transcription_status: 'failed',
+				transcription_model: transcriptionModel,
+				transcription_error: message,
+				metadata: fallbackMetadata
+			});
 		}
 
 		await logWorkerError(error, {

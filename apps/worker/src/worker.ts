@@ -241,13 +241,10 @@ async function processChatClassification(job: ProcessingJob<ChatClassificationJo
 async function processVoiceNoteTranscription(
 	job: ProcessingJob<VoiceNoteTranscriptionJobMetadata>
 ) {
-	const { voiceNoteId } = job.data;
-
-	await job.log(`🎙️ Voice note transcription started for ${voiceNoteId}`);
+	await job.log('🎙️ Voice note transcription job received');
 
 	try {
-		const legacyJob = createLegacyJob(job);
-		const result = await processVoiceNoteTranscriptionJob(legacyJob);
+		const result = await processVoiceNoteTranscriptionJob(job);
 		await job.log('✅ Voice note transcription completed');
 		return result;
 	} catch (error) {
