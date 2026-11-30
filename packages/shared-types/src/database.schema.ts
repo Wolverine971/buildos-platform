@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-11-30T16:27:11.354Z
+// Generated on: 2026-11-30T19:08:37.446Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 

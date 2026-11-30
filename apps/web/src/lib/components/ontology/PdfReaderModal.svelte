@@ -1106,6 +1106,77 @@
 				aria-label={`What BuildOS read on page ${currentPage}`}
 			>
 				<ErrorBoundary area="pdf-reader-page" resetKey={currentPage}>
+					<!-- What the picture shows comes first: the page text below can run long. -->
+					{#if showPicture}
+						<section
+							class="mb-4 border-b border-border pb-4"
+							aria-labelledby={pictureHeadingId}
+						>
+							<div class="flex items-center gap-2">
+								<BarChart3
+									class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+									aria-hidden="true"
+								/>
+								<h3
+									id={pictureHeadingId}
+									class="text-xs font-medium text-muted-foreground"
+								>
+									{currentCopy.title}
+								</h3>
+								{#if picture?.status === 'read'}
+									<span
+										class="ml-auto inline-flex items-center gap-1 text-2xs font-medium text-success"
+									>
+										<Check class="h-3 w-3" aria-hidden="true" />
+										Read
+									</span>
+								{/if}
+							</div>
+
+							{#if picture?.status === 'read'}
+								{#if picture.text.trim()}
+									<p
+										class="mt-2 select-text whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground"
+									>
+										{picture.text}
+									</p>
+									<p class="mt-2 text-2xs text-muted-foreground">
+										Read from the picture of this page. Check exact numbers
+										against the page.
+									</p>
+								{:else}
+									<p class="mt-2 text-sm text-muted-foreground">
+										Nothing readable was found in it.
+									</p>
+								{/if}
+							{:else if picture?.status === 'failed' || picture?.status === 'stalled'}
+								<p class="mt-2 text-sm text-foreground">
+									{picture.status === 'failed'
+										? 'This picture could not be read.'
+										: 'This picture has not been read yet.'}
+								</p>
+								<button
+									type="button"
+									class="{quietButton} mt-2"
+									onclick={() => void readPicture(currentPage)}
+								>
+									<RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+									Try again
+								</button>
+							{:else}
+								<p
+									class="mt-2 flex items-center gap-2 text-sm text-muted-foreground"
+									role="status"
+								>
+									<LoaderCircle
+										class="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+										aria-hidden="true"
+									/>
+									{picture?.status === 'busy' ? 'Reading…' : currentCopy.reading}
+								</p>
+							{/if}
+						</section>
+					{/if}
 					<section aria-labelledby={readHeadingId}>
 						<h3 id={readHeadingId} class="text-xs font-medium text-muted-foreground">
 							What BuildOS read
@@ -1146,73 +1217,6 @@
 							</div>
 						{/if}
 					</section>
-
-					{#if showPicture}
-						<section
-							class="mt-4 border-t border-border pt-4"
-							aria-labelledby={pictureHeadingId}
-						>
-							<div class="flex items-center gap-2">
-								<BarChart3
-									class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-									aria-hidden="true"
-								/>
-								<h3
-									id={pictureHeadingId}
-									class="text-xs font-medium text-muted-foreground"
-								>
-									{currentCopy.title}
-								</h3>
-								{#if picture?.status === 'read'}
-									<span
-										class="ml-auto inline-flex items-center gap-1 text-2xs font-medium text-success"
-									>
-										<Check class="h-3 w-3" aria-hidden="true" />
-										Read
-									</span>
-								{/if}
-							</div>
-
-							{#if picture?.status === 'read'}
-								{#if picture.text.trim()}
-									<p
-										class="mt-2 select-text whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground"
-									>
-										{picture.text}
-									</p>
-								{:else}
-									<p class="mt-2 text-sm text-muted-foreground">
-										Nothing readable was found in it.
-									</p>
-								{/if}
-							{:else if picture?.status === 'failed' || picture?.status === 'stalled'}
-								<p class="mt-2 text-sm text-foreground">
-									{picture.status === 'failed'
-										? 'This picture could not be read.'
-										: 'This picture has not been read yet.'}
-								</p>
-								<button
-									type="button"
-									class="{quietButton} mt-2"
-									onclick={() => void readPicture(currentPage)}
-								>
-									<RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
-									Try again
-								</button>
-							{:else}
-								<p
-									class="mt-2 flex items-center gap-2 text-sm text-muted-foreground"
-									role="status"
-								>
-									<LoaderCircle
-										class="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-										aria-hidden="true"
-									/>
-									{picture?.status === 'busy' ? 'Reading…' : currentCopy.reading}
-								</p>
-							{/if}
-						</section>
-					{/if}
 				</ErrorBoundary>
 			</aside>
 		</div>

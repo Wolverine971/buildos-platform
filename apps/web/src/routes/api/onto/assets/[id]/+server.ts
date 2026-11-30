@@ -145,9 +145,12 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 
 	await locals.supabase.storage.from(asset.storage_bucket).remove([asset.storage_path]);
 
-	// A PDF also has a saved picture of every page beside the original.
+	// A PDF also has a saved picture of every page beside the original. The lookup uses the
+	// service client: once the file is marked deleted, the person's own client can no longer
+	// see its pages (found in a production check, 2026-11-30, which left 15 pictures behind).
 	if (asset.kind === 'pdf') {
-		const { data: pages } = await (locals.supabase as any)
+		const admin = createAdminSupabaseClient();
+		const { data: pages } = await admin
 			.from('onto_asset_pages')
 			.select('image_path')
 			.eq('asset_id', assetId);
@@ -156,12 +159,14 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 			.filter(
 				(path): path is string =>
 					typeof path === 'string' &&
-					path.startsWith(`projects/${asset.project_id}/assets/${asset.id}/pages/`)
+					path.startsWith(`projects/${asset.project_id}/assets/${asset.id}/pages/`) &&
+					!path.includes('..')
 			);
+		// The original too: in that same check the person's own client did not remove it.
+		// ensureAssetAccess has already confirmed this path is the file's own.
+		paths.push(String(asset.storage_path));
 		for (let i = 0; i < paths.length; i += 100) {
-			await createAdminSupabaseClient()
-				.storage.from(asset.storage_bucket)
-				.remove(paths.slice(i, i + 100));
+			await admin.storage.from(asset.storage_bucket).remove(paths.slice(i, i + 100));
 		}
 	}
 

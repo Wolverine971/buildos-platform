@@ -153,6 +153,7 @@
 	import { haptic } from '$lib/utils/haptic';
 	import { initKeyboardAvoiding } from '$lib/utils/keyboard-avoiding';
 	import { notifyDataMutation } from '$lib/stores/projectDataMutations';
+	import { notifyProjectImagesChanged } from '$lib/stores/projectImageEvents';
 	import {
 		buildProjectWideFocus,
 		deriveSessionTitle,
@@ -1304,6 +1305,8 @@
 			voice.noteGroupId !== null ||
 			attachments.imageAttachments.length > 0
 	);
+	/** PDFs being saved and read right now, shown under the composer. */
+	let pdfsInProgress = $state<Array<{ id: string; name: string; step: ChatPdfStep }>>([]);
 	const isSendDisabled = $derived(
 		!shellRouter.selectedContextType ||
 			isLoadingSession ||
@@ -2446,8 +2449,6 @@
 	// its pages, and the message gets a label naming the saved file plus the page text
 	// that fits. The agent reads the rest, and any chart or scanned page, from the file.
 	const MESSAGE_ROOM_FOR_FILES = 90_000;
-	/** PDFs being saved and read right now, shown under the composer. */
-	let pdfsInProgress = $state<Array<{ id: string; name: string; step: ChatPdfStep }>>([]);
 
 	function addBlockToMessage(block: string, fileName: string): boolean {
 		const existing = inputValue.trimEnd();
@@ -2480,6 +2481,8 @@
 				Math.min(CHAT_DOCUMENT_MAX_CHARS, MESSAGE_ROOM_FOR_FILES - inputValue.length - 600)
 			);
 			addBlockToMessage(formatChatPdfBlock(pdf, room), name);
+			// The file is in the project now: the Files shelf on the project page shows it.
+			notifyProjectImagesChanged(attachmentProjectId);
 		} catch (error) {
 			toastService.error(
 				error instanceof Error ? error.message : `${name} could not be attached.`
@@ -2509,6 +2512,8 @@
 				);
 		}
 		if (images.length) attachments.handleFiles(images);
+		// Each PDF saves and reads on its own; its label and text land in the message when ready.
+		for (const file of pdfs) void attachPdf(file);
 		for (const file of documents) {
 			try {
 				addBlockToMessage(formatChatDocumentBlock(await readChatDocument(file)), file.name);

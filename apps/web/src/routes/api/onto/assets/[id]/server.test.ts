@@ -1,8 +1,26 @@
 // apps/web/src/routes/api/onto/assets/[id]/server.test.ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { ensureAssetAccessMock } = vi.hoisted(() => ({
-	ensureAssetAccessMock: vi.fn()
+const { ensureAssetAccessMock, adminMock } = vi.hoisted(() => ({
+	ensureAssetAccessMock: vi.fn(),
+	adminMock: { pages: [] as Array<{ image_path: string | null }>, removed: [] as string[][] }
+}));
+
+// The service client: the only one that can still see a deleted PDF's pages.
+vi.mock('$lib/supabase/admin', () => ({
+	createAdminSupabaseClient: () => ({
+		from: () => ({
+			select: () => ({ eq: async () => ({ data: adminMock.pages, error: null }) })
+		}),
+		storage: {
+			from: () => ({
+				remove: async (paths: string[]) => {
+					adminMock.removed.push(paths);
+					return { data: null, error: null };
+				}
+			})
+		}
+	})
 }));
 
 vi.mock('../shared', () => ({
@@ -167,6 +185,50 @@ describe('/api/onto/assets/[id]', () => {
 		expect(payload.data.deleted).toBe(true);
 		expect(storageFromMock).toHaveBeenCalledWith('onto-assets');
 		expect(removeMock).toHaveBeenCalledWith(['projects/project-1/assets/asset-1/original.png']);
+	});
+
+	it('DELETE of a PDF also removes the saved picture of every page, and nothing outside its folder', async () => {
+		adminMock.removed = [];
+		adminMock.pages = [
+			{ image_path: 'projects/project-1/assets/asset-1/pages/0001.jpg' },
+			{ image_path: 'projects/project-1/assets/asset-1/pages/0002.jpg' },
+			// Rows that point elsewhere are never handed to the service client.
+			{ image_path: 'projects/other/assets/zz/pages/0001.jpg' },
+			{ image_path: 'projects/project-1/assets/asset-1/pages/../../../secret.jpg' },
+			{ image_path: null }
+		];
+		ensureAssetAccessMock.mockResolvedValueOnce({
+			asset: {
+				...BASE_ASSET,
+				kind: 'pdf',
+				storage_path: 'projects/project-1/assets/asset-1/original.pdf'
+			},
+			actorId: 'actor-1'
+		});
+
+		const response = await DELETE({
+			params: { id: 'asset-1' },
+			locals: createSessionLocals(createDeleteSupabase())
+		} as any);
+
+		expect(response.status).toBe(200);
+		expect(adminMock.removed).toEqual([
+			[
+				'projects/project-1/assets/asset-1/pages/0001.jpg',
+				'projects/project-1/assets/asset-1/pages/0002.jpg',
+				'projects/project-1/assets/asset-1/original.pdf'
+			]
+		]);
+	});
+
+	it('DELETE of an image leaves the page cleanup alone', async () => {
+		adminMock.removed = [];
+		adminMock.pages = [{ image_path: 'projects/project-1/assets/asset-1/pages/0001.jpg' }];
+		await DELETE({
+			params: { id: 'asset-1' },
+			locals: createSessionLocals(createDeleteSupabase())
+		} as any);
+		expect(adminMock.removed).toEqual([]);
 	});
 
 	it('PATCH returns access-control error from ensureAssetAccess', async () => {

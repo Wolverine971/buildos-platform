@@ -11,7 +11,21 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@buildos/shared-types';
 
-export const PDF_PAGE_PICTURE_MODEL = 'openai/gpt-4o-mini';
+/**
+ * Chosen on two line-chart pages of a public 82-page report, 2026-11-30, production prompt,
+ * zero-data-retention policy on:
+ *   - openai/gpt-4o-mini (what image OCR uses): every series scrambled, on both pages,
+ *     $0.0043 a page. It read a scanned page and a diagram correctly, but not charts.
+ *   - google/gemini-3.1-flash-lite: 43 of 44 values right on the first chart; on the second
+ *     page about 8 of 100 values swapped between two close series. $0.0013 to $0.0016 a
+ *     page, about 2 seconds.
+ *   - deepseek-v4.1-flash, claude-haiku-5.5 and gpt-5-mini returned nothing: they spend
+ *     answer tokens thinking and hit the 1,500-token limit this had then. Not judged.
+ * So a chart reading is good, not exact: read_onto_asset_pages says so with every chart.
+ */
+export const PDF_PAGE_PICTURE_MODEL = 'google/gemini-3.1-flash-lite';
+/** Room for a full page of chart values, and for a model that thinks before it answers. */
+const VISION_MAX_TOKENS = 4000;
 /** A claim older than this was abandoned (a crashed or timed-out read) and can be retaken. */
 const STALE_CLAIM_MS = 2 * 60 * 1000;
 const PICTURE_TEXT_MAX_CHARS = 6000;
@@ -74,7 +88,10 @@ function visionInstructions(input: PdfPageVisionInputV1): { system: string; user
 		'keeping tables as rows. Then describe any chart, diagram, photo, stamp, signature or handwriting.';
 	const picture =
 		'Describe what the pictures, charts, diagrams or drawings on this page show that the text below does not say. ' +
-		'For a chart: its title, axes and units, each series, and the values or trend it shows. ' +
+		'For a chart: its title, what each axis measures, then each series by name with its values in axis order ' +
+		'(for example "2013: 77, 2014: 77"). The numbers printed on a chart also appear in the page text below, in ' +
+		'jumbled order: use those exact numbers, and work out from the picture which series and position each one ' +
+		'belongs to. If you cannot tell which series a number belongs to, say so instead of guessing. ' +
 		'For a table drawn as a picture: its rows. For a diagram: the parts and how they connect. ' +
 		'For a form: the fields and which are filled. Do not repeat the page text.';
 	const text = input.pageText.trim();
@@ -111,7 +128,7 @@ export function createOpenRouterPdfPageVisionV1(config: {
 			body: JSON.stringify({
 				model,
 				temperature: 0.1,
-				max_tokens: 1500,
+				max_tokens: VISION_MAX_TOKENS,
 				provider: config.provider,
 				messages: [
 					{ role: 'system', content: system },

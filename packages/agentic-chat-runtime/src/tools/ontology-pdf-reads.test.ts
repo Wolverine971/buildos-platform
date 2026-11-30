@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AgenticChatToolAccessDeniedError, type AgenticChatToolAccessPortV1 } from './access-port';
 import {
+	PDF_CHART_CAUTION,
 	PDF_READ_MAX_CHARS_PER_CALL,
 	PDF_READ_MAX_PAGES_PER_CALL,
 	PDF_READ_MAX_PICTURE_READS_PER_CALL,
@@ -428,7 +429,9 @@ describe('reading pages', () => {
 				picture: {
 					kind: 'chart or drawing',
 					status: 'read',
-					shows: 'Line chart on page 2: 77 percent in 2013 rising to 87 percent in 2023.'
+					shows: 'Line chart on page 2: 77 percent in 2013 rising to 87 percent in 2023.',
+					// Chart values come from a vision model and are not exact.
+					caution: PDF_CHART_CAUTION
 				}
 			}
 		]);
@@ -531,6 +534,25 @@ describe('reading pages', () => {
 		await expect(
 			readOntoAssetPages(ctx, { asset_id: HIDDEN_PDF_ID, start_page: 1 })
 		).rejects.toBeInstanceOf(AgenticChatToolAccessDeniedError);
+	});
+});
+
+describe('how sure a reading is', () => {
+	it('flags a chart reading as approximate, and leaves a scan transcription unflagged', async () => {
+		const fixture = createClient(tables());
+		const result = await readOntoAssetPages(
+			context(fixture.client, { vision: chartVision() }),
+			{
+				asset_id: REPORT_ID,
+				start_page: 2,
+				end_page: 4
+			}
+		);
+		const picture = (pageNumber: number) =>
+			result.pages.find((p) => p.page === pageNumber)!.picture as Row;
+		expect(picture(2).caution).toContain('approximate');
+		expect(picture(4)).toMatchObject({ kind: 'scan', status: 'read' });
+		expect(picture(4)).not.toHaveProperty('caution');
 	});
 });
 

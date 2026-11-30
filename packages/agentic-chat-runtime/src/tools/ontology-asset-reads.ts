@@ -38,6 +38,9 @@ export const PDF_READ_MAX_CHARS_PER_CALL = 16_000;
 /** Paid vision reads one call may start. The rest wait for the next call. */
 export const PDF_READ_MAX_PICTURE_READS_PER_CALL = 4;
 const PDF_PICTURE_SHOWS_MAX_CHARS = 3000;
+/** Sent with every chart reading, so the model does not quote a misread number as fact. */
+export const PDF_CHART_CAUTION =
+	'Read off the picture by a vision model. A value can be attached to the wrong series or year, so give exact numbers as approximate and name the page so the user can check.';
 /** How long a read waits for a PDF the worker is still reading. Tests set this to 0. */
 let PDF_READ_WAIT_MS = 20_000;
 const PDF_READ_POLL_MS = 1_000;
@@ -620,7 +623,14 @@ function pictureForModel(
 	const saved = page.picture_status === 'read' ? String(page.picture_text ?? '') : null;
 	const shows = read?.status === 'read' ? read.text : saved;
 	if (shows !== null) {
-		return { kind, status: 'read', shows: shows.slice(0, PDF_PICTURE_SHOWS_MAX_CHARS) };
+		return {
+			kind,
+			status: 'read',
+			shows: shows.slice(0, PDF_PICTURE_SHOWS_MAX_CHARS),
+			// Measured 2026-11-30: a vision model gets most chart values right and swaps a
+			// few between close series. A scan's transcription has been reliable.
+			...(page.picture_kind === 'drawing' ? { caution: PDF_CHART_CAUTION } : {})
+		};
 	}
 	if (read?.status === 'failed') {
 		return {
