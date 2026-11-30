@@ -78,10 +78,6 @@ const OPENROUTER_ALLOWLIST: Record<string, AllowlistEntry> = {
 		policy: null,
 		reason: 'GET /generation by id for cost reconciliation; sends no user content.'
 	},
-	'apps/web/src/lib/server/openrouter-balance-alert.ts': {
-		policy: null,
-		reason: 'GET /credits for the low-balance alert cron; reads account totals and sends no user content.'
-	},
 	'apps/worker/src/lib/tts/openrouter.ts': {
 		policy: null,
 		reason: `Daily brief narration (data_collection=deny only). ${AUDIO_EXCEPTION}.`
