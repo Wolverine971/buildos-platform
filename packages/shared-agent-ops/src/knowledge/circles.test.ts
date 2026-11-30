@@ -90,8 +90,8 @@ function fakeDb(tables: Record<string, Row[]>) {
 }
 
 const USER = 'u1';
-const BEFORE = '2026-11-18T03:00:00Z'; // the old "inner circle or public figure?" question
-const AFTER = '2026-11-19T03:00:00Z';
+const BEFORE = '2026-11-29T03:00:00Z'; // the old "inner circle or public figure?" question
+const AFTER = '2026-11-30T03:00:00Z';
 
 function entity(id: string, name: string, extra: Row = {}): Row {
 	return {
@@ -102,8 +102,8 @@ function entity(id: string, name: string, extra: Row = {}): Row {
 		status: 'active',
 		is_self: false,
 		created_via: 'backfill',
-		created_at: '2026-11-17T00:00:00Z',
-		updated_at: '2026-11-17T00:00:00Z',
+		created_at: '2026-11-28T00:00:00Z',
+		updated_at: '2026-11-28T00:00:00Z',
 		circle: 'unknown',
 		circle_source: null,
 		circle_set_at: null,
@@ -223,10 +223,10 @@ describe('what each answer does', () => {
 		const db = fakeDb(tables);
 		// e1..: the order the model sees them (DoorDash, Arnette, Desk, Anduril)
 		const { decider } = fakeDecider({
-			e1: ['public', 0.9],
-			e2: ['inner', 0.9],
+			e1: ['brand', 0.9],
+			e2: ['contact', 0.9],
 			e3: ['not_a_name', 0.85],
-			e4: ['public', 0.8],
+			e4: ['brand', 0.8],
 			e4_same: ['s1', 0.9]
 		});
 		const result = await sortKnowledgeEntries(
@@ -287,13 +287,13 @@ describe('when the sorter runs', () => {
 			})
 		);
 		tables.knowledge_record_links.push(
-			link('cnn2', 'task', 't1', 'NPR', '2026-11-20T00:00:00Z'),
-			link('anduril-inc', 'document', 'brief2', 'Anduril', '2026-11-20T00:00:00Z')
+			link('cnn2', 'task', 't1', 'NPR', '2026-12-01T00:00:00Z'),
+			link('anduril-inc', 'document', 'brief2', 'Anduril', '2026-12-01T00:00:00Z')
 		);
 		const found = await findEntriesToSort(
 			fakeDb(tables),
 			USER,
-			() => new Date('2026-11-20T01:00:00Z')
+			() => new Date('2026-12-01T01:00:00Z')
 		);
 		expect(found.ids.sort()).toEqual([
 			'anduril',
@@ -319,20 +319,20 @@ describe('when the sorter runs', () => {
 	it('waits for a batch: a few fresh entries are not ripe yet', async () => {
 		const tables = {
 			knowledge_entities: [
-				entity('a', 'Comer Construction', { created_at: '2026-11-20T00:00:00Z' })
+				entity('a', 'Comer Construction', { created_at: '2026-12-01T00:00:00Z' })
 			],
 			knowledge_record_links: []
 		};
 		const soon = await findEntriesToSort(
 			fakeDb(tables),
 			USER,
-			() => new Date('2026-11-20T05:00:00Z')
+			() => new Date('2026-12-01T05:00:00Z')
 		);
 		expect(soon).toMatchObject({ ids: ['a'], ripe: false });
 		const later = await findEntriesToSort(
 			fakeDb(tables),
 			USER,
-			() => new Date('2026-11-21T01:00:00Z')
+			() => new Date('2026-12-02T01:00:00Z')
 		);
 		expect(later.ripe).toBe(true);
 	});
@@ -344,7 +344,7 @@ describe('review fixes', () => {
 		const { decider } = fakeDecider({});
 		await sortKnowledgeEntries(fakeDb(tables), USER, ['lyft', 'cnn'], {
 			decider,
-			now: () => new Date('2026-12-01T00:00:00Z')
+			now: () => new Date('2026-12-12T00:00:00Z')
 		});
 		const lyft = tables.knowledge_entities.find((e) => e.id === 'lyft')!;
 		expect(lyft.circle_set_at).toBe(AFTER);
@@ -361,12 +361,12 @@ describe('review fixes', () => {
 			})
 		);
 		tables.knowledge_record_links.push(
-			link('sys', 'task', 't1', 'Comer Construction', '2026-11-20T00:00:00Z')
+			link('sys', 'task', 't1', 'Comer Construction', '2026-12-01T00:00:00Z')
 		);
 		const found = await findEntriesToSort(
 			fakeDb(tables),
 			USER,
-			() => new Date('2026-11-22T00:00:00Z')
+			() => new Date('2026-12-03T00:00:00Z')
 		);
 		expect(found.ids).toContain('sys');
 	});
@@ -376,7 +376,7 @@ describe('review fixes', () => {
 		// e1 = Anduril (same as Anduril Industries), e2 = Anduril Industries' twin is hidden
 		tables.knowledge_entities.find((e) => e.id === 'anduril-inc')!.circle_source = null;
 		const { decider } = fakeDecider({
-			e1: ['public', 0.9],
+			e1: ['brand', 0.9],
 			e1_same: ['s1', 0.9],
 			e2: ['not_a_name', 0.9]
 		});
@@ -415,7 +415,7 @@ describe('circle signals and the question version', () => {
 	});
 
 	it('maps a "same one" pick to the similar entry id', async () => {
-		const { decider } = fakeDecider({ e1: ['inner', 0.9], e1_same: ['s2', 0.8] });
+		const { decider } = fakeDecider({ e1: ['contact', 0.9], e1_same: ['s2', 0.8] });
 		const { decisions } = await decideCirclesWithModel(
 			[
 				{
