@@ -172,9 +172,6 @@
 				]
 	);
 	const startCta = $derived(publicStartCta(currentPath));
-	const projectDetailMatch = $derived(
-		currentPath.match(/^\/projects\/([^/]+)(?:\/organize)?\/?$/)
-	);
 	const readerChat = getReaderChatContext();
 	const taskFocus = $derived.by((): ProjectFocus | null => {
 		const { item, itemTitle, projectId, projectName } = readerChat.readItem?.() ?? page.data;
@@ -188,14 +185,17 @@
 		};
 	});
 	const projectChat = $derived.by((): ChatLaunchContext => {
-		if (!projectDetailMatch || !page.data.project) return { contextType: 'global' };
-		const projectId = page.data.project.id ?? projectDetailMatch[1];
+		const card = readerChat.readProject?.();
+		const onProjectPage = page.route.id?.startsWith('/projects/[id]') && !page.error;
+		const projectId = card?.id ?? (onProjectPage ? page.params.id : undefined);
+		if (!projectId) return { contextType: 'global' };
 		return {
 			contextType: 'project',
 			entityId: projectId,
 			autoInitProject: {
 				projectId,
-				projectName: page.data.project.name ?? 'Project',
+				projectName:
+					card?.name ?? page.data.project?.name ?? page.data.projectName ?? 'Project',
 				showActionSelector: false
 			}
 		};
@@ -211,7 +211,7 @@
 	// "Workspace chat" for users (tasker 146: relabel, the internal type stays global).
 	const chatLabel = $derived.by((): string => {
 		if (taskFocus) return 'Task chat';
-		if (projectDetailMatch) return 'Project chat';
+		if (projectChat.contextType === 'project') return 'Project chat';
 		if (currentPath.startsWith('/briefs')) return 'Brief chat';
 		if (currentPath.startsWith('/dashboard/calendar')) return 'Calendar chat';
 		return 'Workspace chat';
@@ -545,22 +545,35 @@
 		}
 	}
 
+	function canResumeParkedChat(parkedFocus: ProjectFocus | null): boolean {
+		if (taskFocus) {
+			return (
+				parkedFocus?.focusType === 'task' &&
+				parkedFocus.projectId === taskFocus.projectId &&
+				parkedFocus.focusEntityId === taskFocus.focusEntityId
+			);
+		}
+		if (projectChat.entityId) {
+			return (
+				parkedFocus?.focusType === 'project-wide' &&
+				parkedFocus.projectId === projectChat.entityId
+			);
+		}
+		return page.route.id !== '/projects' || parkedFocus === null;
+	}
+
 	async function handleOpenChat() {
 		closeAllMenus();
-		const focus = taskFocus;
+		const launch: ChatLaunchContext = taskFocus
+			? { contextType: 'global', initialProjectFocus: taskFocus }
+			: projectChat;
 		if (parkedChat) {
-			const parkedFocus = parkedChat.focus;
-			if (
-				!focus ||
-				(parkedFocus?.focusType === 'task' &&
-					parkedFocus.projectId === focus.projectId &&
-					parkedFocus.focusEntityId === focus.focusEntityId)
-			) {
+			if (canResumeParkedChat(parkedChat.focus)) {
 				parkedChat = null;
 				showChatModal = true;
 				return;
 			}
-			// Keep the other session in the stack and open the task the user clicked from.
+			// Keep the previous conversation in the stack when opening a different focus.
 			await ensureFreshChatSurface();
 		}
 		chatInitialSessionId = null;
@@ -571,7 +584,7 @@
 			void openSelectedHistoryBrainDumpChat(selectedHistoryBrainDumpId);
 			return;
 		}
-		chatLaunch = focus ? { contextType: 'global', initialProjectFocus: focus } : projectChat;
+		chatLaunch = launch;
 		showChatModal = true;
 	}
 

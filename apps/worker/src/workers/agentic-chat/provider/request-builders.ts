@@ -13,6 +13,7 @@ import {
 	buildToolValidationRepairInstruction,
 	parseToolArguments
 } from '@buildos/agentic-chat-runtime/loop';
+import { PROJECT_FOLLOW_UP, readProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
 import { sha256Hex } from '../shared/identity-hash';
 import { workspaceProjectIdFromContextPayload } from '../shared/workspace-context';
 import {
@@ -374,6 +375,40 @@ export function buildBaseProviderRequest(
 	if (hasSchedulingSidecar(tools)) {
 		messages.push({ role: 'system', content: TOOL_EXECUTION_BATCHING_INSTRUCTION });
 	}
+	const projectFollowUp =
+		contextType === 'project'
+			? readProjectFollowUp(
+					input.artifact.prepared.promptSections.find(
+						(section) => section.id === PROJECT_FOLLOW_UP
+					)?.state,
+					typeof context.entityId === 'string' ? context.entityId : null
+				)
+			: null;
+	const lastQuestion = projectFollowUp?.questions.at(-1)?.question;
+	const lastAssistant = lastQuestion
+		? messages
+				.slice()
+				.reverse()
+				.find((message) => message.role === 'assistant')
+		: undefined;
+	// A compressed or prewarmed history may omit the question a short answer refers to.
+	if (
+		lastQuestion &&
+		!(
+			typeof lastAssistant?.content === 'string' &&
+			lastAssistant.content.includes(lastQuestion)
+		)
+	) {
+		messages.push({ role: 'assistant', content: lastQuestion });
+	}
+	if (projectFollowUp || contextType === 'project_create') {
+		messages.push({
+			role: 'system',
+			content: projectFollowUp
+				? 'The user is responding in their new project. Use their latest answer and the previous exchange to update relevant facts and perform requested work with the usual tools. Help if they are unsure. Close briefly with what is known or the concrete next step. Leave optional setup questions to the separate follow-up decision. If they change direction, follow their request.'
+				: 'After saving, confirm what was created. Leave optional setup questions to the separate follow-up decision.'
+		});
+	}
 	messages.push({ role: 'user', content: userMessage });
 	const focusedTableId = focusedTableIdFromContextPayload(input.artifact.prepared.contextPayload);
 	const workspaceProjectId = workspaceProjectIdFromContextPayload(
@@ -410,6 +445,7 @@ export function buildBaseProviderRequest(
 	return {
 		admittedTools: tools,
 		request: {
+			...(projectFollowUp ? { projectFollowUp } : {}),
 			loadedEntityIds: collectLoadedEntityIds(input.artifact.prepared.contextPayload),
 			messages,
 			tools,

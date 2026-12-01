@@ -3,7 +3,7 @@
  *
  * Returns a list of all public example projects (is_public = true).
  * Used by the homepage example picker. The project flagged with
- * props.featured_public_example comes first and opens by default.
+ * props.featured_public_example comes first.
  *
  * GET /api/public/projects
  *
@@ -12,13 +12,14 @@
  *   success: true,
  *   data: {
  *     projects: [
- *       { id, name, description, props, start_at, end_at, featured }
+ *       { id, name, description, props, start_at, end_at, emoji, featured }
  *     ]
  *   }
  * }
  */
 
 import type { RequestHandler } from './$types';
+import { tileGlyphs } from '$lib/components/project/emoji/project-emoji';
 import { ApiResponse } from '$lib/utils/api-response';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
 
@@ -40,7 +41,7 @@ export const GET: RequestHandler = async () => {
 		const admin = createAdminSupabaseClient();
 		const { data: projects, error } = await admin
 			.from('onto_projects')
-			.select('id, name, description, props, start_at, end_at')
+			.select('id, name, description, props, start_at, end_at, glyphs:icon_emoji->glyphs')
 			.eq('is_public', true)
 			.is('deleted_at', null)
 			.is('archived_at', null)
@@ -57,6 +58,7 @@ export const GET: RequestHandler = async () => {
 			id: project.id,
 			name: project.name,
 			description: project.description ?? null,
+			emoji: tileGlyphs(project.glyphs),
 			props: pickPublicProjectProps(project.props),
 			start_at: project.start_at ?? null,
 			end_at: project.end_at ?? null,

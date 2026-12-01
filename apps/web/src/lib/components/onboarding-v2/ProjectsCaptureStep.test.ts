@@ -74,15 +74,22 @@ describe('onboarding project creation handoff', () => {
 		expect(screen.getByText('Draft: none')).toBeInTheDocument();
 	});
 
-	it('recovers a completed project after reload and persists the onboarding milestone', async () => {
+	it('recovers the project after reload and reopens its original conversation', async () => {
 		writeOnboardingDraft('user', 'capture', {
 			draft: 'Launch my idea',
 			submittedSource: 'Launch my idea',
 			creationSessionId: 'creation-session'
 		});
-		check.mockResolvedValue({ status: 'saved', projectIds: ['saved-project'] });
+		const conversation = { projectId: 'saved-project', sessionId: 'creation-session' };
+		check.mockResolvedValue({ status: 'saved', projectIds: ['saved-project'], conversation });
 		const onProjectsCreated = vi.fn();
-		render(ProjectsCaptureStep, { userId: 'user', onNext: vi.fn(), onProjectsCreated });
+		const props = {
+			userId: 'user',
+			savedProjectId: 'saved-project',
+			onNext: vi.fn(),
+			onProjectsCreated
+		};
+		const view = render(ProjectsCaptureStep, props);
 		await screen.findByText('A saved project');
 		await waitFor(() =>
 			expect(onProjectsCreated).toHaveBeenCalledWith(
@@ -93,9 +100,32 @@ describe('onboarding project creation handoff', () => {
 		expect(readOnboardingDraft('user', 'capture')).toMatchObject({
 			phase: 'receipt',
 			creationSessionId: null,
+			conversation,
 			draft: '',
 			source: 'Launch my idea'
 		});
+		view.unmount();
+		render(ProjectsCaptureStep, props);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Continue conversation' }));
+		await screen.findByText('Session: creation-session');
+		expect(screen.getByText('Auto send: false')).toBeInTheDocument();
+		expect(screen.getByText('Draft: none')).toBeInTheDocument();
+	});
+
+	it('opens a fresh project chat for a different project being reviewed', async () => {
+		writeOnboardingDraft('user', 'capture', {
+			projectIds: ['earlier-project'],
+			conversation: { projectId: 'earlier-project', sessionId: 'earlier-session' }
+		});
+		render(ProjectsCaptureStep, {
+			userId: 'user',
+			savedProjectId: 'saved-project',
+			onNext: vi.fn(),
+			onProjectsCreated: vi.fn()
+		});
+		await fireEvent.click(await screen.findByRole('button', { name: 'Adjust in chat' }));
+		await screen.findByText('Session: new');
+		expect(screen.getByText('Auto send: false')).toBeInTheDocument();
 	});
 
 	it('loads a whole example into an empty box and steps aside once the person types', async () => {

@@ -2017,6 +2017,30 @@ describe('AgenticChatTurnExecutor', () => {
 		await harness.publisher.stop();
 	});
 
+	it('commits the delivered project question and its interview progress in the same assistant message', async () => {
+		const question = {
+			topic: 'first_action',
+			question: 'Which chapter will you send?'
+		} as const;
+		const projectFollowUp = {
+			projectId: '22000000-0000-4000-8000-000000000022',
+			questions: [question],
+			settledTopics: []
+		};
+		const harness = createHarness([
+			{ type: 'text_delta', text: question.question },
+			{ type: 'finish', finishedReason: 'stop', usage: null, projectFollowUp }
+		]);
+		await expect(harness.executor.execute(job())).resolves.toMatchObject({
+			outcome: 'completed'
+		});
+		expect(harness.control.finalize.mock.calls[0]?.[0]).toMatchObject({
+			assistantText: question.question,
+			assistantMetadata: { project_follow_up: projectFollowUp }
+		});
+		await harness.publisher.stop();
+	});
+
 	it('suppresses automatic domain writes when the provider disables them while persisting its answer', async () => {
 		const harness = createHarness(
 			[

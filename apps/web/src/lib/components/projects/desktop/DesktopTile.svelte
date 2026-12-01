@@ -27,7 +27,7 @@
 		size = 'lg',
 		look: given
 	}: {
-		project: ProjectListSummary;
+		project: Pick<ProjectListSummary, 'id' | 'name' | 'emoji'>;
 		/** Sub-projects; any gives the tile a folder tab. */
 		inside?: readonly ProjectListSummary[];
 		size?: Size;

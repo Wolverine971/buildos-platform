@@ -17,6 +17,7 @@
 	import { pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { registerWorkspaceChatProject } from '$lib/components/layout/reader-chat-context';
 	import { ChevronRight, Circle, FileText } from '$lib/icons/lucide';
 	import { toastService, TOAST_DURATION } from '$lib/stores/toast.store';
 	import { dataMutationEvents, mutationAffectsProject } from '$lib/stores/projectDataMutations';
@@ -263,6 +264,9 @@
 
 	const openId = $derived(page.state.desktopCard ?? null);
 	const openProject = $derived(openId ? (index.byId.get(openId) ?? null) : null);
+	registerWorkspaceChatProject(() =>
+		openProject && !isWorkspace(openProject) ? openProject : null
+	);
 	const openParent = $derived(openProject ? parentOf(openProject) : null);
 	const openInside = $derived(openProject ? childrenOf(openProject.id) : []);
 	// The Workspace holds loose items, never projects.

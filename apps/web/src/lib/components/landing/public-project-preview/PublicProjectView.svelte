@@ -1,344 +1,268 @@
 <!-- apps/web/src/lib/components/landing/public-project-preview/PublicProjectView.svelte -->
-<!--
-	Public Project Preview — Landing-page embed.
-
-	Renders a real BuildOS project (one of ~6 hand-curated public ontology
-	projects) in a read-only mirror of the v2 project page:
-
-		Header card → Pulse strip (Recent / Up next) → Entity tab strip
-		→ Task kanban → Documents tree
-
-	The toolbar exposes a Desktop / Mobile toggle so visitors can preview the
-	same project at both viewports. Mobile renders inside a centered phone
-	frame (~390px wide) with the mobile-mode children layouts.
-
-	Data sources:
-	- GET /api/public/projects                          (list of public projects)
-	- GET /api/public/projects/[id]/graph?viewMode=full (full payload for one)
-
-	No authentication required. No edit affordances.
--->
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
-	import { ChevronDown, GitBranch, LoaderCircle, Monitor, Smartphone } from 'lucide-svelte';
-	import PublicProjectHeader from './PublicProjectHeader.svelte';
-	import PublicProjectStatsRow from './PublicProjectStatsRow.svelte';
-	import PublicPulseStrip from './PublicPulseStrip.svelte';
-	import PublicEntityTabStrip from './PublicEntityTabStrip.svelte';
-	import PublicTaskBoard from './PublicTaskBoard.svelte';
-	import PublicDocsTree from './PublicDocsTree.svelte';
-	import {
-		DEFAULT_PUBLIC_PROJECT_ID,
-		type PublicProjectFullData,
-		type PublicProjectSummary,
-		type ViewportMode
+	import { onMount, tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { ArrowLeft, LoaderCircle, Monitor, Search, Smartphone } from '$lib/icons/lucide';
+	import DesktopTile from '$lib/components/projects/desktop/DesktopTile.svelte';
+	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
+	import PublicProjectWorkspace from './PublicProjectWorkspace.svelte';
+	import type {
+		PublicProjectFullData,
+		PublicProjectSummary,
+		ViewportMode
 	} from './lib/public-project-types';
 
-	let {
-		initialProjectId,
-		embedded = false
-	}: {
-		initialProjectId?: string;
-		/**
-		 * When true, strips the outer landing-section chrome (dashed wrapper,
-		 * "Read-only example" corner stamp, big H2 heading + lede paragraph)
-		 * so the preview fits inside a host that already provides framing
-		 * — e.g. the modal on landing-v2.
-		 */
-		embedded?: boolean;
-	} = $props();
+	let { initialProjectId, embedded = false }: { initialProjectId?: string; embedded?: boolean } =
+		$props();
 
-	const seededProjectId = untrack(() => initialProjectId ?? null);
-	let availableProjects = $state<PublicProjectSummary[]>([]);
-	let currentProjectId = $state<string | null>(seededProjectId);
-	let fullData = $state<PublicProjectFullData | null>(null);
-
-	let isLoadingList = $state(true);
-	let isLoadingProject = $state(false);
-	let listError = $state<string | null>(null);
-	let projectError = $state<string | null>(null);
+	const id = $props.id();
+	let projects = $state.raw<PublicProjectSummary[]>([]);
+	let selected = $state.raw<PublicProjectSummary | null>(null);
+	let fullData = $state.raw<PublicProjectFullData | null>(null);
+	let loadingList = $state(true);
+	let listError = $state(false);
+	let projectError = $state(false);
+	let listRequest: AbortController;
+	let detailRequest: AbortController | undefined;
+	let search = $state('');
+	const query = $derived(search.trim().toLowerCase());
+	const matches = $derived(
+		projects.filter((project) => project.name.toLowerCase().includes(query))
+	);
 
 	let viewport = $state<ViewportMode>('desktop');
+	const narrowScreen = new MediaQuery('(max-width: 639px)');
+	const effectiveViewport = $derived(narrowScreen.current ? 'mobile' : viewport);
+	const viewportOptions = [
+		{ value: 'desktop', label: 'Desktop', icon: Monitor },
+		{ value: 'mobile', label: 'Mobile', icon: Smartphone }
+	] as const;
 
-	onMount(async () => {
-		await loadProjectList();
+	onMount(() => {
+		void loadProjectList();
+		return () => {
+			listRequest.abort();
+			detailRequest?.abort();
+		};
 	});
 
 	async function loadProjectList() {
-		isLoadingList = true;
-		listError = null;
+		listRequest = new AbortController();
+		loadingList = true;
+		listError = false;
 		try {
-			const response = await fetch('/api/public/projects');
+			const response = await fetch('/api/public/projects', { signal: listRequest.signal });
 			const payload = await response.json();
-			if (!response.ok || !payload.success) {
-				throw new Error(payload?.error || 'Failed to fetch public projects');
-			}
-			availableProjects = payload.data?.projects ?? [];
-
-			if (!currentProjectId && availableProjects.length > 0) {
-				const preferred =
-					availableProjects.find((p) => p.featured) ??
-					availableProjects.find((p) => p.id === DEFAULT_PUBLIC_PROJECT_ID) ??
-					availableProjects[0];
-				currentProjectId = preferred?.id ?? null;
-			}
-
-			if (currentProjectId) {
-				await loadProjectData(currentProjectId);
-			} else {
-				listError = 'No example projects available right now.';
-			}
-		} catch (err) {
-			console.error('[PublicProjectView] Failed to load projects:', err);
-			listError = err instanceof Error ? err.message : 'Failed to load example projects';
+			if (!response.ok || !payload.success)
+				throw new Error('Failed to load example workspace');
+			projects = payload.data.projects;
+			const initial = projects.find((project) => project.id === initialProjectId);
+			if (initial) void openProject(initial, false);
+		} catch (error) {
+			if (listRequest.signal.aborted) return;
+			console.error('[PublicProjectView] Failed to load workspace:', error);
+			listError = true;
 		} finally {
-			isLoadingList = false;
+			loadingList = false;
 		}
 	}
 
-	async function loadProjectData(projectId: string) {
-		isLoadingProject = true;
-		projectError = null;
+	async function openProject(project: PublicProjectSummary, moveFocus = true) {
+		detailRequest?.abort();
+		const request = new AbortController();
+		detailRequest = request;
+		selected = project;
+		fullData = null;
+		projectError = false;
+		if (moveFocus) {
+			await tick();
+			document.getElementById(id + '-back')?.focus();
+		}
 		try {
-			const response = await fetch(`/api/public/projects/${projectId}/graph?viewMode=full`);
+			const response = await fetch(
+				'/api/public/projects/' + encodeURIComponent(project.id) + '/graph?viewMode=full',
+				{ signal: request.signal }
+			);
 			const payload = await response.json();
-			if (!response.ok) {
-				throw new Error(
-					payload?.error || payload?.message || 'Failed to load example project'
-				);
-			}
-			fullData = {
-				source: payload.data?.source,
-				stats: payload.data?.stats,
-				project: payload.data?.project
-			};
-		} catch (err) {
-			console.error('[PublicProjectView] Failed to load project graph:', err);
-			projectError = err instanceof Error ? err.message : 'Failed to load example project';
-			fullData = null;
-		} finally {
-			isLoadingProject = false;
+			if (!response.ok || !payload.success) throw new Error('Failed to load example project');
+			if (!request.signal.aborted)
+				fullData = { project: payload.data.project, source: payload.data.source };
+		} catch (error) {
+			if (request.signal.aborted) return;
+			console.error('[PublicProjectView] Failed to load project:', error);
+			projectError = true;
 		}
 	}
 
-	function handleSelectChange(event: Event) {
-		const target = event.currentTarget as HTMLSelectElement;
-		const next = target.value;
-		if (next && next !== currentProjectId) {
-			currentProjectId = next;
-			loadProjectData(next);
-		}
+	async function backToWorkspace() {
+		const previous = selected;
+		detailRequest?.abort();
+		selected = null;
+		fullData = null;
+		projectError = false;
+		await tick();
+		if (previous) document.getElementById(id + '-tile-' + previous.id)?.focus();
 	}
 </script>
 
-{#snippet toolbar()}
-	<div class="flex items-center gap-2 flex-wrap">
-		<!-- Desktop / Mobile toggle -->
-		<div
-			role="tablist"
-			aria-label="Viewport"
-			class="inline-flex rounded-lg border border-border bg-card shadow-ink p-0.5 h-9"
-		>
-			<button
-				role="tab"
-				type="button"
-				aria-selected={viewport === 'desktop'}
-				onclick={() => (viewport = 'desktop')}
-				class="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium rounded-md transition-colors {viewport ===
-				'desktop'
-					? 'bg-accent text-accent-foreground shadow-sm'
-					: 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}"
-				title="Desktop preview"
-			>
-				<Monitor class="w-3.5 h-3.5" />
-				<span class="hidden xs:inline">Desktop</span>
-			</button>
-			<button
-				role="tab"
-				type="button"
-				aria-selected={viewport === 'mobile'}
-				onclick={() => (viewport = 'mobile')}
-				class="inline-flex items-center gap-1.5 px-2.5 text-xs font-medium rounded-md transition-colors {viewport ===
-				'mobile'
-					? 'bg-accent text-accent-foreground shadow-sm'
-					: 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}"
-				title="Mobile preview"
-			>
-				<Smartphone class="w-3.5 h-3.5" />
-				<span class="hidden xs:inline">Mobile</span>
-			</button>
-		</div>
-
-		<label class="relative shrink-0 flex-1 sm:flex-none min-w-0">
-			<span class="sr-only">Choose an example project</span>
-			<select
-				class="appearance-none pressable w-full h-9 pl-3 pr-9 text-sm font-medium rounded-lg border border-border bg-card text-foreground shadow-ink hover:border-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
-				value={currentProjectId ?? ''}
-				onchange={handleSelectChange}
-				disabled={isLoadingList || isLoadingProject || availableProjects.length === 0}
-			>
-				{#if availableProjects.length === 0}
-					<option value="">Loading examples…</option>
-				{:else}
-					{#each availableProjects as project (project.id)}
-						<option value={project.id}>{project.name}</option>
-					{/each}
-				{/if}
-			</select>
-			<ChevronDown
-				class="w-4 h-4 text-muted-foreground absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-			/>
-		</label>
+{#snippet loading(label: string)}
+	<div
+		class="flex min-h-36 items-center justify-center gap-2 text-sm text-muted-foreground"
+		role="status"
+	>
+		<LoaderCircle class="h-4 w-4 animate-spin motion-reduce:animate-none" />{label}
 	</div>
 {/snippet}
 
-{#snippet body()}
-	{#if listError}
-		<div
-			class="rounded-lg border border-border bg-card shadow-ink tx tx-static tx-weak p-6 text-center"
+{#snippet failed(message: string, retry: () => void)}
+	<div class="space-y-2 px-4 py-8 text-center">
+		<p role="status" class="text-sm text-muted-foreground">{message}</p>
+		<button
+			type="button"
+			class="min-h-11 rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted/50"
+			onclick={retry}>Try again</button
 		>
-			<p class="text-sm text-muted-foreground">{listError}</p>
+	</div>
+{/snippet}
+
+{#snippet previewSize()}
+	<div
+		role="group"
+		aria-label="Preview size"
+		class="hidden shrink-0 gap-0.5 rounded-lg border border-border bg-card p-0.5 sm:inline-flex"
+	>
+		{#each viewportOptions as option (option.value)}
 			<button
 				type="button"
-				onclick={loadProjectList}
-				class="mt-3 px-4 py-2 text-xs font-medium rounded-lg bg-accent text-accent-foreground hover:bg-accent/90 transition shadow-ink pressable"
+				aria-pressed={viewport === option.value}
+				title={option.label + ' preview'}
+				onclick={() => (viewport = option.value)}
+				class={[
+					'flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium focus-visible:outline-ring',
+					viewport === option.value
+						? 'bg-accent text-accent-foreground'
+						: 'text-muted-foreground hover:bg-muted/50'
+				]}
 			>
-				Try again
+				<option.icon class="h-3.5 w-3.5" />{option.label}
 			</button>
-		</div>
-	{:else if isLoadingList && !fullData}
-		<div
-			class="rounded-lg border border-border bg-card shadow-ink tx tx-frame tx-weak p-12 flex items-center justify-center"
-		>
-			<div class="flex items-center gap-2 text-sm text-muted-foreground">
-				<LoaderCircle class="w-5 h-5 animate-spin" />
-				<span>Loading example project…</span>
-			</div>
-		</div>
-	{:else if isLoadingProject}
-		<div
-			class="rounded-lg border border-border bg-card shadow-ink tx tx-frame tx-weak p-12 flex items-center justify-center"
-			aria-live="polite"
-		>
-			<div class="flex items-center gap-2 text-sm text-muted-foreground">
-				<LoaderCircle class="w-5 h-5 animate-spin motion-reduce:animate-none" />
-				<span>Loading selected project…</span>
-			</div>
-		</div>
-	{:else if projectError}
-		<div
-			class="rounded-lg border border-border bg-card shadow-ink tx tx-static tx-weak p-6 text-center space-y-3"
-		>
-			<p class="text-sm text-muted-foreground">{projectError}</p>
-			<button
-				type="button"
-				onclick={() =>
-					currentProjectId ? loadProjectData(currentProjectId) : loadProjectList()}
-				class="px-4 py-2 text-xs font-medium rounded-lg bg-accent text-accent-foreground hover:bg-accent/90 transition shadow-ink pressable"
-			>
-				Try again
-			</button>
-		</div>
-	{:else if fullData}
-		{#if viewport === 'mobile'}
-			<div class="flex justify-center">
-				<div
-					class="relative w-[390px] max-w-full rounded-[2rem] border-[8px] border-foreground/80 dark:border-foreground/60 bg-background shadow-ink-strong overflow-hidden"
-					aria-label="Mobile preview"
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet workspace()}
+	<div class="space-y-3 p-3 sm:space-y-4 sm:p-5">
+		<div class="flex items-center justify-between gap-2">
+			{#if selected}
+				<button
+					type="button"
+					id={id + '-back'}
+					class="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-muted/50 focus-visible:outline-ring"
+					onclick={backToWorkspace}><ArrowLeft class="h-4 w-4" />Back to workspace</button
 				>
-					<!-- Phone notch -->
-					<div
-						class="absolute top-0 left-1/2 -translate-x-1/2 w-24 h-5 rounded-b-2xl bg-foreground/80 dark:bg-foreground/60 z-10"
-						aria-hidden="true"
-					></div>
-					<div
-						class="bg-background h-[640px] overflow-y-auto px-2.5 pt-7 pb-4 space-y-2.5"
-					>
-						<PublicProjectHeader project={fullData.project} viewport="mobile" />
-						<PublicProjectStatsRow stats={fullData.stats} />
-						<PublicPulseStrip source={fullData.source} viewport="mobile" />
-						<PublicEntityTabStrip source={fullData.source} viewport="mobile" />
-						<PublicTaskBoard tasks={fullData.source.tasks ?? []} viewport="mobile" />
-						<PublicDocsTree
-							documents={fullData.source.documents ?? []}
-							docStructure={fullData.project.doc_structure ?? null}
+			{:else}
+				<h3 class="flex items-baseline gap-2 text-xl font-medium">
+					Projects
+					{#if !loadingList && !listError}<span
+							class="font-mono text-sm tabular-nums text-muted-foreground"
+							>{projects.length}</span
+						>{/if}
+				</h3>
+			{/if}
+			{@render previewSize()}
+		</div>
+
+		<div
+			class={[
+				'min-w-0 overflow-clip rounded-lg border border-border bg-background',
+				viewport === 'mobile' && 'sm:mx-auto sm:max-w-[390px] sm:rounded-3xl sm:border-4'
+			]}
+		>
+			{#if loadingList}
+				{@render loading('Loading example workspace…')}
+			{:else if listError}
+				{@render failed('The example workspace couldn’t load.', loadProjectList)}
+			{:else if selected}
+				{#if projectError}
+					{@render failed(
+						'This project couldn’t load.',
+						() => selected && openProject(selected)
+					)}
+				{:else if !fullData}
+					{@render loading('Loading ' + selected.name + '…')}
+				{:else}
+					<ErrorBoundary area="public-project-preview" resetKey={fullData.project.id}>
+						<PublicProjectWorkspace
+							project={fullData.project}
+							source={fullData.source}
+							viewport={effectiveViewport}
 						/>
+					</ErrorBoundary>
+				{/if}
+			{:else if projects.length}
+				<ErrorBoundary area="public-project-directory">
+					<div class="space-y-4 p-3 sm:p-4">
+						<label class="relative block">
+							<Search
+								class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+							/>
+							<span class="sr-only">Find a project</span>
+							<input
+								class="min-h-11 w-full rounded-lg border border-border-strong bg-card py-2 pl-9 pr-3 text-sm shadow-ink-inner focus-visible:outline-ring"
+								type="search"
+								placeholder="Find a project"
+								bind:value={search}
+							/>
+						</label>
+						{#if matches.length}
+							<ul aria-label="Example projects" class="project-tiles">
+								{#each matches as project (project.id)}
+									<li class="min-w-0">
+										<button
+											type="button"
+											id={id + '-tile-' + project.id}
+											title={project.name}
+											onclick={() => openProject(project)}
+											class="flex h-full w-full flex-col items-center gap-2 rounded-xl px-1 py-3 text-center hover:bg-muted/60 focus-visible:outline-ring"
+										>
+											<DesktopTile {project} />
+											<span
+												class="max-w-full text-pretty break-words text-xs font-medium leading-4"
+												>{project.name}</span
+											>
+										</button>
+									</li>
+								{/each}
+							</ul>
+						{:else}
+							<p role="status" class="py-6 text-center text-sm text-muted-foreground">
+								No projects match “{search}”.
+							</p>
+						{/if}
 					</div>
-				</div>
-			</div>
-		{:else}
-			<div class="space-y-3 sm:space-y-4">
-				<PublicProjectHeader project={fullData.project} viewport="desktop" />
-				<PublicProjectStatsRow stats={fullData.stats} />
-				<PublicPulseStrip source={fullData.source} viewport="desktop" />
-				<PublicEntityTabStrip source={fullData.source} viewport="desktop" />
-				<PublicTaskBoard tasks={fullData.source.tasks ?? []} viewport="desktop" />
-				<PublicDocsTree
-					documents={fullData.source.documents ?? []}
-					docStructure={fullData.project.doc_structure ?? null}
-				/>
-			</div>
-		{/if}
-	{/if}
+				</ErrorBoundary>
+			{:else}
+				<p role="status" class="px-4 py-8 text-center text-sm text-muted-foreground">
+					No examples are available yet.
+				</p>
+			{/if}
+		</div>
+	</div>
 {/snippet}
 
 {#if embedded}
-	<!-- Embedded mode: host provides framing (e.g. the landing-v2 modal title).
-		 Render a compact toolbar + body, no dashed wrapper, no big H2. -->
-	<div class="px-3 sm:px-5 py-3 sm:py-4 space-y-3 sm:space-y-4">
-		<div class="flex items-center justify-end gap-2">
-			{@render toolbar()}
-		</div>
-		{@render body()}
-	</div>
+	{@render workspace()}
 {:else}
-	<section id="example" class="border-b border-border bg-background">
-		<div class="mx-auto max-w-6xl px-4 py-10 sm:py-14">
-			<div
-				class="relative rounded-2xl border-2 border-dashed border-border bg-muted/30 dark:bg-muted/20 shadow-ink-strong tx tx-grain tx-weak p-4 sm:p-6 lg:p-8 space-y-5"
-			>
-				<!-- corner stamp -->
-				<div
-					class="absolute -top-3 right-4 sm:right-6 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border-2 border-dashed border-border bg-background shadow-ink"
-				>
-					<span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
-					<span
-						class="text-2xs uppercase tracking-[0.2em] text-muted-foreground font-semibold"
-					>
-						Read-only example
-					</span>
-				</div>
-
-				<div class="space-y-3">
-					<div class="flex items-center gap-2">
-						<div
-							class="h-8 w-8 rounded-lg bg-accent/10 flex items-center justify-center border border-accent/20"
-						>
-							<GitBranch class="w-4 h-4 text-accent" />
-						</div>
-						<span class="text-2xs uppercase tracking-[0.2em] text-muted-foreground">
-							Example project
-						</span>
-					</div>
-
-					<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-						<div class="space-y-2">
-							<h2 class="text-2xl sm:text-3xl font-semibold tracking-tight">
-								See what a real BuildOS project looks like.
-							</h2>
-							<p class="text-sm text-muted-foreground max-w-2xl">
-								Header, pulse, kanban, docs, and graph: the same view a logged-in
-								user gets, rendered from a real public project. Switch between
-								examples or preview what it looks like on mobile.
-							</p>
-						</div>
-
-						{@render toolbar()}
-					</div>
-				</div>
-
-				{@render body()}
-			</div>
-		</div>
+	<section id="example" class="mx-auto max-w-6xl px-4 py-10">
+		<h2 class="mb-4 text-2xl font-semibold">Example workspace in BuildOS</h2>
+		{@render workspace()}
 	</section>
 {/if}
+
+<style>
+	.project-tiles {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+		gap: 0.5rem 0.25rem;
+	}
+</style>

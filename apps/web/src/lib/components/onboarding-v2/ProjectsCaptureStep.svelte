@@ -32,6 +32,7 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import ActivationReceipt from '$lib/components/onboarding-v3/ActivationReceipt.svelte';
 	import ProjectCreationRecovery from '$lib/components/agent/ProjectCreationRecovery.svelte';
+	import type { ProjectCreationConversation } from '$lib/components/agent/project-creation-recovery';
 	import {
 		readOnboardingDraft,
 		writeOnboardingDraft,
@@ -131,6 +132,7 @@
 		source: string;
 		notificationId?: string | null;
 		creationSessionId?: string | null;
+		conversation?: ProjectCreationConversation;
 		submittedSource?: string;
 	};
 	const restored = untrack(() => readOnboardingDraft<CaptureDraft>(userId, 'capture'));
@@ -140,10 +142,18 @@
 		: [];
 	let createdProjectIds = $state<string[]>(initialProjectId ? [initialProjectId] : restoredIds);
 	let phase = $state<'capture' | 'receipt'>(
-		initialProjectId || restoredIds.length ? 'receipt' : 'capture'
+		!restored?.creationSessionId && (initialProjectId || restoredIds.length)
+			? 'receipt'
+			: 'capture'
 	);
 	let draftText = $state(typeof restored?.draft === 'string' ? restored.draft : '');
 	let creationSessionId = $state<string | null>(restored?.creationSessionId ?? null);
+	let conversation = $state<ProjectCreationConversation | undefined>(restored?.conversation);
+	const receiptSessionId = $derived(
+		conversation && conversation.projectId === createdProjectIds[0]
+			? conversation.sessionId
+			: undefined
+	);
 	let submittedSource = $state(restored?.submittedSource ?? '');
 	let sourceText = $state(
 		(!initialProjectId || restoredIds[0] === initialProjectId) &&
@@ -171,6 +181,7 @@
 			source: sourceText,
 			notificationId: calendarNotificationId,
 			creationSessionId,
+			conversation,
 			submittedSource
 		});
 	});
@@ -396,10 +407,14 @@
 		}
 	}
 
-	async function handleCreationRecovered(projectIds: string[]) {
+	async function handleCreationRecovered(
+		projectIds: string[],
+		savedConversation?: ProjectCreationConversation
+	) {
 		const projectId = projectIds[0];
 		if (!projectId) return;
 		createdProjectIds = projectIds;
+		conversation = savedConversation;
 		sourceText = submittedSource || draftText;
 		if (draftText.trim() === sourceText.trim()) draftText = '';
 		creationSessionId = null;
@@ -424,7 +439,7 @@
 			toastService.error('Could not open the project chat. Please try again.');
 			return;
 		}
-		chatConfig = { contextType: 'project', entityId: projectId };
+		chatConfig = { contextType: 'project', entityId: projectId, sessionId: receiptSessionId };
 		showChatModal = true;
 	}
 
@@ -908,7 +923,9 @@
 			<p class="text-base text-muted-foreground max-w-xl mx-auto">
 				{fromExample
 					? 'This came from the example. See what BuildOS made of it, then start your own.'
-					: 'Review what BuildOS created. Open a task or document, then use chat to tell BuildOS what you want to change.'}
+					: receiptSessionId
+						? 'Open your project or pick up the conversation where you left off.'
+						: 'Review what BuildOS created. Open a task or document, then use chat to tell BuildOS what you want to change.'}
 			</p>
 			{#if fromExample}
 				<Button variant="primary" class="mt-4" disabled={busy} onclick={startOwnProject}>
@@ -925,11 +942,11 @@
 			onRetry={() => loadPacket(createdProjectIds[0])}
 		/>
 
-		{#if packet}
+		{#if createdProjectIds[0]}
 			<!-- Receipt actions -->
 			<div class="mb-6 flex flex-wrap items-center justify-center gap-3">
 				<a
-					href={`/projects/${packet.project.id}`}
+					href={`/projects/${createdProjectIds[0]}`}
 					target="_blank"
 					rel="noopener noreferrer"
 					onclick={handleOpenProject}
@@ -944,7 +961,7 @@
 					class="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
 				>
 					<MessageCircle class="w-4 h-4" />
-					Adjust in chat
+					{receiptSessionId ? 'Continue conversation' : 'Adjust in chat'}
 				</button>
 			</div>
 		{/if}

@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Milestone, Project, Risk } from '$lib/types/onto';
 import type { ProjectTasksCoverage } from '$lib/types/project-full-data';
-import ProjectProgressOverview from './ProjectProgressOverview.svelte';
+import ProjectProgressOverview from '$lib/components/project/ProjectProgressOverview.svelte';
 
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
 const MILESTONE_ID = '33333333-3333-4333-8333-333333333333';

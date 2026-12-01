@@ -6,7 +6,13 @@
 	import { ArrowRight, CheckCircle, FolderOpen } from '$lib/icons/lucide';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { goto } from '$app/navigation';
-	import { clearOnboardingDrafts, type ActivationPacket } from '$lib/utils/onboarding-state';
+	import {
+		clearOnboardingDrafts,
+		readOnboardingDraft,
+		writeOnboardingDraft,
+		type ActivationPacket
+	} from '$lib/utils/onboarding-state';
+	import type { ProjectCreationConversation } from '$lib/components/agent/project-creation-recovery';
 	import {
 		loadOnboardingNotifications,
 		type OnboardingNotifications
@@ -118,7 +124,13 @@
 							: 'Setup could not be completed. Please try again.'
 					);
 				completed = true;
+				const conversation = readOnboardingDraft<{
+					conversation?: ProjectCreationConversation;
+				}>(userId, 'capture')?.conversation;
 				clearOnboardingDrafts(userId);
+				if (conversation && conversation.projectId === projectId) {
+					writeOnboardingDraft(userId, 'today-capture', { text: '', conversation });
+				}
 				onCompleted?.();
 			}
 			await goto(destination, { invalidateAll: true, replaceState: true });

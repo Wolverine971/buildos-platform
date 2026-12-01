@@ -351,6 +351,7 @@ function buildProviderRequestBody(
 			models: route.fallbackModels ? [...route.fallbackModels] : undefined,
 			messages,
 			...toolSurface,
+			...(input.responseFormat ? { response_format: { type: input.responseFormat } } : {}),
 			temperature: settings.temperature,
 			max_tokens: sentMaxTokens(settings.maxTokens, input),
 			// A contract review is one bounded verdict over a filtered evidence
@@ -393,6 +394,7 @@ function buildProviderRequestBody(
 		model: route.model,
 		messages,
 		...toolSurface,
+		...(input.responseFormat ? { response_format: { type: input.responseFormat } } : {}),
 		temperature: settings.temperature,
 		max_tokens: sentMaxTokens(settings.maxTokens, input),
 		stream: true,

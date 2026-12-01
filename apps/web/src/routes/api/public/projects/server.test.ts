@@ -41,6 +41,7 @@ describe('GET /api/public/projects', () => {
 			{
 				id: 'project-1',
 				name: 'Public Project',
+				glyphs: ['📚', 'not a glyph'],
 				description: 'Shown publicly',
 				props: {
 					commander: 'Public lead',
@@ -63,6 +64,7 @@ describe('GET /api/public/projects', () => {
 		expect(payload.data.projects[0].id).toBe('project-1');
 		expect(payload.data.projects[0].props).toEqual({ commander: 'Public lead' });
 		expect(payload.data.projects[0].featured).toBe(false);
+		expect(payload.data.projects[0].emoji).toEqual(['📚']);
 	});
 
 	it('puts the featured example first and keeps the flag out of props', async () => {

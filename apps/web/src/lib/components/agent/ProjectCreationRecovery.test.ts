@@ -22,7 +22,9 @@ describe('ProjectCreationRecovery', () => {
 			onCreated,
 			onResume: vi.fn()
 		});
-		await waitFor(() => expect(onCreated).toHaveBeenCalledExactlyOnceWith(['project']));
+		await waitFor(() =>
+			expect(onCreated).toHaveBeenCalledExactlyOnceWith(['project'], undefined)
+		);
 	});
 	it('resumes the original conversation when a question or failure needs review', async () => {
 		check.mockResolvedValue({ status: 'review' });
@@ -55,7 +57,7 @@ describe('ProjectCreationRecovery', () => {
 		render(ProjectCreationRecovery, { sessionId: 'session', onCreated, onResume: vi.fn() });
 		await tick();
 		await vi.advanceTimersByTimeAsync(5_000);
-		expect(onCreated).toHaveBeenCalledExactlyOnceWith(['project']);
+		expect(onCreated).toHaveBeenCalledExactlyOnceWith(['project'], undefined);
 		await vi.advanceTimersByTimeAsync(30_000);
 		expect(check).toHaveBeenCalledTimes(2);
 	});

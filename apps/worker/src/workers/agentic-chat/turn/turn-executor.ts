@@ -677,6 +677,7 @@ export class AgenticChatTurnExecutor {
 					}
 					validateFinish(step.finishedReason, step.usage);
 					finishedReason = step.finishedReason;
+					terminalContext.projectFollowUp = step.projectFollowUp;
 					usage = step.usage;
 					finished = true;
 				}

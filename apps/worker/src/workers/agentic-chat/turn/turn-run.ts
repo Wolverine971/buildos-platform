@@ -7,6 +7,7 @@
 // The UI projection is what a reconnecting browser replays mid-turn. It holds
 // compact copies of the durable events, bounded by count and by bytes (audit
 // S7/B4): bulky tool output is trimmed to a summary in the projection only.
+import type { ProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
 import type { TurnWorkingSetV1 } from '@buildos/agentic-chat-runtime/working-set';
 import type {
 	AgentStreamEventV1,
@@ -99,6 +100,7 @@ export type KnownMutationFailure = {
 };
 
 export type TerminalContextState = {
+	projectFollowUp?: ProjectFollowUp;
 	contextShift: ContextShiftPayload | null;
 	toolExecutions: Array<{ toolCall: ChatToolCall; result: ChatToolResult }>;
 	nextToolSequenceIndex: number;

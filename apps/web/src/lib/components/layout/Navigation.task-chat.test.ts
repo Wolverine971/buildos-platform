@@ -7,9 +7,7 @@ import type { ProjectItemPageData } from '$lib/server/projects/project-item-page
 import ReaderStub from '$lib/components/projects/desktop/__fixtures__/ModalStub.svelte';
 import TaskPageWithNavigation from './__fixtures__/TaskPageWithNavigation.svelte';
 
-vi.mock('$app/state', () => ({
-	page: { url: new URL('https://example.test/projects/p/tasks/a'), state: {}, data: {} }
-}));
+vi.mock('$app/state', () => ({ page: { state: {} } }));
 vi.mock('$app/navigation', () => ({
 	afterNavigate: vi.fn(),
 	goto: vi.fn(),
@@ -76,7 +74,12 @@ async function openTaskChat(id: string, title: string) {
 
 beforeEach(() => {
 	// SvelteKit keeps the original loader data when the reader shallow-routes to the next task.
-	Object.assign(page.data, data);
+	Object.assign(page, {
+		url: new URL('https://example.test/projects/p/tasks/a'),
+		route: { id: '/projects/[id]/tasks/[task_id]' },
+		params: { id: 'p', task_id: 'a' },
+		data
+	});
 });
 afterEach(async () => {
 	// Chat assertions do not wait for ReaderPanes' independent background import.
@@ -107,5 +110,24 @@ describe('header chat on a task page', () => {
 		expect(chat.querySelector('output')).toHaveTextContent('Gather instructor details');
 		const nextChat = await openTaskChat('b', 'Review bios');
 		expect(nextChat).not.toBe(chat);
+	});
+});
+
+it('opens project-wide chat from the full project page', async () => {
+	Object.assign(page, {
+		route: { id: '/projects/[id]' },
+		params: { id: 'p' },
+		url: new URL('https://example.test/projects/p'),
+		data: { project: { id: 'p', name: 'The Cadre' } }
+	});
+	render(TaskPageWithNavigation);
+	await fireEvent.click(screen.getByRole('button', { name: 'Open Project chat' }));
+	const chat = await screen.findByRole('dialog', { name: 'Chat' });
+	expect(chat).toHaveAttribute('data-context', 'project');
+	expect(chat).toHaveAttribute('data-entity', 'p');
+	expect(JSON.parse(within(chat).getByRole('status').textContent!)).toMatchObject({
+		focusType: 'project-wide',
+		projectName: 'The Cadre',
+		projectId: 'p'
 	});
 });

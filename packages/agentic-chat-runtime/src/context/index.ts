@@ -12,3 +12,4 @@ export * from './focused-document-context';
 export * from './prompt-context';
 export * from './scope';
 export * from './steward-packet';
+export * from './project-follow-up';

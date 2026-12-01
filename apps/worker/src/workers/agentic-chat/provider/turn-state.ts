@@ -1,5 +1,6 @@
 // apps/worker/src/workers/agentic-chat/provider/turn-state.ts
 
+import type { ProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
 import { DEFAULT_ORCHESTRATION_TOKEN_BUDGET } from '@buildos/shared-types';
 import {
 	APPROVE_MUTATION_BATCH_REVIEW_TOOL_NAME,
@@ -27,6 +28,7 @@ import {
 	buildWriteLedger,
 	describePendingCleanupItems,
 	doesToolExecutionRequireUserAction,
+	extractContextShiftPayload,
 	extractReviewedRequestExpectation,
 	isAgenticChatRequestFulfilledV1,
 	isBuildRequestProjectCreateArgs,
@@ -144,7 +146,7 @@ export type ToolRoundStreamState = {
 	recordActingPromptUsage(request: ClientRequest, tokens: number): void;
 	setPendingToolRound(value: PendingToolRound): void;
 	/** Count one model call at the single provider-pass entry. */
-	recordProviderPass(): void;
+	recordProviderPass(logicalRound: number): void;
 	prepareOutputBudget(request: ClientRequest): ClientRequest;
 	recordOutputBudgetPressure(): void;
 	claimOutputBudgetRecovery(): boolean;
@@ -215,6 +217,11 @@ export type ToolRoundStreamState = {
 	getRequestExpectation(): TurnContract | null;
 	takeRequestCompletionContinuation(request: ClientRequest): ClientRequest | null;
 	getRequestCompletionFallback(): string | null;
+	projectFollowUpForReply(): {
+		progress: ProjectFollowUp;
+		createdFacts?: Record<string, string>;
+	} | null;
+	nextFollowUpRound(): number;
 	validateApprovedMutations(calls: readonly CompletedProviderToolCall[]): ToolValidationIssue[];
 	/** Scheduling values this turn's reads loaded, so a no-op reschedule fails validation. */
 	getLoadedTaskSchedules(): ReadonlyMap<string, LoadedTaskSchedule>;
@@ -319,6 +326,7 @@ export class ProviderTurnState implements ToolRoundStreamState {
 	private nextProviderRound = 2;
 	private readOnlyRoundCount = 0;
 	private providerPassCount = 0;
+	private highestProviderRound = 0;
 	// True when the last prose emitted to the user ended without whitespace
 	// (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 F15).
 	private emittedTextOwesSeparator = false;
@@ -532,8 +540,9 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		return { type: 'text_delta', text: separated };
 	}
 
-	recordProviderPass(): void {
+	recordProviderPass(logicalRound: number): void {
 		this.providerPassCount += 1;
+		this.highestProviderRound = Math.max(this.highestProviderRound, logicalRound);
 	}
 
 	prepareOutputBudget(request: ClientRequest): ClientRequest {
@@ -1295,6 +1304,43 @@ export class ProviderTurnState implements ToolRoundStreamState {
 			request: this.currentRequest,
 			usage: completedToolRound.usage
 		};
+	}
+
+	nextFollowUpRound(): number {
+		return this.highestProviderRound + 1;
+	}
+
+	projectFollowUpForReply(): {
+		progress: ProjectFollowUp;
+		createdFacts?: Record<string, string>;
+	} | null {
+		const created = this.turnToolExecutions.filter(
+			(execution) => execution.toolCall.function.name === 'create_onto_project'
+		);
+		let interview = this.baseRequest.projectFollowUp ?? null;
+		let createdFacts: Record<string, string> | undefined;
+		if (created.length) {
+			const [project] = buildWriteLedger(created);
+			if (created.length !== 1 || project?.status !== 'success' || !project.entityId)
+				return null;
+			interview = { projectId: project.entityId, questions: [], settledTopics: [] };
+			createdFacts = { ...project.changedValues, id: project.entityId };
+		}
+		if (!interview || this.awaitingUserCard() || this.getRequestCompletionFallback())
+			return null;
+		const { projectId } = interview;
+		for (const execution of this.turnToolExecutions) {
+			if (
+				!execution.result.success ||
+				doesToolExecutionRequireUserAction(execution) ||
+				execution.toolCall.function.name === REQUEST_TURN_CLARIFICATION_TOOL_NAME
+			)
+				return null;
+			const shift = extractContextShiftPayload(execution.result);
+			if (shift && (shift.new_context !== 'project' || shift.entity_id !== projectId))
+				return null;
+		}
+		return { progress: interview, createdFacts };
 	}
 
 	/** The model marked a project it created this turn as a build request (a tool argument). */

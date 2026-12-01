@@ -1,10 +1,12 @@
 // apps/web/src/lib/components/agent/project-creation-recovery.ts
 import type { AgentChatSessionSnapshot } from './agent-chat-session';
 
+export type ProjectCreationConversation = { projectId: string; sessionId: string };
+
 export type ProjectCreationProgress =
 	| { status: 'working' }
 	| { status: 'review' }
-	| { status: 'saved'; projectIds: string[] };
+	| { status: 'saved'; projectIds: string[]; conversation?: ProjectCreationConversation };
 
 /** Only successful, persisted tool results prove creation — not an affected project or chat label. */
 export function projectCreationProgress(
@@ -20,9 +22,14 @@ export function projectCreationProgress(
 			}
 		}
 	}
-	return projectIds.size
-		? { status: 'saved', projectIds: [...projectIds] }
-		: { status: 'review' };
+	if (!projectIds.size) return { status: 'review' };
+	const progress: ProjectCreationProgress = { status: 'saved', projectIds: [...projectIds] };
+	// Resuming a session restores its actual focus, even if the host passes a project ID.
+	const focused = snapshot.selectedEntityId;
+	if (snapshot.contextType === 'project' && focused && projectIds.has(focused)) {
+		progress.conversation = { projectId: focused, sessionId: snapshot.session.id };
+	}
+	return progress;
 }
 
 export async function checkProjectCreation(

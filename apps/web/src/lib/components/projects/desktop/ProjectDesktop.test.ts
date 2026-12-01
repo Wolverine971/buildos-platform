@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectListSummary } from '../project-list';
+import WorkspaceWithNavigation from '$lib/components/layout/__fixtures__/WorkspaceWithNavigation.svelte';
 
 const mocks = vi.hoisted(() => ({
 	setProjectParent: vi.fn(),
@@ -18,6 +19,8 @@ vi.mock('$app/state', async () => await import('./__fixtures__/page-state.svelte
 vi.mock('$app/navigation', async () => {
 	const { page } = await import('./__fixtures__/page-state.svelte');
 	return {
+		afterNavigate: vi.fn(),
+		goto: vi.fn(),
 		pushState: vi.fn((_url: string, state: App.PageState) => (page.state = state)),
 		replaceState: vi.fn((_url: string, state: App.PageState) => (page.state = state))
 	};
@@ -32,6 +35,14 @@ vi.mock('$lib/components/project/project-family', () => ({
 vi.mock('$lib/components/agent/AgentChatModal.svelte', async () => ({
 	default: (await import('./__fixtures__/ModalStub.svelte')).default
 }));
+vi.mock('$lib/components/agent/load-agent-chat-modal', async () => {
+	const modal = await import('$lib/components/layout/__fixtures__/TaskChatStub.svelte');
+	return {
+		loadAgentChatModal: () => Promise.resolve(modal),
+		preloadAgentChatModal: () => () => {},
+		warmAgentChatModal: vi.fn()
+	};
+});
 vi.mock('$lib/stores/toast.store', () => ({
 	TOAST_DURATION: { STANDARD: 5000, LONG: 7000 },
 	toastService: {
@@ -401,6 +412,50 @@ describe('ProjectDesktop', () => {
 		const option = within(screen.getByRole('dialog')).getByRole('button', { name: /9takes/ });
 		expect((option as HTMLButtonElement).disabled).toBe(true);
 		expect(option.textContent).toContain('Wayne Strategies holds projects');
+	});
+
+	it('opens header chat for the visible card as you switch projects and return to Workspace', async () => {
+		const projects = [...PROJECTS, project('loose', 'Workspace', { kind: 'workspace' })];
+		render(WorkspaceWithNavigation, { projects });
+		const header = within(screen.getByRole('navigation'));
+		const open = async (label: string) => {
+			await fireEvent.click(
+				await header.findByRole('button', { name: `Open ${label} chat` })
+			);
+			return screen.findByRole('dialog', { name: 'Chat' });
+		};
+		const minimize = (chat: HTMLElement) =>
+			fireEvent.click(within(chat).getByRole('button', { name: 'Minimize' }));
+
+		const workspace = await open('Workspace');
+		await minimize(workspace);
+		await fireEvent.click(screen.getByRole('link', { name: /^Wayne Strategies/ }));
+		const parent = await open('Project');
+		expect(parent).toHaveAttribute('data-entity', 'ws');
+		await minimize(parent);
+		expect(await open('Project')).toBe(parent);
+		await minimize(parent);
+
+		await fireEvent.click(screen.getByRole('button', { name: /Redline/ }));
+		const child = await open('Project');
+		expect(child).toHaveAttribute('data-context', 'project');
+		expect(child).toHaveAttribute('data-entity', 'redline');
+		expect(JSON.parse(within(child).getByRole('status').textContent!)).toMatchObject({
+			focusType: 'project-wide',
+			projectId: 'redline',
+			projectName: 'Redline'
+		});
+		await minimize(child);
+
+		// Back clears the shallow card selection. Opening a loose item then selects
+		// the Workspace's own card, which also belongs to Workspace chat.
+		page.state = {};
+		const home = await open('Workspace');
+		expect(home).toHaveAttribute('data-context', 'global');
+		await minimize(home);
+		page.state = { desktopCard: 'loose' };
+		await screen.findByRole('heading', { name: 'Loose items' });
+		expect(await open('Workspace')).toBe(home);
 	});
 
 	it('opens a card in shallow history and moves a doc with its nested docs', async () => {

@@ -47,9 +47,12 @@ export function buildOutputBudgetRecoveryProgress(
 }
 
 export function isActingOutputPass(
-	input: Pick<AgenticChatTurnProviderClientRequestV1, 'passRole'>
+	input: Pick<AgenticChatTurnProviderClientRequestV1, 'passRole' | 'responseFormat'>
 ) {
-	return !input.passRole || ['acting', 'repair', 'final_response'].includes(input.passRole);
+	return (
+		!input.responseFormat &&
+		(!input.passRole || ['acting', 'repair', 'final_response'].includes(input.passRole))
+	);
 }
 
 export function outputBudgetSignal(

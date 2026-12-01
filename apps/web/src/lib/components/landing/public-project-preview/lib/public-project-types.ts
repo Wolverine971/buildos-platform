@@ -7,7 +7,7 @@
  * - GET /api/public/projects/[id]/graph
  */
 
-import type { GraphSourceData, GraphStats } from '$lib/components/ontology/graph/lib/graph.types';
+import type { GraphSourceData } from '$lib/components/ontology/graph/lib/graph.types';
 import type { OntoEvent } from '$lib/types/onto';
 import type { DocStructure } from '$lib/types/onto-api';
 
@@ -18,7 +18,8 @@ export interface PublicProjectSummary {
 	props: Record<string, unknown> | null;
 	start_at: string | null;
 	end_at: string | null;
-	/** Opens by default (props.featured_public_example, set by scripts/seed-demo-account.ts). */
+	emoji?: string[] | null;
+	/** Featured examples appear first in the workspace. */
 	featured?: boolean;
 }
 
@@ -46,9 +47,6 @@ export type PublicProjectSource = GraphSourceData & {
 
 export interface PublicProjectFullData {
 	source: PublicProjectSource;
-	stats: GraphStats & {
-		totalDecisions?: number;
-	};
 	project: PublicProjectInfo;
 }
 
@@ -71,13 +69,6 @@ export const PROJECT_COMMANDERS: Record<string, string> = {
 	'66666666-6666-6666-6666-666666666666': 'Brigadier General Leslie R. Groves'
 };
 
-/**
- * Fallback when no public project is flagged as featured. The featured project is the
- * "Fading Crown" demo, which matches the homepage screenshots. Apollo is a historical
- * example rather than someone else's novel.
- */
-export const DEFAULT_PUBLIC_PROJECT_ID = '22222222-2222-2222-2222-222222222222';
-
 export function getCommander(
 	projectId: string | null,
 	props: Record<string, unknown> | null | undefined
@@ -87,15 +78,4 @@ export function getCommander(
 	if (hardcoded) return hardcoded;
 	const fromProps = (props as Record<string, unknown> | undefined)?.commander;
 	return typeof fromProps === 'string' ? fromProps : undefined;
-}
-
-export function formatTimelineYearRange(
-	start: string | null | undefined,
-	end: string | null | undefined
-): string {
-	if (!start || !end) return '';
-	const startDate = new Date(start);
-	const endDate = new Date(end);
-	const fmt = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month: 'short' });
-	return `${fmt(startDate)} - ${fmt(endDate)}`;
 }

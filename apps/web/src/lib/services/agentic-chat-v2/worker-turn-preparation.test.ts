@@ -1854,7 +1854,22 @@ describe('Agentic Chat worker turn preparation', () => {
 					agent_metadata: {}
 				}
 			],
-			chat_messages: [],
+			chat_messages: [
+				{
+					id: 'e2000000-0000-4000-8000-000000000001',
+					session_id: SESSION_ID,
+					user_id: USER_ID,
+					role: 'assistant',
+					created_at: '2026-08-03T10:01:00.000Z',
+					metadata: {
+						project_follow_up: {
+							projectId: PROJECT_ID,
+							questions: [{ topic: 'audience', question: 'Who are the readers?' }],
+							settledTopics: []
+						}
+					}
+				}
+			],
 			chat_message_attachments: [],
 			chat_tool_executions: []
 		});
@@ -1972,6 +1987,10 @@ describe('Agentic Chat worker turn preparation', () => {
 				expect.objectContaining({
 					id: 'operational_playbook_candidate',
 					slots: expect.objectContaining({ skillId: 'document_workspace' })
+				}),
+				expect.objectContaining({
+					id: 'project_follow_up',
+					state: expect.objectContaining({ projectId: PROJECT_ID })
 				})
 			]
 		});
@@ -2566,7 +2585,7 @@ describe('Agentic Chat worker turn preparation', () => {
 		const deps = dependencies();
 		const result = await prepareAgenticChatWorkerAdmission({
 			userClient: {} as never,
-			serviceClient: {} as never,
+			serviceClient: serviceClientWithTables({ chat_messages: [] }) as never,
 			userId: USER_ID,
 			command: command({
 				sessionId: SESSION_ID,
@@ -3428,6 +3447,62 @@ describe('Agentic Chat worker turn preparation', () => {
 			summary: null,
 			agent_metadata: {}
 		};
+
+		it.each(['active', 'answered', 'different project'])(
+			'uses the latest assistant message for a %s project interview',
+			async (scenario) => {
+				const state = {
+					projectId: scenario === 'different project' ? 'other' : PROJECT_ID,
+					questions: [{ topic: 'audience', question: 'Who are the readers?' }],
+					settledTopics: ['timing']
+				};
+				const message = {
+					id: 'e2000000-0000-4000-8000-000000000001',
+					session_id: SESSION_ID,
+					user_id: USER_ID,
+					role: 'assistant',
+					content: 'Who are the readers?',
+					metadata: { project_follow_up: state },
+					created_at: '2026-08-03T10:00:00.000Z'
+				};
+				const serviceClient = serviceClientWithTables({
+					chat_sessions: [SESSION_ROW],
+					chat_messages: [
+						message,
+						...(scenario === 'answered'
+							? [
+									{
+										...message,
+										id: 'e2000000-0000-4000-8000-000000000002',
+										content: 'The sample is ready.',
+										metadata: {},
+										created_at: '2026-08-03T10:02:00.000Z'
+									}
+								]
+							: [])
+					],
+					chat_message_attachments: [],
+					chat_tool_executions: [],
+					chat_turn_events: []
+				});
+				const result = await prepareAgenticChatWorkerAdmission({
+					userClient: {} as never,
+					serviceClient: serviceClient as never,
+					userId: USER_ID,
+					command: command({ sessionId: SESSION_ID, context: PROJECT_CONTEXT }) as never,
+					lease: LEASE,
+					dependencies: dependencies()
+				});
+				const prepared = result.args.p_artifact_prepared as {
+					promptSections: Array<{ id: string }>;
+				};
+				const followUp = prepared.promptSections.find(
+					(section) => section.id === 'project_follow_up'
+				);
+				if (scenario === 'active') expect(followUp).toMatchObject({ state });
+				else expect(followUp).toBeUndefined();
+			}
+		);
 
 		/** A user client whose context-token reads answer in order. */
 		function tokenUserClient(...answers: Array<Promise<string> | string>) {

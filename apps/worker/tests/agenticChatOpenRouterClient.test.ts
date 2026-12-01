@@ -191,6 +191,37 @@ describe('AgenticChatOpenRouterClient', () => {
 		expect(fetchImpl).not.toHaveBeenCalled();
 	});
 
+	it('requests a short JSON decision for the project follow-up', async () => {
+		const fetchImpl = vi.fn<typeof fetch>(async () =>
+			sseResponse([
+				JSON.stringify({
+					choices: [
+						{ delta: { content: '{"decision":"finish"}' }, finish_reason: 'stop' }
+					]
+				}),
+				'[DONE]'
+			])
+		);
+		const { client } = harness(fetchImpl);
+		const request = {
+			...input(),
+			responseFormat: 'json_object',
+			passRole: 'final_response',
+			providerRound: 'synthesis',
+			maxOutputTokens: 256,
+			reasoningEffort: 'none'
+		} as const;
+		await collect(client.stream(request));
+		const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body));
+		expect(body).toMatchObject({
+			response_format: { type: 'json_object' },
+			tool_choice: 'none',
+			max_tokens: 256
+		});
+		expect(body.messages).toEqual(request.messages);
+		expect(body).not.toHaveProperty('tools');
+	});
+
 	it('sends a free Qwen final response without unsupported tool_choice:none', async () => {
 		const fetchImpl = vi.fn(async () =>
 			sseResponse([

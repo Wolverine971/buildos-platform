@@ -1,7 +1,10 @@
 <!-- apps/web/src/lib/components/agent/ProjectCreationRecovery.svelte -->
 <script lang="ts">
 	import Button from '$lib/components/ui/Button.svelte';
-	import { checkProjectCreation } from './project-creation-recovery';
+	import {
+		checkProjectCreation,
+		type ProjectCreationConversation
+	} from './project-creation-recovery';
 
 	let {
 		sessionId,
@@ -14,7 +17,10 @@
 		paused?: boolean;
 		busy?: boolean;
 		onResume: () => void;
-		onCreated: (projectIds: string[]) => void | Promise<void>;
+		onCreated: (
+			projectIds: string[],
+			conversation?: ProjectCreationConversation
+		) => void | Promise<void>;
 	} = $props();
 	let retry = $state(0);
 	let status = $state<'checking' | 'working' | 'review' | 'unavailable' | 'waiting'>('checking');
@@ -43,7 +49,7 @@
 				const progress = await checkProjectCreation(id, controller.signal);
 				if (controller.signal.aborted) return;
 				if (progress.status === 'saved') {
-					await onCreated(progress.projectIds);
+					await onCreated(progress.projectIds, progress.conversation);
 					return;
 				}
 				status = progress.status;

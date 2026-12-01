@@ -124,7 +124,7 @@
 		Workflow
 	} from '$lib/icons/lucide';
 	import type { PageData } from './$types';
-	import ProjectProgressOverview from './ProjectProgressOverview.svelte';
+	import ProjectProgressOverview from '$lib/components/project/ProjectProgressOverview.svelte';
 	import ProjectRecentChats from './ProjectRecentChats.svelte';
 	import ProjectWorkspaceEntityModals from './ProjectWorkspaceEntityModals.svelte';
 	import ProjectWorkspaceOptionsMenu from './ProjectWorkspaceOptionsMenu.svelte';

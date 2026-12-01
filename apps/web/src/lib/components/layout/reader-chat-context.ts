@@ -1,9 +1,10 @@
-import { createContext } from 'svelte';
+// apps/web/src/lib/components/layout/reader-chat-context.ts
+import { createContext, onMount } from 'svelte';
 import type { ReaderItem } from '$lib/components/projects/desktop/reader-model';
 
-// The full-page reader can switch items without reloading the route. Let the
-// header ask the mounted reader which task is on screen when chat opens.
+// The reader and Workspace can change selection without reloading the route.
 export type ReaderChatContext = {
+	readProject?: () => { id: string; name: string } | null;
 	readItem?: () => {
 		item: ReaderItem;
 		itemTitle: string;
@@ -11,4 +12,18 @@ export type ReaderChatContext = {
 		projectName: string;
 	};
 };
-export const [getReaderChatContext, setReaderChatContext] = createContext<ReaderChatContext>();
+export const [getReaderChatContext, setReaderChatContext, hasReaderChatContext] =
+	createContext<ReaderChatContext>();
+
+export function registerWorkspaceChatProject(
+	readProject: NonNullable<ReaderChatContext['readProject']>
+) {
+	if (!hasReaderChatContext()) return;
+	const context = getReaderChatContext();
+	onMount(() => {
+		context.readProject = readProject;
+		return () => {
+			if (context.readProject === readProject) delete context.readProject;
+		};
+	});
+}

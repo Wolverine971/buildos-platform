@@ -8,6 +8,7 @@ import { buildFailedPartialText, collectUncertainEffects } from './failed-partia
 import { randomUUID } from 'node:crypto';
 import { workerSourceProvenance } from '../../../lib/sourceProvenance';
 import {
+	PROJECT_FOLLOW_UP,
 	buildFailedCleanupContinuation,
 	buildLastTurnContextDraftV1
 } from '@buildos/agentic-chat-runtime/context';
@@ -457,6 +458,11 @@ export class AgenticChatTurnFinalizer {
 				turn_run_id: claim.turnRunId,
 				execution_generation: claim.executionGeneration,
 				worker_runtime: 'agentic_chat_v1',
+				...(status === 'completed' &&
+				finishedReason === 'stop' &&
+				terminalEventContext?.terminalContext.projectFollowUp
+					? { [PROJECT_FOLLOW_UP]: terminalEventContext.terminalContext.projectFollowUp }
+					: {}),
 				...(turnOutcome
 					? {
 							outcome_status:

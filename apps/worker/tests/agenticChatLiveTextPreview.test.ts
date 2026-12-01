@@ -339,6 +339,12 @@ describe('provider pass live text preview', () => {
 		expect(
 			livePreviewPortFor(request({ passRole: 'final_response', toolChoice: 'none' }), client)
 		).toBe(port);
+		expect(
+			livePreviewPortFor(
+				request({ passRole: 'final_response', responseFormat: 'json_object' }),
+				client
+			)
+		).toBeNull();
 		expect(livePreviewPortFor(request({ passRole: 'contract_review' }), client)).toBeNull();
 		expect(livePreviewPortFor(request({ passRole: 'mutation_review' }), client)).toBeNull();
 		expect(livePreviewPortFor(request({ passRole: 'research_review' }), client)).toBeNull();

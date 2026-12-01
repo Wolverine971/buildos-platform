@@ -7,6 +7,7 @@
 	import { getSupabaseContext } from '$lib/supabase/context';
 	import ActivationReceipt from '$lib/components/onboarding-v3/ActivationReceipt.svelte';
 	import ProjectCreationRecovery from '$lib/components/agent/ProjectCreationRecovery.svelte';
+	import type { ProjectCreationConversation } from '$lib/components/agent/project-creation-recovery';
 	import {
 		readOnboardingDraft,
 		writeOnboardingDraft,
@@ -136,6 +137,7 @@
 			projectId?: string;
 			source?: string;
 			creationSessionId?: string;
+			conversation?: ProjectCreationConversation;
 			submittedSource?: string;
 		}>(data.user.id, 'today-capture')
 	);
@@ -150,6 +152,12 @@
 	let captureError = $state<string | null>(null);
 	let submittedCapture: { text: string; first: boolean } | null = null;
 	let activationId = $state<string | null>(savedCapture?.projectId ?? null);
+	let conversation = $state<ProjectCreationConversation | undefined>(savedCapture?.conversation);
+	const receiptConversation = $derived(
+		conversation && conversation.projectId === (activationId ?? data.activatedProjectId)
+			? conversation
+			: undefined
+	);
 	let activationSource = $state(savedCapture?.source ?? '');
 	let activationPacket = $state<ActivationPacket | null>(null);
 	let activationLoading = $state(false);
@@ -165,6 +173,7 @@
 			projectId: activationId,
 			source: activationSource,
 			creationSessionId,
+			conversation,
 			submittedSource
 		});
 	});
@@ -1447,6 +1456,12 @@
 	function handleChatClose(summary?: DataMutationSummary) {
 		if (chatConfig.contextType === 'project_create') {
 			creationSessionId = creationSessionId ?? summary?.sessionId ?? null;
+		} else if (
+			chatConfig.sessionId &&
+			chatConfig.sessionId === receiptConversation?.sessionId &&
+			summary?.hasChanges
+		) {
+			void loadActivationReceipt();
 		} else if (submittedCapture && summary?.hasChanges) {
 			if (captureText.trim() === submittedCapture.text) captureText = '';
 			if (submittedCapture.first && summary.affectedProjectIds[0]) {
@@ -1463,26 +1478,36 @@
 		loadChanges();
 	}
 
-	async function resumeCreation() {
-		if (!creationSessionId || captureLoading || chatOpen) return;
+	async function openCreationConversation(sessionId: string, projectId?: string) {
+		if (captureLoading || chatOpen) return;
 		captureLoading = true;
 		try {
 			await ensureChatModal();
-			chatConfig = { contextType: 'project_create', sessionId: creationSessionId };
+			chatConfig = {
+				contextType: projectId ? 'project' : 'project_create',
+				entityId: projectId,
+				sessionId
+			};
 			chatOpen = true;
 		} catch {
-			toastService.error(
-				'Could not reopen setup. Your draft is still saved; please try again.'
-			);
+			toastService.error('Could not reopen the conversation. Please try again.');
 		} finally {
 			captureLoading = false;
 		}
 	}
 
-	function handleCreationRecovered(projectIds: string[]) {
+	function resumeCreation() {
+		if (creationSessionId) return openCreationConversation(creationSessionId);
+	}
+
+	function handleCreationRecovered(
+		projectIds: string[],
+		savedConversation?: ProjectCreationConversation
+	) {
 		const projectId = projectIds[0];
 		if (!projectId) return;
 		activationId = projectId;
+		conversation = savedConversation;
 		activationSource = submittedSource;
 		if (captureText.trim() === submittedSource.trim()) captureText = '';
 		creationSessionId = null;
@@ -1680,6 +1705,7 @@
 							class="mt-2"
 							onclick={() => {
 								activationId = null;
+								conversation = undefined;
 								activationPacket = null;
 								activationSource = '';
 								activationError = null;
@@ -1687,6 +1713,21 @@
 						>
 					{/if}
 				</section>
+			{/if}
+			{#if receiptConversation}
+				<Button
+					variant="outline"
+					class="mt-3"
+					disabled={captureLoading}
+					onclick={() =>
+						receiptConversation &&
+						openCreationConversation(
+							receiptConversation.sessionId,
+							receiptConversation.projectId
+						)}
+				>
+					Continue conversation
+				</Button>
 			{/if}
 			{#if activationProject}
 				<section
@@ -1706,6 +1747,7 @@
 						href={`/projects/${activationProject.id}`}
 						onclick={() => {
 							activationId = null;
+							conversation = undefined;
 							activationSource = '';
 						}}
 						class="mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

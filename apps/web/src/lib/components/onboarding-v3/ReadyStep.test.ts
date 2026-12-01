@@ -1,6 +1,8 @@
+// apps/web/src/lib/components/onboarding-v3/ReadyStep.test.ts
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { readOnboardingDraft, writeOnboardingDraft } from '$lib/utils/onboarding-state';
 const { goto, loadNotifications } = vi.hoisted(() => ({
 	goto: vi.fn(),
 	loadNotifications: vi.fn()
@@ -40,6 +42,37 @@ describe('Ready completion handoff', () => {
 		cleanup();
 		vi.unstubAllGlobals();
 		localStorage.clear();
+	});
+	it('carries only the matching creation conversation into Today when setup finishes', async () => {
+		const conversation = { projectId: 'project', sessionId: 'creation-session' };
+		writeOnboardingDraft('user-1', 'capture', { draft: 'Original note', conversation });
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ success: true })));
+		render(ReadyStep, {
+			...props,
+			projectId: 'project',
+			initialPacket: {
+				project: {
+					id: 'project',
+					name: 'My project',
+					description: null,
+					next_step_short: null
+				},
+				start_here: null,
+				sample_entities: [],
+				counts: { goals: 0, tasks: 0, documents: 1, plans: 0, milestones: 0 }
+			}
+		});
+		const finish = await screen.findByRole('button', { name: 'Finish setup and start today' });
+		await waitFor(() => expect(finish).toBeEnabled());
+		await fireEvent.click(finish);
+		await waitFor(() =>
+			expect(goto).toHaveBeenCalledWith(
+				'/today?activated_project=project',
+				expect.any(Object)
+			)
+		);
+		expect(readOnboardingDraft('user-1', 'capture')).toBeNull();
+		expect(readOnboardingDraft('user-1', 'today-capture')).toEqual({ text: '', conversation });
 	});
 	it('does not claim completion or navigate on failure; retries successfully', async () => {
 		const fetchMock = vi

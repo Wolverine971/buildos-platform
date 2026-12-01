@@ -5,6 +5,7 @@ import type {
 	AgenticChatRecoveryFailureClassV1,
 	JsonObject
 } from '@buildos/shared-types';
+import type { ProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
 import type { ContextFinderRecordRef } from '@buildos/agentic-chat-runtime/context-finder';
 import type { AgenticChatWorkerExecutionInputV1 } from '../turn/execution-input';
 import type { AgenticChatLiveVisionResolveInputV1 } from '../tools/live-vision';
@@ -237,6 +238,8 @@ export type AgenticChatTurnProviderClientRequestV1 = {
 	logicalProviderRound: number;
 	/** Optional per-pass ceiling; the client also enforces its configured maximum. */
 	maxOutputTokens?: number;
+	/** Private structured decision. Its raw output must never enter the live text preview. */
+	responseFormat?: 'json_object';
 	/**
 	 * Explicit reasoning budget. `low` for bounded workflow passes; `none` turns
 	 * thinking off (the only control DeepSeek V4.1 Flash honors on OpenRouter —
@@ -334,6 +337,7 @@ export type AgenticChatLiveTextPreviewPortV1 = {
 
 /** Internal request state shared by the provider coordinator and extracted helpers. */
 export type AgenticChatTurnProviderRequestV1 = AgenticChatTurnProviderClientRequestV1 & {
+	projectFollowUp?: ProjectFollowUp;
 	liveVisionRequest?: Omit<AgenticChatLiveVisionResolveInputV1, 'signal'>;
 	/**
 	 * Mounted tools the schema selector must keep, chosen from structured turn
@@ -504,6 +508,7 @@ export type AgenticChatProviderStepV1 =
 	| {
 			type: 'finish';
 			finishedReason: string;
+			projectFollowUp?: ProjectFollowUp;
 			usage: AgenticChatProviderUsageV1 | null;
 	  };
 

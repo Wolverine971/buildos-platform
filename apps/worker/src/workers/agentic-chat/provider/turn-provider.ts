@@ -48,6 +48,7 @@ import { type AgenticChatTableEditPreviewPort, previewTableEditCalls } from './t
 import { type AgenticChatToolSelectorPort, mountToolPins } from './jev-tool-selector';
 import type { AgenticChatExecutionObservationPortV1 } from '../effects/execution-observation';
 import { enqueueReviewTelemetryObservation } from './review/review-telemetry';
+import { finishWithProjectFollowUp } from './project-follow-up';
 import { appendTurnRules } from './turn-rules';
 import { appendKnowledgeFocus, appendKnowledgeSelection } from './knowledge-focus';
 import { streamBufferedProviderPass } from './provider-pass';
@@ -233,14 +234,14 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 			promptSnapshot,
 			stream: () => {
 				state.claimOpeningStream();
-				return this.observeWriteCommission(
+				return this.finishProviderReply(
 					this.streamActingPass(request, null, state, { phase: 'initial' }),
 					request,
 					state
 				);
 			},
 			continueWithToolResults: (input) =>
-				this.observeWriteCommission(
+				this.finishProviderReply(
 					this.streamToolRoundContinuation(state.completeToolRound(input), state),
 					request,
 					state
@@ -251,12 +252,10 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 	}
 
 	/**
-	 * Pass every step through unchanged and write the turn's single
-	 * write-commission receipt when the provider finishes (or fails). The
-	 * write is detached into the turn's pending effects, which the executor
-	 * drains before the terminal fence.
+	 * Stream the ordinary reply first, then append any eligible project question.
+	 * The executor drains the write-commission observation before finalizing.
 	 */
-	private async *observeWriteCommission(
+	private async *finishProviderReply(
 		stream: AsyncGenerator<AgenticChatProviderStepV1>,
 		identity: ClientRequest,
 		state: ToolRoundStreamState
@@ -280,10 +279,22 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 				// The shadow log can never alter the turn.
 			}
 		};
+		let reply = '';
 		try {
 			for await (const step of stream) {
-				if (step.type === 'finish') flush(step.finishedReason);
-				yield step;
+				if (step.type === 'finish') {
+					flush(step.finishedReason);
+					yield* finishWithProjectFollowUp(
+						step,
+						reply,
+						identity,
+						state,
+						this.laneContext.providerPass
+					);
+				} else {
+					if (step.type === 'text_delta') reply += step.text;
+					yield step;
+				}
 			}
 		} catch (error) {
 			flush('provider_error');
@@ -335,7 +346,7 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 		state: ToolRoundStreamState,
 		client: AgenticChatTurnProviderClientPortV1 = this.ports.client
 	) {
-		state.recordProviderPass();
+		state.recordProviderPass(request.logicalProviderRound);
 		if (request.passRole === 'mutation_review') {
 			request = { ...request, writeRoute: state.getWriteRoute() };
 		}

@@ -157,6 +157,7 @@
 		tasks,
 		tasksCoverage,
 		canEdit,
+		publicPreview = false,
 		onEditTask,
 		onTaskMoved,
 		onLoadMoreTasks,
@@ -169,6 +170,8 @@
 		tasks: Task[];
 		tasksCoverage?: ProjectTasksCoverage;
 		canEdit: boolean;
+		/** The public payload contains active tasks only and uses its own read-only detail view. */
+		publicPreview?: boolean;
 		onEditTask: (taskId: string) => void;
 		onTaskMoved?: (taskId: string, newState: TaskState | 'archived') => void;
 		onLoadMoreTasks?: (bucket: ProjectActiveTaskBucketKey) => Promise<void>;
@@ -269,6 +272,7 @@
 	}
 
 	onMount(() => {
+		if (publicPreview) return;
 		let initial = true;
 		return dataMutationEvents.subscribe((event) => {
 			if (initial) {
@@ -757,7 +761,7 @@
 	}
 </script>
 
-<section class="min-w-0 border-b border-border/70" aria-label="Task kanban board">
+<section class="kanban-board min-w-0 border-b border-border/70" aria-label="Task kanban board">
 	<header class="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
 		{#if search}
 			<div class="min-w-0 basis-full sm:basis-0 sm:flex-1">{@render search()}</div>
@@ -786,25 +790,27 @@
 					</span>
 				{/if}
 			</button>
-			<button
-				type="button"
-				onclick={() => void toggleArchivedColumn()}
-				aria-controls="task-bucket-archived"
-				aria-expanded={showArchived}
-				aria-label={showArchived ? 'Hide archived tasks' : 'Show archived tasks'}
-				class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card motion-reduce:transition-none pressable
+			{#if !publicPreview}
+				<button
+					type="button"
+					onclick={() => void toggleArchivedColumn()}
+					aria-controls="task-bucket-archived"
+					aria-expanded={showArchived}
+					aria-label={showArchived ? 'Hide archived tasks' : 'Show archived tasks'}
+					class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card motion-reduce:transition-none pressable
 					{showArchived
-					? 'bg-muted text-foreground'
-					: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
-			>
-				<Archive class="h-3.5 w-3.5" />
-				<span>Archived</span>
-				{#if archivedLoaded && archivedTotal > 0}
-					<span class="font-mono text-2xs tabular-nums text-muted-foreground"
-						>{archivedTotal}</span
-					>
-				{/if}
-			</button>
+						? 'bg-muted text-foreground'
+						: 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+				>
+					<Archive class="h-3.5 w-3.5" />
+					<span>Archived</span>
+					{#if archivedLoaded && archivedTotal > 0}
+						<span class="font-mono text-2xs tabular-nums text-muted-foreground"
+							>{archivedTotal}</span
+						>
+					{/if}
+				</button>
+			{/if}
 			{#if createAction}<div class="ml-auto sm:ml-1">{@render createAction()}</div>{/if}
 		</div>
 	</header>
@@ -944,7 +950,7 @@
 						{:else if activeDueFilters.size > 0}
 							No matching tasks
 						{:else}
-							Drop tasks here
+							{canEdit ? 'Drop tasks here' : 'No tasks'}
 						{/if}
 					</div>
 				{:else}
@@ -967,7 +973,7 @@
 								ondragstart={(e) => handleDragStart(e, task)}
 								ondragend={handleDragEnd}
 								onclick={() => onEditTask(task.id)}
-								{@attach preloadEntityModal('task')}
+								{@attach publicPreview ? undefined : preloadEntityModal('task')}
 								title={isArchivedCard
 									? 'Drag to a state column to restore'
 									: undefined}
@@ -1174,7 +1180,11 @@
 		animation: task-completed-pulse 0.7s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
-	@media (max-width: 639px) {
+	.kanban-board {
+		container-type: inline-size;
+	}
+
+	@container (max-width: 639px) {
 		.kanban-scroll {
 			scroll-snap-type: x mandatory;
 		}

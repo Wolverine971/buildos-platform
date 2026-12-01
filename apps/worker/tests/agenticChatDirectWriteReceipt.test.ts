@@ -2,6 +2,7 @@
 //
 // Reviewed receipt-only turns may skip synthesis. Free-form direct writes
 // continue with their receipts so the actor can finish the whole request.
+import type { ProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
 import { ONTOLOGY_WRITE_TOOLS } from '@buildos/agentic-chat-runtime/catalog';
 import type { FastToolExecution, WriteLedgerEntry } from '@buildos/agentic-chat-runtime/loop';
 import { buildMutationBatch, mutationBatchSha256 } from '@buildos/agentic-chat-runtime/loop';
@@ -377,15 +378,23 @@ async function runDirectWrite(
 		NonNullable<AgenticChatPreparedProviderInvocationV1['continueWithToolResults']>
 	>[0]['results'],
 	synthesisText = 'Added it to the project.',
-	message = 'Add the tasks.'
+	message = 'Add the tasks.',
+	interview?: { progress: ProjectFollowUp; nextDecision: string }
 ) {
-	const client = clientWithRounds([toolRound(calls), synthesisRound(synthesisText)]);
+	const input = executionInput(message);
+	if (interview)
+		input.artifact.prepared.promptSections.push({
+			id: 'project_follow_up',
+			state: interview.progress
+		});
+	const client = clientWithRounds([
+		toolRound(calls),
+		synthesisRound(synthesisText),
+		...(interview ? [synthesisRound(interview.nextDecision)] : [])
+	]);
 	const reviewer = clientWithRounds([]);
 	const capacity = new AgenticChatProviderCapacity({ configured: true, concurrency: 1 });
-	const invocation = await prepare(
-		batchLaneProvider(client, { reviewer, capacity }),
-		executionInput(message)
-	);
+	const invocation = await prepare(batchLaneProvider(client, { reviewer, capacity }), input);
 	const opening = await collect(invocation.stream());
 	const closing = await collect(
 		invocation.continueWithToolResults!({ round: 2, results: results(opening) })
@@ -732,6 +741,7 @@ async function runReviewedProjectCreate(buildRequest: boolean, options: { tasks?
 			project: {
 				name: 'DehdashtOS',
 				type_key: 'project.technical.software',
+				description: 'Lightweight software for the first three pilot sites.',
 				...(buildRequest ? { props: { build_request: true } } : {})
 			},
 			entities: [],
@@ -789,7 +799,17 @@ async function runReviewedProjectCreate(buildRequest: boolean, options: { tasks?
 	const client = clientWithRounds([
 		toolRound([call]),
 		...(taskCount > 0 ? [toolRound(planCalls)] : []),
-		synthesisRound('I cannot build DehdashtOS itself. I saved your brief as a project.')
+		...(buildRequest
+			? [synthesisRound('I cannot build DehdashtOS itself. I saved your brief as a project.')]
+			: []),
+		synthesisRound(
+			JSON.stringify({
+				decision: 'ask',
+				topic: 'audience',
+				settledTopics: [],
+				question: 'Who will use the first release?'
+			})
+		)
 	]);
 	const invocation = await prepare(batchLaneProvider(client, { reviewer }));
 	let round = 2;
@@ -823,7 +843,12 @@ async function runReviewedProjectCreate(buildRequest: boolean, options: { tasks?
 			results: [
 				succeeded(mutatingSteps(projectWrites)[0]!, {
 					project_id: projectId,
-					project: { id: projectId, name: 'DehdashtOS' }
+					context_shift: {
+						new_context: 'project',
+						entity_id: projectId,
+						entity_name: 'DehdashtOS',
+						entity_type: 'project'
+					}
 				})
 			]
 		})
@@ -842,22 +867,33 @@ async function runReviewedProjectCreate(buildRequest: boolean, options: { tasks?
 		.filter((step) => step.type === 'text_delta')
 		.map((step) => step.text)
 		.join('');
-	const lastRequest = client.stream.mock.calls.at(-1)![0];
+	const lastRequest = client.stream.mock.calls.at(buildRequest ? -2 : -1)![0];
 	const lastInstruction = String(lastRequest.messages.at(-1)?.content ?? '');
 	return { client, text, closing, lastRequest, lastInstruction };
 }
 
 describe('a project the user asked BuildOS to build', () => {
-	it('closes an ordinary project create on the receipt', async () => {
-		const { client, text } = await runReviewedProjectCreate(false);
-		expect(client.stream).toHaveBeenCalledTimes(1);
-		expect(text).toBe('Done — created project “DehdashtOS”.');
+	it('delivers the verified receipt and one optional question after an ordinary create', async () => {
+		const { client, text, closing } = await runReviewedProjectCreate(false);
+		expect(client.stream).toHaveBeenCalledTimes(2);
+		expect(client.stream.mock.calls[1]![0].messages.at(-1)?.content).toContain(
+			'first three pilot sites'
+		);
+		expect(text).toBe(
+			'Done — created project “DehdashtOS”.\n\nWho will use the first release?'
+		);
+		expect(closing.at(-1)).toMatchObject({
+			projectFollowUp: {
+				projectId: 'b0000000-0000-4000-8000-000000000001',
+				questions: [{ topic: 'audience' }]
+			}
+		});
 	});
 
 	it('has the model write the closing reply, with no tools, when nothing else was owed', async () => {
 		const { client, text, closing, lastRequest, lastInstruction } =
 			await runReviewedProjectCreate(true);
-		expect(client.stream).toHaveBeenCalledTimes(2);
+		expect(client.stream).toHaveBeenCalledTimes(3);
 		expect(text).toContain('I cannot build DehdashtOS itself');
 		expect(text).not.toContain('Done — created project');
 		// Tool-free: the reply cannot re-propose the project or add unreviewed writes.
@@ -872,8 +908,8 @@ describe('a project the user asked BuildOS to build', () => {
 	it('keeps working until the plan is saved, then closes the same way', async () => {
 		const { client, text, closing, lastRequest, lastInstruction } =
 			await runReviewedProjectCreate(true, { tasks: 3 });
-		// Project stage, task stage, closing reply.
-		expect(client.stream).toHaveBeenCalledTimes(3);
+		// Project stage, task stage, closing reply, and the bounded follow-up decision.
+		expect(client.stream).toHaveBeenCalledTimes(4);
 		expect(text).toContain('I cannot build DehdashtOS itself');
 		expect(text).not.toContain('Done');
 		expect(lastRequest.toolChoice).toBe('none');
@@ -881,12 +917,153 @@ describe('a project the user asked BuildOS to build', () => {
 		expect(closing.at(-1)).toMatchObject({ type: 'finish', finishedReason: 'stop' });
 	});
 
-	it('still closes an ordinary project and its tasks on the receipt', async () => {
+	it('waits for requested tasks before asking the first question', async () => {
 		const { client, text } = await runReviewedProjectCreate(false, { tasks: 3 });
-		expect(client.stream).toHaveBeenCalledTimes(2);
+		expect(client.stream).toHaveBeenCalledTimes(3);
 		expect(text).toContain('Created project “DehdashtOS”');
 		expect(text).toContain('Stage 3');
 		expect(text).not.toContain('I cannot build');
+	});
+});
+
+describe('the project interview', () => {
+	const first = { topic: 'audience', question: 'Who is the first edition for?' } as const;
+	const second = { topic: 'blocker', question: 'What is blocking the sample?' } as const;
+	const third = {
+		topic: 'first_action',
+		question: 'Which chapter will you revise first?'
+	} as const;
+
+	async function answer(
+		prior: ProjectFollowUp,
+		message: string,
+		decision: string,
+		projectId = PROJECT_ID
+	) {
+		const input = executionInput(message);
+		input.artifact.prepared.promptSections = [
+			{ id: 'project_follow_up', state: { ...prior, projectId } }
+		];
+		const client = clientWithRounds([
+			synthesisRound('The next move is clear.'),
+			synthesisRound(decision)
+		]);
+		const invocation = await prepare(batchLaneProvider(client), input);
+		const steps = await collect(invocation.stream());
+		return {
+			steps,
+			client,
+			text: steps
+				.filter((step) => step.type === 'text_delta')
+				.map((step) => step.text)
+				.join('')
+		};
+	}
+
+	it('carries the real answer, prior question and settled topics into the next decision', async () => {
+		const input = {
+			projectId: PROJECT_ID,
+			questions: [first],
+			settledTopics: ['timing']
+		} satisfies ProjectFollowUp;
+		const { client, text, steps } = await answer(
+			input,
+			'Bakers. My editor specifically needs chapter five.',
+			JSON.stringify({ decision: 'ask', ...second, settledTopics: ['audience'] })
+		);
+		const questionRequest = client.stream.mock.calls[1]![0];
+		expect(questionRequest).toMatchObject({
+			tools: [],
+			toolChoice: 'none',
+			responseFormat: 'json_object'
+		});
+		expect(questionRequest.messages.at(-1)?.content).toContain(
+			'My editor specifically needs chapter five.'
+		);
+		expect(questionRequest.messages.at(-1)?.content).toContain(first.question);
+		expect(text).toBe('The next move is clear.\n\n' + second.question);
+		expect(steps.at(-1)).toMatchObject({
+			projectFollowUp: { questions: [first, second], settledTopics: ['timing', 'audience'] }
+		});
+	});
+
+	it('saves a task requested in the answer before asking the next question', async () => {
+		const { opening, closing, client } = await runDirectWrite(
+			[createTask('draft-sample', 'Draft chapter five')],
+			taskResults,
+			'Saved “Draft chapter five”.',
+			'The first edition is for bakers. Add a task to draft chapter five. The photos may hold us up.',
+			{
+				progress: { projectId: PROJECT_ID, questions: [first], settledTopics: [] },
+				nextDecision: JSON.stringify({
+					decision: 'ask',
+					...second,
+					settledTopics: ['audience']
+				})
+			}
+		);
+		expect(mutatingSteps([...opening, ...closing]).map((step) => step.arguments.title)).toEqual(
+			['Draft chapter five']
+		);
+		expect(client.stream.mock.calls.at(-1)?.[0]).toMatchObject({
+			tools: [],
+			toolChoice: 'none'
+		});
+		expect(
+			closing
+				.filter((step) => step.type === 'text_delta')
+				.map((step) => step.text)
+				.join('')
+		).toBe('Saved “Draft chapter five”.\n\n' + second.question);
+		expect(closing.at(-1)).toMatchObject({
+			projectFollowUp: { questions: [first, second], settledTopics: ['audience'] }
+		});
+	});
+
+	it.each([
+		['a rephrased topic', { topic: 'audience', question: 'Who are the readers?' }],
+		['an identical question under a different topic', { ...second, question: first.question }],
+		['a previously settled topic', { topic: 'timing', question: 'When is the sample due?' }],
+		['a topic the latest reply just settled', { ...second, settledTopics: ['blocker'] }],
+		['two questions', { ...second, question: 'What is due? When?' }],
+		['a stop decision', { decision: 'finish' }]
+	])('preserves the reply and ends on %s', async (_, change) => {
+		const result = await answer(
+			{ projectId: PROJECT_ID, questions: [first], settledTopics: ['timing'] },
+			'It is due Friday.',
+			JSON.stringify({ decision: 'ask', settledTopics: [], ...change })
+		);
+		expect(result.text).toBe('The next move is clear.');
+		expect(result.steps.at(-1)).not.toHaveProperty('projectFollowUp');
+	});
+
+	it('keeps a successful answer if the question generator returns unusable output', async () => {
+		const result = await answer(
+			{ projectId: PROJECT_ID, questions: [first], settledTopics: [] },
+			'Bakers.',
+			'broken JSON'
+		);
+		expect(result.text).toBe('The next move is clear.');
+		expect(result.steps.at(-1)).toMatchObject({ type: 'finish', finishedReason: 'stop' });
+	});
+
+	it('spends no question pass after the third answer or in a different project', async () => {
+		const state = {
+			projectId: PROJECT_ID,
+			questions: [first, second, third],
+			settledTopics: []
+		};
+		const capped = await answer(state, 'Chapter two.', '');
+		const switched = await answer(
+			{ ...state, questions: [first] },
+			'New topic.',
+			'',
+			'a different project'
+		);
+		for (const result of [capped, switched]) {
+			expect(result.client.stream).toHaveBeenCalledTimes(1);
+			expect(result.steps.at(-1)).not.toHaveProperty('projectFollowUp');
+		}
 	});
 });
 

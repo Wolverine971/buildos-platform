@@ -36,6 +36,17 @@ describe('project creation recovery', () => {
 			projectCreationProgress(snapshot([{ kind: 'task', id: 'task', projectId: 'existing' }]))
 		).toEqual({ status: 'review' });
 	});
+	it('offers the original conversation only when it is still focused on a project it created', () => {
+		const saved = snapshot([{ kind: 'project', id: 'project' }]);
+		saved.session = { id: 'session' } as AgentChatSessionSnapshot['session'];
+		saved.contextType = 'project';
+		saved.selectedEntityId = 'project';
+		expect(projectCreationProgress(saved)).toMatchObject({
+			conversation: { projectId: 'project', sessionId: 'session' }
+		});
+		saved.selectedEntityId = 'other';
+		expect(projectCreationProgress(saved)).not.toHaveProperty('conversation');
+	});
 	it('waits for an active restored turn even when partial creation already exists', () => {
 		expect(
 			projectCreationProgress(snapshot([{ kind: 'project', id: 'project' }], true))

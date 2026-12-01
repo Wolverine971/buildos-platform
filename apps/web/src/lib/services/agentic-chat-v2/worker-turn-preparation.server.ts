@@ -1,5 +1,6 @@
 // apps/web/src/lib/services/agentic-chat-v2/worker-turn-preparation.server.ts
 import { randomUUID } from 'node:crypto';
+import { PROJECT_FOLLOW_UP, readProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
 	AGENTIC_CHAT_INPUT_ARTIFACT_VERSION,
@@ -653,11 +654,27 @@ async function prepareWorkerAdmission(
 	// envelope.
 	let preparedSurfaceForOverlay: PreparedPromptSurface | null = null;
 	let envelopeForOverlay: LitePromptEnvelope | null = null;
+	let latestAssistantMetadata: unknown;
 	let windowLoadedSkillIds: string[] = [];
 	let windowLaunchSkillId: string | null = null;
 
 	if (preparedInspection.hit) {
 		historySource = 'prepared_prompt';
+		// A prepared prompt can predate the last delivered question. Only current,
+		// server-owned message metadata can continue a project interview.
+		if (contextType === 'project' && sessionIntent.session) {
+			const { data } = await input.serviceClient
+				.from('chat_messages')
+				.select('metadata')
+				.eq('user_id', input.userId)
+				.eq('session_id', sessionIntent.session.id)
+				.eq('role', 'assistant')
+				.order('created_at', { ascending: false })
+				.order('id', { ascending: false })
+				.limit(1)
+				.maybeSingle();
+			latestAssistantMetadata = data?.metadata;
+		}
 		modelHistory = preparedInspection.history.history.map((message) => ({
 			...message,
 			sourceMessageId: null
@@ -691,6 +708,7 @@ async function prepareWorkerAdmission(
 		admissionWindowReads ??= startAdmissionWindowReads(sessionIntent.session);
 		const ownedHistory = await admissionWindowReads.ownedHistory;
 		const lastTurnContext = await admissionWindowReads.lastTurnContext;
+		latestAssistantMetadata = ownedHistory?.latestAssistantMetadata;
 		windowLoadedSkillIds = ownedHistory?.loadedSkillIds ?? [];
 		windowLaunchSkillId = ownedHistory?.launchSkillId ?? null;
 		const historyComposition = composeFastChatHistory({
@@ -846,6 +864,12 @@ async function prepareWorkerAdmission(
 			...preparedArtifact,
 			promptSections: [...preparedArtifact.promptSections, knowledgeSelection.section]
 		};
+	}
+
+	if (contextType === 'project' && isRecord(latestAssistantMetadata)) {
+		const followUp = readProjectFollowUp(latestAssistantMetadata[PROJECT_FOLLOW_UP], entityId);
+		if (followUp)
+			preparedArtifact.promptSections.push({ id: PROJECT_FOLLOW_UP, state: followUp });
 	}
 
 	// Pending commissions are current session state, not prepared-prompt state.
@@ -1292,6 +1316,7 @@ async function loadOwnedWorkerHistory(params: {
 	limit: number;
 }): Promise<{
 	history: HistoryWithLineage[];
+	latestAssistantMetadata: unknown;
 	loadedSkillIds: string[];
 	launchSkillId: string | null;
 }> {
@@ -1350,6 +1375,7 @@ async function loadOwnedWorkerHistory(params: {
 	const continuityToolExecutions = await continuityToolExecutionsRead;
 
 	return {
+		latestAssistantMetadata: rows.filter((row) => row.role === 'assistant').at(-1)?.metadata,
 		history: projectWorkerFrozenHistorySnapshot({
 			messages: rows.map((row) => ({
 				id: row.id,

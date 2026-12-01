@@ -1,4 +1,4 @@
-<!-- apps/web/src/routes/projects/[id]/ProjectProgressOverview.svelte -->
+<!-- apps/web/src/lib/components/project/ProjectProgressOverview.svelte -->
 <script lang="ts">
 	import {
 		CalendarRange,
@@ -8,7 +8,7 @@
 		Flag,
 		TrendingUp
 	} from '$lib/icons/lucide';
-	import type { Milestone, Project, Risk } from '$lib/types/onto';
+	import type { OntoMilestone, OntoProject, OntoRisk } from '$lib/types/onto-api';
 	import OnTrackGauge from '$lib/components/project/freshness/OnTrackGauge.svelte';
 	import { getProjectFreshnessContext } from '$lib/components/project/freshness/freshness-context.svelte';
 	import type { ProjectTasksCoverage } from '$lib/types/project-full-data';
@@ -30,10 +30,14 @@
 	};
 
 	interface Props {
-		project: Project;
+		project: Pick<OntoProject, 'state_key' | 'start_at' | 'end_at'> & { updated_at?: string };
 		tasksCoverage: ProjectTasksCoverage;
-		milestones: Milestone[];
-		risks: Risk[];
+		milestones: Array<
+			Pick<OntoMilestone, 'id' | 'title' | 'state_key' | 'due_at' | 'deleted_at'> & {
+				effective_state_key?: string | null;
+			}
+		>;
+		risks: Pick<OntoRisk, 'state_key' | 'deleted_at' | 'impact'>[];
 		onOpenTasks: () => void;
 		onOpenMilestone: (milestoneId: string) => void;
 	}
@@ -53,7 +57,7 @@
 	const snapshotMs = $derived.by(() => {
 		const coverageTime = Date.parse(tasksCoverage.as_of);
 		if (Number.isFinite(coverageTime)) return coverageTime;
-		const projectTime = Date.parse(project.updated_at);
+		const projectTime = Date.parse(project.updated_at ?? '');
 		return Number.isFinite(projectTime) ? projectTime : 0;
 	});
 
@@ -95,11 +99,11 @@
 	const visibleTaskSegments = $derived(taskSegments.filter((segment) => segment.count > 0));
 	const openRisks = $derived(
 		risks.filter(
-			(risk) => !risk.deleted_at && !['mitigated', 'closed'].includes(risk.state_key)
+			(risk) => !risk.deleted_at && !['mitigated', 'closed'].includes(risk.state_key ?? '')
 		)
 	);
 	const highRiskCount = $derived(
-		openRisks.filter((risk) => ['high', 'critical'].includes(risk.impact)).length
+		openRisks.filter((risk) => ['high', 'critical'].includes(risk.impact ?? '')).length
 	);
 	const missedMilestoneCount = $derived(
 		milestones.filter((milestone) => {
@@ -193,7 +197,7 @@
 				kind: 'milestone',
 				label: milestone.title,
 				date,
-				state: milestone.effective_state_key ?? milestone.state_key,
+				state: milestone.effective_state_key ?? milestone.state_key ?? null,
 				milestoneId: milestone.id
 			});
 		}
@@ -349,9 +353,17 @@
 				<CalendarRange class="h-4 w-4 shrink-0 text-muted-foreground" />
 				<h3 class="text-sm font-medium">Milestone timeline</h3>
 			</div>
-			<p class="text-xs tabular-nums text-muted-foreground">
-				{formatDate(project.start_at)} → {formatDate(project.end_at)}
-			</p>
+			{#if project.start_at || project.end_at}
+				<p class="text-xs tabular-nums text-muted-foreground">
+					{#if project.start_at && project.end_at}
+						{formatDate(project.start_at)} → {formatDate(project.end_at)}
+					{:else if project.start_at}
+						Starts {formatDate(project.start_at)}
+					{:else}
+						Target {formatDate(project.end_at)}
+					{/if}
+				</p>
+			{/if}
 		</div>
 
 		<div class="timeline-scroller" aria-label="Project milestone timeline">
@@ -411,6 +423,7 @@
 	}
 
 	.trajectory-surface {
+		container-type: inline-size;
 		min-width: 0;
 		border-bottom: 1px solid hsl(var(--border));
 		padding: 0.25rem 0 1rem;
@@ -619,7 +632,7 @@
 		color: hsl(var(--destructive));
 	}
 
-	@media (min-width: 640px) {
+	@container (min-width: 640px) {
 		.trajectory-grid {
 			grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr);
 			gap: 1.5rem;

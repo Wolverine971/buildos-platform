@@ -133,7 +133,7 @@
 						onfocus={preloadExampleModal}
 						class="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
 					>
-						Open an example project
+						Explore the example workspace
 						<ArrowRight class="h-4 w-4 shrink-0" />
 					</button>
 				</div>
@@ -577,7 +577,7 @@
 							onfocus={preloadExampleModal}
 							class="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-semibold text-foreground transition-colors hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
 						>
-							Open an example project
+							Explore the example workspace
 							<ArrowRight class="h-4 w-4 shrink-0" />
 						</button>
 					</div>
@@ -871,14 +871,14 @@
 		isOpen={isExampleOpen}
 		onClose={() => (isExampleOpen = false)}
 		size="xl"
-		title="Example project in BuildOS"
-		ariaLabel="Example BuildOS project preview"
+		title="Example workspace in BuildOS"
+		ariaLabel="Example BuildOS workspace"
 	>
 		{#if PublicProjectView}
 			<PublicProjectView embedded />
 		{:else if publicProjectLoadFailed}
 			<div class="px-4 sm:px-6 py-12 text-center text-sm text-muted-foreground">
-				Couldn't load the example project. Close this and try again.
+				Couldn't load the example workspace. Close this and try again.
 			</div>
 		{:else}
 			<div
@@ -888,7 +888,7 @@
 					aria-hidden="true"
 					class="h-5 w-5 rounded-full border-2 border-border border-t-accent animate-spin motion-reduce:animate-none"
 				></span>
-				<span>Loading example project…</span>
+				<span>Loading example workspace…</span>
 			</div>
 		{/if}
 	</ExampleModal>
