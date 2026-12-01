@@ -70,6 +70,10 @@ before deploying, then run the battery (approval required) right after the deplo
   `cost.costPerVerifiedCaseUsd` divides their sum (including failed attempts) by case
   repetitions that passed every expected turn. Incomplete billing evidence or zero verified
   repetitions leaves the unit price unavailable. The Markdown scorecard shows the same figures.
+  During the billing window, task inserts and edits can also trigger background entity extraction.
+  The scorecard includes these charges when the worker's durable task ID matches a task captured
+  in the seeded project or a task creation/update receipt. `taskExtractionReportedUsd` is the
+  portion already included in production spend. Unlinked legacy records require separate reconciliation.
 
 ## Before a paid run
 

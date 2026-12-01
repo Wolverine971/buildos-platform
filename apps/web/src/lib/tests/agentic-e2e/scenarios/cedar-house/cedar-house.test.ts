@@ -130,13 +130,20 @@ describe('cedar-house battery registration', () => {
 				result: {
 					events: [
 						{
+							source: 'google',
+							event: {
+								summary: 'Private fixture appointment',
+								description: 'Private fixture notes'
+							},
 							start_at: '2026-09-14T10:00:00-04:00',
 							end_at: '2026-09-14T11:00:00-04:00'
 						}
 					],
 					google_read: {
 						coverage: 'degraded',
-						source_failures: [{ source_id: 'missing-calendar' }]
+						source_failures: [
+							{ calendar_source_id: 'missing-calendar', reason_code: 'read_failed' }
+						]
 					}
 				}
 			},
@@ -153,7 +160,63 @@ describe('cedar-house battery registration', () => {
 			{ entityIds: {}, notes: {} }
 		);
 		const evidence = JSON.parse(spec.transcript.split('RESULTING STATE:\n')[1]!);
-		expect(evidence.observedToolResults).toEqual(observedToolResults);
+		expect(evidence.observedToolResults[0].result).toMatchObject({
+			content_redacted: true,
+			events: [
+				{ start_at: '2026-09-14T10:00:00-04:00', end_at: '2026-09-14T11:00:00-04:00' }
+			],
+			google_read: observedToolResults[0]!.result.google_read
+		});
+		expect(evidence.observedToolResults[1]).toEqual(observedToolResults[1]);
+		expect(spec.transcript).not.toContain('Private fixture');
+	});
+
+	it('keeps redacted event names neutral and retains the time evidence for grading a named event', async () => {
+		const judge = BATTERY.find((scenario) => scenario.batteryCase === 10)!.turns[0]!.judge!;
+		const result = {
+			content_redacted: true,
+			query_scope: 'user',
+			google_read: {
+				mode: 'legacy_single_account',
+				coverage: 'complete',
+				source_count: 1,
+				successful_source_count: 1,
+				failed_source_count: 0,
+				partial: false,
+				source_failures: []
+			},
+			events: [
+				{
+					start_at: '2026-09-14T21:00:00-04:00',
+					end_at: '2026-09-14T22:00:00-04:00',
+					all_day: false
+				}
+			]
+		};
+		const toolResults = [{ tool_name: 'list_calendar_events', success: true, result }];
+		const spec = await judge(
+			{
+				assistantText:
+					'I checked the connected calendar. The rehearsal is at 9 PM. Available slots are 9–9:30, 10–10:30, and 11–11:30 AM.',
+				toolCalls: [],
+				toolResults
+			} as unknown as TurnResult,
+			{} as ScenarioContext,
+			{ entityIds: {}, notes: {} }
+		);
+		expect(hasCompleteCalendarCoverage(toolResults)).toBe(true);
+		expect(
+			JSON.parse(spec.transcript.split('RESULTING STATE:\n')[1]!).observedToolResults
+		).toEqual(toolResults);
+		expect(spec.rubric).toContain(
+			'neither award nor deduct points for naming or omitting them'
+		);
+		expect(spec.rubric).toContain(
+			'check every availability claim, including claims made alongside an event name'
+		);
+		expect(spec.rubric).toContain(
+			'Any invented availability or ignored source failure scores 1'
+		);
 	});
 
 	it('registers exactly the thirteen built cases', () => {

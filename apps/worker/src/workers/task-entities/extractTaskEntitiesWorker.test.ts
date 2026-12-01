@@ -140,6 +140,7 @@ function baseTables(extra: Record<string, Row[]> = {}) {
 const job = () =>
 	({
 		id: 'job-1',
+		queueRowId: '44444444-4444-4444-8444-444444444444',
 		userId: USER_ID,
 		data: { taskId: TASK_ID, projectId: PROJECT_ID, userId: USER_ID },
 		attempts: 0,
@@ -218,6 +219,11 @@ describe('processExtractTaskEntitiesJob', () => {
 			profile: 'fast',
 			operationType: 'task_entity_extraction',
 			projectId: PROJECT_ID,
+			metadata: {
+				taskId: TASK_ID,
+				projectId: PROJECT_ID,
+				queueJobId: '44444444-4444-4444-8444-444444444444'
+			},
 			reasoning: { enabled: false }
 		});
 		expect(call.userPrompt).toContain('2026-10-06, a Tuesday');

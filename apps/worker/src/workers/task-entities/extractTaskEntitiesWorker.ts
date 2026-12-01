@@ -264,6 +264,8 @@ export async function processExtractTaskEntitiesJob(
 				timeoutMs: 30_000,
 				operationType: TASK_ENTITY_OPERATION,
 				projectId,
+				// The usage ledger outlives the ontology rows and their foreign keys.
+				metadata: { taskId, projectId, queueJobId: job.queueRowId ?? job.id },
 				signal: job.signal,
 				spendLimit: { maxCostUsd: TASK_ENTITY_MAX_COST_USD },
 				onUsage: (usage) => {

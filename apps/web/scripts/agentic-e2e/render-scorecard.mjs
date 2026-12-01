@@ -161,6 +161,11 @@ if (scorecard.cost) {
 		spendRow('Current', scorecard.cost)
 	);
 	if (baseline?.cost) lines.push(spendRow('Baseline', baseline.cost));
+	if (scorecard.cost.taskExtractionCalls > 0)
+		lines.push(
+			'',
+			`Production spend includes ${money(scorecard.cost.taskExtractionReportedUsd)} in reported charges from ${scorecard.cost.taskExtractionCalls} background task extraction calls.`
+		);
 	lines.push(
 		'',
 		'Each verified trial passed every required turn in one repetition. Total spend includes failed trials and judge retries.'

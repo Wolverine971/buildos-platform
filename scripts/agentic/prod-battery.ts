@@ -294,7 +294,7 @@ async function loadProductionCharges(
 	let cursor: string | null = null;
 	for (;;) {
 		const query = new URLSearchParams({
-			select: 'id,stream_run_id,chat_session_id,openrouter_usage_cost_usd,total_cost_usd,cost_source:metadata->>costSource,billing_disposition:metadata->>billingDisposition',
+			select: 'id,operation_type,stream_run_id,chat_session_id,extraction_task_id:metadata->>taskId,openrouter_usage_cost_usd,total_cost_usd,cost_source:metadata->>costSource,billing_disposition:metadata->>billingDisposition',
 			user_id: 'eq.' + userId,
 			order: 'id.asc',
 			limit: '500'

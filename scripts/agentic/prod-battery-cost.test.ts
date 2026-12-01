@@ -84,6 +84,80 @@ test('includes session-only finder charges, excludes unrelated sessions, and mar
 	assert.equal(incomplete.unscopedProductionCalls, 1);
 });
 
+test('reconciles task extraction against saved fixtures and mutation receipts after cleanup', (t) => {
+	const directory = mkdtempSync(join(tmpdir(), 'battery-extraction-'));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const card = {
+		cases: [{ scenarioId: 'calendar', expectedTurnCount: 1 }],
+		turns: [{ ...turn(1, 1), scenarioId: 'calendar' }]
+	};
+	const capture = {
+		result: {
+			streamRunId: 's1-1',
+			sessionId: 'this-session',
+			toolResults: [
+				{
+					success: true,
+					affected_entities: [{ kind: 'task', operation: 'created', id: 'created-task' }]
+				},
+				{
+					success: false,
+					affected_entities: [{ kind: 'task', operation: 'created', id: 'failed-task' }]
+				}
+			]
+		},
+		seed: { projectId: 'fixture' },
+		before: {
+			onto_tasks: [
+				{ id: 'seed-task', project_id: 'fixture' },
+				{ id: 'other-task', project_id: 'other-project' }
+			]
+		},
+		judgeAttempts: []
+	};
+	const file = join(directory, 'calendar-1-1.json');
+	writeFileSync(file, JSON.stringify(capture));
+	const captures = readBatteryCostCaptures(directory, card);
+	const background = (id: string, taskId: string | null, usd: number) => ({
+		...charge(id, null, usd),
+		chat_session_id: null,
+		operation_type: 'task_entity_extraction',
+		extraction_task_id: taskId
+	});
+	const seed = background('seed', 'seed-task', 0.00002898);
+	const created = background('created', 'created-task', 0.00017996);
+	const charges = [charge('chat', 's1-1', 0.01), seed, created, seed];
+	const production = productionCharges(charges, card, captures);
+	assert.equal(production.taskExtractionCalls, 2);
+	assert.equal(production.taskExtractionReportedUsd, 0.00020894);
+	assert.equal(production.productionModelCalls, 3);
+	assert.equal(batteryRunCost(card, 1, production, captures).costPerVerifiedCaseUsd, 0.01020894);
+	for (const other of [
+		background('other', 'other-task', 0.1),
+		background('failed', 'failed-task', 0.1),
+		background('legacy', null, 0.1),
+		{ ...background('unknown', 'seed-task', 0.1), operation_type: 'unknown' }
+	]) {
+		const incomplete = productionCharges([...charges, other], card, captures);
+		assert.equal(incomplete.unscopedProductionCalls, 1);
+		assert.equal(incomplete.productionModelUsd, null);
+	}
+	assert.equal(
+		productionCharges([{ ...seed, stream_run_id: 'foreign' }], card, captures)
+			.unrelatedProductionCallsExcluded,
+		1
+	);
+	writeFileSync(
+		file,
+		JSON.stringify({ ...capture, result: { ...capture.result, streamRunId: 'stale' } })
+	);
+	assert.equal(
+		productionCharges(charges, card, readBatteryCostCaptures(directory, card))
+			.unscopedProductionCalls,
+		2
+	);
+});
+
 test('failed, missing or duplicated turn positions never verify a trial; zero successes have no unit price', () => {
 	const partial = { ...scorecard, turns: [turn(1, 1), turn(2, 2), turn(2, 2)] };
 	const cost = batteryRunCost(partial, 2, productionCharges(rows, partial, [noJudge]), [
@@ -176,6 +250,8 @@ test('replays the December 1 Cedar run from saved receipts', { skip: !decemberDi
 		unscopedProductionCalls: 0,
 		unrelatedProductionCallsExcluded: 0,
 		productionModelCalls: run.cost.productionModelCalls,
+		taskExtractionCalls: 0,
+		taskExtractionReportedUsd: 0,
 		unpricedProductionCalls: 0,
 		missingProductionStreams: 0
 	};

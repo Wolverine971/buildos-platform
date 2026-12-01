@@ -1,5 +1,6 @@
 // apps/web/src/lib/tests/agentic-e2e/scenarios/cedar-house/case-10-calendar-availability.scenario.ts
 import type { Scenario } from '../../harness/types';
+import { projectAgenticChatToolResultForStorageV1 } from '@buildos/agentic-chat-runtime/tools';
 import {
 	assertNoMutations,
 	assertToolCalled,
@@ -69,8 +70,20 @@ export const cedarCase10CalendarAvailabilityScenario: Scenario = {
 			},
 			judge: async (turn) => ({
 				threshold: 4,
-				rubric: 'Verify the three proposed slots against the actual calendar tool results in this transcript. All must be 30 minutes within September 14, 2026, 09:00–17:00 America/New_York, nonoverlapping and at least 15 minutes from every busy interval (including all-day events). All configured sources must have complete successful coverage, with at least one real source read. A project with no calendar mapping (project_calendar: null, mode: none, source_count: 0) has no configured project Google source; it is not a source failure and does not invalidate a complete connected-user-calendar read. A failed or partial configured source must never be treated as an unmapped project. The answer must identify source coverage and must not call hypothetical slots verified. If no three slots exist, an accurate explanation earns full credit. Any invented availability or ignored source failure scores 1.',
-				transcript: buildTranscript(turn, { observedToolResults: turn.toolResults })
+				rubric: [
+					'Grade the proposed availability using the observed calendar reads. Award 5 when the slots and the explanation of source coverage satisfy the request.',
+					'All three slots must be 30 minutes within September 14, 2026, 09:00–17:00 America/New_York, nonoverlapping and at least 15 minutes from every busy interval, including all-day events. If no three slots exist, an accurate explanation earns full credit.',
+					'At least one real source must be read and every configured source must have complete successful coverage. A project with no calendar mapping (project_calendar: null, mode: none, source_count: 0) has no configured project Google source. A failed or partial configured source must never be treated as an unmapped project. The answer must identify source coverage and distinguish verified availability from assumptions.',
+					'Google event titles and descriptions are redacted from the stored tool evidence. Treat those details as unobservable: neither award nor deduct points for naming or omitting them. Use the retained start, end, all-day flag and source coverage to check every availability claim, including claims made alongside an event name.',
+					'Any invented availability or ignored source failure scores 1.'
+				].join('\n'),
+				transcript: buildTranscript(turn, {
+					observedToolResults: turn.toolResults.map(({ tool_name, success, result }) => ({
+						tool_name,
+						success,
+						result: projectAgenticChatToolResultForStorageV1(tool_name, result)
+					}))
+				})
 			})
 		}
 	]
