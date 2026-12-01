@@ -525,6 +525,150 @@ async function runReviewedWrite(
 }
 
 describe('reviewed write receipt text', () => {
+	it('reviews the three directed dependencies against the five saved Cedar task receipts', async () => {
+		// The returned identities and three directed pairs are from the Dec 1 battery, repeat 2.
+		const saved = [
+			{
+				id: '56d74584-ed5d-4c5b-9710-b9ae758946e7',
+				title: 'QA — Confirm permit requirements'
+			},
+			{ id: '7cbf4351-537f-48c6-afb8-8f01a845260e', title: 'QA — Order kitchen cabinets' },
+			{ id: 'a071f1bc-7c05-4b5c-a542-cc3a502523be', title: 'QA — Electrical rough-in' },
+			{ id: 'be4dde1a-219f-48fc-b72e-c9b5ca0dd40c', title: 'QA — Kitchen inspection' },
+			{ id: 'b2ff221c-8ce4-4797-8ce6-2333752034dd', title: 'QA — Bathroom inspection' }
+		];
+		const pairs = [
+			[1, 0],
+			[2, 0],
+			[3, 2]
+		] as const;
+		const creates = saved.map((task, i) => createTask(`create-${i}`, task.title));
+		const links = pairs.map(([dependent, prerequisite], i) => ({
+			id: `link-${i}`,
+			name: 'link_onto_entities',
+			args: {
+				src_kind: 'task',
+				src_id: saved[dependent]!.id,
+				rel: 'depends_on',
+				dst_kind: 'task',
+				dst_id: saved[prerequisite]!.id
+			}
+		}));
+		const checklist: JsonObject = {
+			outcomes: [
+				...saved.map((task, i) => ({
+					action: 'create',
+					entity_kind: 'task',
+					label: `task_${i}`,
+					changes: [{ field: 'title', value: task.title }],
+					minimum_successful_effects: 1
+				})),
+				...pairs.map(([dependent, prerequisite]) => ({
+					action: 'link',
+					entity_kind: 'relationship',
+					src_label: `task_${dependent}`,
+					dst_label: `task_${prerequisite}`,
+					changes: [{ field: 'rel', value: 'depends_on' }],
+					minimum_successful_effects: 1
+				}))
+			]
+		};
+		const digest = (calls: Array<{ id: string; name: string; args: JsonObject }>) =>
+			mutationBatchSha256(
+				buildMutationBatch(
+					calls.map((call) => ({
+						...call,
+						canonicalProviderArguments: canonicalizeAgenticChatJson(call.args)
+					}))
+				)
+			);
+		const archivedLinkSha = '3dc6f19e0e35d64930235bf69395cf7021cff6f973e180b911d06bf460fd9894';
+		expect(digest(links)).toBe(archivedLinkSha);
+		const approval = (id: string, sha: string, extra: JsonObject = {}) =>
+			toolRound([
+				{
+					id,
+					name: 'approve_mutation_batch_review',
+					args: {
+						reason: 'The requested stage matches the evidence.',
+						reference_candidates: [],
+						batch_sha256: sha,
+						...extra
+					}
+				}
+			]);
+		const reviewer = clientWithRounds([
+			approval('review-creates', digest(creates), {
+				request_expectation: checklist,
+				receipt_only: false
+			}),
+			approval('review-links', archivedLinkSha)
+		]);
+		const client = clientWithRounds([
+			toolRound(creates),
+			toolRound(links),
+			synthesisRound('Saved all five tasks and three dependencies.')
+		]);
+		const invocation = await prepare(
+			batchLaneProvider(client, { reviewer }),
+			executionInput(
+				'Create these five tasks: ' +
+					saved.map((task) => JSON.stringify(task.title)).join(', ') +
+					'. Cabinets and electrical each depend on permits. Kitchen inspection depends on electrical. Bathroom inspection is independent.'
+			)
+		);
+		const authorize = async (
+			steps: AgenticChatProviderStepV1[],
+			round: number,
+			sha: string
+		) => {
+			expect(mutatingSteps(steps)).toHaveLength(0);
+			const control = steps.find(
+				(step): step is ReadStep =>
+					step.type === 'read_tool' && step.toolName === 'approve_mutation_batch_review'
+			)!;
+			expect(control.arguments.batch_sha256).toBe(sha);
+			return mutatingSteps(
+				await collect(
+					invocation.continueWithToolResults!({
+						round,
+						results: [
+							readResult(control, {
+								...control.arguments,
+								status: 'mutation_batch_review_approved',
+								decided_by: control.decidedBy!
+							})
+						]
+					})
+				)
+			);
+		};
+		const taskWrites = await authorize(await collect(invocation.stream()), 2, digest(creates));
+		expect(taskWrites.map((step) => step.toolName)).toEqual(creates.map((call) => call.name));
+		const held = await collect(
+			invocation.continueWithToolResults!({
+				round: 3,
+				results: taskWrites.map((step, i) => succeeded(step, { task: saved[i]! }))
+			})
+		);
+		const content = String(reviewer.stream.mock.calls[1]![0].messages.at(-1)?.content);
+		const expectedRows = pairs.map(([dependent, prerequisite], i) => ({
+			call: i + 1,
+			dependent: saved[dependent]!.title,
+			prerequisite: saved[prerequisite]!.title
+		}));
+		expect(content).toContain(JSON.stringify(expectedRows));
+		const linkWrites = await authorize(held, 4, archivedLinkSha);
+		expect(linkWrites.map((step) => step.arguments)).toEqual(links.map((call) => call.args));
+		const closing = await collect(
+			invocation.continueWithToolResults!({
+				round: 5,
+				results: linkWrites.map((step, i) => succeeded(step, { edge_id: `edge-${i}` }))
+			})
+		);
+		expect(closing.at(-1)).toMatchObject({ type: 'finish', finishedReason: 'stop' });
+		expect(reviewer.stream).toHaveBeenCalledTimes(2);
+	});
 	it('closes a fulfilled reviewed batch with its receipt and one fewer acting pass', async () => {
 		const { client, reviewer, closing } = await runReviewedWrite();
 		expect(client.stream).toHaveBeenCalledTimes(1);

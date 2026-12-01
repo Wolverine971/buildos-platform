@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { canonicalizeAgenticChatJson, type JsonObject } from '@buildos/shared-types';
 import {
 	buildMutationBatch,
+	type FastToolExecution,
 	mutationBatchSha256,
 	parseRequestExpectation,
 	serializeMutationBatchForReview
@@ -17,6 +18,7 @@ import {
 	buildMutationBatchReviewRequest,
 	buildMutationBatchRevisionRequest,
 	formatMutationBatchForReview,
+	formatSavedTaskDependenciesForReview,
 	tableChecklistNotice
 } from '../src/workers/agentic-chat/provider/review/mutation-batch';
 import { completeMutationBatchReviewDecision } from '../src/workers/agentic-chat/provider/review/decision-completion';
@@ -87,6 +89,42 @@ describe('mutation batch review presentation', () => {
 		expect(mutationBatchSha256(reversed)).not.toBe(
 			mutationBatchSha256(batchWith(LINK_ARGUMENTS))
 		);
+	});
+
+	it('grounds endpoint titles only in successful returned tasks and preserves reversed direction', () => {
+		const receipt = (id: string, title: string, success: boolean): FastToolExecution => ({
+			toolCall: {
+				id,
+				type: 'function',
+				function: {
+					name: 'create_onto_task',
+					arguments: JSON.stringify({ title: 'Unverified proposed title' })
+				}
+			},
+			result: { tool_call_id: id, success, result: { task: { id, title } } }
+		});
+		const receipts = [
+			receipt(INSPECTION_ID, 'Inspection', true),
+			receipt(ELECTRICAL_ID, 'Wiring', false)
+		];
+		expect(formatSavedTaskDependenciesForReview(batchWith(LINK_ARGUMENTS), receipts)).toContain(
+			JSON.stringify([{ call: 1, dependent: 'Inspection', prerequisite: null }])
+		);
+		const reversed = batchWith({
+			...LINK_ARGUMENTS,
+			src_id: ELECTRICAL_ID,
+			dst_id: INSPECTION_ID
+		});
+		expect(formatSavedTaskDependenciesForReview(reversed, receipts)).toContain(
+			JSON.stringify([{ call: 1, dependent: null, prerequisite: 'Inspection' }])
+		);
+		expect(formatSavedTaskDependenciesForReview(reversed, [])).toBeNull();
+		expect(
+			formatSavedTaskDependenciesForReview(reversed, [
+				receipt(INSPECTION_ID, 'Inspection', true),
+				receipt(ELECTRICAL_ID, 'inspection', true)
+			])
+		).toBeNull();
 	});
 
 	it('preserves missing, null, extra and non-link arguments exactly', () => {

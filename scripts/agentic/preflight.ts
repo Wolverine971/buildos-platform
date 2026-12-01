@@ -4,14 +4,13 @@
 
 /**
  * Known per-run spend of a complete three-repetition gate by acting model, measured from
- * OpenRouter usage counters. The gate refuses any model outside the allowlist so a stale
+ * run-attributed spend when available. The gate refuses any model outside the allowlist so a stale
  * cost estimate for one model can never authorize a run on a dearer one (2026-09-22:
  * $1.70 on unbiased/pareto against a $0.50 approval).
  */
 export const GATE_MODEL_RUN_COST_USD: Record<string, number> = {
-	// Full 13-case x3 prod battery, model + judge, from the OpenRouter credits
-	// delta on 2026-09-25 (the old 0.29 predated the judge double-count fix).
-	'deepseek/deepseek-v4.1-flash': 0.24,
+	// Full Cedar House 13 × 3 on 2026-12-01: $0.2715 production + $0.00436025 judge.
+	'deepseek/deepseek-v4.1-flash': 0.28,
 	'unbiased/pareto': 1.66
 };
 export const DEFAULT_GATE_ALLOWED_MODELS = ['deepseek/deepseek-v4.1-flash'];

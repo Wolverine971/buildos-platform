@@ -24,6 +24,16 @@ import type { SourceProvenance } from '@buildos/agentic-chat-runtime/provenance'
 import { evaluateGateScorecard } from './gate-policy';
 import { assertGateModelAllowed } from './preflight';
 import {
+	assertCalendarProbe,
+	type probeBatteryCalendar
+} from '../../apps/worker/scripts/battery-calendar-probe';
+import {
+	batteryRunCost,
+	productionCharges,
+	readBatteryCostCaptures,
+	type ProductionCharge
+} from './prod-battery-cost';
+import {
 	DEFAULT_PROD_WEB_URL,
 	DEFAULT_PROD_WORKER_URL,
 	assertDeploymentUnchanged,
@@ -106,34 +116,21 @@ async function readDeployed() {
 	return { ...deployedProvenance(health, web), health, vercel: web };
 }
 
-/** The acting model the production worker is configured with; the cost allowlist applies to it. */
-/**
- * Whether the judge's OpenRouter key is the one production bills to. When it
- * is (true on 2026-09-25), the key's usage delta already contains the
- * production model spend, so reporting that delta as "judge" double-counts it.
- */
-function judgeKeyIsProductionKey(judgeKey: string): boolean | null {
-	try {
-		const raw = execFileSync(
-			'railway',
-			['variables', '--service', 'agentic-chat-worker', '--json'],
-			{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-		);
-		const productionKey = (JSON.parse(raw) as Record<string, string>)
-			.PRIVATE_OPENROUTER_API_KEY;
-		return productionKey?.trim() ? productionKey.trim() === judgeKey : null;
-	} catch {
-		return null;
-	}
-}
-
+/** The deployed acting model used for paid-run approval. */
 function readProductionActingModel(): string {
 	if (process.env.AGENTIC_PROD_BATTERY_ACTING_MODEL?.trim())
 		return process.env.AGENTIC_PROD_BATTERY_ACTING_MODEL.trim();
 	try {
 		const raw = execFileSync(
 			'railway',
-			['variables', '--service', 'agentic-chat-worker', '--json'],
+			[
+				'variables',
+				'--service',
+				'agentic-chat-worker',
+				'--environment',
+				'production',
+				'--json'
+			],
 			{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
 		);
 		const model = (JSON.parse(raw) as Record<string, string>).AGENTIC_CHAT_OPENROUTER_MODEL;
@@ -160,31 +157,37 @@ function serviceRest(app: Record<string, string>) {
 		});
 }
 
-/**
- * Metadata only; Case 10 still has to prove a complete Google read. Either
- * connection kind counts: nearly every production user is on the single-calendar
- * flow (`user_calendar_tokens`); the multi-calendar flow is allowlisted per user.
- */
-async function assertCalendarConnected(rest: ReturnType<typeof serviceRest>, userId: string) {
-	const connections = await rest(
-		`user_calendar_connections?select=id&user_id=eq.${userId}&provider=eq.google_calendar&status=eq.active&deleted_at=is.null`
-	);
-	if (connections.length) {
-		const sources = await rest(
-			`user_calendar_sources?select=id&user_id=eq.${userId}&connection_id=in.(${connections.map((row: { id: string }) => row.id).join(',')})&read_enabled=eq.true&deleted_at=is.null&provider_deleted_at=is.null`
+/** Run only the worker's user-calendar read adapter with its deployed configuration. */
+function readTestCalendar(
+	email: string,
+	databaseUrl: string
+): Awaited<ReturnType<typeof probeBatteryCalendar>> {
+	try {
+		const raw = execFileSync(
+			'railway',
+			[
+				'run',
+				'--service',
+				'agentic-chat-worker',
+				'--environment',
+				'production',
+				'--no-local',
+				'--',
+				'node',
+				'--import',
+				'tsx',
+				'apps/worker/scripts/battery-calendar-read.ts',
+				email,
+				databaseUrl
+			],
+			{ cwd: root, encoding: 'utf8', timeout: 45_000, stdio: ['ignore', 'pipe', 'pipe'] }
 		);
-		if (!sources.length) throw new Error('The harness account has no readable calendar source');
-		return {
-			flow: 'multi_calendar',
-			connections: connections.length,
-			readableSources: sources.length
-		};
+		return JSON.parse(raw.trim());
+	} catch {
+		throw new Error(
+			"Could not complete the agent calendar probe using the production worker's Railway configuration. Check Railway access, the database target and worker dependencies."
+		);
 	}
-	const tokens = await rest(`user_calendar_tokens?select=user_id&user_id=eq.${userId}`);
-	if (tokens.length) return { flow: 'single_calendar', connections: tokens.length };
-	throw new Error(
-		`The harness account has no Google Calendar connection in production. Sign in at ${webUrl}/profile?tab=calendar as the harness account and connect the dedicated QA Google account, then rerun.`
-	);
 }
 
 /** Hard-delete every project the harness account owns; children cascade. Verified empty. */
@@ -278,6 +281,34 @@ async function captureFailedTurnRows(
 		}
 	}
 	return { captured, failures };
+}
+
+/** Use a bounded window on the dedicated account. Finder calls can lack a stream ID. */
+async function loadProductionCharges(
+	rest: ReturnType<typeof serviceRest>,
+	userId: string,
+	since: string,
+	until: string
+): Promise<ProductionCharge[]> {
+	const rows: ProductionCharge[] = [];
+	let cursor: string | null = null;
+	for (;;) {
+		const query = new URLSearchParams({
+			select: 'id,stream_run_id,chat_session_id,openrouter_usage_cost_usd,total_cost_usd,cost_source:metadata->>costSource,billing_disposition:metadata->>billingDisposition',
+			user_id: 'eq.' + userId,
+			order: 'id.asc',
+			limit: '500'
+		});
+		query.append('created_at', 'gte.' + since);
+		query.append('created_at', 'lte.' + until);
+		if (cursor) query.set('id', 'gt.' + cursor);
+		const page: ProductionCharge[] = await rest('llm_usage_logs?' + query);
+		if (!page.length) return rows;
+		const next = page[page.length - 1]!.id;
+		if (!next || next === cursor) throw new Error('Production usage cursor did not advance');
+		rows.push(...page);
+		cursor = next;
+	}
 }
 
 async function openRouterUsage(key: string): Promise<number | null> {
@@ -399,9 +430,13 @@ async function main() {
 		if (actors.length !== 1) throw new Error('The harness account has no single actor row');
 		const actorId = actors[0].id as string;
 		// Only Cedar House case 10 reads the calendar; nothing else needs the connection.
-		evidence.calendar = batteryNeedsCalendar(battery, selectedCases)
-			? await assertCalendarConnected(rest, userId)
-			: 'not_required';
+		if (batteryNeedsCalendar(battery, selectedCases)) {
+			const probe = readTestCalendar(email!, app.PUBLIC_SUPABASE_URL!);
+			evidence.calendar = probe;
+			assertCalendarProbe(probe, webUrl);
+		} else {
+			evidence.calendar = 'not_required';
+		}
 		// A dead judge key fails every judged case after the paid turns already ran
 		// (2026-10-25: a 401 key left cases 2 and 5 of the Workspace battery ungraded).
 		const judgeUsageBefore = await openRouterUsage(judgeKey);
@@ -469,39 +504,27 @@ async function main() {
 			? evaluateCaseSubset(scorecard, selectedCases, repetitions, battery)
 			: evaluateGateScorecard(scorecard, repetitions, battery);
 		if (repetitions < 3) failures.unshift('A full run requires three repetitions');
-		const after = await readDeployed();
-		assertDeploymentUnchanged(before.expected, after.expected, 'Production deployment');
-
-		// Cost before cleanup: usage rows survive session deletion, but read them first anyway.
-		const usage = (await rest(
-			`llm_usage_logs?select=total_cost_usd&user_id=eq.${userId}&created_at=gte.${encodeURIComponent(runSince)}`
-		)) as Array<{ total_cost_usd: number | null }>;
-		const judgeUsageAfter = await openRouterUsage(judgeKey);
-		const productionModelUsd = usage.reduce(
-			(sum, row) => sum + (Number(row.total_cost_usd) || 0),
-			0
+		// Freeze the account window before cleanup, which removes session associations.
+		const runUntil = new Date().toISOString();
+		let usage: ProductionCharge[] | null = null;
+		try {
+			usage = await loadProductionCharges(rest, userId, runSince, runUntil);
+		} catch (error) {
+			evidence.usageReadError = String(error);
+		}
+		const captures = readBatteryCostCaptures(resolve(output, 'turns'), scorecard);
+		const cost = batteryRunCost(
+			scorecard,
+			repetitions,
+			productionCharges(usage, scorecard, captures),
+			captures
 		);
-		const keyDeltaUsd =
-			judgeUsageBefore === null || judgeUsageAfter === null
-				? null
-				: judgeUsageAfter - judgeUsageBefore;
-		const sharedKey = judgeKeyIsProductionKey(judgeKey);
-		// On a shared key the delta is judge + this run's production spend (+ any
-		// real user traffic during the run), so it is the run's total, not the
-		// judge's. Unknown sharing reports no judge split rather than a guess.
-		const judgeUsd =
-			keyDeltaUsd === null || sharedKey === null
-				? null
-				: sharedKey
-					? Math.max(0, keyDeltaUsd - productionModelUsd)
-					: keyDeltaUsd;
-		evidence.cost = {
-			productionModelUsd: Number(productionModelUsd.toFixed(4)),
-			productionModelCalls: usage.length,
-			judgeUsd: judgeUsd === null ? null : Number(judgeUsd.toFixed(4)),
-			judgeKeySharedWithProduction: sharedKey,
-			totalUsd: judgeUsd === null ? null : Number((productionModelUsd + judgeUsd).toFixed(4))
-		};
+		scorecard.cost = cost;
+		evidence.cost = cost;
+		writeFileSync(resolve(output, 'scorecard.json'), JSON.stringify(scorecard, null, 2) + '\n');
+		const judgeUsageAfter = await openRouterUsage(judgeKey);
+		evidence.judgeKeyUsageDeltaUsd =
+			judgeUsageAfter === null ? null : judgeUsageAfter - judgeUsageBefore;
 		evidence.summary = scorecard.summary;
 		evidence.failures = failures;
 		// Before cleanup: the session delete takes these rows with it.
@@ -511,6 +534,8 @@ async function main() {
 			failedTurnStreamRunIds(scorecard),
 			output
 		);
+		const after = await readDeployed();
+		assertDeploymentUnchanged(before.expected, after.expected, 'Production deployment');
 		if (exitCode || failures.length)
 			throw new Error(`Deployed battery failed (${exitCode}): ${failures.join('; ')}`);
 		// A green subset (or any battery but the Cedar House gate) is evidence for

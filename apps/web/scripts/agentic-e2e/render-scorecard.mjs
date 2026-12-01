@@ -148,6 +148,25 @@ if (baseline) {
 	);
 }
 
+if (scorecard.cost) {
+	const money = (value) => (Number.isFinite(value) ? `$${value.toFixed(6)}` : 'unavailable');
+	const spendRow = (label, cost) =>
+		`| ${label} | ${cost.verifiedCaseTrials}/${cost.scheduledCaseTrials} | ${money(cost.productionModelUsd)} | ${money(cost.judgeUsd)} | ${money(cost.totalUsd)} | ${money(cost.costPerVerifiedCaseUsd)} | ${cost.status} |`;
+	lines.push(
+		'',
+		'## Run cost',
+		'',
+		'| Run | Verified case trials | Production | Judge | Total | Cost per verified case trial | Cost evidence |',
+		'| --- | ---: | ---: | ---: | ---: | ---: | --- |',
+		spendRow('Current', scorecard.cost)
+	);
+	if (baseline?.cost) lines.push(spendRow('Baseline', baseline.cost));
+	lines.push(
+		'',
+		'Each verified trial passed every required turn in one repetition. Total spend includes failed trials and judge retries.'
+	);
+}
+
 lines.push('');
 lines.push(
 	baseline

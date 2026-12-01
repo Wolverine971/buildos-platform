@@ -44,15 +44,16 @@ before deploying, then run the battery (approval required) right after the deplo
       `AGENTIC_TEST_USER_PASSWORD`, and a `PRIVATE_OPENROUTER_API_KEY` used only by the judge on
       this machine. Production Supabase values come from `apps/web/.env`. Deploy metadata comes
       from the Vercel CLI login (or `VERCEL_TOKEN`) and the Railway CLI.
-    - Case 10 needs the harness account's own Google Calendar connection in production. Sign in
-      at `https://build-os.com/profile?tab=calendar` as the harness account and connect the
-      dedicated QA Google account. Either connection kind passes preflight: the single-calendar
-      flow, which nearly every production user is on, or the allowlisted multi-calendar flow.
-      `prod-battery.json` records which one the run used.
-- **Free first:** `pnpm agentic:prod-battery --preflight-only` checks the target, the production
-  acting model against `AGENTIC_GATE_ALLOWED_MODELS`, one clean deployed commit on web and
-  worker (Vercel deployment SHA = worker `/health` provenance), the harness account, and the
-  calendar. It spends nothing and writes nothing.
+    - For Case 10, sign in as **BuildOS Test** at `https://build-os.com/profile?tab=calendar`. On
+      the connected QA Google calendar, choose **Agent access → Enable** (or **Reconnect**) and
+      approve using the same QA Google account. Either a single-calendar or multi-calendar
+      connection can pass.
+- **Free first:** `pnpm agentic:prod-battery --preflight-only` checks the acting model,
+  matched web/worker deployment, harness account and judge key. Runs containing Cedar 10 also
+  use Railway’s production worker environment to run the worker’s calendar read adapter
+  locally against the actual Google sources for the Cedar window. Preflight requires complete
+  coverage from at least one source and records counts and failure reasons in `prod-battery.json`.
+  It starts no chat and makes no model call. The normal credential refresh may run during a read.
 - **What the run enforces:**
     - Every turn's executing worker receipt must match the deployed commit.
     - The deployment must be unchanged at the end, or the run fails as mixed.
@@ -64,25 +65,22 @@ before deploying, then run the battery (approval required) right after the deplo
   After it, the run's projects are deleted, and the run's chat sessions go through
   `delete_my_chat_session` as the harness account. Both are verified empty. Usage rows keep
   their cost (their session and turn links are set null).
-- **Cost:** it is paid. It needs explicit approval per run. `prod-battery.json` reports the
-  production model spend (from the harness account's `llm_usage_logs`) and the judge spend
-  (the judge key's usage delta).
+- **Cost:** each paid run requires explicit approval. The JSON scorecard and production receipt
+  record the run’s production ledger charges and the grading provider’s settled receipts.
+  `cost.costPerVerifiedCaseUsd` divides their sum (including failed attempts) by case
+  repetitions that passed every expected turn. Incomplete billing evidence or zero verified
+  repetitions leaves the unit price unavailable. The Markdown scorecard shows the same figures.
 
 ## Before a paid run
 
-- **Quote the model and its measured cost.** Cost is set by the production acting model (the
-  Railway `agentic-chat-worker` env `AGENTIC_CHAT_OPENROUTER_MODEL`, reported by the free
-  `--preflight-only`), plus the judge. `assertGateModelAllowed` refuses models outside
-  `AGENTIC_GATE_ALLOWED_MODELS` (default DeepSeek V4.1 Flash). Measured on 2026-09-25:
-  the full 13 cases × 3 repetitions = **$0.24** real spend (OpenRouter credits delta;
-  cases 2 + 10 × 3 = $0.054). The judge uses the same OpenRouter key as production, so older
-  reports that listed the key's delta as "judge" (for example "$0.36 = $0.18 model + $0.18
-  judge") double-counted the model spend. `prod-battery.json` now reports `productionModelUsd`,
-  `judgeUsd` (key delta minus model spend when the key is shared), `judgeKeySharedWithProduction`
-  and `totalUsd`.
-- **Check OpenRouter credits before and after.** The delta is the real cost. An exhausted
-  balance returns HTTP 402 at stream start, which is recorded as a generic
-  `provider_stream_error`.
+- **Quote the model and its measured cost.** The free preflight reports the Railway worker’s
+  `AGENTIC_CHAT_OPENROUTER_MODEL`. The default allowed model is `deepseek/deepseek-v4.1-flash`.
+  The full December 1, 2026 Cedar run cost about **$0.28** for 13 cases × 3 repetitions.
+  Its $0.2715 production spend and $0.00436025 in grading receipts came to **$0.00766 per
+  verified case** across 36 successes.
+- **Check OpenRouter credits before and after.** The shared billing key can include other
+  production traffic. Its balance and usage delta are diagnostic. An exhausted balance
+  can return HTTP 402 at stream start and surface as `provider_stream_error`.
 - **Keep the host awake** (`caffeinate -dims`, plugged in, lid open). A dark wake fires
   overdue test timeouts and contaminates the timings.
 

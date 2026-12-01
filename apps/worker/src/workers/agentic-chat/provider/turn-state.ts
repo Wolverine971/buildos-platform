@@ -62,7 +62,10 @@ import {
 	buildPostSemanticDispositionRequest,
 	isSemanticDispositionToolName
 } from './review/disposition';
-import { buildMutationBatchRevisionRequest } from './review/mutation-batch';
+import {
+	buildMutationBatchRevisionRequest,
+	formatSavedTaskDependenciesForReview
+} from './review/mutation-batch';
 import { TurnWriteCommissionLedger } from './review/review-telemetry';
 import {
 	type AgenticChatFeedbackToolCall as NormalizedProviderToolCall,
@@ -185,6 +188,7 @@ export type ToolRoundStreamState = {
 	} | null;
 	getBatchRevisionCount(): number;
 	getWriteRoute(): ClientRequest['writeRoute'];
+	savedTaskDependenciesForReview(batch: MutationBatch): string | null;
 	/** Tools that read externally authored content earlier in this turn (S1). */
 	getExternalContentSources(): ReadonlySet<string>;
 	/**
@@ -754,6 +758,10 @@ export class ProviderTurnState implements ToolRoundStreamState {
 
 	getWriteRoute(): ClientRequest['writeRoute'] {
 		return this.writeRoute;
+	}
+
+	savedTaskDependenciesForReview(batch: MutationBatch): string | null {
+		return formatSavedTaskDependenciesForReview(batch, this.turnToolExecutions);
 	}
 
 	getExternalContentSources(): ReadonlySet<string> {

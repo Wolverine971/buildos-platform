@@ -63,7 +63,7 @@ export const REFERENCE_CANDIDATES_PROPERTY = Object.freeze({
 	type: 'array',
 	maxItems: 20,
 	description:
-		'Enumerate before judging. One entry per descriptive reference in the current user message that points at an existing entity ("the email one", "the beta list thing", "the resume update"): list every loaded entity whose title or content plausibly fits those words, not only the entity the proposal chose. Use an empty array only when the request names no existing entity descriptively (pure creation or an explicit exhaustive set).',
+		'For each descriptive reference needed by this batch ("the email one"), list every plausible loaded entity, including alternatives outside the proposal. Omit unrelated references. Use [] when all held targets are explicit and uniquely resolved, including exact named tasks the user asked to create this turn and the receipts identify.',
 	items: {
 		type: 'object',
 		additionalProperties: false,

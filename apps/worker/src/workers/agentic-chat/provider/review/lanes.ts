@@ -184,10 +184,10 @@ export async function* streamMutationBatchReview(
 		allowReadOnlyCorrection,
 		allowRevision,
 		state.getRequestExpectation(),
-		// Document diffs and table row-batch previews share the one preview slot.
 		[
 			formatDocumentEditPreviewsForReview(batch, state.getDocumentEditPreviews()),
-			formatTableEditPreviewsForReview(batch, state.getTableEditPreviews())
+			formatTableEditPreviewsForReview(batch, state.getTableEditPreviews()),
+			state.savedTaskDependenciesForReview(batch)
 		]
 			.filter((preview): preview is string => preview !== null)
 			.join('\n') || null,

@@ -14,6 +14,7 @@ import {
 	type AgenticChatSharedReadContextV1,
 	type AgenticChatToolAccessPortV1
 } from '@buildos/agentic-chat-runtime/tools';
+import { assertCalendarProbe, probeBatteryCalendar } from '../scripts/battery-calendar-probe';
 import { LegacyCalendarReadError } from '@buildos/shared-agent-ops/calendar/agent-run-calendar-port';
 import { createWorkerAgenticChatCalendarReadPort } from '../src/workers/agentic-chat/tools/calendar-read-port';
 
@@ -558,6 +559,67 @@ describe('worker calendar read port: singleton Google grant (not multi-calendar 
 		);
 		return services;
 	}
+
+	it('gates Cedar on a real complete agent read of the connected test calendar', async () => {
+		const reader = fakeLegacyReader();
+		reader.listEvents.mockRejectedValueOnce(
+			new LegacyCalendarReadError('agent_access_required')
+		);
+		const { calendar } = createContext({
+			services: noSources,
+			multiCalendar: false,
+			legacyReader: reader
+		});
+		const before = await probeBatteryCalendar(calendar, USER_ID);
+		expect(() => assertCalendarProbe(before, 'https://build-os.com')).toThrow(
+			/agent_access_required.*enable Agent access/
+		);
+
+		const after = await probeBatteryCalendar(calendar, USER_ID);
+		expect(() => assertCalendarProbe(after, 'https://build-os.com')).not.toThrow();
+		expect(after).toEqual({
+			flow: 'single_calendar',
+			coverage: 'complete',
+			readableSources: 1,
+			successfulSources: 1,
+			failedSources: 0,
+			partial: false,
+			reasonCodes: []
+		});
+		expect(reader.listEvents).toHaveBeenCalledWith(
+			expect.objectContaining({
+				calendarId: 'primary',
+				timeMin: '2026-09-14T13:00:00Z',
+				timeMax: '2026-09-14T21:00:00Z'
+			})
+		);
+	});
+
+	it('requires complete coverage of every configured source and omits event contents', async () => {
+		const services = fakeServices();
+		const { calendar } = createContext({ services: () => services });
+		const probe = () => probeBatteryCalendar(calendar, USER_ID);
+		const complete = await probe();
+		expect(complete.flow).toBe('multi_calendar');
+		expect(() => assertCalendarProbe(complete, 'https://build-os.com')).not.toThrow();
+
+		for (const records of [
+			{ sourceStatuses: [] },
+			{
+				sourceStatuses: [
+					sourceStatus(1, 'success'),
+					sourceStatus(2, 'error', 'agent_access_required')
+				]
+			},
+			{ sourceStatuses: [sourceStatus(1, 'success')], truncated: true }
+		]) {
+			services.read.listEvents.mockResolvedValueOnce({ ...records, events: [] });
+			const result = await probe();
+			expect(() => assertCalendarProbe(result, 'https://build-os.com')).toThrow(
+				'agent calendar read failed'
+			);
+		}
+	});
 
 	it('preserves legacy page-token truncation through the shared tool', async () => {
 		const { context } = createContext({
