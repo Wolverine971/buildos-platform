@@ -1,6 +1,6 @@
 ---
 name: fast-executor
-description: Sonnet-powered fast execution worker. Use for mechanical, well-specified grunt work - boilerplate tests, formatting fixes, simple edits, renames, repetitive multi-file changes, applying a known pattern to new call sites, and small chores. Delegate here when the task is clear and speed matters more than deliberation. It does the work directly and reports what changed.
+description: "Sonnet worker for mechanical, well-specified grunt work: boilerplate tests, formatting, renames, repetitive multi-file edits, applying a known pattern. Reports what changed."
 model: sonnet
 color: green
 path: .claude/agents/fast-executor.md

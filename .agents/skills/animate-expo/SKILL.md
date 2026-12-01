@@ -1,9 +1,12 @@
 ---
 name: animate-expo
-description: Build animations in React Native and Expo, making the decisions in the order that determines whether they feel right — should it animate, which thread it runs on, which properties, spring or timing, how the gesture hands off, how it degrades. Writes the implementation with Reanimated, Gesture Handler, Expo Router and expo-haptics. Use when animating anything in an Expo app, adding gestures, sheets, screen transitions, press feedback or haptics, or fixing motion that stutters on device. For web animation use `animate`.
+description: 'Build React Native / Expo animations with Reanimated, Gesture Handler, Expo Router and expo-haptics: gestures, sheets, transitions, press feedback, haptics, stutter fixes.'
+disable-model-invocation: true
 ---
 
 # Building Animations in Expo
+
+**When to use:** animating anything in an Expo app, adding gestures, sheets, screen transitions, press feedback or haptics, or fixing motion that stutters on device. Decisions in order: should it animate, which thread it runs on, which properties, spring or timing, how the gesture hands off, how it degrades. For web animation use `animate`.
 
 A construction skill for React Native. It turns a request for motion into an implementation that survives a strict review on a real device — not in the simulator, not on a flagship phone in dev mode.
 

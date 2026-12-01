@@ -1,0 +1,4 @@
+# Search-tool ignore file (ripgrep, fd, VS Code search). Git still tracks these.
+# docs/archive holds superseded plans, audits, and research kept for history.
+# Agents should not stumble into it; read it only when explicitly asked.
+docs/archive/

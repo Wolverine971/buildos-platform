@@ -1091,7 +1091,7 @@ These icons should be used consistently in:
 
 ## Related Documentation
 
-- **Migration Tracker:** `/apps/web/docs/technical/INKPRINT_MIGRATION.md`
+- **Migration Tracker:** `/docs/archive/apps/web/docs/technical/INKPRINT_MIGRATION.md`
 - **Component Reference:** `/apps/web/docs/technical/components/`
 - **Modal System:** `/apps/web/docs/technical/components/modals/README.md`
 - **Responsive Best Practices:** `/apps/web/docs/technical/MOBILE_RESPONSIVE_BEST_PRACTICES.md`

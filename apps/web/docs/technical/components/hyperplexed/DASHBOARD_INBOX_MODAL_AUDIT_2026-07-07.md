@@ -101,7 +101,7 @@ check and exposed a semantic hierarchy problem that fixture data did not reveal:
   forming one project-level manager brief. -> P4+P8
 
 The corrective contract is
-[`docs/product/PROJECT_REVIEW_MANAGER_BRIEF.md`](../../../../../../docs/product/PROJECT_REVIEW_MANAGER_BRIEF.md).
+[`docs/archive/docs/product/PROJECT_REVIEW_MANAGER_BRIEF.md`](../../../../../../docs/archive/docs/product/PROJECT_REVIEW_MANAGER_BRIEF.md).
 The target surface leads with status, bottom line, recommendation, and one bounded decision; linked
 work and secondary categorized findings follow underneath. Minor findings do not enter the inbox.
 

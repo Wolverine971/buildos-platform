@@ -1887,17 +1887,17 @@ describe('Daily SMS Worker Integration', () => {
 
 All research gathered for this spec is available in the `research/` subdirectory:
 
-1. **Daily Brief Scheduling Patterns**: [`research/daily-brief-scheduling-patterns.md`](research/daily-brief-scheduling-patterns.md)
+1. **Daily Brief Scheduling Patterns**: [`research/daily-brief-scheduling-patterns.md`](../../archive/docs/features/sms-event-scheduling/research/daily-brief-scheduling-patterns.md)
     - Existing scheduler patterns, timezone handling, job queuing
-2. **Calendar Integration**: [`research/calendar-integration.md`](research/calendar-integration.md)
+2. **Calendar Integration**: [`research/calendar-integration.md`](../../archive/docs/features/sms-event-scheduling/research/calendar-integration.md)
     - Event fetching, data structures, timezone handling
-3. **LLM Integration Patterns**: [`research/llm-integration-patterns.md`](research/llm-integration-patterns.md)
+3. **LLM Integration Patterns**: [`research/llm-integration-patterns.md`](../../archive/docs/features/sms-event-scheduling/research/llm-integration-patterns.md)
     - SmartLLMService usage, prompt engineering, cost optimization
-4. **SMS Infrastructure**: [`research/sms-infrastructure.md`](research/sms-infrastructure.md)
+4. **SMS Infrastructure**: [`research/sms-infrastructure.md`](../../archive/docs/features/sms-event-scheduling/research/sms-infrastructure.md)
     - Twilio integration, message tracking, delivery webhooks
-5. **Database Schema**: [`research/database-schema.md`](research/database-schema.md)
+5. **Database Schema**: [`research/database-schema.md`](../../archive/docs/features/sms-event-scheduling/research/database-schema.md)
     - Notification tables, queue system, SMS preferences
-6. **Worker-Web Communication**: [`research/worker-web-communication.md`](research/worker-web-communication.md)
+6. **Worker-Web Communication**: [`research/worker-web-communication.md`](../../archive/docs/features/sms-event-scheduling/research/worker-web-communication.md)
     - Bidirectional communication patterns, Realtime broadcasts, API endpoints
 
 ---

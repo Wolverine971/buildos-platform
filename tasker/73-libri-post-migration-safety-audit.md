@@ -14,10 +14,10 @@ conditional pass. Convex retirement remains blocked until the frontend cutover, 
 canary, and observation window pass.**
 
 Current receipt:
-`docs/plans/LIBRI_POST_MIGRATION_BUILDOS_SAFETY_AUDIT_2026-09-01.md`.
+`docs/archive/docs/plans/LIBRI_POST_MIGRATION_BUILDOS_SAFETY_AUDIT_2026-09-01.md`.
 
 Current frontend cutover slice:
-`docs/plans/LIBRI_FRONTEND_SUPABASE_CATALOG_SHADOW_2026-09-01.md`.
+`docs/archive/docs/plans/LIBRI_FRONTEND_SUPABASE_CATALOG_SHADOW_2026-09-01.md`.
 
 ## Kernel
 

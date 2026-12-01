@@ -69,23 +69,23 @@ Requirements:
 
 Measured from where they actually land, not from where an old policy wished they would:
 
-| Kind                             | Location                                                      |
-| -------------------------------- | ------------------------------------------------------------- |
-| Plans, handoffs, kickoffs        | `docs/plans/`                                                 |
-| Evidence, gate results, run logs | `docs/plans/evidence/`                                        |
-| Architecture decisions (ADRs)    | `docs/architecture/decisions/`                                |
-| Cross-cutting architecture       | `docs/architecture/`                                          |
-| Cross-cutting diagrams           | `docs/architecture/diagrams/`                                 |
-| Product specs                    | `docs/specs/`                                                 |
-| Research                         | `docs/research/`                                              |
-| Technical reviews                | `docs/technical/reviews/`                                     |
-| Web feature docs                 | `apps/web/docs/features/<feature>/`                           |
-| Web technical + audits           | `apps/web/docs/technical/`, `apps/web/docs/technical/audits/` |
-| Worker docs                      | `apps/worker/docs/`                                           |
-| Package docs                     | `packages/<pkg>/docs/`                                        |
-| Work tracking                    | `tasker/`                                                     |
-| Marketing                        | `docs/marketing/` (own lane, not health-checked)              |
-| Retired material                 | Delete it. Git history is the archive.                        |
+| Kind                             | Location                                                       |
+| -------------------------------- | -------------------------------------------------------------- |
+| Plans, handoffs, kickoffs        | `docs/plans/`                                                  |
+| Evidence, gate results, run logs | Summarize in the plan or review; raw JSON/logs stay out of git |
+| Architecture decisions (ADRs)    | `docs/architecture/decisions/`                                 |
+| Cross-cutting architecture       | `docs/architecture/`                                           |
+| Cross-cutting diagrams           | `docs/architecture/diagrams/`                                  |
+| Product specs                    | `docs/specs/`                                                  |
+| Research                         | `docs/research/`                                               |
+| Technical reviews                | `docs/technical/reviews/`                                      |
+| Web feature docs                 | `apps/web/docs/features/<feature>/`                            |
+| Web technical + audits           | `apps/web/docs/technical/`, `apps/web/docs/technical/audits/`  |
+| Worker docs                      | `apps/worker/docs/`                                            |
+| Package docs                     | `packages/<pkg>/docs/`                                         |
+| Work tracking                    | `tasker/`                                                      |
+| Marketing                        | `docs/marketing/` (own lane, not health-checked)               |
+| Retired material                 | Delete it. Git history is the archive.                         |
 
 `thoughts/` and `apps/web/thoughts/` were the research homes under the October 2025
 policy. Both were retired on 2026-08-19. `docs/archive/` was deleted on 2026-09-24:

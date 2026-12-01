@@ -1,9 +1,10 @@
 <!-- docs/architecture/decisions/2026-04-17-deprecate-brain-dump.md -->
 
-<!-- doc-status: point-in-time -->
+<!-- doc-health: ignore-paths — decision record; most cited paths are the brain-dump files this decision deleted -->
 
-> **Point-in-time document.** Written 2026-09-24. Most of the files it cites no longer exist, so it describes a system that has since changed.
-> It is not a current reference. Verify against code before acting on anything here.
+> **Decision record (still in force).** The brain-dump modal and its services were removed. Most
+> file paths below name the code that was deleted, not code that exists. For how capture works now,
+> see [AGENTIC_CHAT_ARCHITECTURE.md](../AGENTIC_CHAT_ARCHITECTURE.md).
 
 # Deprecate the in-app Brain Dump modal in favor of the agentic chat modal
 
@@ -12,7 +13,7 @@
 **Deciders:** DJ
 **Related:**
 
-- Pre-work tasker: `docs/plans/2026-04-17-brain-dump-deprecation-prework.md`
+- Pre-work tasker: `docs/archive/docs/plans/2026-04-17-brain-dump-deprecation-prework.md`
 - Agentic chat current architecture: `apps/web/docs/features/agentic-chat/README.md`
 - Consumption billing endpoint audit: `docs/business/sales/consumption-pricing-endpoint-audit.md`
 
@@ -80,7 +81,7 @@ Additionally:
 
 Two stages. Pre-work is sequenced in its own tasker; the deletion itself is an 8-phase sequence below. The type/adapter/executor decoupling chain (pre-work Tasks 1–3) must be complete before deletion work starts. Remaining pre-work decisions are now folded into the relevant deletion phases below so the work can proceed without a separate planning PR.
 
-### Stage 1: Pre-work (see `docs/plans/2026-04-17-brain-dump-deprecation-prework.md`)
+### Stage 1: Pre-work (see `docs/archive/docs/plans/2026-04-17-brain-dump-deprecation-prework.md`)
 
 Untangles shared dependencies and closes outstanding decisions (history page behavior, onboarding replacement, search handling, retention date). Tasks 1 → 2 → 3 form the critical chain and are complete as of the first pre-work pass. Tasks 4–8 are executed as part of the early deletion phases. Task 9 gates only the irreversible database purge. Task 10 gates the billing switchover.
 
@@ -179,7 +180,7 @@ Regenerate types: `pnpm gen:all`. Do **not** rewrite migration history — clean
 **Phase 8 — Docs + blog decisions (non-code).**
 Status: partially implemented. Shipping product pages, lifecycle emails, registration/login metadata, admin filters, and default SEO copy no longer advertise the legacy feature. Technical docs and public blog content remain for a deliberate archive/SEO pass.
 
-- Technical docs (`apps/web/docs/features/braindump-context/**`, `apps/web/docs/technical/api/endpoints/braindumps.md`, `apps/web/docs/technical/services/brain-dump-service.md`, `apps/web/docs/prompts/brain-dump/**`, archived [BRAINDUMP_FLOW_AUDIT_2025.md](https://github.com/Wolverine971/buildos-platform/blob/f46e9090c774/docs/archive/apps-web/docs/technical/audits/BRAINDUMP_FLOW_AUDIT_2025.md)): move to `docs/archive/` with a short header noting the deprecation date.
+- Technical docs (`apps/web/docs/features/braindump-context/**`, `docs/archive/apps/web/docs/technical/api/endpoints/braindumps.md`, `apps/web/docs/technical/services/brain-dump-service.md`, `apps/web/docs/prompts/brain-dump/**`, archived [BRAINDUMP_FLOW_AUDIT_2025.md](https://github.com/Wolverine971/buildos-platform/blob/f46e9090c774/docs/archive/apps-web/docs/technical/audits/BRAINDUMP_FLOW_AUDIT_2025.md)): move to `docs/archive/` with a short header noting the deprecation date.
 - Public blog content (`apps/web/src/content/blogs/getting-started/effective-brain-dumping.md`, `docs/blogs/getting-started/effective-brain-dumping.md`, `docs/philosophy/braindump-psychology.md`): do **not** delete without a separate SEO/backlink review. Default to retain + add a top-of-post "updated for agentic chat" note.
 - Product/legal/public pages (`/docs`, `/about`, `/help`, `/privacy`, `/terms`, `/contact`, registration metadata, SEO helpers, roadmap copy) must be searched and updated so shipping product copy no longer advertises Brain Dump.
 

@@ -5,7 +5,7 @@ status: draft
 owner: DJ Wayne
 related_docs:
     - https://github.com/Wolverine971/buildos-platform/blob/f46e9090c774/docs/archive/thoughts/root/shared/ideas/how-to-move-like-stalin.md
-    - /docs/marketing/strategy/thinking-environment-creator-strategy.md
+    - /docs/archive/docs/marketing/strategy/thinking-environment-creator-strategy.md
     - /docs/marketing/strategy/anti-ai-show-dont-tell-strategy.md
     - /docs/marketing/brand/brand-guide-1-pager.md
     - /docs/marketing/brand/BUILDOS_REAL_MEDIA_POLICY.md
@@ -16,6 +16,8 @@ path: docs/marketing/strategy/buildos-guerrilla-content-doctrine.md
 ---
 
 # BuildOS Guerrilla Content Doctrine
+
+> **Positioning (2026-11-30):** BuildOS uses four interchangeable framings; see the [brand guide](../brand/brand-guide-1-pager.md#interchangeable-framings) for which fits which reader. Where this doc names one framing as "the" category, read it as one option.
 
 ## Purpose
 
@@ -169,9 +171,9 @@ You need stronger reusable assets and tighter narrative control.
 
 ### Public category
 
-**BuildOS is a thinking environment for people making complex things.**
+**BuildOS is a thinking environment for people making complex things** (one of four interchangeable framings in the brand guide).
 
-This should be the stable outer shell.
+The promise, not one framing, is the stable outer shell.
 
 ### Core promise
 

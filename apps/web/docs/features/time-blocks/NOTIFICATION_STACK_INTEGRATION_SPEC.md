@@ -1573,7 +1573,7 @@ test.describe('Time-Block Notification Integration', () => {
 ### Implementation Guides
 
 - **Time Play Feature Spec**: `/apps/web/docs/features/time-blocks/README.md`
-- **Time Play Implementation Plan**: `/apps/web/docs/features/time-blocks/IMPLEMENTATION_PLAN.md`
+- **Time Play Implementation Plan**: `/docs/archive/apps/web/docs/features/time-blocks/IMPLEMENTATION_PLAN.md`
 - **Notification System Documentation Map**: `/apps/web/docs/features/notifications/NOTIFICATION_SYSTEM_DOCS_MAP.md`
 
 ### Technical References

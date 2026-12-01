@@ -1,6 +1,7 @@
 ---
 description: Turn YouTube URLs, transcript files, or multiple source documents into a BuildOS agent-skill blog draft with a portable SKILL.md definition.
 argument-hint: "[youtube-url | transcript-file | source-files...]"
+disable-model-invocation: true
 ---
 
 # YouTube To Skill - BuildOS

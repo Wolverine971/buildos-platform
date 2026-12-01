@@ -3,7 +3,7 @@
 // Turns the e2e catalog into a re-runnable graded battery.
 //
 // The 2026-09-03 adversarial browser assessment
-// (artifacts/agentic-chat-audit-2026-09-03.md) scored 14 hand-driven cases 0-4
+// (docs/archive/artifacts/agentic-chat-audit-2026-09-03.md) scored 14 hand-driven cases 0-4
 // and reported one letter grade. That number is only useful if the same cases
 // can be replayed on the next deploy and diffed, so this module does three
 // things and nothing else:

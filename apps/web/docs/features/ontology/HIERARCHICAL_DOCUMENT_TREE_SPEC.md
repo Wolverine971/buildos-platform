@@ -779,9 +779,9 @@ BuildOS Wiki/
 
 ## Related Documents
 
-- [HIERARCHICAL_DOCUMENTS_HANDOFF.md](./HIERARCHICAL_DOCUMENTS_HANDOFF.md) - **Agent handoff doc (start here if picking up work)**
+- [HIERARCHICAL_DOCUMENTS_HANDOFF.md](../../../../../docs/archive/apps/web/docs/features/ontology/HIERARCHICAL_DOCUMENTS_HANDOFF.md) - **Agent handoff doc (start here if picking up work)**
 - [HIERARCHICAL_DOCUMENTS_OPEN_QUESTIONS.md](./HIERARCHICAL_DOCUMENTS_OPEN_QUESTIONS.md) - All decisions made
-- [HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md](./HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md) - Implementation tracking
+- [HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md](../../../../../docs/archive/apps/web/docs/features/ontology/HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md) - Implementation tracking
 - [DOCUMENTS_VS_ENTITIES_ARCHITECTURE.md](./DOCUMENTS_VS_ENTITIES_ARCHITECTURE.md) - How docs vs entities work
 - [DATA_MODELS.md](./DATA_MODELS.md) - Database schema
 

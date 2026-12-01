@@ -434,7 +434,7 @@ After setup:
 - [Twilio Documentation](https://www.twilio.com/docs/sms)
 - BuildOS SMS Integration Docs
 - [API Reference](../api/sms-api-reference.md)
-- [Testing Guide](./sms-testing-guide.md)
+- Testing guide (archived: `docs/archive/docs/guides/sms-testing-guide.md`)
 
 For help:
 

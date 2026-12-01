@@ -51,7 +51,7 @@ Read these first:
 - `/docs/marketing/social-media/linkedin-engagement-targets.md`
 - `/docs/marketing/social-media/linkedin-search-discovery.md`
 - `/docs/marketing/strategy/buildos-marketing-strategy-2026.md`
-- `/docs/marketing/strategy/adhd-productivity-os-strategy.md`
+- `/docs/marketing/brand/brand-guide-1-pager.md`
 - `/docs/marketing/social-media/linkedin-profiles/README.md`
 
 Cross-reference as needed:

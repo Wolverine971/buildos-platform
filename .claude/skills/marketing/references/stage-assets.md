@@ -8,6 +8,7 @@ Read `docs/marketing/brand/BUILDOS_REAL_MEDIA_POLICY.md` before generating anyth
 
 - **Zero AI-generated images or video** for anything that is or implies the product or the founder.
 - **Approved sources:** real screenshots, real screen recordings, real DJ/workspace footage, Inkprint typography cards, explanatory diagrams.
+- **Never generate images yourself** (hard rule, enforced by a hook). For an AI scene, write the finished prompt and hand it to DJ; he generates it in ChatGPT.
 - The opt-in AI-scene lane (`docs/marketing/visual-assets/references/ai-scene-lane.md`) is OFF by default and only for abstract, non-product imagery.
 
 So "both screenshots + generated" means: **real product screenshots + brand-built Inkprint cards / diagrams** — not AI photos of the product.

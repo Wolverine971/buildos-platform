@@ -5,7 +5,7 @@ last_updated: 2026-05-15
 status: draft-for-review
 owner: DJ Wayne
 related_docs:
-    - /docs/marketing/strategy/buildos-positioning-and-homepage-rewrite-2026-05-07.md
+    - /docs/archive/docs/marketing/strategy/buildos-positioning-and-homepage-rewrite-2026-05-07.md
     - /docs/marketing/strategy/buildos-marketing-strategy-2026.md
     - /docs/marketing/strategy/anti-ai-show-dont-tell-strategy.md
     - /docs/marketing/brand/BUILDOS_REAL_MEDIA_POLICY.md

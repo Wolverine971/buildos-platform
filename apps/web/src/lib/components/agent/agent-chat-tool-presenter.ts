@@ -4,7 +4,7 @@
 // Extracts ~1,000 LOC of tool-name → display-string logic, entity-name
 // resolution, calendar formatting, and mutation tracking out of the modal
 // into a testable factory. See:
-//   apps/web/docs/features/agentic-chat/PROPOSAL_2026-04-18_GOD-COMPONENT-DECOMPOSITION.md
+//   docs/archive/apps/web/docs/features/agentic-chat/PROPOSAL_2026-04-18_GOD-COMPONENT-DECOMPOSITION.md
 //
 // Usage:
 //   const presenter = createToolPresenter({

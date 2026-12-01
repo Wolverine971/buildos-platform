@@ -383,7 +383,7 @@ When scanning Instagram, flag accounts for potential addition to tiers if they:
 
 _Last updated: 2026-05-06 (anti-ADHD-first pivot)_
 _Used by: `/.claude/commands/instagram-warmup.md`_
-_Research source: `docs/marketing/social-media/instagram-non-adhd-discovery-2026-05-06.md`_
-_Strategic context: `docs/marketing/social-media/instagram-warmup-retargeting-agent-brief-2026-05-06.md`_
-_Related: `docs/marketing/social-media/instagram-strategy.md`_
+_Research source: `docs/archive/docs/marketing/social-media/instagram-non-adhd-discovery-2026-05-06.md`_
+_Strategic context: `docs/archive/docs/marketing/social-media/instagram-warmup-retargeting-agent-brief-2026-05-06.md`_
+_Related: `docs/archive/docs/marketing/social-media/instagram-strategy.md`_
 _Related: `docs/marketing/social-media/instagram-voice-quick-ref.md`_

@@ -1,4 +1,5 @@
 <!-- tasker/148-mobile-app.md -->
+<!-- doc-health: ignore-paths — tracker history cites planned/renamed Expo files -->
 
 # 148 — BuildOS iPhone app (Expo): Phase 0 groundwork + Phase 1 shell
 

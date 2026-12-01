@@ -19,14 +19,14 @@ The onboarding system helps new users get started with BuildOS in under 5 minute
 
 ## Documentation in This Folder
 
-| Document                                                                                   | Purpose                                                    |
-| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| [README.md](./README.md)                                                                   | This file - Overview and navigation                        |
-| [ONBOARDING_FIRST_BRAINDUMP_REBUILD_SPEC.md](./ONBOARDING_FIRST_BRAINDUMP_REBUILD_SPEC.md) | Spec for rebuilding the Step 2 first-brain-dump experience |
-| [ONBOARDING_V2_UPDATE_ASSESSMENT.md](./ONBOARDING_V2_UPDATE_ASSESSMENT.md)                 | V2 implementation spec (deprecated)                        |
-| [ONBOARDING_V2_UPDATED_SPEC.md](./ONBOARDING_V2_UPDATED_SPEC.md)                           | Detailed V2 specification (deprecated)                     |
-| [ONBOARDING_FLOW_ANALYSIS.md](./ONBOARDING_FLOW_ANALYSIS.md)                               | Original flow analysis                                     |
-| [ONBOARDING_ASSETS_CHECKLIST.md](./ONBOARDING_ASSETS_CHECKLIST.md)                         | Asset requirements checklist                               |
+| Document                                                                                                                               | Purpose                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [README.md](./README.md)                                                                                                               | This file - Overview and navigation                        |
+| [ONBOARDING_FIRST_BRAINDUMP_REBUILD_SPEC.md](./ONBOARDING_FIRST_BRAINDUMP_REBUILD_SPEC.md)                                             | Spec for rebuilding the Step 2 first-brain-dump experience |
+| [ONBOARDING_V2_UPDATE_ASSESSMENT.md](../../../../../docs/archive/apps/web/docs/features/onboarding/ONBOARDING_V2_UPDATE_ASSESSMENT.md) | V2 implementation spec (deprecated)                        |
+| [ONBOARDING_V2_UPDATED_SPEC.md](../../../../../docs/archive/apps/web/docs/features/onboarding/ONBOARDING_V2_UPDATED_SPEC.md)           | Detailed V2 specification (deprecated)                     |
+| [ONBOARDING_FLOW_ANALYSIS.md](../../../../../docs/archive/apps/web/docs/features/onboarding/ONBOARDING_FLOW_ANALYSIS.md)               | Original flow analysis                                     |
+| [ONBOARDING_ASSETS_CHECKLIST.md](../../../../../docs/archive/apps/web/docs/features/onboarding/ONBOARDING_ASSETS_CHECKLIST.md)         | Asset requirements checklist                               |
 
 ### Specs (in `/docs/specs/`)
 
@@ -182,7 +182,7 @@ From the spec (§5, §9):
 - **[Behavioral Profile Spec](/docs/specs/USER_BEHAVIORAL_PROFILE_SPEC.md)** — Companion spec for profile system
 - **[Onboarding Seed Spec](https://github.com/Wolverine971/buildos-platform/blob/f46e9090c774/docs/archive/specs/ONBOARDING_BEHAVIORAL_SEED_SPEC.md)** — V3 design spec
 - **[Ontology System](../ontology/README.md)** — Project structure created during brain dump
-- **[Brain Dump](../braindump-context/README.md)** — Brain dump processing system
+- **[Brain Dump](../../../../../docs/archive/apps/web/docs/features/braindump-context/README.md)** — Brain dump processing system
 
 ### UI Components
 

@@ -10,7 +10,7 @@ cost $0.25 by OpenRouter balance change, or $0.45 by per-call receipts. Results 
 https://claude.ai/artifact/3EFYNSa1j7LDskb67VasUU (private to DJ).
 
 This test comes out of the review of
-[project-evolution-and-workspace-organization-2026-09-29.md](../project-evolution-and-workspace-organization-2026-09-29.md).
+[project-evolution-and-workspace-organization-2026-09-29.md](../../archive/docs/research/project-evolution-and-workspace-organization-2026-09-29.md).
 DJ likes the ambitious version (fold projects into projects, nest clients under a business, a
 drag-and-drop Desk). He asked whether the agent would find things more easily in that structure,
 before we build it.

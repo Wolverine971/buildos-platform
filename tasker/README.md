@@ -35,12 +35,12 @@ live verification, or a named exit gate is still pending.
 
 ## Running now
 
-| Tracker                                                                 | What users get / what's left                                                                                                                                           |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [170 — Company lookup](170-company-lookup.md)                           | LIVE. First run placed 380 of 1,088 companies (142 confirmed, ~95% right; 238 unconfirmed, ~80% right). Fixes are listed in the tracker.                               |
+| Tracker                                                                 | What users get / what's left                                                                                                                          |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [170 — Company lookup](170-company-lookup.md)                           | LIVE. First run placed 380 of 1,088 companies (142 confirmed, ~95% right; 238 unconfirmed, ~80% right). Fixes are listed in the tracker.              |
 | [166 — Find connections](166-find-connections.md)                       | Live check passed 11-29 (DJ asked chat "Who do I know in the Baltimore DC area?"). Gaps: MetroStar misplaced; industry known for 84 of 682 employers. |
-| [169 — Knowledge: only what matters](169-knowledge-what-matters.md)     | Question rewritten 11-29 (a3c87d452); preview $0.0158: your world 435 → 288, just mentioned 44 → 147. `--write` (~$0.016) awaits DJ. |
-| [121 — Five-person return-use test](121-five-person-return-use-test.md) | Scheduled for Monday 2026-11-30 (Workspace task). Do the fresh-account dry run first.                                                                                  |
+| [169 — Knowledge: only what matters](169-knowledge-what-matters.md)     | Question rewritten 11-29 (a3c87d452); preview $0.0158: your world 435 → 288, just mentioned 44 → 147. `--write` (~$0.016) awaits DJ.                  |
+| [121 — Five-person return-use test](121-five-person-return-use-test.md) | Scheduled for Monday 2026-11-30 (Workspace task). Do the fresh-account dry run first.                                                                 |
 
 Knowledge graph is **frozen** after these (DJ, 11-25): 162–165 are parked until someone other than DJ
 uses knowledge features.
@@ -57,7 +57,7 @@ uses knowledge features.
 | [38 — Live verification debt](38-live-verification-debt.md)                                     | P2  | The "built, never walked live" list: fresh-account walk (pair with 121), chat calendar writes (0 prod runs since 10-04), phone-width checks, paid reruns moved in from 146/157/159.                 |
 | [148 — iPhone app](148-mobile-app.md)                                                           | P2  | Has never run on a real iPhone. Blocked on DJ's Apple Developer + Expo accounts; the account-deletion proof (103) gates App Review.                                                                 |
 | [171 — Worker job safety net](171-worker-job-safety-net.md)                                     | P2  | Account export is live. Outbound jobs and the first voice transcription fixes are verified. Other paid reads and worker state machines remain.                                                      |
-| [173 — Split the three giant files](173-giant-files-split.md)                                   | P3  | Part 1 underway. Project Review worker first, then 48 and 62. The two modal PRs wait for DJ's click-through before merging.                                                      |
+| [173 — Split the three giant files](173-giant-files-split.md)                                   | P3  | Part 1 underway. Project Review worker first, then 48 and 62. The two modal PRs wait for DJ's click-through before merging.                                                                         |
 | [48 — `DocumentModal` decomposition](48-document-modal-decomposition.md)                        | P3  | Woken 11-28 by 173 (Part 2). 5,270 lines; W0–W6 not started.                                                                                                                                        |
 | [62 — Agent Chat modal decomposition](62-agent-chat-modal-state-orchestration-decomposition.md) | P3  | Woken 11-28 by 173 (Part 3). 3,695 lines; investigation first.                                                                                                                                      |
 
@@ -141,7 +141,7 @@ No tracker owns these. Pick them up or drop them knowingly.
   fetch, unused `value`/`content_hash` columns, split the add-entry modal (from 160).
 - **Project pages:** the app shell may fetch `/api/agent-runs` twice per load; the 628 KB
   `GET /api/onto/projects/[id]` is still unslimmed; write the "Data diet" note into
-  `docs/specs/PROJECTS_DESKTOP_PLAN_2026-10-01.md` (from 119).
+  `docs/archive/docs/specs/PROJECTS_DESKTOP_PLAN_2026-10-01.md` (from 119).
 - **Loops:** measure which loop suggestions get accepted (free query); 2 audit-synthesis timeouts of
   12 runs, none since 10-30; 4 untagged "other" LLM rows (from 111).
 - **Connector skill pack** (Phase 3 of 115): interview DJ first.
@@ -161,8 +161,7 @@ No tracker owns these. Pick them up or drop them knowingly.
   `packages/shared-agent-ops/src/ontology/start-here.ts` (from 96). Caller-less `/api/search` and
   `/api/search/more`. The Gmail relevance retention cron (old 36).
 - **Stale references:** `PRIVATE_DEEP_RESEARCH_ENABLED` in `.env.example` files and a `utility.ts`
-  comment; mark the `DEEP_RESEARCH_*` docs point-in-time (deep research was deleted 10-19).
-  `docs/testing/chat-workflow-pilot-acceptance.md` still reads "implementation in progress"; Project
-  Review was kept (DJ, 10-19), so mark it point-in-time.
+  comment; mark the `DEEP_RESEARCH_*` docs point-in-time (deep research was deleted 10-19). (The chat
+  workflow pilot acceptance doc was archived 2026-11-30.)
 - **Public-content hygiene (old 79).** Blog TODO comment blocks and "Start your free trial" CTAs in 4
   posts; some prototype routes are still public.

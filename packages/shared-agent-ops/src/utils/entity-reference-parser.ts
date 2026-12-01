@@ -17,7 +17,7 @@
  * //   { type: 'document', id: 'def-456', displayText: 'Brand Guidelines' }
  * // ]
  *
- * @see /apps/web/docs/features/project-activity-logging/IMPLEMENTATION_PLAN.md
+ * @see /docs/archive/apps/web/docs/features/project-activity-logging/IMPLEMENTATION_PLAN.md
  */
 
 import type {

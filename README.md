@@ -2,9 +2,17 @@
 
 # BuildOS Platform
 
-AI-powered productivity platform. Users write stream-of-consciousness "brain dumps" and AI extracts projects, tasks, and context. Includes daily brief generation, calendar integration, ontology-driven project management, and an agentic chat system.
+**BuildOS turns messy thinking into structured work.** People talk or type the way they think, by
+voice or text, and BuildOS organizes it into projects, tasks, goals, documents and context. They
+then keep working on those projects with an agent in chat. Daily briefs, calendar planning and
+Project Review keep the work current.
 
-This is the unified monorepo for the web app, background worker, and shared packages.
+You'll see it described several ways: a thinking environment for people making complex things, a
+project workspace you can talk to, a place to work alongside agents. All of them mean the same
+product.
+
+This monorepo holds the web app, the background workers, the iPhone app and the shared packages.
+How a chat turn works end to end: [docs/architecture/AGENTIC_CHAT_ARCHITECTURE.md](./docs/architecture/AGENTIC_CHAT_ARCHITECTURE.md).
 
 ## Structure
 
@@ -12,16 +20,16 @@ This is the unified monorepo for the web app, background worker, and shared pack
 buildos-platform/
 ├── apps/
 │   ├── web/                  # SvelteKit 2 + Svelte 5 web app (Vercel)
-│   ├── worker/               # Node.js background worker (Railway)
+│   ├── worker/               # Background workers: general, chat, Libri (Railway)
 │   └── mobile/               # Expo iPhone app (thin client over the web API)
 ├── packages/
 │   ├── shared-types/         # Generated DB types, queue types, API types
-│   ├── shared-agent-ops/     # Agent op layer shared by web gateway + worker Agent Run runner
+│   ├── shared-agent-ops/     # Agent operations, ontology and op gateway shared by web + worker
 │   ├── shared-utils/         # Logging, metrics, shared utilities
 │   ├── smart-llm/            # LLM abstraction (OpenRouter + fallbacks)
 │   ├── supabase-client/      # Shared Supabase client configuration
 │   ├── twilio-service/       # SMS / Twilio integration
-│   ├── agentic-chat-runtime/ # Transport-neutral agentic chat contracts, loop + supervisor
+│   ├── agentic-chat-runtime/ # Host-neutral chat contracts, tool catalog, loop semantics
 │   ├── agentic-chat-client/  # Client-side chat core shared by the web app and the iPhone app
 │   ├── api-client/           # Typed BuildOS API client used by the mobile app
 │   └── buildos-mcp-server/   # Local stdio MCP bridge to the remote BuildOS connector
@@ -39,7 +47,7 @@ buildos-platform/
   worker compilation and selected package typechecks
 - **Queue**: Redis-free — Supabase-backed queue with PostgreSQL RPCs
 - **Database**: Supabase (PostgreSQL + Row Level Security)
-- **LLMs**: OpenRouter (primary) → OpenAI / Anthropic fallback; optional direct Moonshot for Kimi
+- **LLMs**: OpenRouter with provider fallbacks (`packages/smart-llm`); chat models are chosen in code
 - **Auth**: Supabase Auth + Google OAuth
 - **Billing**: Stripe (optional, behind `PRIVATE_ENABLE_STRIPE`)
 - **SMS**: Twilio
@@ -117,7 +125,7 @@ pnpm test:run                     # Full suite, no watch mode
 pnpm test:run --filter=@buildos/web
 pnpm test:run --filter=@buildos/worker
 cd apps/web && pnpm test path/to/file.test.ts    # Single file
-cd apps/web && pnpm test:llm      # LLM prompt tests (real API; costs money)
+cd apps/web && pnpm test:llm      # Real model calls: costs money, ask DJ before running
 cd apps/worker && pnpm test:scheduler
 
 # Build
@@ -137,8 +145,8 @@ Always use `pnpm`. Never `npm` or `yarn`.
 
 - **Web** → Vercel. Config in `vercel.json`, including its cron jobs (billing/trial lifecycle, welcome/reactivation sequences, email campaigns and replies, email project updates, Gmail maintenance, webhook renewal, account deletions, retention cleanup — `vercel.json` is the current list).
 - **Worker** → Railway. Three services deploy from repository root `/` with
-  Railpack on patched Node 22: `railway.toml` (daily brief), `railway.chat.toml`
-  (Agentic Chat), `railway.libri.toml` (Libri). Healthcheck at `/health`.
+  Railpack on patched Node 22: `railway.toml` (general worker: queue, scheduler, daily briefs),
+  `railway.chat.toml` (agentic chat turns), `railway.libri.toml` (Libri). Healthcheck at `/health`.
 
 See `docs/architecture/diagrams/WEB-WORKER-ARCHITECTURE.md` for the full topology.
 
@@ -159,7 +167,8 @@ Full guidelines in [`CLAUDE.md`](./CLAUDE.md).
 - [Docs hub](./docs/README.md) — cross-cutting docs
 - [Web docs hub](./apps/web/docs/README.md) — web features, technical notes, prompts, operations
 - [Worker docs hub](./apps/worker/docs/README.md) — worker jobs, flows, queue, deployment
-- [Architecture overview](./docs/architecture/diagrams/WEB-WORKER-ARCHITECTURE.md)
+- [Agentic chat architecture](./docs/architecture/AGENTIC_CHAT_ARCHITECTURE.md)
+- [Web/worker topology](./docs/architecture/diagrams/WEB-WORKER-ARCHITECTURE.md)
 - [Queue system](./docs/architecture/diagrams/QUEUE-SYSTEM-FLOW.md)
 - [Inkprint design system](./apps/web/docs/technical/components/INKPRINT_DESIGN_SYSTEM.md)
 - [Testing docs](./docs/testing/README.md)

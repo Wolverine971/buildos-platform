@@ -74,6 +74,6 @@ Validation totals and final build/typecheck results are recorded in task 138. Pr
 
 ## Live comparison still pending
 
-The documented before battery on `1499e4d54` is **48/52**, with p50 7.0 s and p90 16.7 s, and **$0.25 measured on DeepSeek V4.1 Flash**. See the dated entry in [the code triage report](../technical/reviews/CODE_TRIAGE_2026-10-18.md). It is not a 52/52 passing baseline.
+The documented before battery on `1499e4d54` is **48/52**, with p50 7.0 s and p90 16.7 s, and **$0.25 measured on DeepSeek V4.1 Flash**. See the dated entry in [the code triage report](../archive/docs/technical/reviews/CODE_TRIAGE_2026-10-18.md). It is not a 52/52 passing baseline.
 
 After review and deployment, a separately authorized paid run can compare acting passes, reviewer passes and turn timing while checking the scorecard. No live speed or live model-compliance claim follows from the offline tests. No new product decision is needed for the lean implementation; future direct-lane widening requires newly recorded evidence.

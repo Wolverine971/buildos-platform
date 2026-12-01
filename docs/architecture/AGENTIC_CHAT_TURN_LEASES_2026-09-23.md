@@ -1,17 +1,12 @@
 <!-- docs/architecture/AGENTIC_CHAT_TURN_LEASES_2026-09-23.md -->
 
-<!-- doc-status: point-in-time -->
-
-> **Point-in-time document.** Written 2026-09-23; describes the state of the system at that moment.
-> It is not a current reference. Verify against code before acting on anything here.
-
 # Agentic Chat turn leases: dead-worker recovery in ~90 s, Stop without a worker
 
-Status (2026-09-23): **built on main, uncommitted, not deployed.** Migration
-`20260924000100_agentic_chat_turn_leases.sql` is not applied anywhere. It needs the pending
-`20260924000000` reaper migration first. The SQL, worker, and web tests pass locally. No live or
-paid run has happened. Deploy order and rollback are below. `CHAT_STALLED_TIMEOUT_MS` is retired
-and ignored if still set.
+**Status:** (checked 2026-11-30) design reference for the lease system that shipped in
+`7224171e2`; code comments cite this doc. Lease timings are pinned in code, and
+[AGENTIC_CHAT_ARCHITECTURE.md](./AGENTIC_CHAT_ARCHITECTURE.md) has the current summary. The
+2026-09-23 rollout notes below (deploy order, "not applied") are historical.
+`CHAT_STALLED_TIMEOUT_MS` is retired and ignored if still set.
 
 ## What changes for a person using chat
 

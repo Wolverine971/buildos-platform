@@ -2350,7 +2350,7 @@ export class SmartLLMService {
 	 * provider routing preferences, direct-provider + lane fallbacks, and
 	 * reasoning_content/thinking delta channels. Do not point the chat
 	 * orchestrator here without porting those first — see
-	 * apps/web/docs/technical/audits/AGENTIC_CHAT_V2_SPEED_FIX_PLAN_2026-07-08.md (WP-6).
+	 * docs/archive/apps/web/docs/technical/audits/AGENTIC_CHAT_V2_SPEED_FIX_PLAN_2026-07-08.md (WP-6).
 	 */
 	async *streamText(options: {
 		messages: Array<{

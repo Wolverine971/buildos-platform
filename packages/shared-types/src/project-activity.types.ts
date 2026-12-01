@@ -7,7 +7,7 @@
  * - Next step recommendations (onto_projects columns)
  * - Entity reference parsing for embedding links in markdown
  *
- * @see /apps/web/docs/features/project-activity-logging/IMPLEMENTATION_PLAN.md
+ * @see /docs/archive/apps/web/docs/features/project-activity-logging/IMPLEMENTATION_PLAN.md
  */
 
 import type { Json } from './database.schema';

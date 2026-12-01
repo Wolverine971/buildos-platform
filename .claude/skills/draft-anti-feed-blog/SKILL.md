@@ -1,9 +1,12 @@
 ---
 name: draft-anti-feed-blog
-description: Draft a single ranked blog post for the BuildOS anti-feed / thinking-environment cluster. Reads the consolidated brief at docs/marketing/anti-feed/blog-context.md, picks the next-up T## from the WS09 dashboard (or a user-specified topic), produces a 1,200–2,000 word draft with frontmatter and cross-links, and saves it under apps/web/src/content/blogs/philosophy/. Triggers on "/draft-anti-feed-blog", "draft the next anti-feed blog", "write the next cluster blog", "draft T## blog", "write T## post". Does NOT build publish kits, TikTok scripts, or non-cluster blog posts — use the `anti-feed` skill for those.
+description: Draft one ranked blog post (1,200-2,000 words) for the BuildOS anti-feed / thinking-environment cluster (WS09). Not for publish kits or TikTok scripts; use anti-feed.
+disable-model-invocation: true
 ---
 
 # Draft Anti-Feed Cluster Blog
+
+**When to use:** "/draft-anti-feed-blog", "draft the next anti-feed blog", "write the next cluster blog", "draft T## blog", "write T## post". Reads the consolidated brief at `docs/marketing/anti-feed/blog-context.md`, picks the next-up T## from the WS09 dashboard (or a user-specified topic), and saves the draft with frontmatter and cross-links under `apps/web/src/content/blogs/philosophy/`. Does NOT build publish kits, TikTok scripts, or non-cluster blog posts; use the `anti-feed` skill for those.
 
 A focused, single-purpose skill: produce one ranked cluster blog from the BuildOS anti-feed / thinking-environment cluster (WS09).
 

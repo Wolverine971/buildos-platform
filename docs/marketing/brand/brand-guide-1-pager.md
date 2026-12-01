@@ -1,13 +1,12 @@
 ---
 title: 'BuildOS Brand Guide'
 created: 2026-03-12
-last_updated: 2026-09-10
+last_updated: 2026-11-30
 status: current
 owner: DJ Wayne
 related_docs:
     - /docs/marketing/strategy/buildos-marketing-strategy-2026.md
     - /docs/marketing/strategy/buildos-guerrilla-content-doctrine.md
-    - /docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md
     - /docs/marketing/brand/BUILDOS_REAL_MEDIA_POLICY.md
     - /docs/marketing/brand/BUILDOS_PROOF_AND_PRESENCE_DOCTRINE.md
 path: docs/marketing/brand/brand-guide-1-pager.md
@@ -15,15 +14,28 @@ path: docs/marketing/brand/brand-guide-1-pager.md
 
 # BuildOS Brand Guide
 
-Current rollout: [approved wording, channel copy, demo, and user test](../strategy/project-workspace-rollout-2026-09-10.md).
-“Thinking environment” remains background philosophy, not the first-contact description.
-Authors and the return-to-work benefit remain hypotheses to validate.
+BuildOS has one promise and several honest descriptions. Pick the framing that fits the reader;
+never treat one as "the" category or argue one against another.
+Copy and demo detail for the workspace framing: [project workspace rollout](../strategy/project-workspace-rollout-2026-09-10.md).
 
 ## Core Identity
 
-### Category
+### Constants (never change)
 
-**A project workspace you can talk to.**
+- **Lead with relief, not AI.** AI is the engine, not the headline.
+- **Core promise: turn messy thinking into structured work.**
+
+### Interchangeable framings
+
+| Framing                                                            | Use when                                                                                                         |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| **A thinking environment for people making complex things**        | Category and essay language: blog, About page, founder posts, anything explaining _why_ BuildOS exists           |
+| **A project workspace you can talk to**                            | First contact with a cold reader: homepage hero, app-store and profile bios, spoken intros, demos                |
+| **An agent surface: a place to work with agents on your projects** | Readers who already use AI agents: integrations page, MCP/connector docs, developer and AI-builder channels on X |
+| **A collaborative project environment**                            | Teams, clients, and shared-work contexts: sharing features, small-business and coordination pitches              |
+
+Rules: one framing per surface (don't stack them in a headline); always land on the core promise;
+"agent surface" never leads where the reader hasn't already asked about agents.
 
 ### Core Promise
 
@@ -58,33 +70,17 @@ BuildOS stands against:
 
 ## Positioning Statement
 
-BuildOS is a project workspace you can talk to.
-
-It helps creators and builders turn rough notes, voice dumps, scattered research, and fragmented AI chats into structured projects with memory.
-
-Tell BuildOS what changed, inspect the updated task or document, and return to that same project later. Memory and connected agents are supporting capabilities, not exclusive claims.
+BuildOS turns messy thinking into structured work. Talk or type through what you're making, and it
+becomes a project with tasks, documents, and memory you can return to, alone, with collaborators,
+or with your agents. Describe it with whichever framing above fits the reader.
 
 ---
 
-## Audience Order
+## Audience
 
-### Lead With
-
-1. authors
-2. YouTubers
-
-### Expand To
-
-- podcasters
-- newsletter operators
-- course creators
-- founder-creators
-
-### Keep As Supporting Affinity Lanes
-
-- ADHD and scattered minds
-- founders
-- indie builders
+Authors and YouTubers were the 2026 creator wedge; real usage skews to builders and operators with
+client or business work. Treat every segment as a hypothesis. Evidence and history:
+[personas synthesis](../SYNTHESIS-personas-and-segments.md).
 
 ---
 
@@ -92,7 +88,7 @@ Tell BuildOS what changed, inspect the updated task or document, and return to t
 
 ### First Contact
 
-**BuildOS is a project workspace you can talk to.**
+**One framing from the table above, matched to the reader.** Default for a cold reader: a project workspace you can talk to.
 
 ### Fast Promise
 
@@ -214,7 +210,7 @@ Use the most visual and emotionally relieving version of the brand.
 
 Prefer:
 
-- a project workspace you can talk to
+- any of the four framings above, one at a time
 - messy thinking
 - structured work
 - project memory
@@ -232,7 +228,7 @@ Use carefully:
 - founder OS
 - ADHD-friendly
 
-These can work in the right context, but should not replace the main category.
+These can work in the right context, but should not replace the four framings.
 
 ---
 
@@ -327,7 +323,7 @@ The product should feel like a place to work, not a sales diagram.
 
 ### 15-Second Version
 
-**BuildOS is a project workspace you can talk to. Talk through the work, and it becomes a project with memory.**
+**BuildOS is a project workspace you can talk to** (or a thinking environment for people making complex things). **Talk through the work, and it becomes a project with memory.**
 
 ### 30-Second Version
 
@@ -341,4 +337,4 @@ Use this guide with:
 
 - [BuildOS Marketing Strategy 2026](../strategy/buildos-marketing-strategy-2026.md)
 - [BuildOS Guerrilla Content Doctrine](../strategy/buildos-guerrilla-content-doctrine.md)
-- [6-Week Guerrilla Seed Campaign](../social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md)
+- [Positioning and messaging history](../SYNTHESIS-positioning-and-messaging.md)

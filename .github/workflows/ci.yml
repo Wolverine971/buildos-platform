@@ -58,6 +58,14 @@ jobs:
                   cp apps/web/.env.example apps/web/.env
                   cp apps/worker/.env.example apps/worker/.env
 
+            # Seconds, no install needed. Runs on its own so documentation rot
+            # fails the job without hiding the typecheck/lint/test verdicts
+            # below; "Enforce doc health" turns the job red at the end.
+            - name: Doc health (dead paths, broken links, dead schema)
+              id: doc_health
+              continue-on-error: true
+              run: pnpm check:doc-health:strict
+
             - name: Verify repository contract with one coverage run
               env:
                   MIGRATION_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -82,6 +90,12 @@ jobs:
                       packages/*/coverage/**
                   if-no-files-found: warn
                   retention-days: 14
+
+            - name: Enforce doc health
+              if: always() && steps.doc_health.outcome == 'failure'
+              run: |
+                  echo "::error::check:doc-health:strict failed; see the 'Doc health' step. Archive stale docs to docs/archive/ or fix the paths."
+                  exit 1
 
     current-schema-contracts:
         name: Current schema SQL contracts (PostgreSQL 15)

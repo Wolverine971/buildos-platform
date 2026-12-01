@@ -11,7 +11,7 @@ verification work lives in `tasker/38-live-verification-debt.md` §3.
 - `AI_INBOX_DESIGN_2026-06-24.md`
 - `AI_INBOX_CLARIFIED_DECISIONS_SPEC_2026-06-26.md`
 - `docs/product/PROJECT_REVIEW_TAXONOMY.md`
-- `docs/research/project-review-loop-audit-suggestion-families-2026-06-25.md`
+- `docs/archive/docs/research/project-review-loop-audit-suggestion-families-2026-06-25.md`
 - Former Tasker project-loop tracker; residual work now lives in `tasker/13-ai-inbox-verify-and-cleanup.md` and `tasker/14-complete-project-audit-build.md`.
 
 ---

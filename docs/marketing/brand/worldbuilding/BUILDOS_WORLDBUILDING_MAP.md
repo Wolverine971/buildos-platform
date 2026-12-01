@@ -84,7 +84,7 @@ _The relatable flaws. Superman needs kryptonite._
 - **The hard lesson:** "Hard work doesn't speak for itself" — the map tool that never got merged. DJ: _"That is crazy. That is a great saying… everyone is working as hard as they can. You need to show your work."_ Ride Seth Godin's coattails on this one — standalone post. (→ queue [02](content-queue/02-hard-work-doesnt-speak-for-itself.md))
 - **Product weaknesses, ongoing:** proof-and-presence doctrine mandates showing "what still does not work."
 
-**Execution path resolved 2026-07-10:** the internal-only gate is real, but new pillars are not required. The existing demonstration / worldview / founder-proof / audience-resonance lanes now receive audience-specific language through the [Creator Acquisition Operating System](../../campaigns/creator-acquisition/README.md). The active Writer pilot is tracked in `tasker/24`.
+**Execution path resolved 2026-07-10:** the internal-only gate is real, but new pillars are not required. The existing demonstration / worldview / founder-proof / audience-resonance lanes now receive audience-specific language through the [Creator Acquisition Operating System](../../../archive/docs/marketing/campaigns/creator-acquisition/README.md). The active Writer pilot is tracked in `tasker/24`.
 
 ### 04 — Characters & Settings
 

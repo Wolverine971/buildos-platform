@@ -1,10 +1,13 @@
 <!-- docs/research/jev-context-ranker-2026-09-22/README.md -->
+<!-- doc-health: ignore-paths — cites its eval harness script, removed in 1499e4d54; code still cites this README as rationale -->
+
+> **Status:** finished eval, kept as rationale for shipped code. The harness script it describes was removed in commit `1499e4d54`; recover it from git history to rerun. The shipped policy and findings are summarized in [SYNTHESIS-agent-engineering-evals.md](../SYNTHESIS-agent-engineering-evals.md).
 
 # Jev context ranker: offline eval on DJ's real projects (2026-09-22)
 
 This eval asks whether Jev can find the right project context for a chat message, what that
 costs, how fast it is, and how much context it adds for the next agent. Spec:
-[JEV_CONTEXT_RANKER_2026-09-22.md](../../architecture/JEV_CONTEXT_RANKER_2026-09-22.md).
+[JEV_CONTEXT_RANKER_2026-09-22.md](../../archive/docs/architecture/JEV_CONTEXT_RANKER_2026-09-22.md).
 
 - **Harness:** `apps/worker/scripts/jev-context-eval.ts`
 - **Hand labels:** `scenarios.json`

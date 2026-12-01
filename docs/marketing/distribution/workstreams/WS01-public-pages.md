@@ -42,7 +42,7 @@ Public pages compound across every other channel: SEO surface, LLM citation surf
 ## Required reading
 
 - [Brand guide](../../brand/brand-guide-1-pager.md) — visual direction ("working surface, not a dashboard")
-- [Thinking-environment strategy](../../strategy/thinking-environment-creator-strategy.md)
+- [Thinking-environment strategy](../../../archive/docs/marketing/strategy/thinking-environment-creator-strategy.md)
 - Inkprint design system: `apps/web/docs/technical/components/INKPRINT_DESIGN_SYSTEM.md`
 - Existing scaffold audit: see task T02 research in the brief linked above
 

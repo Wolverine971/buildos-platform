@@ -349,7 +349,7 @@ The ontology modals are currently using **custom modal implementations** that:
 - Main project docs: `/docs/README.md`
 - Web app docs: `/apps/web/docs/README.md`
 - Component documentation: `/apps/web/docs/technical/components/`
-- Style guide: `/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md`
+- Style guide: `/docs/archive/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md`
 
 ## Summary
 
@@ -366,14 +366,14 @@ The modal components are well-designed, highly composable, and provide excellent
 
 ### Navigation & Overview
 
-- 🧭 **[Navigation Index](/apps/web/docs/NAVIGATION_INDEX.md)** - Find any documentation quickly
+- 🧭 **[Web docs index](/apps/web/docs/README.md)** - Find any web documentation quickly
 - 📚 **[Web App Documentation Hub](/apps/web/docs/README.md)** - Web app overview
 
 ### Mobile & Responsive Design
 
 - 📱 **[Mobile Responsive Best Practices](/apps/web/docs/technical/MOBILE_RESPONSIVE_BEST_PRACTICES.md)** - Comprehensive mobile optimization guide
 - 🎯 **[Agent Chat Mobile Optimization](/apps/web/docs/technical/components/agent/AGENT_CHAT_MOBILE_OPTIMIZATION.md)** - Mobile implementation example
-- 🎨 **[BuildOS Style Guide](/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md)** - Design system with mobile patterns
+- 🎨 **[BuildOS Style Guide](/docs/archive/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md)** - Design system with mobile patterns
 
 ### Features Using Modal Components
 
@@ -384,7 +384,7 @@ The modal components are well-designed, highly composable, and provide excellent
 
 ### Component Documentation
 
-- 🎨 **[BuildOS Style Guide](/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md)** - Design system
+- 🎨 **[BuildOS Style Guide](/docs/archive/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md)** - Design system
 - 📚 **[Form Types](/apps/web/src/lib/types/form.ts)** - FormConfig type definitions
 
 ### Implementation Examples

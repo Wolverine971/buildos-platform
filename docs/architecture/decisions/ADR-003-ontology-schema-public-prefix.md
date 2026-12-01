@@ -1,6 +1,11 @@
 <!-- docs/architecture/decisions/ADR-003-ontology-schema-public-prefix.md -->
 
+<!-- doc-health: ignore-paths — decision record; code paths below are from 2025-11 and several were later removed -->
+
 # ADR-003: Ontology Schema - Public Schema with onto\_ Prefix
+
+> The decision (ontology tables live in `public` with an `onto_` prefix) still holds. The file
+> paths in the examples are from November 2025; several routes and the FSM engine were later removed.
 
 **Date**: 2025-11-01
 **Status**: Accepted

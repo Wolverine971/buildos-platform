@@ -22,7 +22,7 @@
 		@apply bg-background text-foreground;
 		min-height: 100vh;
 		min-height: 100dvh;
-		overflow-x: hidden;
+		overflow-x: clip; /* not hidden: hidden makes body a scroll container and kills position:sticky app-wide */
 		text-rendering: optimizeLegibility;
 		font-family:
 			system-ui,

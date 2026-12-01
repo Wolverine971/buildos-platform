@@ -759,4 +759,4 @@ export function getNextPrioritizedDimension(detected: string[], covered: string[
 
 // The legacy multi-agent (planner + executor) types that previously lived here
 // were removed on 2026-04-17. Every reference outside this file pointed at
-// dead code paths. See docs/specs/agentic-chat-cruft-removal-2026-04-17.md.
+// dead code paths. See docs/archive/docs/specs/agentic-chat-cruft-removal-2026-04-17.md.

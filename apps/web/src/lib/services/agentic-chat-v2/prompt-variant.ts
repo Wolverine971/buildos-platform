@@ -1,6 +1,6 @@
 // apps/web/src/lib/services/agentic-chat-v2/prompt-variant.ts
 //
-// After the lite prompt consolidation (docs/specs/agentic-chat-lite-prompt-consolidation-2026-04-16.md),
+// After the lite prompt consolidation (docs/archive/docs/specs/agentic-chat-lite-prompt-consolidation-2026-04-16.md),
 // Lite is the only live prompt path. This file now exports the prompt-variant
 // string labels used by observability, eval tooling, and historical snapshots.
 // The legacy routing / admin-gating helpers were removed with the fastchat builder.

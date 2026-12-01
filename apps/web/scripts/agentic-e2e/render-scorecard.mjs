@@ -8,7 +8,7 @@
 //
 // Renders a battery scorecard artifact (written by the agentic-e2e entry test
 // when AGENTIC_BATTERY is set) as the markdown table used by
-// artifacts/agentic-chat-audit-2026-09-03.md, so deploy-over-deploy runs can be
+// docs/archive/artifacts/agentic-chat-audit-2026-09-03.md, so deploy-over-deploy runs can be
 // diffed against the original hand-graded assessment. With a baseline, each row
 // gains a delta column.
 

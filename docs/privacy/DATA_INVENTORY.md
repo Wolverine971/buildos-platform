@@ -341,7 +341,7 @@ ARCHIVE changes what Archived means:
 - Agentic Chat never treats an archived record as current. Its context packet, digest and
   searches exclude archived records, and it reads them only through an explicit archive read,
   which marks every row (Task 113:
-  `docs/technical/reviews/CHAT_READS_PRESENT_TASK113_CLOSEOUT_2026-09-29.md`).
+  `docs/archive/docs/technical/reviews/CHAT_READS_PRESENT_TASK113_CLOSEOUT_2026-09-29.md`).
 
 ### Chat delete
 

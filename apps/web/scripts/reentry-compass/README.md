@@ -3,7 +3,7 @@
 # Re-entry Compass Phase 0 probes (tasker/43)
 
 Read-only prod probes + the deterministic offline packet generator behind
-`docs/product/reentry-compass-phase0-evidence-2026-08-04.md`.
+`docs/archive/docs/product/reentry-compass-phase0-evidence-2026-08-04.md`.
 
 Run from this directory (reads `apps/web/.env` service-role key; writes to `./out`,
 override with `OUT_DIR`):

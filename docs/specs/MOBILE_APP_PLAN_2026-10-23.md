@@ -2,7 +2,7 @@
 
 # BuildOS iPhone app: plan
 
-Status (2026-11-18): **Phases 0–4, the Inkprint kit, native chat (rounds 1–2 plus the 11-13
+Status: (as of 2026-11-18) **Phases 0–4, the Inkprint kit, native chat (rounds 1–2 plus the 11-13
 catch-up: turn cards, Continue in, image attachments), the daily brief, the new Today (pick card,
 close-out, waiting lists, swipe rows) and the Account & data entry are committed (latest
 `c3eba8749`, 2026-11-13). The AI Inbox on the phone is built 2026-11-18, uncommitted.** Never run on

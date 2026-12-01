@@ -28,8 +28,8 @@
 
 ### Agent Chat Integration
 
-- **[CRUD Tools Implementation](./CRUD_TOOLS_IMPLEMENTATION.md)** - CREATE/UPDATE/DELETE tools for AI agent
-- **[Agent Chat Integration Status](./AGENT_CHAT_ONTOLOGY_INTEGRATION_STATUS.md)** - Integration status
+- **[CRUD Tools Implementation](../../../../../docs/archive/apps/web/docs/features/ontology/CRUD_TOOLS_IMPLEMENTATION.md)** - CREATE/UPDATE/DELETE tools for AI agent
+- **[Agent Chat Integration Status](../../../../../docs/archive/apps/web/docs/features/ontology/AGENT_CHAT_ONTOLOGY_INTEGRATION_STATUS.md)** - Integration status
 
 ### Development Resources
 
@@ -313,7 +313,7 @@ const actor = await ensureActorForUser(userId);
 
 ### Development
 
-- [BuildOS Style Guide](../../technical/components/BUILDOS_STYLE_GUIDE.md)
+- [BuildOS Style Guide](../../../../../docs/archive/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md)
 - [API Documentation](../../technical/api/README.md)
 - [Modal System](../../technical/components/modals/README.md)
 
@@ -325,6 +325,6 @@ const actor = await ensureActorForUser(userId);
 
 - [COMMENTS_SPEC.md](./COMMENTS_SPEC.md) — comments: tables, routes, mentions, read states
 - [DOCUMENT_VERSIONING_CLUSTERING_SPEC.md](./DOCUMENT_VERSIONING_CLUSTERING_SPEC.md) — how document edits are grouped into versions
-- [Versioning implementation tasks](./VERSIONING_IMPLEMENTATION_TASKS.md) — historical 2025 checklist for broader ontology versioning; not a current delivery plan
+- [Versioning implementation tasks](../../../../../docs/archive/apps/web/docs/features/ontology/VERSIONING_IMPLEMENTATION_TASKS.md) — historical 2025 checklist for broader ontology versioning; not a current delivery plan
 - [MIGRATION_DASHBOARD_SPEC.md](./MIGRATION_DASHBOARD_SPEC.md) — the `/admin/migration` dashboard (complete; only write-up of that page)
 - [PROJECTS_GRAPH_FILTERING_SPEC.md](./PROJECTS_GRAPH_FILTERING_SPEC.md) — workspace graph scope filters

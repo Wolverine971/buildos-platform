@@ -272,7 +272,7 @@ cd apps/web
 vercel deploy
 ```
 
-See `/apps/web/docs/operations/deployment/` for details.
+See `/apps/web/docs/technical/deployment/` for details.
 
 ### Worker (Railway)
 

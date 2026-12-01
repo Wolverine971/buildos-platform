@@ -45,7 +45,7 @@ So your mandate is:
 
 BuildOS is:
 
-**a thinking environment for people making complex things**
+**a thinking environment for people making complex things** (one of four interchangeable framings; see `docs/marketing/brand/brand-guide-1-pager.md`)
 
 The promise is:
 
@@ -124,8 +124,7 @@ If a plan spreads across too many audiences, too many CTAs, or too many channels
 ## Required documents to inspect first
 
 - `docs/marketing/START_HERE.md`
-- `docs/marketing/growth/growth-audit-2026-04-09.md`
-- `docs/marketing/growth/growth-next-steps-2026-04-10.md`
+- `docs/marketing/SYNTHESIS-growth-lessons.md` (replaces the archived April growth audit and next-steps docs)
 - `docs/marketing/growth/lead-gen-operating-system-2026-04-10.md`
 - `docs/marketing/strategy/buildos-marketing-strategy-2026.md`
 - `docs/marketing/strategy/buildos-guerrilla-content-doctrine.md`
@@ -190,12 +189,6 @@ You are the orchestrator. Delegate deep work when needed.
 
 - `growth-analyst`
   - use for funnel tradeoffs, prioritization, and loop ranking
-
-- `growth-activation-architect`
-  - use when the campaign requires a landing-page, onboarding, or first-value adjustment
-
-- `creator-distribution-strategist`
-  - use for creator-led distribution, proof-asset systems, and founder-led posting mechanics
 
 - `cold-outreach-strategist`
   - use for high-signal outreach, target theses, subject lines, and follow-up design

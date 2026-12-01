@@ -10,8 +10,8 @@
 
 - [Accounts Tracker](./twitter-accounts-tracker.md) - Account tracking with last visited
 - [Twitter Profiles Index](./twitter-profiles/INDEX.md) - Detailed profiles
-- [Context Engineering Strategy](./twitter-context-engineering-strategy.md) - CE positioning
-- [ADHD Productivity Strategy](/docs/marketing/strategy/adhd-productivity-os-strategy.md) - ADHD positioning
+- [Context Engineering Strategy](../../archive/docs/marketing/social-media/twitter-context-engineering-strategy.md) - CE positioning
+- [ADHD Productivity Strategy](/docs/archive/docs/marketing/strategy/adhd-productivity-os-strategy.md) - ADHD positioning
 
 ---
 

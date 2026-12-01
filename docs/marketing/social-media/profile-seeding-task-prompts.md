@@ -31,7 +31,7 @@ Read these first:
 - docs/marketing/content/drafts/why-i-built-buildos.md
 - docs/marketing/social-media/instagram-voice-quick-ref.md
 - docs/marketing/social-media/instagram-engagement-targets.md
-- docs/marketing/social-media/instagram-niche-expansion-research.md
+- docs/archive/docs/marketing/social-media/instagram-niche-expansion-research.md
 - docs/marketing/social-media/instagram-profiles/README.md
 - docs/marketing/social-media/instagram-profiles/_template.md
 

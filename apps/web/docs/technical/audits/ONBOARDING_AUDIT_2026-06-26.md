@@ -13,7 +13,7 @@
 
 **Verdict:** The flow _mechanically_ onboards well — it collects good signal (intent, stakes, a first project) and the final step is genuinely on-thesis. But it **under-teaches the two things that make BuildOS different** (the messy→structured transformation as a felt "wow," and project memory/continuity), and it **abandons the positioning the moment onboarding ends** (the empty-state dashboard reads like a generic task manager; skippers get nothing). We're onboarding them to _use the buttons_ but not converting them to _the worldview_.
 
-Measured against the positioning matrices (`docs/marketing/strategy/buildos-want-need-painkiller-2026-06-26.md`): the relief promise and the five pains (Overflow→Structure, Stall→Traction, Agent-Fatigue→Calm, Dropped-Threads→Continuity, Leak→Recall) are present in marketing but largely **absent from the first-run product**.
+Measured against the positioning matrices (`docs/archive/docs/marketing/strategy/buildos-want-need-painkiller-2026-06-26.md`): the relief promise and the five pains (Overflow→Structure, Stall→Traction, Agent-Fatigue→Calm, Dropped-Threads→Continuity, Leak→Recall) are present in marketing but largely **absent from the first-run product**.
 
 ---
 

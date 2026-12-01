@@ -445,7 +445,7 @@ off by default until its live-provider path is deliberately enabled and observed
 ## Decisions still requiring evidence
 
 > The final controlled four-case batch passed runtime safety but still did **not** produce a quality
-> winner; see the audit and [bake-off runbook](DEEP_RESEARCH_BAKEOFF_RUNBOOK.md). Fan-out used fewer
+> winner; see the audit and [bake-off runbook](../../../../../../docs/archive/apps/web/docs/technical/architecture/agent-work/DEEP_RESEARCH_BAKEOFF_RUNBOOK.md). Fan-out used fewer
 > tokens and enforced typed provenance, but both roots were partial and one synthesizer returned the
 > placeholder `...`. Single runs completed and cost slightly less, but cited unvisited search
 > candidates; Q2 falsely said OpenRouter has no `max_price` even though the runtime uses and live-

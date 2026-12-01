@@ -71,7 +71,7 @@ into one."
 - Merged-source refusal for scoped `search_project` + `explore_project` ("combined into X", not empty or leftover results): built by the chat-pipeline session (`AgenticChatOntologySearchProjectMergedError`, web route maps it to 409), shipping with its next push; explore handed to it 10-17.
 
 **Coordination (10-17):** the chat-pipeline lean build (another session; see
-`docs/technical/reviews/AGENTIC_CHAT_PIPELINE_AUDIT_2026-10-17.md`) owns these until it pings that
+`docs/archive/docs/technical/reviews/AGENTIC_CHAT_PIPELINE_AUDIT_2026-10-17.md`) owns these until it pings that
 they're stable: worker `agentic-chat/provider/**`, `turn/**`, `stream/**`, `host/config.ts`, web
 `components/agent/**`, `agent-chat-stream-controller`, `worker-transport-client`,
 `routes/api/agent/v2/**`, `worker-turn-preparation.server.ts`, and runtime

@@ -4,8 +4,8 @@ date: 2025-11-04
 status: approved
 phase: agent-chat-integration
 related:
-    - /apps/web/docs/features/ontology/INTELLIGENT_PROJECT_CREATION.md
-    - /apps/web/docs/features/ontology/CRUD_TOOLS_IMPLEMENTATION.md
+    - /docs/archive/apps/web/docs/features/ontology/INTELLIGENT_PROJECT_CREATION.md
+    - /docs/archive/apps/web/docs/features/ontology/CRUD_TOOLS_IMPLEMENTATION.md
     - /apps/web/src/lib/components/agent/ChatInterface.svelte
     - /apps/web/src/routes/api/agent/stream/+server.ts
 path: docs/technical/implementation/PROJECT_CONTEXT_SHIFT_SPEC.md
@@ -930,8 +930,8 @@ Navigate through context history:
 
 ## References
 
-- [Intelligent Project Creation Docs](/apps/web/docs/features/ontology/INTELLIGENT_PROJECT_CREATION.md)
-- [CRUD Tools Implementation](/apps/web/docs/features/ontology/CRUD_TOOLS_IMPLEMENTATION.md)
+- [Intelligent Project Creation Docs](/docs/archive/apps/web/docs/features/ontology/INTELLIGENT_PROJECT_CREATION.md)
+- [CRUD Tools Implementation](/docs/archive/apps/web/docs/features/ontology/CRUD_TOOLS_IMPLEMENTATION.md)
 - [ChatInterface Component](https://github.com/Wolverine971/buildos-platform/blob/fddac8c43063/apps/web/src/lib/components/agent/ChatInterface.svelte)
 - [Agent Stream API](https://github.com/Wolverine971/buildos-platform/blob/cae4fe5ed3ae/apps/web/src/routes/api/agent/stream/%2Bserver.ts)
 - [Chat Context Service](https://github.com/Wolverine971/buildos-platform/blob/cab64225c16d/apps/web/src/lib/services/chat-context-service.ts)

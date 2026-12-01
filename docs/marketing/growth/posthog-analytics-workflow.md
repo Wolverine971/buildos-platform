@@ -2,7 +2,7 @@
 
 # PostHog Analytics Workflow — BuildOS Runbook
 
-> Living runbook. Created 2026-06-26. The Tier-0 foundation for the [Customer Journey audit](../strategy/customer-journey-touchpoints-audit-2026-06-26.md): instrument BuildOS, then pipe the data back into Claude Code so every later tier becomes "ship change → watch the funnel move."
+> Living runbook. Created 2026-06-26. The Tier-0 foundation for the [Customer Journey audit](../../archive/docs/marketing/strategy/customer-journey-touchpoints-audit-2026-06-26.md): instrument BuildOS, then pipe the data back into Claude Code so every later tier becomes "ship change → watch the funnel move."
 
 ---
 
@@ -142,7 +142,7 @@ On top of the MCP, pick one cadence mechanism:
 - **`/posthog` skill** (manual) — you run it; it pulls the 4 key numbers via MCP and writes a dated digest to `docs/marketing/growth/`.
 - **Scheduled cloud agent** (`/schedule`, hands-off) — runs weekly, drops the digest automatically, flags any funnel step that moved >X%.
 
-Either way the digest ties numbers back to the [journey audit](../strategy/customer-journey-touchpoints-audit-2026-06-26.md) tiers: "activation up 6pts after Tier-2 starter-dump shipped," etc.
+Either way the digest ties numbers back to the [journey audit](../../archive/docs/marketing/strategy/customer-journey-touchpoints-audit-2026-06-26.md) tiers: "activation up 6pts after Tier-2 starter-dump shipped," etc.
 
 The full loop: **BuildOS → PostHog → Claude Code (MCP) → weekly written diagnosis.**
 

@@ -9,7 +9,7 @@ path: docs/api/ontology-endpoints.md
 
 > **Recent Updates (2026-01-08)**: Added project graph reorg + full-graph endpoints for node-centric restructuring and planning.
 >
-> **Recent Updates (2026-01-07)**: Auto-organization now manages containment edges for core entities via parent references. See [Ontology Auto-Organization Spec](/docs/specs/ONTOLOGY_AUTO_ORGANIZATION_SPEC.md).
+> **Recent Updates (2026-01-07)**: Auto-organization now manages containment edges for core entities via parent references. See [Ontology Auto-Organization Spec](/docs/archive/docs/specs/ONTOLOGY_AUTO_ORGANIZATION_SPEC.md).
 >
 > **Recent Updates (2024-12-20)**: Schema migration complete. All entities now support soft deletes via `deleted_at`. New dedicated columns: `description`, `content`, `target_date`, `completed_at`, `start_at`. See [Migration Plan](/docs/migrations/active/ONTOLOGY_SCHEMA_MIGRATION_PLAN.md) and [Detailed API Docs](/apps/web/docs/features/ontology/API_ENDPOINTS.md).
 
@@ -26,8 +26,8 @@ All ontology entities now support soft deletes:
 
 ## Related docs
 
-- [Project Ontology Linking Philosophy](/docs/specs/PROJECT_ONTOLOGY_LINKING_PHILOSOPHY.md)
-- [Ontology Auto-Organization Spec](/docs/specs/ONTOLOGY_AUTO_ORGANIZATION_SPEC.md)
+- [Project Ontology Linking Philosophy](/docs/archive/docs/specs/PROJECT_ONTOLOGY_LINKING_PHILOSOPHY.md)
+- [Ontology Auto-Organization Spec](/docs/archive/docs/specs/ONTOLOGY_AUTO_ORGANIZATION_SPEC.md)
 - [Project Graph Query Pattern Spec](/docs/specs/PROJECT_GRAPH_QUERY_PATTERN_SPEC.md)
 
 ## Table of Contents

@@ -1,6 +1,6 @@
 // apps/web/src/lib/services/loop-telemetry.ts
 // Thinking-loop telemetry envelope. Event names and shape come from the loop
-// synthesis (docs/product/thinking-loop-capture-structure-surface-decide-update-2026-07-07.md,
+// synthesis (docs/archive/docs/product/thinking-loop-capture-structure-surface-decide-update-2026-07-07.md,
 // "Metrics And Instrumentation Gaps"). Payloads carry IDs, counts, and stage
 // transitions only — never user content (no titles, drafts, or capture text).
 // Delegates to the PostHog wrapper, so every call is a safe no-op without a

@@ -41,7 +41,7 @@ Content cadence itself lives in `docs/marketing/ops/queue.json`; campaign materi
 ## Ideas (no action needed)
 
 - **Personal-brand throughline** (old tracker 12). The question lives in
-  `docs/marketing/strategy/dj-wayne-personal-brand-vs-projects-2026-06-19.md`. Write the sentence
+  `docs/archive/docs/marketing/strategy/dj-wayne-personal-brand-vs-projects-2026-06-19.md`. Write the sentence
   only if personal-brand content becomes a priority.
 - **Worldbuilding follow-ons** (old tracker 18): content queue, moodboards, Inkprint analog pass, and
   world bible. They're already recorded in the worldbuilding map §4 and `content-queue/`. The 09-10

@@ -10,7 +10,7 @@
 
 - `docs/marketing/strategy/buildos-welcome-sequence.md` (source of truth for copy and tone)
 - `docs/marketing/brand/brand-guide-1-pager.md` (voice, visual)
-- `docs/marketing/growth/growth-audit-2026-04-09.md` (production emergency context)
+- `docs/archive/docs/marketing/growth/growth-audit-2026-04-09.md` (production emergency context)
 - `docs/architecture/diagrams/QUEUE-SYSTEM-FLOW.md`
 - Source architecture from 9takes: `/Users/djwayne/9takes/docs/specs/email-welcome-sequence-system.md`
 

@@ -4,7 +4,7 @@
 
 SvelteKit 2 + Svelte 5 web app for BuildOS. Deployed to Vercel (`nodejs22.x`).
 
-This app hosts the user-facing UI, all REST/SSE API routes, the agentic chat system, brain dump ingestion, ontology-driven project views, dashboard, calendar integration, billing, and marketing pages.
+This app hosts the user-facing UI, all REST/SSE API routes, the agentic chat admission and UI (turns run on the worker), ontology-driven project views, dashboard, calendar integration, billing, and marketing pages.
 
 > For the monorepo-level overview, see the root [README](../../README.md) and [CLAUDE.md](../../CLAUDE.md).
 
@@ -43,8 +43,8 @@ apps/web/src/
 ├── lib/
 │   ├── components/         # UI components, organized by feature
 │   │   └── ui/             # Design-system primitives ($ui alias)
-│   ├── services/           # Client + shared services (brain dump, chat, calendar, ...)
-│   ├── server/             # Server-only: billing, braindump processing, OCR, ontology...
+│   ├── services/           # Client + shared services (chat admission, calendar, ...)
+│   ├── server/             # Server-only: billing, OCR, ontology...
 │   ├── stores/             # Svelte stores
 │   ├── config/             # Feature configuration
 │   ├── supabase/           # Supabase clients (server + admin)
@@ -106,7 +106,7 @@ rg -l "return json\(" src/routes/api --glob '+server.ts'
 
 ### Design system
 
-Current system is **Inkprint** — see [`docs/technical/components/INKPRINT_DESIGN_SYSTEM.md`](./docs/technical/components/INKPRINT_DESIGN_SYSTEM.md). All components must support light + dark modes with the `dark:` prefix.
+Current system is **Inkprint** — see [`apps/web/docs/technical/components/INKPRINT_DESIGN_SYSTEM.md`](./docs/technical/components/INKPRINT_DESIGN_SYSTEM.md). All components must support light + dark modes with the `dark:` prefix.
 
 ## Scripts
 
@@ -146,11 +146,10 @@ Set in env (see root `.env.example`):
 ## Documentation
 
 - [Web docs hub](./docs/README.md)
-- [Navigation index](./docs/NAVIGATION_INDEX.md)
 - [Inkprint design system](./docs/technical/components/INKPRINT_DESIGN_SYSTEM.md)
-- [Features](./docs/features/) — brain dump, agentic chat, calendar, ontology, notifications, onboarding, time blocks, etc.
-- [Technical](./docs/technical/) — architecture, API, testing, deployment, performance
-- [API reference](./docs/technical/api/) — generated via `pnpm docs:api`
+- [Features](./docs/features/) — agentic chat, calendar, ontology, notifications, onboarding, time blocks, etc.
+- [Technical](./docs/technical/) — architecture, API, components, email, deployment runbooks
+- [API conventions](./docs/technical/api/README.md) — route reference regenerates via `pnpm docs:api`
 
 ## Contributing
 

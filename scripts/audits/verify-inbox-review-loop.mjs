@@ -1,6 +1,6 @@
 // scripts/audits/verify-inbox-review-loop.mjs
 // Read-only verification of the AI Inbox / Project Review loop audit baseline.
-// See apps/web/docs/technical/audits/AI_INBOX_PROJECT_REVIEW_LOOP_AUDIT_2026-08-13.md
+// See docs/archive/apps/web/docs/technical/audits/AI_INBOX_PROJECT_REVIEW_LOOP_AUDIT_2026-08-13.md
 // and tasker/52-ai-inbox-review-loop-remediation.md.
 //
 // Usage: node scripts/audits/verify-inbox-review-loop.mjs

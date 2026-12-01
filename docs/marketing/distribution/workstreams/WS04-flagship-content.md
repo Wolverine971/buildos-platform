@@ -37,7 +37,7 @@ Strategy §Part 5 explicitly says stop writing weekly blog posts. One deep piece
 
 - [Brand guide](../../brand/brand-guide-1-pager.md) — voice, terms to avoid at first contact
 - [Anti-AI show-don't-tell strategy](../../strategy/anti-ai-show-dont-tell-strategy.md)
-- [Thinking-environment creator strategy](../../strategy/thinking-environment-creator-strategy.md)
+- [Thinking-environment creator strategy](../../../archive/docs/marketing/strategy/thinking-environment-creator-strategy.md)
 - [Guerrilla content doctrine](../../strategy/buildos-guerrilla-content-doctrine.md) — solo-founder content posture
 - Existing published: `apps/web/src/content/blogs/philosophy/anti-ai-assistant-execution-engine.md` — voice precedent
 

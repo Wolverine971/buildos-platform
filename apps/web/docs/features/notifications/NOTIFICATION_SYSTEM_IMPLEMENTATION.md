@@ -9,7 +9,7 @@
 📚 **Related Documentation:**
 
 - **[Documentation Map](./NOTIFICATION_SYSTEM_DOCS_MAP.md)** - Complete guide to all notification docs and how they interlink
-- [Original Specification](./generic-stackable-notification-system-spec.md) - Full technical specification and design decisions
+- [Original Specification](../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md) - Full technical specification and design decisions
 - [Component Quick Reference](../../../src/lib/components/notifications/README.md) - Fast lookups and code examples
 - [BuildOS CLAUDE.md](../../../../../CLAUDE.md) - Project-wide development guidelines
 - [Component Documentation](#file-structure) - See below for file locations
@@ -20,7 +20,7 @@
 
 Successfully implemented a generic, stackable notification system for BuildOS that transforms the existing `BrainDumpProcessingNotification` into a reusable component system supporting multiple async operations simultaneously.
 
-**See Also:** [Original Specification](./generic-stackable-notification-system-spec.md) for detailed architecture decisions and future roadmap.
+**See Also:** [Original Specification](../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md) for detailed architecture decisions and future roadmap.
 
 ### Key Features
 
@@ -268,7 +268,7 @@ import NotificationTestButtons from '$components/notifications/NotificationTestB
 
 ## Next Steps (Future Phases)
 
-> 📖 **See:** [Original Specification - Section 9: Implementation Phases](./generic-stackable-notification-system-spec.md#9-implementation-phases) for detailed breakdown.
+> 📖 **See:** [Original Specification - Section 9: Implementation Phases](../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md#9-implementation-phases) for detailed breakdown.
 
 ### Phase 2: Brain Dump Integration (Est. 2-4 hours)
 
@@ -386,7 +386,7 @@ apps/web/src/lib/
 
 ## API Reference
 
-> 📖 **See Also:** [Original Specification - Section 4: Store Structure](./generic-stackable-notification-system-spec.md#4-store-structure) for detailed store design.
+> 📖 **See Also:** [Original Specification - Section 4: Store Structure](../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md#4-store-structure) for detailed store design.
 
 ### Store Methods
 

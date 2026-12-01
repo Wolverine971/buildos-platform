@@ -41,7 +41,7 @@ Use:
 
 ### Creator Strategy Doc
 
-- `docs/marketing/strategy/thinking-environment-creator-strategy.md`
+- `docs/archive/docs/marketing/strategy/thinking-environment-creator-strategy.md`
 
 Use:
 

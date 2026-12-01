@@ -302,9 +302,9 @@ The following accounts were removed during the 2026-01-13 audit:
 
 ### Strategy Docs
 
-- **[ADHD Productivity OS Strategy](/docs/marketing/strategy/adhd-productivity-os-strategy.md)** - BuildOS positioning as ADHD productivity OS
-- **[Context Engineering Twitter Strategy](/docs/marketing/social-media/twitter-context-engineering-strategy.md)** - Owning the "Context Engineering" narrative
-- **[ADHD User Segment](/docs/marketing/user-segments/users-adhd.md)** - ADHD user messaging and positioning
+- **[ADHD Productivity OS Strategy](/docs/archive/docs/marketing/strategy/adhd-productivity-os-strategy.md)** - BuildOS positioning as ADHD productivity OS
+- **[Context Engineering Twitter Strategy](/docs/archive/docs/marketing/social-media/twitter-context-engineering-strategy.md)** - Owning the "Context Engineering" narrative
+- **[ADHD User Segment](/docs/archive/docs/marketing/user-segments/users-adhd.md)** - ADHD user messaging and positioning
 
 ### Content & Campaigns
 

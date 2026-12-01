@@ -2,10 +2,10 @@
 
 # Agent Work — Overview & North Star
 
-**Status:** Backend + UI implemented (2026-06-20). Phases 0–5 and Phase 6 V1 are shipped: substrate, runner, dispatch/monitor/steer/answer API, Run Stack + Work Panel + chat integration, **Wave 7 write ops**, **Phase 4 staged mutations (review-before-commit)**, Work Panel manual dispatch with an opt-in review toggle, and saved/scheduled Operatives. Write ops + stage→commit are live-confirmed; Operative manual dispatch + scheduled enqueue are live-smoked via service role. Calendar in runs has an initial worker-safe `CalendarPort` and is env/token gated; live calendar smoke is still pending. Remaining: full calendar staging, live browser UI/calendar passes, polish. See [HANDOFF_2026-06-20](./HANDOFF_2026-06-20.md) (current pickup).
+**Status:** Backend + UI implemented (2026-06-20). Phases 0–5 and Phase 6 V1 are shipped: substrate, runner, dispatch/monitor/steer/answer API, Run Stack + Work Panel + chat integration, **Wave 7 write ops**, **Phase 4 staged mutations (review-before-commit)**, Work Panel manual dispatch with an opt-in review toggle, and saved/scheduled Operatives. Write ops + stage→commit are live-confirmed; Operative manual dispatch + scheduled enqueue are live-smoked via service role. Calendar in runs has an initial worker-safe `CalendarPort` and is env/token gated; live calendar smoke is still pending. Remaining: full calendar staging, live browser UI/calendar passes, polish. See [HANDOFF_2026-06-20](../../../../../../docs/archive/apps/web/docs/technical/architecture/agent-work/HANDOFF_2026-06-20.md) (current pickup).
 **Date:** 2026-06-15 (design) · 2026-06-19 (implementation status)
 **Owner:** DJ
-**Supersedes:** `apps/web/docs/technical/architecture/AGENTIC_CHAT_SUBAGENTS_DESIGN_2026-06-15.md` (v1 in-process plan — see §"What changed")
+**Supersedes:** `docs/archive/apps/web/docs/technical/architecture/AGENTIC_CHAT_SUBAGENTS_DESIGN_2026-06-15.md` (v1 in-process plan — see §"What changed")
 
 ---
 

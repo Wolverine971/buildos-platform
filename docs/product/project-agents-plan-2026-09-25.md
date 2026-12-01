@@ -5,7 +5,7 @@
 **Date:** 2026-09-25
 **Status:** 9takes steward beta BUILT 2026-09-26 (uncommitted); writes to 9takes and the deploy wait on DJ. Tracker: `tasker/110-project-steward-beta.md`.
 **Owner:** DJ
-**Background:** `docs/product/day-30-moat-context-compounding-2026-07-07.md` (the context moat), and
+**Background:** `docs/archive/docs/product/day-30-moat-context-compounding-2026-07-07.md` (the context moat), and
 `tasker/98-specialist-workflow-step-limits-speed-value.md` (the specialist test that led here).
 
 ## Settled 2026-09-26 (DJ, after the review)

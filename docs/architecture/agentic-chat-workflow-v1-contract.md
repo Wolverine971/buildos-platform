@@ -4,7 +4,7 @@
 
 **Status:** **Interface freeze ready** (2026-09-14). Storage and readers are
 implemented with every writer off; see section 16 and the
-[Task 85 receipt](../technical/reviews/CHAT_WORKFLOW_TASK85_DURABLE_CONTRACTS_2026-09-14.md).
+[Task 85 receipt](../archive/docs/technical/reviews/CHAT_WORKFLOW_TASK85_DURABLE_CONTRACTS_2026-09-14.md).
 
 **Source baseline:** `c324762250e8c9546d63cf1dada4b6c885d36974` plus coordinator-recorded
 executable dirty-tree SHA-256
@@ -27,7 +27,7 @@ freeze prerequisites were resolved as follows:
    ACK") (**satisfied 2026-09-14**).
 
 The 83-dependent values below come from Tasker 83's closed role contract
-(2026-09-14; see the [Task 83 receipt](../technical/reviews/CHAT_WORKFLOW_TASK83_BOUNDED_REVIEWS_2026-09-14.md)).
+(2026-09-14; see the [Task 83 receipt](../archive/docs/technical/reviews/CHAT_WORKFLOW_TASK83_BOUNDED_REVIEWS_2026-09-14.md)).
 They are marked **(83)**. Where implementation settled a question the proposal left
 open, the text below states the implemented rule and section 16 lists each amendment.
 
@@ -1080,7 +1080,7 @@ provider cost rows are ordinary mutation effects.
 - **Done 2026-09-14:** 83's closed role contract replaced the provisional report schema
   and output ceilings (sections 3, 4 and 7). 85 adds evidence-reference `kind`/`version`
   against the durable context. See the
-  [Task 83 receipt](../technical/reviews/CHAT_WORKFLOW_TASK83_BOUNDED_REVIEWS_2026-09-14.md).
+  [Task 83 receipt](../archive/docs/technical/reviews/CHAT_WORKFLOW_TASK83_BOUNDED_REVIEWS_2026-09-14.md).
 - **Done 2026-09-14:** 84's receipt names are reconciled and its two-checkpoint proof
   exists (section 9).
 - **Waived by DJ 2026-09-14:** accepting the 82/84 stabilization gate before freeze.

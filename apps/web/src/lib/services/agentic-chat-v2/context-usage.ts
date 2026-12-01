@@ -11,7 +11,7 @@ const DEFAULT_FASTCHAT_TOKEN_BUDGET = 15000;
 // stream orchestrator to gate maxToolRounds and (in future) to trigger the
 // saturation ledger's must_synthesize state. Sized for modern context windows
 // (≥128k) with a conservative safety margin. Env-overridable for per-model
-// tuning. See docs/specs/agent-token-tracking-investigation-2026-05-12.md
+// tuning. See docs/archive/docs/specs/agent-token-tracking-investigation-2026-05-12.md
 // for why this is a distinct number from the UI budget.
 const DEFAULT_ORCHESTRATION_TOKEN_BUDGET = 80000;
 

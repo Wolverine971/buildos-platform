@@ -20,7 +20,7 @@
  * - Layout shift (CLS): 0 (skeleton matches final dimensions)
  *
  * Documentation:
- * - Performance Spec: /apps/web/docs/technical/performance/PROJECT_PAGE_INSTANT_LOAD.md
+ * - Performance Spec: /docs/archive/apps/web/docs/technical/performance/PROJECT_PAGE_INSTANT_LOAD.md
  * - Ontology System: /apps/web/docs/features/ontology/README.md
  * - Data Models: /apps/web/docs/features/ontology/DATA_MODELS.md
  */

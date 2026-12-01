@@ -542,7 +542,7 @@ Run worker tests with `cd apps/worker && pnpm test:run` (all) or `pnpm test path
 
 - `apps/worker/docs/features/daily-briefs/README.md` — feature overview + active-flow summary.
 - `apps/worker/docs/features/daily-briefs/daily-brief-exponential-backoff-spec.md` — backoff behavior + known gaps.
-- `apps/worker/docs/features/daily-briefs/calendar-section-plan.md` + `calendar-recommendations-research.md` — calendar section design.
+- `docs/archive/apps/worker/docs/features/daily-briefs/calendar-section-plan.md` + `calendar-recommendations-research.md` — calendar section design.
 - `apps/worker/docs/WORKER_JOBS_AND_FLOWS.md` — all worker job types.
 - `docs/specs/daily-brief-voice-narration-2026-05-13.md` — voice narration spec.
 - `apps/web/docs/technical/api/endpoints/daily-briefs.md` — web API (⚠️ still describes legacy tables/SSE; ontology + Railway-queue path supersede it).

@@ -91,7 +91,7 @@ shared_projects_decision_required`). - Project DELETE always soft-deletes now, d
 
 **Status:** Migrations applied to prod (2026-09-24, all 10 in `190000`–`190600`, recorded in history). Code is uncommitted and not deployed. See
 "Progress" below. · **Opened:** 2026-09-24 · **Owner:** DJ (approvals)
-**Source:** building `scan_email_inbox` (`docs/architecture/JEV_EMAIL_SCAN_2026-09-24.md`) exposed a
+**Source:** building `scan_email_inbox` (`docs/archive/docs/architecture/JEV_EMAIL_SCAN_2026-09-24.md`) exposed a
 gap. `/privacy` promises that "the read-only Gmail tool does not create a durable BuildOS copy of
 retrieved message bodies." Yet from the worker cutover (2026-09-04) until `d27da1ccd` (2026-09-24),
 full Gmail results (subjects, senders, snippets, bodies) were written to `chat_tool_executions` and to
@@ -321,7 +321,7 @@ went with them.
 - Other sessions commit the shared tree with "updates" commits. Commit with an explicit pathspec.
 - Related: [36 — Gmail relevance Phase A](36-gmail-project-relevance-phase-a.md) (retention receipt),
   [76 — Production database security](76-production-database-security-containment.md),
-  `docs/architecture/JEV_EMAIL_SCAN_2026-09-24.md`.
+  `docs/archive/docs/architecture/JEV_EMAIL_SCAN_2026-09-24.md`.
 
 ## Moved in from closed trackers (2026-11-25)
 

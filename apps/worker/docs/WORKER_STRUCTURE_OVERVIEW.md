@@ -60,19 +60,29 @@ apps/worker/
       backfillStartHereDocuments.ts
     workers/
       agent-run/
+      agentic-chat/
       assets/
-      braindump/
       brief/
       briefAudio/
       calendar/
       chat/
+      consolidation/
+      cycle/
+      document-digest/
+      embeddings/
+      export/
+      freshness-radar/
+      knowledge/
+      libri/
       notification/
-      onboarding/
       ontology/
-      project-icon/
+      project-emoji/
       project-loop/
       sms/
+      tables/
+      task-entities/
       voice-notes/
+      workspace-suggest/
       shared/
   tests/
   docs/

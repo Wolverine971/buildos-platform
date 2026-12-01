@@ -7,7 +7,7 @@
 
 ## Why this is next
 
-The 2026-10-04 funnel refresh (`docs/research/activation-funnel-2026-10-04.md`) and the 2026-10-08
+The 2026-10-04 funnel refresh (`docs/archive/docs/research/activation-funnel-2026-10-04.md`) and the 2026-10-08
 production read say the same thing: day one works (about half of new signups make a project
 within a few minutes), and nobody comes back. Zero independent new users did anything on a later
 day in all of 2026. This test is the cheapest way to watch five real people hit that wall, or not,
@@ -52,7 +52,7 @@ records the commit and the first live email.
 The protocol wants independent writers/creators with one substantial current project, and not only
 friends. Candidate sources already in the repo, in order of warmth:
 
-1. **Stage 3+ writer relationships** in `docs/marketing/campaigns/creator-acquisition/02-watering-hole-map.md`
+1. **Stage 3+ writer relationships** in `docs/archive/docs/marketing/campaigns/creator-acquisition/02-watering-hole-map.md`
    (people who have already replied to DJ). Best fit for P1–P2.
 2. **Past signups who made a project and left** (`docs/marketing/campaigns/beta-reactivation/STRATEGY-2026-09-10.md`
    cohort rules). They already understood enough to try once; P3–P4. Verify eligibility and that

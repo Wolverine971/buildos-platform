@@ -288,7 +288,7 @@ None - all mobile optimizations working as expected.
 
 - **Mobile Best Practices:** `/apps/web/docs/technical/MOBILE_RESPONSIVE_BEST_PRACTICES.md` (20,000+ words)
 - **Modal Mobile Optimization:** `/apps/web/docs/technical/components/modals/MODAL_V2_IMPLEMENTATION_SUMMARY.md`
-- **BuildOS Style Guide:** `/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md`
+- **BuildOS Style Guide:** `/docs/archive/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md`
 - **Agent Chat Mobile Optimization:** `/apps/web/docs/technical/components/agent/AGENT_CHAT_MOBILE_OPTIMIZATION.md`
 
 ---

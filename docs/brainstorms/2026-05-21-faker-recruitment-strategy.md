@@ -2,11 +2,11 @@
 date: 2026-05-21
 title: Recruiting the First Fakers — Strategy + Playbook
 status: draft-for-action
-parent_strategy: docs/brainstorms/2026-05-21-buildos-canvas-strategy-and-phased-plan.md
+parent_strategy: docs/archive/docs/brainstorms/2026-05-21-buildos-canvas-strategy-and-phased-plan.md
 related_docs:
     - ai-influencers.md
-    - docs/brainstorms/2026-05-21-agent-host-story.md
-    - docs/brainstorms/2026-05-21-first-60-seconds-design.md
+    - docs/archive/docs/brainstorms/2026-05-21-agent-host-story.md
+    - docs/archive/docs/brainstorms/2026-05-21-first-60-seconds-design.md
 target_phase: Phase C
 path: docs/brainstorms/2026-05-21-faker-recruitment-strategy.md
 ---

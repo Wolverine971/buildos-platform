@@ -36,7 +36,7 @@ Read these before anything else. They define the entire scan.
 3. **Brand guardrails:** `docs/marketing/brand/brand-guide-1-pager.md`
 4. **Strategy:** `buildos-strat.md` §Part 4 (Reddit Strategy)
 5. **Anti-AI positioning:** `docs/marketing/strategy/anti-ai-show-dont-tell-strategy.md`
-6. **Creator wedge:** `docs/marketing/strategy/thinking-environment-creator-strategy.md`
+6. **Audience evidence:** `docs/marketing/SYNTHESIS-personas-and-segments.md`
 
 ### Check for duplicates
 
@@ -379,7 +379,7 @@ Every thread you surface must respect these, or the recommendation is invalid:
 | `docs/marketing/social-media/reddit/subreddit-profiles/INDEX.md`                              | Per-sub profile database                               |
 | `docs/marketing/social-media/reddit/subreddit-profiles/{sub}.md`                              | Rules, culture, thread types, voice notes (per sub)    |
 | `docs/marketing/social-media/reddit/tools/fetch-sub.sh`                                       | Rate-limit-aware JSON API fetcher                       |
-| `docs/marketing/social-media/reddit/reddit-subreddit-research-spec.md`                        | Research spec that generated the profiles (archived, re-runnable) |
+| `docs/archive/docs/marketing/social-media/reddit/reddit-subreddit-research-spec.md`           | Research spec that generated the profiles (archived, re-runnable) |
 | `buildos-strat.md` §Part 4                                                                    | Reddit strategy (source of truth)                      |
 | `buildos-strat-tasks.md` T3 / T10                                                             | Research + karma-accumulation tasks                    |
 | `docs/marketing/brand/brand-guide-1-pager.md`                                                 | Voice + terms guardrails                               |

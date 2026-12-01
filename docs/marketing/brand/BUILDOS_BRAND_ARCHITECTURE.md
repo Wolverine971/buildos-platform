@@ -8,7 +8,7 @@ related_docs:
     - /docs/marketing/strategy/buildos-marketing-strategy-2026.md
     - /docs/marketing/brand/brand-guide-1-pager.md
     - /docs/marketing/strategy/buildos-guerrilla-content-doctrine.md
-    - /docs/marketing/brand/BUILDOS_BRAND_AESTHETIC_COMPLETE.md
+    - /docs/archive/docs/marketing/brand/BUILDOS_BRAND_AESTHETIC_COMPLETE.md
     - /docs/marketing/brand/BUILDOS_REAL_MEDIA_POLICY.md
     - /docs/marketing/brand/BUILDOS_PROOF_AND_PRESENCE_DOCTRINE.md
 path: docs/marketing/brand/BUILDOS_BRAND_ARCHITECTURE.md
@@ -16,9 +16,9 @@ path: docs/marketing/brand/BUILDOS_BRAND_ARCHITECTURE.md
 
 # BuildOS Brand Architecture
 
-Current rollout: [approved wording, channel copy, demo, and user test](../strategy/project-workspace-rollout-2026-09-10.md).
-“Thinking environment” remains background philosophy, not the first-contact description.
-Authors and the return-to-work benefit remain hypotheses to validate.
+Positioning update (2026-11-30): BuildOS uses four interchangeable framings (thinking environment,
+project workspace you can talk to, agent surface, collaborative project environment). The
+[brand guide](brand-guide-1-pager.md#interchangeable-framings) says which fits which reader; it overrides any "one category" language below.
 
 ## Purpose
 
@@ -38,7 +38,7 @@ Use this as the canonical abstraction layer above individual campaigns and below
 
 BuildOS should present one stable public identity:
 
-- **Category:** project workspace you can talk to
+- **Category:** one of four interchangeable framings (see the brand guide); default first contact is "project workspace you can talk to"
 - **Promise:** turn messy thinking into structured work
 - **Benefit to demonstrate:** the project remembers
 - **Long-term value hypothesis:** context compounds
@@ -109,18 +109,18 @@ The media layer is proof.
 
 Each phrase has a role. The mistake is letting multiple phrases compete for the same role.
 
-| Phrase                                                                                         | Role                              | Use It For                                                                                                        | Do Not Use It For                                                          |
-| ---------------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| **A project workspace you can talk to**                                                        | Public category                   | Homepage, hero copy, first-contact messaging, creator-facing positioning                                          | Investor-only architecture framing                                         |
-| **Turn messy thinking into structured work**                                                   | Core promise                      | Hero lines, social hooks, demos, product description                                                              | Deep technical explanation                                                 |
-| **The project remembers**                                                                      | Supporting benefit                | Proof layer, feature explanation, comparison copy                                                                 | Top-level category                                                         |
-| **Context compounds**                                                                          | Value hypothesis                  | Second-layer explanation, blog, investor decks, product philosophy                                                | First-contact headline                                                     |
-| **BuildOS is where humans keep judgment, context, and control as AI makes execution abundant** | Strategic thesis / why-now bridge | Founder narrative, About-page philosophy, investor materials, essays, and agent-era campaigns after product proof | Public category, first-screen acquisition copy, creator CTA, or product UI |
-| **Builder operating system**                                                                   | Channel translation               | X, founder voice, indie-builder audiences, selected founder-led copy                                              | Universal homepage category                                                |
-| **AI project collaboration**                                                                   | Experience / campaign framing     | Specific campaigns about “works with you,” handoffs, team or shared-context stories                               | Canonical public category                                                  |
-| **Context infrastructure**                                                                     | Technical / investor framing      | Fundraising, architecture docs, product internals, technical essays                                               | Hero copy, broad public acquisition                                        |
-| **Context engineering**                                                                        | Technical thesis                  | Thought leadership, engineering essays, investor explanation, AI-native audiences                                 | General consumer-facing front door                                         |
-| **ADHD / scattered minds**                                                                     | Affinity wedge                    | Founder truth, trust-building, specific audience campaigns, proof stories                                         | Sole front door for the company                                            |
+| Phrase                                                                                                                                           | Role                              | Use It For                                                                                                        | Do Not Use It For                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **Four interchangeable framings** (thinking environment · project workspace you can talk to · agent surface · collaborative project environment) | Public category                   | One per surface, matched to the reader; see the brand guide's framing table                                       | Investor-only architecture framing                                         |
+| **Turn messy thinking into structured work**                                                                                                     | Core promise                      | Hero lines, social hooks, demos, product description                                                              | Deep technical explanation                                                 |
+| **The project remembers**                                                                                                                        | Supporting benefit                | Proof layer, feature explanation, comparison copy                                                                 | Top-level category                                                         |
+| **Context compounds**                                                                                                                            | Value hypothesis                  | Second-layer explanation, blog, investor decks, product philosophy                                                | First-contact headline                                                     |
+| **BuildOS is where humans keep judgment, context, and control as AI makes execution abundant**                                                   | Strategic thesis / why-now bridge | Founder narrative, About-page philosophy, investor materials, essays, and agent-era campaigns after product proof | Public category, first-screen acquisition copy, creator CTA, or product UI |
+| **Builder operating system**                                                                                                                     | Channel translation               | X, founder voice, indie-builder audiences, selected founder-led copy                                              | Universal homepage category                                                |
+| **AI project collaboration**                                                                                                                     | Experience / campaign framing     | Specific campaigns about “works with you,” handoffs, team or shared-context stories                               | Canonical public category                                                  |
+| **Context infrastructure**                                                                                                                       | Technical / investor framing      | Fundraising, architecture docs, product internals, technical essays                                               | Hero copy, broad public acquisition                                        |
+| **Context engineering**                                                                                                                          | Technical thesis                  | Thought leadership, engineering essays, investor explanation, AI-native audiences                                 | General consumer-facing front door                                         |
+| **ADHD / scattered minds**                                                                                                                       | Affinity wedge                    | Founder truth, trust-building, specific audience campaigns, proof stories                                         | Sole front door for the company                                            |
 
 ---
 

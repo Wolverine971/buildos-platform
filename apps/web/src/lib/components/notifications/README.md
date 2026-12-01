@@ -11,7 +11,7 @@
 
 - **[Documentation Map](../../../../docs/features/notifications/NOTIFICATION_SYSTEM_DOCS_MAP.md)** - Guide to all notification docs and where to find things
 - [Implementation Summary](../../../../docs/features/notifications/NOTIFICATION_SYSTEM_IMPLEMENTATION.md) - Complete implementation details
-- [Original Specification](../../../../docs/features/notifications/generic-stackable-notification-system-spec.md) - Full technical spec
+- [Original Specification](../../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md) - Full technical spec
 - [Main CLAUDE.md](../../../../../../CLAUDE.md#documentation) - Project guidelines
 
 🔗 **Key Files:**
@@ -313,6 +313,6 @@ onDestroy(() => {
 ## Need Help?
 
 1. Check [Implementation Summary](../../../../docs/features/notifications/NOTIFICATION_SYSTEM_IMPLEMENTATION.md) for complete details
-2. Review [Original Specification](../../../../docs/features/notifications/generic-stackable-notification-system-spec.md) for architecture
+2. Review [Original Specification](../../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md) for architecture
 3. Look at `NotificationTestButtons.svelte` for usage examples
 4. Check inline code comments in `notification.store.ts`

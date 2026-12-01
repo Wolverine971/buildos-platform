@@ -1,227 +1,67 @@
 <!-- apps/web/docs/README.md -->
 
-# Web App Documentation
-
-## 🧭 Quick Navigation
-
-**📍 NEW: [NAVIGATION INDEX](./NAVIGATION_INDEX.md)** - Complete guide to finding any documentation quickly
-
-## 🌐 Deployment Target: Vercel
-
-This is **web app-specific** documentation (`/apps/web`).
-
-**For worker docs**, see `/apps/worker/docs/`
-**For shared concerns**, see `/docs/`
-
-## What This App Does
-
-- User-facing UI (brain dumps, projects, calendar, dashboard)
-- SvelteKit API routes (SSE streaming, CRUD operations)
-- Real-time updates via Supabase subscriptions
-- Google Calendar integration (frontend + API)
-- Stripe payments (optional, via `PRIVATE_ENABLE_STRIPE` flag)
-
-## Tech Stack
-
-- **Framework:** SvelteKit 2 + Svelte 5 (runes syntax)
-- **Database:** Supabase (via `@buildos/supabase-client`)
-- **Auth:** Supabase Auth + Google OAuth
-- **AI:** OpenRouter primary via shared LLM services, with OpenAI/Anthropic fallbacks where configured
-- **Deployment:** Vercel (serverless functions)
-- **Shared Packages:** `@buildos/shared-types`, `@buildos/supabase-client`
-
-## Documentation Structure
-
-| Folder               | Contents                          | README | Key Documents                                                      |
-| -------------------- | --------------------------------- | ------ | ------------------------------------------------------------------ |
-| `/features/`         | Feature specs and designs         | Yes    | agentic-chat, calendar, notifications, ontology, onboarding        |
-| `/design/`           | Design system and UI specs        | Yes    | design principles, page patterns, context architecture             |
-| `/development/`      | Dev guides and conventions        | Yes    | testing, patterns, setup, migration tracking                       |
-| `/operations/`       | Deployment and ops                | Yes    | Vercel config, deployment runbooks                                 |
-| `/migrations/`       | Migration tracking                | Yes    | completed migration notes                                          |
-| `/integrations/`     | Third-party services              | Yes    | integration notes for external services                            |
-| `/prompts/`          | LLM prompt templates              | Yes    | brain dump prompts, agent prompts, compression prompts             |
-| `/technical/`        | Detailed technical documentation  | Yes    | architecture, API, audits, components, database, services, testing |
-| `/technical/audits/` | Technical audits and review plans | No     | current implementation audits and handoffs                         |
-
-**Note:**
-
-- Some documentation exists in both `/features/` and `/technical/` for comprehensive coverage
-- Current audit/review work lives under `/technical/audits/`
-
-## Quick Start for LLM Agents
-
-### Understanding a Feature
-
-1. Read spec: `/features/[feature-name]/`
-2. Check detailed architecture: `/technical/architecture/[feature-name].md`
-3. Review components: `/apps/web/src/lib/components/[feature]/`
-4. Check API: `/technical/api/endpoints/[feature].md`
-
-### Adding a Feature
-
-1. Create spec: `/features/[new-feature]/README.md`
-2. Document architecture: `/technical/architecture/[new-feature].md`
-3. Document API: `/technical/api/endpoints/[new-feature].md`
-4. Implement in: `/apps/web/src/`
-5. Add tests: `/apps/web/src/lib/**/__tests__/`
-6. Update this README with new feature
-
-### Debugging
-
-1. Check runbooks: `/operations/runbooks/`
-2. Review technical docs: `/technical/deployment/runbooks/`
-3. Check Vercel logs
-4. Review error logs in database
-
-## Key Features
-
-### 🤖 Agentic Chat
-
-**Location:** `/features/agentic-chat/`
-**Implementation Status:** Current V2 stream/prewarm path documented as of July 2026
-
-Production chat surface with:
-
-- V2 stream API, cancel API, and prepared-prompt prewarm
-- Context/project/focus routing
-- Tool discovery and direct tool execution
-- Turn observability, timing metrics, and session persistence
-- Image attachments with stream-time validation
-
-### Brain Dump System
-
-**Location:** `/features/braindump-context/`
-
-Stream-of-consciousness input that AI processes into projects and tasks. Supports:
-
-- Text and voice input
-- Dual processing for complex brain dumps
-- Short processing for quick updates
-- Real-time streaming progress
-- Phase generation with intelligent scheduling
-
-### Calendar Integration
-
-**Location:** `/features/calendar-integration/`  
-**Architecture:** `/technical/architecture/calendar-sync.md`
-
-Google Calendar sync with bidirectional updates:
-
-- OAuth integration
-- Event sync
-- Webhook notifications
-- Conflict resolution
-- Task scheduling based on calendar availability
-
-### Notification System
-
-**Location:** `/features/notifications/`  
-**Implementation:** `NOTIFICATION_SYSTEM_IMPLEMENTATION.md`
-
-Stackable notification system for long-running processes:
-
-- Minimized view
-- Modal view
-- Background processing
-- Multiple concurrent notifications
-
-### Project Management
-
-**Location:** `/features/` (various project-related docs)
-**API:** `/technical/api/endpoints/projects.md`
-
-Project and task organization:
-
-- Project creation and management
-- Task lists with priorities
-- Phase-based organization
-- Calendar integration
-
-### Admin Dashboard (LLM Usage Tracking)
-
-**Location:** `/features/admin-dashboard/`
-**Implementation:** `/technical/services/LLM_USAGE_IMPLEMENTATION_SUMMARY.md`
-
-Admin dashboard for monitoring LLM API usage, costs, and performance:
-
-- Real-time usage metrics and cost tracking
-- Model and operation breakdowns
-- User cost analytics
-- Performance monitoring
-
-## 🔍 Feature Audits & Implementation Status
-
-**Location:** `/technical/audits/`
-
-Comprehensive reviews, repair plans, and handoffs for current implementation work. Recent examples include:
-
-- Agentic chat live sync, search, security, and empty-synthesis repair plans
-- Admin chat/session extraction and analytics audits
-- Onboarding and marketing-site implementation reviews
-
-## Development Commands
-
-```bash
-# Development
-pnpm dev               # Standard dev server
-pnpm dev:split         # Dev with type checking in parallel (recommended)
-pnpm dev:clean         # Clear local Vite/SvelteKit cache, then start dev
-
-# Testing
-pnpm test              # Unit tests
-pnpm test:watch        # Watch mode
-pnpm test:llm          # LLM prompt tests (costs money - uses OpenAI API)
-
-# Code Quality
-pnpm typecheck         # Type checking
-pnpm lint              # Lint code
-pnpm lint:fix          # Auto-fix linting issues
-
-# Building
-pnpm build             # Production build
-cd ../.. && pnpm build --filter=@buildos/web  # Build from monorepo root
-```
-
-## Environment Variables
-
-See [Deployment Environment Checklist](/docs/operations/environment/DEPLOYMENT_ENV_CHECKLIST.md) for complete list.
-
-**Essential variables:**
-
-```bash
-PUBLIC_SUPABASE_URL=
-PUBLIC_SUPABASE_ANON_KEY=
-PRIVATE_SUPABASE_SERVICE_KEY=
-PRIVATE_OPENROUTER_API_KEY=
-PRIVATE_OPENAI_API_KEY=
-PUBLIC_GOOGLE_CLIENT_ID=
-PRIVATE_GOOGLE_CLIENT_SECRET=
-```
-
-## Deployment
-
-See `/operations/deployment/` for complete deployment guides:
-
-- [Vercel Configuration Guide](operations/deployment/VERCEL_CONFIGURATION_GUIDE.md)
-- [Deployment Checklist](operations/deployment/READY_TO_DEPLOY.md)
-- [Vercel Deployment Fix](operations/deployment/VERCEL_DEPLOYMENT_FIX.md)
-
-## Migrations
-
-Migration notes live in `/migrations/` with completed migration records under `/migrations/completed/`.
-
-## Related Documentation
-
-- **System-wide**: `/docs/architecture/`
-- **Worker service**: `/apps/worker/docs/`
-- **Shared types**: `/packages/shared-types/`
-- **Deployment Topology**: `/docs/DEPLOYMENT_TOPOLOGY.md`
-- **Task Index**: `/docs/TASK_INDEX.md`
-
-## More docs
-
-- [PENTEST_2026-06-22_ADVERSARIAL_ASSESSMENT.md](./features/agentic-chat/PENTEST_2026-06-22_ADVERSARIAL_ASSESSMENT.md) — chat security assessment; defines the A-numbers used in `features/agentic-chat/pentesting/TEST_MATRIX.md`; cross-project write scope findings (A3/A4) are not fully closed
-- [BRAND_KIT.md](./business/BRAND_KIT.md) — brand kit for outside design tools (logo files, colors, type); taglines predate the current positioning
-- [RICH_MARKDOWN_EDITOR_SPEC.md](./features/collaborative-editor/RICH_MARKDOWN_EDITOR_SPEC.md) — document editor spec; autosave and CodeMirror shipped, the real-time collaboration tier is unbuilt
-- [2026-08-02-ontology-crud-simplification.md](./migrations/active/2026-08-02-ontology-crud-simplification.md) — open tracker: atomic ontology create/update/delete
+# Web App Docs
+
+Docs for `apps/web` (SvelteKit 2 + Svelte 5 on Vercel). This is the only index for this folder.
+Code is the source of truth: when a doc and the code disagree, trust the code and fix the doc.
+
+Start with `apps/web/AGENTS.md` (Svelte workflow, validation gate). Monorepo-wide docs live in
+`docs/`; the worker's in `apps/worker/docs/README.md`.
+
+## What the app is today
+
+- **Capture + execution:** the agentic chat modal. Turns are admitted by the web app and run on
+  the chat worker. The brain dump modal was deprecated on 2026-04-17
+  ([summary](./features/BRAIN_DUMP_ERA-SUMMARY.md)).
+- **Data model:** the ontology (`onto_*` tables: projects, tasks, goals, plans, milestones, risks,
+  documents, edges). The old `projects` / `tasks` / `phases` model is gone.
+- **Other surfaces:** dashboard + AI Inbox, project page, documents, daily briefs (generated by the
+  worker), Google Calendar sync, notifications, history, time blocks, knowledge (people/orgs),
+  public pages, billing, admin.
+
+## Most-used docs
+
+| Need                     | Doc                                                                                                                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Design system (Inkprint) | [technical/components/INKPRINT_DESIGN_SYSTEM.md](./technical/components/INKPRINT_DESIGN_SYSTEM.md)                                                                                                      |
+| Agentic chat map         | [features/agentic-chat/README.md](./features/agentic-chat/README.md)                                                                                                                                    |
+| Ontology model           | [features/ontology/README.md](./features/ontology/README.md), [DATA_MODELS](./features/ontology/DATA_MODELS.md), [TYPE_KEY_TAXONOMY](./features/ontology/TYPE_KEY_TAXONOMY.md)                          |
+| Web API conventions      | [technical/api/README.md](./technical/api/README.md)                                                                                                                                                    |
+| Modals                   | [technical/components/modals/README.md](./technical/components/modals/README.md)                                                                                                                        |
+| UI audit workflow        | [hyperplexed playbook](./technical/components/hyperplexed/HYPERPLEXED_DESIGN_PLAYBOOK.md) and [tracker](./technical/components/hyperplexed/HYPERPLEXED_AUDIT_TRACKER.md) (used by `/hyperplexed-audit`) |
+| Deploy                   | `vercel.json`, [technical/deployment/](./technical/deployment/VERCEL_DEPLOYMENT.md) + runbooks                                                                                                          |
+| Database schema          | `.claude/skills/supabase/references/schema.md` (generated), `packages/shared-types/src/`                                                                                                                |
+
+## Folder map
+
+| Folder                           | What's in it                                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `features/agentic-chat/`         | Chat map, pen-test assessment, pen-test kit                                                                                     |
+| `features/ontology/`             | Ontology reference: data models, naming, type keys, API, specs                                                                  |
+| `features/document-service/`     | Document editor/history program (Steps 1-3) and its open handoffs                                                               |
+| `features/notifications/`        | Notification stack, preferences, shared-project activity                                                                        |
+| `features/calendar-integration/` | Google Calendar sync and the dashboard calendar                                                                                 |
+| `features/onboarding/`           | Current onboarding (V3) and the first-capture rebuild spec                                                                      |
+| `features/time-blocks/`          | Time blocks spec (`/time-blocks`)                                                                                               |
+| `features/project-sharing/`      | Membership, invites, actor attribution                                                                                          |
+| `features/*` (other)             | admin dashboard, agent-call, history page, integrations, public pages, activity log + next step, rich editor spec               |
+| `technical/architecture/`        | Agent Work substrate (`agent-work/START-HERE.md`), AI Inbox, knowledge layer, calendar flows, email system                      |
+| `technical/components/`          | Inkprint, modals, toasts, spacing, voice, hyperplexed UI audits                                                                 |
+| `technical/email/`               | Gmail ingestion program (phases, handoffs, decisions)                                                                           |
+| `technical/api/endpoints/`       | Hand-written endpoint docs (calendar, daily briefs, notification prefs, voice notes)                                            |
+| `technical/deployment/runbooks/` | Incident runbooks (database, auth, connections, performance)                                                                    |
+| `technical/` (other)             | audits still referenced by skills, calendar tracking, logger, voice transcription, PWA, mobile responsive guide, Svelte 5 runes |
+| `migrations/active/`             | Ontology CRUD simplification (started 2026-08-02)                                                                               |
+| `design/`                        | UX principles, audit cheat sheet, calendar and context-format design notes                                                      |
+| `content/`, `business/`          | Content strategy, blog drafts, brand kit, copy phonebook (marketing lane)                                                       |
+
+## Retired systems
+
+Short summaries of what each was, what replaced it, and what's still true:
+
+- [Brain dump era](./features/BRAIN_DUMP_ERA-SUMMARY.md): brain dump modal, phase generation, PDF export, old prompts
+- [Pre-worker chat runtime](./features/CHAT_RUNTIME_HISTORY-SUMMARY.md): chat-system v1, web SSE runtime, 2026 chat audits
+- [Pre-Inkprint design systems](./technical/PRE_INKPRINT_DESIGN-SUMMARY.md): Apple-style guide, Scratchpad Ops
+
+The full originals are in `docs/archive/apps/web/docs/` (hidden from search; read only when you
+need the history).

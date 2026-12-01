@@ -8,10 +8,10 @@
 
 Start with the behavior that could fail, then choose the narrowest runner that exercises it.
 Use [the behavior risk matrix](./COVERAGE_MATRIX.md) and
-[the October audit](./TEST_AUDIT_2026-10-26.md) to choose missing contracts.
+[the October audit](../archive/docs/testing/TEST_AUDIT_2026-10-26.md) to choose missing contracts.
 Do not infer coverage from a count of test files or from a mock returning the expected value.
 For concrete keep/remove/rewrite decisions, see
-[the November test value audit](./TEST_VALUE_AUDIT_2026-11-17.md). The
+[the November test value audit](../archive/docs/testing/TEST_VALUE_AUDIT_2026-11-17.md). The
 [chat failure scenario index](./AGENTIC_CHAT_FAILURE_SCENARIOS.md) maps failure cases to their
 owning tests without treating test names as executable coverage.
 

@@ -4,7 +4,7 @@
 //   - version numbers survive a concurrent writer claiming the same number
 //   - an open coalescing window is distinguishable from a sealed revision
 //
-// See apps/web/docs/features/document-service/SWITCHING_BAR_AND_REVISED_ROADMAP_2026-08-26.md §5.
+// See docs/archive/apps/web/docs/features/document-service/SWITCHING_BAR_AND_REVISED_ROADMAP_2026-08-26.md §5.
 
 import { describe, expect, it } from 'vitest';
 import {

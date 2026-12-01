@@ -1,9 +1,11 @@
 ---
 name: marketing
-description: One command to run BuildOS marketing ops from a durable queue instead of memory. Reads docs/marketing/ops/queue.json + cadence.json, runs the deterministic status engine (scripts/marketing/ops/status.mjs), and routes into the four pipeline stages — QUEUE/STATUS, ASSETS, PUBLISH, ENGAGE/LEARN — reusing the anti-feed, draft-anti-feed-blog, ideate/moodboard, and platform warmup skills. Triggers on "/marketing", "marketing status", "what's due to post", "marketing backlog", "spin up what I need to post", "log metrics for X", "what marketing is overdue".
+description: "Run BuildOS marketing ops from the durable queue: what's due or overdue to post, the marketing backlog, spinning up assets, publishing, and logging metrics."
 ---
 
 # Marketing Ops Pipeline
+
+**When to use:** "/marketing", "marketing status", "what's due to post", "marketing backlog", "spin up what I need to post", "log metrics for X", "what marketing is overdue". Reads `docs/marketing/ops/queue.json` + `cadence.json`, runs the deterministic status engine (`scripts/marketing/ops/status.mjs`), and routes into the four pipeline stages (QUEUE/STATUS, ASSETS, PUBLISH, ENGAGE/LEARN), reusing the anti-feed, draft-anti-feed-blog, ideate/moodboard, and platform warmup skills.
 
 The single entry point for running BuildOS marketing as a **pipeline off a queue**, not a set of ad-hoc sessions. The queue is the memory between sessions — you always pick up exactly where you left off.
 
@@ -58,5 +60,6 @@ If args are ambiguous, run the no-arg flow (status + recommend) and ask which th
 - The engine output is the source of truth for *timing*; `queue.json` is the source of truth for *state*. Keep them honest — patch the queue the moment something changes.
 - Reuse the existing skills for content generation and posting. This skill orchestrates; it does not re-implement drafting, kit-building, or browser posting.
 - Respect the Real Media Policy in every asset decision.
+- Voice: read `references/social-post-voice.md` before drafting a LinkedIn/X post and `references/creator-outreach-voice.md` before creator or AI-builder outreach.
 - One recommendation at a time. Marketing debt is paid down one overdue item at a time, not in a batch panic.
 - After any queue edit, re-run the engine and show the delta.

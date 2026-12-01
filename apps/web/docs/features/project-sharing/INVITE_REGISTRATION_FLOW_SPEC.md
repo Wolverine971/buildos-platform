@@ -12,7 +12,7 @@ Invites currently assume the recipient already has a BuildOS account. For new us
 
 ## Related docs
 
-- `apps/web/docs/features/project-sharing/PROJECT_SHARING_SPEC.md`
+- `docs/archive/apps/web/docs/features/project-sharing/PROJECT_SHARING_SPEC.md`
 
 ## Goals
 

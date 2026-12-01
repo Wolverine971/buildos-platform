@@ -699,7 +699,7 @@ For LLM/heuristic-based type inference:
 - Added `project.` to reserved scope prefixes
 - Updated all project examples to use new format
 - Updated validation regex for project type_keys
-- See [PROJECT_PREFIX_MIGRATION.md](./PROJECT_PREFIX_MIGRATION.md) for migration details
+- See [PROJECT_PREFIX_MIGRATION.md](../../../../../docs/archive/apps/web/docs/features/ontology/PROJECT_PREFIX_MIGRATION.md) for migration details
 
 ### December 1, 2025 (Earlier)
 

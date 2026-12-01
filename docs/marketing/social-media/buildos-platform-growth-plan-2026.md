@@ -8,10 +8,10 @@ related_docs:
     - /docs/marketing/brand/brand-guide-1-pager.md
     - /docs/marketing/brand/BUILDOS_REAL_MEDIA_POLICY.md
     - /docs/marketing/brand/BUILDOS_PROOF_AND_PRESENCE_DOCTRINE.md
-    - /docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md
+    - /docs/archive/docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md
     - /docs/marketing/social-media/twitter-strategy.md
-    - /docs/marketing/social-media/LINKEDIN_STRATEGY.md
-    - /docs/marketing/social-media/instagram-strategy.md
+    - /docs/archive/docs/marketing/social-media/LINKEDIN_STRATEGY.md
+    - /docs/archive/docs/marketing/social-media/instagram-strategy.md
 path: docs/marketing/social-media/buildos-platform-growth-plan-2026.md
 ---
 
@@ -94,9 +94,9 @@ That means:
 
 ## Shared Positioning
 
-Across all platforms, BuildOS should be understood as:
-
-**a thinking environment for people making complex things**
+Across all platforms, BuildOS keeps one promise and picks one of four framings per channel
+([brand guide](../brand/brand-guide-1-pager.md#interchangeable-framings)): thinking environment for essays and LinkedIn,
+project workspace you can talk to for bios and first contact, agent surface for AI-builder audiences on X.
 
 The promise is:
 
@@ -371,7 +371,7 @@ Do not increase cadence by lowering the proof bar. If there are no receipts, cap
 
 The current 6-week campaign already gives you the cross-platform content thesis, hooks, demos, and rough post angles:
 
-- [6-Week Guerrilla Seed Campaign](./publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md)
+- [6-Week Guerrilla Seed Campaign](../../archive/docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md)
 
 The channel roles are already defined here:
 

@@ -2,7 +2,7 @@
 
 # Agent Work — 02 Staged Mutations (Optional Review-Before-Commit)
 
-**Status:** ✅ **SHIPPED 2026-06-19** (design 2026-06-15) · Part of the [Agent Work](./00-OVERVIEW.md) doc set. Pickup: [HANDOFF_2026-06-19](./HANDOFF_2026-06-19.md) §3.
+**Status:** ✅ **SHIPPED 2026-06-19** (design 2026-06-15) · Part of the [Agent Work](./00-OVERVIEW.md) doc set. Pickup: [HANDOFF_2026-06-19](../../../../../../docs/archive/apps/web/docs/technical/architecture/agent-work/HANDOFF_2026-06-19.md) §3.
 
 An **opt-in** trust subsystem. Staging is **off by default** — runs mutate the user's data directly, exactly like the chat does today. When a caller asks for it (a `review` flag), the run instead produces a reviewable **Change Set** and waits for approval before anything lands.
 

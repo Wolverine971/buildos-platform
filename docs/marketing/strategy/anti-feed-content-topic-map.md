@@ -216,7 +216,7 @@ The guerrilla content doctrine covers the mechanics. Each blog = 5 seed posts = 
 This cluster sits on top of already-published strategy. Use these as supporting doctrine:
 
 - [`docs/marketing/strategy/anti-ai-show-dont-tell-strategy.md`](./anti-ai-show-dont-tell-strategy.md) — Anti-AI thesis, direct parent
-- [`docs/marketing/strategy/thinking-environment-creator-strategy.md`](./thinking-environment-creator-strategy.md) — Creator wedge, related audience
+- [`docs/archive/docs/marketing/strategy/thinking-environment-creator-strategy.md`](../../archive/docs/marketing/strategy/thinking-environment-creator-strategy.md) — Creator wedge, related audience
 - [`docs/marketing/strategy/buildos-guerrilla-content-doctrine.md`](./buildos-guerrilla-content-doctrine.md) — Execution playbook
 - [`docs/marketing/brand/brand-guide-1-pager.md`](../brand/brand-guide-1-pager.md) — Voice discipline
 - [`apps/web/src/content/blogs/philosophy/anti-ai-assistant-execution-engine.md`](../../../apps/web/src/content/blogs/philosophy/anti-ai-assistant-execution-engine.md) — Published sibling post

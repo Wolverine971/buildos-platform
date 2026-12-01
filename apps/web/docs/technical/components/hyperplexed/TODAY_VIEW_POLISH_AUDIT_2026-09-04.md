@@ -6,7 +6,7 @@
 
 # Today page polish — 2026-09-04
 
-Scope: `/today`, `TodayAgendaRow.svelte`, and `WhatChangedSection.svelte`. Builds on the [original task affordance pass](../../../features/today-view/TODAY_VIEW_2026-07-09.md). Implementation authorized by the request for a more cohesive page.
+Scope: `/today`, `TodayAgendaRow.svelte`, and `WhatChangedSection.svelte`. Builds on the [original task affordance pass](../../../../../../docs/archive/apps/web/docs/features/today-view/TODAY_VIEW_2026-07-09.md). Implementation authorized by the request for a more cohesive page.
 
 ## Tier 1 — alignment and readability
 

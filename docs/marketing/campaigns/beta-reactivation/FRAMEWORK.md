@@ -4,7 +4,7 @@
 
 _Reactivating the 86 original beta signups (July–Nov 2025) — segmentation, email doctrine, and activation mechanics_
 
-**Status:** framework drafted 2026-07-17. Drafts in `/admin/emails` (category `beta_reactivation`, created 2026-07-15) are **v1 — do not send**. See audit below. Rewrites in [REWRITES.md](REWRITES.md), per-person analysis in [ROSTER.md](ROSTER.md).
+**Status:** framework drafted 2026-07-17. Drafts in `/admin/emails` (category `beta_reactivation`, created 2026-07-15) are **v1 — do not send**. See audit below. Rewrites in [REWRITES.md](REWRITES.md), per-person analysis in ROSTER.md (local only, gitignored).
 
 **Related:** [`../retargeting/`](../retargeting/README.md) holds the general dormant-user pilot (infra: cohort freeze, holdout, 3 touches, reply tracking, `/welcome-back` page). This campaign is a specific cohort riding the same doctrine and, where possible, the same infra.
 
@@ -72,7 +72,7 @@ S1 members: Michael McCulley (note: visited as recently as 2026-03), Cris Soto, 
 | **B — Named a struggle** | ADHD, executive function, too-many-ideas, follow-through, overwhelm | Mirror the pattern in their words, lead with relief. **Sensitive subset** (brain injury, existential dread, "audhd and lost"): warm, never quote dark words back, never in a subject line |
 | **C — Thin answer**      | Generic or empty                                                    | Don't fake personalization. Short honest founder note from the segment template                                                                                                           |
 
-Every person is classified S#-letter in [ROSTER.md](ROSTER.md).
+Every person is classified S#-letter in ROSTER.md (local only, gitignored).
 
 ## 5. Email doctrine (rewrite rules)
 

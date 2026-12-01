@@ -47,10 +47,10 @@ This skill file documents:
 - `/docs/marketing/social-media/twitter-profiles/INDEX.md` - Master list of all tracked accounts
 
 **Cross-Links (Read for Full Context):**
-- `/docs/marketing/strategy/adhd-productivity-os-strategy.md` - ADHD market positioning
-- `/docs/marketing/social-media/twitter-context-engineering-strategy.md` - Context Engineering positioning
+- `/docs/marketing/brand/brand-guide-1-pager.md` - Positioning and the four framings
+- `/docs/marketing/SYNTHESIS-channels.md` - What X has and hasn't produced
 - `/docs/marketing/content/blog-skeletons/context-engineering-for-productivity.md` - Blog strategy
-- `/docs/marketing/user-segments/users-adhd.md` - ADHD user messaging
+- `/docs/marketing/SYNTHESIS-personas-and-segments.md` - Audience evidence (ADHD is one trigger, not the market)
 
 ---
 

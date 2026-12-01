@@ -1,43 +1,37 @@
 <!-- apps/web/docs/technical/api/README.md -->
 
-# API Documentation
+# Web API Documentation
 
-Welcome to the BuildOS API documentation.
+The route handlers are the source of truth: `apps/web/src/routes/api/**/+server.ts`.
 
-## Quick Links
+## Conventions
 
-- Interactive API Documentation - run `pnpm --filter=web docs:api` to regenerate route docs, then `pnpm --filter=web docs:serve` to browse them locally
-- [🛠 Route Reference](./routes-reference.md) - Complete list of all API endpoints
-- [📋 Type Definitions](./types.md) - TypeScript interfaces and types
-- [📝 Request/Response Templates](./templates.md) - Standard formats and examples
+- Auth: Supabase session cookies; use the user-scoped Supabase client for normal requests and
+  the admin client only for explicit privileged work.
+- JSON endpoints return `ApiResponse` from `$lib/utils/api-response`. Protocol responses (SSE,
+  downloads, pixels, webhooks) may return raw responses.
+- Project data lives in the ontology tables (`onto_*`) behind `/api/onto/**`. The legacy
+  `/api/projects/**` phase/task endpoints and `/api/braindumps/**` are gone; `/api/onto/braindumps`
+  only reads capture history (`onto_braindumps`).
+- Agentic chat turns are admitted by `POST /api/agent/v2/turns` and run on the worker; see
+  [agentic chat](../../features/agentic-chat/README.md).
 
-Historical material: [Admin API sketch](./endpoints/admin.md) describes the 2025 design,
-including unimplemented schema. Use the route reference and current route handlers to verify endpoints.
+## Endpoint docs
 
-## Getting Started
+- [Calendar](./endpoints/calendar.md)
+- [Daily briefs](./endpoints/daily-briefs.md)
+- [Notification preferences](./endpoints/notification-preferences.md)
+- [Voice notes](./endpoints/voice-notes.md)
+- [Ontology API](../../features/ontology/API_ENDPOINTS.md)
 
-1. **Authentication**: Most endpoints require authentication via Supabase session cookies
-2. **Base URL**: All API endpoints are prefixed with `/api`
-3. **Response Format**: All responses follow a standard JSON format with `success`, `data`, and `error` fields
-4. **Rate Limiting**: API requests are rate-limited to prevent abuse
+These are hand-written and can drift; check the handler before relying on a request or response
+shape.
 
-## API Categories
+## Generated route reference
 
-- **Authentication**: User login, registration, and session management
-- **Brain Dumps**: Stream-of-consciousness input processing
-- **Projects**: Project management and organization
-- **Tasks**: Task creation, updates, and scheduling
-- **Calendar**: Google Calendar integration
-- **Daily Briefs**: Automated daily summaries
-- **Voice Notes**: Audio uploads, transcripts, and group attachments
-- **Admin**: Administrative functions and analytics
+`pnpm --filter=web docs:api` writes a route reference, type list, and templates into this folder.
+The 2025 output was deleted because it listed dozens of removed routes; regenerate it when you
+need a full inventory and do not commit stale copies.
 
-## Development
-
-The API documentation is automatically generated from the SvelteKit route structure. To regenerate:
-
-```bash
-pnpm run docs:api
-```
-
-Generated on: 2025-09-27T04:23:16.673Z
+Retired endpoint docs (brain dumps, legacy projects/phases, utilities, admin sketch) are in
+`docs/archive/apps/web/docs/technical/api/endpoints/`.

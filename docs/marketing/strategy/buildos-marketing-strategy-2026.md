@@ -7,8 +7,8 @@ owner: DJ Wayne
 related_docs:
     - /docs/marketing/strategy/buildos-guerrilla-content-doctrine.md
     - /docs/marketing/brand/brand-guide-1-pager.md
-    - /docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md
-    - /docs/marketing/strategy/thinking-environment-creator-strategy.md
+    - /docs/archive/docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md
+    - /docs/archive/docs/marketing/strategy/thinking-environment-creator-strategy.md
     - /docs/marketing/strategy/anti-ai-show-dont-tell-strategy.md
     - /docs/marketing/strategy/how-to-explain-buildos-2026-05-11.md
     - /docs/marketing/brand/BUILDOS_REAL_MEDIA_POLICY.md
@@ -18,9 +18,8 @@ path: docs/marketing/strategy/buildos-marketing-strategy-2026.md
 
 # BuildOS Marketing Strategy 2026
 
-Current rollout: [approved wording, channel copy, demo, and user test](./project-workspace-rollout-2026-09-10.md).
-“Thinking environment” remains background philosophy, not the first-contact description.
-Authors and the return-to-work benefit remain hypotheses to validate.
+> **Positioning (2026-11-30):** BuildOS uses four interchangeable framings; see the [brand guide](../brand/brand-guide-1-pager.md#interchangeable-framings) for which fits which reader. Where this doc names one framing as "the" category, read it as one option.
+> Copy and demo for the workspace framing: [rollout](./project-workspace-rollout-2026-09-10.md). Authors and the return-to-work benefit remain hypotheses.
 
 ## Purpose
 
@@ -79,9 +78,9 @@ That means:
 
 ### Public Category
 
-**A project workspace you can talk to**
+**Four interchangeable framings** ([brand guide](../brand/brand-guide-1-pager.md#interchangeable-framings)). Default for a cold reader: **a project workspace you can talk to.**
 
-The founder selected this description on September 10. It gives the reader a familiar object
+The founder selected that default on September 10. It gives the reader a familiar object
 and an interaction they can picture. Use the actual creation and change workflow as proof.
 
 ### Core Promise
@@ -161,7 +160,7 @@ Use this order consistently.
 
 ### 1. Category
 
-**BuildOS is a project workspace you can talk to.**
+**One framing that fits the reader** (default: BuildOS is a project workspace you can talk to).
 
 ### 2. Promise
 
@@ -518,6 +517,6 @@ Use these docs together:
 
 - [BuildOS Guerrilla Content Doctrine](./buildos-guerrilla-content-doctrine.md)
 - [BuildOS Brand Guide](../brand/brand-guide-1-pager.md)
-- [6-Week Guerrilla Seed Campaign](../social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md)
+- [6-Week Guerrilla Seed Campaign](../../archive/docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md)
 
 These should be the current reference set for day-to-day marketing decisions.

@@ -14,7 +14,7 @@ Tracks all changes to project-related entities with before/after state, and gene
 
 ## Key Documents
 
-- [Implementation Plan](IMPLEMENTATION_PLAN.md) - Full feature overview, database migration, and implementation status
+- [Implementation Plan](../../../../../docs/archive/apps/web/docs/features/project-activity-logging/IMPLEMENTATION_PLAN.md) - Full feature overview, database migration, and implementation status
 - [Next Step Generation Flow](NEXT_STEP_GENERATION_FLOW.md) - AI-powered next step generation details
 
 ## Key Features

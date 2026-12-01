@@ -14,6 +14,14 @@
 // parsed answer (it stays in rawResponse).
 //
 // decide() never throws. Every failure is a fail-closed result with a receipt.
+//
+// What Jev is (DJ has corrected agents on this repeatedly):
+// - A stateless decision call: it ranks and picks (tools, playbooks, context, which link
+//   gets closer, whether another hop is needed). It has no conversation state; anything
+//   conversational (hearing, acknowledging, replying) belongs to the chat model.
+// - It never drops or chooses among results a paid search returned, and never reads a page
+//   for meaning; a text LLM does that.
+// - Never name Jev in end-user UI copy.
 
 import { OPENROUTER_PRIVATE_PROVIDER } from './openrouter-request';
 import type { UsageLogger } from './usage-logger';

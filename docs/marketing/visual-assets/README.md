@@ -15,6 +15,8 @@ Both run the same engine: **Idea → emotional truth → story test (Character +
 
 ## The brand law
 
+> **Agents never generate images (hard rule, 2026-10-04).** In this lane an agent only writes the finished prompt and hands it to DJ, who generates images himself in ChatGPT. No OpenRouter, Gemini/`gemini-imagegen`, Canva AI generate, OpenAI image API, or driving ChatGPT in the browser.
+
 **Real-media by default.** Zero AI-generated images/video for anything that is or implies the product or the founder. The `--ai-scene` lane (the iklipse photoreal engine) is OFF by default and only for abstract, non-product mood frames — flagged as a deliberate deviation from `BUILDOS_REAL_MEDIA_POLICY.md`.
 
 ## Layout

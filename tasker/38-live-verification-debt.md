@@ -219,7 +219,7 @@ Prepared from read-only prod checks. Calendar: both Google connections are activ
 
 ## Progress 2026-10-04 — activation gauges (read-only)
 
-Full write-up: `docs/research/activation-funnel-2026-10-04.md`, with the funnel, first-run path map,
+Full write-up: `docs/archive/docs/research/activation-funnel-2026-10-04.md`, with the funnel, first-run path map,
 and a 10-minute walk in §4.
 
 **PostHog:** prod ingestion is unknown but probably working. The key is set in Vercel and built into

@@ -4,7 +4,7 @@
 export interface PendingBatteryCase {
 	batteryCase: number;
 	title: string;
-	/** Verbatim prompt from artifacts/agentic-chat-postdeploy-a1771c1f7-runs.json. */
+	/** Verbatim prompt from the a1771c1f7 post-deploy run (summary: docs/archive/artifacts/agentic-chat-postdeploy-a1771c1f7.md). */
 	prompt: string;
 	auditScore: string;
 	passCondition: string;

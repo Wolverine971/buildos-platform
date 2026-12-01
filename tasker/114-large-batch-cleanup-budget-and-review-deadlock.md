@@ -31,7 +31,7 @@ turns in a row saved nothing.
 `stream-tool-calls.ts`, `turn-provider.ts`, `review/decision-completion.ts`,
 `review/turn-contract.ts`. Also `packages/agentic-chat-runtime/src/loop/finalization-guard.ts`,
 and the immutable request expectation code in `packages/agentic-chat-runtime`.
-**Related:** 113 (closed 2026-09-29, [closeout](../docs/technical/reviews/CHAT_READS_PRESENT_TASK113_CLOSEOUT_2026-09-29.md)) fixed archived rows (the earlier turns in
+**Related:** 113 (closed 2026-09-29, [closeout](../docs/archive/docs/technical/reviews/CHAT_READS_PRESENT_TASK113_CLOSEOUT_2026-09-29.md)) fixed archived rows (the earlier turns in
 the same session) and [112](112-project-review-rollup-cleanup-change-set.md) covers the nightly
 cleanup change set. Once 112 exists, the change set it produces is the natural way to apply a large
 cleanup.

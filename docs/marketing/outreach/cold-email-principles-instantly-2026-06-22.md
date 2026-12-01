@@ -11,7 +11,7 @@ source_video:
 purpose: Synthesize the durable principles from the Instantly cold-email video, firewall its high-volume infrastructure tactics from the BuildOS creator/founder outreach lane, and record the skills-violation check.
 related_docs:
     - .claude/agents/cold-outreach-strategist.md
-    - docs/marketing/outreach/creator-outreach-list-2026-05-11.md
+    - docs/archive/docs/marketing/outreach/creator-outreach-list-2026-05-11.md
     - docs/brainstorms/2026-05-21-faker-recruitment-strategy.md
     - /Users/djwayne/.claude/skills/sales-council/references/creator-outreach-voice.md
     - apps/web/src/lib/services/agentic-chat/tools/skills/definitions/cold_email_engagement_first_outreach/SKILL.md
@@ -130,7 +130,7 @@ The **one real risk** is _misapplication, not contradiction_: someone could read
 
 - **Created** this synthesis doc.
 - **Updated** `.claude/agents/cold-outreach-strategist.md` — added the relevance-vs-theatre anti-pattern, the AI-opener guardrail, the offer-is-the-ceiling checklist, the follow-up-as-new-angle rule, and the high-volume infra firewall.
-- **Updated** `docs/marketing/outreach/creator-outreach-list-2026-05-11.md` — sharpened the Email playbook: relevance-not-compliment opener, 4-part offer + pre-built-artifact preference over "free seat," and a 3-touch new-angle follow-up sequence.
+- **Updated** `docs/archive/docs/marketing/outreach/creator-outreach-list-2026-05-11.md` — sharpened the Email playbook: relevance-not-compliment opener, 4-part offer + pre-built-artifact preference over "free seat," and a 3-touch new-angle follow-up sequence.
 - **Updated** runtime skill `cold_email_engagement_first_outreach/SKILL.md` — added the AI-opener guardrail (detectable, not just synthetic).
 - **Updated** runtime skill `cold_email_taste_review/SKILL.md` — sharpened dimension #7 + added a matching guardrail on AI-generated openers.
 

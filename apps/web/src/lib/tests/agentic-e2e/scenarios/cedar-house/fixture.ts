@@ -1,7 +1,7 @@
 // apps/web/src/lib/tests/agentic-e2e/scenarios/cedar-house/fixture.ts
 //
 // The single fixture behind the Cedar House battery — a replay of the 2026-09-03
-// adversarial browser assessment (artifacts/agentic-chat-audit-2026-09-03.md).
+// adversarial browser assessment (docs/archive/artifacts/agentic-chat-audit-2026-09-03.md).
 //
 // Every constant here IS the audit's "saved-record oracle". The audit's most
 // serious finding (F7) was fabricated quotations in a saved-record report, so

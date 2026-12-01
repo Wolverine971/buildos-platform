@@ -15,14 +15,14 @@ This index lists the sources used or checked during the Writer archetype researc
 
 ### Writer Persona Research
 
-- Path: `docs/marketing/segments/research-writer-persona-2026-05-13.md`
+- Path: `docs/archive/docs/marketing/segments/research-writer-persona-2026-05-13.md`
 - Use: Prior BuildOS writer/persona and workflow research.
 - Key signals: indie/hybrid/Substack bias, author tool stacks, publishing pipeline, critique/beta/editor workflow, KDP and launch operations.
 - Access: Read locally.
 
 ### Writer Customer Language Decoder
 
-- Path: `docs/marketing/customer-lingo-writer.md`
+- Path: `docs/archive/docs/marketing/customer-lingo-writer.md`
 - Use: Existing customer-language inventory.
 - Key signals: possibility paralysis, muddy middle, shiny new idea syndrome, story bibles, continuity anxiety, "works with me" vs "does the work for me."
 - Access: Read locally.

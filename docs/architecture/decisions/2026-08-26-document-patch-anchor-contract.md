@@ -7,9 +7,9 @@
 **Deciders:** DJ (product threshold); document-service implementation owner (technical contract)
 **Related:**
 
-- [Document-service Step 1.5 handoff](../../../apps/web/docs/features/document-service/STEP_1_5_STRUCTURAL_HANDOFF_2026-08-26.md)
-- [Document-service roadmap](../../../apps/web/docs/features/document-service/SWITCHING_BAR_AND_REVISED_ROADMAP_2026-08-26.md)
-- [Original document-service vision](../../../apps/web/docs/features/document-service/ORIGINAL_VISION_AND_SYSTEM_DESIGN_2026-08-26.md)
+- [Document-service Step 1.5 handoff](../../../docs/archive/apps/web/docs/features/document-service/STEP_1_5_STRUCTURAL_HANDOFF_2026-08-26.md)
+- [Document-service roadmap](../../../docs/archive/apps/web/docs/features/document-service/SWITCHING_BAR_AND_REVISED_ROADMAP_2026-08-26.md)
+- [Original document-service vision](../../../docs/archive/apps/web/docs/features/document-service/ORIGINAL_VISION_AND_SYSTEM_DESIGN_2026-08-26.md)
 - [Project Knowledge Layer design](../../../apps/web/docs/technical/architecture/PROJECT_KNOWLEDGE_LAYER_DESIGN_2026-06-16.md)
 
 ## Context

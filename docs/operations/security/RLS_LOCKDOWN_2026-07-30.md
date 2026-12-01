@@ -6,7 +6,7 @@
 
 **Original severity:** Active exposure. The initial audit found 52 of 246 `public` tables with `relrowsecurity = false` while `anon` and `authenticated` held full `arwdDxt`. The anon key ships to every browser, so those tables were world-readable and world-writable. The original live proof was an unauthenticated `GET /rest/v1/queue_jobs` returning real rows.
 
-Found while verifying an unrelated finding during the agentic-chat worker migration audit (`docs/plans/AGENTIC_CHAT_WORKER_PHASE_0_INDEPENDENT_AUDIT_2026-07-29.md`, F3).
+Found while verifying an unrelated finding during the agentic-chat worker migration audit (`docs/archive/docs/plans/AGENTIC_CHAT_WORKER_PHASE_0_INDEPENDENT_AUDIT_2026-07-29.md`, F3).
 
 ## Phase 0 implementation update
 

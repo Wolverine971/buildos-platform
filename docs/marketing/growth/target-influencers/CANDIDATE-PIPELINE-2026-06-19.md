@@ -8,7 +8,7 @@ parent_strategy: docs/brainstorms/2026-05-21-faker-recruitment-strategy.md
 related_docs:
     - docs/marketing/growth/target-influencers/ai-native-builder-influencer-study.md
     - docs/marketing/growth/target-influencers/ai-native-builders/riley-brown.md
-    - docs/marketing/outreach/creator-outreach-list-2026-05-11.md
+    - docs/archive/docs/marketing/outreach/creator-outreach-list-2026-05-11.md
 path: docs/marketing/growth/target-influencers/CANDIDATE-PIPELINE-2026-06-19.md
 ---
 
@@ -166,4 +166,4 @@ A data-accuracy sweep was run on the Tier-1 + best-test candidates. **Three of t
 - `creators/*.md` — Stage-1 dossiers for educators/connectors/creators (Matt Ganzak, Elena).
 - `docs/brainstorms/2026-05-21-faker-recruitment-strategy.md` — strategy + live status tracker.
 - `ai-native-builder-influencer-study.md` (this folder) — original 10-name thesis hub.
-- `docs/marketing/outreach/creator-outreach-list-2026-05-11.md` — the separate 20 author/YouTuber/podcaster/course-creator campaign.
+- `docs/archive/docs/marketing/outreach/creator-outreach-list-2026-05-11.md` — the separate 20 author/YouTuber/podcaster/course-creator campaign.

@@ -132,7 +132,7 @@ read-only (`load_fastchat_context` is STABLE) and grades answers with Jev agains
 - **2026-09-23 caveat:** the pilot's route carried no provider routing. The workflow pins V4.1
   Flash, so OpenRouter's price-weighted default served it from the cheapest V4.1 endpoints
   (7–45 tok/s p50, some fp4). Its times, and possibly its planner failures, do not describe
-  production. See `docs/technical/reviews/SPECIALIST_WORKFLOW_SPEED_AUDIT_2026-09-23.md` and
+  production. See `docs/archive/docs/technical/reviews/SPECIALIST_WORKFLOW_SPEED_AUDIT_2026-09-23.md` and
   tasker 98.
 
 ## Not built yet

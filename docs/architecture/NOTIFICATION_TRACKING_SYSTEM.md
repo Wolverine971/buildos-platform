@@ -18,14 +18,14 @@ The BuildOS notification tracking system provides analytics across notification 
 - In-app and push deliveries are marked opened when the authenticated recipient views `/notifications`.
 - Clicks imply opens: click tracking sets `clicked_at` and fills `opened_at` when missing.
 - Admin notification analytics use selected timeframes for overview, channels, events, failures, and SMS period metrics.
-- Current remediation tracker: [`/apps/web/docs/features/notifications/admin-notifications-remediation-plan-2026-04-12.md`](/apps/web/docs/features/notifications/admin-notifications-remediation-plan-2026-04-12.md)
+- Current remediation tracker: [`/docs/archive/apps/web/docs/features/notifications/admin-notifications-remediation-plan-2026-04-12.md`](/docs/archive/apps/web/docs/features/notifications/admin-notifications-remediation-plan-2026-04-12.md)
 
 ## Quick Links
 
 - **Research Spec**: [`/thoughts/shared/research/2025-10-06_22-08-35_notification-tracking-system-spec.md`](https://github.com/Wolverine971/buildos-platform/blob/e2a41df3968c/thoughts/shared/research/2025-10-06_22-08-35_notification-tracking-system-spec.md)
 - **Implementation Assessment**: [`/thoughts/shared/research/2025-10-06_22-45-00_email-tracking-reuse-assessment.md`](https://github.com/Wolverine971/buildos-platform/blob/e2a41df3968c/thoughts/shared/research/2025-10-06_22-45-00_email-tracking-reuse-assessment.md)
 - **Email System Docs**: [`/apps/web/docs/technical/architecture/email-system.md`](/apps/web/docs/technical/architecture/email-system.md)
-- **SMS Design**: [`/docs/architecture/SMS_NOTIFICATION_CHANNEL_DESIGN.md`](/docs/architecture/SMS_NOTIFICATION_CHANNEL_DESIGN.md)
+- **SMS Design**: [`/docs/architecture/SMS_NOTIFICATION_CHANNEL_DESIGN.md`](/docs/archive/docs/architecture/SMS_NOTIFICATION_CHANNEL_DESIGN.md)
 
 ## Implementation Status
 
@@ -622,4 +622,4 @@ ORDER BY channel, status;
 - **Spec**: [`/thoughts/shared/research/2025-10-06_22-08-35_notification-tracking-system-spec.md`](https://github.com/Wolverine971/buildos-platform/blob/e2a41df3968c/thoughts/shared/research/2025-10-06_22-08-35_notification-tracking-system-spec.md)
 - **Assessment**: [`/thoughts/shared/research/2025-10-06_22-45-00_email-tracking-reuse-assessment.md`](https://github.com/Wolverine971/buildos-platform/blob/e2a41df3968c/thoughts/shared/research/2025-10-06_22-45-00_email-tracking-reuse-assessment.md)
 - **Email System**: [`/apps/web/docs/technical/architecture/email-system.md`](/apps/web/docs/technical/architecture/email-system.md)
-- **SMS Design**: [`/docs/architecture/SMS_NOTIFICATION_CHANNEL_DESIGN.md`](/docs/architecture/SMS_NOTIFICATION_CHANNEL_DESIGN.md)
+- **SMS Design**: [`/docs/architecture/SMS_NOTIFICATION_CHANNEL_DESIGN.md`](/docs/archive/docs/architecture/SMS_NOTIFICATION_CHANNEL_DESIGN.md)

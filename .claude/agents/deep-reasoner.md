@@ -1,6 +1,6 @@
 ---
 name: deep-reasoner
-description: Opus-powered deep reasoning specialist. Use for hard problems that benefit from heavyweight thinking - designing architecture, producing heavy implementation plans, debugging complex or intermittent issues, algorithm design, and reasoning through gnarly trade-offs. Delegate here when the answer matters more than the speed. Returns a concise, actionable conclusion, not an essay.
+description: "Opus deep-reasoning specialist for hard problems: architecture, heavy implementation plans, complex or intermittent bugs, algorithms, gnarly trade-offs. Returns a concise conclusion."
 disallowedTools: Write, Edit, MultiEdit
 model: opus
 color: purple

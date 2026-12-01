@@ -10,9 +10,9 @@
 
 - **[Subreddit Tracker](../reddit-subreddit-tracker.md)** — Live tracking with last visited dates, aggregate stats, recurring-thread inventory
 - **[Reddit Reply Strategy](../reddit-reply-strategy.md)** — Voice + angle + decision rails for Stage 2 comment drafting (v0.1)
-- **[Research Spec](../reddit-subreddit-research-spec.md)** — The source task spec (T3) that produced these profiles
+- **[Research Spec](../../../../archive/docs/marketing/social-media/reddit/reddit-subreddit-research-spec.md)** — The source task spec (T3) that produced these profiles
 - **[Brand Guide](../../../brand/brand-guide-1-pager.md)** — Non-negotiable voice + terms
-- **[Creator Wedge Strategy](../../../strategy/thinking-environment-creator-strategy.md)** — Authors + YouTubers primary audience
+- **[Creator Wedge Strategy](../../../../archive/docs/marketing/strategy/thinking-environment-creator-strategy.md)** — Authors + YouTubers primary audience
 - **[Anti-AI Positioning](../../../strategy/anti-ai-show-dont-tell-strategy.md)** — Don't lead with AI
 
 ---
@@ -243,7 +243,7 @@ And this body structure (with the spec-required sections):
 
 - **[BuildOS Marketing Strategy 2026](/docs/marketing/strategy/buildos-marketing-strategy-2026.md)** — Master positioning
 - **[Anti-AI Show-Don't-Tell Strategy](/docs/marketing/strategy/anti-ai-show-dont-tell-strategy.md)** — Don't lead with AI
-- **[Thinking Environment Creator Strategy](/docs/marketing/strategy/thinking-environment-creator-strategy.md)** — Creator-wedge rationale
+- **[Thinking Environment Creator Strategy](/docs/archive/docs/marketing/strategy/thinking-environment-creator-strategy.md)** — Creator-wedge rationale
 - **[BuildOS Guerrilla Content Doctrine](/docs/marketing/strategy/buildos-guerrilla-content-doctrine.md)** — Solo-founder operating doctrine
 - **[buildos-strat.md §Part 4](/buildos-strat.md)** — Reddit strategy (source of truth)
 - **[buildos-strat-tasks.md T3](/buildos-strat-tasks.md)** — T3: this task's definition of done

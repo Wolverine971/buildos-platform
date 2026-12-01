@@ -28,7 +28,7 @@ Anything that needs to run on a cadence lives here. One-shot tasks live in the w
 
 ### (Future) `/reddit-warmup` command
 
-Once T03 tracker + profiles exist, the daily Reddit work becomes a command run like `/twitter-warmup` / `/instagram-warmup`. Spec'd at the bottom of [`../social-media/reddit/reddit-subreddit-research-spec.md`](../social-media/reddit/reddit-subreddit-research-spec.md).
+Once T03 tracker + profiles exist, the daily Reddit work becomes a command run like `/twitter-warmup` / `/instagram-warmup`. Spec'd at the bottom of [`../social-media/reddit/reddit-subreddit-research-spec.md`](../../archive/docs/marketing/social-media/reddit/reddit-subreddit-research-spec.md).
 
 ---
 

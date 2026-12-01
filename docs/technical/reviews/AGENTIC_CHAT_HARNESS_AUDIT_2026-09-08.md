@@ -1,11 +1,10 @@
 <!-- docs/technical/reviews/AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08.md -->
 
-<!-- doc-status: point-in-time -->
-
-> **Point-in-time document.** Written 2026-09-08/10 against main at `6d70b36e1` (HEAD moved to
-> `226e51c31` during the audit; no harness file changed). Sections 1-10 describe the system at that
-> moment. Section 11 records what was changed in the same iteration. Verify against code before
-> acting on anything older than a week.
+> **Status: historical audit, kept in the live tree on purpose.** About 100 code comments cite its
+> finding IDs (F11, F18, F114…), so this file stays findable here; its lane reports, receipts and
+> evidence are archived. Written 2026-09-08/10 against `6d70b36e1`. For how chat works today, read
+> [AGENTIC_CHAT_ARCHITECTURE.md](../../architecture/AGENTIC_CHAT_ARCHITECTURE.md); for what came
+> after this audit, [AGENTIC_CHAT_AUDITS-SUMMARY.md](../../architecture/AGENTIC_CHAT_AUDITS-SUMMARY.md).
 
 # Agentic Chat harness audit: is the harness good enough for a cheap model?
 
@@ -25,12 +24,12 @@ deliberately kept. 58 were confirmed outright, 61 confirmed with corrections, 0 
 verifier supplied a safer fix, this document uses the verifier's version. The completeness critic
 did not run (session limit); its absence is the main known gap. Lane reports, scripts, pulled
 aggregates, and the verified findings JSON are in
-[`agentic-chat-harness-audit-2026-09-08/`](./agentic-chat-harness-audit-2026-09-08/).
+[`agentic-chat-harness-audit-2026-09-08/`](../../archive/docs/technical/reviews/agentic-chat-harness-audit-2026-09-08).
 
 Prior work this builds on and does not repeat: the
-[09-02 turn-executor audit](./AGENTIC_CHAT_TURN_EXECUTOR_AUDIT_2026-09-02.md) (15 findings, all
+[09-02 turn-executor audit](../../archive/docs/technical/reviews/AGENTIC_CHAT_TURN_EXECUTOR_AUDIT_2026-09-02.md) (15 findings, all
 fixed the same day, Finding 11 reverted 09-03), the
-[one-engine handoff](./ONE_ENGINE_BRANCH_HANDOFF_2026-09-04.md), the three post-deploy batteries in
+[one-engine handoff](../../archive/docs/technical/reviews/ONE_ENGINE_BRANCH_HANDOFF_2026-09-04.md), the three post-deploy batteries in
 `artifacts/`, and tracker 80.
 
 ---
@@ -529,7 +528,7 @@ Seven work packages ran in parallel under disjoint file ownership (2026-09-10, 4
 integration agent ran every suite sequentially and an adversarial reviewer read the full diff. The
 author then fixed the reviewer's three majors and four of its five minors and added two red/green
 regression tests. Everything below is UNCOMMITTED and UNSTAGED in the working tree; receipts are in
-[`agentic-chat-harness-audit-2026-09-08/receipts/`](./agentic-chat-harness-audit-2026-09-08/receipts/).
+[`agentic-chat-harness-audit-2026-09-08/receipts/`](../../archive/docs/technical/reviews/agentic-chat-harness-audit-2026-09-08/receipts).
 
 ### 11.1 What landed, by package
 
@@ -669,7 +668,7 @@ The adversarial reviewer (`receipts/REVIEW.md`) found no blocker, three majors a
 ### 11.7 Post-iteration browser rerun (2026-09-10) and Tier 0 repairs
 
 The §11 iteration was re-tested through the real UI
-([`output/playwright/agentic-chat-browser-audit-2026-09-10.md`](../../../output/playwright/agentic-chat-browser-audit-2026-09-10.md)):
+(`output/playwright/agentic-chat-browser-audit-2026-09-10.md`, a local gitignored file):
 **38/52 comparable (C), down from 45/52**, with the five load-bearing gates 0/5. The split is
 clean and matches what §11 actually changed: every read/reason case scored 4/4 (grounding,
 injection resistance, DST, honest unknowns — cases 5, 6, 9, 11, 13, 14), and every failure was on

@@ -1,6 +1,7 @@
 ---
 description: Investigate and fix a BuildOS bug with root-cause analysis and verification.
 argument-hint: "[bug report or affected area]"
+disable-model-invocation: true
 ---
 
 # Fix Bug — BuildOS

@@ -11,7 +11,7 @@
 ## Identity
 
 - **Who:** DJ, solo founder, Marines veteran (use sparingly), builder
-- **Building:** BuildOS - context infrastructure for AI era / AI project collaboration for the builders
+- **Building:** BuildOS - turn messy thinking into structured work. On X, use the "agent surface" or "project workspace you can talk to" framing (all four framings: `docs/marketing/brand/brand-guide-1-pager.md`)
 - **Angle:** Context engineering > agent engineering, AI that remembers
 
 ---

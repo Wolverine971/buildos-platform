@@ -4,9 +4,7 @@
 
 Use this folder for current positioning, audience, content doctrine, and lifecycle strategy.
 
-**For the full marketing start-here guide (positioning + carousels + content), see [START_HERE.md](../START_HERE.md).**
-
-**Current positioning:** [A project workspace you can talk to — rollout, copy, demo, and user test](./project-workspace-rollout-2026-09-10.md).
+**Map of all live marketing docs:** [START_HERE.md](../START_HERE.md). **Positioning:** four interchangeable framings in the [brand guide](../brand/brand-guide-1-pager.md#interchangeable-framings); copy for the workspace framing is in the [rollout](./project-workspace-rollout-2026-09-10.md).
 
 ## Start Here
 
@@ -35,26 +33,26 @@ The seven docs above are the fastest path to the current strategy stack.
 
 ### Supporting Strategy Docs
 
-| Document                                                                            | Use It For                                                             |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| [Thinking Environment Creator Strategy](./thinking-environment-creator-strategy.md) | Creator-facing framing and adjacent strategy thinking                  |
-| [ADHD Productivity OS Strategy](./adhd-productivity-os-strategy.md)                 | ADHD wedge, earlier product positioning, and segment-specific strategy |
+| Document                                                               | Use It For                                                |
+| ---------------------------------------------------------------------- | --------------------------------------------------------- |
+| [Anti-Feed Content Topic Map](./anti-feed-content-topic-map.md)        | Anti-feed cluster vocabulary (dormant since 2026-09)      |
+| [LinkedIn Network CRM Spec](./linkedin-network-crm-spec-2026-07-04.md) | Queued, not started                                       |
+| [Project Workspace Rollout](./project-workspace-rollout-2026-09-10.md) | Copy, demo sheet, and user test for the workspace framing |
+
+Superseded strategy (ADHD wedge, creator wedge, homepage rewrite, testimonial hunt) is archived and
+summarized in [SYNTHESIS-positioning-and-messaging](../SYNTHESIS-positioning-and-messaging.md) and
+[SYNTHESIS-personas-and-segments](../SYNTHESIS-personas-and-segments.md).
 
 ## Related Docs Outside This Folder
 
 - [Brand Documentation Hub](../brand/README.md)
-- [Marketing Documentation Index](../INDEX.md)
 - [Social Media Documentation Hub](../social-media/README.md)
-- [User Segment Documentation Hub](../user-segments/README.md)
 - [Why I Built BuildOS](../content/drafts/why-i-built-buildos.md)
 - [DJ's Founder Context](../social-media/FOUNDER_CONTEXT.md)
-- [ADHD Customer Language Decoder](../customer-lingo-adhd.md)
-- [User Segments: ADHD](../user-segments/users-adhd.md)
-- [User Segments: Professionals](../user-segments/users-professionals.md)
 
 ## Organizational Rules
 
 - Put current strategy and lifecycle docs here.
 - Put brand-system docs in `../brand/`.
 - Put reusable narrative drafts in `../content/drafts/`.
-- If a new doc replaces an older one, update this hub and the main marketing index the same day.
+- If a new doc replaces an older one, update this hub and START_HERE.md the same day, and archive the old one.

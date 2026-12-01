@@ -13,7 +13,7 @@
 - `docs/marketing/brand/brand-guide-1-pager.md` — category, audience order, voice, terms to use/avoid
 - `docs/marketing/strategy/buildos-marketing-strategy-2026.md` — master strategy
 - `docs/marketing/strategy/anti-ai-show-dont-tell-strategy.md` — anti-AI positioning thesis
-- `docs/marketing/strategy/thinking-environment-creator-strategy.md` — creator-wedge strategy
+- `docs/archive/docs/marketing/strategy/thinking-environment-creator-strategy.md` — creator-wedge strategy
 - `docs/marketing/strategy/buildos-guerrilla-content-doctrine.md` — solo-founder content doctrine
 
 **Positioning guardrails (non-negotiable):**

@@ -94,7 +94,7 @@ function buildWindow(
  * actor, which means its snapshot is not final. History surfaces must present
  * such a version as work in progress rather than as a sealed revision — see
  * "Option A" in
- * apps/web/docs/features/document-service/SWITCHING_BAR_AND_REVISED_ROADMAP_2026-08-26.md §5.3.
+ * docs/archive/apps/web/docs/features/document-service/SWITCHING_BAR_AND_REVISED_ROADMAP_2026-08-26.md §5.3.
  *
  * Only the newest version of a document can have an open window; callers are
  * responsible for applying this to the latest row only.

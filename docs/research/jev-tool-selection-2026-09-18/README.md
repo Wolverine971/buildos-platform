@@ -147,4 +147,4 @@ pnpm jev:cutoff-replay
 
 `cutoff-replay.ts` reads the last 60 days of logged Jev scores with one read-only production query (`cutoff-replay.sql`: tool names and scores, no message text), replays them through the worker's own `selectJevToolDefinitions` at 0.3 to 0.7, and counts the turns that went on to call a tool each cutoff would have dropped. No model calls. On 2026-11-13 it showed 0.3 losing a called tool on 1 of 46 real turns, 0.4 on 7, and 0.5 on 16, so the cutoff stayed at 0.3.
 
-Background: [Jev research brief](../jev-decision-model-2026-09-18.md).
+Background: [Jev research brief](../../archive/docs/research/jev-decision-model-2026-09-18.md).

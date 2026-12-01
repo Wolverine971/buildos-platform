@@ -92,7 +92,7 @@ An API/cron receipt is still needed to verify actual endpoint availability.
 
 On 2026-09-24 (evening) production passed all 29 checks, including `security`, after the
 containment migration was applied. The QA branch (`daudvq…`) was deleted the same day. Its
-snapshots in `docs/technical/reviews/supabase-health/2026-09-24/` are historical. Pass
+snapshots in `docs/archive/docs/technical/reviews/supabase-health/2026-09-24/` are historical. Pass
 `--parent-ref` only for a Supabase branch. Rehearse new migrations with
 `scripts/migration-rehearsal/` before running a preflight against production.
 
@@ -103,5 +103,5 @@ it creates and destroys its own socket-only PostgreSQL cluster):
 test-gate run python3 -m unittest discover -s scripts/supabase-health -v
 ```
 
-The [2026-09-24 decision brief](../../docs/technical/reviews/SUPABASE_FITNESS_DECISION_2026-09-24.md)
+The [2026-09-24 decision brief](../../docs/archive/docs/technical/reviews/SUPABASE_FITNESS_DECISION_2026-09-24.md)
 links the validated baselines, recommendations and remaining measurement gaps.

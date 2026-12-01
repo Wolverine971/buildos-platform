@@ -381,7 +381,7 @@ Stack this with:
 - **NFX 23 Rules of Storytelling** — the "retellability" and "lead with strongest proof" principles map exactly onto Kane's "pick one plot line" and "anchor with prior viral video as social proof" moves.
 - **Charles Hudson solo founder fundraising** — same "kill adjacent ideas" discipline applies to pitches: founders defaulting to "let me cover everything" is the failure mode in both contexts.
 - **Anti-AI marketing strategy (`docs/marketing/strategy/anti-ai-show-dont-tell-strategy.md`)** — Kane's process is itself anti-AI: he never says "AI did this," he shows the process. For BuildOS short-form, an agent helping a founder script content should mirror Kane's "show, don't lecture" cadence.
-- **Guerrilla seed campaign (`docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md`)** — TikTok scripts in the campaign should be drafted with Kane's middle-first / hook-last process, not top-down.
+- **Guerrilla seed campaign (`docs/archive/docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md`)** — TikTok scripts in the campaign should be drafted with Kane's middle-first / hook-last process, not top-down.
 
 ## Open Questions / Gaps
 

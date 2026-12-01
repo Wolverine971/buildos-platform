@@ -23,7 +23,7 @@ import { projectCreateContractScenario } from './project-create-contract.scenari
 import { toolGraphParallelReadsScenario } from './tool-graph-parallel-reads.scenario';
 import { readDefaultGlobalStatusScenario } from './read-default-global-status.scenario';
 // Cedar House battery — replay of the 2026-09-03 adversarial browser assessment
-// (artifacts/agentic-chat-audit-2026-09-03.md). Select with AGENTIC_BATTERY=cedar-house.
+// (docs/archive/artifacts/agentic-chat-audit-2026-09-03.md). Select with AGENTIC_BATTERY=cedar-house.
 // Case 12 (external event creation) remains outside the read-only battery.
 import { cedarCase01ProjectCreateScenario } from './cedar-house/case-01-project-create.scenario';
 import { cedarCase02TaskBatchScenario } from './cedar-house/case-02-task-batch.scenario';

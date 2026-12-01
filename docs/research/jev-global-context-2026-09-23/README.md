@@ -1,4 +1,7 @@
 <!-- docs/research/jev-global-context-2026-09-23/README.md -->
+<!-- doc-health: ignore-paths — cites its eval harness script, removed in 1499e4d54; code still cites this README as rationale -->
+
+> **Status:** finished eval, kept as rationale for shipped code. The harness script it describes was removed in commit `1499e4d54`; recover it from git history to rerun. The shipped policy and findings are summarized in [SYNTHESIS-agent-engineering-evals.md](../SYNTHESIS-agent-engineering-evals.md).
 
 # Jev global context: two-hop eval on DJ's real workspace (2026-09-23)
 

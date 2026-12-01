@@ -4,7 +4,7 @@
 // used by AgentChatModal + AgentComposer. Exposes reactive $state fields
 // so the Svelte template can bind to them via `bind:field={voice.field}`.
 //
-// See: apps/web/docs/features/agentic-chat/PROPOSAL_2026-04-18_GOD-COMPONENT-DECOMPOSITION.md
+// See: docs/archive/apps/web/docs/features/agentic-chat/PROPOSAL_2026-04-18_GOD-COMPONENT-DECOMPOSITION.md
 
 import type TextareaWithVoiceComponent from '$lib/components/ui/TextareaWithVoice.svelte';
 import { compareVoiceNotesInGroup, type VoiceNote } from '$lib/types/voice-notes';

@@ -367,7 +367,7 @@ percentage:
   consistently; the stored method was already `milestones`, so no data migration was needed.
 
 The implementation plan and progress policy live in
-[`PROJECT_GOAL_TRACKING_TIER1_PLAN_2026-08-12.md`](../../../../../../docs/plans/PROJECT_GOAL_TRACKING_TIER1_PLAN_2026-08-12.md).
+[`PROJECT_GOAL_TRACKING_TIER1_PLAN_2026-08-12.md`](../../../../../../docs/archive/docs/plans/PROJECT_GOAL_TRACKING_TIER1_PLAN_2026-08-12.md).
 
 ### Verification
 

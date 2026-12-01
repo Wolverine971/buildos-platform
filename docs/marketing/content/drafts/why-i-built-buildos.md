@@ -17,8 +17,8 @@ key_themes:
     - AI that actually helps
 related_docs:
     - /docs/marketing/social-media/FOUNDER_CONTEXT.md
-    - /docs/marketing/strategy/adhd-productivity-os-strategy.md
-    - /docs/marketing/user-segments/users-adhd.md
+    - /docs/archive/docs/marketing/strategy/adhd-productivity-os-strategy.md
+    - /docs/archive/docs/marketing/user-segments/users-adhd.md
 path: docs/marketing/content/drafts/why-i-built-buildos.md
 ---
 
@@ -258,8 +258,8 @@ This document contains the narrative elements for DJ's founder story. Use this t
 ## Cross-Links
 
 - **[Founder Context](/docs/marketing/social-media/FOUNDER_CONTEXT.md)** - Full DJ background
-- **[ADHD User Segment](/docs/marketing/user-segments/users-adhd.md)** - Messaging alignment
-- **[ADHD Strategy](/docs/marketing/strategy/adhd-productivity-os-strategy.md)** - Market positioning
+- **[ADHD User Segment](/docs/archive/docs/marketing/user-segments/users-adhd.md)** - Messaging alignment
+- **[ADHD Strategy](/docs/archive/docs/marketing/strategy/adhd-productivity-os-strategy.md)** - Market positioning
 - **[Context Engineering Blog](/docs/marketing/content/blog-skeletons/context-engineering-for-productivity.md)** - Thought leadership content
 
 ---

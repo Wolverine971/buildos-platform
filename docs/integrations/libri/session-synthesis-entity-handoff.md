@@ -81,7 +81,7 @@ Next recommended work:
 
 Use these two implementation handoffs for parallel work:
 
-- `docs/integrations/libri/buildos-session-synthesis-agent-instructions.md`
+- `docs/archive/docs/integrations/libri/buildos-session-synthesis-agent-instructions.md`
   for the BuildOS-side agent.
 - `/Users/djwayne/Desktop/book-pics/library-app/docs/BUILDOS_ENTITY_HANDOFF_AGENT_INSTRUCTIONS.md`
   for the Libri-side agent.

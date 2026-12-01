@@ -4,9 +4,9 @@ created: 2026-03-09
 status: draft
 owner: DJ Wayne
 related_docs:
-    - /docs/marketing/strategy/research/ai-fatigue-positioning-source.md
+    - /docs/archive/docs/marketing/strategy/research/ai-fatigue-positioning-source.md
     - /docs/marketing/brand/brand-guide-1-pager.md
-    - /docs/marketing/strategy/adhd-productivity-os-strategy.md
+    - /docs/archive/docs/marketing/strategy/adhd-productivity-os-strategy.md
     - /docs/marketing/brand/BUILDOS_REAL_MEDIA_POLICY.md
     - /docs/marketing/brand/BUILDOS_PROOF_AND_PRESENCE_DOCTRINE.md
 path: docs/marketing/strategy/anti-ai-show-dont-tell-strategy.md

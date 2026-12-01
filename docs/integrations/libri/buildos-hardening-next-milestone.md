@@ -25,8 +25,8 @@ background enrichment handoff.
 ## Read First
 
 - `docs/integrations/libri/session-synthesis-entity-handoff.md`
-- `docs/integrations/libri/buildos-session-synthesis-agent-instructions.md`
-- `docs/integrations/libri/buildos-agent-handoff.md`
+- `docs/archive/docs/integrations/libri/buildos-session-synthesis-agent-instructions.md`
+- `docs/archive/docs/integrations/libri/buildos-agent-handoff.md`
 - `/Users/djwayne/Desktop/book-pics/library-app/docs/BUILDOS_ENTITY_HANDOFF_AGENT_INSTRUCTIONS.md`
 - `/Users/djwayne/Desktop/book-pics/library-app/docs/EXTERNAL_API_AGENT_INTEGRATION.md`
 - `/Users/djwayne/Desktop/book-pics/library-app/docs/EXTERNAL_API_SPEC.md`

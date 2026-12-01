@@ -18,7 +18,7 @@ import {
 // (state-display text, clarifying-question count, tool-call activity
 // builder, tool-result metadata) are exported for standalone testing.
 //
-// See: apps/web/docs/features/agentic-chat/PROPOSAL_2026-04-18_GOD-COMPONENT-DECOMPOSITION.md
+// See: docs/archive/apps/web/docs/features/agentic-chat/PROPOSAL_2026-04-18_GOD-COMPONENT-DECOMPOSITION.md
 //
 // Usage:
 //   const handleSSEMessage = createSSEHandler({ presenter, thinking, state, … });

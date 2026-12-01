@@ -5,7 +5,7 @@
 **Status:** active · **Owner:** DJ Wayne · **First verified project:** Cold Manuscript
 **Job:** turn one real BuildOS receipt into a silent-readable Instagram Reel, carousel frames, and a reusable source package without generating imagery.
 
-This is the assembly lane between the [Creator Receipt Kit](../../campaigns/creator-acquisition/03-receipt-kit.md) and publishing. `/ideate` decides the visual idea. `/moodboard` decides a campaign set. HyperFrames turns the approved story and real assets into deterministic media.
+This is the assembly lane between the [Creator Receipt Kit](../../../archive/docs/marketing/campaigns/creator-acquisition/03-receipt-kit.md) and publishing. `/ideate` decides the visual idea. `/moodboard` decides a campaign set. HyperFrames turns the approved story and real assets into deterministic media.
 
 ## The operating rule
 

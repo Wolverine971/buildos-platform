@@ -41,6 +41,7 @@ Message   → Messaging → open thread → type → Send
 - **Every captured post URL must be direct.** `/feed/update/urn:li:activity:<id>/` or `/posts/<handle>_slug-activity-<id>-xxxx/`. Never accept profile-activity or search URLs, and never record "search for X → click Y" text. Full extraction procedure is in `references/workflows.md` — open it when capturing URLs.
 - Connection degrees affect messaging reach: 1st direct, 2nd through a mutual, 3rd+ extended. **InMail** (Premium) bypasses this.
 - **Sponsored** posts are ads; skip unless the task specifies otherwise.
+- **Before writing any comment, read `references/comment-tone.md`** (short, organic, cheerleader over expert).
 
 ## When to read `references/workflows.md`
 

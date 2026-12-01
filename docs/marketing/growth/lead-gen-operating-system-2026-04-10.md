@@ -168,9 +168,7 @@ Legion is the **lead strategist and campaign orchestrator**.
 Its job is to connect:
 
 - `growth-analyst`
-- `creator-distribution-strategist`
 - `cold-outreach-strategist`
-- `growth-activation-architect`
 - the warmup commands
 
 Legion decides:
@@ -204,14 +202,8 @@ Use for:
 - the ranked leak map
 - loop prioritization
 - deciding how much effort should go to acquisition versus activation
-
-### `creator-distribution-strategist`
-
-Use for:
-
-- the proof asset system
-- founder-led distribution angles
-- platform packaging
+- the proof asset system, founder-led distribution angles, and platform packaging
+- landing page fit, CTA fit, first-session routing, and campaign-specific activation friction
 
 ### `cold-outreach-strategist`
 
@@ -221,15 +213,6 @@ Use for:
 - outreach channel selection
 - message structure
 - follow-up cadence
-
-### `growth-activation-architect`
-
-Use for:
-
-- landing page fit
-- CTA fit
-- first-session routing
-- campaign-specific activation friction
 
 ---
 
@@ -576,11 +559,11 @@ Use the new Claude agent:
 
 1. Pick the first campaign. My recommendation is the **Author Workflow Teardown** campaign.
     - **Active campaign suite** (all files, started 2026-04-10):
-        - [Campaign brief](./lead-campaigns/2026-04-10_author-workflow-teardown_campaign.md)
-        - [Execution checklist](./lead-campaigns/2026-04-10_author-workflow-teardown_checklist.md)
-        - [Target list research handoff](./lead-campaigns/2026-04-10_author-target-list_handoff.md)
-        - [Target list -- 20 people on LinkedIn](./lead-campaigns/2026-04-10_author-target-list.md)
-        - [LinkedIn post drafts](./lead-campaigns/2026-04-10_author-workflow-teardown_linkedin-post-drafts.md)
+        - [Campaign brief](../../archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-workflow-teardown_campaign.md)
+        - [Execution checklist](../../archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-workflow-teardown_checklist.md)
+        - [Target list research handoff](../../archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-target-list_handoff.md)
+        - [Target list -- 20 people on LinkedIn](../../archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-target-list.md)
+        - [LinkedIn post drafts](../../archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-workflow-teardown_linkedin-post-drafts.md)
         - [Lead Campaigns folder README](./lead-campaigns/README.md)
 2. Use Legion to refine and update the first campaign brief as the target list and asset come into focus.
 3. Build a target list small enough to run manually.

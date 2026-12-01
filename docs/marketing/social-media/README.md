@@ -6,14 +6,14 @@ Use this folder for platform strategy, founder voice material, and raw interview
 
 ## Start Here
 
-1. [Creator Acquisition Operating System](../campaigns/creator-acquisition/README.md)
+1. [Channels synthesis](../SYNTHESIS-channels.md): what each channel produced and the current channel roles
 2. [DJ's Founder Context](./FOUNDER_CONTEXT.md)
 3. [Why I Built BuildOS](../content/drafts/why-i-built-buildos.md)
 4. [BuildOS Real Media Policy](../brand/BUILDOS_REAL_MEDIA_POLICY.md)
 5. [BuildOS Proof And Presence Doctrine](../brand/BUILDOS_PROOF_AND_PRESENCE_DOCTRINE.md)
 6. [Twitter Strategy](./twitter-strategy.md)
 7. [LinkedIn Strategy Notes](./linkedin-strategy-notes.md)
-8. [Instagram Strategy](./instagram-strategy.md)
+8. [Account roles and weekly engine (2026-07-24)](./ACCOUNT_ROLES_AND_WEEKLY_ENGINE_2026-07-24.md): LinkedIn is the buyer channel, Instagram repurpose-only
 
 If you need founder voice, start with `FOUNDER_CONTEXT.md`.
 
@@ -27,7 +27,7 @@ If you are planning a social series, follow the Proof And Presence Doctrine: rec
 
 ## Execution Logs
 
-- Use [`../campaigns/creator-acquisition/`](../campaigns/creator-acquisition/README.md) for the active Writer-first campaign, watering-hole map, receipt production, and scorecard.
+- Campaigns live in [`../campaigns/`](../campaigns/README.md); all are dormant as of 2026-11-30.
 - Use [`./daily-engagement/`](./daily-engagement/README.md) as the current working set for dated warmups.
 - Use [`./discovery/`](./discovery/README.md) for Stage 0 discovery queues and search terms.
 - Use [`./comment-log.md`](./comment-log.md) as the cross-run ledger for queued, drafted, posted, reacted, and converted touchpoints.
@@ -59,7 +59,6 @@ If you are planning a social series, follow the Proof And Presence Doctrine: rec
 | [DJ's Life Story Interview](./FOUNDER_LIFE_STORY_INTERVIEW.md)               | Structured life-arc interview prompts and narrative source material    |
 | [Founder Interview for LinkedIn Content](./LINKEDIN_FOUNDER_INTERVIEW.md)    | Product origin, productivity history, and content-ready founder quotes |
 | [LinkedIn Interview Follow-Ups](./LINKEDIN_INTERVIEW_FOLLOWUPS.md)           | Additional founder prompts and follow-up questions                     |
-| [LinkedIn Interview Responses](./LINKEDIN_INTERVIEW_RESPONSES.md)            | Working response material for LinkedIn content generation              |
 
 Use the raw interview docs as inputs, not as final messaging source of truth.
 
@@ -73,15 +72,11 @@ Use the raw interview docs as inputs, not as final messaging source of truth.
 | [Twitter Reply Strategy](./twitter-reply-strategy.md)       | Reply patterns and engagement approach      |
 | [LinkedIn Strategy Notes](./linkedin-strategy-notes.md)     | LinkedIn strategy and content direction     |
 | [LinkedIn Voice Quick Ref](./linkedin-voice-quick-ref.md)   | Fast reference for LinkedIn tone            |
-| [Instagram Strategy](./instagram-strategy.md)               | Instagram positioning and content approach  |
 | [Instagram Voice Quick Ref](./instagram-voice-quick-ref.md) | Fast reference for Instagram tone           |
 
 ## Related Docs Outside This Folder
 
-- [Marketing Documentation Index](../INDEX.md)
 - [Marketing Strategy Hub](../strategy/README.md)
-- [User Segment Hub](../user-segments/README.md)
-- [ADHD Customer Language Decoder](../customer-lingo-adhd.md)
 
 ## Organizational Rules
 

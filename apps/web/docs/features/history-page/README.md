@@ -37,4 +37,4 @@ The history page displays past captures and chat sessions, allowing users to bro
 ## Related
 
 - `/apps/web/docs/features/agentic-chat/` - Agentic chat system
-- `/apps/web/docs/features/chat-system/` - Chat system infrastructure
+- `/apps/web/docs/features/agentic-chat/README.md` - Chat system map

@@ -7,7 +7,7 @@
 
 **Last full scan:** 2026-04-17
 **Scan cadence:** Weekly during karma phase → 2–3× weekly once posting begins
-**Source spec:** [reddit-subreddit-research-spec.md](./reddit-subreddit-research-spec.md)
+**Source spec:** [reddit-subreddit-research-spec.md](../../../archive/docs/marketing/social-media/reddit/reddit-subreddit-research-spec.md)
 **Strategy source:** [buildos-strat.md §Part 4](../../../../buildos-strat.md)
 
 **Related Docs:**
@@ -15,7 +15,7 @@
 - [Subreddit Profiles Index](./subreddit-profiles/INDEX.md) — One-file-per-sub detailed profiles
 - [Reddit Reply Strategy](./reddit-reply-strategy.md) — Voice + angle + decision rails for Stage 2 comment drafting (v0.1)
 - [Brand Guide](../../brand/brand-guide-1-pager.md) — Non-negotiable voice + terms
-- [Creator Wedge Strategy](../../strategy/thinking-environment-creator-strategy.md)
+- [Creator Wedge Strategy](../../../archive/docs/marketing/strategy/thinking-environment-creator-strategy.md)
 - [Anti-AI Positioning](../../strategy/anti-ai-show-dont-tell-strategy.md)
 
 ---

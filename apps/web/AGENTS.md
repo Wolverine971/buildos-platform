@@ -1,44 +1,23 @@
 <!-- apps/web/AGENTS.md -->
+<!-- apps/web/AGENTS.md — auto-loaded for work under apps/web via apps/web/CLAUDE.md. -->
 
-# BuildOS Web Agent Instructions
+# BuildOS Web Rules
 
-These instructions apply to work under `apps/web`.
-
-## Svelte workflow
-
-- After Svelte edits, run `pnpm --filter @buildos/web check` from the repository root.
-  This runs `svelte-kit sync && svelte-check`.
-- The Svelte team's official skills live in `.claude/skills/` (`svelte-core-bestpractices`,
-  `svelte-code-writer`). Follow them, and run the official autofixer on components you
-  write or change: `npx @sveltejs/mcp svelte-autofixer <file> --svelte-version 5.57.1`
-  (free, local). Treat its `$effect` suggestions as prompts to think, its `issues` as errors.
-- The web app uses the recommended `eslint-plugin-svelte` rules. Keep exceptions at the
-  affected expression. At each `{@html}`, name the sanitizer or the trusted source in the
-  lint comment. Escape `<` when inserting JSON-LD into a script element.
-- Keyed `{#each}` needs a key that is unique in that list (a DB id, never the index).
-  Duplicate keys break rendering, so leave a list unkeyed with an eslint-disable comment
-  saying why when uniqueness isn't guaranteed.
-- Element behavior goes in attachments (`{@attach ...}`, see `src/lib/attachments/`), not
-  `use:` actions. `use:enhance` is SvelteKit's API and stays.
-- Wrap surfaces that render records or model output (a message, a card, an embed) in
-  `ErrorBoundary` (`$lib/components/ui/ErrorBoundary.svelte`) so one bad record shows a
-  quiet "This part didn't load" card instead of breaking the page. It catches browser-side
-  render and effect errors; server-render errors still go to `+error.svelte`.
-
-## Project constraints
-
-- Use Svelte 5 runes for new and modified reactive code. Prefer `$derived` or `$derived.by`
-  for computed state; reserve `$effect` for synchronization with external systems or other
-  genuine side effects, and include cleanup where required.
-- Treat props as changing inputs. Values computed from props should remain reactive.
-- Do not opportunistically migrate unrelated legacy syntax, class directives, stores, or
-  component APIs. Keep refactors within the requested scope.
-- Prefer modern Svelte 5 patterns in new code, but preserve established BuildOS abstractions
-  when replacing them would expand the task or alter behavior.
-- Experimental async Svelte is not enabled in `svelte.config.js`. Do not introduce async
-  template expressions or other experimental async features without an explicit config and
-  product decision. Note: compiling even one component with `await` imports
-  `svelte/internal/flags/async`, which switches the whole runtime into async scheduling,
-  so a "one-page pilot" is an app-wide change.
-- Keep existing project validation, formatting, accessibility, Inkprint design-system, and
-  `$lib/icons/lucide` conventions intact.
+- After Svelte edits run `pnpm --filter @buildos/web check` (svelte-kit sync + svelte-check).
+  Landmine: it deletes the dev server's generated proxy types, so every page 500s; run
+  `touch apps/web/vite.config.ts` afterwards to restart Vite in place.
+- Use the svelte plugin's skills and autofixer on components you write or change.
+- Design system: Inkprint (`apps/web/docs/technical/components/INKPRINT_DESIGN_SYSTEM.md`).
+  Keep its tokens, light/dark support, and accessibility conventions. New Lucide icons are added
+  to `$lib/icons/lucide.ts`.
+- At each `{@html}`, name the sanitizer or trusted source in the lint comment. Escape `<` when
+  inserting JSON-LD into a script element.
+- Element behavior goes in attachments (`{@attach}`, `src/lib/attachments/`), not `use:` actions
+  (`use:enhance` stays).
+- Wrap surfaces that render records or model output in `ErrorBoundary`
+  (`$lib/components/ui/ErrorBoundary.svelte`).
+- Don't migrate unrelated legacy syntax, stores, or component APIs while doing something else.
+- Experimental async Svelte is off. Compiling even one component with `await` switches the whole
+  runtime to async scheduling, so a "one-page pilot" is an app-wide change; needs a product call.
+- Don't put `overflow-x: hidden` on page-level wrappers; it silently breaks `position: sticky`
+  for everything inside. Use `overflow-x: clip`.

@@ -6,7 +6,7 @@
 //
 // Context: the 2026-06-24 Start Here backfill created template docs but never
 // queued snapshots, leaving ~83% of managed status regions stale
-// (see docs/product/activation-start-here-phase0-findings-2026-07-11.md).
+// (see docs/archive/docs/product/activation-start-here-phase0-findings-2026-07-11.md).
 //
 // Usage (from apps/web):
 //   node scripts/backfill-snapshot-refresh.mjs           # dry run (default): list what would queue

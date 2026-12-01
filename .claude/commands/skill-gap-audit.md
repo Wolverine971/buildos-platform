@@ -1,6 +1,7 @@
 ---
 description: Audit a BuildOS skill or skill-combo index for blind spots, missing source coverage, expert gaps, and next research queries before drafting or publishing.
 argument-hint: "[skill-combo-file | SKILL.md | skill-slug | blog-path]"
+disable-model-invocation: true
 ---
 
 # Skill Gap Audit - BuildOS

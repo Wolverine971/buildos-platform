@@ -132,7 +132,7 @@ This plays cleanly with the existing brief generator — projects/docs/tasks alr
 
 Libri is a separate deployed service the user operates as a durable library / data lake for books, authors, people, and YouTube videos. It runs its own ingestion and enrichment pipeline. BuildOS is **already** integrated with it on the read side:
 
-- Internal agentic chat exposes `resolve_libri_resource` (person/author lookup with optional enqueue) and `query_libri_library` (structured library inventory) — see `apps/web/src/lib/services/agentic-chat/tools/core/definitions/utility.ts:409-509`.
+- Internal agentic chat exposes `resolve_libri_resource` (person/author lookup with optional enqueue) and `query_libri_library` (structured library inventory) — see `packages/agentic-chat-runtime/src/catalog/definitions/utility.ts:409-509`.
 - On chat session close, BuildOS scans for mentioned people/books/videos and forwards them to Libri for ingestion (fire-and-forget).
 
 Two consequences for this design:
@@ -255,11 +255,11 @@ The key insight: **only BuildOS owns state; the other surfaces are authoring and
 - `packages/shared-types/src/agent-call.types.ts` — `BUILDOS_AGENT_READ_OPS` / `WRITE_OPS` lists (add new entries here first).
 - `apps/web/src/lib/server/agent-call/external-tool-gateway.ts` — register new handlers and JSON schemas (currently at `EXTERNAL_OP_HANDLERS` ~line 185, `EXTERNAL_WRITE_OP_SCHEMAS` ~line 96).
 - `apps/web/src/lib/server/agent-call/agent-call-policy.ts` — scope enforcement.
-- `apps/web/src/lib/server/agent-call/agent-call-write-audit.service.ts` — write audit (already covers new ops for free).
+- `packages/shared-agent-ops/src/gateway/write-audit.service.ts` — write audit (already covers new ops for free).
 - `apps/web/src/routes/api/agent-call/buildos/+server.ts` — JSON-RPC entry point.
 - `apps/web/src/routes/api/onto/documents/create/+server.ts` and `apps/web/src/routes/api/onto/documents/[id]/+server.ts` — reuse this validation for document handlers.
 - `apps/web/src/lib/services/ontology/doc-structure.service.ts` — tree placement for uploaded markdown.
-- `apps/web/src/lib/services/agentic-chat/tools/core/definitions/ontology-write.ts` — the internal write tool shapes to mirror.
+- `packages/agentic-chat-runtime/src/catalog/definitions/ontology-write.ts` — the internal write tool shapes to mirror.
 - `apps/web/src/lib/components/profile/AgentKeysTab.svelte` — `WRITE_PERMISSION_OPTIONS` needs the grouped/bundled rewrite.
 
 ### Content-idea workflow (downstream)
@@ -268,4 +268,4 @@ The key insight: **only BuildOS owns state; the other surfaces are authoring and
 - `apps/worker/src/workers/shared/jobAdapter.ts` — job processor pattern.
 - `apps/worker/src/workers/brief/ontologyBriefGenerator.ts` — where the "Content pipeline" brief section lives.
 - `packages/smart-llm/` — LLM abstraction for the drafting job.
-- `apps/web/src/lib/services/agentic-chat/tools/core/definitions/utility.ts:409-509` — existing internal Libri tools (`resolve_libri_resource`, `query_libri_library`); pattern to mirror if a gateway-facing Libri op is ever needed.
+- `packages/agentic-chat-runtime/src/catalog/definitions/utility.ts:409-509` — existing internal Libri tools (`resolve_libri_resource`, `query_libri_library`); pattern to mirror if a gateway-facing Libri op is ever needed.

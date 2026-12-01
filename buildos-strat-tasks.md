@@ -1,4 +1,5 @@
 <!-- buildos-strat-tasks.md -->
+<!-- doc-health: ignore-paths — "Done when" lines name deliverables that were never created; the April publish kit was deleted (git history) -->
 
 # BuildOS Distribution Strategy: Task List
 

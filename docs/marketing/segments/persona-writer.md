@@ -5,21 +5,23 @@ status: active — positioning reconciled 2026-07-06 to memory-hero (see note un
 owner: DJ Wayne
 purpose: Canonical persona doc for the writer/author wedge of the BuildOS thinking-environment strategy. Use this as the reference whenever positioning, copy, outreach, or product decisions touch the author audience.
 related_docs:
-    - /docs/marketing/strategy/thinking-environment-creator-strategy.md
-    - /docs/marketing/outreach/creator-outreach-list-2026-05-11.md
-    - /docs/marketing/customer-lingo-writer.md
-    - /docs/marketing/segments/research-writer-persona-2026-05-13.md
+    - /docs/archive/docs/marketing/strategy/thinking-environment-creator-strategy.md
+    - /docs/archive/docs/marketing/outreach/creator-outreach-list-2026-05-11.md
+    - /docs/archive/docs/marketing/customer-lingo-writer.md
+    - /docs/archive/docs/marketing/segments/research-writer-persona-2026-05-13.md
     - /docs/marketing/segments/persona-youtube-creator.md
 path: docs/marketing/segments/persona-writer.md
 ---
 
 # Persona — Writer / Author
 
+> **Status (2026-11-30):** a hypothesis segment and a copy source, not a validated ICP. Real signups skew to builders and operators; see [SYNTHESIS-personas-and-segments.md](../SYNTHESIS-personas-and-segments.md).
+
 > **The indie / hybrid / Substack-serial / multi-WIP author who lives in their own tool stack.** Self-publishing series fiction, Substack serialists, trad-pub midlisters, indie nonfiction operators, narrative-nonfiction researchers, ghostwriters. Already pays for their stack. Already talks about their tools in public. Already exhausted by the gaps between them.
 
 The wedge: not the literary-establishment trad-pub-only author. The author-as-business operator. Per the strategy doc, authors are the #1 primary BuildOS audience because the workflows are long-lived, project-shaped, and the pain of losing threads is felt every day.
 
-Supporting research: [`research-writer-persona-2026-05-13.md`](./research-writer-persona-2026-05-13.md). Verbatim writer language: [`customer-lingo-writer.md`](../customer-lingo-writer.md).
+Supporting research: [`research-writer-persona-2026-05-13.md`](../../archive/docs/marketing/segments/research-writer-persona-2026-05-13.md). Verbatim writer language: [`customer-lingo-writer.md`](../../archive/docs/marketing/customer-lingo-writer.md).
 
 > **Positioning ruling (2026-07-06, reconciled to the worldbuilding archetype):** Lead with **manuscript memory and relief**, not "make your AI tools smarter." The words stay the writer's — BuildOS never generates prose. The "your other tools can read from BuildOS" story is a **demoted Author-Operator capability**, never the hero pitch. This doc is **Tier 2 (Persona & GTM)** of the writer corpus; the voice source of truth is [`../brand/worldbuilding/ARCHETYPE_WRITER.md`](../brand/worldbuilding/ARCHETYPE_WRITER.md). Hub: [`writer-corpus.md`](./writer-corpus.md).
 

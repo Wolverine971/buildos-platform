@@ -631,5 +631,5 @@ export function createDragDropState(options: {
 ## Related Documents
 
 - [HIERARCHICAL_DOCUMENT_TREE_SPEC.md](./HIERARCHICAL_DOCUMENT_TREE_SPEC.md) - Main tree specification
-- [HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md](./HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md) - Implementation progress
+- [HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md](../../../../../docs/archive/apps/web/docs/features/ontology/HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md) - Implementation progress
 - [HIERARCHICAL_DOCUMENTS_OPEN_QUESTIONS.md](./HIERARCHICAL_DOCUMENTS_OPEN_QUESTIONS.md) - Design decisions

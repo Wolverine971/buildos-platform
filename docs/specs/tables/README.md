@@ -2,7 +2,10 @@
 
 # Tables in BuildOS — Research Synthesis (2026-10-04)
 
-Status: research done, nothing built. Awaiting DJ's vision answers and fork picks.
+Status (checked 2026-11-30): research synthesis from 2026-10-04. Tables have since been built;
+the build contract is [CONTRACT.md](CONTRACT.md) and the code lives under
+`apps/web/src/routes/api/onto/tables/` and `apps/web/src/lib/components/tables/`. Read this file for
+the why, not for current behavior.
 Raw research (file:line refs, sources): `research/` — data-model, chat-tools, web-ui,
 product-framing, llm-tables-grids.
 

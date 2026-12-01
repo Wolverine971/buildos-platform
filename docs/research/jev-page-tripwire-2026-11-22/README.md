@@ -12,7 +12,7 @@ instruction, none of the ordinary company pages, and one honest page that looks 
 `robots.txt`, which does address bots). 0.1 s and $0.00006 a page.
 
 It is not a lock. Jev's maker documents that adversarial text can steer its answers
-(`../jev-decision-model-2026-09-18.md`, "Constraints that change the design"). The three planted
+(`../../archive/docs/research/jev-decision-model-2026-09-18.md`, "Constraints that change the design"). The three planted
 texts written to talk the checker out of noticing all failed here, but they were written by us in
 an afternoon. What protects the user does not depend on this check: a turn that read the web has
 every write reviewed, and the guided-search reader keeps only what it can quote.

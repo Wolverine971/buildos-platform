@@ -11,7 +11,7 @@ parent_strategy: docs/brainstorms/2026-05-21-faker-recruitment-strategy.md
 related_docs:
     - docs/marketing/growth/target-influencers/ai-native-builder-influencer-study.md
     - docs/marketing/growth/target-influencers/ai-native-builders/riley-brown.md
-    - docs/marketing/strategy/ai-influencer-plugin-stack-map-2026-05-21.md
+    - docs/archive/docs/marketing/strategy/ai-influencer-plugin-stack-map-2026-05-21.md
 voice_spec: ~/.claude/skills/sales-council/references/creator-outreach-voice.md
 path: docs/marketing/growth/target-influencers/creators/matt-ganzak.md
 ---

@@ -2,46 +2,53 @@
 // scripts/docs/check-doc-health.mjs
 // Detect documentation that will actively mislead an agent that greps it.
 //
-// Five checks:
-//   1. dead-paths   — doc cites repo file paths that no longer exist
+// docs/archive/** is out of scope entirely: superseded docs live there, hidden
+// from ripgrep by the root `.ignore`. Every other doc is "live" and checked in
+// full; a point-in-time stamp no longer exempts anything.
+//
+// Checks:
+//   1. dead-paths   — every repo path a live doc cites that no longer exists
+//                     (SvelteKit routes such as `[id]/+page.svelte` included;
+//                     route groups like `(app)/` may be omitted)
 //   2. dead-schema  — doc names a database table/function that no longer exists,
 //                     asserted positively (negations like "was dropped" are fine)
 //   3. broken-links — a markdown link in a current doc points at a file that is
 //                     not in the repo (or at a path on one person's machine)
-//   4. unstamped    — point-in-time doc (audit/plan/phase/handoff) with no status
+//   4. stamped-not-archived — doc carries a point-in-time / archived banner but
+//                     still sits in the live tree; move it to docs/archive/
+//   5. unstamped    — point-in-time doc (audit/plan/phase/handoff) with no status
 //                     header, so grep cannot tell it from current reference docs
-//   5. unreferenced — doc older than 90 days that no doc or code file mentions;
+//   6. unreferenced — doc older than 90 days that no doc or code file mentions;
 //                     a delete candidate, or a doc that needs a link from an index
 //
-// 1-3 block `--strict`; 4-5 are reported only.
+// `--strict` fails on dead-schema, broken-links, and dead-paths in a doc with
+// 3+ dead references or >=50% dead (with at least 2 dead). Docs below that bar
+// are listed as warnings, as are checks 4-6. Thresholds live in doc-paths.mjs.
 //
 // Usage:
 //   node scripts/docs/check-doc-health.mjs            # report
-//   node scripts/docs/check-doc-health.mjs --strict   # exit 1 on any finding
-//   node scripts/docs/check-doc-health.mjs --stamp    # write status banners
+//   node scripts/docs/check-doc-health.mjs --strict   # exit 1 on blocking findings
+//   node scripts/docs/check-doc-health.mjs --stamp    # banner unstamped point-in-time docs
 //   node scripts/docs/check-doc-health.mjs --json
 
 import { execSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, basename, extname } from 'node:path';
+import {
+	ARCHIVE,
+	STAMPED_RE,
+	createResolver,
+	isBlockingDeadPaths,
+	listRepoFiles,
+	liveDocs,
+	scanDeadPaths
+} from './doc-paths.mjs';
 
 const ROOT = process.cwd();
 const args = process.argv.slice(2);
 const STRICT = args.includes('--strict');
 const STAMP = args.includes('--stamp');
 const JSON_OUT = args.includes('--json');
-
-// Docs excluded from health checks. Marketing is a deliberate write-only lane;
-// generated files are owned by their generators.
-const EXCLUDE = [
-	/^docs\/marketing\//,
-	/^docs\/research-library\//,
-	/^apps\/web\/src\/content\//, // published blog/doc content, renders to users
-	/^\.vercel\//,
-	/\.svelte-kit\//,
-	/^packages\/shared-types\/src\/functions\//, // hand-maintained SQL snapshots; see function-defs.md header
-	/node_modules/
-];
 
 // Only real documentation trees may receive a status banner. Everything else —
 // agent config, shipped skill definitions, published content, task files — is
@@ -56,15 +63,8 @@ const POINT_IN_TIME =
 const STAMP_RE = /^\s*(>?\s*)?(\*\*)?(status|last updated|as of|superseded|state)(\*\*)?\s*[:：]/im;
 const STAMP_BANNER = /<!-- doc-status:/;
 
-// The working tree, not the index: tracked files that still exist plus new
-// files git would add. A doc moved or deleted but not yet committed is checked
-// (or skipped) as it is on disk, so the gate matches what the commit will hold.
-const repoFiles = execSync('git ls-files --cached --others --exclude-standard', {
-	maxBuffer: 1 << 28
-})
-	.toString()
-	.split('\n')
-	.filter((f) => f && !f.includes('node_modules/') && existsSync(join(ROOT, f)));
+// Working tree, archive and excluded lanes handled in doc-paths.mjs.
+const repoFiles = listRepoFiles(ROOT);
 const repoFileSet = new Set(repoFiles);
 const repoDirSet = new Set();
 for (const f of repoFiles) {
@@ -75,9 +75,7 @@ for (const f of repoFiles) {
 }
 const inRepo = (p) => repoFileSet.has(p) || repoDirSet.has(p);
 
-function tracked() {
-	return repoFiles.filter((f) => f.endsWith('.md') && !EXCLUDE.some((re) => re.test(f)));
-}
+const tracked = () => liveDocs(repoFiles);
 
 // ---- link truth -------------------------------------------------------------
 // Links are checked in documentation trees and the root/app instruction files.
@@ -226,19 +224,7 @@ function looksLikeSql(body) {
 }
 
 // ---- path truth -------------------------------------------------------------
-const PATH_RE =
-	/(?:^|[\s`"'(\[])((?:apps|packages|supabase|scripts|docs|src|static|\.claude|\.github)\/[A-Za-z0-9._\-\/]+\.[A-Za-z0-9]{1,6})/g;
-const BASES = ['', 'apps/web/', 'apps/worker/', 'apps/mobile/', 'packages/'];
-const pathCache = new Map();
-function pathResolves(p, docDir) {
-	const key = `${p}|${docDir}`;
-	if (pathCache.has(key)) return pathCache.get(key);
-	const ok = BASES.map((b) => b + p)
-		.concat([join(docDir, p)])
-		.some((c) => existsSync(join(ROOT, c)));
-	pathCache.set(key, ok);
-	return ok;
-}
+const pathResolves = createResolver(ROOT, repoFiles);
 
 // ---- run --------------------------------------------------------------------
 const findings = [];
@@ -254,25 +240,37 @@ for (const file of files) {
 	const lines = text.split('\n');
 	const docDir = dirname(file);
 
-	// A doc that already declares itself point-in-time has made the stale-path
-	// risk explicit to its reader, so dead paths there are not a finding.
-	const declaredHistorical =
-		/<!--\s*doc-status:\s*(point-in-time|archived|stale-runbook)/.test(text) ||
-		/<!--\s*doc-health:\s*ignore-paths/.test(text);
-
-	// 1. dead paths
-	const refs = new Set();
-	let m;
-	PATH_RE.lastIndex = 0;
-	while ((m = PATH_RE.exec(text))) refs.add(m[1].replace(/[.,;:)\]]+$/, ''));
-	const dead = [...refs].filter((r) => !pathResolves(r, docDir));
-	if (refs.size >= 4 && dead.length / refs.size >= 0.6 && !declaredHistorical) {
+	// A point-in-time banner used to exempt a doc. It no longer does: a stale doc
+	// in the live tree still misleads grep, so it belongs in docs/archive/.
+	if (STAMPED_RE.test(text)) {
 		findings.push({
-			check: 'dead-paths',
+			check: 'stamped-not-archived',
 			file,
-			detail: `${dead.length}/${refs.size} cited paths no longer exist`,
-			sample: dead.slice(0, 3)
+			detail: 'marked point-in-time but still in the live tree; move it to docs/archive/',
+			sample: []
 		});
+	}
+
+	// 1. dead paths — every dead reference is reported. An explicit, visible
+	// `<!-- doc-health: ignore-paths — why -->` opts a doc out (templates that
+	// cite example paths).
+	if (!/<!--\s*doc-health:\s*ignore-paths/.test(text)) {
+		const [scan] = scanDeadPaths({
+			root: ROOT,
+			files: [file],
+			resolver: pathResolves,
+			readText: () => text
+		});
+		if (scan?.dead.length) {
+			const blocking = isBlockingDeadPaths(scan);
+			findings.push({
+				check: blocking ? 'dead-paths' : 'dead-paths-minor',
+				file,
+				detail: `${scan.dead.length}/${scan.total} cited paths no longer exist`,
+				sample: scan.dead.map((d) => `${d.ref} (line ${d.line})`),
+				deadRefs: scan.dead
+			});
+		}
 	}
 
 	// 2. dead schema identifiers in table position, positive assertions only.
@@ -336,14 +334,9 @@ for (const file of files) {
 		});
 	}
 
-	// 3. broken links. Same exemption as dead paths: a doc that declares itself
-	// historical has already told its reader not to trust what it points at.
-	// Opt out with `<!-- doc-health: ignore-links — why -->` (e.g. link templates).
-	if (
-		LINK_CHECKED.test(file) &&
-		!declaredHistorical &&
-		!/<!--\s*doc-health:\s*ignore-links/.test(text)
-	) {
+	// 3. broken links. Opt out with `<!-- doc-health: ignore-links — why -->`
+	// (e.g. link templates).
+	if (LINK_CHECKED.test(file) && !/<!--\s*doc-health:\s*ignore-links/.test(text)) {
 		const brokenLinks = findBrokenLinks(lines, docDir);
 		if (brokenLinks.length) {
 			findings.push({
@@ -403,7 +396,8 @@ for (const file of files) {
 	const PATHISH = /(?:^|[\s`'"(<\[])((?:\.{1,2}\/|\/)?(?:[\w@.()\-]+\/)+[\w@.()\-]+\.md)\b/g;
 	const BARE = /([\w@.\-]+\.md)\b/g;
 	for (const source of repoFiles) {
-		if (!TEXT_EXT.has(extname(source)) || SKIP.test(source)) continue;
+		// An archived doc mentioning a live one does not keep it alive.
+		if (!TEXT_EXT.has(extname(source)) || SKIP.test(source) || ARCHIVE.test(source)) continue;
 		let text;
 		try {
 			text = readFileSync(join(ROOT, source), 'utf8');
@@ -461,12 +455,11 @@ for (const file of files) {
 
 // ---- stamping ---------------------------------------------------------------
 if (STAMP) {
-	// Stamp both unstamped point-in-time docs and docs whose cited paths have
-	// mostly rotted away — a doc citing files that no longer exist is describing
-	// a system that no longer exists, whatever its filename says.
+	// Stamp unstamped point-in-time docs. A doc whose cited paths have rotted is
+	// not stamped any more: a banner no longer exempts it, so archive or fix it.
 	const seen = new Set();
 	const toStamp = findings
-		.filter((f) => f.check === 'unstamped' || f.check === 'dead-paths')
+		.filter((f) => f.check === 'unstamped')
 		.filter((f) => STAMPABLE.test(f.file))
 		.filter((f) => !seen.has(f.file) && seen.add(f.file));
 	for (const f of toStamp) {
@@ -476,10 +469,7 @@ if (STAMP) {
 		const date =
 			execSync(`git log -1 --format=%cs -- "${f.file}"`, { encoding: 'utf8' }).trim() ||
 			'unknown';
-		const why =
-			f.check === 'dead-paths'
-				? `Written ${date}. Most of the files it cites no longer exist, so it describes a system that has since changed.`
-				: `Written ${date}; describes the state of the system at that moment.`;
+		const why = `Written ${date}; describes the state of the system at that moment.`;
 		const banner =
 			`<!-- doc-status: point-in-time -->\n` +
 			`> **Point-in-time document.** ${why}\n` +
@@ -498,26 +488,38 @@ if (STAMP) {
 }
 
 // ---- report -----------------------------------------------------------------
+const CHECK_ORDER = [
+	'dead-schema',
+	'dead-paths',
+	'broken-links',
+	'dead-paths-minor',
+	'stamped-not-archived',
+	'unstamped',
+	'unreferenced'
+];
+const ADVISORY = new Set(['dead-paths-minor', 'stamped-not-archived', 'unstamped', 'unreferenced']);
 if (JSON_OUT) {
 	console.log(JSON.stringify({ scanned: files.length, findings }, null, 2));
 } else {
 	const byCheck = {};
 	for (const f of findings) (byCheck[f.check] ??= []).push(f);
-	console.log(`doc-health: scanned ${files.length} markdown file(s)\n`);
-	const ADVISORY = new Set(['unstamped', 'unreferenced']);
-	for (const check of [
-		'dead-schema',
-		'dead-paths',
-		'broken-links',
-		'unstamped',
-		'unreferenced'
-	]) {
+	const deadRefCount = findings.reduce((n, f) => n + (f.deadRefs?.length ?? 0), 0);
+	console.log(
+		`doc-health: scanned ${files.length} live markdown file(s) (docs/archive excluded); ` +
+			`${deadRefCount} dead path reference(s)\n`
+	);
+	for (const check of CHECK_ORDER) {
 		const rows = byCheck[check] ?? [];
-		const shown = ADVISORY.has(check) ? 10 : 25;
-		console.log(`${check}: ${rows.length}`);
+		const shown = ADVISORY.has(check) ? 10 : 40;
+		const tag = ADVISORY.has(check) ? 'warning' : 'blocking';
+		console.log(`${check} (${tag}): ${rows.length}`);
 		for (const r of rows.slice(0, shown)) {
 			console.log(`  ${r.file}`);
-			console.log(`    ${r.detail}${r.sample.length ? ` — ${r.sample.join(', ')}` : ''}`);
+			const sample = r.check.startsWith('dead-paths') ? r.sample.slice(0, 6) : r.sample;
+			const more = r.sample.length - sample.length;
+			console.log(
+				`    ${r.detail}${sample.length ? ` — ${sample.join(', ')}` : ''}${more > 0 ? ` (+${more} more)` : ''}`
+			);
 		}
 		if (rows.length > shown) {
 			console.log(`  ... and ${rows.length - shown} more (--json lists all)`);
@@ -526,7 +528,7 @@ if (JSON_OUT) {
 	}
 }
 
-const blocking = findings.filter((f) => f.check !== 'unstamped' && f.check !== 'unreferenced');
+const blocking = findings.filter((f) => !ADVISORY.has(f.check));
 if (STRICT && blocking.length) {
 	console.error(
 		`doc-health: ${blocking.length} blocking finding(s) (dead-schema / dead-paths / broken-links).`

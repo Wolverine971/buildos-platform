@@ -9,18 +9,18 @@
 
 Status (2026-09-30, evening, after the adversarial review and its fixes):
 
-| Phase | Scope                                                             | State                                                                                                                                                                                                                                                           |
-| ----- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | Nesting and the shared-docs shelf                                 | **Live in production** (web `ef69ffd8c`, 18:50 UTC). No real project is nested yet. Attach/detach rules changed by `20260930211000` (see the review section).                                                                                                   |
+| Phase | Scope                                                             | State                                                                                                                                                                                                                                                                                                                    |
+| ----- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1     | Nesting and the shared-docs shelf                                 | **Live in production** (web `ef69ffd8c`, 18:50 UTC). No real project is nested yet. Attach/detach rules changed by `20260930211000` (see the review section).                                                                                                                                                            |
 | 2     | Moving docs and tasks between projects, Organize view, batch undo | **Schema + code live** (`39886266d` pushed 20:51 UTC). Review fixes applied and pushed (`e10cd5e68`). Live check passed 2026-10-01; image moves ON, dated-task moves OFF. Shared-doc consent → confirm card (DJ's pick): shipped, **prod live test passed 2026-10-01** ($0.035); misleading-toast fix `1ba3ef008` local. |
-| 3     | Combine (fold one project into another), pre-sort, unfold         | Database foundation built and rehearsed (2026-10-01), **not applied**; 4 product questions open.                                                                                                                                                                |
+| 3     | Combine (fold one project into another), pre-sort, unfold         | Database foundation built and rehearsed (2026-10-01), **not applied**; 4 product questions open.                                                                                                                                                                                                                         |
 
 Read **"Adversarial review and fixes (2026-09-30 evening)"** below first: it records what changed after the
 progress sections were written, and which older statements are superseded.
 
 Background and evidence:
 
-- [project-evolution-and-workspace-organization-2026-09-29.md](../research/project-evolution-and-workspace-organization-2026-09-29.md): the original plan and its review.
+- [project-evolution-and-workspace-organization-2026-09-29.md](../archive/docs/research/project-evolution-and-workspace-organization-2026-09-29.md): the original plan and its review.
 - [project-structure-search-eval-2026-09-29/](../research/project-structure-search-eval-2026-09-29/README.md): the eval. Labeling client projects "part of" their business lifted cross-project search from 60% to 94%.
 
 ## Why

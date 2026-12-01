@@ -49,7 +49,7 @@
 
 There is a deep backend audit of the agentic chat system at:
 
-- **`apps/web/docs/technical/audits/AGENTIC_CHAT_BACKEND_AUDIT_2026-07-01_DEEP.md`** ← the authoritative source. Every finding (D1…D11, S1…S17, C1…C8, O2…O16) is described there with `file:line` citations and CONFIRMED/SUSPECTED marks. **Read the "Severity summary" table + Theme 4/5 + the "Fix waves" section before starting.**
+- **`docs/archive/apps/web/docs/technical/audits/AGENTIC_CHAT_BACKEND_AUDIT_2026-07-01_DEEP.md`** ← the authoritative source. Every finding (D1…D11, S1…S17, C1…C8, O2…O16) is described there with `file:line` citations and CONFIRMED/SUSPECTED marks. **Read the "Severity summary" table + Theme 4/5 + the "Fix waves" section before starting.**
 - Companion (original, lighter): `AGENTIC_CHAT_BACKEND_AUDIT_2026-07-01.md`.
 
 **Already done & committed (do NOT redo):** Wave 1 + Wave 2 (Batches 1–3) — the entire data-integrity / false-success / cancellation / durability / LLM-robustness / transactional-create cluster (18 findings, tagged **FIXED** in the doc). Your job is **Wave 3 (Security)** plus a small **Wave 2 tail**.

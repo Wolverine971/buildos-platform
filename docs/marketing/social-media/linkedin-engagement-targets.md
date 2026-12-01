@@ -11,7 +11,7 @@
 
 ## Brand Alignment (read first)
 
-The public category is **"thinking environment for people making complex things"** and the core promise is **"turn messy thinking into structured work."** Lead with relief, not AI. The source of truth is `docs/marketing/brand/brand-guide-1-pager.md` — follow its **Terms To Use** ("thinking environment," "the project remembers," "context compounds," "one system," "next move") and **Terms To Avoid At First Contact** ("context infrastructure," "context engineering," "agentic orchestration," "AI-powered productivity," ontology).
+On LinkedIn, use the **"thinking environment for people making complex things"** framing (one of four in the brand guide) and the core promise is **"turn messy thinking into structured work."** Lead with relief, not AI. The source of truth is `docs/marketing/brand/brand-guide-1-pager.md` — follow its **Terms To Use** ("thinking environment," "the project remembers," "context compounds," "one system," "next move") and **Terms To Avoid At First Contact** ("context infrastructure," "context engineering," "agentic orchestration," "AI-powered productivity," ontology).
 
 This doc is about **who DJ engages with** on LinkedIn. The targeting lanes below skew to AI builders / founders / ADHD because that is where on-thesis conversations actually live on LinkedIn (the brand's "supporting affinity lanes") — but the **language** in every comment and post should be brand voice (relief, plain words, "the project remembers"), never context-engineering-thought-leader jargon. Per the brand, DJ is **not** a thought leader: interesting builder + genuine supporter (see `linkedin-voice-quick-ref.md`). The brand's _lead_ audience — authors and YouTubers — is the lane to expand engagement into over time.
 

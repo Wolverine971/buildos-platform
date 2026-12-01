@@ -1145,7 +1145,7 @@
 <svelte:window onkeydown={handleFindShortcut} />
 
 <div
-	class="layout-root flex min-h-screen min-h-[100dvh] w-full flex-col overflow-x-hidden {isSheetRoute
+	class="layout-root flex min-h-screen min-h-[100dvh] w-full flex-col overflow-x-clip {isSheetRoute
 		? 'bg-bench bench-grain'
 		: 'bg-background'} text-foreground transition-colors"
 >

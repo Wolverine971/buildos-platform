@@ -10,16 +10,19 @@ Use it to keep campaign work narrow, measurable, and reviewable.
 
 ## Active Campaign
 
-**Author Workflow Teardown** -- April 10 to April 17, 2026
+None (as of 2026-11-30). The last campaign below never ran and has no verdict; it is archived.
+Lessons: [SYNTHESIS-growth-lessons](../../SYNTHESIS-growth-lessons.md).
 
-| File                                                                                  | Purpose                                                                               |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [Campaign brief](./2026-04-10_author-workflow-teardown_campaign.md)                   | Segment, pain thesis, proof asset, CTA, channel plan, scorecard, 7-day plan           |
-| [Execution checklist](./2026-04-10_author-workflow-teardown_checklist.md)             | Day-by-day task list for the 7-day sprint                                             |
-| [Target list research handoff](./2026-04-10_author-target-list_handoff.md)            | Original research brief that defined the 3 buckets and search strategy                |
-| [Target list (20 people)](./2026-04-10_author-target-list.md)                         | Final LinkedIn-only target list -- Buckets A, B, C with profile URLs and pain signals |
-| [LinkedIn post drafts](./2026-04-10_author-workflow-teardown_linkedin-post-drafts.md) | Three hook-angle drafts + comment reply guide                                         |
-| Check-in (not yet created)                                                            | Scorecard + decision (continue / narrow / pivot / kill) on April 17                   |
+### Archived: Author Workflow Teardown (April 10 -- April 17, 2026)
+
+| File                                                                                                                                      | Purpose                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Campaign brief](../../../archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-workflow-teardown_campaign.md)                   | Segment, pain thesis, proof asset, CTA, channel plan, scorecard, 7-day plan           |
+| [Execution checklist](../../../archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-workflow-teardown_checklist.md)             | Day-by-day task list for the 7-day sprint                                             |
+| [Target list research handoff](../../../archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-target-list_handoff.md)            | Original research brief that defined the 3 buckets and search strategy                |
+| [Target list (20 people)](../../../archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-target-list.md)                         | Final LinkedIn-only target list -- Buckets A, B, C with profile URLs and pain signals |
+| [LinkedIn post drafts](../../../archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-workflow-teardown_linkedin-post-drafts.md) | Three hook-angle drafts + comment reply guide                                         |
+| Check-in (not yet created)                                                                                                                | Scorecard + decision (continue / narrow / pivot / kill) on April 17                   |
 
 Next check-in: **April 17, 2026**
 
@@ -82,7 +85,7 @@ Weekly progress, metrics, learnings, verdict, next actions.
 ## Related Files
 
 - [Lead Gen Operating System -- April 2026](../lead-gen-operating-system-2026-04-10.md) -- overall system this campaign runs inside
-- [Growth Audit -- April 2026](../growth-audit-2026-04-09.md) -- the funnel reality that motivated the conversation-first CTA
+- [Growth Audit -- April 2026](../../../archive/docs/marketing/growth/growth-audit-2026-04-09.md) -- the funnel reality that motivated the conversation-first CTA
 - [Legion Lead Strategist agent](../../../../.claude/agents/legion-lead-strategist.md)
 - [`/lead-campaign` slash command](../../../../.claude/commands/lead-campaign.md)
 - [`/lead-campaign-checkin` slash command](../../../../.claude/commands/lead-campaign-checkin.md)

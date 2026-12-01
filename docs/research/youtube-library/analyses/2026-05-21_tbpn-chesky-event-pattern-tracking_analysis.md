@@ -14,6 +14,8 @@ related_transcript: '../inbox/2026-05-21_google-io-ipos-vox-tokenmaxxing.md'
 path: docs/research/youtube-library/analyses/2026-05-21_tbpn-chesky-event-pattern-tracking_analysis.md
 ---
 
+<!-- doc-health: ignore-paths — the docs/marketing paths below are proposed outputs that were never created -->
+
 # Chesky's Event-Pattern Heat Maps + Full TBPN Episode Insights
 
 ## 1. The 2:04 Moment — Chesky on Tracking Cultural-Event Patterns

@@ -8,7 +8,7 @@ and chat code is built but not yet deployed.
 **Adopted:** 2026-09-29
 **Parent:** `tasker/112-project-review-rollup-cleanup-change-set.md`
 **Supersedes:** the one-brief-per-project card in
-[`PROJECT_REVIEW_MANAGER_BRIEF.md`](PROJECT_REVIEW_MANAGER_BRIEF.md). Its by-exception and
+[`PROJECT_REVIEW_MANAGER_BRIEF.md`](../archive/docs/product/PROJECT_REVIEW_MANAGER_BRIEF.md). Its by-exception and
 copy rules still apply.
 **Terminology:** [`PROJECT_REVIEW_TAXONOMY.md`](PROJECT_REVIEW_TAXONOMY.md)
 

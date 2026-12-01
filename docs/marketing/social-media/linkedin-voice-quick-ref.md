@@ -10,7 +10,7 @@
 ## Identity
 
 - **Who:** DJ, solo founder, Marines veteran (use sparingly), builder
-- **Building:** BuildOS — a **thinking environment for people making complex things**. Turn messy thinking into structured work; the project remembers what matters.
+- **Building:** BuildOS — a **thinking environment for people making complex things** (or any of the four framings in the brand guide). Turn messy thinking into structured work; the project remembers what matters.
 - **Angle:** Lead with relief, not AI. Stateless chat forgets; context compounds. Talk through the work, it becomes a plan.
 - **Brand source of truth:** `docs/marketing/brand/brand-guide-1-pager.md`. Use its **Terms To Use** ("thinking environment," "the project remembers," "context compounds," "one system," "next move"); avoid leading with "context infrastructure," "context engineering," "agentic orchestration," "AI-powered productivity," or ontology jargon.
 

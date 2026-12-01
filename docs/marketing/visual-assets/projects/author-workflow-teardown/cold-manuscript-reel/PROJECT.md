@@ -78,7 +78,7 @@ Writers: where does the context around your manuscript live right now?
 2. AirDrop or otherwise move the final silent master and cover candidate to the phone without recompression.
 3. Follow the [Instagram publish checklist](../../../hyperframes/INSTAGRAM_PUBLISH_CHECKLIST.md).
 4. Use the Writer campaign link with `utm_content=w1_reentry_reel_dj` if the destination is ready; otherwise use the diagnostic question only.
-5. Log the published URL and metrics in `docs/marketing/campaigns/creator-acquisition/04-measurement-scorecard.md`.
+5. Log the published URL and metrics in `docs/archive/docs/marketing/campaigns/creator-acquisition/04-measurement-scorecard.md`.
 
 ## Final review
 

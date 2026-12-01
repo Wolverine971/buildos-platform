@@ -97,7 +97,7 @@ https://www.googleapis.com/auth/calendar
 The implementation currently requests and validates the full Calendar scope for availability,
 events, project calendar resources, and sharing. Those operations do not by themselves establish
 that the broad scope is the minimum: Google supports granular Calendar scopes, including for
-webhooks. Before verification, use the [October 4 scope audit](../GOOGLE_OAUTH_SUBMISSION_PACKET_2026-10-04.md)
+webhooks. Before verification, use the [October 4 scope audit](../../archive/docs/integrations/GOOGLE_OAUTH_SUBMISSION_PACKET_2026-10-04.md)
 to freeze a justified scope set. Changing the Console alone will not change authorization URLs or
 token validators. Google documents the options in its
 [Calendar authorization guide](https://developers.google.com/workspace/calendar/api/auth).

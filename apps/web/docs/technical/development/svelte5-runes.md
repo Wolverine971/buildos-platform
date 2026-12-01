@@ -1114,8 +1114,8 @@ npx sv migrate svelte-5
 
 - **Official Docs**: [svelte.dev/docs/svelte/what-are-runes](https://svelte.dev/docs/svelte/what-are-runes)
 - **Migration Guide**: [svelte.dev/docs/svelte/v5-migration-guide](https://svelte.dev/docs/svelte/v5-migration-guide)
-- **BuildOS Patterns**: [sveltekit-patterns.md](./sveltekit-patterns.md)
-- **Style Guide**: [BUILDOS_STYLE_GUIDE.md](../components/BUILDOS_STYLE_GUIDE.md)
+- **BuildOS Patterns**: [sveltekit-patterns.md](../../../../../docs/archive/apps/web/docs/technical/development/sveltekit-patterns.md)
+- **Style Guide**: [BUILDOS_STYLE_GUIDE.md](../../../../../docs/archive/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md)
 
 ---
 

@@ -33,8 +33,7 @@ If an active campaign doc already exists for the same campaign, update that file
 ## Read These First
 
 - `/docs/marketing/START_HERE.md`
-- `/docs/marketing/growth/growth-audit-2026-04-09.md`
-- `/docs/marketing/growth/growth-next-steps-2026-04-10.md`
+- `/docs/marketing/SYNTHESIS-growth-lessons.md`
 - `/docs/marketing/growth/lead-gen-operating-system-2026-04-10.md`
 - `/docs/marketing/strategy/buildos-marketing-strategy-2026.md`
 - `/docs/marketing/strategy/buildos-guerrilla-content-doctrine.md`

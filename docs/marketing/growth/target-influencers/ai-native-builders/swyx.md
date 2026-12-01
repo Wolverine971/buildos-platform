@@ -10,7 +10,7 @@ first_touch_sent: no
 parent_strategy: docs/brainstorms/2026-05-21-faker-recruitment-strategy.md
 related_docs:
     - docs/marketing/growth/target-influencers/ai-native-builder-influencer-study.md
-    - docs/brainstorms/2026-05-21-agent-host-story.md
+    - docs/archive/docs/brainstorms/2026-05-21-agent-host-story.md
     - docs/marketing/growth/target-influencers/ai-native-builders/riley-brown.md
     - docs/marketing/growth/target-influencers/ai-native-builders/simon-willison.md
 voice_spec: ~/.claude/skills/sales-council/references/creator-outreach-voice.md

@@ -6,18 +6,18 @@ Navigation organized by **what you want to do**, not just what exists.
 
 ## Understanding the System
 
-| I want to understand...        | Start Here                                      | Then Read                                     | Code Location                                 |
-| ------------------------------ | ----------------------------------------------- | --------------------------------------------- | --------------------------------------------- |
-| The monorepo structure         | [Monorepo Guide](MONOREPO_GUIDE.md)             | [Deployment Topology](DEPLOYMENT_TOPOLOGY.md) | Root `turbo.json`                             |
-| How apps deploy                | [Deployment Topology](DEPLOYMENT_TOPOLOGY.md)   | App deployment guides                         | `/apps/*/docs/operations/`                    |
-| How brain dumps work           | `/apps/web/docs/features/braindump-context/`    | Brain dump processor code                     | `/apps/web/src/lib/services/`                 |
-| How calendar sync works        | `/apps/web/docs/features/calendar-integration/` | Calendar service code                         | `/apps/web/src/lib/services/`                 |
-| How daily briefs work          | `/apps/worker/docs/features/daily-briefs/`      | Worker daily brief service                    | `/apps/worker/src/workers/brief/`             |
-| How notifications work         | `/apps/web/docs/features/notifications/`        | Notification components                       | `/apps/web/src/lib/components/notifications/` |
-| How web and worker communicate | [Deployment Topology](DEPLOYMENT_TOPOLOGY.md)   | Queue job types                               | `/packages/shared-types/`                     |
-| How homework system works      | `/docs/specs/homework/`                         | Homework agent orchestration                  | `/docs/specs/homework/`                       |
-| How tree agent works           | `/docs/specs/tree-agent/`                       | Tree agent LLM orchestration                  | `/docs/specs/tree-agent/`                     |
-| Database schema                | `/apps/web/docs/technical/database/`            | Supabase dashboard                            | Supabase migrations                           |
+| I want to understand...          | Start Here                                          | Then Read                                     | Code Location                                    |
+| -------------------------------- | --------------------------------------------------- | --------------------------------------------- | ------------------------------------------------ |
+| The monorepo structure           | [Monorepo Guide](MONOREPO_GUIDE.md)                 | [Deployment Topology](DEPLOYMENT_TOPOLOGY.md) | Root `turbo.json`                                |
+| How apps deploy                  | [Deployment Topology](DEPLOYMENT_TOPOLOGY.md)       | App deployment guides                         | `/apps/*/docs/operations/`                       |
+| How brain dumps worked (retired) | `/apps/web/docs/features/BRAIN_DUMP_ERA-SUMMARY.md` | Replaced by agentic chat                      | `/apps/web/docs/features/agentic-chat/README.md` |
+| How calendar sync works          | `/apps/web/docs/features/calendar-integration/`     | Calendar service code                         | `/apps/web/src/lib/services/`                    |
+| How daily briefs work            | `/apps/worker/docs/features/daily-briefs/`          | Worker daily brief service                    | `/apps/worker/src/workers/brief/`                |
+| How notifications work           | `/apps/web/docs/features/notifications/`            | Notification components                       | `/apps/web/src/lib/components/notifications/`    |
+| How web and worker communicate   | [Deployment Topology](DEPLOYMENT_TOPOLOGY.md)       | Queue job types                               | `/packages/shared-types/`                        |
+| How homework system works        | `/docs/specs/homework/`                             | Homework agent orchestration                  | `/docs/specs/homework/`                          |
+| How tree agent works             | `/docs/specs/tree-agent/`                           | Tree agent LLM orchestration                  | `/docs/specs/tree-agent/`                        |
+| Database schema                  | `/apps/web/docs/technical/database/`                | Supabase dashboard                            | Supabase migrations                              |
 
 ## Development Tasks
 
@@ -33,14 +33,14 @@ Navigation organized by **what you want to do**, not just what exists.
 
 ### Implementing Features
 
-| I want to...              | Location                      | Steps                                                                                           |
-| ------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------- |
-| Add a web feature         | `/apps/web/src/`              | 1. Create spec in `/apps/web/docs/features/` 2. Implement 3. Test 4. Document                   |
-| Add a background job      | `/apps/worker/src/workers/`   | 1. Define type in `shared-types` 2. Create handler 3. Document in `/apps/worker/docs/features/` |
-| Add shared types          | `/packages/shared-types/src/` | 1. Add type 2. Build package 3. Update apps                                                     |
-| Modify database schema    | Supabase migrations           | 1. Create migration 2. Update RLS policies 3. Regenerate types                                  |
-| Add an API endpoint (web) | `/apps/web/src/routes/api/`   | 1. Create route 2. Document in `/apps/web/docs/technical/api/`                                  |
-| Add a prompt template     | `/apps/web/docs/prompts/`     | 1. Create prompt 2. Add to prompt service 3. Test with LLM                                      |
+| I want to...              | Location                          | Steps                                                                                           |
+| ------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Add a web feature         | `/apps/web/src/`                  | 1. Create spec in `/apps/web/docs/features/` 2. Implement 3. Test 4. Document                   |
+| Add a background job      | `/apps/worker/src/workers/`       | 1. Define type in `shared-types` 2. Create handler 3. Document in `/apps/worker/docs/features/` |
+| Add shared types          | `/packages/shared-types/src/`     | 1. Add type 2. Build package 3. Update apps                                                     |
+| Modify database schema    | Supabase migrations               | 1. Create migration 2. Update RLS policies 3. Regenerate types                                  |
+| Add an API endpoint (web) | `/apps/web/src/routes/api/`       | 1. Create route 2. Document in `/apps/web/docs/technical/api/`                                  |
+| Add a prompt template     | `/packages/agentic-chat-runtime/` | 1. Create prompt 2. Add to prompt service 3. Test with LLM                                      |
 
 ### Testing
 
@@ -56,12 +56,12 @@ Navigation organized by **what you want to do**, not just what exists.
 
 ### Deploying to Production
 
-| Target              | Guide                                                                          | Checklist                                                 |
-| ------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
-| Web to Vercel       | `/apps/web/docs/operations/deployment/VERCEL_CONFIGURATION_GUIDE.md`           | `/apps/web/docs/operations/deployment/READY_TO_DEPLOY.md` |
-| Worker to Railway   | `/apps/worker/docs/README.md`                                                  | Railway deployment checklist                              |
-| Environment setup   | [Deployment Env Checklist](operations/environment/DEPLOYMENT_ENV_CHECKLIST.md) | Complete environment variables                            |
-| Database migrations | Supabase dashboard                                                             | Migration files in Supabase project                       |
+| Target              | Guide                                                                             | Checklist                                                              |
+| ------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Web to Vercel       | `/docs/archive/apps/web/docs/operations/deployment/VERCEL_CONFIGURATION_GUIDE.md` | `/docs/archive/apps/web/docs/operations/deployment/READY_TO_DEPLOY.md` |
+| Worker to Railway   | `/apps/worker/docs/README.md`                                                     | Railway deployment checklist                                           |
+| Environment setup   | [Deployment Env Checklist](operations/environment/DEPLOYMENT_ENV_CHECKLIST.md)    | Complete environment variables                                         |
+| Database migrations | Supabase dashboard                                                                | Migration files in Supabase project                                    |
 
 ### Environment Configuration
 
@@ -107,20 +107,20 @@ Navigation organized by **what you want to do**, not just what exists.
 | Document new worker feature | `/apps/worker/docs/features/[feature]/`   | Create README.md with overview    |
 | Update API docs             | `/apps/web/docs/technical/api/endpoints/` | Document request/response schemas |
 | Add ADR                     | `/docs/architecture/decisions/`           | Use ADR template                  |
-| Update prompt templates     | `/apps/web/docs/prompts/`                 | Document prompt purpose and usage |
+| Update prompt templates     | `/packages/agentic-chat-runtime/`         | Document prompt purpose and usage |
 | Add runbook                 | `/apps/*/docs/operations/runbooks/`       | Document incident response steps  |
 
 ### Finding Documentation
 
-| I'm looking for...  | Location                     | Alternative Search                            |
-| ------------------- | ---------------------------- | --------------------------------------------- |
-| Web app docs        | `/apps/web/docs/`            | `/apps/web/docs/README.md`                    |
-| Worker docs         | `/apps/worker/docs/`         | `/apps/worker/docs/README.md`                 |
-| Shared package docs | `/packages/*/docs/`          | Package README.md files                       |
-| Deployment guides   | `/**/operations/deployment/` | [Deployment Topology](DEPLOYMENT_TOPOLOGY.md) |
-| Business strategy   | `/docs/business/`            | Business README.md                            |
-| Marketing materials | `/docs/marketing/`           | Marketing INDEX.md                            |
-| Research library    | `/docs/research-library/`    | Research Library README.md                    |
+| I'm looking for...  | Location                                                     | Alternative Search                            |
+| ------------------- | ------------------------------------------------------------ | --------------------------------------------- |
+| Web app docs        | `/apps/web/docs/`                                            | `/apps/web/docs/README.md`                    |
+| Worker docs         | `/apps/worker/docs/`                                         | `/apps/worker/docs/README.md`                 |
+| Shared package docs | `/packages/*/docs/`                                          | Package README.md files                       |
+| Deployment guides   | `/**/operations/deployment/`                                 | [Deployment Topology](DEPLOYMENT_TOPOLOGY.md) |
+| Business strategy   | `/docs/research/SYNTHESIS-business-model-and-positioning.md` | Billing docs in `/docs/business/sales/`       |
+| Marketing materials | `/docs/marketing/`                                           | Marketing INDEX.md                            |
+| Research            | `/docs/research/`                                            | Research README.md (synthesis docs)           |
 
 ## Quick Reference
 

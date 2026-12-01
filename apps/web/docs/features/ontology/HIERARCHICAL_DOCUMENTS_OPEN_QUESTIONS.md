@@ -513,8 +513,8 @@ Since we're storing `doc_structure` history (Decision #2):
 
 ## Related Documents
 
-- [HIERARCHICAL_DOCUMENTS_HANDOFF.md](./HIERARCHICAL_DOCUMENTS_HANDOFF.md) - **Agent handoff doc (start here if picking up work)**
+- [HIERARCHICAL_DOCUMENTS_HANDOFF.md](../../../../../docs/archive/apps/web/docs/features/ontology/HIERARCHICAL_DOCUMENTS_HANDOFF.md) - **Agent handoff doc (start here if picking up work)**
 - [HIERARCHICAL_DOCUMENT_TREE_SPEC.md](./HIERARCHICAL_DOCUMENT_TREE_SPEC.md) - Full specification
 - [DOCUMENTS_VS_ENTITIES_ARCHITECTURE.md](./DOCUMENTS_VS_ENTITIES_ARCHITECTURE.md) - Architecture decisions
-- [HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md](./HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md) - Implementation tracking
+- [HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md](../../../../../docs/archive/apps/web/docs/features/ontology/HIERARCHICAL_DOCUMENTS_IMPLEMENTATION_CHECKLIST.md) - Implementation tracking
 - [DATA_MODELS.md](./DATA_MODELS.md) - Database schema

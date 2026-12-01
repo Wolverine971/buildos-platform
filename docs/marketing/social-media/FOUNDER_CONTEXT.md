@@ -108,7 +108,7 @@ When you don't have expertise to add, but want to engage:
 
 ### How DJ Explains BuildOS
 
-> "BuildOS is an AI project collaboration tool where you brain dump information and it builds project context for you. Anything could be a project, you can talk to it and it structures it for you. You can keep going back to this - any project you're going to keep coming back to, store in BuildOS as opposed to ChatGPT, keep coming back and build from the last conversation or last place where you made progress."
+> _(Historical wording; it leads with AI and the retired "brain dump". Current framings live in `docs/marketing/brand/brand-guide-1-pager.md`.)_ "BuildOS is an AI project collaboration tool where you brain dump information and it builds project context for you. Anything could be a project, you can talk to it and it structures it for you. You can keep going back to this - any project you're going to keep coming back to, store in BuildOS as opposed to ChatGPT, keep coming back and build from the last conversation or last place where you made progress."
 
 ### Words/Phrases He Uses Naturally
 
@@ -610,8 +610,8 @@ The integration work at Curri (connecting Uber, Lyft, DoorDash APIs based on int
 
 ### Strategy
 
-- **[ADHD Productivity OS Strategy](/docs/marketing/strategy/adhd-productivity-os-strategy.md)** - Market positioning (DJ's ADHD background is key)
-- **[Context Engineering Strategy](/docs/marketing/social-media/twitter-context-engineering-strategy.md)** - Owning "Context Engineering"
+- **[ADHD Productivity OS Strategy](/docs/archive/docs/marketing/strategy/adhd-productivity-os-strategy.md)** - Market positioning (DJ's ADHD background is key)
+- **[Context Engineering Strategy](/docs/archive/docs/marketing/social-media/twitter-context-engineering-strategy.md)** - Owning "Context Engineering"
 
 ### Content
 
@@ -620,7 +620,7 @@ The integration work at Curri (connecting Uber, Lyft, DoorDash APIs based on int
 ### Market Intelligence
 
 - **[Twitter Profile Database](/docs/marketing/social-media/twitter-profiles/INDEX.md)** - Engagement targets
-- **[ADHD User Segment](/docs/marketing/user-segments/users-adhd.md)** - ADHD messaging
+- **[ADHD User Segment](/docs/archive/docs/marketing/user-segments/users-adhd.md)** - ADHD messaging
 
 ### Workflows Using This Document
 

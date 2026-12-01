@@ -45,6 +45,7 @@ Story reply → open story → "Send message" input → opens DM thread
 ## Non-obvious rules
 
 - **Account verification is required before every scan or action.** Use `references/workflows.md` section 8 when the active account is not the intended handle.
+- **Before writing any comment, read `references/comment-tone.md`** (DJ's register: energy or insight, one move, no hedging).
 - **Rate-limiting is aggressive.** Space out actions. Batched likes/comments trigger challenges.
 - **Algorithm weights, strongest → weakest:** saves, shares to DM/Story, comments (meaningful ones), reel completion rate, dwell time — then likes.
 - **Meaningful comments matter more than short ones.** ≥5 words, relevance > generic praise. Short "🔥" / "nice!" comments post but barely move reach.

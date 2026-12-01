@@ -2,41 +2,30 @@
 
 # Worker Service Documentation
 
-Last verified against code on 2026-08-26.
+Last verified against code on 2026-11-30.
 
-This is the documentation hub for `apps/worker`, the Railway service that runs
-the worker API, Supabase queue consumer, and scheduler in one Node.js process.
+`apps/worker` is the Railway service for everything that runs outside a web request. Web docs
+live in `apps/web/docs/README.md`; monorepo docs in `docs/`.
 
-For web app docs, see `apps/web/docs/`. For shared architecture and operations
-docs, see `docs/`.
+## Three processes, three Railway services
 
-## What Runs Here
+| Entrypoint            | Railway config       | Runs                                                                                                     |
+| --------------------- | -------------------- | -------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`        | `railway.toml`       | Express API (`src/app.ts`, `PORT` 3001), general queue (`src/worker.ts`), scheduler (`src/scheduler.ts`) |
+| `src/chat-worker.ts`  | `railway.chat.toml`  | Agentic Chat turns only (`src/workers/agentic-chat/`, see its README)                                    |
+| `src/libri-worker.ts` | `railway.libri.toml` | Libri jobs only                                                                                          |
 
-`apps/worker/src/index.ts` loads environment configuration and delegates to
-`apps/worker/src/bootstrap.ts`, which starts three subsystems:
-
-- Express API server composed in `apps/worker/src/app.ts` on `PORT` (default `3001`)
-- Supabase-backed queue processor from `apps/worker/src/worker.ts`
-- Cron scheduler from `apps/worker/src/scheduler.ts`
-
-The queue is PostgreSQL/Supabase based. Redis, BullMQ, `generate_phases`, and
-`generate_brief_email` are not active worker paths in this checkout.
+The queue is `queue_jobs` in Supabase (RPCs `add_queue_job`, `claim_pending_jobs`,
+`complete_queue_job`, `fail_queue_job`). There is no Redis or BullMQ.
 
 ## Current Stack
 
 - Runtime: Node.js 22; native TypeScript 7 for worker build and type checking
 - HTTP: Express 4 with bearer-token auth
-- Queue: `queue_jobs` plus Supabase RPCs such as `add_queue_job`,
-  `claim_pending_jobs`, `complete_queue_job`, and `fail_queue_job`
 - Scheduler: `node-cron`
-- LLM access: `@buildos/smart-llm` and worker adapters
-- Email: worker creates email records and calls the web app webhook; the worker
-  does not send SMTP directly
-- SMS: `@buildos/twilio-service`
-- Push: `web-push` with VAPID keys
-- Analytics: `posthog-node`
-- Deployment: Railway (Railpack) using repo-root `railway.toml`, `railway.chat.toml`, and
-  `railway.libri.toml`
+- LLM access: `@buildos/smart-llm` (OpenRouter) and worker adapters
+- Email: worker creates email records and calls the web app webhook; it does not send SMTP
+- SMS: `@buildos/twilio-service`; push: `web-push` with VAPID keys; analytics: `posthog-node`
 
 ## Start Here
 
@@ -48,9 +37,6 @@ The queue is PostgreSQL/Supabase based. Redis, BullMQ, `generate_phases`, and
 | [deployment/RAILWAY_DEPLOYMENT.md](deployment/RAILWAY_DEPLOYMENT.md) | Railway setup and production verification                      |
 | [features/daily-briefs/README.md](features/daily-briefs/README.md)   | Daily brief generation, backoff, calendar, and audio notes     |
 | [features/EMAIL_TRACKING.md](features/EMAIL_TRACKING.md)             | Worker email tracking pixel behavior                           |
-
-The old standalone navigation index was removed because it duplicated this hub
-and had fallen out of date.
 
 ## Quick Development Commands
 
@@ -100,50 +86,32 @@ routes require `Authorization: Bearer $PRIVATE_RAILWAY_WORKER_TOKEN`.
 
 Worker-to-web callbacks use `PRIVATE_BUILDOS_WEBHOOK_SECRET`.
 
-## Active Queue Job Types
+## General-Queue Job Types
 
-The live source of truth is `queue.process(...)` registrations in
-`apps/worker/src/worker.ts`.
+Source of truth: the `queue.process(...)` calls in `src/worker.ts`. Do not document a job as
+active unless it is registered there; some enum values remain only for old rows.
 
-| Job type                         | Processor                                             |
-| -------------------------------- | ----------------------------------------------------- |
-| `generate_daily_brief`           | `workers/brief/briefWorker.ts`                        |
-| `generate_brief_audio`           | `workers/briefAudio/briefAudioWorker.ts`              |
-| `onboarding_analysis`            | `workers/onboarding/onboardingWorker.ts`              |
-| `send_notification`              | `workers/notification/notificationWorker.ts`          |
-| `project_activity_batch_flush`   | `workers/notification/projectActivityBatchWorker.ts`  |
-| `schedule_daily_sms`             | `workers/dailySmsWorker.ts`                           |
-| `send_sms`                       | `workers/smsWorker.ts`                                |
-| `classify_chat_session`          | `workers/chat/chatSessionClassifier.ts`               |
-| `capture_chat_checkpoint`        | `workers/chat/checkpoint/checkpointJob.ts`            |
-| `process_onto_braindump`         | `workers/braindump/braindumpProcessor.ts`             |
-| `transcribe_voice_note`          | `workers/voice-notes/voiceNoteTranscriptionWorker.ts` |
-| `extract_onto_asset_ocr`         | `workers/assets/assetOcrWorker.ts`                    |
-| `embed_onto_entity`              | `workers/embeddings/embedEntityWorker.ts`             |
-| `agent_run`                      | `workers/agent-run/agentRunWorker.ts`                 |
-| `build_project_context_snapshot` | `workers/ontology/projectContextSnapshotWorker.ts`    |
-| `buildos_project_loop`           | `workers/project-loop/projectLoopWorker.ts`           |
-| `sync_calendar`                  | `workers/calendar/calendarSyncWorker.ts`              |
+| Area           | Job types (processor folder under `src/workers/`)                                                                                                                                                                |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Daily briefs   | `generate_daily_brief` (`brief/`), `generate_brief_audio` (`briefAudio/`), `run_cycle` (`cycle/`)                                                                                                                |
+| Notifications  | `send_notification`, `project_activity_batch_flush` (`notification/`), `schedule_daily_sms`, `send_sms`                                                                                                          |
+| Chat follow-up | `classify_chat_session`, `capture_chat_checkpoint` (`chat/`)                                                                                                                                                     |
+| Ontology       | `embed_onto_entity` (`embeddings/`), `build_project_context_snapshot` (`ontology/`), `extract_onto_asset_ocr` (`assets/`), `extract_task_entities` (`task-entities/`), `pick_project_emoji`, `workspace_suggest` |
+| Agents + loops | `agent_run` (`agent-run/`), `buildos_project_loop` (`project-loop/`), `freshness_radar_scan`, `consolidation_run`                                                                                                |
+| Knowledge      | `knowledge_enrich`, `knowledge_locate`, `knowledge_doc_mentions` (`knowledge/`)                                                                                                                                  |
+| Other          | `transcribe_voice_note` (`voice-notes/`), `sync_calendar` (`calendar/`), `table_ai_fill` (`tables/`), `user_data_export` (`export/`)                                                                             |
 
-Some DB enum/shared-type values remain for compatibility with old rows. Do not
-document a job as active unless it is registered in `worker.ts`.
+`process_onto_braindump` and `onboarding_analysis` were removed with the brain dump flow.
 
-## Scheduler Cadence
+## Scheduler
 
-Defined in `apps/worker/src/scheduler.ts`:
-
-- `0 * * * *`: schedule daily briefs for users due in the next hour
-- `0 0 * * *`: schedule daily SMS reminders
-- `0 * * * *`: check SMS alert thresholds
-- `17 3 * * *`: refresh public page 30-day view counts
-- `0 * * * *`: enqueue project loops when `ENABLE_PROJECT_LOOPS` is on
-- `0 4 * * *`: enqueue scheduled project audits when project loops are on
-- `*/30 * * * *`: reclaim stalled project-loop runs when project loops are on
-- `*/5 * * * *`: schedule due Operatives as `agent_run` jobs
-- `* * * * *`: sweep project chats and enqueue `capture_chat_checkpoint` unless
-  `CHAT_CHECKPOINT_CAPTURE_ENABLED=false`
-- `QUEUE_RETENTION_CLEANUP_CRON` (default `30 3 * * *`): queue retention cleanup
-- Startup checks after 5 seconds for briefs and after 8 seconds for Operatives
+`src/scheduler.ts` owns every cron. Main jobs: hourly daily-brief scheduling; SMS reminders and
+alert checks (when SMS sending is on); nightly public-page view refresh; hourly end-of-day
+project loops plus a 03:00 UTC project audit and a 30-minute stalled-run reclaim; Operatives due
+every 5 minutes; chat checkpoint and classification sweeps; document digest and inbox sort
+sweeps; knowledge spend and new-signup alerts; agent-run cost reconciliation and stranded-run
+sweeps; queue retention cleanup (`QUEUE_RETENTION_CLEANUP_CRON`). Several are behind env flags;
+read the file before assuming one runs.
 
 ## Useful Production Checks
 

@@ -234,8 +234,8 @@ if (!result.success) {
 
 ## Related Documentation
 
-- [FSM Simplification Plan](./FSM_SIMPLIFICATION_PLAN.md) - Original planning document
-- [Template Removal Progress](./TEMPLATE_REMOVAL_PROGRESS.md) - Context on template removal
+- [FSM Simplification Plan](../../../../../docs/archive/apps/web/docs/features/ontology/FSM_SIMPLIFICATION_PLAN.md) - Original planning document
+- [Template Removal Progress](../../../../../docs/archive/apps/web/docs/features/ontology/TEMPLATE_REMOVAL_PROGRESS.md) - Context on template removal
 - [Data Models](./DATA_MODELS.md) - Updated schema documentation
 
 ---

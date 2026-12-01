@@ -1,9 +1,11 @@
 ---
 name: create-skill
-description: Create, update, or refactor a Claude Code skill — scoped to BuildOS conventions. Use when the user says "create a skill", "add a skill for X", "update the X skill", "split this skill", "heal this skill", or needs to decide between a skill, command, or agent for a new capability. Teaches how to design the frontmatter trigger, body structure, and `references/` split, and includes the BuildOS rules (location, naming, size, no custom frontmatter fields).
+description: Create, update, split or refactor a Claude Code skill to BuildOS conventions, or decide between a skill, command and agent for a new capability.
 ---
 
 # Create Skill — BuildOS
+
+**When to use:** the user says "create a skill", "add a skill for X", "update the X skill", "split this skill", "heal this skill", or needs to choose between a skill, command, or agent. Covers frontmatter trigger design, body structure, the `references/` split, and the BuildOS rules (location, naming, size, no custom frontmatter fields).
 
 You are helping another instance of Claude author a skill that *a future* Claude will use — everything you write is prompt payload. Two jobs: **teach** skill-design fundamentals (frontmatter, progressive disclosure, degrees of freedom) and **enforce** BuildOS rules (location, frontmatter fields, command integration). For exotic skills there's also `compound-engineering:create-agent-skills`; for everyday BuildOS skill work, this file is enough.
 

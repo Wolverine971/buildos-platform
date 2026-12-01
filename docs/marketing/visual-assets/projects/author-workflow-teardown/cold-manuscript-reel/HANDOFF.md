@@ -214,7 +214,7 @@ Notes:
 - **Asset 2 on-card:** eyebrow `THE MUDDY MIDDLE`; headline _Your manuscript is not the only thing you're holding._; the 5-item pile (beta-reader comments / midnight phone timeline fix / continuity problem solved three weeks ago / character note to come back to / setting change that might contradict chapter 3); closing _It's not a craft problem. It's a memory problem._
 - **Asset 3 caption:** _My chapter-revision notes lived in four places. Here's me dumping the whole mess into one — and what came back two minutes later._
 
-For the post itself: pair **Draft C** (the pain-list, in `docs/marketing/growth/lead-campaigns/2026-04-10_author-workflow-teardown_linkedin-post-drafts.md`) with **Asset 1** as the attached image, or **Asset 3** (video) as the hero.
+For the post itself: pair **Draft C** (the pain-list, in `docs/archive/docs/marketing/growth/lead-campaigns/2026-04-10_author-workflow-teardown_linkedin-post-drafts.md`) with **Asset 1** as the attached image, or **Asset 3** (video) as the hero.
 
 ---
 

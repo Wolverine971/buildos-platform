@@ -21,7 +21,7 @@ The public homepage, Privacy Policy, Terms, and login page returned HTTP 200 wit
 deployed privacy policy is version `2026-09-24` and includes optional integrations, Limited Use,
 AI processing, retention, and disconnect disclosures.
 
-Use the [October 4 submission packet](GOOGLE_OAUTH_SUBMISSION_PACKET_2026-10-04.md) for the scope
+Use the [October 4 submission packet](../archive/docs/integrations/GOOGLE_OAUTH_SUBMISSION_PACKET_2026-10-04.md) for the scope
 audit, remaining client cleanup, draft form answers, recording script, local configuration gaps,
 and repeatable readiness command. The older Testing-mode notes in implementation documents are
 historical; they do not describe this project's current publishing status.

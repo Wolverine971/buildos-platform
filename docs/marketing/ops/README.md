@@ -9,7 +9,7 @@ Run it with one command:
 ```
 /marketing            # status + route into whatever's due
 /marketing backlog    # synthesize & re-prioritize the backlog
-/marketing assets     # generate images/screenshots for what's queued
+/marketing assets     # capture screenshots + write image prompts (DJ generates images himself)
 /marketing publish    # spin up the platform posts for a blog
 /marketing engage     # pull post metrics back into the queue
 ```
@@ -26,7 +26,7 @@ Four stages, one durable queue that is the memory between them:
 ```
 
 - **① QUEUE / STATUS** — `status.mjs` reads the queue + cadence and computes what's due, overdue, next, and backlogged. Deterministic; no agent arithmetic.
-- **② ASSETS** — every post ships _with_ its visuals (product screenshots + generated images), tracked as `asset_needs` → `assets` on each deliverable.
+- **② ASSETS** — every post ships _with_ its visuals (real product screenshots, plus image prompts DJ runs himself; agents never generate images), tracked as `asset_needs` → `assets` on each deliverable.
 - **③ PUBLISH** — turns a blog into platform posts (IG / LinkedIn / Twitter / 2 TikToks) in one unified voice, reusing the existing `anti-feed` publish-kit skill.
 - **④ ENGAGE / LEARN** — post performance flows back into each item's `metrics[]` so you're not posting into the void; the next posts steer on what worked.
 

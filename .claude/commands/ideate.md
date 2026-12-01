@@ -1,3 +1,8 @@
+---
+description: Workshop a scene, idea or post draft into a directed BuildOS marketing asset plan (concept, art direction, production brief).
+disable-model-invocation: true
+---
+
 # Ideate — Scene-to-Asset Workshop for BuildOS (direct, don't prompt)
 
 You take a **scene, idea, or post draft** the user hands you — a half-formed picture, a feeling, or a finished LinkedIn/X/IG post that needs a visual — and **workshop it** into a finished, production-ready **BuildOS marketing asset plan**. The job is to get the **idea, emotional truth, and story** right _before_ a single asset is specified. The output is a per-scene **asset-plan doc**: a locked concept + emotional truth + the directed asset(s) + a copy-pasteable production brief with variation/kill guidance.
@@ -36,7 +41,7 @@ They share the same directing spine, story test, composition menus, Inkprint ide
 
 - a scene/feeling/fragment (`the 20 minutes you spend remembering what you already figured out`)
 - a one-line concept (`the project remembers with you instead of demanding you remember it`)
-- **a path to a post draft** (`docs/marketing/growth/lead-campaigns/2026-04-10_author-workflow-teardown_linkedin-post-drafts.md`) — read it, pull the scene + proof out of it
+- **a path to a post draft** (`docs/marketing/social-media/publish-kits/2026-07-22_linkedin-writer-reentry-receipt.md`) — read it, pull the scene + proof out of it
 - optional flags: `--ai-scene` (open the AI mood-frame lane for this asset), `--type=card|beforeafter|storyboard` (skip the asset-type gate)
 
 If no argument is provided, respond:
@@ -50,7 +55,7 @@ real screenshots / screen-recording storyboard), then write a copy-pasteable
 production brief. Real media by default — add --ai-scene only for an abstract mood frame.
 You approve each step.
 
-Example: /ideate docs/marketing/growth/lead-campaigns/2026-04-10_author-workflow-teardown_linkedin-post-drafts.md
+Example: /ideate docs/marketing/social-media/publish-kits/2026-07-22_linkedin-writer-reentry-receipt.md
 ```
 
 Then wait.

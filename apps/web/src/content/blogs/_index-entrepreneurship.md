@@ -27,7 +27,7 @@ path: apps/web/src/content/blogs/_index-entrepreneurship.md
 
 #### **Military Leadership in Startups**
 
-- **Research Source:** `/docs/business/strategy/ceo-training-plan.md`, DJ's USMC background
+- **Research Source:** `/docs/archive/docs/business/strategy/ceo-training-plan.md`, DJ's USMC background
 - **Target:** Veteran entrepreneurs and leadership-focused founders
 - **Content Ideas:**
     - "From Marine to CEO: Military Leadership in Startups"
@@ -125,7 +125,7 @@ path: apps/web/src/content/blogs/_index-entrepreneurship.md
 
 #### **War Room Philosophy in Business**
 
-- **Research Source:** `/docs/business/war-room/` documentation
+- **Research Source:** `/docs/archive/docs/business/war-room/` documentation
 - **Target:** Strategic thinkers and risk-conscious entrepreneurs
 - **Content Ideas:**
     - "Why 90% of Projects Fail (And How to Beat the Odds)"

@@ -1,4 +1,5 @@
 <!-- tasker/171-worker-job-safety-net.md -->
+<!-- doc-health: ignore-paths — package-relative paths inside pnpm --filter test commands -->
 
 # 171 — Worker job safety net (Codex run)
 
@@ -48,7 +49,7 @@ residue). Do not add tests to dormant code.
 
 1. **Follow the repo's testing doctrine, not a coverage number.** Read `docs/testing/README.md`
    ("Verification workflow", "Keep the expected result independent"), `docs/testing/COVERAGE_MATRIX.md`
-   and `docs/testing/TEST_VALUE_AUDIT_2026-11-17.md` first. For every test, write the three lines the
+   and `docs/archive/docs/testing/TEST_VALUE_AUDIT_2026-11-17.md` first. For every test, write the three lines the
    README asks for: **failure**, **trigger**, **expected result**. No snapshots, no tests that grep
    source for names, no test that mocks the behavior it judges.
 2. **No paid or live calls.** No model, Twilio, Google, Supabase production or OpenRouter request.

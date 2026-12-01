@@ -8,14 +8,15 @@ This specification defines a standardized pattern for efficiently loading all on
 
 ## Status
 
-| Attribute         | Value                                                              |
-| ----------------- | ------------------------------------------------------------------ |
-| **Status**        | ✅ **IMPLEMENTED**                                                 |
-| **Created**       | 2025-12-16                                                         |
-| **Completed**     | 2025-12-16                                                         |
-| **Author**        | AI-assisted                                                        |
-| **Related Files** | See [Implementation Locations](#implementation-locations)          |
-| **Dependencies**  | [Edge Direction Utility](#integration-with-edge-direction-utility) |
+| Attribute         | Value                                                                                                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Status**        | ✅ **IMPLEMENTED**                                                                                                                                                           |
+| **Last checked**  | 2026-11-30: types and loader moved to `packages/shared-agent-ops/src/ontology/`; the separate graph builder was folded into the loader. Code samples below predate the move. |
+| **Created**       | 2025-12-16                                                                                                                                                                   |
+| **Completed**     | 2025-12-16                                                                                                                                                                   |
+| **Author**        | AI-assisted                                                                                                                                                                  |
+| **Related Files** | See [Implementation Locations](#implementation-locations)                                                                                                                    |
+| **Dependencies**  | [Edge Direction Utility](#integration-with-edge-direction-utility)                                                                                                           |
 
 ---
 
@@ -175,7 +176,7 @@ import {
 The `EntityKind` type should be imported from `edge-direction.ts` rather than redefined:
 
 ```typescript
-// File: apps/web/src/lib/types/project-graph.types.ts
+// File: packages/shared-agent-ops/src/ontology/project-graph.types.ts
 
 // Import EntityKind from edge-direction utility for consistency
 import type { EntityKind } from '$lib/services/ontology/edge-direction';
@@ -255,7 +256,7 @@ export interface OntoEdge {
 // File: apps/web/src/lib/services/ontology/project-graph-loader.ts
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ProjectGraphData } from '$lib/types/project-graph.types';
+import type { ProjectGraphData } from '@buildos/shared-agent-ops'; // was project-graph.types
 
 /**
  * Load all ontology data for a project in parallel.
@@ -326,7 +327,7 @@ Transform flat arrays of entities and edges into a structured graph with:
 ### Type Definitions
 
 ```typescript
-// File: apps/web/src/lib/types/project-graph.types.ts
+// File: packages/shared-agent-ops/src/ontology/project-graph.types.ts
 
 import type {
 	OntoProject,
@@ -471,7 +472,7 @@ export interface ProjectGraph {
 ### Implementation
 
 ````typescript
-// File: apps/web/src/lib/services/ontology/project-graph-builder.ts
+// File: packages/shared-agent-ops/src/ontology/project-graph-loader.ts
 
 import type {
 	ProjectGraphData,
@@ -479,7 +480,7 @@ import type {
 	EntityTypeMap,
 	AnyEntity,
 	EdgeIndex
-} from '$lib/types/project-graph.types';
+} from '@buildos/shared-agent-ops'; // was project-graph.types
 import type { OntoEdge, OntoTask, OntoPlan, OntoGoal } from '$lib/types/onto-api';
 // Import EntityKind from edge-direction utility for consistency
 import type { EntityKind } from '$lib/services/ontology/edge-direction';
@@ -789,7 +790,7 @@ Migration Order:
 - The `add_project_id_to_edges` migration derives `project_id` from the source entity
 - If edges have inconsistent direction, the backfill will derive `project_id` from the wrong entity
 
-**Edge Normalization Migration:** `supabase/migrations/20251216_normalize_edge_directions.sql`
+**Edge Normalization Migration:** the 2025-12-16 edge-normalization migration (since squashed into the baseline schema)
 
 - Removes duplicate `belongs_to_plan` edges where `has_task` exists
 - Converts remaining deprecated rels to canonical form
@@ -976,9 +977,9 @@ export interface OntoEdge {
 
 ### Phase 4: Create Utility Files
 
-1. **Types:** `apps/web/src/lib/types/project-graph.types.ts`
+1. **Types:** `packages/shared-agent-ops/src/ontology/project-graph.types.ts`
 2. **Loader:** `apps/web/src/lib/services/ontology/project-graph-loader.ts`
-3. **Builder:** `apps/web/src/lib/services/ontology/project-graph-builder.ts`
+3. **Builder:** `packages/shared-agent-ops/src/ontology/project-graph-loader.ts`
 
 ### Phase 5: Update Graph API Endpoint
 
@@ -991,7 +992,7 @@ Simplify to use new query pattern:
 // After: Simple parallel queries
 
 import { loadProjectGraphData } from '$lib/services/ontology/project-graph-loader';
-import { buildProjectGraph } from '$lib/services/ontology/project-graph-builder';
+import { buildProjectGraph } from '@buildos/shared-agent-ops'; // was project-graph-builder (removed)
 
 export async function GET({ locals, url }) {
 	const projectId = url.searchParams.get('projectId');
@@ -1014,22 +1015,22 @@ export async function GET({ locals, url }) {
 
 ## Implementation Locations
 
-| Component                        | File Path                                                          | Status  |
-| -------------------------------- | ------------------------------------------------------------------ | ------- |
-| **Prerequisites (Dependencies)** |                                                                    |         |
-| Edge Direction Utility           | `apps/web/src/lib/services/ontology/edge-direction.ts`             | ✅ DONE |
-| Edge Normalization Migration     | `supabase/migrations/20251216_normalize_edge_directions.sql`       | ✅ DONE |
-| **This Specification**           |                                                                    |         |
-| Database Migration (project_id)  | `supabase/migrations/20251216_add_project_id_to_edges.sql`         | ✅ DONE |
-| TypeScript Types                 | `apps/web/src/lib/types/project-graph.types.ts`                    | ✅ DONE |
-| Type Update                      | `apps/web/src/lib/types/onto-api.ts`                               | ✅ DONE |
-| Graph Loader                     | `apps/web/src/lib/services/ontology/project-graph-loader.ts`       | ✅ DONE |
-| Graph Builder                    | `apps/web/src/lib/services/ontology/project-graph-builder.ts`      | ✅ DONE |
-| Graph Builder Tests              | `apps/web/src/lib/services/ontology/project-graph-builder.test.ts` | ✅ DONE |
-| Edge API Update                  | `apps/web/src/routes/api/onto/edges/+server.ts`                    | ✅ DONE |
-| Task Create API Update           | `apps/web/src/routes/api/onto/tasks/create/+server.ts`             | ✅ DONE |
-| Graph API Update                 | `apps/web/src/routes/api/onto/graph/+server.ts`                    | ✅ DONE |
-| Project Graph API Update         | `apps/web/src/routes/api/onto/projects/[id]/graph/+server.ts`      | ✅ DONE |
+| Component                        | File Path                                                                                | Status  |
+| -------------------------------- | ---------------------------------------------------------------------------------------- | ------- |
+| **Prerequisites (Dependencies)** |                                                                                          |         |
+| Edge Direction Utility           | `apps/web/src/lib/services/ontology/edge-direction.ts`                                   | ✅ DONE |
+| Edge Normalization Migration     | the 2025-12-16 edge-normalization migration (since squashed into the baseline schema)    | ✅ DONE |
+| **This Specification**           |                                                                                          |         |
+| Database Migration (project_id)  | the 2025-12-16 `project_id`-on-edges migration (since squashed into the baseline schema) | ✅ DONE |
+| TypeScript Types                 | `packages/shared-agent-ops/src/ontology/project-graph.types.ts`                          | ✅ DONE |
+| Type Update                      | `apps/web/src/lib/types/onto-api.ts`                                                     | ✅ DONE |
+| Graph Loader                     | `apps/web/src/lib/services/ontology/project-graph-loader.ts`                             | ✅ DONE |
+| Graph Builder                    | `packages/shared-agent-ops/src/ontology/project-graph-loader.ts`                         | ✅ DONE |
+| Graph Builder Tests              | `apps/web/src/lib/services/ontology/project-graph-builder.test.ts`                       | ✅ DONE |
+| Edge API Update                  | `apps/web/src/routes/api/onto/edges/+server.ts`                                          | ✅ DONE |
+| Task Create API Update           | `apps/web/src/routes/api/onto/tasks/create/+server.ts`                                   | ✅ DONE |
+| Graph API Update                 | `apps/web/src/routes/api/onto/graph/+server.ts`                                          | ✅ DONE |
+| Project Graph API Update         | `apps/web/src/routes/api/onto/projects/[id]/graph/+server.ts`                            | ✅ DONE |
 
 ---
 
@@ -1039,7 +1040,7 @@ export async function GET({ locals, url }) {
 
 ```typescript
 import { loadProjectGraphData } from '$lib/services/ontology/project-graph-loader';
-import { buildProjectGraph, buildProjectTree } from '$lib/services/ontology/project-graph-builder';
+import { buildProjectGraph, buildProjectTree } from '@buildos/shared-agent-ops'; // was project-graph-builder (removed)
 
 // In a +page.server.ts or API route
 export async function load({ locals, params }) {
@@ -1059,8 +1060,8 @@ export async function load({ locals, params }) {
 
 ```svelte
 <script lang="ts">
-	import { buildProjectGraph } from '$lib/services/ontology/project-graph-builder';
-	import type { ProjectGraphData } from '$lib/types/project-graph.types';
+	import { buildProjectGraph } from '@buildos/shared-agent-ops'; // was project-graph-builder (removed)
+	import type { ProjectGraphData } from '@buildos/shared-agent-ops'; // was project-graph.types
 
 	let { data } = $props<{ graphData: ProjectGraphData }>();
 
@@ -1116,7 +1117,7 @@ const depGraph = dependencyEdges.map((edge) => ({
 
 import { describe, it, expect } from 'vitest';
 import { buildProjectGraph } from './project-graph-builder';
-import type { ProjectGraphData } from '$lib/types/project-graph.types';
+import type { ProjectGraphData } from '@buildos/shared-agent-ops'; // was project-graph.types
 
 describe('buildProjectGraph', () => {
 	const mockData: ProjectGraphData = {

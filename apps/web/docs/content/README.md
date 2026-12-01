@@ -53,7 +53,7 @@ Product positioning document for BuildOS's agentic chat feature (Project Lens). 
 - Competitive differentiation
 - User-facing messaging
 
-**Related:** [Zoom Messaging Guide](/docs/marketing/brand/ZOOM_MESSAGING_GUIDE.md) | [Brand Strategy 2025](/docs/marketing/brand/BRAND_STRATEGY_2025.md)
+**Related:** [Zoom Messaging Guide](/docs/archive/docs/marketing/brand/ZOOM_MESSAGING_GUIDE.md) | [Brand Strategy 2025](/docs/archive/docs/marketing/brand/BRAND_STRATEGY_2025.md)
 
 ---
 
@@ -132,7 +132,7 @@ Strategic content plan for BuildOS blog. Includes:
 - Blog topic prioritization
 - SEO and conversion goals
 
-**Related:** [Brand Strategy 2025](/docs/marketing/brand/BRAND_STRATEGY_2025.md) (content strategy section)
+**Related:** [Brand Strategy 2025](/docs/archive/docs/marketing/brand/BRAND_STRATEGY_2025.md) (content strategy section)
 
 ---
 
@@ -170,24 +170,24 @@ Unpublished blog content ready for review:
 
 The following documents have been moved to `/docs/marketing/brand/` for centralized brand management:
 
-| Document             | New Location                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------------ |
-| Brand Strategy 2025  | [`/docs/marketing/brand/BRAND_STRATEGY_2025.md`](/docs/marketing/brand/BRAND_STRATEGY_2025.md)   |
-| Zoom Messaging Guide | [`/docs/marketing/brand/ZOOM_MESSAGING_GUIDE.md`](/docs/marketing/brand/ZOOM_MESSAGING_GUIDE.md) |
+| Document             | New Location                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Brand Strategy 2025  | [`/docs/archive/docs/marketing/brand/BRAND_STRATEGY_2025.md`](/docs/archive/docs/marketing/brand/BRAND_STRATEGY_2025.md)   |
+| Zoom Messaging Guide | [`/docs/archive/docs/marketing/brand/ZOOM_MESSAGING_GUIDE.md`](/docs/archive/docs/marketing/brand/ZOOM_MESSAGING_GUIDE.md) |
 
 ### Brand Documentation Hub
 
 **Location:** `/docs/marketing/brand/`
 
-| Document                                                                                | Purpose                                                    |
-| --------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| [Brand Strategy 2025](/docs/marketing/brand/BRAND_STRATEGY_2025.md)                     | **Master strategy** - comprehensive 2025 brand positioning |
-| [Brand Guide 1-Pager](/docs/marketing/brand/brand-guide-1-pager.md)                     | Quick reference for brand essentials                       |
-| [Zoom Messaging Guide](/docs/marketing/brand/ZOOM_MESSAGING_GUIDE.md)                   | How to communicate zoom in/out concept                     |
-| [Brand Personality Profile](/docs/marketing/brand/buildos-brand-personality-profile.md) | Voice, tone, and personality traits                        |
-| [Communication Guide](/docs/marketing/brand/communication-guide.md)                     | DJ's communication preferences                             |
+| Document                                                                                             | Purpose                                                    |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [Brand Strategy 2025](/docs/archive/docs/marketing/brand/BRAND_STRATEGY_2025.md)                     | **Master strategy** - comprehensive 2025 brand positioning |
+| [Brand Guide 1-Pager](/docs/marketing/brand/brand-guide-1-pager.md)                                  | Quick reference for brand essentials                       |
+| [Zoom Messaging Guide](/docs/archive/docs/marketing/brand/ZOOM_MESSAGING_GUIDE.md)                   | How to communicate zoom in/out concept                     |
+| [Brand Personality Profile](/docs/archive/docs/marketing/brand/buildos-brand-personality-profile.md) | Voice, tone, and personality traits                        |
+| [Communication Guide](/docs/archive/docs/marketing/brand/communication-guide.md)                     | DJ's communication preferences                             |
 
-**Full Marketing Index:** [`/docs/marketing/INDEX.md`](/docs/marketing/INDEX.md)
+**Full Marketing Index:** [`/docs/archive/docs/marketing/INDEX.md`](/docs/archive/docs/marketing/INDEX.md)
 
 ---
 
@@ -224,7 +224,7 @@ Each blog has a distinct focus to avoid redundancy:
 
 ## Content Strategy Principles
 
-From [Brand Strategy 2025](/docs/marketing/brand/BRAND_STRATEGY_2025.md):
+From [Brand Strategy 2025](/docs/archive/docs/marketing/brand/BRAND_STRATEGY_2025.md):
 
 ### Jab/Hook Content Model
 
@@ -253,8 +253,8 @@ Each blog should have a unique CTA rather than repeating the same tagline:
 
 ### Creating New Blog Content
 
-1. Check [Blog Update Master Plan](BLOG_UPDATE_MASTER_PLAN.md) for priorities
-2. Review [Brand Strategy 2025](/docs/marketing/brand/BRAND_STRATEGY_2025.md) for messaging alignment
+1. Check [Blog Update Master Plan](../../../../docs/archive/apps/web/docs/content/BLOG_UPDATE_MASTER_PLAN.md) for priorities
+2. Review [Brand Strategy 2025](/docs/archive/docs/marketing/brand/BRAND_STRATEGY_2025.md) for messaging alignment
 3. Draft in `BLOG_DRAFT_*.md` format
 4. Ensure unique focus (see Content Ownership Matrix)
 5. Use appropriate CTA variation
@@ -262,7 +262,7 @@ Each blog should have a unique CTA rather than repeating the same tagline:
 
 ### Updating Existing Content
 
-1. Check [Blog Audit 2025](BLOG_AUDIT_2025.md) for known issues
+1. Check [Blog Audit 2025](../../../../docs/archive/apps/web/docs/content/BLOG_AUDIT_2025.md) for known issues
 2. Ensure cross-links to authoritative blogs
 3. Remove redundant ontology/compounding explanations
 4. Verify CTA uniqueness
@@ -270,4 +270,4 @@ Each blog should have a unique CTA rather than repeating the same tagline:
 ---
 
 _Last Updated: January 2025_
-_See also: [Marketing Index](/docs/marketing/INDEX.md) | [Brand Strategy](/docs/marketing/brand/BRAND_STRATEGY_2025.md)_
+_See also: [Marketing Index](/docs/archive/docs/marketing/INDEX.md) | [Brand Strategy](/docs/archive/docs/marketing/brand/BRAND_STRATEGY_2025.md)_

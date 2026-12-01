@@ -23,6 +23,8 @@ path: docs/marketing/anti-feed/blog-context.md
 
 # Anti-Feed Blog Context
 
+> **Dormant since 2026-09** (last cluster post drafted 2026-04-27). Before reviving, re-check positioning against the [brand guide](../brand/brand-guide-1-pager.md#interchangeable-framings): "thinking environment" is now one of four interchangeable framings, not the only category, and the ADHD/creator-wedge rules below predate it.
+
 The consolidated brief the `draft-anti-feed-blog` skill reads on every run. Read this entire file before drafting. Do not reach across to other docs unless this file explicitly tells you to (e.g., to load the latest WS09 dashboard for ranked-post status).
 
 ---

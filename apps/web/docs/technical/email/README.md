@@ -41,7 +41,7 @@ Parallel build track (shares the Phase 2 gateway; neither blocks the other):
   tools are deployed behind a global kill switch plus an exact user allowlist. Local draft
   proposals remain deferred; no send, Gmail-draft, or modify tool exists. Tracker:
   `tasker/35-agentic-chat-gmail-tools.md`.
-- [Tier 1 build handoff](HANDOFF-TIER1-GMAIL-CHAT-TOOLS.md) — implementation handoff for the
+- [Tier 1 build handoff](../../../../../docs/archive/apps/web/docs/technical/email/HANDOFF-TIER1-GMAIL-CHAT-TOOLS.md) — implementation handoff for the
   three read tools: state of the world, reading list, build order, landmines, definition of done.
 - [Project Relevance Phase A handoff](HANDOFF-PHASE-A-PROJECT-RELEVANCE.md) — locked pilot
   defaults, five build slices, evaluation gates, and the first-PR boundary. Tracker:
@@ -50,15 +50,15 @@ Parallel build track (shares the Phase 2 gateway; neither blocks the other):
   implementation contract for immutable manifests, per-account leases/checkpoints, fail-closed
   budgets, cancellation, terminal states, and a synthetic three-account proof before any Gmail
   scan.
-- [Phase A Slice 3 live-pilot receipt](RECEIPT-PHASE-A-SLICE-3-LIVE-PILOT.md) — content-free
+- [Phase A Slice 3 live-pilot receipt](../../../../../docs/archive/apps/web/docs/technical/email/RECEIPT-PHASE-A-SLICE-3-LIVE-PILOT.md) — content-free
   production receipt for the completed bounded three-account run and restored default-off posture.
-- [Phase A Slice 4 review/evaluation handoff](HANDOFF-PHASE-A-SLICE-4-REVIEW-EVALUATION.md) —
+- [Phase A Slice 4 review/evaluation handoff](../../../../../docs/archive/apps/web/docs/technical/email/HANDOFF-PHASE-A-SLICE-4-REVIEW-EVALUATION.md) —
   request-lifetime one-message review, deterministic account-balanced sampling, bounded human
   decisions, aggregate metrics, retention enforcement, and the remaining deployment/review order.
 - [Phase A Slice 4 review-context decision](DECISION-PHASE-A-SLICE-4-REVIEW-CONTEXT.md) — permits
   one explicitly opened request-lifetime metadata view and rejects a durable review cache or body
   path.
-- [Phase A Slice 4 implementation receipt](RECEIPT-PHASE-A-SLICE-4-REVIEW-IMPLEMENTATION.md) —
+- [Phase A Slice 4 implementation receipt](../../../../../docs/archive/apps/web/docs/technical/email/RECEIPT-PHASE-A-SLICE-4-REVIEW-IMPLEMENTATION.md) —
   records the schema, service, UI, metrics, retention, production reconciliation, and verification
   boundary without claiming web activation or completed adjudications.
 - [Gmail relevance migration-ledger baseline](SUPABASE-MIGRATION-LEDGER-BASELINE.md) — production

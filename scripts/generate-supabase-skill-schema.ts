@@ -43,8 +43,7 @@ interface Table {
 	columns: Array<{ name: string; type: string }>;
 }
 
-function parseSchema(source: string): { tables: Table[]; generatedAt: string } {
-	const generatedAt = source.match(/^\/\/ Generated on: (\S+)/m)?.[1] ?? 'unknown';
+function parseSchema(source: string): { tables: Table[] } {
 	const tables: Table[] = [];
 	let current: Table | null = null;
 	let inSchemaType = false;
@@ -71,7 +70,7 @@ function parseSchema(source: string): { tables: Table[]; generatedAt: string } {
 			current.columns.push({ name: columnMatch[1], type: nullable ? `${type}?` : type });
 		}
 	}
-	return { tables, generatedAt };
+	return { tables };
 }
 
 function domainFor(tableName: string): string {
@@ -89,7 +88,8 @@ function anchor(heading: string): string {
 		.replace(/ /g, '-');
 }
 
-function render(tables: Table[], generatedAt: string): string {
+// No generation timestamp in the output: it would change the file on every run.
+function render(tables: Table[]): string {
 	const byDomain = new Map<string, Table[]>();
 	for (const table of tables) {
 		const domain = domainFor(table.name);
@@ -105,7 +105,6 @@ function render(tables: Table[], generatedAt: string): string {
 		`Complete column listing for all ${tables.length} tables, grouped by domain.`,
 		'',
 		'**Source:** `packages/shared-types/src/database.schema.ts`',
-		`**Schema generated:** ${generatedAt}`,
 		'',
 		'GENERATED FILE — do not edit by hand. Regenerate with `pnpm gen:schema`',
 		'(script: `scripts/generate-supabase-skill-schema.ts`).',
@@ -133,15 +132,13 @@ function render(tables: Table[], generatedAt: string): string {
 
 function main() {
 	const source = fs.readFileSync(SOURCE, 'utf8');
-	const { tables, generatedAt } = parseSchema(source);
+	const { tables } = parseSchema(source);
 	if (tables.length === 0) {
 		console.error('Parsed 0 tables from database.schema.ts — format changed? Aborting.');
 		process.exit(1);
 	}
-	fs.writeFileSync(TARGET, render(tables, generatedAt), 'utf8');
-	console.log(
-		`Wrote ${path.relative(repoRoot, TARGET)}: ${tables.length} tables (schema generated ${generatedAt})`
-	);
+	fs.writeFileSync(TARGET, render(tables), 'utf8');
+	console.log(`Wrote ${path.relative(repoRoot, TARGET)}: ${tables.length} tables`);
 }
 
 main();

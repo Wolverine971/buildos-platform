@@ -5,7 +5,7 @@
 **Status:** Draft architecture/spec
 **Date:** 2026-05-21
 **Owner:** BuildOS
-**Related:** `docs/specs/buildos-mcp-server-spec-2026-05-21.md`, `docs/marketing/strategy/ai-influencer-plugin-stack-map-2026-05-21.md`, `ai-influencers.md`
+**Related:** `docs/specs/buildos-mcp-server-spec-2026-05-21.md`, `docs/archive/docs/marketing/strategy/ai-influencer-plugin-stack-map-2026-05-21.md`, `ai-influencers.md`
 
 ## 1. Decision Summary
 
@@ -233,7 +233,7 @@ Raise these with DevJane; they may already be on the roadmap.
 
 ### Phase 2 — Influencer outreach
 
-- Use `docs/marketing/strategy/ai-influencer-plugin-stack-map-2026-05-21.md` to tailor each pitch: "BuildOS works with _your_ GitHub + Cursor + X today."
+- Use `docs/archive/docs/marketing/strategy/ai-influencer-plugin-stack-map-2026-05-21.md` to tailor each pitch: "BuildOS works with _your_ GitHub + Cursor + X today."
 - Do NOT claim "52 plugins" in outreach copy. Claim what's been tested.
 
 ### Phase 3 — A-tier + catalog (4–6 weeks)
@@ -249,6 +249,6 @@ Raise these with DevJane; they may already be on the roadmap.
 ## 12. Related Docs
 
 - `ai-influencers.md` — target influencer list and outreach angles (consider moving to `docs/research/`)
-- `docs/marketing/strategy/ai-influencer-plugin-stack-map-2026-05-21.md` — per-influencer plugin stack overlap
+- `docs/archive/docs/marketing/strategy/ai-influencer-plugin-stack-map-2026-05-21.md` — per-influencer plugin stack overlap
 - `docs/specs/buildos-mcp-server-spec-2026-05-21.md` — the inverse direction: how external agents call BuildOS
 - `docs/specs/buildos-agent-oauth-remote-mcp-spec-2026-05-13.md` — BuildOS agent auth model

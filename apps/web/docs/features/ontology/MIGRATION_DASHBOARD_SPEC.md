@@ -2230,7 +2230,7 @@ Resolutions to open questions from the original spec:
 - [Ontology Data Models](./DATA_MODELS.md)
 - [Type Key Taxonomy](./TYPE_KEY_TAXONOMY.md)
 - [API Endpoints](./API_ENDPOINTS.md)
-- [Implementation Summary](../chat-system/IMPLEMENTATION_SUMMARY.md)
+- [Implementation Summary](../../../../../docs/archive/apps/web/docs/features/chat-system/IMPLEMENTATION_SUMMARY.md)
 
 ### Services
 
@@ -2247,5 +2247,5 @@ Resolutions to open questions from the original spec:
 
 ### Style Guide
 
-- [BuildOS Style Guide](../../technical/components/BUILDOS_STYLE_GUIDE.md)
+- [BuildOS Style Guide](../../../../../docs/archive/apps/web/docs/technical/components/BUILDOS_STYLE_GUIDE.md)
 - [Modal Components](../../technical/components/modals/README.md)

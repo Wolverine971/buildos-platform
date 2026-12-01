@@ -7,8 +7,8 @@ related_docs:
     - /docs/marketing/brand/brand-guide-1-pager.md
     - /docs/marketing/brand/BUILDOS_REAL_MEDIA_POLICY.md
     - /docs/marketing/brand/BUILDOS_PROOF_AND_PRESENCE_DOCTRINE.md
-    - /docs/marketing/social-media/publish-kits/2026-03-12-week-1-day-1-execution.md
-    - /docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md
+    - /docs/archive/docs/marketing/social-media/publish-kits/2026-03-12-week-1-day-1-execution.md
+    - /docs/archive/docs/marketing/social-media/publish-kits/2026-03-12-buildos-guerrilla-seed-campaign.md
 path: docs/marketing/social-media/publish-kits/2026-03-12-do-this-asset-template.md
 ---
 

@@ -81,7 +81,7 @@ If you only update one, you've created drift. Update all three.
 
 **Task IDs are the canonical cross-reference.** When referencing a task anywhere in the repo, use the ID in code (`T12`) or linked (`[T12](docs/marketing/distribution/workstreams/WS01-public-pages.md#t12)`). Don't describe the task without the ID — the ID makes it searchable.
 
-**When a task spec lives in a better home** (e.g. T03 spec at `docs/marketing/social-media/reddit/reddit-subreddit-research-spec.md`, T02 spec at `apps/web/docs/features/public-pages/phase-1-ui-brief.md`), the workstream file **points to it**. Don't duplicate the spec.
+**When a task spec lives in a better home** (e.g. T03 spec at `docs/archive/docs/marketing/social-media/reddit/reddit-subreddit-research-spec.md`, T02 spec at `apps/web/docs/features/public-pages/phase-1-ui-brief.md`), the workstream file **points to it**. Don't duplicate the spec.
 
 ---
 
@@ -97,8 +97,8 @@ Task-level brief: section ## of that file
 Strategy source: buildos-strat.md §X.Y
 
 Positioning guardrails (read the brand guide first):
-- Category: thinking environment for people making complex things
-- Primary wedge: authors + YouTubers
+- Category: one of four interchangeable framings in the brand guide (this cluster uses "thinking environment for people making complex things")
+- Primary wedge: authors + YouTubers (an unvalidated hypothesis; see SYNTHESIS-personas-and-segments.md)
 - ADHD / founders are supporting affinity only
 - Do not lead with AI
 - Do not use "ontology" in public-facing copy
@@ -127,7 +127,6 @@ Different tasks suit different agents. Rough guide:
 - **`general-purpose` or `Explore`** — research (T04, T05, T18, T20)
 - **`content-editor`** — content review (post-draft T09, T15, T16, T17, T25)
 - **`compound-engineering:design:design-implementation-reviewer`** — T21 (visual audit)
-- **`accessibility-auditor`** — T12, T14, T29 (any new public-facing page)
 
 DJ-only (no agent): T01 (manual LLM queries), T10 (Reddit karma — must be human voice), T11 (r/buildos creation), T15 final polish, every first publication of brand-voice content.
 

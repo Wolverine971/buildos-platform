@@ -5,20 +5,22 @@ status: active
 owner: DJ Wayne
 purpose: Canonical persona doc for the YouTube creator wedge of the BuildOS thinking-environment strategy. Use this as the reference whenever positioning, copy, outreach, or product decisions touch the YouTuber audience.
 related_docs:
-    - /docs/marketing/strategy/thinking-environment-creator-strategy.md
-    - /docs/marketing/outreach/creator-outreach-list-2026-05-11.md
-    - /docs/marketing/segments/research-youtube-persona-2026-05-13.md
+    - /docs/archive/docs/marketing/strategy/thinking-environment-creator-strategy.md
+    - /docs/archive/docs/marketing/outreach/creator-outreach-list-2026-05-11.md
+    - /docs/archive/docs/marketing/segments/research-youtube-persona-2026-05-13.md
     - /docs/marketing/segments/persona-writer.md
 path: docs/marketing/segments/persona-youtube-creator.md
 ---
 
 # Persona — YouTube Creator
 
+> **Status (2026-11-30):** a hypothesis segment and a copy source, not a validated ICP. Real signups skew to builders and operators; see [SYNTHESIS-personas-and-segments.md](../SYNTHESIS-personas-and-segments.md).
+
 > **The mid-tier scrappy YouTuber.** 50K–700K subs. Writes their own scripts. Solo or one editor. Ships 1–4 videos a month. Their work is research-heavy, project-shaped, and lives across ten tools that don't know about each other.
 
 This is the wedge persona — not MrBeast, not a hobbyist. Someone with enough audience that production is a job, and enough constraints that the workflow is one person juggling fifteen tabs at 11pm. They are already in DJ's follow lists. They are already on Colin & Samir's Creator Support couch. They are the buyer.
 
-Supporting research: [`research-youtube-persona-2026-05-13.md`](./research-youtube-persona-2026-05-13.md).
+Supporting research: [`research-youtube-persona-2026-05-13.md`](../../archive/docs/marketing/segments/research-youtube-persona-2026-05-13.md).
 
 ---
 

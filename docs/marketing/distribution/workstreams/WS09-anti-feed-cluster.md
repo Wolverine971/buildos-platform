@@ -55,7 +55,7 @@ Before drafting any post in this stream, load:
 - [Anti-feed content topic map](../../strategy/anti-feed-content-topic-map.md) — **canonical source for vocabulary + cluster structure**
 - [Brand guide](../../brand/brand-guide-1-pager.md) — voice discipline + terms to avoid
 - [Anti-AI show-don't-tell strategy](../../strategy/anti-ai-show-dont-tell-strategy.md) — parent thesis
-- [Thinking-environment creator strategy](../../strategy/thinking-environment-creator-strategy.md) — creator wedge rationale
+- [Thinking-environment creator strategy](../../../archive/docs/marketing/strategy/thinking-environment-creator-strategy.md) — creator wedge rationale
 - [Guerrilla content doctrine](../../strategy/buildos-guerrilla-content-doctrine.md) — execution playbook
 - Published siblings:
     - `apps/web/src/content/blogs/philosophy/anti-ai-assistant-execution-engine.md`

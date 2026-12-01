@@ -10,7 +10,7 @@ Comprehensive documentation for Stripe billing, subscriptions, and webhook handl
 - [Setup Guide](./setup.md)
 - [Implementation Checklist](./implementation-checklist.md)
 - [Implementation Summary](./implementation-summary.md)
-- [Testing Plan](./testing-plan.md)
+- [Testing Plan](../../archive/docs/integrations/stripe/testing-plan.md)
 - **Runbooks**
     - [Webhook Failure Recovery](./runbooks/webhook-failures.md)
 

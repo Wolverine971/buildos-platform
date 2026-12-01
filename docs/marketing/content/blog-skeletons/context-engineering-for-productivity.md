@@ -12,8 +12,8 @@ seo_keywords:
     - context window optimization
     - personal knowledge management
 related_docs:
-    - /docs/marketing/social-media/twitter-context-engineering-strategy.md
-    - /docs/marketing/user-segments/users-adhd.md
+    - /docs/archive/docs/marketing/social-media/twitter-context-engineering-strategy.md
+    - /docs/archive/docs/marketing/user-segments/users-adhd.md
     - /docs/marketing/social-media/FOUNDER_CONTEXT.md
     - /docs/marketing/social-media/twitter-profiles/context-engineering/
 key_accounts_to_cite:
@@ -197,8 +197,8 @@ This blog post should link to/from:
 
 ### Strategy Docs
 
-- `/docs/marketing/social-media/twitter-context-engineering-strategy.md` - Full CE Twitter strategy
-- `/docs/marketing/user-segments/users-adhd.md` - ADHD messaging alignment
+- `/docs/archive/docs/marketing/social-media/twitter-context-engineering-strategy.md` - Full CE Twitter strategy
+- `/docs/archive/docs/marketing/user-segments/users-adhd.md` - ADHD messaging alignment
 
 ### Twitter Profiles to Monitor
 

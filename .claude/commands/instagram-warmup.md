@@ -48,13 +48,12 @@ Read these first:
 - `/docs/marketing/social-media/FOUNDER_CONTEXT.md`
 - `/docs/marketing/content/drafts/why-i-built-buildos.md`
 - `/docs/marketing/social-media/instagram-voice-quick-ref.md`
-- `/docs/marketing/social-media/instagram-strategy.md`
 - `/docs/marketing/social-media/instagram-engagement-targets.md`
 - `/docs/marketing/social-media/discovery/instagram/candidates.md`
 - `/docs/marketing/social-media/comment-log.md`
 - `/docs/marketing/social-media/people/README.md`
-- `/docs/marketing/social-media/instagram-niche-expansion-research.md`
-- `/docs/marketing/strategy/adhd-productivity-os-strategy.md`
+- `/docs/marketing/brand/brand-guide-1-pager.md` (positioning and framings)
+- `/docs/marketing/SYNTHESIS-channels.md` (what Instagram has and hasn't produced)
 - `/docs/marketing/social-media/instagram-profiles/README.md`
 
 Cross-reference as needed:
@@ -245,7 +244,7 @@ If a real-time signal comes from an account with an existing profile, load that 
 
 ## Phase 3: Scan Priority Sources
 
-BuildOS now leads with **"thinking environment for people making complex things"** — not ADHD-first. Scan in this order:
+BuildOS leads with relief and the brand guide's framings — not ADHD-first. Scan in this order:
 
 1. **Creator-founders, solopreneurs, and creator-builders** (Lane: `Solo`)
 2. **PKM / Second Brain / Notion / Obsidian** (Lane: `PKM`)

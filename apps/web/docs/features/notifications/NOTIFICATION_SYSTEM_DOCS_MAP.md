@@ -67,13 +67,13 @@ Root Documentation
 
 ### "I am fixing admin notification analytics, tracking, or audit logs"
 
-👉 Start here: [`admin-notifications-remediation-plan-2026-04-12.md`](./admin-notifications-remediation-plan-2026-04-12.md)
+👉 Start here: [`admin-notifications-remediation-plan-2026-04-12.md`](../../../../../docs/archive/apps/web/docs/features/notifications/admin-notifications-remediation-plan-2026-04-12.md)
 
 - Current remediation checklist
 - Metric definitions for `/admin/notifications`
 - Tracking and correlation work log
 
-👉 Then read: [`notification-audit.md`](./notification-audit.md)
+👉 Then read: [`notification-audit.md`](../../../../../docs/archive/apps/web/docs/features/notifications/notification-audit.md)
 
 - System-level audit history
 - Runtime emitter inventory
@@ -81,7 +81,7 @@ Root Documentation
 
 ### "I want to understand the original design decisions"
 
-👉 Start here: [`generic-stackable-notification-system-spec.md`](./generic-stackable-notification-system-spec.md)
+👉 Start here: [`generic-stackable-notification-system-spec.md`](../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md)
 
 - Architecture rationale
 - Detailed component hierarchy
@@ -130,7 +130,7 @@ Root Documentation
 
 ---
 
-### [generic-stackable-notification-system-spec.md](./generic-stackable-notification-system-spec.md)
+### [generic-stackable-notification-system-spec.md](../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md)
 
 **Purpose:** Original comprehensive specification
 **Length:** ~67 pages (detailed spec)
@@ -292,13 +292,13 @@ Also in: [Component README - Critical Patterns](../../../src/lib/components/noti
 
 ### How do I integrate with existing features?
 
-1. **Architecture:** [Specification - Architecture Overview](./generic-stackable-notification-system-spec.md#3-architecture-overview)
-2. **Migration:** [Specification - Migration Strategy](./generic-stackable-notification-system-spec.md#10-migration-strategy)
+1. **Architecture:** [Specification - Architecture Overview](../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md#3-architecture-overview)
+2. **Migration:** [Specification - Migration Strategy](../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md#10-migration-strategy)
 3. **Next phases:** [Implementation - Next Steps](./NOTIFICATION_SYSTEM_IMPLEMENTATION.md#next-steps-future-phases)
 
 ### What's the component hierarchy?
 
-1. **Visual diagram:** [Specification - Component Hierarchy](./generic-stackable-notification-system-spec.md#5-component-hierarchy)
+1. **Visual diagram:** [Specification - Component Hierarchy](../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md#5-component-hierarchy)
 2. **Implementation:** [Implementation - Architecture](./NOTIFICATION_SYSTEM_IMPLEMENTATION.md#architecture)
 
 ### How do I test the notification system?
@@ -343,18 +343,18 @@ Step 3: Integration
 
 ## 📌 Quick Reference Table
 
-| I need to...                      | Go here                                                                                                                   |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Understand the system quickly** | [Component README](../../../src/lib/components/notifications/README.md)                                                   |
-| **See code examples**             | [Component README - Quick Start](../../../src/lib/components/notifications/README.md#quick-start)                         |
-| **Create a notification**         | [Implementation - API Reference](./NOTIFICATION_SYSTEM_IMPLEMENTATION.md#api-reference)                                   |
-| **Fix a Map reactivity bug**      | [Implementation - Svelte 5 Fix](./NOTIFICATION_SYSTEM_IMPLEMENTATION.md#4-svelte-5-map-reactivity-issue-critical-fix)     |
-| **Test the system**               | [Component README - Quick Start](../../../src/lib/components/notifications/README.md#3-add-test-buttons-development-only) |
-| **Integrate with brain dump**     | [Implementation - Phase 2](./NOTIFICATION_SYSTEM_IMPLEMENTATION.md#phase-2-brain-dump-integration-est-2-4-hours)          |
-| **Understand design decisions**   | [Original Specification](./generic-stackable-notification-system-spec.md)                                                 |
-| **See all notification types**    | [Component README - Types](../../../src/lib/components/notifications/README.md#notification-types)                        |
-| **Follow project guidelines**     | [CLAUDE.md](../../../../../CLAUDE.md)                                                                                     |
-| **Find a specific file**          | [Implementation - File Structure](./NOTIFICATION_SYSTEM_IMPLEMENTATION.md#file-structure)                                 |
+| I need to...                      | Go here                                                                                                                                  |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Understand the system quickly** | [Component README](../../../src/lib/components/notifications/README.md)                                                                  |
+| **See code examples**             | [Component README - Quick Start](../../../src/lib/components/notifications/README.md#quick-start)                                        |
+| **Create a notification**         | [Implementation - API Reference](./NOTIFICATION_SYSTEM_IMPLEMENTATION.md#api-reference)                                                  |
+| **Fix a Map reactivity bug**      | [Implementation - Svelte 5 Fix](./NOTIFICATION_SYSTEM_IMPLEMENTATION.md#4-svelte-5-map-reactivity-issue-critical-fix)                    |
+| **Test the system**               | [Component README - Quick Start](../../../src/lib/components/notifications/README.md#3-add-test-buttons-development-only)                |
+| **Integrate with brain dump**     | [Implementation - Phase 2](./NOTIFICATION_SYSTEM_IMPLEMENTATION.md#phase-2-brain-dump-integration-est-2-4-hours)                         |
+| **Understand design decisions**   | [Original Specification](../../../../../docs/archive/apps/web/docs/features/notifications/generic-stackable-notification-system-spec.md) |
+| **See all notification types**    | [Component README - Types](../../../src/lib/components/notifications/README.md#notification-types)                                       |
+| **Follow project guidelines**     | [CLAUDE.md](../../../../../CLAUDE.md)                                                                                                    |
+| **Find a specific file**          | [Implementation - File Structure](./NOTIFICATION_SYSTEM_IMPLEMENTATION.md#file-structure)                                                |
 
 ---
 

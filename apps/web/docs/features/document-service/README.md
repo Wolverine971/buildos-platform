@@ -48,21 +48,21 @@ true, and the work is safe enough to hold things you cannot afford to lose.
 
 ## Start here
 
-- [Live acceptance and editor boundary fixes, Sept 9](./LIVE_ACCEPTANCE_AND_EDITOR_BOUNDARIES_2026-09-09.md) —
+- [Live acceptance and editor boundary fixes, Sept 9](../../../../../docs/archive/apps/web/docs/features/document-service/LIVE_ACCEPTANCE_AND_EDITOR_BOUNDARIES_2026-09-09.md) —
   **latest continuation.** Records real production results and two new local fixes: classification-safe
   editor saves and preserved proposal boundaries. Includes deployment/replay gates; no new migration.
-- [History reliability and migration verification, Sept 7](./HISTORY_RELIABILITY_AND_MIGRATIONS_2026-09-07.md) —
+- [History reliability and migration verification, Sept 7](../../../../../docs/archive/apps/web/docs/features/document-service/HISTORY_RELIABILITY_AND_MIGRATIONS_2026-09-07.md) —
   **history pass.** Fixes stale history/comparison responses, snapshot caching, refresh
   selection, and shortcut scope. Records verified production migrations and the remaining
   application rollout gates.
-- [Restore safety and acceptance, Sept 7](./RESTORE_SAFETY_AND_ACCEPTANCE_2026-09-07.md) —
+- [Restore safety and acceptance, Sept 7](../../../../../docs/archive/apps/web/docs/features/document-service/RESTORE_SAFETY_AND_ACCEPTANCE_2026-09-07.md) —
   **restore pass.** Adds a recovery checkpoint before restore, guarded writes, reviewed
   snapshot checks, sealed restore history, and restore/refresh locking. Records the observed
   production timestamp-trigger fix and the remaining deployment verification.
-- [Step 2 editor acceptance, Sept 7](./STEP_2_EDITOR_ACCEPTANCE_2026-09-07.md) —
+- [Step 2 editor acceptance, Sept 7](../../../../../docs/archive/apps/web/docs/features/document-service/STEP_2_EDITOR_ACCEPTANCE_2026-09-07.md) —
   **interaction pass.** Fixes the save → ask → review → apply interaction and records automated
   and synthetic browser evidence, with the remaining production acceptance gates.
-- [Editor status and autosave recovery, Sept 7](./EDITOR_STATUS_AND_RECOVERY_2026-09-07.md) —
+- [Editor status and autosave recovery, Sept 7](../../../../../docs/archive/apps/web/docs/features/document-service/EDITOR_STATUS_AND_RECOVERY_2026-09-07.md) —
   **initial audit.** Restores the header Brain Bolt and reproduces the timestamp-trigger
   regression introduced by the generated content hash. Records the seven-step status and the
   first conflict-pause safeguards; the later migration and acceptance notes above supersede its
@@ -78,14 +78,14 @@ true, and the work is safe enough to hold things you cannot afford to lose.
   **implemented and migrated 2026-08-26; visual/E2E rollout pending.** Exact selection,
   typed/voice instruction, immutable proposal, anchored diff/apply, forced revision, conflict
   handling, server-owned mutation privileges, and telemetry.
-- [Step 1.5 structural handoff](./STEP_1_5_STRUCTURAL_HANDOFF_2026-08-26.md) — **complete
+- [Step 1.5 structural handoff](../../../../../docs/archive/apps/web/docs/features/document-service/STEP_1_5_STRUCTURAL_HANDOFF_2026-08-26.md) — **complete
   2026-08-26.** Shared guarded writes, the ratified patch/anchor contract, and per-turn
   document-scoped mutation events are all in place. Step 2 is now unblocked.
-- [Switching Bar and revised roadmap](./SWITCHING_BAR_AND_REVISED_ROADMAP_2026-08-26.md) — **the
+- [Switching Bar and revised roadmap](../../../../../docs/archive/apps/web/docs/features/document-service/SWITCHING_BAR_AND_REVISED_ROADMAP_2026-08-26.md) — **the
   current plan.** Closed 24-item Switching Bar, deferral list, revised 7-step sequence, the P0
   trust fix, the missing-import finding, and the self-migration eval. Supersedes the workstream
   list and phase sequence in the vision doc below.
-- [Original vision and system design](./ORIGINAL_VISION_AND_SYSTEM_DESIGN_2026-08-26.md) — the
+- [Original vision and system design](../../../../../docs/archive/apps/web/docs/features/document-service/ORIGINAL_VISION_AND_SYSTEM_DESIGN_2026-08-26.md) — the
   founder vision, 2026-08-26 implementation audit, target architecture, and risks. Its domain
   model (§4), relationship authorities (§5), risks (§15), and non-goals (§17) still govern; its
   workstreams (§11) and phases (§12) do not.
@@ -95,7 +95,7 @@ true, and the work is safe enough to hold things you cannot afford to lose.
 - [Document patch and anchor contract](../../../../../docs/architecture/decisions/2026-08-26-document-patch-anchor-contract.md)
   — **ratified by DJ 2026-08-26.** Defines the hybrid patch payload, exact re-anchoring rules,
   generated head hash, conflict contract, and proposal-first threshold for Step 2.
-- [Document Interact v0](../../../../../docs/specs/DOCUMENT_INTERACT_V0_2026-08-04.md) — the first
+- [Document Interact v0](../../../../../docs/archive/docs/specs/DOCUMENT_INTERACT_V0_2026-08-04.md) — the first
   implemented document-scoped chat and voice interaction slice.
 - [Document version comparison spec](../../../../../docs/specs/DOCUMENT_VERSION_DIFF_COMPARISON_SPEC.md)
   — existing history, comparison, and restore behavior.

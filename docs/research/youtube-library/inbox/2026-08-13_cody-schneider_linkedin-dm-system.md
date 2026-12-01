@@ -111,7 +111,7 @@ active audience signal
   → response language stored for the next post
 ```
 
-This strengthens the current [Creator Acquisition Operating System](../../../marketing/campaigns/creator-acquisition/README.md)
+This strengthens the current [Creator Acquisition Operating System](../../../archive/docs/marketing/campaigns/creator-acquisition/README.md)
 instead of replacing it. That system already has the right account split: **DJ distributes; BuildOS
 proves**.
 

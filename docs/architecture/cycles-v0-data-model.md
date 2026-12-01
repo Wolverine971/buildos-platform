@@ -734,7 +734,7 @@ The production `daily-brief-worker` started the sustained shadow window on 2026-
 preferences, or Cycle Runs. Worker health reported the shadow healthy and the coordinator disabled.
 
 The 2026-09-02 canary review is recorded in
-[`DAILY_BRIEF_CYCLE_CANARY_REVIEW_2026-09-02.md`](../plans/DAILY_BRIEF_CYCLE_CANARY_REVIEW_2026-09-02.md).
+[`DAILY_BRIEF_CYCLE_CANARY_REVIEW_2026-09-02.md`](../archive/docs/plans/DAILY_BRIEF_CYCLE_CANARY_REVIEW_2026-09-02.md).
 It is a no-go: the original 20 projections still match, but one active preference created after the backfill
 has no Cycle, the seven-day logs contain observation gaps, and the shared legacy-versus-Cycle ownership cohort
 gate is not implemented. The coordinator remains disabled, all 20 Daily Brief Cycles remain paused, and there

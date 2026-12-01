@@ -37,7 +37,7 @@ External Services:
 
 **Location:** `/apps/web/`  
 **Documentation:** `/apps/web/docs/`  
-**Deployment Guide:** `/apps/web/docs/operations/deployment/`
+**Deployment Guide:** `/apps/web/docs/technical/deployment/`
 
 **Purpose:**
 

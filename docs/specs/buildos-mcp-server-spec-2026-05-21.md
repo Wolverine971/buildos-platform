@@ -5,7 +5,7 @@
 **Status:** Draft architecture/spec  
 **Date:** 2026-05-21  
 **Owner:** BuildOS  
-**Related:** `docs/specs/buildos-agent-oauth-remote-mcp-spec-2026-05-13.md`, `docs/brainstorms/2026-05-13-cross-agent-context-layer.md`, `docs/technical/project-access-and-agent-auth-model.md`, `buildos_api_audit.md`
+**Related:** `docs/specs/buildos-agent-oauth-remote-mcp-spec-2026-05-13.md`, `docs/archive/docs/brainstorms/2026-05-13-cross-agent-context-layer.md`, `docs/technical/project-access-and-agent-auth-model.md`, `buildos_api_audit.md`
 
 ## 1. Decision Summary
 

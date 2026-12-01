@@ -302,7 +302,7 @@ valid target from day one. What changes:
    `move_document_in_tree` (loops and cleanup rely on it staying in-project).
 7. **Connector instructions**: "No project fits? Save to the workspace." Put the workspace id in
    `get_buildos_permissions`. This also delivers the one-call save that the ChatGPT plugin research
-   asked for (`docs/research/chatgpt-plugin-positioning-2026-10-03.md`).
+   asked for (`docs/archive/docs/research/chatgpt-plugin-positioning-2026-10-03.md`).
 8. **Filing suggestions** (Phase 2): a worker job, debounced per user. The input is new loose items
    plus project cards (the Jev hop-1 shape). The output is a structured verdict per item. Model lane
    and cost go to DJ before any paid run.
@@ -420,7 +420,7 @@ person, notes, docs and tasks only, and the UI name "Workspace."
   the project. Writes aimed at the Workspace route directly (no review). `get_buildos_permissions`
   returns a `workspace` block. Exact prompt text is in the build log of the session (2026-10-23).
 
-**Chat follow-up:** [tasker/146 — Workspace chat](../../tasker/146-workspace-chat.md) turns global chat into Workspace chat (you + loose items + projects).
+**Chat follow-up:** tasker/146 — Workspace chat (closed; in git history) turns global chat into Workspace chat (you + loose items + projects).
 
 **Smart capture (DJ, 2026-10-23, round 2):** no more Note/Task switch. The capture box is one
 freeform field with a bottom bar (Send + mic), on both the Workspace and Today (it replaced

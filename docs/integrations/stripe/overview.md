@@ -199,7 +199,7 @@ Webhook ← Stripe processes payment → Update Database → User is Premium
 
 ### Documentation
 
-- [Stripe Testing Guide](./testing-plan.md)
+- [Stripe Testing Guide](../../archive/docs/integrations/stripe/testing-plan.md)
 - [Implementation Checklist](./implementation-checklist.md)
 - [Stripe API Docs](https://stripe.com/docs)
 

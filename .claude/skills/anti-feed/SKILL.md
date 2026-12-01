@@ -1,9 +1,12 @@
 ---
 name: anti-feed
-description: Dispatch the BuildOS anti-feed cluster — builds full publish kits (Twitter + LinkedIn + Instagram + 2 TikTok scripts + Reddit angles), generates standalone TikTok scripts, captures receipts, and shows WS09/WS10 status. Blog drafting is handled by the `draft-anti-feed-blog` skill. Triggers on "/anti-feed", "start anti-feed work", "TikTok script for X", "publish kit for Y", "anti-feed status".
+description: "BuildOS anti-feed cluster dispatcher: publish kits (X, LinkedIn, Instagram, TikTok scripts, Reddit angles), standalone TikTok scripts, receipts capture, and WS09/WS10 status."
+disable-model-invocation: true
 ---
 
 # Anti-Feed Cluster Dispatcher
+
+**When to use:** "/anti-feed", "start anti-feed work", "TikTok script for X", "publish kit for Y", "anti-feed status". A full publish kit is Twitter + LinkedIn + Instagram + 2 TikTok scripts + Reddit angles. Blog drafting is handled by the `draft-anti-feed-blog` skill.
 
 The single entry point for producing anti-feed cluster content. Keeps WS09 (blogs) and WS10 (TikTok) coordinated, enforces brand-guide voice, and respects the distribution-folder conventions.
 
@@ -78,7 +81,7 @@ Render the current WS09 + WS10 state, including per-blog publish-kit completenes
 
 Apply to everything produced by this skill. Non-negotiable.
 
-- **Category line:** "thinking environment for people making complex things" — not "AI productivity app," not "AI assistant for founders"
+- **Category line:** "thinking environment for people making complex things" (the cluster's framing; one of four in the brand guide) — not "AI productivity app," not "AI assistant for founders"
 - **Never lead with AI.** Lead with relief or with the felt-experience problem. AI shows up in the proof layer, not the hook
 - **Preferred vocabulary** (repeat consistently across cluster): thinking environment, anti-feed, interest media (credit Devin Nash on first use per post), chosen input, direction of the arrow, the quiet half of the internet, algorithm-shaped thoughts, curiosity collapse, feed paranoia
 - **Avoid at first contact:** ontology, agentic orchestration, context infrastructure, AI-powered productivity, multi-agent, knowledge fabric

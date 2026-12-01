@@ -24,7 +24,7 @@ required before paid launch
 **Type:** Production security, database authorization, and release governance
 
 **2026-09-24 implementation update (Tasker 104):** A focused
-[containment migration and tested rollback](../docs/technical/reviews/SUPABASE_CONTAINMENT_IMPLEMENTATION_2026-09-24.md)
+[containment migration and tested rollback](../docs/archive/docs/technical/reviews/SUPABASE_CONTAINMENT_IMPLEMENTATION_2026-09-24.md)
 are ready locally. DJ suggested retiring the unused phase-date RPC; the patch drops only that
 function and retains its tables/data. The two used admin RPCs become service-only invokers.
 Nine disposable PostgreSQL privilege/behavior tests and five existing admin-route tests pass.

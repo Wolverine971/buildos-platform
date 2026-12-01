@@ -2,11 +2,11 @@
 
 # LinkedIn Strategy Notes
 
-> **Full Strategy:** See [LINKEDIN_STRATEGY.md](LINKEDIN_STRATEGY.md) for the complete LinkedIn strategy
+> **Full Strategy:** See [LINKEDIN_STRATEGY.md](../../archive/docs/marketing/social-media/LINKEDIN_STRATEGY.md) for the complete LinkedIn strategy
 
 ## Related Documents
 
-- [LinkedIn Strategy (Full)](LINKEDIN_STRATEGY.md) - Complete strategy, content pillars, goals
+- [LinkedIn Strategy (Full)](../../archive/docs/marketing/social-media/LINKEDIN_STRATEGY.md) - Complete strategy, content pillars, goals
 - [LinkedIn Engagement Targets](linkedin-engagement-targets.md) - Who to engage with
 - [LinkedIn Search & Discovery](linkedin-search-discovery.md) - Finding conversations
 
