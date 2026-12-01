@@ -1086,6 +1086,17 @@
 			</div>
 		</div>
 		{#if phone}
+			<!-- Chat sits up top on phones too, where the old item modals kept it. -->
+			<button
+				type="button"
+				class="ib"
+				onclick={onChat}
+				aria-pressed={chatOn}
+				title="Chat about this {word}"
+				aria-label="Chat about this {word}"
+			>
+				<img src="/brain-bolt.webp" alt="" class="h-6 w-6 rounded object-cover" />
+			</button>
 			<button
 				type="button"
 				class="ib"

@@ -349,6 +349,7 @@ describe('provider pass live text preview', () => {
 		expect(livePreviewPortFor(request({ passRole: 'mutation_review' }), client)).toBeNull();
 		expect(livePreviewPortFor(request({ passRole: 'research_review' }), client)).toBeNull();
 		expect(livePreviewPortFor(request({ toolChoice: 'required' }), client)).toBeNull();
+		expect(livePreviewPortFor(request({ withholdProjectDraft: true }), client)).toBeNull();
 		expect(livePreviewPortFor(request(), { stream: vi.fn() })).toBeNull();
 	});
 

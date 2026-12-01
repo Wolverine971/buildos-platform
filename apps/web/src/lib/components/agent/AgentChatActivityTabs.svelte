@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/agent/AgentChatActivityTabs.svelte -->
 <script lang="ts">
+	import { chatRecordLink } from './chat-record-link';
 	import {
 		CheckCircle2,
 		CircleDashed,
@@ -16,6 +17,8 @@
 		AgentTimelineEntityRef,
 		AgentTimelineItem
 	} from './agent-chat.types';
+
+	const recordLink = chatRecordLink();
 
 	interface Props {
 		activeTab: AgentChatPanelTab;
@@ -377,30 +380,30 @@
 									{#if item.entityRefs.length > 0 || item.projectRef}
 										<div class="flex flex-wrap gap-1.5">
 											{#if item.projectRef}
-												<a
-													href={item.projectRef.url ??
-														`/projects/${item.projectRef.id}`}
-													target="_blank"
-													rel="noopener noreferrer"
+												<svelte:element
+													this={recordLink.tag}
+													{...recordLink.attrs(
+														item.projectRef.url ??
+															`/projects/${item.projectRef.id}`
+													)}
 													class="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1 text-xs font-semibold text-foreground hover:border-accent hover:text-accent"
 												>
 													<span class="truncate">Project</span>
 													<ExternalLink class="h-3 w-3 shrink-0" />
-												</a>
+												</svelte:element>
 											{/if}
 											{#each item.entityRefs as ref (`${ref.kind}:${ref.id}:${ref.operation ?? ''}`)}
 												{#if ref.url}
-													<a
-														href={ref.url}
-														target="_blank"
-														rel="noopener noreferrer"
+													<svelte:element
+														this={recordLink.tag}
+														{...recordLink.attrs(ref.url)}
 														class="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1 text-xs font-semibold text-foreground hover:border-accent hover:text-accent"
 													>
 														<span class="truncate"
 															>{entityLabel(ref)}</span
 														>
 														<ExternalLink class="h-3 w-3 shrink-0" />
-													</a>
+													</svelte:element>
 												{:else}
 													<span
 														class="inline-flex max-w-full items-center rounded-md border border-border bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground"

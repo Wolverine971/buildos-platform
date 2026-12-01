@@ -32,9 +32,12 @@
 </script>
 
 <script lang="ts">
+	import { chatRecordLink } from './chat-record-link';
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { ArrowUpRight, ChevronDown } from '$lib/icons/lucide';
+
+	const recordLink = chatRecordLink();
 
 	let {
 		rows,
@@ -76,17 +79,21 @@
 {#snippet rowItem(row: RecordListRow)}
 	<li>
 		{#if row.href}
-			<a
+			<svelte:element
+				this={recordLink.tag}
 				class="record-row"
-				href={row.href}
-				target="_blank"
-				rel="noopener"
-				title={row.note ?? `Open ${row.title} in a new tab`}
+				{...recordLink.attrs(row.href)}
+				title={row.note ??
+					(recordLink.inline ? row.title : `Open ${row.title} in a new tab`)}
 			>
 				{@render rowBody(row)}
 				<ArrowUpRight class="record-row-icon" aria-hidden="true" />
-				<span class="sr-only">{row.note ? `${row.note} ` : ''}(opens in a new tab)</span>
-			</a>
+				<span class="sr-only"
+					>{row.note ? `${row.note} ` : ''}{recordLink.inline
+						? ''
+						: '(opens in a new tab)'}</span
+				>
+			</svelte:element>
 		{:else}
 			<span class="record-row" title={row.note ?? undefined}>
 				{@render rowBody(row)}
@@ -155,11 +162,11 @@
 		transition: background-color 120ms ease;
 	}
 
-	a.record-row:hover {
+	.record-row:is(a, button):hover {
 		background: hsl(var(--accent) / 0.1);
 	}
 
-	a.record-row:focus-visible {
+	.record-row:is(a, button):focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: -1px;
 	}
@@ -182,7 +189,7 @@
 		white-space: nowrap;
 	}
 
-	a.record-row:hover .record-row-title {
+	.record-row:is(a, button):hover .record-row-title {
 		text-decoration: underline;
 		text-decoration-color: hsl(var(--accent));
 		text-underline-offset: 2px;
@@ -207,7 +214,7 @@
 		opacity: 0.45;
 	}
 
-	a.record-row:hover :global(.record-row-icon) {
+	.record-row:is(a, button):hover :global(.record-row-icon) {
 		opacity: 0.9;
 	}
 

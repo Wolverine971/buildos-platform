@@ -338,6 +338,8 @@ export type AgenticChatLiveTextPreviewPortV1 = {
 /** Internal request state shared by the provider coordinator and extracted helpers. */
 export type AgenticChatTurnProviderRequestV1 = AgenticChatTurnProviderClientRequestV1 & {
 	projectFollowUp?: ProjectFollowUp;
+	/** The final project reply is assembled before any of its draft text is shown. */
+	withholdProjectDraft?: boolean;
 	liveVisionRequest?: Omit<AgenticChatLiveVisionResolveInputV1, 'signal'>;
 	/**
 	 * Mounted tools the schema selector must keep, chosen from structured turn
@@ -444,7 +446,7 @@ export type AgenticChatContextInjectionRecordV1 = {
 };
 
 export type AgenticChatProviderStepV1 =
-	| { type: 'text_delta'; text: string }
+	| { type: 'text_delta'; text: string; hostNotice?: true }
 	| {
 			type: 'semantic';
 			transitionId: string;

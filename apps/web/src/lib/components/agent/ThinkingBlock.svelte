@@ -1,6 +1,7 @@
 <!-- apps/web/src/lib/components/agent/ThinkingBlock.svelte -->
 <!-- INKPRINT Design System: Thinking block with terminal-like activity log -->
 <script lang="ts">
+	import { chatRecordLink } from './chat-record-link';
 	import { readAgentChatWorkflowProgress } from './agent-chat-workflow';
 	import WorkflowProgressCard from './WorkflowProgressCard.svelte';
 	import {
@@ -43,6 +44,8 @@
 		type StepAction,
 		type StepDetails
 	} from './agent-chat-step-details';
+
+	const recordLink = chatRecordLink();
 
 	interface Props {
 		block: ThinkingBlockMessage;
@@ -677,16 +680,17 @@
 							? kind.charAt(0).toUpperCase() + kind.slice(1)
 							: 'Change'
 						: step.verb}</span
-				>{#if step.target}{@render sep()}{#if single?.href}<a
+				>{#if step.target}{@render sep()}{#if single?.href}<svelte:element
+							this={recordLink.tag}
 							class="thinking-step-target step-target-link"
-							href={single.href}
-							target="_blank"
-							rel="noopener"
-							title="Open {single.title} in a new tab"
+							{...recordLink.attrs(single.href)}
+							title={recordLink.inline
+								? single.title
+								: `Open ${single.title} in a new tab`}
 							>{step.target}<ArrowUpRight
 								class="step-entity-icon"
 								aria-hidden="true"
-							/></a
+							/></svelte:element
 						>{:else}<span class="thinking-step-target"
 							>{step.quoted ? `“${step.target}”` : step.target}</span
 						>{/if}{/if}

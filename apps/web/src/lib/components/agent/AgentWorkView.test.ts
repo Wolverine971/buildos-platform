@@ -1,8 +1,8 @@
-// apps/web/src/lib/components/agent/WorkPanel.test.ts
+// apps/web/src/lib/components/agent/AgentWorkView.test.ts
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import WorkPanel from './WorkPanel.svelte';
+import AgentWorkView from './AgentWorkView.svelte';
 import { workRunsStore } from '$lib/stores/workRunsStore';
 import type { AgentRunRow } from '$lib/services/agentRunsRealtime.service';
 import { loadAiInboxCount } from '$lib/stores/aiInboxCount.store';
@@ -42,7 +42,7 @@ vi.mock('$lib/stores/agentOperativesStore', async () => {
 	};
 });
 
-describe('WorkPanel accessibility contract', () => {
+describe('AgentWorkView (AI Inbox → AI work tab)', () => {
 	let trigger: HTMLButtonElement;
 
 	beforeEach(() => {
@@ -131,7 +131,7 @@ describe('WorkPanel accessibility contract', () => {
 				})
 		);
 		vi.stubGlobal('fetch', fetchMock);
-		render(WorkPanel, { props: { open: true } });
+		render(AgentWorkView, { props: { active: true, tab: 'runs' } });
 		await fireEvent.click(
 			screen.getByRole('button', { name: /Open Test project: Update task · first updated/ })
 		);
@@ -155,22 +155,12 @@ describe('WorkPanel accessibility contract', () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
-	it('uses modal semantics, closes with Escape, and releases the inert background', async () => {
-		let view: ReturnType<typeof render>;
-		const onClose = vi.fn();
-		view = render(WorkPanel, { props: { open: true, onClose } });
-
-		const dialog = await screen.findByRole('dialog', { name: 'Agent work' });
-		expect(dialog).toHaveAttribute('aria-modal', 'true');
-		expect(trigger).toHaveAttribute('inert');
-
-		await fireEvent.keyDown(window, { key: 'Escape' });
-
-		await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-		await view.rerender({ open: false, onClose });
-		await waitFor(() =>
-			expect(screen.queryByRole('dialog', { name: 'Agent work' })).toBeNull()
-		);
-		expect(trigger).not.toHaveAttribute('inert');
+	it('switches between Automations and AI work when the parent changes tab', async () => {
+		const view = render(AgentWorkView, { props: { active: true, tab: 'operatives' } });
+		expect(await screen.findByText(/No automations yet/)).toBeInTheDocument();
+		await view.rerender({ active: true, tab: 'runs' });
+		expect(
+			await screen.findByText(/Work the AI does for you will show up here/)
+		).toBeInTheDocument();
 	});
 });

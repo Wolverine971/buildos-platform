@@ -3,7 +3,7 @@
 // Check-ins in the AI Inbox modal: they join the rail by project, lead the project's
 // panel, and quiet projects sit under "Gone quiet".
 
-import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CheckInProject } from '$lib/types/inbox-check-ins';
 
@@ -119,5 +119,23 @@ describe('DashboardInboxModal check-ins', () => {
 		expect(await screen.findByRole('heading', { name: 'Oct 7 · 2 tasks' })).toBeInTheDocument();
 		expect(screen.getByText('2 items need attention')).toBeInTheDocument();
 		await waitFor(() => expect(setAiInboxRemainingCount).toHaveBeenLastCalledWith(2));
+	});
+
+	it('has Suggestions, AI work and Automations tabs', async () => {
+		render(DashboardInboxModal, { props: { isOpen: true, onClose: vi.fn() } });
+
+		const sections = screen.getByRole('tablist', { name: 'AI Inbox sections' });
+		expect(within(sections).getByRole('tab', { name: /Suggestions/ })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+
+		await fireEvent.click(within(sections).getByRole('tab', { name: /AI work/ }));
+		expect(await screen.findByText(/Work the AI does for you will show up here/)).toBeVisible();
+		expect(screen.getByRole('button', { name: /Start work/ })).toBeInTheDocument();
+
+		await fireEvent.click(within(sections).getByRole('tab', { name: /Automations/ }));
+		expect(await screen.findByText(/No automations yet/)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /New automation/ })).toBeInTheDocument();
 	});
 });

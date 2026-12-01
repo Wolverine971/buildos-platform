@@ -240,25 +240,29 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 					state
 				);
 			},
-			continueWithToolResults: (input) =>
-				this.finishProviderReply(
-					this.streamToolRoundContinuation(state.completeToolRound(input), state),
+			continueWithToolResults: (input) => {
+				const next = state.completeToolRound(input);
+				return this.finishProviderReply(
+					this.streamToolRoundContinuation(next, state),
 					request,
-					state
-				),
+					state,
+					next.lane === 'reviewed_write_receipt' ? next.text : undefined
+				);
+			},
 			invalidateReadMemo: () => state.clearTurnReadEvidence(),
 			release: () => state.release()
 		};
 	}
 
 	/**
-	 * Stream the ordinary reply first, then append any eligible project question.
+	 * Hold an eligible project reply until its answer and optional question can be published together.
 	 * The executor drains the write-commission observation before finalizing.
 	 */
 	private async *finishProviderReply(
 		stream: AsyncGenerator<AgenticChatProviderStepV1>,
 		identity: ClientRequest,
-		state: ToolRoundStreamState
+		state: ToolRoundStreamState,
+		verifiedReceipt?: string
 	): AsyncGenerator<AgenticChatProviderStepV1> {
 		const flush = (finishedReason: string | null) => {
 			try {
@@ -279,20 +283,31 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 				// The shadow log can never alter the turn.
 			}
 		};
-		let reply = '';
+		const interview = state.projectFollowUpForReply();
+		let draft = '';
+		let hostNotice: string | undefined;
 		try {
 			for await (const step of stream) {
 				if (step.type === 'finish') {
 					flush(step.finishedReason);
-					yield* finishWithProjectFollowUp(
-						step,
-						reply,
-						identity,
-						state,
-						this.laneContext.providerPass
-					);
+					if (interview && (draft || hostNotice)) {
+						yield* finishWithProjectFollowUp(
+							step,
+							draft,
+							identity,
+							state,
+							this.laneContext.providerPass,
+							interview,
+							{ verifiedReceipt, hostNotice }
+						);
+					} else yield step;
+				} else if (step.type === 'text_delta' && step.hostNotice) {
+					if (interview) hostNotice = step.text.trim();
+					else yield { type: 'text_delta', text: step.text };
+				} else if (step.type === 'text_delta' && interview) {
+					draft += step.text;
+					if (verifiedReceipt) yield step;
 				} else {
-					if (step.type === 'text_delta') reply += step.text;
 					yield step;
 				}
 			}
@@ -351,6 +366,8 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 			request = { ...request, writeRoute: state.getWriteRoute() };
 		}
 		const actor = client === this.ports.client && isActingOutputPass(request);
+		if (actor && (request.contextType === 'project_create' || state.projectFollowUpForReply()))
+			request = { ...request, withholdProjectDraft: true };
 		return streamBufferedProviderPass(
 			actor ? state.prepareOutputBudget(request) : request,
 			client,
@@ -821,7 +838,7 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 				const unsavedCommissionNotice = state.takeUnsavedCommissionNotice(request);
 				if (unsavedCommissionNotice) {
 					// Its own paragraph under the answer, whatever this pass emitted.
-					yield state.textDelta(unsavedCommissionNotice, false);
+					yield { ...state.textDelta(unsavedCommissionNotice, false), hostNotice: true };
 				}
 				this.ports.capacity.markAvailable(request.turnRunId);
 				state.advance({ type: 'finish' });

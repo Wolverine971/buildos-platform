@@ -112,7 +112,7 @@
 	let previousPath = $state('');
 	let isDark = $state(false);
 	let showChatModal = $state(false);
-	let showWorkPanel = $state(false);
+	let aiInboxSection = $state<'suggestions' | 'work'>('suggestions');
 	let DashboardInboxModal = $state<any>(null);
 	let aiInboxModalLoadPromise: Promise<any> | null = null;
 	let showAiInboxModal = $state(false);
@@ -246,9 +246,11 @@
 	const aiInboxBadgeLabel = $derived(
 		$aiInboxCountStore.total > 99 ? '99+' : String($aiInboxCountStore.total)
 	);
-	const workAriaLabel = $derived.by(() => {
-		if ($agentWorkAttentionCount <= 0) return 'Open Agent Work';
+	// The AI Inbox button speaks for both pending reviews and live agent work.
+	const aiInboxAriaLabel = $derived.by(() => {
 		const parts: string[] = [];
+		const total = $aiInboxCountStore.total;
+		if (total > 0) parts.push(`${total} to review`);
 		if ($workingAgentRunCount > 0) {
 			parts.push(
 				`${$workingAgentRunCount} agent${$workingAgentRunCount === 1 ? '' : 's'} working`
@@ -259,7 +261,7 @@
 				`${$agentRunNeedsInputCount} ${$agentRunNeedsInputCount === 1 ? 'needs' : 'need'} input`
 			);
 		}
-		return `Open Agent Work — ${parts.join(', ')}`;
+		return parts.length ? `Open AI Inbox — ${parts.join(', ')}` : 'Open AI Inbox';
 	});
 
 	$effect(() => {
@@ -318,8 +320,7 @@
 	}
 
 	function openAgentWork() {
-		closeAllMenus();
-		showWorkPanel = true;
+		void openAiInbox('work');
 	}
 
 	async function loadAiInboxModalComponent() {
@@ -356,9 +357,10 @@
 		return () => window.clearTimeout(timeout);
 	}
 
-	async function openAiInbox() {
+	async function openAiInbox(section: 'suggestions' | 'work' = 'suggestions') {
 		if (isOpeningAiInbox) return;
 		closeAllMenus();
+		aiInboxSection = section;
 		isOpeningAiInbox = true;
 		aiInboxPerformance.begin('navigation');
 		try {
@@ -979,28 +981,6 @@
 						>
 					</button>
 
-					<!-- Agent Work: persistent run history/control. Kept separate from
-					     AI Inbox, which owns pending mutation reviews. -->
-					<button
-						type="button"
-						onclick={openAgentWork}
-						class="relative hidden h-9 w-9 items-center justify-center rounded-lg border border-border bg-card shadow-ink hover:bg-muted hover:text-foreground md:flex {navMotion} {$agentWorkAttentionCount >
-						0
-							? 'text-foreground'
-							: 'text-muted-foreground'}"
-						aria-label={workAriaLabel}
-						title="Agent Work"
-					>
-						<Bot class="h-4 w-4" />
-						{#if $agentWorkAttentionCount > 0}
-							<!-- Live runs: a small static dot instead of an accent-tinted button. -->
-							<span
-								class="pointer-events-none absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent"
-								aria-hidden="true"
-							></span>
-						{/if}
-					</button>
-
 					<!-- AI Inbox: the durable queue for proposals and other reviewable changes. -->
 					{#if emailSuggestionsEnabled}
 						<a
@@ -1019,7 +999,7 @@
 
 					<button
 						type="button"
-						onclick={openAiInbox}
+						onclick={() => openAiInbox()}
 						onpointerenter={preloadAiInboxModal}
 						onpointerdown={preloadAiInboxModal}
 						onfocus={preloadAiInboxModal}
@@ -1028,11 +1008,16 @@
 						0
 							? 'px-2.5'
 							: 'px-0'}"
-						aria-label={$aiInboxCountStore.total > 0
-							? `Open AI Inbox — ${$aiInboxCountStore.total} pending review item${$aiInboxCountStore.total === 1 ? '' : 's'}`
-							: 'Open AI Inbox'}
-						title="AI Inbox"
+						aria-label={aiInboxAriaLabel}
+						title="AI Inbox — suggestions, AI work and automations"
 					>
+						{#if $agentWorkAttentionCount > 0}
+							<!-- Live agent work: a small static dot (was the separate Agent Work button). -->
+							<span
+								class="pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent"
+								aria-hidden="true"
+							></span>
+						{/if}
 						{#if isOpeningAiInbox}
 							<LoaderCircle class="h-4 w-4 animate-spin motion-reduce:animate-none" />
 						{:else}
@@ -1529,7 +1514,7 @@
 							class="flex w-full items-center rounded-lg px-3 py-1.5 text-base text-muted-foreground hover:bg-muted hover:text-foreground {navMotion}"
 						>
 							<Bot class="mr-3 h-4 w-4" />
-							<span>Agent Work</span>
+							<span>AI work</span>
 							{#if $agentWorkAttentionCount > 0}
 								<span
 									class="ml-auto font-mono text-xs tabular-nums text-foreground"
@@ -1717,13 +1702,11 @@
 {/if}
 
 {#if DashboardInboxModal && showAiInboxModal}
-	<DashboardInboxModal isOpen={showAiInboxModal} onClose={handleAiInboxClose} />
-{/if}
-
-{#if showWorkPanel}
-	{#await import('$lib/components/agent/WorkPanel.svelte') then { default: WorkPanel }}
-		<WorkPanel open={showWorkPanel} onClose={() => (showWorkPanel = false)} />
-	{/await}
+	<DashboardInboxModal
+		isOpen={showAiInboxModal}
+		initialSection={aiInboxSection}
+		onClose={handleAiInboxClose}
+	/>
 {/if}
 
 <style>

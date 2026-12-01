@@ -13,7 +13,11 @@ import {
 	buildToolValidationRepairInstruction,
 	parseToolArguments
 } from '@buildos/agentic-chat-runtime/loop';
-import { PROJECT_FOLLOW_UP, readProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
+import {
+	MAX_PROJECT_QUESTIONS,
+	PROJECT_FOLLOW_UP,
+	readProjectFollowUp
+} from '@buildos/agentic-chat-runtime/context';
 import { sha256Hex } from '../shared/identity-hash';
 import { workspaceProjectIdFromContextPayload } from '../shared/workspace-context';
 import {
@@ -405,7 +409,13 @@ export function buildBaseProviderRequest(
 		messages.push({
 			role: 'system',
 			content: projectFollowUp
-				? 'The user is responding in their new project. Use their latest answer and the previous exchange to update relevant facts and perform requested work with the usual tools. Help if they are unsure. Close briefly with what is known or the concrete next step. Leave optional setup questions to the separate follow-up decision. If they change direction, follow their request.'
+				? [
+						'The user is responding in their new project. Use the latest answer and previous exchange to update relevant facts and perform requested work with the usual tools. Follow their lead if they change direction.',
+						'When they ask for help deciding, recommend or calculate what you can from known facts. Explain any material assumption. Write the answer as statements. Set off questions they request as a deliverable for others as Markdown block quotes.',
+						projectFollowUp.questions.length === MAX_PROJECT_QUESTIONS
+							? 'The user has answered the final setup question. Give the recommendation or useful next step now, with any uncertainty made explicit.'
+							: 'The follow-up editor owns the single optional question, including requests for details or permission.'
+					].join(' ')
 				: 'After saving, confirm what was created. Leave optional setup questions to the separate follow-up decision.'
 		});
 	}

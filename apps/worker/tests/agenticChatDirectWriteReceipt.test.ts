@@ -805,8 +805,12 @@ async function runReviewedProjectCreate(buildRequest: boolean, options: { tasks?
 		synthesisRound(
 			JSON.stringify({
 				decision: 'ask',
+				answerKind: 'fact',
 				topic: 'audience',
-				settledTopics: [],
+				keep: buildRequest ? [0, 1] : [],
+				decisionKey: 'release_scope',
+				inputKey: 'first_users',
+				settledInputs: [],
 				question: 'Who will use the first release?'
 			})
 		)
@@ -928,7 +932,11 @@ describe('a project the user asked BuildOS to build', () => {
 
 describe('the project interview', () => {
 	const first = { topic: 'audience', question: 'Who is the first edition for?' } as const;
-	const second = { topic: 'blocker', question: 'What is blocking the sample?' } as const;
+	const second = {
+		topic: 'blocker',
+		inputKey: 'sample_blocker',
+		question: 'What is blocking the sample?'
+	} as const;
 	const third = {
 		topic: 'first_action',
 		question: 'Which chapter will you revise first?'
@@ -938,16 +946,14 @@ describe('the project interview', () => {
 		prior: ProjectFollowUp,
 		message: string,
 		decision: string,
-		projectId = PROJECT_ID
+		projectId = PROJECT_ID,
+		draft = 'The next move is clear.'
 	) {
 		const input = executionInput(message);
 		input.artifact.prepared.promptSections = [
 			{ id: 'project_follow_up', state: { ...prior, projectId } }
 		];
-		const client = clientWithRounds([
-			synthesisRound('The next move is clear.'),
-			synthesisRound(decision)
-		]);
+		const client = clientWithRounds([synthesisRound(draft), synthesisRound(decision)]);
 		const invocation = await prepare(batchLaneProvider(client), input);
 		const steps = await collect(invocation.stream());
 		return {
@@ -969,7 +975,14 @@ describe('the project interview', () => {
 		const { client, text, steps } = await answer(
 			input,
 			'Bakers. My editor specifically needs chapter five.',
-			JSON.stringify({ decision: 'ask', ...second, settledTopics: ['audience'] })
+			JSON.stringify({
+				decision: 'ask',
+				answerKind: 'fact',
+				keep: [0],
+				decisionKey: 'sample_plan',
+				...second,
+				settledInputs: ['reader_group']
+			})
 		);
 		const questionRequest = client.stream.mock.calls[1]![0];
 		expect(questionRequest).toMatchObject({
@@ -983,8 +996,82 @@ describe('the project interview', () => {
 		expect(questionRequest.messages.at(-1)?.content).toContain(first.question);
 		expect(text).toBe('The next move is clear.\n\n' + second.question);
 		expect(steps.at(-1)).toMatchObject({
-			projectFollowUp: { questions: [first, second], settledTopics: ['timing', 'audience'] }
+			projectFollowUp: {
+				questions: [first, second],
+				settledTopics: ['timing'],
+				settledInputs: ['reader_group']
+			}
 		});
+	});
+
+	it('uses the session length to help set an invite count, then stops at the third delivered question', async () => {
+		const initial: ProjectFollowUp = {
+			projectId: PROJECT_ID,
+			questions: [
+				{
+					topic: 'scope',
+					inputKey: 'repair_categories',
+					question: 'Which repairs can you offer?'
+				}
+			],
+			settledTopics: [],
+			settledInputs: ['event_date']
+		};
+		const ask = (inputKey: string, question: string, keep: number[]) =>
+			JSON.stringify({
+				decision: 'ask',
+				answerKind: 'fact',
+				keep,
+				topic: 'resources',
+				decisionKey: 'invite_count',
+				inputKey,
+				question,
+				settledInputs: []
+			});
+		const two = await answer(
+			initial,
+			'Two volunteers can sew. How many people can we invite?',
+			ask('session_duration', 'How long is the repair session?', [0, 1]),
+			PROJECT_ID,
+			'Two volunteers can handle hand repairs. Want me to make a task? Tell me a number to put on the flyer.'
+		);
+		expect(two.text).toBe(
+			'Two volunteers can handle hand repairs.\n\nHow long is the repair session?'
+		);
+		expect(two.steps.filter((step) => step.type === 'text_delta')).toHaveLength(1);
+		expect(two.client.stream.mock.calls[0]![0]).toMatchObject({ withholdProjectDraft: true });
+		const secondFinish = two.steps.at(-1);
+		if (secondFinish?.type !== 'finish' || !secondFinish.projectFollowUp)
+			throw Error('missing second question');
+		const three = await answer(
+			secondFinish.projectFollowUp,
+			'Two hours.',
+			ask('repair_duration', 'How long does one repair usually take?', [0]),
+			PROJECT_ID,
+			'That gives us four volunteer-hours.'
+		);
+		expect(three.text).toBe(
+			'That gives us four volunteer-hours.\n\nHow long does one repair usually take?'
+		);
+		const thirdFinish = three.steps.at(-1);
+		if (thirdFinish?.type !== 'finish' || !thirdFinish.projectFollowUp)
+			throw Error('missing third question');
+		expect(thirdFinish.projectFollowUp.questions.map((q) => q.inputKey)).toEqual([
+			'repair_categories',
+			'session_duration',
+			'repair_duration'
+		]);
+		const wrapped = await answer(
+			thirdFinish.projectFollowUp,
+			'About 20 minutes. Leave room for walk-ins.',
+			ask('venue_capacity', 'How big is the room?', [0, 1, 2]),
+			PROJECT_ID,
+			'Two volunteers can handle 12 repairs. Invite eight people and leave four slots for walk-ins. Shall I draft the flyer?'
+		);
+		expect(wrapped.text).toBe(
+			'Two volunteers can handle 12 repairs. Invite eight people and leave four slots for walk-ins.'
+		);
+		expect(wrapped.steps.at(-1)).not.toHaveProperty('projectFollowUp');
 	});
 
 	it('saves a task requested in the answer before asking the next question', async () => {
@@ -997,8 +1084,11 @@ describe('the project interview', () => {
 				progress: { projectId: PROJECT_ID, questions: [first], settledTopics: [] },
 				nextDecision: JSON.stringify({
 					decision: 'ask',
+					answerKind: 'fact',
+					keep: [0],
+					decisionKey: 'sample_plan',
 					...second,
-					settledTopics: ['audience']
+					settledInputs: ['reader_group']
 				})
 			}
 		);
@@ -1016,52 +1106,185 @@ describe('the project interview', () => {
 				.join('')
 		).toBe('Saved “Draft chapter five”.\n\n' + second.question);
 		expect(closing.at(-1)).toMatchObject({
-			projectFollowUp: { questions: [first, second], settledTopics: ['audience'] }
+			projectFollowUp: { questions: [first, second], settledInputs: ['reader_group'] }
 		});
 	});
 
 	it.each([
 		['a rephrased topic', { topic: 'audience', question: 'Who are the readers?' }],
 		['an identical question under a different topic', { ...second, question: first.question }],
-		['a previously settled topic', { topic: 'timing', question: 'When is the sample due?' }],
-		['a topic the latest reply just settled', { ...second, settledTopics: ['blocker'] }],
+		[
+			'a previously settled fact',
+			{ topic: 'timing', inputKey: 'sample_deadline', question: 'When is the sample due?' }
+		],
+		['a fact the latest reply just settled', { ...second, settledInputs: ['sample_blocker'] }],
+		['the decision the user wants help making', { ...second, inputKey: 'sample_plan' }],
+		[
+			'the requested recommendation under another key',
+			{
+				...second,
+				inputKey: 'desired_invite_count',
+				decisionKey: 'safe_attendance',
+				answerKind: 'recommendation'
+			}
+		],
+		[
+			'two inputs combined into one question',
+			{
+				...second,
+				question: 'What are the session length and repair time?',
+				answerKind: 'multiple_inputs'
+			}
+		],
 		['two questions', { ...second, question: 'What is due? When?' }],
 		['a stop decision', { decision: 'finish' }]
 	])('preserves the reply and ends on %s', async (_, change) => {
 		const result = await answer(
-			{ projectId: PROJECT_ID, questions: [first], settledTopics: ['timing'] },
+			{
+				projectId: PROJECT_ID,
+				questions: [first],
+				settledTopics: ['timing'],
+				settledInputs: ['sample_deadline']
+			},
 			'It is due Friday.',
-			JSON.stringify({ decision: 'ask', settledTopics: [], ...change })
+			JSON.stringify({
+				decision: 'ask',
+				answerKind: 'fact',
+				keep: [0],
+				decisionKey: 'sample_plan',
+				inputKey: 'sample_blocker',
+				settledInputs: [],
+				...change
+			})
 		);
 		expect(result.text).toBe('The next move is clear.');
 		expect(result.steps.at(-1)).not.toHaveProperty('projectFollowUp');
 	});
 
-	it('keeps a successful answer if the question generator returns unusable output', async () => {
-		const result = await answer(
-			{ projectId: PROJECT_ID, questions: [first], settledTopics: [] },
-			'Bakers.',
-			'broken JSON'
+	it('rejects a reworded input even when the editor relabels its topic', async () => {
+		const output = await answer(
+			{
+				projectId: PROJECT_ID,
+				questions: [
+					{
+						topic: 'timing',
+						inputKey: 'session_duration',
+						question: 'How long is the session?'
+					}
+				],
+				settledTopics: []
+			},
+			'We have two hours.',
+			JSON.stringify({
+				decision: 'ask',
+				keep: [0],
+				decisionKey: 'invite_count',
+				answerKind: 'fact',
+				inputKey: 'session_duration',
+				topic: 'resources',
+				question: 'How much time is available?',
+				settledInputs: []
+			})
 		);
-		expect(result.text).toBe('The next move is clear.');
-		expect(result.steps.at(-1)).toMatchObject({ type: 'finish', finishedReason: 'stop' });
+		expect(output.text).toBe('The next move is clear.');
+		expect(output.steps.at(-1)).not.toHaveProperty('projectFollowUp');
 	});
 
-	it('spends no question pass after the third answer or in a different project', async () => {
+	it('keeps the confirmed write and withholds every unreviewed solicitation if the editor fails', async () => {
+		const { closing } = await runDirectWrite(
+			[createTask('draft-sample', 'Draft chapter five')],
+			taskResults,
+			'Saved the task. Tell me which chapter is next.',
+			'Save a task to draft chapter five.',
+			{
+				progress: { projectId: PROJECT_ID, questions: [first], settledTopics: [] },
+				nextDecision: 'broken JSON'
+			}
+		);
+		const reply = closing
+			.filter((step) => step.type === 'text_delta')
+			.map((step) => step.text)
+			.join('');
+		expect(reply).toContain('Draft chapter five');
+		expect(reply).not.toContain('Tell me');
+		expect(closing.at(-1)).toMatchObject({ type: 'finish', finishedReason: 'stop' });
+		expect(closing.at(-1)).not.toHaveProperty('projectFollowUp');
+	});
+
+	it('keeps literal question marks in links and code while removing a draft solicitation', async () => {
+		const draft =
+			'Use [the estimate](https://example.com/repairs?duration=2) or run `estimate --help?`. Want a task?';
+		const output = await answer(
+			{ projectId: PROJECT_ID, questions: [first], settledTopics: [] },
+			'Show me the estimate.',
+			JSON.stringify({ decision: 'finish', keep: [0] }),
+			PROJECT_ID,
+			draft
+		);
+		expect(output.text).toBe(
+			'Use [the estimate](https://example.com/repairs?duration=2) or run `estimate --help?`.'
+		);
+	});
+
+	it('preserves questions explicitly drafted for attendees and closes the interview', async () => {
+		const reply = await answer(
+			{ projectId: PROJECT_ID, questions: [first], settledTopics: [] },
+			'Write a question for my sign-up form.',
+			JSON.stringify({ decision: 'finish', keep: [0, 1], quotedContent: [1] }),
+			PROJECT_ID,
+			'For your sign-up form:\n\n> What needs repairing?\n\nWant a task?'
+		);
+		expect(reply.text).toBe('For your sign-up form:\n\n> What needs repairing?');
+		expect(reply.steps.at(-1)).not.toHaveProperty('projectFollowUp');
+	});
+
+	it('never publishes an unreviewed draft after the last question, even when the edit is malformed', async () => {
+		const output = await answer(
+			{ projectId: PROJECT_ID, questions: [first, second, third], settledTopics: [] },
+			'Chapter two.',
+			'broken JSON',
+			PROJECT_ID,
+			'Tell me the title of chapter two.'
+		);
+		expect(output.text).not.toContain('Tell me');
+		expect(output.steps.at(-1)).not.toHaveProperty('projectFollowUp');
+	});
+
+	it('publishes a declarative wrap-up after the third answer and leaves other project chats alone', async () => {
 		const state = {
 			projectId: PROJECT_ID,
 			questions: [first, second, third],
 			settledTopics: []
 		};
-		const capped = await answer(state, 'Chapter two.', '');
+		const capped = await answer(
+			state,
+			'Chapter two.',
+			JSON.stringify({
+				decision: 'ask',
+				answerKind: 'fact',
+				keep: [0],
+				topic: 'resources',
+				decisionKey: 'sample_plan',
+				inputKey: 'editing_hours',
+				question: 'How much time can you spend?',
+				settledInputs: []
+			}),
+			PROJECT_ID,
+			'Start with chapter two. Would you like a task?'
+		);
 		const switched = await answer(
 			{ ...state, questions: [first] },
 			'New topic.',
 			'',
 			'a different project'
 		);
+		expect(capped.text).toBe('Start with chapter two.');
+		expect(
+			JSON.parse(String(capped.client.stream.mock.calls[1]![0].messages.at(-1)?.content))
+				.remainingQuestions
+		).toBe(0);
+		expect(switched.client.stream).toHaveBeenCalledTimes(1);
 		for (const result of [capped, switched]) {
-			expect(result.client.stream).toHaveBeenCalledTimes(1);
 			expect(result.steps.at(-1)).not.toHaveProperty('projectFollowUp');
 		}
 	});

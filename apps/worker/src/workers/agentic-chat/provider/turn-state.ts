@@ -238,7 +238,10 @@ export type ToolRoundStreamState = {
 	 * turn's first text drops its leading whitespace. Callers never pass text
 	 * that is only whitespace.
 	 */
-	textDelta(text: string, continuesPass: boolean): AgenticChatProviderStepV1;
+	textDelta(
+		text: string,
+		continuesPass: boolean
+	): Extract<AgenticChatProviderStepV1, { type: 'text_delta' }>;
 };
 
 /**
@@ -528,7 +531,10 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		return this.tableEditPreviews;
 	}
 
-	textDelta(text: string, continuesPass: boolean): AgenticChatProviderStepV1 {
+	textDelta(
+		text: string,
+		continuesPass: boolean
+	): Extract<AgenticChatProviderStepV1, { type: 'text_delta' }> {
 		// Models often open a reply with blank lines; the reply itself should not.
 		const opened = this.emittedText ? text : text.replace(/^\s+/, '');
 		const separated =

@@ -3448,12 +3448,27 @@ describe('Agentic Chat worker turn preparation', () => {
 			agent_metadata: {}
 		};
 
-		it.each(['active', 'answered', 'different project'])(
+		it.each(['active', 'answered', 'different project', 'specific inputs'])(
 			'uses the latest assistant message for a %s project interview',
 			async (scenario) => {
 				const state = {
 					projectId: scenario === 'different project' ? 'other' : PROJECT_ID,
-					questions: [{ topic: 'audience', question: 'Who are the readers?' }],
+					questions:
+						scenario === 'specific inputs'
+							? [
+									{
+										topic: 'timing',
+										inputKey: 'event_date',
+										question: 'When is the event?'
+									},
+									{
+										topic: 'timing',
+										inputKey: 'session_duration',
+										question: 'How long is the session?'
+									}
+								]
+							: [{ topic: 'audience', question: 'Who are the readers?' }],
+					...(scenario === 'specific inputs' ? { settledInputs: ['venue'] } : {}),
 					settledTopics: ['timing']
 				};
 				const message = {
@@ -3499,7 +3514,8 @@ describe('Agentic Chat worker turn preparation', () => {
 				const followUp = prepared.promptSections.find(
 					(section) => section.id === 'project_follow_up'
 				);
-				if (scenario === 'active') expect(followUp).toMatchObject({ state });
+				if (scenario === 'active' || scenario === 'specific inputs')
+					expect(followUp).toMatchObject({ state });
 				else expect(followUp).toBeUndefined();
 			}
 		);

@@ -10,6 +10,20 @@
 import type { GraphSourceData } from '$lib/components/ontology/graph/lib/graph.types';
 import type { OntoEvent } from '$lib/types/onto';
 import type { DocStructure } from '$lib/types/onto-api';
+import { FADING_CROWN_PROJECT_ID } from '../../home-variants/fading-crown';
+
+export const HAIL_MARY_PROJECT_ID = '33333333-3333-3333-3333-333333333333';
+
+/** Art direction for the public gallery until a project has its own saved tile. */
+export const EXAMPLE_TILE_EMOJI: Partial<Record<string, [string, string]>> = {
+	[FADING_CROWN_PROJECT_ID]: ['👑', '📖'],
+	'55555555-5555-5555-5555-555555555555': ['🌹', '🧚'],
+	'44444444-4444-4444-4444-444444444444': ['🐉', '❄️'],
+	'11111111-1111-1111-1111-111111111111': ['🔔', '📜'],
+	'22222222-2222-2222-2222-222222222222': ['🌕', '🚀'],
+	[HAIL_MARY_PROJECT_ID]: ['🛰️', '🎵'],
+	'66666666-6666-6666-6666-666666666666': ['⚛️', '🏛️']
+};
 
 export interface PublicProjectSummary {
 	id: string;
@@ -26,6 +40,7 @@ export interface PublicProjectSummary {
 export interface PublicProjectInfo {
 	id: string;
 	name: string;
+	emoji?: string[] | null;
 	description: string | null;
 	props: Record<string, unknown> | null;
 	state_key: string;
@@ -63,7 +78,7 @@ export type ViewportMode = 'desktop' | 'mobile';
 export const PROJECT_COMMANDERS: Record<string, string> = {
 	'11111111-1111-1111-1111-111111111111': 'General George Washington',
 	'22222222-2222-2222-2222-222222222222': 'NASA Administrator James E. Webb',
-	'33333333-3333-3333-3333-333333333333': 'Dr. Ryland Grace',
+	[HAIL_MARY_PROJECT_ID]: 'Dr. Ryland Grace',
 	'44444444-4444-4444-4444-444444444444': 'George R.R. Martin',
 	'55555555-5555-5555-5555-555555555555': 'Sarah J. Maas',
 	'66666666-6666-6666-6666-666666666666': 'Brigadier General Leslie R. Groves'

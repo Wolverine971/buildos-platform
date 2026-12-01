@@ -5,11 +5,14 @@
 	import { ArrowLeft, LoaderCircle, Monitor, Search, Smartphone } from '$lib/icons/lucide';
 	import DesktopTile from '$lib/components/projects/desktop/DesktopTile.svelte';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
+	import BuildOSLogo from '$lib/components/layout/BuildOSLogo.svelte';
 	import PublicProjectWorkspace from './PublicProjectWorkspace.svelte';
-	import type {
-		PublicProjectFullData,
-		PublicProjectSummary,
-		ViewportMode
+	import {
+		EXAMPLE_TILE_EMOJI,
+		HAIL_MARY_PROJECT_ID,
+		type PublicProjectFullData,
+		type PublicProjectSummary,
+		type ViewportMode
 	} from './lib/public-project-types';
 
 	let { initialProjectId, embedded = false }: { initialProjectId?: string; embedded?: boolean } =
@@ -17,6 +20,7 @@
 
 	const id = $props.id();
 	let projects = $state.raw<PublicProjectSummary[]>([]);
+	const hailMary = $derived(projects.find((project) => project.id === HAIL_MARY_PROJECT_ID));
 	let selected = $state.raw<PublicProjectSummary | null>(null);
 	let fullData = $state.raw<PublicProjectFullData | null>(null);
 	let loadingList = $state(true);
@@ -30,6 +34,7 @@
 		projects.filter((project) => project.name.toLowerCase().includes(query))
 	);
 
+	let replayOpen = $state(false);
 	let viewport = $state<ViewportMode>('desktop');
 	const narrowScreen = new MediaQuery('(max-width: 639px)');
 	const effectiveViewport = $derived(narrowScreen.current ? 'mobile' : viewport);
@@ -55,7 +60,14 @@
 			const payload = await response.json();
 			if (!response.ok || !payload.success)
 				throw new Error('Failed to load example workspace');
-			projects = payload.data.projects;
+			projects = payload.data.projects.map((project: PublicProjectSummary) => {
+				const fallback = EXAMPLE_TILE_EMOJI[project.id];
+				if (!fallback || project.emoji?.length === 2) return project;
+				return {
+					...project,
+					emoji: [...new Set([...(project.emoji ?? []), ...fallback])].slice(0, 2)
+				};
+			});
 			const initial = projects.find((project) => project.id === initialProjectId);
 			if (initial) void openProject(initial, false);
 		} catch (error) {
@@ -86,7 +98,10 @@
 			const payload = await response.json();
 			if (!response.ok || !payload.success) throw new Error('Failed to load example project');
 			if (!request.signal.aborted)
-				fullData = { project: payload.data.project, source: payload.data.source };
+				fullData = {
+					project: { ...payload.data.project, emoji: project.emoji },
+					source: payload.data.source
+				};
 		} catch (error) {
 			if (request.signal.aborted) return;
 			console.error('[PublicProjectView] Failed to load project:', error);
@@ -169,7 +184,22 @@
 						>{/if}
 				</h3>
 			{/if}
-			{@render previewSize()}
+			<div class="flex items-center gap-2">
+				{#if hailMary && (!selected || selected.id === hailMary.id)}
+					<button
+						type="button"
+						aria-haspopup="dialog"
+						aria-label={(selected ? 'Project chat' : 'Workspace chat') +
+							' · Play Brainbolt chat replay'}
+						title="Play a Project Hail Mary chat replay"
+						onclick={() => (replayOpen = true)}
+						class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-sm font-medium shadow-ink tx tx-grain tx-weak hover:bg-muted focus-visible:outline-ring"
+					>
+						<BuildOSLogo class="w-9" />{selected ? 'Project chat' : 'Workspace chat'}
+					</button>
+				{/if}
+				{@render previewSize()}
+			</div>
 		</div>
 
 		<div
@@ -257,6 +287,22 @@
 		<h2 class="mb-4 text-2xl font-semibold">Example workspace in BuildOS</h2>
 		{@render workspace()}
 	</section>
+{/if}
+
+{#if replayOpen && hailMary}
+	{#await import('./BrainboltReplay.svelte')}
+		<p role="status" class="px-4 pb-3 text-xs text-muted-foreground">Opening chat replay…</p>
+	{:then module}
+		<ErrorBoundary area="public-chat-replay">
+			<module.default project={hailMary} onClose={() => (replayOpen = false)} />
+		</ErrorBoundary>
+	{:catch}
+		{@render failed('The chat replay couldn’t load.', async () => {
+			replayOpen = false;
+			await tick();
+			replayOpen = true;
+		})}
+	{/await}
 {/if}
 
 <style>

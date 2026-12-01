@@ -44,9 +44,28 @@ Start with one short question and usually follow it with one or two more, each o
 
 ## First implementation slice
 
-1. **Change the successful create reply in the existing chat.** The worker can close an ordinary reviewed creation on a fixed receipt. Use the successful project creation result and completion of the requested writes to trigger the follow-up. After the normal reply, one tool-free model call can append a question or finish the exchange. The same check runs for a receipt, a generated answer and a build request. It sees the user's latest answer, the confirmed project facts, the reply already delivered and the questions already asked. The question is optional so a timeout or an invalid choice still leaves the user with the confirmed save. [Worker closing logic](../../apps/worker/src/workers/agentic-chat/provider/turn-state.ts) · [Build-request closing instructions](../../apps/worker/src/workers/agentic-chat/provider/repair-policy.ts) · [Project creation workflow](../../apps/web/src/lib/services/agentic-chat-lite/prompt/build-lite-prompt.ts)
+1. **Change the successful create reply in the existing chat.** The worker can close an ordinary reviewed creation on a fixed receipt. Use the successful project creation result and completion of the requested writes to trigger the follow-up. Show the confirmed creation receipt immediately. Hold any model-written answer until a tool-free editing pass has chosen the useful sentences and the one optional question. If that pass fails, show the verified save receipt when available. [Worker closing logic](../../apps/worker/src/workers/agentic-chat/provider/turn-state.ts) · [Build-request closing instructions](../../apps/worker/src/workers/agentic-chat/provider/repair-policy.ts) · [Project creation workflow](../../apps/web/src/lib/services/agentic-chat-lite/prompt/build-lite-prompt.ts)
 2. **Carry the interview through the next few project-chat turns.** The create result supplies the project ID and the worker shifts the session into project context. Keep a small piece of progress on that conversation identifying the project, how many questions have been delivered, and whether the exchange is active or finished. Feed the actual prior questions and answers into the next turn. The model decides whether to ask again or wrap up through a structured response field. When an answer produces a write, the successful receipt and the next question can share one reply. The same receipt shortcut that closes creation can otherwise cut the interview off here. Advance progress once per delivered turn so replays and retries cannot spend a question twice. [Create result](../../apps/worker/src/workers/agentic-chat/mutations/create-onto-project-adapter.ts) · [Session context shift](../../apps/worker/src/workers/agentic-chat/turn/turn-run-services.ts)
 3. **Carry the conversation across an early close.** Onboarding and Today already recover the creation and show a project receipt. Both clear the creation session ID on successful recovery. Retain a separate reference to the completed conversation so a **Continue conversation** action can reopen it at the latest message. Keep **Open project** available. Read the saved transcript on reopen, including any answer the user has already given. [Onboarding capture](../../apps/web/src/lib/components/onboarding-v2/ProjectsCaptureStep.svelte) · [Today capture](../../apps/web/src/routes/today/+page.svelte) · [Activation receipt](../../apps/web/src/lib/components/onboarding-v3/ActivationReceipt.svelte)
+
+## How a question reaches the chat
+
+The repair café trial exposed two questions in one reply. The work summary offered to make a task, then the follow-up asked for the volunteers’ names. Only the second question counted toward the limit.
+
+```mermaid
+flowchart LR
+    A[Save requested work] --> B[Draft the answer]
+    B --> C[Choose one missing input or finish]
+    C --> D[Check the question and remaining count]
+    D --> E[Publish the reply and save its progress together]
+    E -->|User answers| A
+```
+
+The model can use the normal tools to save a task or correct a project detail. A separate editing pass can select text from the draft and propose one question. The worker holds the draft out of the live preview, removes requests for input from the answer, and publishes the accepted question in its own slot. A host-generated save receipt can appear immediately.
+
+Each proposed question identifies the decision, the specific missing input and what answering would supply. A date can be known while a session’s duration is still open. The worker rejects a known or repeated input, a request for the recommendation itself, and a proposal after three delivered questions. The model judges meaning. The worker enforces the slot and count. When question three gets an answer, the editor can still prepare the recommendation with zero question slots available.
+
+For the next live review, start a fresh project with a real ambiguity, answer each delivered question, and capture the reply to answer three. Check both the visible transcript and the saved question count. This trial follows product review and separate paid-run approval.
 
 ## What would convince us it works
 

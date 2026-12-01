@@ -53,7 +53,8 @@ export function livePreviewPortFor(
 ): AgenticChatLiveTextPreviewPortV1 | null {
 	const port = client.livePreview;
 	if (!port) return null;
-	if (request.toolChoice === 'required' || request.responseFormat) return null;
+	if (request.toolChoice === 'required' || request.responseFormat || request.withholdProjectDraft)
+		return null;
 	return LIVE_TEXT_PREVIEW_PASS_ROLES.has(request.passRole ?? 'acting') ? port : null;
 }
 

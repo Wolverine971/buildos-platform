@@ -1,8 +1,24 @@
 <!-- apps/web/src/lib/components/dashboard/DashboardInboxModal.svelte -->
+<script lang="ts" module>
+	/** The three tabs of the AI Inbox: what to review, what AI did, what AI repeats. */
+	export type InboxSection = 'suggestions' | 'work' | 'automations';
+</script>
+
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { History, Inbox, RefreshCw, Settings, Sparkles, X, Zap } from '$lib/icons/lucide';
+	import {
+		Bot,
+		CalendarClock,
+		History,
+		Inbox,
+		Plus,
+		RefreshCw,
+		Settings,
+		Sparkles,
+		X,
+		Zap
+	} from '$lib/icons/lucide';
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ChangeSetFailureSummary from '$lib/components/notifications/types/agent-run/ChangeSetFailureSummary.svelte';
@@ -32,6 +48,8 @@
 	import InboxProjectBadge from '$lib/components/inbox/InboxProjectBadge.svelte';
 	import InboxProjectCleanup from '$lib/components/inbox/InboxProjectCleanup.svelte';
 	import InboxActivity from '$lib/components/inbox/InboxActivity.svelte';
+	import AgentWorkView from '$lib/components/agent/AgentWorkView.svelte';
+	import { workingAgentRunCount } from '$lib/services/agentRunsRealtime.service';
 	import InboxEmailUpdatesStrip, {
 		type EmailUpdateEntry
 	} from '$lib/components/inbox/InboxEmailUpdatesStrip.svelte';
@@ -192,11 +210,47 @@
 
 	let {
 		isOpen,
-		onClose
+		onClose,
+		initialSection = 'suggestions'
 	}: {
 		isOpen: boolean;
 		onClose: (summary?: CloseSummary) => void;
+		initialSection?: InboxSection;
 	} = $props();
+
+	let section = $state<InboxSection>('suggestions');
+	// Mount the AI work view on first visit, then keep it so its state survives tab switches.
+	let workVisited = $state(false);
+	let workView = $state<ReturnType<typeof AgentWorkView> | null>(null);
+	let workLoading = $state(false);
+	const sectionTabs: { key: InboxSection; label: string }[] = [
+		{ key: 'suggestions', label: 'Suggestions' },
+		{ key: 'work', label: 'AI work' },
+		{ key: 'automations', label: 'Automations' }
+	];
+
+	function selectSection(next: InboxSection) {
+		section = next;
+		if (next !== 'suggestions') {
+			workVisited = true;
+			showActivity = false;
+		}
+	}
+
+	function handleSectionKeydown(event: KeyboardEvent, key: InboxSection) {
+		const index = sectionTabs.findIndex((tab) => tab.key === key);
+		let nextIndex = -1;
+		if (event.key === 'ArrowRight') nextIndex = (index + 1) % sectionTabs.length;
+		else if (event.key === 'ArrowLeft')
+			nextIndex = (index - 1 + sectionTabs.length) % sectionTabs.length;
+		else if (event.key === 'Home') nextIndex = 0;
+		else if (event.key === 'End') nextIndex = sectionTabs.length - 1;
+		if (nextIndex < 0) return;
+		event.preventDefault();
+		const nextKey = sectionTabs[nextIndex]!.key;
+		selectSection(nextKey);
+		queueMicrotask(() => document.getElementById(`ai-inbox-section-${nextKey}`)?.focus());
+	}
 
 	let items = $state<InboxItem[]>([]);
 	let loading = $state(false);
@@ -1353,6 +1407,7 @@
 	$effect(() => {
 		if (isOpen && !wasOpen) {
 			wasOpen = true;
+			selectSection(initialSection);
 			changedCount = 0;
 			initialDataReadyPending = true;
 			loadedLimit = INBOX_PAGE_SIZE;
@@ -1404,12 +1459,67 @@
 		<div
 			class="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2"
 		>
-			<div class="min-w-0">
-				<h2 class="truncate text-base font-medium leading-tight text-foreground">
-					AI Inbox
-				</h2>
+			<div class="min-w-0 flex-1">
+				<div class="flex min-w-0 items-center gap-3">
+					<h2
+						class="sr-only shrink-0 text-base font-medium leading-tight text-foreground sm:not-sr-only"
+					>
+						AI Inbox
+					</h2>
+					<div
+						role="tablist"
+						aria-label="AI Inbox sections"
+						class="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-background p-0.5"
+					>
+						{#each sectionTabs as tab (tab.key)}
+							{@const selected = section === tab.key}
+							<button
+								type="button"
+								role="tab"
+								id={`ai-inbox-section-${tab.key}`}
+								aria-selected={selected}
+								aria-controls={`ai-inbox-panel-${tab.key === 'suggestions' ? 'suggestions' : 'work'}`}
+								tabindex={selected ? 0 : -1}
+								onclick={() => selectSection(tab.key)}
+								onkeydown={(event) => handleSectionKeydown(event, tab.key)}
+								class="relative inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none {selected
+									? 'bg-card text-foreground shadow-ink'
+									: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+							>
+								{#if tab.key === 'suggestions'}
+									<Inbox class="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
+								{:else if tab.key === 'work'}
+									<Bot class="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
+								{:else}
+									<CalendarClock
+										class="hidden h-3.5 w-3.5 sm:block"
+										aria-hidden="true"
+									/>
+								{/if}
+								<span>{tab.label}</span>
+								{#if tab.key === 'suggestions' && !loading && totalAvailable + openCheckInCards + openEmailUpdates > 0}
+									<span
+										class="font-mono text-2xs tabular-nums text-muted-foreground"
+									>
+										{totalAvailable + openCheckInCards + openEmailUpdates}
+									</span>
+								{:else if tab.key === 'work' && $workingAgentRunCount > 0}
+									<span
+										class="h-1.5 w-1.5 rounded-full bg-accent"
+										aria-hidden="true"
+									></span>
+									<span class="sr-only">({$workingAgentRunCount} working)</span>
+								{/if}
+							</button>
+						{/each}
+					</div>
+				</div>
 				<p class="mt-1 truncate text-xs text-muted-foreground" aria-live="polite">
-					{#if loading}
+					{#if section === 'work'}
+						Everything the AI has done for you, newest first
+					{:else if section === 'automations'}
+						Work the AI repeats for you on a schedule
+					{:else if loading}
 						Loading inbox
 					{:else}
 						<span
@@ -1432,45 +1542,78 @@
 				</p>
 			</div>
 			<div class="flex shrink-0 items-center gap-2">
-				{#if !triageProjects && triageableCount > 1}
+				{#if section !== 'suggestions'}
 					<Button
-						variant="primary"
+						variant="outline"
 						size="sm"
-						icon={Zap}
-						onclick={() => startTriage(activeGroup?.items[0] ?? null)}
-						disabled={loading}
+						icon={Plus}
+						onclick={() => workView?.startNew()}
 						class="text-xs"
-						aria-label={`Triage ${triageableCount} items`}
+						aria-label={section === 'work' ? 'Start work' : 'New automation'}
 					>
-						Triage {triageableCount}<span class="hidden sm:inline">&nbsp;items</span>
+						<span class="hidden sm:inline"
+							>{section === 'work' ? 'Start work' : 'New automation'}</span
+						>
 					</Button>
+					<button
+						type="button"
+						onclick={() => workView?.refresh()}
+						disabled={workLoading}
+						class="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+						title="Refresh"
+						aria-label={section === 'work' ? 'Refresh AI work' : 'Refresh automations'}
+					>
+						<RefreshCw
+							class="h-4 w-4 {workLoading
+								? 'animate-spin motion-reduce:animate-none'
+								: ''}"
+							aria-hidden="true"
+						/>
+					</button>
+				{:else}
+					{#if !triageProjects && triageableCount > 1}
+						<Button
+							variant="primary"
+							size="sm"
+							icon={Zap}
+							onclick={() => startTriage(activeGroup?.items[0] ?? null)}
+							disabled={loading}
+							class="text-xs"
+							aria-label={`Triage ${triageableCount} items`}
+						>
+							Triage {triageableCount}<span class="hidden sm:inline">&nbsp;items</span
+							>
+						</Button>
+					{/if}
+					<button
+						type="button"
+						onclick={() => (showActivity = !showActivity)}
+						aria-pressed={showActivity}
+						class="relative flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {showActivity
+							? 'text-accent'
+							: 'text-muted-foreground hover:text-foreground'}"
+						title="What happened and what's suggested"
+					>
+						<History class="h-4 w-4" aria-hidden="true" />
+						<span class="hidden sm:inline">What happened</span>
+						<span class="sr-only sm:hidden">What happened</span>
+					</button>
+					<button
+						type="button"
+						onclick={refreshAll}
+						disabled={loading || loadingMore}
+						class="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+						title="Refresh inbox"
+						aria-label="Refresh inbox"
+					>
+						<RefreshCw
+							class="h-4 w-4 {loading
+								? 'animate-spin motion-reduce:animate-none'
+								: ''}"
+							aria-hidden="true"
+						/>
+					</button>
 				{/if}
-				<button
-					type="button"
-					onclick={() => (showActivity = !showActivity)}
-					aria-pressed={showActivity}
-					class="relative flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {showActivity
-						? 'text-accent'
-						: 'text-muted-foreground hover:text-foreground'}"
-					title="What happened and what's suggested"
-				>
-					<History class="h-4 w-4" aria-hidden="true" />
-					<span class="hidden sm:inline">What happened</span>
-					<span class="sr-only sm:hidden">What happened</span>
-				</button>
-				<button
-					type="button"
-					onclick={refreshAll}
-					disabled={loading || loadingMore}
-					class="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-					title="Refresh inbox"
-					aria-label="Refresh inbox"
-				>
-					<RefreshCw
-						class="h-4 w-4 {loading ? 'animate-spin motion-reduce:animate-none' : ''}"
-						aria-hidden="true"
-					/>
-				</button>
 				<button
 					type="button"
 					onclick={close}
@@ -1489,560 +1632,617 @@
 	<div
 		class="relative flex h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-4.75rem-var(--keyboard-height,0px))] min-h-0 flex-col overflow-hidden sm:h-[min(calc(85dvh-3.5rem),56rem)]"
 	>
-		{#if showActivity}
-			<!-- Over the inbox, not instead of it: the cards keep their state underneath. -->
-			<div class="absolute inset-0 z-10">
-				<InboxActivity onClose={() => (showActivity = false)} />
-			</div>
-		{/if}
-		{#if !triageProjects}
-			<InboxEmailUpdatesStrip entries={emailUpdates} onDecided={handleEmailUpdateDecided} />
-			<InboxDoneForYouStrip
-				entries={doneForYouElsewhere}
-				onUndone={() => {
-					changedCount += 1;
-				}}
-			/>
-		{/if}
-
-		{#if triageProjects}
-			<div class="flex min-h-0 flex-1 flex-col">
-				<InboxCleanupTriage
-					projects={triageProjects}
-					onSendNote={triageSendNote}
-					onOpenChat={triageOpenChat}
-					onSaved={({ project, view }) =>
-						// The walk counts its own answers on exit.
-						handleCleanupDecided(project.inboxItemId, { handled: 0, view })}
-					onExit={exitTriage}
+		{#if workVisited}
+			<!-- AI work + Automations: kept mounted once visited; hidden on Suggestions. -->
+			<div
+				id="ai-inbox-panel-work"
+				role="tabpanel"
+				aria-labelledby={`ai-inbox-section-${section === 'automations' ? 'automations' : 'work'}`}
+				class="min-h-0 flex-1 flex-col {section === 'suggestions' ? 'hidden' : 'flex'}"
+			>
+				<AgentWorkView
+					bind:this={workView}
+					bind:loading={workLoading}
+					active={isOpen && section !== 'suggestions'}
+					tab={section === 'automations' ? 'operatives' : 'runs'}
+					onTabChange={(tab) =>
+						selectSection(tab === 'operatives' ? 'automations' : 'work')}
 				/>
 			</div>
-		{:else if loading || (checkInsLoading && items.length === 0 && checkIns.length === 0)}
-			<div class="space-y-2 p-3">
-				{#each Array(4) as _, index (index)}
-					<div
-						class="h-24 rounded-xl border border-border bg-muted/30 animate-pulse motion-reduce:animate-none"
-					></div>
-				{/each}
-			</div>
-		{:else if error}
-			<div class="p-4">
-				<p class="text-sm text-destructive">{error}</p>
-				<Button variant="outline" size="sm" onclick={refreshAll} class="mt-3">Retry</Button>
-			</div>
-		{:else if items.length === 0 && checkIns.length === 0}
-			<div class="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center">
-				<Inbox class="h-6 w-6 text-muted-foreground" />
-				<p class="mt-2 text-sm font-medium text-foreground">Nothing needs attention</p>
-				<p class="mt-1 max-w-sm text-xs text-muted-foreground">
-					Agent proposals and source-specific suggestions will appear here when they need
-					a decision.
-				</p>
-			</div>
-		{:else}
-			<div
-				class="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden lg:grid-cols-[240px_minmax(0,1fr)]"
-			>
+		{/if}
+		<div
+			id="ai-inbox-panel-suggestions"
+			role="tabpanel"
+			aria-labelledby="ai-inbox-section-suggestions"
+			class="relative min-h-0 flex-1 flex-col overflow-hidden {section === 'suggestions'
+				? 'flex'
+				: 'hidden'}"
+		>
+			{#if showActivity}
+				<!-- Over the inbox, not instead of it: the cards keep their state underneath. -->
+				<div class="absolute inset-0 z-10">
+					<InboxActivity onClose={() => (showActivity = false)} />
+				</div>
+			{/if}
+			{#if !triageProjects}
+				<InboxEmailUpdatesStrip
+					entries={emailUpdates}
+					onDecided={handleEmailUpdateDecided}
+				/>
+				<InboxDoneForYouStrip
+					entries={doneForYouElsewhere}
+					onUndone={() => {
+						changedCount += 1;
+					}}
+				/>
+			{/if}
+
+			{#if triageProjects}
+				<div class="flex min-h-0 flex-1 flex-col">
+					<InboxCleanupTriage
+						projects={triageProjects}
+						onSendNote={triageSendNote}
+						onOpenChat={triageOpenChat}
+						onSaved={({ project, view }) =>
+							// The walk counts its own answers on exit.
+							handleCleanupDecided(project.inboxItemId, { handled: 0, view })}
+						onExit={exitTriage}
+					/>
+				</div>
+			{:else if loading || (checkInsLoading && items.length === 0 && checkIns.length === 0)}
+				<div class="space-y-2 p-3">
+					{#each Array(4) as _, index (index)}
+						<div
+							class="h-24 rounded-xl border border-border bg-muted/30 animate-pulse motion-reduce:animate-none"
+						></div>
+					{/each}
+				</div>
+			{:else if error}
+				<div class="p-4">
+					<p class="text-sm text-destructive">{error}</p>
+					<Button variant="outline" size="sm" onclick={refreshAll} class="mt-3"
+						>Retry</Button
+					>
+				</div>
+			{:else if items.length === 0 && checkIns.length === 0}
 				<div
-					class="relative min-w-0 shrink-0 border-b border-border p-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-b-0 lg:border-r"
+					class="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center"
+				>
+					<Inbox class="h-6 w-6 text-muted-foreground" />
+					<p class="mt-2 text-sm font-medium text-foreground">Nothing needs attention</p>
+					<p class="mt-1 max-w-sm text-xs text-muted-foreground">
+						Agent proposals and source-specific suggestions will appear here when they
+						need a decision.
+					</p>
+				</div>
+			{:else}
+				<div
+					class="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden lg:grid-cols-[240px_minmax(0,1fr)]"
 				>
 					<div
-						role="tablist"
-						aria-label="Inbox groups"
-						class="flex min-w-0 snap-x scroll-px-2 gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible"
-					>
-						{#each groupedItems as group (group.key)}
-							{#if group.key === firstQuietGroupKey && groupedItems[0]?.key !== group.key}
-								<p
-									class="hidden px-1 pt-2 text-xs font-medium text-muted-foreground lg:block"
-									aria-hidden="true"
-								>
-									Gone quiet
-								</p>
-							{/if}
-							{#if group.key === firstDormantGroupKey && groupedItems[0]?.key !== group.key}
-								<p
-									class="hidden px-1 pt-2 text-xs font-medium text-muted-foreground lg:block"
-									aria-hidden="true"
-								>
-									Paused or finished
-								</p>
-							{/if}
-							<button
-								type="button"
-								id={groupTabId(group.key)}
-								data-inbox-project-tab={group.projectId ?? undefined}
-								role="tab"
-								aria-selected={activeGroup?.key === group.key}
-								aria-controls={groupPanelId(group.key)}
-								tabindex={activeGroup?.key === group.key ? 0 : -1}
-								onclick={() => selectGroup(group.key)}
-								onkeydown={(event) => handleGroupKeydown(event, group.key)}
-								class="inline-flex min-h-[44px] min-w-32 max-w-[44vw] shrink-0 snap-start items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background motion-reduce:transition-none lg:block lg:w-full lg:max-w-none lg:min-w-0 {activeGroup?.key ===
-								group.key
-									? 'border-accent/40 bg-accent/5'
-									: 'border-border bg-card hover:bg-muted/50'} {group.dormant &&
-								activeGroup?.key !== group.key
-									? 'opacity-70'
-									: ''}"
-							>
-								<p
-									class="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
-								>
-									{group.label}
-								</p>
-								<span
-									class="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground lg:hidden"
-								>
-									{group.openCount}
-								</span>
-								<p class="mt-1 hidden text-2xs text-muted-foreground lg:block">
-									{group.dormant && group.projectState
-										? `${group.projectState === 'paused' ? 'Paused' : 'Finished'} · `
-										: ''}{group.workload}
-								</p>
-							</button>
-						{/each}
-					</div>
-				</div>
-
-				{#if activeGroup}
-					<div
-						id={groupPanelId(activeGroup.key)}
-						role="tabpanel"
-						aria-labelledby={groupTabId(activeGroup.key)}
-						class="flex min-h-0 min-w-0 flex-col overflow-hidden"
+						class="relative min-w-0 shrink-0 border-b border-border p-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-b-0 lg:border-r"
 					>
 						<div
-							class="flex min-h-11 items-center justify-between gap-3 border-b border-border bg-muted/30 px-3 py-2"
+							role="tablist"
+							aria-label="Inbox groups"
+							class="flex min-w-0 snap-x scroll-px-2 gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible"
 						>
-							<div class="min-w-0">
-								<p class="text-xs font-medium text-foreground lg:hidden">
-									{activeGroup.workload}
-								</p>
-								<p
-									class="hidden truncate text-xs font-medium text-foreground lg:block"
+							{#each groupedItems as group (group.key)}
+								{#if group.key === firstQuietGroupKey && groupedItems[0]?.key !== group.key}
+									<p
+										class="hidden px-1 pt-2 text-xs font-medium text-muted-foreground lg:block"
+										aria-hidden="true"
+									>
+										Gone quiet
+									</p>
+								{/if}
+								{#if group.key === firstDormantGroupKey && groupedItems[0]?.key !== group.key}
+									<p
+										class="hidden px-1 pt-2 text-xs font-medium text-muted-foreground lg:block"
+										aria-hidden="true"
+									>
+										Paused or finished
+									</p>
+								{/if}
+								<button
+									type="button"
+									id={groupTabId(group.key)}
+									data-inbox-project-tab={group.projectId ?? undefined}
+									role="tab"
+									aria-selected={activeGroup?.key === group.key}
+									aria-controls={groupPanelId(group.key)}
+									tabindex={activeGroup?.key === group.key ? 0 : -1}
+									onclick={() => selectGroup(group.key)}
+									onkeydown={(event) => handleGroupKeydown(event, group.key)}
+									class="inline-flex min-h-[44px] min-w-32 max-w-[44vw] shrink-0 snap-start items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background motion-reduce:transition-none lg:block lg:w-full lg:max-w-none lg:min-w-0 {activeGroup?.key ===
+									group.key
+										? 'border-accent/40 bg-accent/5'
+										: 'border-border bg-card hover:bg-muted/50'} {group.dormant &&
+									activeGroup?.key !== group.key
+										? 'opacity-70'
+										: ''}"
 								>
-									{activeGroup.label}
-									<span class="font-normal text-muted-foreground">
-										· {activeGroup.workload}
+									<p
+										class="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
+									>
+										{group.label}
+									</p>
+									<span
+										class="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground lg:hidden"
+									>
+										{group.openCount}
 									</span>
-								</p>
-							</div>
-							{#if activeGroup.projectId}
-								<a
-									href={resolve('/projects/[id]', { id: activeGroup.projectId })}
-									class="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-								>
-									Open project
-								</a>
-							{/if}
+									<p class="mt-1 hidden text-2xs text-muted-foreground lg:block">
+										{group.dormant && group.projectState
+											? `${group.projectState === 'paused' ? 'Paused' : 'Finished'} · `
+											: ''}{group.workload}
+									</p>
+								</button>
+							{/each}
 						</div>
+					</div>
 
+					{#if activeGroup}
 						<div
-							class="inbox-spotlight-group relative min-h-0 min-w-0 flex-1 space-y-2 overflow-x-hidden overflow-y-auto overscroll-contain p-2 lg:space-y-0 lg:divide-y lg:divide-border lg:p-0"
+							id={groupPanelId(activeGroup.key)}
+							role="tabpanel"
+							aria-labelledby={groupTabId(activeGroup.key)}
+							class="flex min-h-0 min-w-0 flex-col overflow-hidden"
 						>
-							{#if activeGroup.checkIn}
-								<!-- Keyed so another project's card starts fresh (no carried-over answers). -->
-								{#key activeGroup.checkIn.project_id}
-									<div class="inbox-spotlight-item min-w-0 p-1 lg:p-3">
-										<InboxCheckIns
-											project={activeGroup.checkIn}
-											today={checkInsToday}
-											openingChat={openingCheckInChatId ===
-												activeGroup.checkIn.project_id}
-											onChanged={handleCheckInsChanged}
-											onTalk={openCheckInChat}
-										/>
-									</div>
-								{/key}
-							{/if}
-							{#each activeGroup.items as item (item.id)}
-								{@const payload = projectSuggestion(item)}
-								{@const agent = agentRun(item)}
-								{@const changeSet = agentChangeSet(item)}
-								{@const failedChangeSet = agentFailedChangeSet(item)}
-								{@const calendar = calendarSuggestion(item)}
-								{@const integration = integrationAttention(item)}
-								{@const reviewRun = projectLoopRunContext(item)}
-								{@const audit = projectAuditContext(item)}
-								{@const project = itemProject(item)}
-								{@const taskPreview = calendarTasks(item)}
-								{@const eventPattern = calendarEventPattern(item)}
-								{@const dateRange = formatCalendarDateRange(eventPattern)}
-								{@const confidence = formatConfidence(calendar?.confidence_score)}
-								{@const metadata = reviewMetadata(item, payload, reviewRun, audit)}
-								{@const evidence = arrayValue<ProjectSuggestionEvidenceRef>(
-									payload?.evidence_refs
-								).slice(0, 2)}
-								{@const changes = changeCount(item)}
-								<div
-									class="inbox-spotlight-item min-w-0 rounded-xl border border-border bg-card p-3 lg:rounded-none lg:border-0 lg:bg-transparent"
-								>
-									{#if item.source_type === 'project_cleanup' && project}
-										<InboxProjectCleanup
-											view={projectCleanupView(item)}
-											projectId={project.id}
-											projectName={project.name ?? activeGroup.label}
-											canDecide={canDecide(item)}
-											decisionDisabledReason={item.decision_disabled_reason ??
-												null}
-											snoozing={pendingIds.has(item.id)}
-											openingChat={isOpeningChat(item)}
-											onSnooze={() => snooze(item)}
-											onDiscuss={(cleanupItem) =>
-												discussCleanup(item, cleanupItem)}
-											onFixInChat={(reviewItem, cleanupItem) =>
-												openFixInChat(item, reviewItem, cleanupItem)}
-											onTriage={() => startTriage(item)}
-											onDecided={(summary) =>
-												handleCleanupDecided(item.id, summary)}
-											onUndone={handleCleanupUndone}
-										/>
-									{:else}
-										<div
-											class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
-										>
-											<div class="min-w-0 flex-1">
-												{#if isManagerBriefItem(item) && project}
-													<InboxProjectManagerBrief
-														brief={asRecord(
-															projectReviewPayload(item)?.brief
-														)}
-														audit={projectAuditPayload(item)}
-														projectId={project.id}
-													/>
-												{:else}
-													<InboxProjectBadge
-														{project}
-														variant="compact"
-													/>
-													<p
-														class="break-words text-sm font-medium text-foreground"
-													>
-														{item.title ||
-															payload?.title ||
-															agent?.label ||
-															'Review item'}
-													</p>
-													{#if item.freshness_state === 'possibly_stale'}
-														<span
-															class="mt-1 inline-flex items-center gap-1 text-2xs text-muted-foreground"
-															title={item.freshness_note ||
-																'Newer information may have made this outdated.'}
-														>
-															<span
-																class="h-1.5 w-1.5 rounded-full bg-warning"
-																aria-hidden="true"
-															></span>
-															May be outdated
-														</span>
-													{/if}
-													{#if payload?.why_now}
-														<p
-															class="mt-1 break-words text-xs text-foreground/80"
-														>
-															<span class="font-medium">Why now:</span
-															>
-															{payload.why_now}
-														</p>
-													{:else if item.summary || payload?.rationale || agent?.goal}
-														<p
-															class="mt-1 break-words text-xs text-muted-foreground"
-														>
-															{item.summary ??
-																payload?.rationale ??
-																agent?.goal}
-														</p>
-													{/if}
-													{#if payload?.kind === 'freshness_update' && payload.preview?.review_items?.length}
-														<InboxFreshnessReviewItems
-															items={payload.preview.review_items}
+							<div
+								class="flex min-h-11 items-center justify-between gap-3 border-b border-border bg-muted/30 px-3 py-2"
+							>
+								<div class="min-w-0">
+									<p class="text-xs font-medium text-foreground lg:hidden">
+										{activeGroup.workload}
+									</p>
+									<p
+										class="hidden truncate text-xs font-medium text-foreground lg:block"
+									>
+										{activeGroup.label}
+										<span class="font-normal text-muted-foreground">
+											· {activeGroup.workload}
+										</span>
+									</p>
+								</div>
+								{#if activeGroup.projectId}
+									<a
+										href={resolve('/projects/[id]', {
+											id: activeGroup.projectId
+										})}
+										class="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+									>
+										Open project
+									</a>
+								{/if}
+							</div>
+
+							<div
+								class="inbox-spotlight-group relative min-h-0 min-w-0 flex-1 space-y-2 overflow-x-hidden overflow-y-auto overscroll-contain p-2 lg:space-y-0 lg:divide-y lg:divide-border lg:p-0"
+							>
+								{#if activeGroup.checkIn}
+									<!-- Keyed so another project's card starts fresh (no carried-over answers). -->
+									{#key activeGroup.checkIn.project_id}
+										<div class="inbox-spotlight-item min-w-0 p-1 lg:p-3">
+											<InboxCheckIns
+												project={activeGroup.checkIn}
+												today={checkInsToday}
+												openingChat={openingCheckInChatId ===
+													activeGroup.checkIn.project_id}
+												onChanged={handleCheckInsChanged}
+												onTalk={openCheckInChat}
+											/>
+										</div>
+									{/key}
+								{/if}
+								{#each activeGroup.items as item (item.id)}
+									{@const payload = projectSuggestion(item)}
+									{@const agent = agentRun(item)}
+									{@const changeSet = agentChangeSet(item)}
+									{@const failedChangeSet = agentFailedChangeSet(item)}
+									{@const calendar = calendarSuggestion(item)}
+									{@const integration = integrationAttention(item)}
+									{@const reviewRun = projectLoopRunContext(item)}
+									{@const audit = projectAuditContext(item)}
+									{@const project = itemProject(item)}
+									{@const taskPreview = calendarTasks(item)}
+									{@const eventPattern = calendarEventPattern(item)}
+									{@const dateRange = formatCalendarDateRange(eventPattern)}
+									{@const confidence = formatConfidence(
+										calendar?.confidence_score
+									)}
+									{@const metadata = reviewMetadata(
+										item,
+										payload,
+										reviewRun,
+										audit
+									)}
+									{@const evidence = arrayValue<ProjectSuggestionEvidenceRef>(
+										payload?.evidence_refs
+									).slice(0, 2)}
+									{@const changes = changeCount(item)}
+									<div
+										class="inbox-spotlight-item min-w-0 rounded-xl border border-border bg-card p-3 lg:rounded-none lg:border-0 lg:bg-transparent"
+									>
+										{#if item.source_type === 'project_cleanup' && project}
+											<InboxProjectCleanup
+												view={projectCleanupView(item)}
+												projectId={project.id}
+												projectName={project.name ?? activeGroup.label}
+												canDecide={canDecide(item)}
+												decisionDisabledReason={item.decision_disabled_reason ??
+													null}
+												snoozing={pendingIds.has(item.id)}
+												openingChat={isOpeningChat(item)}
+												onSnooze={() => snooze(item)}
+												onDiscuss={(cleanupItem) =>
+													discussCleanup(item, cleanupItem)}
+												onFixInChat={(reviewItem, cleanupItem) =>
+													openFixInChat(item, reviewItem, cleanupItem)}
+												onTriage={() => startTriage(item)}
+												onDecided={(summary) =>
+													handleCleanupDecided(item.id, summary)}
+												onUndone={handleCleanupUndone}
+											/>
+										{:else}
+											<div
+												class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+											>
+												<div class="min-w-0 flex-1">
+													{#if isManagerBriefItem(item) && project}
+														<InboxProjectManagerBrief
+															brief={asRecord(
+																projectReviewPayload(item)?.brief
+															)}
+															audit={projectAuditPayload(item)}
+															projectId={project.id}
 														/>
-													{/if}
-													{#if item.source_type === 'calendar_suggestion' && calendar}
-														<div class="mt-2 space-y-2">
-															<div class="flex flex-wrap gap-2">
-																{#if calendar.event_count}
-																	<span
-																		class="rounded-lg border border-border px-2 py-1 text-2xs text-muted-foreground"
-																	>
-																		{calendar.event_count} event{calendar.event_count ===
-																		1
-																			? ''
-																			: 's'}
-																	</span>
-																{/if}
-																{#if taskPreview.length}
-																	<span
-																		class="rounded-lg border border-border px-2 py-1 text-2xs text-muted-foreground"
-																	>
-																		{taskPreview.length} task{taskPreview.length ===
-																		1
-																			? ''
-																			: 's'}
-																	</span>
-																{/if}
-																{#if dateRange}
-																	<span
-																		class="rounded-lg border border-border px-2 py-1 text-2xs text-muted-foreground"
-																	>
-																		{dateRange}
-																	</span>
-																{/if}
-																{#if confidence}
-																	<span
-																		class="rounded-lg border border-border px-2 py-1 text-2xs text-muted-foreground"
-																	>
-																		{confidence}
-																	</span>
-																{/if}
-															</div>
-															{#if calendar.suggested_description || calendar.suggested_context}
-																<p
-																	class="line-clamp-3 break-words text-xs text-muted-foreground"
+													{:else}
+														<InboxProjectBadge
+															{project}
+															variant="compact"
+														/>
+														<p
+															class="break-words text-sm font-medium text-foreground"
+														>
+															{item.title ||
+																payload?.title ||
+																agent?.label ||
+																'Review item'}
+														</p>
+														{#if item.freshness_state === 'possibly_stale'}
+															<span
+																class="mt-1 inline-flex items-center gap-1 text-2xs text-muted-foreground"
+																title={item.freshness_note ||
+																	'Newer information may have made this outdated.'}
+															>
+																<span
+																	class="h-1.5 w-1.5 rounded-full bg-warning"
+																	aria-hidden="true"
+																></span>
+																May be outdated
+															</span>
+														{/if}
+														{#if payload?.why_now}
+															<p
+																class="mt-1 break-words text-xs text-foreground/80"
+															>
+																<span class="font-medium"
+																	>Why now:</span
 																>
-																	{calendar.suggested_description ??
-																		calendar.suggested_context}
-																</p>
-															{/if}
-															{#if taskPreview.length}
-																<div
-																	class="rounded-lg border border-border bg-muted/20 p-2"
-																>
-																	<p
-																		class="text-xs font-medium text-muted-foreground"
-																	>
-																		Suggested tasks
-																	</p>
-																	<div class="mt-2 space-y-1">
-																		{#each taskPreview.slice(0, 3) as task, index (`${task.title}-${task.start_date ?? index}`)}
-																			<div
-																				class="flex items-start justify-between gap-2 text-2xs"
-																			>
-																				<div
-																					class="min-w-0"
-																				>
-																					<p
-																						class="truncate font-medium text-foreground"
-																					>
-																						{task.title}
-																					</p>
-																					{#if task.start_date || task.recurrence_pattern}
-																						<p
-																							class="mt-1 text-muted-foreground"
-																						>
-																							{formatShortDate(
-																								task.start_date
-																							) ??
-																								task.recurrence_pattern}
-																						</p>
-																					{/if}
-																				</div>
-																				{#if task.priority}
-																					<span
-																						class="shrink-0 text-2xs text-muted-foreground"
-																					>
-																						{task.priority}
-																					</span>
-																				{/if}
-																			</div>
-																		{/each}
-																	</div>
-																	{#if taskPreview.length > 3}
-																		<p
-																			class="mt-2 text-2xs text-muted-foreground"
+																{payload.why_now}
+															</p>
+														{:else if item.summary || payload?.rationale || agent?.goal}
+															<p
+																class="mt-1 break-words text-xs text-muted-foreground"
+															>
+																{item.summary ??
+																	payload?.rationale ??
+																	agent?.goal}
+															</p>
+														{/if}
+														{#if payload?.kind === 'freshness_update' && payload.preview?.review_items?.length}
+															<InboxFreshnessReviewItems
+																items={payload.preview.review_items}
+															/>
+														{/if}
+														{#if item.source_type === 'calendar_suggestion' && calendar}
+															<div class="mt-2 space-y-2">
+																<div class="flex flex-wrap gap-2">
+																	{#if calendar.event_count}
+																		<span
+																			class="rounded-lg border border-border px-2 py-1 text-2xs text-muted-foreground"
 																		>
-																			+{taskPreview.length -
-																				3} more
-																		</p>
+																			{calendar.event_count} event{calendar.event_count ===
+																			1
+																				? ''
+																				: 's'}
+																		</span>
+																	{/if}
+																	{#if taskPreview.length}
+																		<span
+																			class="rounded-lg border border-border px-2 py-1 text-2xs text-muted-foreground"
+																		>
+																			{taskPreview.length} task{taskPreview.length ===
+																			1
+																				? ''
+																				: 's'}
+																		</span>
+																	{/if}
+																	{#if dateRange}
+																		<span
+																			class="rounded-lg border border-border px-2 py-1 text-2xs text-muted-foreground"
+																		>
+																			{dateRange}
+																		</span>
+																	{/if}
+																	{#if confidence}
+																		<span
+																			class="rounded-lg border border-border px-2 py-1 text-2xs text-muted-foreground"
+																		>
+																			{confidence}
+																		</span>
 																	{/if}
 																</div>
-															{/if}
-														</div>
-													{/if}
-													<InboxReviewDetails
-														{metadata}
-														summary={changes > 0
-															? null
-															: (payload?.preview?.summary ?? null)}
-														evidence={evidence.map(evidenceLabel)}
-													/>
-													{#if item.source_type === 'project_suggestion' && changes > 0}
-														<InboxChangeDetails
-															verifiedChangeSummary={payload?.verified_change_summary ??
-																null}
+																{#if calendar.suggested_description || calendar.suggested_context}
+																	<p
+																		class="line-clamp-3 break-words text-xs text-muted-foreground"
+																	>
+																		{calendar.suggested_description ??
+																			calendar.suggested_context}
+																	</p>
+																{/if}
+																{#if taskPreview.length}
+																	<div
+																		class="rounded-lg border border-border bg-muted/20 p-2"
+																	>
+																		<p
+																			class="text-xs font-medium text-muted-foreground"
+																		>
+																			Suggested tasks
+																		</p>
+																		<div class="mt-2 space-y-1">
+																			{#each taskPreview.slice(0, 3) as task, index (`${task.title}-${task.start_date ?? index}`)}
+																				<div
+																					class="flex items-start justify-between gap-2 text-2xs"
+																				>
+																					<div
+																						class="min-w-0"
+																					>
+																						<p
+																							class="truncate font-medium text-foreground"
+																						>
+																							{task.title}
+																						</p>
+																						{#if task.start_date || task.recurrence_pattern}
+																							<p
+																								class="mt-1 text-muted-foreground"
+																							>
+																								{formatShortDate(
+																									task.start_date
+																								) ??
+																									task.recurrence_pattern}
+																							</p>
+																						{/if}
+																					</div>
+																					{#if task.priority}
+																						<span
+																							class="shrink-0 text-2xs text-muted-foreground"
+																						>
+																							{task.priority}
+																						</span>
+																					{/if}
+																				</div>
+																			{/each}
+																		</div>
+																		{#if taskPreview.length > 3}
+																			<p
+																				class="mt-2 text-2xs text-muted-foreground"
+																			>
+																				+{taskPreview.length -
+																					3} more
+																			</p>
+																		{/if}
+																	</div>
+																{/if}
+															</div>
+														{/if}
+														<InboxReviewDetails
+															{metadata}
+															summary={changes > 0
+																? null
+																: (payload?.preview?.summary ??
+																	null)}
+															evidence={evidence.map(evidenceLabel)}
 														/>
-													{:else if changes}
-														<p
-															class="mt-2 text-2xs text-muted-foreground"
-														>
-															{changes} proposed change{changes === 1
-																? ''
-																: 's'}
-														</p>
-													{/if}
-													{#if changeSet && canDecide(item)}
-														<div class="mt-3">
-															<ChangeSetReview
-																runId={item.source_ref_id}
-																{changeSet}
-																acceptLabel="Approve"
-																dismissLabel="Dismiss"
-																approveAllLabel="Approve"
-																rejectAllLabel="Dismiss"
-																chatLabel="Discuss"
-																openingChat={isOpeningChat(item)}
-																snoozing={pendingIds.has(item.id)}
-																onApplied={() =>
-																	handleAgentRunApplied(item)}
-																onSnooze={() => snooze(item)}
-																onChat={canChat(item)
-																	? () => openChat(item)
-																	: undefined}
+														{#if item.source_type === 'project_suggestion' && changes > 0}
+															<InboxChangeDetails
+																verifiedChangeSummary={payload?.verified_change_summary ??
+																	null}
 															/>
-														</div>
-													{:else if failedChangeSet}
-														<div class="mt-3">
-															<ChangeSetFailureSummary
-																changeSet={failedChangeSet}
-																openingChat={isOpeningChat(item)}
-																onChat={canChat(item)
-																	? () => openChat(item)
-																	: undefined}
-															/>
-														</div>
+														{:else if changes}
+															<p
+																class="mt-2 text-2xs text-muted-foreground"
+															>
+																{changes} proposed change{changes ===
+																1
+																	? ''
+																	: 's'}
+															</p>
+														{/if}
+														{#if changeSet && canDecide(item)}
+															<div class="mt-3">
+																<ChangeSetReview
+																	runId={item.source_ref_id}
+																	{changeSet}
+																	acceptLabel="Approve"
+																	dismissLabel="Dismiss"
+																	approveAllLabel="Approve"
+																	rejectAllLabel="Dismiss"
+																	chatLabel="Discuss"
+																	openingChat={isOpeningChat(
+																		item
+																	)}
+																	snoozing={pendingIds.has(
+																		item.id
+																	)}
+																	onApplied={() =>
+																		handleAgentRunApplied(item)}
+																	onSnooze={() => snooze(item)}
+																	onChat={canChat(item)
+																		? () => openChat(item)
+																		: undefined}
+																/>
+															</div>
+														{:else if failedChangeSet}
+															<div class="mt-3">
+																<ChangeSetFailureSummary
+																	changeSet={failedChangeSet}
+																	openingChat={isOpeningChat(
+																		item
+																	)}
+																	onChat={canChat(item)
+																		? () => openChat(item)
+																		: undefined}
+																/>
+															</div>
+														{/if}
 													{/if}
-												{/if}
-											</div>
+												</div>
 
-											{#if isManagerBriefItem(item)}
-												<InboxManagerBriefControls
-													pending={pendingIds.has(item.id)}
-													canApprove={canDecide(item) &&
-														managerBriefHasDirectRecommendation(item)}
-													canDismiss={item.source_type ===
-														'project_review' && canDecide(item)}
-													canChat={canChat(item)}
-													openingChat={isOpeningChat(item)}
-													onApprove={() => decide(item, 'approve')}
-													onDismiss={() => decide(item, 'reject')}
-													onSnooze={() => snooze(item)}
-													onChat={() => openChat(item)}
-												/>
-											{:else if item.source_type === 'integration_attention'}
-												<div
-													class="flex w-full shrink-0 flex-col gap-2 sm:w-auto"
-												>
-													<Button
-														variant="primary"
-														size="sm"
-														loading={pendingIds.has(item.id)}
-														disabled={pendingIds.has(item.id)}
-														onclick={() => reconnectIntegration(item)}
-														class="min-h-11"
+												{#if isManagerBriefItem(item)}
+													<InboxManagerBriefControls
+														pending={pendingIds.has(item.id)}
+														canApprove={canDecide(item) &&
+															managerBriefHasDirectRecommendation(
+																item
+															)}
+														canDismiss={item.source_type ===
+															'project_review' && canDecide(item)}
+														canChat={canChat(item)}
+														openingChat={isOpeningChat(item)}
+														onApprove={() => decide(item, 'approve')}
+														onDismiss={() => decide(item, 'reject')}
+														onSnooze={() => snooze(item)}
+														onChat={() => openChat(item)}
+													/>
+												{:else if item.source_type === 'integration_attention'}
+													<div
+														class="flex w-full shrink-0 flex-col gap-2 sm:w-auto"
 													>
-														<RefreshCw class="mr-2 h-4 w-4" />
-														Reconnect
-													</Button>
+														<Button
+															variant="primary"
+															size="sm"
+															loading={pendingIds.has(item.id)}
+															disabled={pendingIds.has(item.id)}
+															onclick={() =>
+																reconnectIntegration(item)}
+															class="min-h-11"
+														>
+															<RefreshCw class="mr-2 h-4 w-4" />
+															Reconnect
+														</Button>
+														<Button
+															variant="outline"
+															size="sm"
+															disabled={pendingIds.has(item.id)}
+															onclick={() => snooze(item)}
+															class="min-h-11"
+														>
+															Snooze 1 day
+														</Button>
+														<a
+															href={resolve('/profile?tab=email')}
+															class="inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+															title={integration?.email_address
+																? `Manage ${integration.email_address}`
+																: 'Manage Gmail accounts'}
+														>
+															<Settings class="mr-2 h-4 w-4" />
+															Manage accounts
+														</a>
+													</div>
+												{:else if canDecide(item) && !changeSet}
+													{#if isFinding(item)}
+														<InboxFindingControls
+															idPrefix={`dashboard-inbox-${item.id}`}
+															note={decisionNoteById[item.id] ?? ''}
+															pending={pendingIds.has(item.id)}
+															canChat={canChat(item)}
+															openingChat={isOpeningChat(item)}
+															layout="dashboard"
+															onNoteChange={(note) =>
+																updateDecisionNote(item, note)}
+															onAddress={(note) =>
+																decide(item, 'address', note)}
+															onReject={(note) =>
+																decide(item, 'reject', note)}
+															onSnooze={() => snooze(item)}
+															onChat={() => openChat(item)}
+														/>
+													{:else}
+														<InboxDecisionControls
+															pending={pendingIds.has(item.id)}
+															canChat={canChat(item)}
+															openingChat={isOpeningChat(item)}
+															layout="dashboard"
+															onApprove={() =>
+																decide(item, 'approve')}
+															onReject={() => decide(item, 'reject')}
+															onSnooze={() => snooze(item)}
+															onChat={() => openChat(item)}
+														/>
+													{/if}
+												{:else if canChat(item)}
 													<Button
 														variant="outline"
 														size="sm"
-														disabled={pendingIds.has(item.id)}
-														onclick={() => snooze(item)}
-														class="min-h-11"
+														loading={isOpeningChat(item)}
+														disabled={isOpeningChat(item)}
+														onclick={() => openChat(item)}
+														class="w-full shrink-0 sm:w-auto"
 													>
-														Snooze 1 day
+														<Sparkles class="mr-2 h-4 w-4" />
+														Open chat
 													</Button>
-													<a
-														href={resolve('/profile?tab=email')}
-														class="inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-														title={integration?.email_address
-															? `Manage ${integration.email_address}`
-															: 'Manage Gmail accounts'}
+												{:else if !canDecide(item)}
+													<div
+														class="w-full max-w-full shrink-0 break-words rounded-lg border border-border bg-muted/30 px-3 py-2 text-2xs font-medium text-muted-foreground sm:w-auto sm:max-w-56"
 													>
-														<Settings class="mr-2 h-4 w-4" />
-														Manage accounts
-													</a>
-												</div>
-											{:else if canDecide(item) && !changeSet}
-												{#if isFinding(item)}
-													<InboxFindingControls
-														idPrefix={`dashboard-inbox-${item.id}`}
-														note={decisionNoteById[item.id] ?? ''}
-														pending={pendingIds.has(item.id)}
-														canChat={canChat(item)}
-														openingChat={isOpeningChat(item)}
-														layout="dashboard"
-														onNoteChange={(note) =>
-															updateDecisionNote(item, note)}
-														onAddress={(note) =>
-															decide(item, 'address', note)}
-														onReject={(note) =>
-															decide(item, 'reject', note)}
-														onSnooze={() => snooze(item)}
-														onChat={() => openChat(item)}
-													/>
-												{:else}
-													<InboxDecisionControls
-														pending={pendingIds.has(item.id)}
-														canChat={canChat(item)}
-														openingChat={isOpeningChat(item)}
-														layout="dashboard"
-														onApprove={() => decide(item, 'approve')}
-														onReject={() => decide(item, 'reject')}
-														onSnooze={() => snooze(item)}
-														onChat={() => openChat(item)}
-													/>
+														{item.decision_disabled_reason ??
+															'View only'}
+													</div>
 												{/if}
-											{:else if canChat(item)}
-												<Button
-													variant="outline"
-													size="sm"
-													loading={isOpeningChat(item)}
-													disabled={isOpeningChat(item)}
-													onclick={() => openChat(item)}
-													class="w-full shrink-0 sm:w-auto"
-												>
-													<Sparkles class="mr-2 h-4 w-4" />
-													Open chat
-												</Button>
-											{:else if !canDecide(item)}
-												<div
-													class="w-full max-w-full shrink-0 break-words rounded-lg border border-border bg-muted/30 px-3 py-2 text-2xs font-medium text-muted-foreground sm:w-auto sm:max-w-56"
-												>
-													{item.decision_disabled_reason ?? 'View only'}
-												</div>
-											{/if}
-										</div>
-									{/if}
-								</div>
-							{/each}
-							<!-- Room to scroll the last card clear of the Cleared pile. -->
-							<div
-								aria-hidden="true"
-								class="shrink-0"
-								style="height: var(--cleared-pile-offset, 0px)"
-							></div>
+											</div>
+										{/if}
+									</div>
+								{/each}
+								<!-- Room to scroll the last card clear of the Cleared pile. -->
+								<div
+									aria-hidden="true"
+									class="shrink-0"
+									style="height: var(--cleared-pile-offset, 0px)"
+								></div>
+							</div>
 						</div>
+					{/if}
+				</div>
+				{#if hasMoreItems}
+					<div class="flex shrink-0 justify-center border-t border-border px-3 py-2">
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={loadMore}
+							loading={loadingMore}
+							disabled={loadingMore}
+							class="min-h-11"
+						>
+							Load {nextPageCount} more
+						</Button>
 					</div>
 				{/if}
-			</div>
-			{#if hasMoreItems}
-				<div class="flex shrink-0 justify-center border-t border-border px-3 py-2">
-					<Button
-						variant="outline"
-						size="sm"
-						onclick={loadMore}
-						loading={loadingMore}
-						disabled={loadingMore}
-						class="min-h-11"
-					>
-						Load {nextPageCount} more
-					</Button>
-				</div>
 			{/if}
-		{/if}
+		</div>
 	</div>
 </Modal>
 
