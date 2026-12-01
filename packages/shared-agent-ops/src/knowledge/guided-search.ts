@@ -1084,25 +1084,41 @@ export const KNOWLEDGE_SELECTION_GUIDANCE = [
 ].join('\n');
 
 export function renderKnowledgeSelectionBlock(entries: KnowledgeSelectionEntry[]): string {
-	const lines = [
+	const intro = [
 		'## The user selected these entries',
 		`The user ticked ${entries.length === 1 ? 'this entry' : `these ${entries.length} entries`} in the Entities tray under an earlier reply, then sent the message above about ${entries.length === 1 ? 'it' : 'them'}. Each is an entry in their knowledge graph (BuildOS keeps one entry per person, organization or place in their work, with facts and where each fact came from).`,
 		''
-	];
-	entries.forEach((entry, index) => {
+	].join('\n');
+	const headings = entries.map((entry, index) => {
 		const kind = KNOWLEDGE_KIND_DEFINITIONS[entry.kind]?.label ?? entry.kind;
 		const where = entry.known_by_me
 			? 'someone the user knows'
 			: entry.found_on_web
 				? 'found on the web by an earlier search, not someone the user knows yet'
 				: "in the user's graph";
-		lines.push(`${index + 1}. ${entry.name} (${kind}; id ${entry.entity_id}; ${where})`);
-		if (entry.summary) lines.push(`   ${entry.summary}`);
-		for (const fact of entry.facts) lines.push(`   - ${fact}`);
-		if (!entry.facts.length && !entry.summary) lines.push('   - Nothing else is recorded yet.');
+		return `${index + 1}. ${entry.name.slice(0, 300)} (${kind}; id ${entry.entity_id}; ${where})`;
 	});
-	lines.push('', KNOWLEDGE_SELECTION_GUIDANCE);
-	return lines.join('\n').slice(0, SELECTION_MAX_BLOCK_CHARS);
+	const evidenceIntro = entries.length > 1 ? ['', '### Recorded details by entry number'] : [];
+	const labels = entries.map((_, index) => (entries.length > 1 ? `${index + 1}.` : ''));
+	const render = (details: string[]) =>
+		[intro, ...headings, ...evidenceIntro, ...details, '', KNOWLEDGE_SELECTION_GUIDANCE].join(
+			'\n'
+		);
+	// Reserve every selected identity and the tool guidance first. Split the remaining room
+	// across the entries, passing unused room on to later ones.
+	let remaining = SELECTION_MAX_BLOCK_CHARS - render(labels).length;
+	const rows = entries.map((entry, index) => {
+		const allowance = Math.floor(remaining / (entries.length - index));
+		const lines = entry.facts.map((fact) => `   - ${fact}`);
+		if (entry.summary) lines.unshift(`   ${entry.summary}`);
+		if (!lines.length) lines.push('   - Nothing else is recorded yet.');
+		const details = '\n' + lines.join('\n');
+		const excerpt =
+			details.length <= allowance ? details : details.slice(0, allowance - 1) + '…';
+		remaining -= excerpt.length;
+		return labels[index] + excerpt;
+	});
+	return render(rows);
 }
 
 export function knowledgeSelectionRefs(
@@ -1128,6 +1144,7 @@ export function buildKnowledgeSelectionSection(
 		content,
 		slots: {
 			placement: 'after_user_message',
+			roster_version: 2,
 			entities: knowledgeSelectionRefs(entries)
 		},
 		chars: content.length,
@@ -1169,10 +1186,27 @@ export function readKnowledgeSelectionSection(
 		const entities = readKnowledgeSelectionRefs(slots.entities);
 		if (!entities.length || typeof section.content !== 'string' || !section.content.trim())
 			return null;
-		return {
-			content: section.content.trim().slice(0, SELECTION_MAX_BLOCK_CHARS),
-			entities
-		};
+		let content = section.content.trim().slice(0, SELECTION_MAX_BLOCK_CHARS);
+		if (
+			slots.roster_version === undefined &&
+			section.content.length >= SELECTION_MAX_BLOCK_CHARS
+		) {
+			// Older admitted turns clipped the flat block after its first few entries. The frozen
+			// slots still carry every authorized selection, even if the missing facts need a read.
+			const roster = entities
+				.map(
+					({ entity_id, name, kind }, index) =>
+						`${index + 1}. ${name} (${kind}; id ${entity_id})`
+				)
+				.join('\n');
+			const prefix = `## The user selected these entries\n${roster}\n\nSaved details (partial):\n`;
+			const suffix = '\n…\n\n' + KNOWLEDGE_SELECTION_GUIDANCE;
+			content =
+				prefix +
+				content.slice(0, SELECTION_MAX_BLOCK_CHARS - prefix.length - suffix.length) +
+				suffix;
+		}
+		return { content, entities };
 	}
 	return null;
 }

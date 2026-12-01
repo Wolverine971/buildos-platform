@@ -1,7 +1,6 @@
 // apps/worker/src/workers/agentic-chat/provider/request-builders.ts
 import {
-	AGENTIC_CHAT_INPUT_ARTIFACT_VERSION,
-	type ContextUsageSnapshot,
+	buildContextUsageSnapshot,
 	type JsonObject,
 	type JsonValue,
 	appendAgenticChatAttachmentContextV1,
@@ -244,13 +243,36 @@ export function latestToolPayloadChars(request: AgenticChatTurnProviderRequestV1
 	return total;
 }
 
-export function getAdmissionContextUsage(
-	input: AgenticChatWorkerExecutionInputV1
-): ContextUsageSnapshot | undefined {
-	if (input.artifact.artifactVersion !== AGENTIC_CHAT_INPUT_ARTIFACT_VERSION) {
-		return undefined;
-	}
-	return input.artifact.prepared.contextUsageSnapshot;
+type ModelInput = Pick<AgenticChatTurnProviderRequestV1, 'messages' | 'tools'>;
+
+export type ActingPromptUsage = { request: ModelInput; tokens: number };
+
+/** Estimate the pending request after tool projections, using the last acting pass as a measured prefix. */
+export function projectedContextUsage(
+	next: ModelInput,
+	budget: number,
+	measured?: ActingPromptUsage
+) {
+	const previous = measured?.request;
+	const samePrefix =
+		previous && previous.messages.every((message, index) => next.messages[index] === message);
+	const chars = (value: unknown) => JSON.stringify(value).length;
+	// Normal continuations retain history and mounted schemas by reference. Count only the new
+	// messages; a repair that changes the prefix or surface must account for those differences.
+	const messageChars = samePrefix
+		? next.messages
+				.slice(previous.messages.length)
+				.reduce((sum, message) => sum + 1 + chars(message), 0)
+		: chars(next.messages) - (previous ? chars(previous.messages) : 0);
+	const toolChars =
+		previous?.tools === next.tools
+			? 0
+			: chars(next.tools) - (previous ? chars(previous.tools) : 0);
+	const estimatedTokens = Math.max(
+		0,
+		(measured?.tokens ?? 0) + Math.ceil((messageChars + toolChars) / 4)
+	);
+	return buildContextUsageSnapshot({ estimatedTokens, tokenBudget: budget });
 }
 
 export function buildBaseProviderRequest(

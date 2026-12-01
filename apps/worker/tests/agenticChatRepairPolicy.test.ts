@@ -123,7 +123,8 @@ describe('agentic chat surface repair guidance', () => {
 			{ phase: 'mutating' }
 		);
 		const instruction = lastInstruction(repair);
-		expect(instruction).toContain('Use only the tools present in this request.');
+		expect(instruction).toContain('Call the needed tool now if it is on this surface.');
+		expect(instruction).not.toContain('Do not call');
 		expect(repair?.tools.map((entry) => entry.function.name)).toEqual([
 			READ_TOOL_NAME,
 			MUTATION_TOOL_NAME,
@@ -136,7 +137,7 @@ describe('agentic chat surface repair guidance', () => {
 		});
 		// Plural rejection phrasing, de-duplicated and sorted.
 		expect(instruction).toContain(
-			`${MUTATION_TOOL_NAME}, ${SECOND_MUTATION_TOOL_NAME} are not callable in this pass and the calls were rejected without execution.`
+			`${MUTATION_TOOL_NAME}, ${SECOND_MUTATION_TOOL_NAME} were unavailable on the previous pass. Those calls did not execute.`
 		);
 	});
 

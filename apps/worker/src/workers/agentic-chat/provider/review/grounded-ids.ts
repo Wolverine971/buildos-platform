@@ -1,7 +1,7 @@
 // apps/worker/src/workers/agentic-chat/provider/review/grounded-ids.ts
 import { isValidUUID } from '@buildos/shared-types';
 import type { MutationBatch } from '@buildos/agentic-chat-runtime/loop';
-import type { AgenticChatTurnProviderRequestV1 } from '../contracts';
+import type { AgenticChatRecordIndexV1, AgenticChatTurnProviderRequestV1 } from '../contracts';
 
 const ID_FIELDS = new Set([
 	'id',
@@ -46,6 +46,32 @@ export function collectLoadedEntityIds(value: unknown): string[] {
 	};
 	visit(value, 0);
 	return [...ids];
+}
+
+/** Append the acting block and bind the same structured identities to review and validation. */
+export function appendIndexedContext(
+	request: AgenticChatTurnProviderRequestV1,
+	content: string,
+	kind: AgenticChatRecordIndexV1['kind'],
+	records: AgenticChatRecordIndexV1['records']
+): AgenticChatTurnProviderRequestV1 {
+	const byId = new Map<string, AgenticChatRecordIndexV1['records'][number]>();
+	for (const record of records) {
+		if (!isValidUUID(record.id)) continue;
+		const id = record.id.toLowerCase();
+		if (!byId.has(id)) byId.set(id, { ...record, id, title: record.title.slice(0, 160) });
+	}
+	return {
+		...request,
+		messages: [...request.messages, { role: 'system', content }],
+		recordIndexes: [
+			...(request.recordIndexes ?? []),
+			{ kind, messageIndex: request.messages.length, records: [...byId.values()] }
+		],
+		...(request.loadedEntityIds !== undefined
+			? { loadedEntityIds: [...new Set([...request.loadedEntityIds, ...byId.keys()])] }
+			: {})
+	};
 }
 
 export function groundedMutationReviewIds(

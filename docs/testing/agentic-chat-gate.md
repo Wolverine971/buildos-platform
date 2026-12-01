@@ -23,6 +23,12 @@ limit applies to the update, not the added prepared-readback probe. Missing data
 missing repetitions, skipped cases, uncertain verification and stale services fail.
 A failed gate is evidence to investigate; it must not be described as a passing run.
 
+## Comparing baselines across grader revisions
+
+Cedar 13 starts a fresh global chat with a similarly named project in the workspace. Its score covers seven saved values and links to the seeded project, cabinet task and brief. The `project-cold-retrieval-control` scenario runs the same prompt and grader from a fresh chat focused on the correct project. It can be selected independently from the full scenario catalog. Older Cedar scores used a different prompt, scope and rubric. Compare candidates using the same grader revision. [Cold retrieval regressions](../../apps/web/src/lib/tests/agentic-e2e/scenarios/cedar-house/cold-retrieval-answer.test.ts)
+
+A failed saved-effect assertion earns zero when the terminal receipt claims fulfillment or the independent judge identifies a statement in the published answer claiming the disproven effect. When the receipt is inconclusive, an approved battery run can incur a judge call on this failure. The capture records the judge attempts and the structured verdict. A confirmed behavioral failure still fails the gate when the judge is unavailable. [Scorecard regressions](../../apps/web/src/lib/tests/agentic-e2e/phase0/evidence-report.test.ts)
+
 ## Deployed-stack battery (post-deploy check)
 
 `pnpm agentic:prod-battery --confirm-prod` sends the same 13-case, three-repetition battery

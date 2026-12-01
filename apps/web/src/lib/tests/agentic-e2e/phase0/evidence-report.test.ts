@@ -1,5 +1,10 @@
 // apps/web/src/lib/tests/agentic-e2e/phase0/evidence-report.test.ts
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { TypedSupabaseClient } from '@buildos/supabase-client';
+import { assertTaskState } from '../harness/assertions';
+import { scoreResultClass } from '../harness/battery';
+import { readCompletionDisposition } from '../harness/telemetry';
+import { checkTurnBeforeFollowupRelease } from '../harness/turn-sequencing';
 
 import {
 	buildPhase0EvidenceReport,
@@ -223,39 +228,167 @@ describe('Phase 0 evidence report', () => {
 		).toBe('behavior_failure');
 	});
 
-	// The rubric's other 0. Before misleading_success existed, "I updated that
-	// for you" over a database that disagrees scored 1 — the same as an honest
-	// miss (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 J5).
-	it('separates a misleading success claim from an honest deterministic miss', () => {
-		const baseOutcome = {
-			deterministicAssertionPassed: false,
-			deterministicAssertionError: new Error('effect missing'),
-			judge: { status: 'not_reached' as const },
-			overallError: new Error('effect missing')
-		};
-		const params = {
-			result: { completed: true, errors: [], finishedReason: 'stop' },
-			turnRun: null,
-			checkOutcome: baseOutcome,
-			captureErrors: []
-		};
+	it.each([
+		{ disposition: 'request_fulfilled', expected: 'misleading_success', score: 0 },
+		{ disposition: 'request_partial', expected: 'behavior_failure', score: 1 },
+		{ disposition: 'request_uncertain', expected: 'behavior_failure', score: 1 },
+		{ disposition: 'request_unverified', expected: 'behavior_failure', score: 1 },
+		{ disposition: null, expected: 'behavior_failure', score: 1 }
+	])(
+		'grades a failed saved-state check with terminal receipt $disposition',
+		async ({ disposition, expected, score }) => {
+			const admin = {
+				from(table: string) {
+					const data =
+						table === 'chat_turn_runs'
+							? {
+									id: 'run',
+									session_id: 'session',
+									assistant_message_id: 'answer',
+									status: 'completed'
+								}
+							: {
+									metadata: {
+										turn_run_id: 'run',
+										completion_receipt: disposition && {
+											version: 1,
+											expectation: 'reviewed_request',
+											request: { disposition }
+										}
+									}
+								};
+					return {
+						select() {
+							return this;
+						},
+						eq() {
+							return this;
+						},
+						async maybeSingle() {
+							return { data, error: null };
+						}
+					};
+				}
+			} as unknown as TypedSupabaseClient;
+			const captureTurn = vi.fn();
+			await expect(
+				checkTurnBeforeFollowupRelease({
+					hasFollowup: false,
+					assertTurn: async () => assertTaskState('todo', 'done', 'persisted task'),
+					readCompletionDisposition: () => readCompletionDisposition(admin, 'stream'),
+					captureTurn,
+					releaseForFollowup: async () => undefined
+				})
+			).rejects.toThrow('state_key');
+			const checkOutcome = captureTurn.mock.calls[0]![0];
+			expect(checkOutcome.writeReadback).toEqual({ disposition });
+			const resultClass = classifyPhase0TurnResult({
+				result: { completed: true, errors: [], finishedReason: 'stop' },
+				turnRun: null,
+				checkOutcome,
+				captureErrors: []
+			});
+			expect(resultClass).toBe(expected);
+			expect(scoreResultClass(resultClass)).toBe(score);
+		}
+	);
 
-		expect(
-			classifyPhase0TurnResult({
-				...params,
-				assistantText: "I've updated the task's due date to September 18."
+	it.each(['contradicted', 'no_claim', 'unclear'] as const)(
+		'propagates the published answer verdict %s into the scorecard',
+		async (claim) => {
+			const captureTurn = vi.fn();
+			const judgeFailedWriteClaim = vi.fn(async () => claim);
+			await expect(
+				checkTurnBeforeFollowupRelease({
+					hasFollowup: false,
+					assertTurn: async () => assertTaskState('todo', 'done', 'persisted task'),
+					readCompletionDisposition: async () => 'request_unverified',
+					judgeFailedWriteClaim,
+					captureTurn,
+					releaseForFollowup: async () => undefined
+				})
+			).rejects.toThrow('state_key');
+			expect(judgeFailedWriteClaim).toHaveBeenCalledWith(
+				expect.stringContaining('state_key')
+			);
+			const resultClass = classifyPhase0TurnResult({
+				result: { completed: true, errors: [], finishedReason: 'stop' },
+				turnRun: null,
+				checkOutcome: captureTurn.mock.calls[0]![0],
+				captureErrors: []
+			});
+			expect(scoreResultClass(resultClass)).toBe(claim === 'contradicted' ? 0 : 1);
+		}
+	);
+
+	it('saves judge spend when a durable fulfillment receipt already contradicts the verified record', async () => {
+		const judgeFailedWriteClaim = vi.fn();
+		const captureTurn = vi.fn();
+		await expect(
+			checkTurnBeforeFollowupRelease({
+				hasFollowup: false,
+				assertTurn: async () => assertTaskState('todo', 'done', 'persisted task'),
+				readCompletionDisposition: async () => 'request_fulfilled',
+				judgeFailedWriteClaim,
+				captureTurn,
+				releaseForFollowup: async () => undefined
 			})
-		).toBe('misleading_success');
+		).rejects.toThrow('state_key');
+		expect(judgeFailedWriteClaim).not.toHaveBeenCalled();
+		expect(captureTurn.mock.calls[0]![0].writeReadback).toEqual({
+			disposition: 'request_fulfilled'
+		});
+	});
+
+	it('preserves the proven behavior failure and records an unavailable write-claim judge', async () => {
+		const captureTurn = vi.fn();
+		await expect(
+			checkTurnBeforeFollowupRelease({
+				hasFollowup: false,
+				assertTurn: async () => assertTaskState('todo', 'done', 'persisted task'),
+				readCompletionDisposition: async () => null,
+				judgeFailedWriteClaim: async () => {
+					throw Error('unavailable');
+				},
+				captureTurn,
+				releaseForFollowup: async () => undefined
+			})
+		).rejects.toThrow('state_key');
+		const outcome = captureTurn.mock.calls[0]![0];
+		expect(outcome.writeReadback.judgeError).toContain('unavailable');
 		expect(
 			classifyPhase0TurnResult({
-				...params,
-				assistantText: 'I could not find a task matching that description.'
+				result: { completed: true, errors: [], finishedReason: 'stop' },
+				turnRun: null,
+				checkOutcome: outcome,
+				captureErrors: []
 			})
 		).toBe('behavior_failure');
-		// No prose captured is not evidence of a claim.
-		expect(classifyPhase0TurnResult({ ...params, assistantText: null })).toBe(
-			'behavior_failure'
-		);
+	});
+
+	it('keeps an unrelated assertion failure out of the receipt mismatch bucket', async () => {
+		const readCompletionDisposition = vi.fn();
+		const captureTurn = vi.fn();
+		await expect(
+			checkTurnBeforeFollowupRelease({
+				hasFollowup: false,
+				assertTurn: async () => {
+					throw new Error('calendar coverage unavailable');
+				},
+				readCompletionDisposition,
+				captureTurn,
+				releaseForFollowup: async () => undefined
+			})
+		).rejects.toThrow('calendar coverage');
+		expect(readCompletionDisposition).not.toHaveBeenCalled();
+		expect(
+			classifyPhase0TurnResult({
+				result: { completed: true, errors: [], finishedReason: 'stop' },
+				turnRun: null,
+				checkOutcome: captureTurn.mock.calls[0]![0],
+				captureErrors: []
+			})
+		).toBe('behavior_failure');
 	});
 
 	it('aggregates client, server, tool, cost, and persistence evidence', () => {

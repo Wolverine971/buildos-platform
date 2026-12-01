@@ -686,7 +686,12 @@ export function renderTurnCarry(input: {
 		loaded.push({ item: { ...item, chars: body.length }, text: body });
 	}
 	const ref = (item: CarryItem) => `${item.kind} ${item.id}`;
-	const scanned = input.set.scanned.filter((entry) => byId.has(entry.id));
+	const scanned = input.set.scanned.flatMap((entry) => {
+		const entity = byId.get(entry.id);
+		return entity?.kind === entry.kind
+			? [{ kind: entity.kind, id: entity.id, title: entity.title }]
+			: [];
+	});
 	const block = carriedBlock({
 		loaded: loaded.map(({ item, text: body }) => ({ item, ref: ref(item), text: body })),
 		changed: input.plan.changed.map(({ item }) => ({ item, ref: ref(item) })),

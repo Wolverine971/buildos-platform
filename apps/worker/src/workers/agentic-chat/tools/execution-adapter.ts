@@ -223,6 +223,9 @@ const WORKER_REVIEW_CONTROL_TOOL_RUNNERS_V1: Readonly<
 			...(expectation
 				? { request_expectation: serializeTurnContractForDeclaration(expectation) }
 				: {}),
+			...(expectation && typeof args.receipt_only === 'boolean'
+				? { receipt_only: args.receipt_only }
+				: {}),
 			instruction:
 				'The independently reviewed calls may execute exactly as reviewed. The worker runs them; do not re-propose them.'
 		});

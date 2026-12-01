@@ -158,6 +158,11 @@ export const MUTATION_BATCH_REVIEW_APPROVAL_TOOL: AgenticChatTurnProviderToolV1 
 					description:
 						'On the first approval, record ALL durable outcomes commissioned by the user, including later stages that need newly returned IDs. This is a completion checklist, never permission to execute calls. Use labels for new entities and src_label/dst_label for their future links; include the relation in changes. Do not invent IDs or build this list only from the current batch.'
 				},
+				receipt_only: {
+					type: 'boolean',
+					description:
+						'On the first approval, set true only when confirming every durable outcome on the checklist would fully answer the original request. Set false for any question, explanation, lookup, recommendation, or other deliverable beyond the saved changes.'
+				},
 				reference_candidates: {
 					...REFERENCE_CANDIDATES_PROPERTY
 				}

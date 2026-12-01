@@ -1,5 +1,8 @@
 // apps/worker/src/workers/agentic-chat/host/config.ts
-import { parseChatWorkflowPrototypeUsers } from '@buildos/shared-types';
+import {
+	DEFAULT_ORCHESTRATION_TOKEN_BUDGET,
+	parseChatWorkflowPrototypeUsers
+} from '@buildos/shared-types';
 import {
 	DEEPSEEK_V4_FLASH_MODEL,
 	DEEPSEEK_V4_FLASH_ZDR_PROVIDER_IGNORE,
@@ -192,6 +195,7 @@ type AgenticChatBaseConfig = {
 	publisher: AgenticChatPublisherConfig;
 	providerBudgetMs: number;
 	maxProviderRounds: number;
+	orchestrationTokenBudget: number;
 	/** Jev opening-pass tool narrowing: on (default), shadow (log only), or off. */
 	jevToolSelection: 'off' | JevToolSelectionMode;
 	/**
@@ -409,6 +413,11 @@ export function loadAgenticChatConfig(
 		publisher,
 		providerBudgetMs,
 		maxProviderRounds,
+		orchestrationTokenBudget: parsePositiveInteger(
+			environment.FASTCHAT_ORCHESTRATION_TOKEN_BUDGET,
+			DEFAULT_ORCHESTRATION_TOKEN_BUDGET,
+			'FASTCHAT_ORCHESTRATION_TOKEN_BUDGET'
+		),
 		jevToolSelection,
 		holdUncommissionedWrites,
 		maxToolCalls,

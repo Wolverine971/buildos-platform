@@ -105,6 +105,22 @@ describe('a message sent about ticked knowledge entries', () => {
 		expect(plain.success && plain.data.knowledgeSelection).toBeNull();
 	});
 
+	it('rejects review requests that would discard an explicit knowledge scope', () => {
+		for (const scope of [
+			{ knowledgeFocus: { entityId: A } },
+			{ knowledgeSelection: { entityIds: [A] } }
+		]) {
+			expect(
+				workerAdmissionRequestSchema.safeParse({
+					...body(),
+					context: { type: 'project', entityId: B, projectId: B },
+					reviewIntent: 'project_review',
+					...scope
+				}).success
+			).toBe(false);
+		}
+	});
+
 	it('refuses names from the browser, an empty pick, non-ids, and more than twelve', () => {
 		const thirteen = Array.from(
 			{ length: 13 },

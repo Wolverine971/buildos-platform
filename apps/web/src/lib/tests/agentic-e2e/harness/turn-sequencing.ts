@@ -1,4 +1,12 @@
 // apps/web/src/lib/tests/agentic-e2e/harness/turn-sequencing.ts
+import type { WriteClaimVerdict } from './judge';
+import type { AgenticChatCompletionRequestDispositionV1 } from '@buildos/agentic-chat-runtime/loop';
+
+/** A scenario read the saved records and found a requested effect missing or incorrect. */
+export class PersistedEffectMismatch extends Error {
+	override name = 'PersistedEffectMismatch';
+}
+
 export interface CheckedTurnJudgeResult {
 	score: number;
 	passed: boolean;
@@ -15,6 +23,12 @@ export type CheckedTurnJudgeOutcome =
 export interface CheckedTurnOutcome {
 	deterministicAssertionPassed: boolean;
 	deterministicAssertionError: unknown | null;
+	writeReadback?: {
+		disposition: AgenticChatCompletionRequestDispositionV1 | null;
+		receiptError?: string;
+		answerClaim?: WriteClaimVerdict;
+		judgeError?: string;
+	};
 	judge: CheckedTurnJudgeOutcome;
 	overallError: unknown | null;
 }
@@ -23,6 +37,8 @@ interface CheckedTurnOptions {
 	hasFollowup: boolean;
 	assertTurn: () => Promise<void>;
 	judgeTurn?: () => Promise<CheckedTurnJudgeResult>;
+	readCompletionDisposition?: () => Promise<AgenticChatCompletionRequestDispositionV1 | null>;
+	judgeFailedWriteClaim?: (failedCheck: string) => Promise<WriteClaimVerdict>;
 	/** Capture evidence before the harness mutates a running turn for follow-up release. */
 	captureTurn?: (outcome: CheckedTurnOutcome) => Promise<void>;
 	releaseForFollowup: () => Promise<void>;
@@ -33,6 +49,8 @@ export async function checkTurnBeforeFollowupRelease({
 	hasFollowup,
 	assertTurn,
 	judgeTurn,
+	readCompletionDisposition,
+	judgeFailedWriteClaim,
 	captureTurn,
 	releaseForFollowup
 }: CheckedTurnOptions): Promise<void> {
@@ -71,9 +89,27 @@ export async function checkTurnBeforeFollowupRelease({
 		throw error;
 	} finally {
 		if (captureTurn) {
+			let writeReadback: CheckedTurnOutcome['writeReadback'];
+			if (deterministicAssertionError instanceof PersistedEffectMismatch) {
+				try {
+					writeReadback = { disposition: (await readCompletionDisposition?.()) ?? null };
+				} catch (error) {
+					writeReadback = { disposition: null, receiptError: String(error) };
+				}
+				if (writeReadback.disposition !== 'request_fulfilled' && judgeFailedWriteClaim) {
+					try {
+						writeReadback.answerClaim = await judgeFailedWriteClaim(
+							deterministicAssertionError.message
+						);
+					} catch (error) {
+						writeReadback.judgeError = String(error);
+					}
+				}
+			}
 			await captureTurn({
 				deterministicAssertionPassed,
 				deterministicAssertionError,
+				...(writeReadback ? { writeReadback } : {}),
 				judge: judgeOutcome,
 				overallError: checkError
 			});

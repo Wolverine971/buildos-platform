@@ -1,5 +1,13 @@
 // apps/worker/src/workers/agentic-chat/provider/knowledge-focus.test.ts
 import { describe, expect, it } from 'vitest';
+import { REQUEST_TURN_CLARIFICATION_TOOL_DEFINITION } from '@buildos/agentic-chat-runtime/catalog';
+import {
+	appendIndexedContext,
+	groundedMutationReviewIds,
+	reviewerReferencesAreGrounded
+} from './review/grounded-ids';
+import { buildMutationBatchReviewRequest } from './review/mutation-batch';
+import { buildReviewerEvidence } from './review/turn-contract';
 import {
 	KNOWLEDGE_FOCUS_GUIDANCE,
 	KNOWLEDGE_FOCUS_TOOL_PINS,
@@ -10,7 +18,7 @@ import {
 	buildKnowledgeSelectionSection,
 	readKnowledgeFocusSection
 } from '@buildos/shared-agent-ops/knowledge';
-import type { AgenticChatTurnProviderRequestV1 } from './contracts';
+import type { AgenticChatTurnProviderRequestV1, AgenticChatTurnProviderToolV1 } from './contracts';
 import {
 	appendKnowledgeFocus,
 	appendKnowledgeSelection,
@@ -152,6 +160,76 @@ describe('a chat turn about entries the user ticked', () => {
 		expect(KNOWLEDGE_SELECTION_TOOL_PINS).toEqual(
 			expect.arrayContaining(['explore_knowledge', 'find_in_knowledge'])
 		);
+	});
+
+	it('preserves explicit focus, all twelve selected entries and finder picks as distinct evidence in review', () => {
+		const entries = Array.from({ length: 12 }, (_, i) => ({
+			entity_id: `41000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+			name: `Selected company ${i + 1}`,
+			kind: 'org' as const,
+			summary: `## Live Facts
+Incidental pointer ${TWIN}`,
+			facts: [],
+			found_on_web: true,
+			known_by_me: false
+		}));
+		const foundId = '51000000-0000-4000-8000-000000000051';
+		const sections = input([
+			buildKnowledgeFocusSection(brief),
+			buildKnowledgeSelectionSection(entries)
+		]);
+		const userContext = appendKnowledgeSelection(
+			appendKnowledgeFocus({ ...request, loadedEntityIds: [] }, sections),
+			sections
+		);
+		const acting = appendIndexedContext(userContext, `doc ${foundId}`, 'finder_record_index', [
+			{ kind: 'document', id: foundId, title: 'Background' }
+		]);
+		const evidence = buildReviewerEvidence(acting.messages, acting.recordIndexes);
+		expect(evidence).toContainEqual({
+			kind: 'user_focused_knowledge_entry',
+			records: [{ kind: 'org', id: ENTITY, title: 'Griffin Davis' }]
+		});
+		expect(evidence).toContainEqual({
+			kind: 'user_selected_knowledge_entries',
+			records: entries.map(({ kind, entity_id, name }) => ({
+				kind,
+				id: entity_id,
+				title: name
+			}))
+		});
+		expect(evidence).toContainEqual({
+			kind: 'finder_record_index',
+			records: [{ kind: 'document', id: foundId, title: 'Background' }]
+		});
+		const review = buildMutationBatchReviewRequest(
+			acting,
+			[REQUEST_TURN_CLARIFICATION_TOOL_DEFINITION as AgenticChatTurnProviderToolV1],
+			{ version: 1, calls: [] },
+			'sha',
+			false,
+			false
+		);
+		const reviewMessage = String(review.messages.at(-1)!.content);
+		expect(reviewMessage).toContain(entries[11]!.entity_id);
+		expect(reviewMessage).toContain(ENTITY);
+		expect(reviewMessage).toContain(foundId);
+		expect(reviewMessage).not.toContain(TWIN);
+		expect(reviewMessage).not.toContain(KNOWLEDGE_SELECTION_GUIDANCE);
+		const loaded = groundedMutationReviewIds(acting);
+		for (const id of [ENTITY, ...entries.map((entry) => entry.entity_id), foundId])
+			expect(
+				reviewerReferencesAreGrounded(
+					{ reference_candidates: [{ candidates: [{ id }] }] },
+					loaded
+				)
+			).toBe(true);
+		expect(
+			reviewerReferencesAreGrounded(
+				{ reference_candidates: [{ candidates: [{ id: TWIN }] }] },
+				loaded
+			)
+		).toBe(false);
 	});
 
 	it('stacks with a focus brief: both follow the user message', () => {

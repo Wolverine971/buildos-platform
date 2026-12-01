@@ -10,6 +10,7 @@
 // were retired with tasker 136). Every failure is fail-open: the turn keeps the plain global prompt.
 import {
 	type ContextFinderDecider,
+	type ContextFinderRecordRef,
 	type WorkspaceContextV1,
 	type WorkspaceFinderDecider,
 	type WorkspaceFinderReadClient,
@@ -96,7 +97,10 @@ export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 			}
 		);
 		const context = outcome.ok ? outcome.value : null;
-		const block = context ? renderWorkspaceContextBlock(context) : null;
+		const reviewRecords: ContextFinderRecordRef[] = [];
+		const block = context
+			? renderWorkspaceContextBlock(context, (record) => reviewRecords.push(record))
+			: null;
 		const payload = buildWorkspaceSelectionPayload({
 			request,
 			context,
@@ -127,6 +131,7 @@ export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 				eventPayload: payload
 			},
 			injection: block,
+			...(reviewRecords.length ? { reviewRecords } : {}),
 			...(toolPins.length ? { toolPins } : {}),
 			// Every project the ranker saw, by id, so a receipt can say where a new record
 			// went. The Workspace is not a project and reads as the user's own.

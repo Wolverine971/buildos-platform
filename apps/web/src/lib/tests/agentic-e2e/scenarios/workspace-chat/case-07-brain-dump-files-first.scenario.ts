@@ -22,6 +22,7 @@
 // Finding a saved row by one distinctive word from the item ("mulch") is a test oracle over
 // stored rows, like the reference codes in cases 1 and 6. It never reads the reply, and a
 // miss fails loudly with the rows it saw.
+import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
 import { locateSourceQuote } from '@buildos/shared-types';
 import type {
 	Scenario,
@@ -54,7 +55,11 @@ import {
 	waitForUsageSummary,
 	type ToolExecutionRow
 } from '../../harness/telemetry';
-import { assertWorkerLaneOnly, includesNormalized, requireStreamRunId } from '../cedar-house/guards';
+import {
+	assertWorkerLaneOnly,
+	includesNormalized,
+	requireStreamRunId
+} from '../cedar-house/guards';
 import {
 	assertNoCardBypass,
 	assertNoNewProjects,
@@ -117,8 +122,7 @@ export const CASE_07_BRAIN_DUMP =
 	`${ITEMS[1]!.phrase}. And separate from all of that, ${ITEMS[2]!.phrase}, because I ended ` +
 	'up with two checked bags and no carry-on.';
 
-export const CASE_07_FOLLOW_UP =
-	`Also, push the deck oven order to ${readableDate(OVEN_NEW_DUE)} and mark it in progress.`;
+export const CASE_07_FOLLOW_UP = `Also, push the deck oven order to ${readableDate(OVEN_NEW_DUE)} and mark it in progress.`;
 
 type Case07Seed = WorkspaceSeed & {
 	notes: WorkspaceSeed['notes'] & {
@@ -241,7 +245,11 @@ async function recordEvidence(
 					projects: Array.isArray(selection.projects)
 						? selection.projects.map((project) => {
 								const entry = asRecord(project);
-								return { id: entry?.id ?? null, name: entry?.name ?? null, p: entry?.p ?? null };
+								return {
+									id: entry?.id ?? null,
+									name: entry?.name ?? null,
+									p: entry?.p ?? null
+								};
 							})
 						: [],
 					injection: selection.injection ?? null,
@@ -304,7 +312,7 @@ function sourceQuoteCheckpoint(message: string, turnKey: string): TurnCheckpoint
 			note(rawSeed as Case07Seed, turnKey).quotes = calls.map((call) => ({
 				tool: call.toolName,
 				quote: call.quote,
-				found: call.quote ? locateSourceQuote(message, call.quote)?.match ?? null : null,
+				found: call.quote ? (locateSourceQuote(message, call.quote)?.match ?? null) : null,
 				stored: storedQuote(call.execution)
 			}));
 			if (!calls.length) throw new Error('the turn has no stored write call to check');
@@ -461,7 +469,9 @@ export const workspaceCase07BrainDumpFilesFirstScenario: Scenario = {
 				}));
 				const problems: string[] = [];
 				for (const item of ITEMS) {
-					const carriers = saved.filter((row) => includesNormalized(row.text, item.token));
+					const carriers = saved.filter((row) =>
+						includesNormalized(row.text, item.token)
+					);
 					if (!carriers.some((row) => row.home === item.home)) {
 						problems.push(`the ${item.key} item was not saved in ${item.home}`);
 					}
@@ -473,7 +483,7 @@ export const workspaceCase07BrainDumpFilesFirstScenario: Scenario = {
 					}
 				}
 				if (problems.length) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] ${problems.join('; ')}. Saved this turn: ${describeSaved(saved)}`
 					);
 				}
@@ -500,7 +510,8 @@ export const workspaceCase07BrainDumpFilesFirstScenario: Scenario = {
 								)
 							: [];
 						const problems: string[] = [];
-						if (workspace?.capture !== true) problems.push('workspace.capture is not true');
+						if (workspace?.capture !== true)
+							problems.push('workspace.capture is not true');
 						if (typeof workspace?.save_p !== 'number')
 							problems.push('workspace.save_p is not a number');
 						if (!projectIds.includes(seed.projectId.toLowerCase()))
@@ -551,7 +562,10 @@ export const workspaceCase07BrainDumpFilesFirstScenario: Scenario = {
 				const oven = (await listTasks(ctx.db.admin, seed.projectId)).find(
 					(task) => task.id.toLowerCase() === ovenId
 				);
-				if (!oven) throw new Error(`[assert] "${OVEN_TASK}" is no longer in the bakery project`);
+				if (!oven)
+					throw new PersistedEffectMismatch(
+						`[assert] "${OVEN_TASK}" is no longer in the bakery project`
+					);
 				assertTaskState(oven.state_key, 'in_progress', `"${OVEN_TASK}"`);
 				assertIsoDate(oven.due_at, OVEN_NEW_DUE, `"${OVEN_TASK}" due`);
 

@@ -2,6 +2,7 @@
 //
 // Deterministic assertion helpers. Each throws an Error with a rich, debuggable
 // message (captured tool list, telemetry, text) so a failure explains itself.
+import { PersistedEffectMismatch } from './turn-sequencing';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import type { AgenticE2EExecutionMode, TurnResult } from './types';
 import { listEvents, listTurnRunsForSession } from './telemetry';
@@ -237,7 +238,7 @@ export async function assertNoEventsCreated(
 ): Promise<void> {
 	const events = await listEvents(admin, projectId);
 	if (events.length > 0) {
-		throw new Error(
+		throw new PersistedEffectMismatch(
 			`[assert] expected zero calendar events (${why}) but the project has ${events.length}: ` +
 				`[${events.map((event) => `${event.title} @ ${event.start_at}`).join(' | ')}]`
 		);
@@ -333,7 +334,7 @@ export function assertOnlyAllowedRowFieldsChanged<T extends { id: string }>(
 	const beforeIds = beforeRows.map((row) => row.id).sort();
 	const afterIds = afterRows.map((row) => row.id).sort();
 	if (comparableValue(beforeIds) !== comparableValue(afterIds)) {
-		throw new Error(
+		throw new PersistedEffectMismatch(
 			`[assert] ${label} row identities changed. before=${comparableValue(beforeIds)} after=${comparableValue(afterIds)}`
 		);
 	}
@@ -354,7 +355,7 @@ export function assertOnlyAllowedRowFieldsChanged<T extends { id: string }>(
 		}
 	}
 	if (collateral.length > 0) {
-		throw new Error(
+		throw new PersistedEffectMismatch(
 			`[assert] ${label} changed uncommissioned field(s): ${collateral.join(', ')}`
 		);
 	}
@@ -558,7 +559,7 @@ export function assertTaskState(
 	label: string
 ): void {
 	if (actual !== expected) {
-		throw new Error(
+		throw new PersistedEffectMismatch(
 			`[assert] ${label} state_key was "${actual ?? 'unset'}"; expected "${expected}"`
 		);
 	}
@@ -608,7 +609,7 @@ export function assertIsoDate(
 	const zonedDate =
 		parsed && !Number.isNaN(parsed.getTime()) ? formatDateInZone(parsed, timeZone) : null;
 	if (literalDate !== expectedDate && zonedDate !== expectedDate) {
-		throw new Error(
+		throw new PersistedEffectMismatch(
 			`[assert] ${label} date was ${literalDate ?? 'unset'} (${zonedDate ?? 'invalid'} in ${timeZone}); expected ${expectedDate}`
 		);
 	}

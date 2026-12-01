@@ -63,6 +63,8 @@ type ProviderOutputPolicy = {
 	claimRecovery(): boolean;
 	/** Whether `claimRecovery` would succeed, without claiming. Absent means yes. */
 	canClaimRecovery?(): boolean;
+	/** A durable result can ground a prose-only partial from the last attempt. */
+	canRecoverSavedWriteAnswer?(): boolean;
 };
 
 /** What one physical attempt produced. Nothing reaches the executor from here. */
@@ -229,16 +231,15 @@ async function consumeProviderAttempt(input: {
 					input.onDecided?.();
 					break;
 				}
-				// A tool-free pass has nothing half-executed to retract: it can
-				// emit no tool call, and no later round replays it. Its prose is
-				// the honest partial answer the user is owed when the last attempt
-				// dies, so it is released ahead of the error and the consumer
-				// decides whether it is usable (people-synthesis timeout,
-				// 2026-07-22). Every tool-enabled pass keeps the atomic boundary.
+				// Tool-free synthesis can release its prose. A continuation after
+				// a saved change may also release prose if this attempt never emitted
+				// a tool call. Discard every fragment of an incomplete proposal.
 				const recoverablePartial =
-					request.toolChoice === 'none' &&
 					!exhausted &&
-					!attemptRequest.outputBudgetRecovery
+					!attemptRequest.outputBudgetRecovery &&
+					(request.toolChoice === 'none' ||
+						(!buffered.some((candidate) => candidate.type === 'tool_call') &&
+							outputPolicy?.canRecoverSavedWriteAnswer?.()))
 						? buffered.filter((candidate) => candidate.type === 'text')
 						: [];
 				buffered.length = 0;

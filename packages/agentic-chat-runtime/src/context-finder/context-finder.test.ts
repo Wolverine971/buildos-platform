@@ -707,7 +707,14 @@ describe('project snapshot', () => {
 			title: `Task ${i}`,
 			state_key: 'blocked'
 		}));
-		const block = renderProjectSnapshotBlock({ project: many, now: NOW });
+		const listed: string[] = [];
+		const block = renderProjectSnapshotBlock({
+			project: many,
+			now: NOW,
+			onRecord: ({ id }) => listed.push(id)
+		});
+		expect(listed).toContain(id(1011));
+		expect(listed).not.toContain(id(1012));
 		expect(block).toContain('- Tasks: 400+ (400 blocked)');
 		expect(block).toContain('Blocked tasks (400)');
 		expect(block).toContain('- …and 388 more');
@@ -738,6 +745,34 @@ describe('project snapshot', () => {
 		});
 		expect(fallback).toContain('due 2026-10-20');
 		expect(fallback).toContain('Dates are in UTC.');
+	});
+
+	it('indexes only fully surfaced cleanup record references', () => {
+		const ids: string[] = [];
+		const visible = { type: 'task', id: id(501), title: 'Visible reference' };
+		const hidden = { type: 'task', id: id(502), title: 'Truncated reference' };
+		const lineage = id(503);
+		const block = renderProjectSnapshotBlock({
+			project: busy(),
+			now: NOW,
+			onRecord: (record) => ids.push(record.id),
+			cleanup: {
+				groups: [
+					{
+						items: [
+							{ id: lineage, records: [visible] },
+							{ summary: 'x'.repeat(6_000), records: [hidden] }
+						]
+					}
+				]
+			}
+		});
+		expect(block).toContain(visible.id);
+		expect(block).toContain(lineage);
+		expect(block).not.toContain(hidden.id);
+		expect(ids).toContain(visible.id);
+		expect(ids).not.toContain(lineage);
+		expect(ids).not.toContain(hidden.id);
 	});
 
 	it('appends the cleanup set and cuts an oversized one', () => {

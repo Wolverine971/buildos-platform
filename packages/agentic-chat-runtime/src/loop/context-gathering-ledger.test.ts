@@ -263,6 +263,14 @@ describe('ContextGatheringLedger', () => {
 		expect(third.status.reasons).toEqual(['3 read rounds without a write']);
 	});
 
+	it('keeps research-only reads open inside the window even with a small internal-read allowance', () => {
+		const turn = driver(2);
+		expect(
+			turn.observe({ ...MIXED_RESEARCH_PATTERN, readOps: [] }, [], { status: 'ok' })
+				.forceSynthesis
+		).toBe(false);
+	});
+
 	it('forces synthesis when the configured round budget runs out', () => {
 		const turn = driver(3);
 		const first = turn.observe(READ_PATTERN, freshRead(1));
@@ -271,10 +279,13 @@ describe('ContextGatheringLedger', () => {
 		expect(first.status.reasons).toContain('2 tool rounds remain');
 	});
 
-	it('forces synthesis from an over-budget context snapshot on the first read round', () => {
-		const turn = driver();
-		const first = turn.observe(READ_PATTERN, freshRead(1), { status: 'over_budget' });
-		expect(first.status.status).toBe('must_synthesize');
-		expect(first.message).toMatch(/^Context gathering: must synthesize\./);
-	});
+	it.each([READ_PATTERN, MIXED_RESEARCH_PATTERN, { ...MIXED_RESEARCH_PATTERN, readOps: [] }])(
+		'forces synthesis from an over-budget context snapshot on the first evidence round (%j)',
+		(pattern) => {
+			const turn = driver();
+			const first = turn.observe(pattern, freshRead(1), { status: 'over_budget' });
+			expect(first.status.status).toBe('must_synthesize');
+			expect(first.message).toMatch(/^Context gathering: must synthesize\./);
+		}
+	);
 });

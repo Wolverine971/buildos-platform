@@ -9,6 +9,7 @@ import type {
 import type { ProjectFocus } from '$lib/types/agent-chat-enhancement';
 import { buildAgentChatSessionSnapshot, type PreparedPromptClient } from './agent-chat-session';
 import type { AgentChatImageAttachment, UIMessage } from './agent-chat.types';
+import type { KnowledgeSelectionRef } from './knowledge-search-tray';
 import {
 	createAgentChatStreamController,
 	type StreamControllerDeps,
@@ -1038,6 +1039,128 @@ describe('AgentChatStreamController', () => {
 		expect(h.controller.queuedMessage).toBeNull();
 		expect(h.admissionCalls).toHaveLength(2);
 		expect(parseBody(h.admissionCalls[1]!).message).toBe('A second submit while waiting');
+	});
+
+	it('sends a queued follow-up about the entries picked on Send and preserves a newer selection', async () => {
+		const first = { entity_id: 'entry-a', name: 'Alpha', kind: 'person' } as const;
+		const second = { entity_id: 'entry-b', name: 'Bravo', kind: 'person' } as const;
+		let selection: KnowledgeSelectionRef[] = [first];
+		const h = createHarness({ inputValue: 'Compare these.' });
+		h.deps.getKnowledgeSelection = () => selection;
+		h.deps.setKnowledgeSelection = (entries) => {
+			selection = entries;
+		};
+		const handle = workerHandle();
+		h.controller.adoptWorkerTurn(handle, 'running');
+		await h.controller.sendMessage();
+
+		selection = [second];
+		h.inputValue = 'Tell me more about this one.';
+		await h.controller.sendMessage();
+		expect(h.controller.queuedMessage).toBe('Compare these.');
+		expect(h.inputValue).toBe('Tell me more about this one.');
+
+		h.controller.finishWorkerTurn(handle, 'completed');
+		await h.controller.flushQueuedMessage();
+		expect(parseBody(h.admissionCalls[0]!)).toMatchObject({
+			message: 'Compare these.',
+			knowledgeSelection: { entityIds: [first.entity_id] }
+		});
+		expect(selection).toEqual([second]);
+		expect(h.inputValue).toBe('Tell me more about this one.');
+	});
+
+	it.each([
+		'chat',
+		'project',
+		'entity focus',
+		'context type',
+		'specialist',
+		'launch skill'
+	] as const)('returns the queued write to the composer if its %s changes', async (change) => {
+		const h = createHarness({ inputValue: 'Update its deadline.' });
+		const handle = workerHandle();
+		h.controller.adoptWorkerTurn(handle, 'running');
+		await h.controller.sendMessage();
+
+		const project = h.deps.getResolvedProjectFocus()!;
+		switch (change) {
+			case 'chat':
+				h.currentSession = makeSession({ id: 'other-session' });
+				break;
+			case 'project':
+				h.deps.getResolvedProjectFocus = () => ({ ...project, projectId: 'other-project' });
+				break;
+			case 'entity focus':
+				h.deps.getResolvedProjectFocus = () => ({
+					...project,
+					focusType: 'task',
+					focusEntityId: 'other-task'
+				});
+				break;
+			case 'context type':
+				h.selectedContextType = 'global';
+				break;
+			case 'specialist':
+				h.deps.getPublishedSpecialist = () => ({
+					draftId: 'specialist-2',
+					version: 1,
+					snapshotHash: 'hash'
+				});
+				break;
+			case 'launch skill':
+				h.deps.getRequestedSkillId = () => 'changed-skill';
+				break;
+		}
+		h.controller.finishWorkerTurn(handle, 'completed');
+		await h.controller.flushQueuedMessage();
+		expect(h.admissionCalls).toHaveLength(0);
+		expect(h.inputValue).toBe('Update its deadline.');
+		expect(h.controller.queuedMessage).toBeNull();
+		expect(h.controller.error).toContain('Check its chat');
+	});
+
+	it('binds a queued follow-up to the session created for the active first send', async () => {
+		const h = createHarness({ currentSession: null, inputValue: 'First question' });
+		const first = h.controller.sendMessage();
+		h.inputValue = 'Follow up here.';
+		await h.controller.sendMessage();
+		await first;
+		const handle = h.controller.activeTurnHandle!;
+		h.currentSession = makeSession({ id: handle.sessionId });
+		h.controller.finishWorkerTurn(handle, 'completed');
+		await h.controller.flushQueuedMessage();
+		expect(h.admissionCalls).toHaveLength(2);
+		expect(parseBody(h.admissionCalls[1]!)).toMatchObject({
+			message: 'Follow up here.',
+			sessionId: handle.sessionId
+		});
+	});
+
+	it('restores the draft and selected entries when their scope could not be loaded', async () => {
+		const first = { entity_id: 'entry-a', name: 'Alpha', kind: 'person' } as const;
+		let selection: KnowledgeSelectionRef[] = [first];
+		const h = createHarness({
+			inputValue: 'Update this one.',
+			admissionFetchImpl: async () =>
+				Response.json(
+					{
+						success: false,
+						code: 'WORKER_KNOWLEDGE_SCOPE_UNAVAILABLE',
+						error: 'Check your selection and try again.'
+					},
+					{ status: 409 }
+				)
+		});
+		h.deps.getKnowledgeSelection = () => selection;
+		h.deps.setKnowledgeSelection = (entries) => {
+			selection = entries;
+		};
+		await h.controller.sendMessage();
+		expect(h.inputValue).toBe('Update this one.');
+		expect(selection).toEqual([first]);
+		expect(h.messages).toHaveLength(0);
+		expect(h.discoverWorkerSession).not.toHaveBeenCalled();
 	});
 
 	it('queues a dictated follow-up mid-response and sends it with its recording', async () => {

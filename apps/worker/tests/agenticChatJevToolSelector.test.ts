@@ -31,6 +31,7 @@ import {
 } from '../src/workers/agentic-chat/provider/jev-tool-selector';
 import { AgenticChatProviderCapacity } from '../src/workers/agentic-chat/provider/provider-capacity';
 import { AgenticChatTurnProviderAdapter } from '../src/workers/agentic-chat/provider/turn-provider';
+import { AgenticChatToolExecutionAdapter } from '../src/workers/agentic-chat/tools/execution-adapter';
 
 const USER_ID = '10000000-0000-4000-8000-000000000001';
 const SESSION_ID = '20000000-0000-4000-8000-000000000002';
@@ -813,27 +814,99 @@ describe('Jev selection inside a turn', () => {
 		]);
 	});
 
-	it('restores the admitted surface once when the model reaches for an omitted tool', async () => {
+	it('executes a restored tool once and delivers its result to the actor', async () => {
+		const projectId = '40000000-0000-4000-8000-000000000004';
+		const task = {
+			id: '41000000-0000-4000-8000-000000000041',
+			project_id: projectId,
+			title: 'Order the permit'
+		};
+		const args = { project_id: projectId };
 		const client = clientWithRounds([
-			readRound('read-1', 'list_onto_tasks'),
+			readRound('omitted', 'list_onto_tasks', args),
+			readRound('restored', 'list_onto_tasks', args),
 			[
-				{ type: 'text', content: 'Here is where things stand.' },
+				{ type: 'text', content: 'The task is Order the permit.' },
 				{ type: 'done', finishedReason: 'stop' }
 			]
 		]);
+		const input = executionInput();
+		input.requestPayload.context = { type: 'project', projectId, entityId: projectId };
+		const signal = new AbortController().signal;
 		const invocation = await adapter(
 			client,
 			vi.fn(async () => jevResponse(OVERVIEW_ONLY)) as unknown as typeof fetch
 		).prepare({
-			executionInput: executionInput(),
+			executionInput: input,
 			processingToken: PROCESSING_TOKEN,
-			signal: new AbortController().signal
+			signal
 		});
 
-		await collect(invocation.stream());
-
+		const steps = await collect(invocation.stream());
 		expect(names(client.stream.mock.calls[0])).toEqual(['get_project_overview']);
 		expect(names(client.stream.mock.calls[1])).toEqual(SURFACE);
+		const instruction = String(client.stream.mock.calls[1]![0].messages.at(-1)?.content);
+		expect(instruction).toContain('Call the needed tool now');
+		expect(instruction).not.toContain('Do not call list_onto_tasks');
+		const reads = steps.filter((step) => step.type === 'read_tool');
+		expect(reads).toHaveLength(1);
+		const read = reads[0]!;
+		expect(read).toMatchObject({
+			toolName: 'list_onto_tasks',
+			providerToolCallId: 'restored',
+			arguments: args
+		});
+		expect(read.validationFailure).toBeUndefined();
+
+		const tasks = {
+			select: vi.fn().mockReturnThis(),
+			order: vi.fn().mockReturnThis(),
+			is: vi.fn().mockReturnThis(),
+			eq: vi.fn().mockReturnThis(),
+			limit: vi.fn().mockResolvedValue({ data: [task], count: 1, error: null })
+		};
+		const users = {
+			select: vi.fn().mockReturnThis(),
+			eq: vi.fn().mockReturnThis(),
+			maybeSingle: vi.fn().mockResolvedValue({ data: { timezone: 'UTC' }, error: null })
+		};
+		const assertProjectAccess = vi.fn(async () => undefined);
+		const executor = new AgenticChatToolExecutionAdapter(
+			{
+				from: (table: string) => (table === 'users' ? users : tasks)
+			} as never,
+			{
+				createAccessAdapter: () => ({
+					getActorId: vi.fn(),
+					resolveProjectSummaries: vi.fn(),
+					assertProjectAccess,
+					assertEntityAccess: vi.fn()
+				})
+			}
+		);
+		const execution = await executor.execute({
+			...read,
+			executionInput: input,
+			processingToken: PROCESSING_TOKEN,
+			signal
+		});
+		expect(assertProjectAccess).toHaveBeenCalledExactlyOnceWith(projectId, 'read');
+		expect(tasks.eq).toHaveBeenCalledWith('project_id', projectId);
+		expect(execution.result).toMatchObject({ tasks: [expect.objectContaining(task)] });
+		const closing = await collect(
+			invocation.continueWithToolResults!({
+				round: 2,
+				results: [{ ...read, execution }]
+			})
+		);
+		expect(client.stream.mock.calls[2]![0].messages).toContainEqual(
+			expect.objectContaining({
+				role: 'tool',
+				tool_call_id: 'restored',
+				content: expect.stringContaining(task.title)
+			})
+		);
+		expect(closing[0]).toEqual({ type: 'text_delta', text: 'The task is Order the permit.' });
 	});
 
 	it('keeps the full surface when Jev is unavailable', async () => {

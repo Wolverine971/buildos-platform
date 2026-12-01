@@ -18,6 +18,7 @@ import {
 	type ContextEvidenceV1,
 	type ContextFinderDecider,
 	type ContextFinderReadClient,
+	type ContextFinderRecordRef,
 	type ContextFinderResultV1,
 	type ContextPlanV1,
 	buildContextFinderEntities,
@@ -54,6 +55,8 @@ export type ChatContextFinding = {
 	step: Extract<AgenticChatProviderStepV1, { type: 'semantic' }>;
 	/** Evidence block to append to the opening request; null when nothing was found. */
 	injection: string | null;
+	/** Structured references named in this opening message. */
+	reviewRecords?: readonly ContextFinderRecordRef[];
 	/**
 	 * Tools the injection needs mounted: every tool its text tells the agent to read with (the
 	 * section reader for cards and one-line documents, the table tools, a cut record's detail
@@ -181,7 +184,11 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 		let evidence: ContextEvidenceV1;
 		let plan: ContextPlanV1 | null = null;
 		let result: ContextFinderResultV1 | null = null;
-		let snapshot: { block: string; cleanup: boolean } | null = null;
+		let snapshot: {
+			block: string;
+			cleanup: boolean;
+			records: ContextFinderRecordRef[];
+		} | null = null;
 		let carried: (ChatTurnCarry & { block: string }) | null = null;
 		const carryOption = this.options.carry;
 		// Read beside the project load, with its own short limit; a failed or slow read only
@@ -268,15 +275,18 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 				cleanup ? settleWithin(cleanup, graceMs, signal) : null,
 				timeZone ? settleWithin(timeZone, graceMs, signal) : null
 			]);
+			const records: ContextFinderRecordRef[] = [];
 			return {
 				found,
 				carry,
 				snapshot: {
+					records,
 					block: renderProjectSnapshotBlock({
 						project,
 						now: new Date(now()),
 						cleanup: cleanupSet,
-						timeZone: userTimeZone
+						timeZone: userTimeZone,
+						onRecord: (record) => records.push(record)
 					}),
 					cleanup: cleanupSet !== null
 				}
@@ -302,11 +312,19 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 		} else evidence = unavailableContextEvidence(null);
 		if (!carryIn && priorSet) carryIn = readTurnWorkingSetV1(await priorSet, projectId);
 
+		const reviewRecords: ContextFinderRecordRef[] = [];
+		const recordRef = ({ kind, id, title }: ContextFinderRecordRef) =>
+			reviewRecords.push({ kind, id, title, project_id: projectId });
+		if (carried) {
+			for (const row of carried.carryIn.carry) recordRef(row);
+			for (const row of carried.carryIn.scanned) recordRef(row);
+		}
+		for (const row of snapshot?.records ?? []) recordRef(row);
 		const selected = evidence.status === 'selected';
 		const parts = [
 			...(carried ? [carried.block] : []),
 			...(snapshot ? [snapshot.block] : []),
-			...(selected ? [renderContextEvidenceBlock(evidence)] : [])
+			...(selected ? [renderContextEvidenceBlock(evidence, recordRef)] : [])
 		];
 		const injection = parts.length ? parts.join('\n\n') : null;
 		const payload = buildContextSelectionPayload({
@@ -341,6 +359,7 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 				eventPayload: payload
 			},
 			injection,
+			...(reviewRecords.length ? { reviewRecords } : {}),
 			...(toolPins.length ? { toolPins } : {})
 		};
 	}

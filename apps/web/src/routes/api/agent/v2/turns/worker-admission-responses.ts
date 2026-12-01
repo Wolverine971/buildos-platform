@@ -98,9 +98,22 @@ export function workerIdempotencyConflictResponse(): Response {
 /** Maps a failed preparation or admission to the private error response. */
 export function workerAdmissionErrorResponse(
 	error: unknown,
-	phase: WorkerAdmissionPhase
+	phase: WorkerAdmissionPhase,
+	existingTurn: boolean
 ): Response {
 	if (error instanceof AgenticChatWorkerPreparationError) {
+		if (error.code === 'knowledge_scope_unavailable') {
+			// A replay may be unable to hydrate an entry that was readable at its original
+			// admission. Keep the browser following that turn instead of offering a new send.
+			if (existingTurn) return workerAdmissionUnavailableResponse();
+			return privateResponse(
+				ApiResponse.error(
+					"BuildOS couldn't load every knowledge entry for this message. Check your selection and try again.",
+					HttpStatus.CONFLICT,
+					'WORKER_KNOWLEDGE_SCOPE_UNAVAILABLE'
+				)
+			);
+		}
 		if (error.code === 'capability_unavailable') {
 			return privateResponse(
 				ApiResponse.error(

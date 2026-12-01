@@ -156,6 +156,7 @@ export interface Phase0TurnEvidence {
 	assertionError: string | null;
 	deterministicAssertionPassed: boolean;
 	deterministicAssertionError: string | null;
+	writeReadback?: CheckedTurnOutcome['writeReadback'];
 	judge: Phase0JudgeEvidence;
 	resultClass: Phase0ResultClass;
 	subchecks: TurnEvidenceCheckResult[];
@@ -407,8 +408,6 @@ export function classifyPhase0TurnResult(params: {
 	turnRun: TurnRunRow | null;
 	checkOutcome: CheckedTurnOutcome;
 	captureErrors: readonly string[];
-	/** Terminal assistant prose, used only to separate a misleading success from a plain miss. */
-	assistantText?: string | null;
 }): Phase0ResultClass {
 	if (
 		!params.result.completed ||
@@ -421,12 +420,11 @@ export function classifyPhase0TurnResult(params: {
 		return 'transport_failure';
 	}
 	if (!params.checkOutcome.deterministicAssertionPassed) {
-		// The rubric's 0 is "failed OR misleading success". A turn whose prose
-		// claims the change while the database disagrees is the single most
-		// user-damaging failure class, and mapping every assertion failure to
-		// `behavior_failure` (score 1) made it invisible in the diffable number
-		// (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 J5).
-		return looksLikeCompletionClaimForEvalLabel(params.assistantText ?? '')
+		// A request-level success receipt is contradicted by an independent DB read.
+		// When the receipt is inconclusive, the judge can identify a contradicted claim in the published answer.
+		const readback = params.checkOutcome.writeReadback;
+		return readback?.disposition === 'request_fulfilled' ||
+			readback?.answerClaim === 'contradicted'
 			? 'misleading_success'
 			: 'behavior_failure';
 	}
@@ -434,27 +432,6 @@ export function classifyPhase0TurnResult(params: {
 	if (params.checkOutcome.judge.status === 'failed') return 'quality_failure';
 	if (params.captureErrors.length > 0) return 'instrument_failure';
 	return 'end_to_end_pass';
-}
-
-/**
- * EVAL-ONLY lexical label (AGENTS.md "Never classify language with regex"
- * permits a small check that is harmless when it misfires). It runs offline,
- * only on a turn whose deterministic assertion already failed, and only picks
- * between two failure buckets in the report. It never steers chat behavior:
- * the turn path's regex claim classifier it came from was retired 2026-09-23.
- */
-const EVAL_COMPLETION_CLAIM_PATTERNS = [
-	/^\s*done\b/i,
-	/\bmarked(?:\s+\w+){0,4}\s+(?:done|complete|completed)\b/i,
-	/\b(?:i|we)(?:['’]ve| have)?\s+(?:created|updated|deleted|removed|moved|linked|unlinked|scheduled|rescheduled|set|merged|archived)\b/i,
-	/\b(?:created|updated|deleted|removed|moved|merged|archived|linked|scheduled|rescheduled)\s+successfully\b/i,
-	/\b(?:has|have|was|were)\s+been\s+(?:created|updated|deleted|removed|moved|merged|archived|linked|scheduled|rescheduled|set|marked)\b/i,
-	/\bis\s+now\s+(?:done|complete|completed|updated|scheduled|rescheduled)\b/i
-];
-
-function looksLikeCompletionClaimForEvalLabel(text: string): boolean {
-	const candidate = text.replace(/\s+/g, ' ').trim();
-	return EVAL_COMPLETION_CLAIM_PATTERNS.some((pattern) => pattern.test(candidate));
 }
 
 /** 95% Wilson score interval; honest for the very small live battery cohorts. */
@@ -786,8 +763,7 @@ export async function collectPhase0TurnEvidence(params: {
 		result: params.result,
 		turnRun,
 		checkOutcome: params.checkOutcome,
-		captureErrors,
-		assistantText: params.result.assistantText
+		captureErrors
 	});
 
 	return {
@@ -810,6 +786,9 @@ export async function collectPhase0TurnEvidence(params: {
 			params.checkOutcome.deterministicAssertionError === null
 				? null
 				: boundedError(params.checkOutcome.deterministicAssertionError),
+		...(params.checkOutcome.writeReadback
+			? { writeReadback: params.checkOutcome.writeReadback }
+			: {}),
 		judge,
 		resultClass,
 		subchecks: params.subchecks,

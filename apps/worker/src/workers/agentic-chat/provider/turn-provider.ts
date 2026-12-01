@@ -29,8 +29,9 @@ import {
 } from './review/lanes';
 import {
 	type ProviderPass,
+	isUsableSynthesisPartial,
 	startProviderPass,
-	streamDirectWriteReceipt,
+	streamReviewedWriteReceipt,
 	streamForcedSynthesis
 } from './forced-synthesis';
 import { canonicalError, canonicalFinishedReason, normalizeUsage, providerError } from './protocol';
@@ -38,6 +39,7 @@ import { throwIfAborted } from '../shared/abortable-deadline';
 import { sha256Hex } from '../shared/identity-hash';
 import { combineAbortSignals } from '../turn/executor-helpers';
 import type { AgenticChatContextFinderPort, ChatContextFinding } from './chat-context-finder';
+import { appendIndexedContext } from './review/grounded-ids';
 import {
 	type AgenticChatDocumentEditPreviewPort,
 	previewDocumentEditCalls
@@ -126,6 +128,7 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 
 	constructor(
 		private readonly ports: {
+			orchestrationTokenBudget?: number;
 			client: AgenticChatTurnProviderClientPortV1;
 			/** Distinct model lane that adjudicates held mutation batches. */
 			semanticReviewer?: AgenticChatTurnProviderClientPortV1;
@@ -223,7 +226,8 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 			executionInput,
 			lease,
 			semanticReviewRequired: Boolean(this.ports.semanticReviewer),
-			maxProviderRounds: this.maxProviderRounds
+			maxProviderRounds: this.maxProviderRounds,
+			orchestrationTokenBudget: this.ports.orchestrationTokenBudget
 		});
 		return {
 			promptSnapshot,
@@ -316,8 +320,8 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 				return streamForcedSynthesis(this.laneContext, next.request, next.usage, state, {
 					clarification: next.clarification
 				});
-			case 'direct_write_receipt':
-				return streamDirectWriteReceipt(this.laneContext, next.text, next.usage, state);
+			case 'reviewed_write_receipt':
+				return streamReviewedWriteReceipt(this.laneContext, next.text, next.usage, state);
 		}
 	}
 
@@ -345,7 +349,9 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 				? {
 						pressure: () => state.recordOutputBudgetPressure(),
 						claimRecovery: () => state.claimOutputBudgetRecovery(),
-						canClaimRecovery: () => state.canClaimOutputBudgetRecovery()
+						canClaimRecovery: () => state.canClaimOutputBudgetRecovery(),
+						canRecoverSavedWriteAnswer: () =>
+							Boolean(state.renderWriteReceiptFallback())
 					}
 				: undefined
 		);
@@ -436,7 +442,14 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 				request = appendWebResearchRules(request);
 				const found = finding ? await finding : null;
 				const injectionIndex = found?.injection ? request.messages.length : null;
-				if (found?.injection) request = appendSystemInstruction(request, found.injection);
+				if (found?.injection) {
+					request = appendIndexedContext(
+						request,
+						found.injection,
+						'finder_record_index',
+						found.reviewRecords ?? []
+					);
+				}
 				// Selection ran before the context existed; keep what its cards are read with.
 				request = mountToolPins(request, surface, found?.toolPins);
 				state.setCurrentRequest(request);
@@ -526,6 +539,8 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 				// happens to it next (direct, withheld for review, or refused).
 				state.writeCommission.recordProposedCalls(calls);
 				const passUsage = normalizeUsage(event.usage);
+				if (passUsage && passUsage.promptTokens > 0)
+					state.recordActingPromptUsage(request, passUsage.promptTokens);
 				// The opening pass has no prior usage to fold in; combining with
 				// null would erase the pass usage instead of carrying it.
 				const usage = initial ? passUsage : combineUsage(priorUsage, passUsage);
@@ -802,6 +817,39 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 				yield { type: 'finish', finishedReason, usage };
 			}
 			if (!finished) throw providerError('provider_missing_done', 'unknown');
+		} catch (error) {
+			throwIfAborted(request.signal);
+			// A post-write continuation can call tools. Discard any incomplete
+			// proposal and its lead-in; only a prose-only attempt may contribute
+			// a partial answer. Keep verification and review faults on their own paths.
+			if (
+				initial ||
+				keepLease ||
+				!(error instanceof AgenticChatProviderExecutionError) ||
+				![
+					'provider_stream_error',
+					'provider_missing_done',
+					'provider_no_assistant_text',
+					'provider_tool_not_allowlisted'
+				].includes(error.code)
+			)
+				throw error;
+			const receipt = state.renderWriteReceiptFallback();
+			if (!receipt) throw error;
+			const unfinished = state.getRequestCompletionFallback();
+			const partial =
+				!unfinished && toolCalls.size === 0 && isUsableSynthesisPartial(assistantCandidate);
+			yield textDelta(unfinished ?? (partial ? assistantCandidate.trim() : receipt));
+			state.advance({ type: 'finish' });
+			yield {
+				type: 'finish',
+				finishedReason: unfinished
+					? 'mutation_unfulfilled'
+					: partial
+						? 'synthesis_recovered'
+						: 'synthesis_receipt_fallback',
+				usage: priorUsage
+			};
 		} finally {
 			// The wrapper has not started while context selection is yielded, so
 			// closing it cannot run its finally. Stop its eager network request here.

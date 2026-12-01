@@ -154,6 +154,7 @@ export const POST: RequestHandler = async ({ request, locals: { safeGetSession, 
 	// Everything before the admission RPC writes nothing, so a failure there is
 	// reported as "not sent" instead of "maybe sent".
 	let phase: WorkerAdmissionPhase = 'preparation';
+	let existingTurn = false;
 	try {
 		const command = {
 			clientTurnId: parsed.data.clientTurnId,
@@ -217,6 +218,7 @@ export const POST: RequestHandler = async ({ request, locals: { safeGetSession, 
 		const decision = await decisionPromise;
 		if (!decision.ok) return privateResponse(decision.response);
 		decisionId = decision.decisionId;
+		existingTurn = decision.existingTurn;
 		const prepared = await preparationPromise;
 		if (!prepared.ok) throw prepared.error;
 		let preparation = prepared.value;
@@ -360,6 +362,6 @@ export const POST: RequestHandler = async ({ request, locals: { safeGetSession, 
 			userId: user.id,
 			clientTurnId: parsed.data.clientTurnId
 		});
-		return workerAdmissionErrorResponse(error, phase);
+		return workerAdmissionErrorResponse(error, phase, existingTurn);
 	}
 };

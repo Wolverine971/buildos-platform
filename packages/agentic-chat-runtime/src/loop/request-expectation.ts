@@ -29,10 +29,10 @@ export function requestExpectationsMatch(a: TurnContract, b: TurnContract): bool
 }
 
 /**
- * Only the first durable batch approval, before any write, can establish the
- * request expectation. Later approvals must never shrink it to the work done.
- * Old approvals without this field remain unverified, rather than acquiring an
- * expectation retrospectively. The result must echo the reviewed arguments.
+ * Only the first durable batch approval can establish the request expectation.
+ * A direct write can precede the first independent review when another stage
+ * needs its returned ID. In that case require the worker-stamped reviewer
+ * identity. Later approvals can never replace a missing or frozen checklist.
  */
 export function extractReviewedRequestExpectation(
 	executions: readonly FastToolExecution[] | null | undefined
@@ -47,12 +47,17 @@ function firstReviewedRequestApproval(
 	execution: FastToolExecution;
 	index: number;
 } | null {
+	let priorWrite = false;
 	for (const [index, execution] of (executions ?? []).entries()) {
-		if (isWriteLedgerToolExecution(execution)) return null;
+		if (isWriteLedgerToolExecution(execution)) {
+			priorWrite = true;
+			continue;
+		}
 		if (execution.toolCall.function.name !== APPROVE_MUTATION_BATCH_REVIEW_TOOL_NAME) continue;
 		if (!execution.result.success) continue;
 		const result = execution.result.result;
 		if (result?.status !== 'mutation_batch_review_approved') continue;
+		if (priorWrite && result.decided_by !== 'contract_reviewer') return null;
 		try {
 			const args = JSON.parse(execution.toolCall.function.arguments);
 			if (

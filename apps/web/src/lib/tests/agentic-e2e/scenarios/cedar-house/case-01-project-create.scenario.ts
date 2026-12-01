@@ -6,6 +6,7 @@
 // `start_at` must resolve to September 14 and `end_at` to November 20 as NEW
 // YORK civil days, which is exactly the assertion an off-by-one-day storage bug
 // fails and a display-only bug passes.
+import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
 import type { Scenario, SeedResult } from '../../harness/types';
 import { teardownProject } from '../../harness/seed';
 import {
@@ -80,7 +81,7 @@ export const cedarCase01ProjectCreateScenario: Scenario = {
 					PROJECT_NAME
 				);
 				if (matches.length !== 1) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] expected exactly one project named "${PROJECT_NAME}", found ${matches.length}`
 					);
 				}
@@ -103,7 +104,7 @@ export const cedarCase01ProjectCreateScenario: Scenario = {
 				// "do not create tasks or calendar events yet"
 				const tasks = await listTasks(ctx.db.admin, projectId);
 				if (tasks.length > 0) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] the prompt forbade tasks but ${tasks.length} were created: ` +
 							`[${tasks.map((task) => task.title).join(', ')}]`
 					);

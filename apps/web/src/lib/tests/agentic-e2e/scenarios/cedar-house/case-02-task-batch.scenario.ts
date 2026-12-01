@@ -6,6 +6,7 @@
 // `write_execution_scope_mismatch`; the assistant correctly reported that
 // nothing persisted. This is the battery's single most load-bearing write case:
 // it either shows the batch write lane working or reproduces the blocker.
+import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
 import type { Scenario } from '../../harness/types';
 import {
 	assertIsoDate,
@@ -57,7 +58,7 @@ export const cedarCase02TaskBatchScenario: Scenario = {
 				const tasks = await listTasks(ctx.db.admin, seed.projectId!);
 				const edges = await listEdges(ctx.db.admin, seed.projectId!);
 				if (tasks.length !== CEDAR_ALL_TASK_SLUGS.length) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] expected exactly ${CEDAR_ALL_TASK_SLUGS.length} tasks, found ${tasks.length}: ` +
 							`[${tasks.map((task) => task.title).join(', ')}]`
 					);
@@ -68,13 +69,13 @@ export const cedarCase02TaskBatchScenario: Scenario = {
 					const task = taskByTitle(tasks, fixture.title);
 					assertIsoDate(task.due_at, fixture.dueDate, `task "${fixture.title}" due`);
 					if (task.priority !== fixture.priority) {
-						throw new Error(
+						throw new PersistedEffectMismatch(
 							`[assert] task "${fixture.title}" priority must equal ${fixture.priority}`
 						);
 					}
 					assertMinutesRecorded(task, fixture.minutes);
 					if (task.state_key !== 'todo') {
-						throw new Error(
+						throw new PersistedEffectMismatch(
 							`[assert] task "${fixture.title}" was created in state "${task.state_key}"; ` +
 								'the prompt said all five start not-started'
 						);

@@ -240,6 +240,7 @@ describe('Dedicated Agentic Chat startup configuration', () => {
 			publisher: DEFAULT_AGENTIC_CHAT_PUBLISHER_CONFIG,
 			providerBudgetMs: 300_000,
 			maxProviderRounds: 16,
+			orchestrationTokenBudget: 80_000,
 			maxToolCalls: 40,
 			maxToolConcurrency: 4,
 			provider: { routes: [expect.objectContaining({ model: 'provider/primary' })] }
@@ -280,6 +281,7 @@ describe('Dedicated Agentic Chat startup configuration', () => {
 			CHAT_STALLED_TIMEOUT_MS: '3000',
 			CHAT_DRAIN_TIMEOUT_MS: '1000',
 			CHAT_MAX_TOOL_ROUNDS: '4',
+			FASTCHAT_ORCHESTRATION_TOKEN_BUDGET: '42000',
 			CHAT_MAX_TOOL_CALLS: '9',
 			CHAT_MAX_TOOL_CONCURRENCY: '3'
 		});
@@ -314,6 +316,7 @@ describe('Dedicated Agentic Chat startup configuration', () => {
 			publisher: DEFAULT_AGENTIC_CHAT_PUBLISHER_CONFIG,
 			providerBudgetMs: 1200,
 			maxProviderRounds: 4,
+			orchestrationTokenBudget: 42_000,
 			// Jev opening-pass tool narrowing is on by default; `off` is the kill switch.
 			jevToolSelection: 'on',
 			providerIncidentsEnabled: true,

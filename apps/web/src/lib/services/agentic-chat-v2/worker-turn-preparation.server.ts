@@ -261,6 +261,7 @@ export type AgenticChatWorkerPreparationErrorCode =
 	| 'invalid_command'
 	| 'access_denied'
 	| 'session_conflict'
+	| 'knowledge_scope_unavailable'
 	| 'capability_unavailable'
 	| 'database_error'
 	| 'protocol_error';
@@ -468,6 +469,15 @@ async function prepareWorkerAdmission(
 		typeof sessionIntent.session?.summary === 'string' ? sessionIntent.session.summary : null;
 	const knowledgeFocus = await knowledgeFocusRead;
 	const knowledgeSelection = await knowledgeSelectionRead;
+	if (
+		(input.command.knowledgeFocus && !knowledgeFocus) ||
+		(input.command.knowledgeSelection && !knowledgeSelection)
+	) {
+		throw new AgenticChatWorkerPreparationError(
+			'knowledge_scope_unavailable',
+			'The requested knowledge scope could not be loaded in full'
+		);
+	}
 	// A new chat remembers the entry it was started about, so it reopens about the same one.
 	const agentMetadata =
 		sessionIntent.session?.agent_metadata ??

@@ -420,6 +420,30 @@ export interface ContextUsageSnapshot {
 	} | null;
 }
 
+// Working input budget for the chat read loop. The UI has its own conversation-length budget.
+export const DEFAULT_ORCHESTRATION_TOKEN_BUDGET = 80_000;
+
+export function buildContextUsageSnapshot(params: {
+	estimatedTokens: number;
+	tokenBudget: number;
+}): ContextUsageSnapshot {
+	const { estimatedTokens, tokenBudget } = params;
+	const usagePercent = Math.min(Math.round((estimatedTokens / tokenBudget) * 100), 999);
+	const tokensRemaining = Math.max(tokenBudget - estimatedTokens, 0);
+	const status: ContextUsageSnapshot['status'] =
+		estimatedTokens > tokenBudget ? 'over_budget' : usagePercent >= 85 ? 'near_limit' : 'ok';
+
+	return {
+		estimatedTokens,
+		tokenBudget,
+		usagePercent,
+		tokensRemaining,
+		status,
+		lastCompressedAt: null,
+		lastCompression: null
+	};
+}
+
 /**
  * A thinking-block row the browser builds from `skill_load` tool calls. The
  * worker never streams this event; it is not part of AgentSSEMessage.

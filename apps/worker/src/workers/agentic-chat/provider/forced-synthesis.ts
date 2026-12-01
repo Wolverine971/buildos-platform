@@ -70,13 +70,10 @@ export function startProviderPass<T>(pass: AsyncGenerator<T>): AsyncGenerator<T>
 }
 
 /**
- * The closing answer for a simple direct write that fully landed, rendered
- * from the durable write ledger instead of a tool-free model pass. It emits
- * what a successful
- * synthesis pass emits — one text delta, then `finish` carrying the usage
- * already spent — with no provider call.
+ * Emit a fulfilled, independently reviewed receipt-only response with the
+ * same text/finish events and accumulated usage as a normal closing answer.
  */
-export async function* streamDirectWriteReceipt(
+export async function* streamReviewedWriteReceipt(
 	context: Pick<ProviderLaneContext, 'ports'>,
 	text: string,
 	priorUsage: AgenticChatProviderUsageV1 | null,
@@ -97,7 +94,7 @@ export async function* streamDirectWriteReceipt(
  * floor sits just above a disposable lead-in ("Here are", "Let me check"), which
  * is worse than an honest failure because it reads as a complete answer.
  */
-function isUsableSynthesisPartial(text: string): boolean {
+export function isUsableSynthesisPartial(text: string): boolean {
 	const normalized = text.replace(/\s+/g, ' ').trim();
 	if (normalized.length < 20) return false;
 	return normalized.split(' ').filter(Boolean).length >= 3;

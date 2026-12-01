@@ -190,7 +190,7 @@ export function rejectUnapprovedMutations(
 				...(spec.operationName ? { op: spec.operationName } : {}),
 				errors: [
 					`Mutation ${call.name} is outside the independently approved turn contract. ` +
-						'Do not execute it; either finish from the approved effects or declare a new exact contract for independent review.'
+						'Use the saved receipts to finish, or propose the still-needed calls for independent review.'
 				]
 			}
 		];

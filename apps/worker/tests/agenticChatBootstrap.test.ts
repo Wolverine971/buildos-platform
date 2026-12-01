@@ -647,7 +647,7 @@ describe('summarizeAgenticChatEffectiveSettingsV1', () => {
 				providerIncidents: true,
 				contextFinderChatUsers: 2
 			},
-			limits: { maxToolRounds: 16, maxToolCalls: 40 }
+			limits: { maxToolRounds: 16, maxToolCalls: 40, orchestrationTokenBudget: 80_000 }
 		});
 		// Retired with tasker 136: always on, so no longer a switch to report.
 		for (const key of [

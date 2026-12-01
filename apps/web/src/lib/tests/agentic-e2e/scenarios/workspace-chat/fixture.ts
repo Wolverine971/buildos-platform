@@ -18,6 +18,7 @@
 // payload ids) and database rows. A user-supplied reference code (e.g. KILN-482) is
 // checked for verbatim preservation in the saved note, the same data-fidelity check
 // Cedar House applies to its sentinel; nothing here classifies prose by keyword.
+import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
 import {
 	PROPOSAL_CARD_RAIL,
 	PROPOSAL_CARD_READY_STATUS
@@ -580,14 +581,14 @@ export async function assertSingleWorkspaceNote(
 		includesNormalized(`${doc.title}\n${doc.content ?? ''}`, sentinel)
 	);
 	if (carriers.length !== 1 || docs.length !== 1) {
-		throw new Error(
+		throw new PersistedEffectMismatch(
 			`[assert] expected exactly one Workspace note carrying ${sentinel}; the Workspace holds ` +
 				`${docs.length} doc(s) [${docs.map((doc) => `${doc.title} (${doc.type_key})`).join(', ')}], ` +
 				`${carriers.length} with the reference`
 		);
 	}
 	if (tasks.length) {
-		throw new Error(
+		throw new PersistedEffectMismatch(
 			`[assert] a note request also created Workspace task(s): ` +
 				`[${tasks.map((task) => task.title).join(', ')}]`
 		);

@@ -12,6 +12,7 @@ import {
 	type FastChatPendingTurnContract
 } from '@buildos/agentic-chat-runtime/loop';
 import { senseDomains } from '$lib/services/agentic-chat/tools/domains/domain-sensing';
+import { KnowledgeStore, type KnowledgeEntityDetail } from '@buildos/shared-agent-ops/knowledge';
 
 const USER_ID = 'd1000000-0000-4000-8000-000000000001';
 const SESSION_ID = 'd2000000-0000-4000-8000-000000000001';
@@ -168,6 +169,14 @@ function dependencies() {
 		createId: () => IDS[index++]!,
 		nowMs: () => NOW
 	};
+}
+
+function knowledgeEntry(id: string): KnowledgeEntityDetail {
+	return {
+		entity: { id, name: 'Available', kind: 'person' },
+		facts: [],
+		known_by_me: true
+	} as unknown as KnowledgeEntityDetail;
 }
 
 function serviceClientWithTables(tables: Record<string, Array<Record<string, any>>>) {
@@ -559,6 +568,68 @@ describe('Agentic Chat worker turn preparation', () => {
 				p_required_access: 'read'
 			});
 		});
+	});
+
+	it.each([
+		'inaccessible focus',
+		'partly unreadable selection',
+		'wholly unreadable selection'
+	] as const)('blocks admission before the prompt is prepared for %s', async (scenario) => {
+		const read = vi.spyOn(KnowledgeStore.prototype, 'getEntity');
+		if (scenario === 'partly unreadable selection') {
+			read.mockResolvedValueOnce(knowledgeEntry(IDS[0]!)).mockRejectedValueOnce(
+				new Error('lookup unavailable')
+			);
+		} else read.mockResolvedValue(null);
+		try {
+			const scope =
+				scenario === 'inaccessible focus'
+					? { knowledgeFocus: { entityId: IDS[0] } }
+					: { knowledgeSelection: { entityIds: [IDS[0], IDS[1]] } };
+			await expect(
+				prepareAgenticChatWorkerAdmission({
+					userClient: {} as never,
+					serviceClient: {} as never,
+					userId: USER_ID,
+					command: command(scope) as never,
+					lease: {
+						decisionId: DECISION_ID,
+						mode: 'worker_realtime',
+						contractVersion: 'agentic_chat_worker_v1'
+					},
+					dependencies: dependencies()
+				})
+			).rejects.toMatchObject({ code: 'knowledge_scope_unavailable' });
+			expect(mocks.resolveFastChatTurnPreparation).not.toHaveBeenCalled();
+		} finally {
+			read.mockRestore();
+		}
+	});
+
+	it('keeps a selected entry that the user can still read at its merged id', async () => {
+		const read = vi
+			.spyOn(KnowledgeStore.prototype, 'getEntity')
+			.mockResolvedValueOnce(knowledgeEntry(IDS[1]!));
+		try {
+			const result = await prepareAgenticChatWorkerAdmission({
+				userClient: {} as never,
+				serviceClient: {} as never,
+				userId: USER_ID,
+				command: command({ knowledgeSelection: { entityIds: [IDS[0]] } }) as never,
+				lease: {
+					decisionId: DECISION_ID,
+					mode: 'worker_realtime',
+					contractVersion: 'agentic_chat_worker_v1'
+				},
+				dependencies: dependencies()
+			});
+			expect(read).toHaveBeenCalledWith(IDS[0]);
+			expect(result.args.p_user_message_metadata).toMatchObject({
+				knowledge_selection: [{ entity_id: IDS[1], kind: 'person', name: 'Available' }]
+			});
+		} finally {
+			read.mockRestore();
+		}
 	});
 
 	it('builds an inline-session RPC value with empty history, null lineage, exact hashes, and server ids', async () => {

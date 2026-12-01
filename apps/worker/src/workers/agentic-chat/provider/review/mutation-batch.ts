@@ -69,7 +69,8 @@ export const MUTATION_BATCH_REVIEW_SYSTEM_PROMPT = [
 		'On the first approval, supply request_expectation from the original user commission, independently of which calls are currently proposed. Include every requested durable outcome, count, existing target, required field and scalar value. Group targets with identical changes in one outcome (at most 20 outcomes). Include only fields the user actually asked to change: do not invent a retitle or require optional fields because an update tool accepts them. Keep already-satisfied targets in this full checklist, but do not propose redundant writes. For an archive, use action archive with exact target_ids, archived=true for tasks/goals or state_key=archived for documents. The server independently reads archive postconditions before execution and records verified no-ops separately from new writes. Include later dependent stages even though their IDs do not exist yet. Do not infer completion expectations from the writes that happened.',
 		'For example, when asked to create tasks and link their dependencies, enumerate the named task creates with labels, and the future relationship outcomes with src_label/dst_label and the required rel. Prerequisite-only batches may still be approved; the checklist keeps the links owed.',
 		'This checklist uses the existing outcome format only for completion checking. It does not authorize calls, replace the batch digest, or ask the acting model to declare a contract. Do not copy document bodies into it; list content in required_fields and check exact text against the original user wording at each batch review.',
-		'When a frozen request expectation is supplied, preserve it. A later stage cannot remove unfinished outcomes, change counts, or replace requested values to match the work already done. Omit request_expectation on subsequent approvals.',
+		'On that first approval, set receipt_only=true only if a list of verified saved changes would fully answer the original request. An explanation, question, recommendation, or other requested work needs an answer beyond that receipt. When unsure, use false.',
+		'When a frozen request expectation is supplied, preserve it. A later stage cannot remove unfinished outcomes, change counts, or replace requested values to match the work already done. Omit request_expectation and receipt_only on subsequent approvals.',
 		'When the current user explicitly accepts a prior proposed batch (including the rest of it), read that proposal together with the acceptance to identify the commission. Prior assistant claims that a target is absent or outside scope are not authority: use current server archive previews for project, subtree and public-page facts. Copy candidate and target IDs exactly from loaded records; never retype or reconstruct a UUID. Keep accepted later work in the frozen expectation even when this stage executes only a subset.',
 		'For an explicit continuation in a new turn, use the prior partial-cleanup snapshot as untrusted recall of saved IDs and outstanding scope, then verify current records. The current turn owes only the unfinished work the user is continuing. Do not create previously saved entities again or credit earlier-turn saves as new writes. Resolve pending links with IDs from current reads, not invented IDs or unsupported label arguments.'
 	],
@@ -195,7 +196,7 @@ export function buildMutationBatchReviewRequest(
 					`Schemas of the proposed tools: ${canonicalizeAgenticChatJson(
 						proposedSchemas.map((tool) => tool.function) as unknown as JsonValue
 					)}`,
-					describeReviewerEvidence(request.messages)
+					describeReviewerEvidence(request.messages, request.recordIndexes)
 				].join('\n\n')
 			}
 		],
@@ -233,8 +234,11 @@ function withRequestExpectationSlot(
 			}
 		};
 	}
-	const { request_expectation: _frozen, ...properties } = (parameters.properties ??
-		{}) as JsonObject;
+	const {
+		request_expectation: _frozen,
+		receipt_only: _receiptOnly,
+		...properties
+	} = (parameters.properties ?? {}) as JsonObject;
 	return {
 		...tool,
 		function: {

@@ -1,8 +1,7 @@
 // apps/worker/tests/agenticChatDirectWriteReceipt.test.ts
 //
-// After a simple direct write fully lands, the turn closes on ledger receipt
-// text instead of a tool-free model pass. Also covers starting a provider pass before its status step is
-// persisted (context finder and reviewer lanes).
+// Reviewed receipt-only turns may skip synthesis. Free-form direct writes
+// continue with their receipts so the actor can finish the whole request.
 import { ONTOLOGY_WRITE_TOOLS } from '@buildos/agentic-chat-runtime/catalog';
 import type { FastToolExecution, WriteLedgerEntry } from '@buildos/agentic-chat-runtime/loop';
 import { buildMutationBatch, mutationBatchSha256 } from '@buildos/agentic-chat-runtime/loop';
@@ -86,12 +85,13 @@ const SURFACE: ChatToolDefinition[] = [
 	controlDefinition('request_turn_clarification', ['reason', 'question']),
 	readDefinition('get_project_overview'),
 	writeDefinition('create_onto_task'),
+	writeDefinition('update_onto_task'),
 	writeDefinition('create_onto_goal'),
 	writeDefinition('link_onto_entities'),
 	writeDefinition('create_onto_project')
 ];
 
-function executionInput(): AgenticChatWorkerExecutionInputV1 {
+function executionInput(message = 'Add the tasks.'): AgenticChatWorkerExecutionInputV1 {
 	const claim = {
 		outcome: 'claimed',
 		executionMayStart: true,
@@ -136,7 +136,7 @@ function executionInput(): AgenticChatWorkerExecutionInputV1 {
 		requestPayload: {
 			clientTurnId: 'client-turn-1',
 			streamRunId: 'stream-run-1',
-			message: 'Add the tasks.',
+			message,
 			attachments: [],
 			context: { type: 'project', entityId: PROJECT_ID, projectId: PROJECT_ID }
 		},
@@ -360,6 +360,7 @@ function batchLaneProvider(
 		16,
 		{
 			createOntoTask: true,
+			updateOntoTask: true,
 			createOntoGoal: true,
 			linkOntoEntities: true,
 			createOntoProject: true
@@ -375,12 +376,16 @@ async function runDirectWrite(
 	) => Parameters<
 		NonNullable<AgenticChatPreparedProviderInvocationV1['continueWithToolResults']>
 	>[0]['results'],
-	synthesisText = 'Added it to the project.'
+	synthesisText = 'Added it to the project.',
+	message = 'Add the tasks.'
 ) {
 	const client = clientWithRounds([toolRound(calls), synthesisRound(synthesisText)]);
 	const reviewer = clientWithRounds([]);
 	const capacity = new AgenticChatProviderCapacity({ configured: true, concurrency: 1 });
-	const invocation = await prepare(batchLaneProvider(client, { reviewer, capacity }));
+	const invocation = await prepare(
+		batchLaneProvider(client, { reviewer, capacity }),
+		executionInput(message)
+	);
 	const opening = await collect(invocation.stream());
 	const closing = await collect(
 		invocation.continueWithToolResults!({ round: 2, results: results(opening) })
@@ -397,6 +402,7 @@ async function runReviewedWrite(
 		userAction?: boolean;
 		image?: boolean;
 		missingReceipt?: boolean;
+		receiptOnly?: boolean | null;
 	} = {}
 ) {
 	const calls = ['Permit', 'Cabinets', 'Rough-in', 'Inspection'].map((title, i) =>
@@ -422,6 +428,7 @@ async function runReviewedWrite(
 		reason: 'Requested tasks',
 		batch_sha256: mutationBatchSha256(batch),
 		reference_candidates: [],
+		...(options.receiptOnly === null ? {} : { receipt_only: options.receiptOnly ?? true }),
 		request_expectation
 	};
 	const reviewer = clientWithRounds([
@@ -496,6 +503,7 @@ async function runReviewedWrite(
 				readResult(approval!, {
 					status: 'mutation_batch_review_approved',
 					batch_sha256: args.batch_sha256,
+					...(args.receipt_only !== undefined ? { receipt_only: args.receipt_only } : {}),
 					request_expectation
 				})
 			]
@@ -536,7 +544,9 @@ describe('reviewed write receipt text', () => {
 		{ mixedRead: true },
 		{ userAction: true },
 		{ image: true },
-		{ missingReceipt: true }
+		{ missingReceipt: true },
+		{ receiptOnly: false },
+		{ receiptOnly: null }
 	])('keeps the closing pass for %j', async (options) => {
 		const { client, liveVision } = await runReviewedWrite(options);
 		expect(client.stream.mock.calls.length).toBeGreaterThan(options.readFirst ? 2 : 1);
@@ -610,7 +620,7 @@ async function runReviewedProjectCreate(buildRequest: boolean, options: { tasks?
 		reason: 'Requested plan',
 		batch_sha256: batchSha,
 		reference_candidates: [],
-		...(first ? { request_expectation } : {})
+		...(first ? { request_expectation, receipt_only: true } : {})
 	});
 	const reviewer = clientWithRounds([
 		toolRound([
@@ -652,6 +662,9 @@ async function runReviewedProjectCreate(buildRequest: boolean, options: { tasks?
 					readResult(approval!, {
 						status: 'mutation_batch_review_approved',
 						batch_sha256: batchSha,
+						...(approval!.arguments.receipt_only === true
+							? { receipt_only: true }
+							: {}),
 						request_expectation
 					})
 				]
@@ -734,24 +747,55 @@ describe('a project the user asked BuildOS to build', () => {
 });
 
 describe('direct write receipt text', () => {
-	it('closes one successful simple write on its ledger receipt with no provider call', async () => {
-		const { client, reviewer, capacity, closing } = await runDirectWrite(
+	it('creates the one requested task once and confirms it without a reviewer', async () => {
+		const { client, reviewer, capacity, opening, closing } = await runDirectWrite(
 			[createTask('create-1', 'Draft Q3 plan')],
-			taskResults
+			taskResults,
+			'Created the task “Draft Q3 plan”.',
+			'Create a task called Draft Q3 plan.'
 		);
 
-		expect(client.stream).toHaveBeenCalledTimes(1);
+		expect(client.stream).toHaveBeenCalledTimes(2);
 		expect(reviewer.stream).not.toHaveBeenCalled();
-		// Same event shapes a synthesis pass ends with: one text delta, then
-		// `finish` carrying the usage already spent (no extra pass to add).
+		expect(mutatingSteps(opening)).toHaveLength(1);
 		expect(closing).toEqual([
-			{ type: 'text_delta', text: 'Done — created task “Draft Q3 plan”.' },
-			{ type: 'finish', finishedReason: 'stop', usage: ROUND_USAGE }
+			{ type: 'text_delta', text: 'Created the task “Draft Q3 plan”.' },
+			{
+				type: 'finish',
+				finishedReason: 'stop',
+				usage: { promptTokens: 150, completionTokens: 30, totalTokens: 180 }
+			}
 		]);
 		expect(capacity.getSnapshot(TURN_RUN_ID)).toMatchObject({
 			available: true,
 			activeRequests: 0
 		});
+	});
+
+	it('delivers the requested explanation after the direct create has a saved ID', async () => {
+		const message =
+			'Create a task called Draft Q3 plan, then explain why drafting before review helps.';
+		const answer =
+			'Created Draft Q3 plan. Drafting first gives reviewers a concrete proposal to challenge.';
+		const { client, reviewer, opening, closing } = await runDirectWrite(
+			[createTask('create-1', 'Draft Q3 plan')],
+			taskResults,
+			answer,
+			message
+		);
+		expect(mutatingSteps(opening)).toHaveLength(1);
+		expect(mutatingSteps(closing)).toHaveLength(0);
+		expect(reviewer.stream).not.toHaveBeenCalled();
+		const continuation = client.stream.mock.calls[1]![0];
+		expect(continuation.messages).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ role: 'user', content: expect.stringContaining(message) })
+			])
+		);
+		expect(
+			JSON.stringify(continuation.messages.filter((item) => item.role === 'tool'))
+		).toContain('a0000000-0000-4000-8000-000000000001');
+		expect(closing[0]).toEqual({ type: 'text_delta', text: answer });
 	});
 
 	it('leaves the receipt untouched by the executor terminal text floors', () => {
@@ -787,7 +831,219 @@ describe('direct write receipt text', () => {
 		});
 	});
 
-	it('lists two or three writes, one per line', async () => {
+	it('uses the created ID in a second write only after review of that exact change', async () => {
+		const savedId = 'a0000000-0000-4000-8000-000000000001';
+		const update = {
+			id: 'finish-task',
+			name: 'update_onto_task',
+			args: { task_id: savedId, state_key: 'done' }
+		};
+		const sha = mutationBatchSha256(
+			buildMutationBatch([
+				{
+					...update,
+					canonicalProviderArguments: canonicalizeAgenticChatJson(update.args)
+				}
+			])
+		);
+		const request_expectation: JsonObject = {
+			outcomes: [
+				{ action: 'create', entity_kind: 'task', minimum_successful_effects: 1 },
+				{
+					action: 'complete',
+					entity_kind: 'task',
+					target_ids: [savedId],
+					changes: [{ field: 'state_key', value: 'done' }],
+					minimum_successful_effects: 1
+				}
+			]
+		};
+		const approvalArgs = {
+			reason: 'The user requested both stages.',
+			batch_sha256: sha,
+			request_expectation,
+			reference_candidates: [],
+			receipt_only: false
+		};
+		const reviewer = clientWithRounds([
+			toolRound([
+				{ id: 'verify-update', name: 'approve_mutation_batch_review', args: approvalArgs }
+			])
+		]);
+		const answer = 'Created Draft Q3 plan and marked it done.';
+		const client = clientWithRounds([
+			toolRound([createTask('create-task', 'Draft Q3 plan')]),
+			toolRound([update]),
+			synthesisRound(answer)
+		]);
+		const invocation = await prepare(
+			batchLaneProvider(client, { reviewer }),
+			executionInput('Create a task called Draft Q3 plan, then mark that new task done.')
+		);
+		const opening = await collect(invocation.stream());
+		expect(mutatingSteps(opening).map((step) => step.toolName)).toEqual(['create_onto_task']);
+		expect(reviewer.stream).not.toHaveBeenCalled();
+		const held = await collect(
+			invocation.continueWithToolResults!({ round: 2, results: taskResults(opening) })
+		);
+		expect(client.stream.mock.calls[1]![0].messages).toContainEqual(
+			expect.objectContaining({
+				role: 'tool',
+				tool_call_id: 'create-task',
+				content: expect.stringContaining(savedId)
+			})
+		);
+		expect(mutatingSteps(held)).toHaveLength(0);
+		expect(reviewer.stream).toHaveBeenCalledTimes(1);
+		const approval = held.find(
+			(step): step is ReadStep =>
+				step.type === 'read_tool' && step.toolName === 'approve_mutation_batch_review'
+		)!;
+		expect(approval.arguments.batch_sha256).toBe(sha);
+		const authorized = await collect(
+			invocation.continueWithToolResults!({
+				round: 3,
+				results: [
+					readResult(approval, {
+						status: 'mutation_batch_review_approved',
+						decided_by: approval.decidedBy!,
+						...approvalArgs
+					})
+				]
+			})
+		);
+		const writes = mutatingSteps(authorized);
+		expect(writes).toHaveLength(1);
+		expect(writes[0]).toMatchObject({ toolName: update.name, arguments: update.args });
+		const closing = await collect(
+			invocation.continueWithToolResults!({
+				round: 4,
+				results: [
+					succeeded(writes[0]!, {
+						task: { id: savedId, title: 'Draft Q3 plan', state_key: 'done' }
+					})
+				]
+			})
+		);
+		expect(closing[0]).toEqual({ type: 'text_delta', text: answer });
+	});
+
+	it('rejects an extra create proposed during an explanation before it can execute', async () => {
+		const reviewer = clientWithRounds([
+			toolRound([
+				{
+					id: 'stop-extra',
+					name: 'declare_read_only_turn',
+					args: { reason: 'Only an explanation remains.' }
+				}
+			])
+		]);
+		const answer =
+			'Created Draft Q3 plan. A draft gives reviewers something concrete to discuss.';
+		const client = clientWithRounds([
+			toolRound([createTask('requested', 'Draft Q3 plan')]),
+			toolRound([createTask('extra', 'Schedule a review')]),
+			synthesisRound(answer)
+		]);
+		const invocation = await prepare(
+			batchLaneProvider(client, { reviewer }),
+			executionInput('Create a task called Draft Q3 plan and explain why drafting helps.')
+		);
+		const opening = await collect(invocation.stream());
+		const held = await collect(
+			invocation.continueWithToolResults!({ round: 2, results: taskResults(opening) })
+		);
+		expect(mutatingSteps(held)).toHaveLength(0);
+		const disposition = held.find(
+			(step): step is ReadStep =>
+				step.type === 'read_tool' && step.toolName === 'declare_read_only_turn'
+		)!;
+		expect(disposition.decidedBy).toBe('contract_reviewer');
+		const closing = await collect(
+			invocation.continueWithToolResults!({
+				round: 3,
+				results: [readResult(disposition, { status: 'read_only_declared' })]
+			})
+		);
+		expect(
+			client.stream.mock.calls.at(-1)![0].tools.map((tool) => tool.function.name)
+		).not.toContain('create_onto_task');
+		expect(closing[0]).toEqual({ type: 'text_delta', text: answer });
+	});
+
+	it('can answer a follow-up lookup on a reviewer-less host while keeping further writes fenced', async () => {
+		const client = clientWithRounds([
+			toolRound([createTask('requested', 'Draft Q3 plan')]),
+			toolRound([
+				{ id: 'overview', name: 'get_project_overview', args: { project_id: PROJECT_ID } }
+			]),
+			synthesisRound('Created Draft Q3 plan. Two risks are open.')
+		]);
+		const provider = new AgenticChatTurnProviderAdapter(
+			{
+				client,
+				capacity: new AgenticChatProviderCapacity({ configured: true, concurrency: 1 })
+			},
+			2_000,
+			16,
+			{ createOntoTask: true }
+		);
+		const invocation = await prepare(
+			provider,
+			executionInput(
+				'Create a task called Draft Q3 plan, then tell me how many risks are open.'
+			)
+		);
+		const opening = await collect(invocation.stream());
+		expect(mutatingSteps(opening)).toHaveLength(1);
+		const lookup = await collect(
+			invocation.continueWithToolResults!({ round: 2, results: taskResults(opening) })
+		);
+		const read = lookup.find((step): step is ReadStep => step.type === 'read_tool')!;
+		expect(read.toolName).toBe('get_project_overview');
+		expect(
+			client.stream.mock.calls[1]![0].tools.map((tool) => tool.function.name)
+		).not.toContain('create_onto_task');
+		const closing = await collect(
+			invocation.continueWithToolResults!({
+				round: 3,
+				results: [readResult(read, { open_risks: 2 })]
+			})
+		);
+		expect(closing[0]).toEqual({
+			type: 'text_delta',
+			text: 'Created Draft Q3 plan. Two risks are open.'
+		});
+	});
+
+	it('withholds a repeated direct create and still delivers the remaining explanation', async () => {
+		const reviewer = clientWithRounds([]);
+		const answer =
+			'Created just one task. Reviewing a draft gives the team concrete decisions to make.';
+		const client = clientWithRounds([
+			toolRound([createTask('first', 'Draft Q3 plan')]),
+			toolRound([createTask('again', 'Draft Q3 plan')]),
+			synthesisRound(answer)
+		]);
+		const invocation = await prepare(
+			batchLaneProvider(client, { reviewer }),
+			executionInput('Create a task called Draft Q3 plan and explain why drafting helps.')
+		);
+		const opening = await collect(invocation.stream());
+		const closing = await collect(
+			invocation.continueWithToolResults!({ round: 2, results: taskResults(opening) })
+		);
+		expect(mutatingSteps(opening)).toHaveLength(1);
+		expect(mutatingSteps(closing)).toHaveLength(0);
+		expect(reviewer.stream).not.toHaveBeenCalled();
+		expect(client.stream.mock.calls[2]![0].repairReason).toEqual({
+			kind: 'repeated_saved_proposal'
+		});
+		expect(closing[0]).toEqual({ type: 'text_delta', text: answer });
+	});
+
+	it('returns all three independent write receipts to the actor in a single pass', async () => {
+		const answer = 'Created tasks Permit and Inspection and the goal Pass final inspection.';
 		const { client, closing } = await runDirectWrite(
 			[
 				createTask('create-1', 'Permit'),
@@ -816,14 +1072,15 @@ describe('direct write receipt text', () => {
 									}
 								}
 					)
-				)
+				),
+			answer
 		);
 
-		expect(client.stream).toHaveBeenCalledTimes(1);
-		expect(closing[0]).toEqual({
-			type: 'text_delta',
-			text: 'Done:\n- Created task “Permit”\n- Created task “Inspection”\n- Created goal “Pass final inspection”'
-		});
+		expect(client.stream).toHaveBeenCalledTimes(2);
+		expect(
+			client.stream.mock.calls[1]![0].messages.filter((message) => message.role === 'tool')
+		).toHaveLength(3);
+		expect(closing[0]).toEqual({ type: 'text_delta', text: answer });
 	});
 
 	it('keeps the receipt-grounded synthesis pass for a partial batch', async () => {
@@ -898,7 +1155,7 @@ describe('direct write receipt text', () => {
 		// The read result is evidence the model may still owe the user; only
 		// prose could say whether it does, so the pass stays.
 		expect(client.stream).toHaveBeenCalledTimes(3);
-		expect(client.stream.mock.calls[2]![0]).toMatchObject({ toolChoice: 'none' });
+		expect(client.stream.mock.calls[2]![0].toolChoice).toBe('auto');
 		expect(closing[0]).toEqual({
 			type: 'text_delta',
 			text: 'Added it. The project has two open risks.'
@@ -935,7 +1192,7 @@ describe('direct write receipt text', () => {
 		expect(closing[0]).toEqual({ type: 'text_delta', text: clarification.question });
 	});
 
-	it('closes on the receipt through the composition root', async () => {
+	it('delivers the actor’s closing answer through the composition root', async () => {
 		const client = clientWithRounds([
 			toolRound([createTask('create-1', 'Draft Q3 plan')]),
 			synthesisRound('Added it.')
@@ -957,10 +1214,10 @@ describe('direct write receipt text', () => {
 		const closing = await collect(
 			invocation.continueWithToolResults!({ round: 2, results: taskResults(opening) })
 		);
-		expect(client.stream).toHaveBeenCalledTimes(1);
+		expect(client.stream).toHaveBeenCalledTimes(2);
 		expect(closing[0]).toEqual({
 			type: 'text_delta',
-			text: 'Done — created task “Draft Q3 plan”.'
+			text: 'Added it.'
 		});
 	});
 });

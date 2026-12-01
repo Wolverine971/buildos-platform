@@ -4,8 +4,8 @@
 // holds on it and hand it to the worker as one prompt section of the turn artifact.
 //
 // The entry id is a structured field of the request (the user picked the entry on its card or
-// in the chat's picker). It is read with the user's own client, so an entry they cannot see
-// loads nothing and the turn runs as a plain Workspace chat.
+// in the chat's picker). The user's client checks access. Admission must reject an explicit
+// focus or selection that it cannot resolve in full.
 
 import type { JsonObject } from '@buildos/shared-types';
 import {
@@ -33,7 +33,7 @@ export type KnowledgeFocusForTurn = {
 
 /**
  * The focus brief for this turn, rebuilt every turn so it reflects what the last turn saved.
- * Never throws: a brief that cannot be loaded leaves the turn a plain chat.
+ * Returns null when the focus cannot be hydrated. Admission checks the original request.
  */
 export async function loadKnowledgeFocusForTurn(input: {
 	userClient: unknown;
@@ -72,7 +72,7 @@ export type KnowledgeSelectionForTurn = {
 /**
  * Guided search: the entries the user ticked in the Entities tray before sending this message.
  * Only ids arrive from the browser; each entry is read with the user's own client, so one they
- * cannot see is dropped. Never throws: a selection that cannot be loaded leaves a plain turn.
+ * cannot see makes the requested scope unavailable. Never substitute a smaller selection.
  */
 export async function loadKnowledgeSelectionForTurn(input: {
 	userClient: unknown;
@@ -86,7 +86,17 @@ export async function loadKnowledgeSelectionForTurn(input: {
 			new KnowledgeStore(db, input.userId),
 			input.entityIds
 		);
-		if (!entries.length) return null;
+		// The store follows merges. Count one successful lookup per distinct requested id;
+		// a readable canonical entry can legitimately have a different id from its old chip.
+		const requested = new Set(input.entityIds.map((id) => id.toLowerCase()));
+		if (entries.length !== requested.size) {
+			logger.warn('Explicit knowledge selection could not be fully loaded', {
+				requested: requested.size,
+				resolved: entries.length,
+				unavailable: requested.size - entries.length
+			});
+			return null;
+		}
 		return {
 			section: JSON.parse(
 				JSON.stringify(buildKnowledgeSelectionSection(entries))

@@ -5,6 +5,7 @@
 // cleanup set, tasks, documents, plans and goals one batch at a time. The finder has already
 // loaded the live records (load.ts), so the snapshot costs no extra reads; the caller may add
 // the project's open cleanup set. Client-safe and pure: evidence, not instructions.
+import type { ContextFinderRecordSink } from './evidence';
 import { START_HERE_TYPE_KEY } from './finder';
 import { CONTEXT_FINDER_LOAD_LIMITS } from './load';
 import type { ContextFinderProjectV1 } from './packets';
@@ -82,7 +83,7 @@ function section<T>(heading: string, rows: readonly T[], line: (row: T) => strin
 
 function recordLine(
 	dayOf: DayOf,
-	kind: string,
+	label: string,
 	row: Row,
 	dateField?: string,
 	dateLabel = 'due'
@@ -90,7 +91,7 @@ function recordLine(
 	const date = dateField ? dayOf(row[dateField]) : '';
 	const priority = row.priority;
 	return [
-		`${kind} ${String(row.id)} — ${titleOf(row)}`,
+		label,
 		stateOf(row),
 		...(date ? [`${dateLabel} ${date}`] : []),
 		...(priority !== null && priority !== undefined && priority !== ''
@@ -107,8 +108,14 @@ export function renderProjectSnapshotBlock(input: {
 	cleanup?: unknown;
 	/** The user's IANA zone (`users.timezone`); dates are UTC without it. */
 	timeZone?: string | null;
+	onRecord?: ContextFinderRecordSink;
 }): string {
 	const { project } = input;
+	const label = (kind: string, row: Row): string => {
+		const title = titleOf(row);
+		if (typeof row.id === 'string') input.onRecord?.({ kind, id: row.id, title });
+		return `${kind} ${String(row.id)} — ${title}`;
+	};
 	const dayOf = dayFormatter(input.timeZone);
 	const zone = (() => {
 		try {
@@ -152,7 +159,7 @@ export function renderProjectSnapshotBlock(input: {
 		const at = updatedOf(row);
 		return at > 0 && at < now - limits.staleDays * DAY_MS;
 	});
-	const task = (row: Row) => recordLine(dayOf, 'task', row, 'due_at');
+	const task = (row: Row) => recordLine(dayOf, label('task', row), row, 'due_at');
 	const listed = new Set([...overdue, ...blocked, ...dueSoon]);
 	const otherOpen = openTasks
 		.filter((row) => !listed.has(row))
@@ -181,11 +188,11 @@ export function renderProjectSnapshotBlock(input: {
 			`Changed in the last ${limits.recentDays} days`,
 			recent,
 			({ kind, row }) =>
-				`${kind} ${String(row.id)} — ${titleOf(row)} · ${stateOf(row)} · updated ${dayOf(row.updated_at) || dayOf(row.created_at)}`
+				`${label(kind, row)} · ${stateOf(row)} · updated ${dayOf(row.updated_at) || dayOf(row.created_at)}`
 		),
 		...section('Documents, most recently changed first', documents, (row) =>
 			[
-				`document ${String(row.id)} — ${titleOf(row)}`,
+				label('document', row),
 				...(text(row.type_key) ? [text(row.type_key)] : []),
 				...(updatedOf(row)
 					? [`updated ${dayOf(row.updated_at) || dayOf(row.created_at)}`]
@@ -193,15 +200,15 @@ export function renderProjectSnapshotBlock(input: {
 			].join(' · ')
 		),
 		...section('Goals', project.goals, (row) =>
-			recordLine(dayOf, 'goal', row, 'target_date', 'target')
+			recordLine(dayOf, label('goal', row), row, 'target_date', 'target')
 		),
-		...section('Plans', project.plans, (row) => recordLine(dayOf, 'plan', row)),
+		...section('Plans', project.plans, (row) => recordLine(dayOf, label('plan', row), row)),
 		...section('Milestones', project.milestones, (row) =>
-			recordLine(dayOf, 'milestone', row, 'due_at')
+			recordLine(dayOf, label('milestone', row), row, 'due_at')
 		),
 		...section('Risks', project.risks, (row) =>
 			[
-				`risk ${String(row.id)} — ${titleOf(row)}`,
+				label('risk', row),
 				stateOf(row),
 				...(text(row.impact) ? [`impact ${text(row.impact)}`] : []),
 				...(text(row.probability) || typeof row.probability === 'number'
@@ -212,11 +219,30 @@ export function renderProjectSnapshotBlock(input: {
 	];
 	if (hasCleanup) {
 		const serialized = JSON.stringify(input.cleanup);
+		const visible = serialized.slice(0, limits.cleanupChars);
+		// Nightly cleanup also names a suggestion's lineage id. Only its structured
+		// record references fully present in the bounded JSON are ontology evidence.
+		if (input.onRecord) {
+			const groups = (input.cleanup as { groups?: unknown }).groups;
+			for (const group of Array.isArray(groups) ? groups : []) {
+				for (const item of Array.isArray(group?.items) ? group.items : []) {
+					for (const ref of Array.isArray(item?.records) ? item.records : []) {
+						if (
+							typeof ref?.id === 'string' &&
+							typeof ref.type === 'string' &&
+							typeof ref.title === 'string' &&
+							visible.includes(JSON.stringify(ref))
+						)
+							input.onRecord({ id: ref.id, kind: ref.type, title: ref.title });
+					}
+				}
+			}
+		}
 		lines.push(
 			'',
 			'Open cleanup set (as get_project_cleanup returns it)',
 			serialized.length > limits.cleanupChars
-				? `${serialized.slice(0, limits.cleanupChars)}… [cut; call get_project_cleanup for the rest]`
+				? `${visible}… [cut; call get_project_cleanup for the rest]`
 				: serialized
 		);
 	}

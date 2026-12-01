@@ -5,6 +5,7 @@ import type {
 	AgenticChatRecoveryFailureClassV1,
 	JsonObject
 } from '@buildos/shared-types';
+import type { ContextFinderRecordRef } from '@buildos/agentic-chat-runtime/context-finder';
 import type { AgenticChatWorkerExecutionInputV1 } from '../turn/execution-input';
 import type { AgenticChatLiveVisionResolveInputV1 } from '../tools/live-vision';
 import type { AgenticChatReadToolExecutionV1 } from '../tools/tool-execution';
@@ -202,10 +203,21 @@ export type AgenticChatRepairReasonV1 = {
 	tools?: string[];
 };
 
+export type AgenticChatRecordIndexV1 = {
+	kind:
+		| 'finder_record_index'
+		| 'user_focused_knowledge_entry'
+		| 'user_selected_knowledge_entries';
+	messageIndex: number;
+	records: readonly ContextFinderRecordRef[];
+};
+
 export type AgenticChatTurnProviderClientRequestV1 = {
 	writeRoute?: AgenticChatWriteRouteV1;
 	repairReason?: AgenticChatRepairReasonV1;
-	/** Host-only identities observed in admitted context and successful tool results. */
+	/** Worker-injected context blocks have separate provenance and compact record indexes for review. */
+	recordIndexes?: readonly AgenticChatRecordIndexV1[];
+	/** Host-only identities observed in admitted context, finder output and successful tool results. */
 	loadedEntityIds?: readonly string[];
 	messages: readonly AgenticChatTurnProviderMessageV1[];
 	tools: readonly AgenticChatTurnProviderToolV1[];

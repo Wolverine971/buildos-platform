@@ -57,6 +57,7 @@ Respond with STRICT JSON only, no prose outside it:
 { "score": <1-5 integer>, "reasoning": "<one or two sentences citing specifics>" }`;
 
 export function buildJudgeRequestOptions(params: {
+	systemPrompt?: string;
 	rubric: string;
 	transcript: string;
 	models: string[];
@@ -64,7 +65,7 @@ export function buildJudgeRequestOptions(params: {
 	onUsage: NonNullable<JSONRequestOptions['onUsage']>;
 }): JSONRequestOptions {
 	return {
-		systemPrompt: JUDGE_SYSTEM_PROMPT,
+		systemPrompt: params.systemPrompt ?? JUDGE_SYSTEM_PROMPT,
 		userPrompt: `RUBRIC:\n${params.rubric}\n\nTRANSCRIPT:\n${params.transcript}`,
 		models: params.models,
 		// `custom` contributes no profile fallbacks. The explicit chain above is

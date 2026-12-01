@@ -32,7 +32,9 @@ describe('nextTurnPhase (batch-lane pass ladders)', () => {
 		expect(dispositionPending('reading')).toBe(true);
 	});
 
-	it('(b) simple direct write ≤3 ops: A1 → X execute → forced synthesis', () => {
+	it('lets a direct mutation answer immediately or propose a reviewed dependent stage', () => {
+		expect(run([mutation, finish])).toEqual(['opening', 'mutating', 'terminal']);
+		expect(run([mutation, withhold])).toEqual(['opening', 'mutating', 'batch_withheld']);
 		expect(run([mutation, { type: 'budget', limit: 'force_synthesis' }, finish])).toEqual([
 			'opening',
 			'mutating',

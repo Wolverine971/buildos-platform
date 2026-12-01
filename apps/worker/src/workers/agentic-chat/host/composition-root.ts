@@ -222,6 +222,7 @@ export function createAgenticChatCompositionRoot(options: {
 	providerCooldownMs?: number;
 	providerBudgetMs?: number;
 	maxProviderRounds?: number;
+	orchestrationTokenBudget?: number;
 	/** Optional opening-pass schema narrowing (Jev); absent means the full admitted surface. */
 	toolSelector?: AgenticChatToolSelectorPort;
 	contextFinder?: AgenticChatContextFinderPort;
@@ -381,6 +382,7 @@ export function createAgenticChatCompositionRoot(options: {
 	const provider = new AgenticChatTurnProviderAdapter(
 		{
 			client: actingClient,
+			orchestrationTokenBudget: options.orchestrationTokenBudget,
 			semanticReviewer: options.semanticReviewerClient,
 			capacity: providerCapacity,
 			liveVision,

@@ -1,5 +1,12 @@
 // apps/worker/tests/agenticChatContextFinderGlobal.test.ts
 import { createHash } from 'node:crypto';
+import { REQUEST_TURN_CLARIFICATION_TOOL_DEFINITION } from '@buildos/agentic-chat-runtime/catalog';
+import { buildMutationBatchReviewRequest } from '../src/workers/agentic-chat/provider/review/mutation-batch';
+import {
+	appendIndexedContext,
+	groundedMutationReviewIds,
+	reviewerReferencesAreGrounded
+} from '../src/workers/agentic-chat/provider/review/grounded-ids';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	ChatWorkspaceFinder,
@@ -7,7 +14,10 @@ import {
 	composeContextFinders,
 	loadPreviousFocus
 } from '../src/workers/agentic-chat/provider/chat-workspace-finder';
-import type { AgenticChatTurnProviderRequestV1 } from '../src/workers/agentic-chat/provider/contracts';
+import type {
+	AgenticChatTurnProviderRequestV1,
+	AgenticChatTurnProviderToolV1
+} from '../src/workers/agentic-chat/provider/contracts';
 
 const USER_ID = '10000000-0000-4000-8000-000000000001';
 const SESSION_ID = '20000000-0000-4000-8000-000000000002';
@@ -231,6 +241,37 @@ describe('ChatWorkspaceFinder', () => {
 		expect(JSON.stringify(payload)).not.toContain('$1,000 covers');
 		expect(found.injection).toContain('# Project: Redline Training Company Website');
 		expect(found.injection).toContain('$1,000 covers design');
+		// The ranker knows both homes, but a reviewer can resolve only rendered identities.
+		expect(found.homes?.has(NINETAKES)).toBe(true);
+		expect(found.injection).not.toContain(NINETAKES);
+		const acting = appendIndexedContext(
+			request({ loadedEntityIds: [] }),
+			found.injection!,
+			'finder_record_index',
+			found.reviewRecords ?? []
+		);
+		const review = buildMutationBatchReviewRequest(
+			acting,
+			[REQUEST_TURN_CLARIFICATION_TOOL_DEFINITION as AgenticChatTurnProviderToolV1],
+			{
+				version: 1,
+				calls: [{ id: 'held', name: 'update_onto_document', canonicalArguments: '{}' }]
+			},
+			'sha',
+			false,
+			true
+		);
+		const reviewerMessage = String(review.messages.at(-1)!.content);
+		expect(reviewerMessage).toContain('finder_record_index');
+		expect(reviewerMessage).toContain(DISCOVERY);
+		expect(reviewerMessage).toContain('Logan / Redline — Discovery Notes');
+		expect(reviewerMessage).toContain(REDLINE);
+		expect(reviewerMessage).not.toContain(NINETAKES);
+		expect(reviewerMessage).not.toContain('$1,000 covers design');
+		const ids = groundedMutationReviewIds(acting);
+		const candidate = (id: string) => ({ reference_candidates: [{ candidates: [{ id }] }] });
+		expect(reviewerReferencesAreGrounded(candidate(DISCOVERY), ids)).toBe(true);
+		expect(reviewerReferencesAreGrounded(candidate(NINETAKES), ids)).toBe(false);
 	});
 
 	it('gives the project brief without hop 2 when the message only needs the project', async () => {
@@ -251,6 +292,13 @@ describe('ChatWorkspaceFinder', () => {
 		expect(found.injection).toContain(
 			`- task ${OFFER_TASK} Send Logan the Redline website offer`
 		);
+		expect(found.reviewRecords).toContainEqual({
+			kind: 'task',
+			id: OFFER_TASK,
+			title: 'Send Logan the Redline website offer',
+			project_id: REDLINE
+		});
+		expect(found.reviewRecords?.map((record) => record.id)).not.toContain(NINETAKES);
 	});
 
 	it('shows nothing and injects nothing when the message needs no saved work', async () => {

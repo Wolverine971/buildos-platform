@@ -3,6 +3,8 @@
 // Read helpers for the three assertion surfaces: per-turn telemetry
 // (chat_turn_runs / chat_tool_executions), and ground-truth onto_* rows.
 // All reads use the service-role admin client (bypasses RLS).
+import type { AgenticChatCompletionRequestDispositionV1 } from '@buildos/agentic-chat-runtime/loop';
+import type { Json } from '@buildos/shared-types';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 
 export interface TurnRunRow {
@@ -278,6 +280,43 @@ export async function getTurnRun(
 		.eq('stream_run_id', streamRunId)
 		.maybeSingle();
 	return (data as TurnRunRow | null) ?? null;
+}
+
+/** Fetch the request-level verdict from the terminal assistant message, even on a failed assertion. */
+export async function readCompletionDisposition(
+	admin: TypedSupabaseClient,
+	streamRunId: string | null
+): Promise<AgenticChatCompletionRequestDispositionV1 | null> {
+	if (!streamRunId) return null;
+	const run = await waitForTurnRun(admin, streamRunId);
+	if (!run?.assistant_message_id) return null;
+	const { data, error } = await admin
+		.from('chat_messages')
+		.select('metadata')
+		.eq('id', run.assistant_message_id)
+		.eq('session_id', run.session_id)
+		.eq('role', 'assistant')
+		.maybeSingle();
+	if (error) throw new Error(`Could not read the terminal completion receipt: ${error.message}`);
+	const metadata = data?.metadata;
+	if (!isJsonRecord(metadata) || metadata.turn_run_id !== run.id) return null;
+	const receipt = metadata.completion_receipt;
+	if (!isJsonRecord(receipt) || receipt.version !== 1 || !isJsonRecord(receipt.request))
+		return null;
+	const { disposition } = receipt.request;
+	if (disposition === 'request_fulfilled')
+		return receipt.expectation === 'reviewed_request' || receipt.expectation === 'turn_contract'
+			? disposition
+			: null;
+	return disposition === 'request_partial' ||
+		disposition === 'request_uncertain' ||
+		disposition === 'request_unverified'
+		? disposition
+		: null;
+}
+
+function isJsonRecord(value: Json | undefined): value is { [key: string]: Json | undefined } {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 /** Every persisted turn run for one chat session, oldest first. */
@@ -735,7 +774,8 @@ export async function getContextInjectionRecord(
 				`[agentic-e2e] failed to read the prompt snapshot for ${turnRunId}: ${error.message}`
 			);
 		}
-		const sections = (data as Array<{ prompt_sections?: unknown }> | null)?.[0]?.prompt_sections;
+		const sections = (data as Array<{ prompt_sections?: unknown }> | null)?.[0]
+			?.prompt_sections;
 		const record =
 			sections && typeof sections === 'object' && !Array.isArray(sections)
 				? (sections as Record<string, unknown>).context_injection

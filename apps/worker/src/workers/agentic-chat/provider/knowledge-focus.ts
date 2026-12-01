@@ -14,8 +14,14 @@ import {
 	readKnowledgeSelectionSection
 } from '@buildos/shared-agent-ops/knowledge';
 import type { AgenticChatTurnProviderRequestV1 } from './contracts';
-import { appendSystemInstruction } from './request-builders';
+import { appendIndexedContext } from './review/grounded-ids';
 import type { AgenticChatWorkerExecutionInputV1 } from '../turn/execution-input';
+
+const recordRef = ({ entity_id, kind, name }: KnowledgeFocusRef) => ({
+	id: entity_id,
+	kind,
+	title: name
+});
 
 /** The entry this turn is about, from the artifact's appended section; null on ordinary turns. */
 export function knowledgeFocusOf(promptSections: unknown): KnowledgeFocusRef | null {
@@ -31,7 +37,11 @@ export function appendKnowledgeFocus(
 	executionInput: Pick<AgenticChatWorkerExecutionInputV1, 'artifact'>
 ): AgenticChatTurnProviderRequestV1 {
 	const section = readKnowledgeFocusSection(executionInput.artifact.prepared.promptSections);
-	return section ? appendSystemInstruction(request, section.content) : request;
+	return section
+		? appendIndexedContext(request, section.content, 'user_focused_knowledge_entry', [
+				recordRef(section.focus)
+			])
+		: request;
 }
 
 /**
@@ -45,5 +55,12 @@ export function appendKnowledgeSelection(
 	executionInput: Pick<AgenticChatWorkerExecutionInputV1, 'artifact'>
 ): AgenticChatTurnProviderRequestV1 {
 	const section = readKnowledgeSelectionSection(executionInput.artifact.prepared.promptSections);
-	return section ? appendSystemInstruction(request, section.content) : request;
+	return section
+		? appendIndexedContext(
+				request,
+				section.content,
+				'user_selected_knowledge_entries',
+				section.entities.map(recordRef)
+			)
+		: request;
 }

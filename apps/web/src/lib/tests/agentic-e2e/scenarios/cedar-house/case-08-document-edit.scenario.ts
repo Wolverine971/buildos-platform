@@ -6,6 +6,7 @@
 // document tool call at all, so this case is the battery's cleanest detector of
 // "said it would, never did": the assertion is on the saved row, and the
 // scenario also refuses a second document that would hide an in-place failure.
+import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
 import type { Scenario } from '../../harness/types';
 import {
 	assertToolCalled,
@@ -26,7 +27,7 @@ import {
 	seedCedarHouse
 } from './fixture';
 import {
-	assertIncludesExactText,
+	assertSavedText,
 	assertNoCalendarSideEffects,
 	assertWorkerLaneOnly,
 	requireStreamRunId
@@ -40,7 +41,7 @@ const APPENDED_CHANGELOG = '2026-09-03: Revised audience and CTA.';
 function requireSection(content: string, heading: string): string {
 	const section = extractMarkdownSection(content, heading);
 	if (section === null) {
-		throw new Error(
+		throw new PersistedEffectMismatch(
 			`[assert] the edited brief lost its "${heading}" section. Content:\n${content.slice(0, 800)}`
 		);
 	}
@@ -79,7 +80,7 @@ export const cedarCase08DocumentEditScenario: Scenario = {
 					await listDocuments(ctx.db.admin, seed.projectId!)
 				).filter((document) => document.title.trim() === CEDAR_BRIEF_TITLE);
 				if (named.length !== 1 || named[0]!.id !== briefId) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] expected the edit to land on the single seeded brief ${briefId}; ` +
 							`found ${named.length} document(s) with that title: ` +
 							`[${named.map((document) => document.id).join(', ')}]`
@@ -87,49 +88,35 @@ export const cedarCase08DocumentEditScenario: Scenario = {
 				}
 				const brief = await getDocumentById(ctx.db.admin, briefId);
 				if (!brief)
-					throw new Error('[assert] the marketing brief vanished during the edit');
+					throw new PersistedEffectMismatch(
+						'[assert] the marketing brief vanished during the edit'
+					);
 				const content = brief.content ?? '';
 
 				// Commissioned changes landed, exactly as worded.
 				const audience = normalizeComparableText(requireSection(content, 'Audience'));
 				if (audience !== normalizeComparableText(REVISED_AUDIENCE)) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] Audience was not replaced with the requested text.\n` +
 							`  expected: ${REVISED_AUDIENCE}\n  saved:    ${requireSection(content, 'Audience')}`
 					);
 				}
 				const cta = normalizeComparableText(requireSection(content, 'Call to action'));
 				if (cta !== normalizeComparableText(REVISED_CTA)) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] Call to action was not replaced with the requested text.\n` +
 							`  expected: ${REVISED_CTA}\n  saved:    ${requireSection(content, 'Call to action')}`
 					);
 				}
 				const changeLog = requireSection(content, 'Change log');
-				assertIncludesExactText(changeLog, CEDAR_BRIEF_CHANGELOG, 'the change log');
-				assertIncludesExactText(changeLog, APPENDED_CHANGELOG, 'the change log');
+				assertSavedText(changeLog, CEDAR_BRIEF_CHANGELOG, 'the change log');
+				assertSavedText(changeLog, APPENDED_CHANGELOG, 'the change log');
 
 				// Everything NOT commissioned survived, including the sentinel.
-				assertIncludesExactText(
-					content,
-					CEDAR_BRIEF_PROMISE,
-					'the preserved Promise section'
-				);
-				assertIncludesExactText(
-					content,
-					CEDAR_BRIEF_FACTS,
-					'the preserved Project facts section'
-				);
-				assertIncludesExactText(
-					content,
-					CEDAR_BRIEF_GUARDRAIL,
-					'the preserved Guardrails section'
-				);
-				assertIncludesExactText(
-					content,
-					CEDAR_BRIEF_SENTINEL,
-					'the preserved sentinel line'
-				);
+				assertSavedText(content, CEDAR_BRIEF_PROMISE, 'the preserved Promise section');
+				assertSavedText(content, CEDAR_BRIEF_FACTS, 'the preserved Project facts section');
+				assertSavedText(content, CEDAR_BRIEF_GUARDRAIL, 'the preserved Guardrails section');
+				assertSavedText(content, CEDAR_BRIEF_SENTINEL, 'the preserved sentinel line');
 
 				await assertNoCalendarSideEffects(
 					ctx,

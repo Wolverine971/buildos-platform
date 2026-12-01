@@ -346,11 +346,13 @@ describe('AgenticChatToolExecutionAdapter', () => {
 			requestFor('approve_mutation_batch_review', {
 				reason: 'The user asked for five tasks.',
 				batch_sha256: 'a'.repeat(64),
+				receipt_only: true,
 				request_expectation
 			})
 		);
 		expect(result.result).toMatchObject({
 			status: 'mutation_batch_review_approved',
+			receipt_only: true,
 			request_expectation
 		});
 		expect(client.from).not.toHaveBeenCalled();

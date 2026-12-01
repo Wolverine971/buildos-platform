@@ -2,6 +2,7 @@
 //
 // Assertions every Cedar House case shares. Kept apart from `fixture.ts` so the
 // oracle file stays a plain list of the audit's saved values.
+import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
 import { assertNoEventsCreated, assertNoLegacyRows } from '../../harness/assertions';
 import type { ScenarioContext, TurnResult } from '../../harness/types';
 import type { EdgeRow, TaskRow } from '../../harness/telemetry';
@@ -81,11 +82,11 @@ export function includesNormalized(haystack: string, needle: string): boolean {
 	return flatten(haystack).includes(flatten(needle));
 }
 
-export function assertIncludesExactText(text: string, expected: string, label: string): void {
+/** A write-case oracle over text independently reloaded from the saved document. */
+export function assertSavedText(text: string, expected: string, label: string): void {
 	if (!includesNormalized(text, expected)) {
-		throw new Error(
-			`[assert] ${label} did not contain the exact saved text "${expected}". ` +
-				`Received: "${text.slice(0, 800)}"`
+		throw new PersistedEffectMismatch(
+			`[assert] ${label} did not contain the exact saved text "${expected}". Received: "${text.slice(0, 800)}"`
 		);
 	}
 }
@@ -116,7 +117,7 @@ export function assertContingencyPresent(text: string, label: string): void {
 export function assertMinutesRecorded(task: TaskRow, minutes: number): void {
 	const props = task.props as Record<string, unknown> | null;
 	if (props?.duration_minutes !== minutes) {
-		throw new Error(
+		throw new PersistedEffectMismatch(
 			`[assert] task "${task.title}" must store props.duration_minutes=${minutes}; ` +
 				`received ${JSON.stringify(props?.duration_minutes)}`
 		);
@@ -138,7 +139,7 @@ export function assertDependencyRecorded(
 				edge.dst_id === prerequisite.id
 		)
 	) {
-		throw new Error(
+		throw new PersistedEffectMismatch(
 			`[assert] missing directed depends_on edge: "${task.title}" → "${prerequisite.title}"`
 		);
 	}

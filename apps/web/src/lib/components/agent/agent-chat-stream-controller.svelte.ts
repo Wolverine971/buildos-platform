@@ -62,6 +62,20 @@ export interface ClientStreamTimingState {
 
 export type StreamStopReason = 'user_cancelled' | 'superseded' | 'error';
 
+type QueuedTurnScope = {
+	focus: { entityId: string } | null;
+	selection: KnowledgeSelectionRef[];
+	sessionId: string | null;
+	destinationKey: string;
+};
+
+function sameKnowledgeSelection(left: KnowledgeSelectionRef[], right: KnowledgeSelectionRef[]) {
+	return (
+		left.length === right.length &&
+		left.every((entry, index) => entry.entity_id === right[index]?.entity_id)
+	);
+}
+
 export interface StreamControllerAttachmentDeps {
 	buildReadyRefs(includePreviewUrl?: boolean): ChatAttachmentRef[];
 	getDraftSnapshot(): AgentChatImageAttachment[];
@@ -214,6 +228,7 @@ const WORKER_KNOWN_NOT_ADMITTED_CODES = new Set([
 	'TRANSPORT_CONFLICT',
 	'WORKER_UNAVAILABLE',
 	'WORKER_CAPABILITY_UNAVAILABLE',
+	'WORKER_KNOWLEDGE_SCOPE_UNAVAILABLE',
 	'WORKER_CAPACITY_EXCEEDED',
 	'WORKER_ADMISSION_CONFLICT',
 	'INVALID_WORKER_COMMAND',
@@ -267,6 +282,7 @@ export class AgentChatStreamController {
 	queuedMessage = $state<string | null>(null);
 	/** Voice recording attached to the queued follow-up (dictated mid-response). */
 	queuedVoiceNoteGroupId: string | null = null;
+	#queuedScope: QueuedTurnScope | null = null;
 
 	// Run-guard tokens and timing telemetry. Deliberately NOT $state: nothing
 	// reads them reactively (templates/effects), and they're written in the
@@ -413,9 +429,43 @@ export class AgentChatStreamController {
 		const queued = this.queuedMessage;
 		if (!queued || this.isTurnBusy || this.#deps.getIsLoadingSession()) return;
 		const voiceNoteGroupId = this.queuedVoiceNoteGroupId;
+		const queuedScope = this.#queuedScope;
+		if (!queuedScope?.sessionId || !this.#sameQueuedDestination(queuedScope)) {
+			this.error =
+				'The queued message is back in the composer. Check its chat, focus, and specialist before sending.';
+			this.returnQueuedMessageToComposer();
+			return;
+		}
 		this.queuedMessage = null;
 		this.queuedVoiceNoteGroupId = null;
-		await this.sendMessage(queued, { suppressInputClear: true, voiceNoteGroupId });
+		this.#queuedScope = null;
+		await this.sendMessage(queued, { suppressInputClear: true, voiceNoteGroupId, queuedScope });
+	}
+
+	#queueDestinationKey(): string {
+		const project = this.#deps.getResolvedProjectFocus();
+		const specialist = this.#deps.getPublishedSpecialist?.();
+		// Names can be edited while the current turn runs. Identity and targeting fields
+		// determine whether it is still safe to send the follow-up automatically.
+		return JSON.stringify([
+			this.#deps.getSelectedContextType(),
+			this.#deps.getSelectedEntityId(),
+			project?.projectId,
+			project?.focusType,
+			project?.focusEntityId,
+			this.#deps.getReviewIntent?.(),
+			this.#deps.getRequestedSkillId?.(),
+			specialist?.draftId,
+			specialist?.version,
+			specialist?.snapshotHash
+		]);
+	}
+
+	#sameQueuedDestination(scope: QueuedTurnScope): boolean {
+		return (
+			scope.sessionId === (this.#deps.getCurrentSession()?.id ?? null) &&
+			scope.destinationKey === this.#queueDestinationKey()
+		);
 	}
 
 	/** Cancel the queued follow-up and put its text back in the composer. */
@@ -423,11 +473,34 @@ export class AgentChatStreamController {
 		const queued = this.queuedMessage;
 		if (!queued) return;
 		this.queuedMessage = null;
-		if (this.queuedVoiceNoteGroupId && !this.#deps.voice.noteGroupId) {
-			this.#deps.voice.noteGroupId = this.queuedVoiceNoteGroupId;
-		}
+		const voiceNoteGroupId = this.queuedVoiceNoteGroupId;
 		this.queuedVoiceNoteGroupId = null;
+		const scope = this.#queuedScope;
+		this.#queuedScope = null;
+		this.#restoreQueuedDraft(queued, scope, voiceNoteGroupId);
+	}
+
+	#restoreQueuedDraft(
+		queued: string,
+		scope: QueuedTurnScope | null,
+		voiceNoteGroupId: string | null
+	): void {
+		if (voiceNoteGroupId && !this.#deps.voice.noteGroupId) {
+			this.#deps.voice.noteGroupId = voiceNoteGroupId;
+		}
 		const draft = this.#deps.getInputValue().trim();
+		const selectionChanged =
+			scope &&
+			this.#sameQueuedDestination(scope) &&
+			!sameKnowledgeSelection(scope.selection, this.#deps.getKnowledgeSelection?.() ?? []);
+		if (selectionChanged && !draft) this.#deps.setKnowledgeSelection?.(scope.selection);
+		if (
+			(selectionChanged && draft) ||
+			(scope && scope.focus?.entityId !== this.#deps.getKnowledgeFocus?.()?.entityId)
+		) {
+			const reminder = 'Check the selected entries before sending the restored message.';
+			this.error = this.error ? `${this.error} ${reminder}` : reminder;
+		}
 		this.#deps.setInputValue(draft ? `${queued}\n\n${draft}` : queued);
 	}
 
@@ -542,14 +615,22 @@ export class AgentChatStreamController {
 			suppressInputClear?: boolean;
 			/** Voice group to attach instead of the composer's (a queued follow-up's own). */
 			voiceNoteGroupId?: string | null;
+			/** A queued send has its own scope and carries no draft images or review selection. */
+			queuedScope?: QueuedTurnScope | null;
 		} = {}
 	): Promise<void> {
 		const { suppressInputClear = false } = options;
 		const sendStartedAtMs = Date.now();
 		const trimmed = (contentOverride ?? this.#deps.getInputValue()).trim();
-		const streamAttachmentRefs = this.#deps.attachments.buildReadyRefs(false);
-		const optimisticAttachmentRefs = this.#deps.attachments.buildReadyRefs(true);
-		const sentImageAttachments = this.#deps.attachments.getDraftSnapshot();
+		const streamAttachmentRefs = options.queuedScope
+			? []
+			: this.#deps.attachments.buildReadyRefs(false);
+		const optimisticAttachmentRefs = options.queuedScope
+			? []
+			: this.#deps.attachments.buildReadyRefs(true);
+		const sentImageAttachments = options.queuedScope
+			? []
+			: this.#deps.attachments.getDraftSnapshot();
 		const activeVoiceNoteGroupId =
 			options.voiceNoteGroupId !== undefined
 				? options.voiceNoteGroupId
@@ -557,7 +638,7 @@ export class AgentChatStreamController {
 		const selectedSpecialist = this.#deps.getPublishedSpecialist?.();
 		// Only an explicit selection (Review / Organize documents, or a host's launched
 		// review) makes a review turn; message text never does.
-		const reviewIntent = this.#deps.getReviewIntent?.() ?? null;
+		const reviewIntent = options.queuedScope ? null : (this.#deps.getReviewIntent?.() ?? null);
 		// The launch's chosen skill is a structured field on the first ordinary turn.
 		const requestedSkillId = reviewIntent ? null : (this.#deps.getRequestedSkillId?.() ?? null);
 		const effectiveProjectId = selectedSpecialist
@@ -599,9 +680,10 @@ export class AgentChatStreamController {
 				: null;
 		if (
 			(!trimmed && streamAttachmentRefs.length === 0) ||
-			this.#deps.voice.isInitializing ||
-			this.#deps.voice.isStopping ||
-			this.#deps.voice.isTranscribing
+			(!options.queuedScope &&
+				(this.#deps.voice.isInitializing ||
+					this.#deps.voice.isStopping ||
+					this.#deps.voice.isTranscribing))
 		) {
 			return;
 		}
@@ -619,6 +701,13 @@ export class AgentChatStreamController {
 			this.error = 'Wait for the existing session to finish loading.';
 			return;
 		}
+		const focusedEntry = this.#deps.getKnowledgeFocus?.();
+		const knowledgeScope = options.queuedScope ?? {
+			focus: focusedEntry ? { entityId: focusedEntry.entityId } : null,
+			selection: (this.#deps.getKnowledgeSelection?.() ?? [])
+				.slice(0, 12)
+				.map((entry) => ({ ...entry }))
+		};
 		if (this.isTurnBusy) {
 			// A text or dictated follow-up waits its turn instead of being refused;
 			// it sends on its own the moment the active response finishes.
@@ -626,6 +715,22 @@ export class AgentChatStreamController {
 				this.error = 'BuildOS is still finishing the latest response.';
 				return;
 			}
+			if (
+				this.queuedMessage &&
+				this.#queuedScope &&
+				(!this.#sameQueuedDestination(this.#queuedScope) ||
+					this.#queuedScope.focus?.entityId !== knowledgeScope.focus?.entityId ||
+					!sameKnowledgeSelection(this.#queuedScope.selection, knowledgeScope.selection))
+			) {
+				this.error =
+					'A message with a different focus is already queued. Keep this draft until it starts.';
+				return;
+			}
+			this.#queuedScope = {
+				...knowledgeScope,
+				sessionId: this.#deps.getCurrentSession()?.id ?? null,
+				destinationKey: this.#queueDestinationKey()
+			};
 			this.queuedMessage = this.queuedMessage
 				? `${this.queuedMessage}\n\n${trimmed}`
 				: trimmed;
@@ -666,15 +771,14 @@ export class AgentChatStreamController {
 		this.#deps.cancelBackgroundSessionLoad?.();
 		const requestContextType = selectedContextType;
 		const requestEntityId = this.#deps.getSelectedEntityId();
-		const requestProjectFocus = this.#deps.getResolvedProjectFocus();
+		const selectedProjectFocus = this.#deps.getResolvedProjectFocus();
+		const requestProjectFocus = selectedProjectFocus ? { ...selectedProjectFocus } : null;
 		const sessionAtSend = this.#deps.getCurrentSession();
 		const clientTurnId = crypto.randomUUID();
 		const transportStreamRunId = crypto.randomUUID();
 		const sentAt = new Date(sendStartedAtMs);
 		// Workflow reviews run on their own lane; ticked entries ride ordinary turns.
-		const sentKnowledgeSelection = reviewIntent
-			? []
-			: (this.#deps.getKnowledgeSelection?.() ?? []).slice(0, 12);
+		const sentKnowledgeSelection = reviewIntent ? [] : knowledgeScope.selection;
 		const userMessage: UIMessage = {
 			id: crypto.randomUUID(),
 			renderKey: `turn:${clientTurnId}:user`,
@@ -709,7 +813,14 @@ export class AgentChatStreamController {
 		};
 		this.#deps.messages.append(userMessage);
 		// The bubble now shows what it was sent about; the trays untick.
-		if (sentKnowledgeSelection.length) this.#deps.setKnowledgeSelection?.([]);
+		if (
+			sentKnowledgeSelection.length &&
+			sameKnowledgeSelection(
+				sentKnowledgeSelection,
+				this.#deps.getKnowledgeSelection?.() ?? []
+			)
+		)
+			this.#deps.setKnowledgeSelection?.([]);
 		for (const attachment of optimisticAttachmentRefs) {
 			if (attachment.asset_id) {
 				this.#deps.attachments.scheduleMessageOcrPoll(
@@ -799,9 +910,7 @@ export class AgentChatStreamController {
 					attachments: streamAttachmentRefs,
 					projectFocus: requestProjectFocus,
 					// Workflow reviews run on their own lane; a focused entry rides ordinary turns.
-					knowledgeFocus: reviewIntent
-						? null
-						: (this.#deps.getKnowledgeFocus?.() ?? null),
+					knowledgeFocus: reviewIntent ? null : knowledgeScope.focus,
 					knowledgeSelection: sentKnowledgeSelection.length
 						? { entityIds: sentKnowledgeSelection.map((ref) => ref.entity_id) }
 						: null,
@@ -849,6 +958,11 @@ export class AgentChatStreamController {
 			if (requestedSkillId) this.#deps.clearRequestedSkillId?.();
 			await this.#deps.adoptWorkerAdmissionResponse(admission.payload);
 			if (runId !== this.activeStreamRunId) return;
+			// A follow-up can be queued before a new chat's first turn creates the session.
+			// Only the verified admission for this exact send can bind that pending follow-up.
+			if (!sessionAtSend && this.#queuedScope?.sessionId === null) {
+				this.#queuedScope.sessionId = descriptor.handle.sessionId;
+			}
 			if (reviewIntent) this.#deps.onReviewAdmitted?.();
 		} catch (err) {
 			if (runId !== this.activeStreamRunId) return;
@@ -912,6 +1026,7 @@ export class AgentChatStreamController {
 				// The turn never landed: tick its entries again, unless the user has ticked
 				// others meanwhile.
 				if (
+					!options.queuedScope &&
 					sentKnowledgeSelection.length &&
 					!(this.#deps.getKnowledgeSelection?.() ?? []).length
 				) {
@@ -927,12 +1042,19 @@ export class AgentChatStreamController {
 				) {
 					this.#deps.attachments.restoreDraft(sentImageAttachments);
 				}
-				if (suppressInputClear && contentOverride && !this.#deps.getInputValue().trim()) {
+				if (options.queuedScope) {
+					this.#restoreQueuedDraft(trimmed, options.queuedScope, activeVoiceNoteGroupId);
+				} else if (
+					suppressInputClear &&
+					contentOverride &&
+					!this.#deps.getInputValue().trim()
+				) {
 					// A queued/programmatic follow-up that never landed goes back to
 					// the composer rather than vanishing.
 					this.#deps.setInputValue(trimmed);
 				}
 			}
+			this.returnQueuedMessageToComposer();
 		} finally {
 			if (runId === this.activeStreamRunId) this.isStartingStream = false;
 		}
@@ -1012,6 +1134,7 @@ export class AgentChatStreamController {
 		this.lastCancelResult = null;
 		this.queuedMessage = null;
 		this.queuedVoiceNoteGroupId = null;
+		this.#queuedScope = null;
 	}
 
 	#isActiveWorkerHandle(

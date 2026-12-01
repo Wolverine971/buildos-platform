@@ -181,7 +181,9 @@ describe('cedar-house battery registration', () => {
 			for (const turn of scenario.turns) {
 				expect(turn.message.trim().length).toBeGreaterThan(20);
 				expect(typeof turn.assert).toBe('function');
-				expect(['project', 'project_create']).toContain(turn.contextType);
+				expect(
+					scenario.batteryCase === 13 ? ['global'] : ['project', 'project_create']
+				).toContain(turn.contextType);
 			}
 		}
 	});

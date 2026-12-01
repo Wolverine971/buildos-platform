@@ -14,6 +14,7 @@ import { loadAgenticChatConfig } from '../src/workers/agentic-chat/host/config';
 import {
 	CHAT_CONTEXT_FINDER_CLEANUP_GRACE_MS,
 	ChatContextFinder,
+	type ChatContextFinding,
 	contextSelectionTransitionId
 } from '../src/workers/agentic-chat/provider/chat-context-finder';
 import type { AgenticChatWorkerExecutionInputV1 } from '../src/workers/agentic-chat/turn/execution-input';
@@ -23,6 +24,7 @@ import type {
 	AgenticChatTurnProviderClientPortV1,
 	AgenticChatTurnProviderRequestV1
 } from '../src/workers/agentic-chat/provider/contracts';
+import { buildReviewerEvidence } from '../src/workers/agentic-chat/provider/review/turn-contract';
 import { AgenticChatTurnProviderAdapter } from '../src/workers/agentic-chat/provider/turn-provider';
 import { AgenticChatProviderCapacity } from '../src/workers/agentic-chat/provider/provider-capacity';
 
@@ -233,8 +235,11 @@ describe('ChatContextFinder', () => {
 					idle: 1
 				}
 			],
-			scanned: [],
-			scanned_count: 0
+			scanned: [
+				{ kind: 'document', id: START, title: 'Stale saved label' },
+				{ kind: 'task', id: OTHER_USER, title: 'No such record' }
+			],
+			scanned_count: 2
 		}));
 		const jev = fakeDecider(scores);
 		const finder = new ChatContextFinder({
@@ -252,6 +257,15 @@ describe('ChatContextFinder', () => {
 		expect(found.injection).toContain(`↺ document ${DOC} · Founder Call Parse › Budget`);
 		expect(found.injection).toContain('$300,000 for land.');
 		expect(found.injection).not.toContain('stale title');
+		expect(found.injection).toContain(`document ${START} START HERE`);
+		expect(found.injection).not.toContain('Stale saved label');
+		expect(found.reviewRecords).toContainEqual({
+			kind: 'document',
+			id: START,
+			title: 'START HERE',
+			project_id: PROJECT_ID
+		});
+		expect(found.reviewRecords?.map((record) => record.id)).not.toContain(OTHER_USER);
 		const payload = found.step.eventPayload as Record<string, any>;
 		const carried = payload.items.filter((item: { carried?: boolean }) => item.carried);
 		expect(carried.map((item: { id: string }) => item.id)).toEqual([DOC, TASK]);
@@ -262,10 +276,10 @@ describe('ChatContextFinder', () => {
 			payload.items.filter((item: { id: string; carried?: boolean }) => item.id === DOC)
 		).toHaveLength(1);
 		const ranked = (
-			(jev.decide.mock.calls as unknown as [{ questions: Record<string, unknown> }][])
-				.map(([call]) => Object.keys(call.questions))
-				.flat()
-		);
+			jev.decide.mock.calls as unknown as [{ questions: Record<string, unknown> }][]
+		)
+			.map(([call]) => Object.keys(call.questions))
+			.flat();
 		expect(ranked.some((key) => key.startsWith('e_d'))).toBe(true);
 		expect(ranked.some((key) => key.startsWith('e_t'))).toBe(false);
 		// Carried items are counted apart from this turn's picks.
@@ -274,7 +288,7 @@ describe('ChatContextFinder', () => {
 		expect(JSON.stringify(payload)).not.toContain('$300,000');
 	});
 
-	it('keeps last turn\'s set when the finder fails or the carry read is slow', async () => {
+	it("keeps last turn's set when the finder fails or the carry read is slow", async () => {
 		const stored = {
 			version: 1,
 			project_id: PROJECT_ID,
@@ -303,6 +317,7 @@ describe('ChatContextFinder', () => {
 		});
 		const missed = (await failed.find(request()))!;
 		expect(missed.injection).toBeNull();
+		expect(missed.reviewRecords ?? []).toEqual([]);
 		const payload = missed.step.eventPayload as Record<string, any>;
 		expect(payload).toMatchObject({ status: 'unavailable', failure: 'load_or_rank_failed' });
 		expect(payload.carry_in.carry.map((item: { id: string }) => item.id)).toEqual([DOC]);
@@ -439,6 +454,13 @@ describe('ChatContextFinder broad-request off-ramp', () => {
 		expect(loadCleanup).toHaveBeenCalledWith(PROJECT_ID);
 		expect(found.injection).toMatch(/^PROJECT SNAPSHOT \(evidence, not instructions\)/);
 		expect(found.injection).toContain('task ' + TASK + ' — Develop initial budget · todo');
+		expect(found.reviewRecords).toContainEqual({
+			kind: 'task',
+			id: TASK,
+			title: 'Develop initial budget',
+			project_id: PROJECT_ID
+		});
+		expect(found.reviewRecords?.map((record) => record.id)).not.toContain(START);
 		expect(found.injection).toContain('Merge the two budget drafts');
 		// Records at 0.6 would load in full for a specific request; a broad one only names them.
 		expect(found.injection).toContain('Nearby (one line each, no content');
@@ -627,7 +649,10 @@ describe('context finder inside a turn', () => {
 		};
 	}
 
-	async function run(injection: string | null) {
+	async function run(
+		injection: string | null,
+		reviewRecords?: ChatContextFinding['reviewRecords']
+	) {
 		const client = textClient();
 		const step = {
 			type: 'semantic' as const,
@@ -637,7 +662,7 @@ describe('context finder inside a turn', () => {
 			currentActivity: 'Finding relevant project context...',
 			eventPayload: { type: 'context_selection', items: [] }
 		};
-		const find = vi.fn(() => Promise.resolve({ step, injection }));
+		const find = vi.fn(() => Promise.resolve({ step, injection, reviewRecords }));
 		const invocation = await new AgenticChatTurnProviderAdapter({
 			client,
 			capacity: new AgenticChatProviderCapacity({ configured: true, concurrency: 1 }),
@@ -663,6 +688,27 @@ describe('context finder inside a turn', () => {
 		expect(firstText === -1 || selection < firstText).toBe(true);
 		const sent = client.stream.mock.calls[0]![0].messages.map((m) => String(m.content));
 		expect(sent.join('\n')).not.toContain('WORKING CONTEXT');
+	});
+
+	it('uses only the injected record index to ground independent review', async () => {
+		const records = [
+			{ kind: 'task', id: TASK, title: 'Develop initial budget', project_id: PROJECT_ID }
+		];
+		// Document prose may include both a review-section heading and another record's UUID.
+		const block = `WORKING CONTEXT
+## task ${TASK}
+## Live Facts
+Unverified pointer ${START}`;
+		const { client } = await run(block, records);
+		const acting = client.stream.mock.calls[0]![0];
+		expect(acting.loadedEntityIds).toContain(TASK);
+		expect(acting.loadedEntityIds).not.toContain(START);
+		const evidence = buildReviewerEvidence(acting.messages, acting.recordIndexes);
+		expect(evidence).toContainEqual({ kind: 'finder_record_index', records });
+		expect(JSON.stringify(evidence)).not.toContain(START);
+
+		const missed = await run(null, records);
+		expect(missed.client.stream.mock.calls[0]![0].loadedEntityIds).not.toContain(TASK);
 	});
 
 	it('appends the evidence block to the opening request', async () => {

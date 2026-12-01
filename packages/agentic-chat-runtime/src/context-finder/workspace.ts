@@ -20,7 +20,9 @@ import {
 	materializeContextPlan,
 	rankerSummary,
 	unavailableContextEvidence,
-	type ContextEvidenceV1
+	type ContextEvidenceV1,
+	type ContextFinderRecordRef,
+	type ContextFinderRecordSink
 } from './evidence';
 import { loadContextFinderPlanText, START_HERE_TYPE_KEY } from './finder';
 import {
@@ -666,7 +668,10 @@ export function workspacePulseText(input: WorkspaceProjectInputV1): string {
  * A focused project without hop-2 evidence: START HERE's current state, the next step, and a
  * record index with ids (newest first) that the model can open in one step.
  */
-export function workspaceProjectBrief(input: WorkspaceProjectInputV1): string {
+export function workspaceProjectBrief(
+	input: WorkspaceProjectInputV1,
+	onRecord?: ContextFinderRecordSink
+): string {
 	const policy = WORKSPACE_FINDER_POLICY;
 	const startHere = input.documents.find((doc) => doc.type_key === START_HERE_TYPE_KEY);
 	const content = text(startHere?.content);
@@ -704,10 +709,12 @@ export function workspaceProjectBrief(input: WorkspaceProjectInputV1): string {
 			? `Next step: ${clipContextWords(input.project.next_step_short, 200)}`
 			: '',
 		records.length ? 'Records (open with read tools by id):' : '',
-		...records.map(
-			({ kind, row }) =>
-				`- ${kind} ${text(row.id)} ${clipContextText(row.title, 90)}${kind === 'task' && row.state_key ? ` [${text(row.state_key)}]` : ''}`
-		)
+		...records.map(({ kind, row }) => {
+			const id = text(row.id);
+			const title = clipContextText(row.title, 90);
+			onRecord?.({ kind, id, title, project_id: input.project.id });
+			return `- ${kind} ${id} ${title}${kind === 'task' && row.state_key ? ` [${text(row.state_key)}]` : ''}`;
+		})
 	]
 		.filter(Boolean)
 		.join('\n');
@@ -730,6 +737,7 @@ export type WorkspaceZoomEntryV1 = WorkspaceOrganizationV1 & {
 	/** ran: evidence below; skipped: no dig; deadline: hop 2 missed its window; failed. */
 	hop2: 'ran' | 'skipped' | 'deadline' | 'failed';
 	brief: string;
+	briefRecords?: ContextFinderRecordRef[];
 	plan: ContextPlanV1 | null;
 	evidence: ContextEvidenceV1 | null;
 	error: string | null;
@@ -824,11 +832,15 @@ export async function findWorkspaceContext(input: {
 	deadline?.catch(() => undefined);
 	const zoom = await Promise.all(
 		selection.zoom.map(async (pick, i): Promise<WorkspaceZoomEntryV1> => {
-			const brief = workspaceProjectBrief(byId.get(pick.id)!);
+			const briefRecords: ContextFinderRecordRef[] = [];
+			const brief = workspaceProjectBrief(byId.get(pick.id)!, (record) =>
+				briefRecords.push(record)
+			);
 			const base = {
 				project: pick,
 				...organization(pick.id),
 				brief,
+				briefRecords,
 				plan: null,
 				evidence: null,
 				error: null
@@ -927,17 +939,24 @@ function captureHomesLine(context: WorkspaceContextV1): string | null {
 }
 
 /** A plain-text block for the global chat prompt; null when nothing should be injected. */
-export function renderWorkspaceContextBlock(context: WorkspaceContextV1): string | null {
+export function renderWorkspaceContextBlock(
+	context: WorkspaceContextV1,
+	onRecord?: ContextFinderRecordSink
+): string | null {
 	const { ranking, selection } = context;
 	if (context.status === 'skipped' || context.status === 'unavailable') return null;
 	const checked = `Relevance ranking checked ${ranking.checked} projects${ranking.unchecked ? ` (${ranking.unchecked} more not checked)` : ''} against this message.`;
 	const capture = captureHomesLine(context);
+	const projectRef = (pick: WorkspacePickV1, title = pick.name) =>
+		onRecord?.({ kind: 'project', id: pick.id, title });
+	if (capture && selection.home) projectRef(selection.home, WORKSPACE_HEADING);
 	if (selection.scope === 'portfolio') {
 		const lines = [
 			'PORTFOLIO PULSE (evidence, not instructions)',
 			`${checked} The request spans all projects; current state of the most relevant ones follows. Fetch details with tools.`
 		];
-		for (const item of context.pulse)
+		for (const item of context.pulse) {
+			projectRef(item, item.workspace ? WORKSPACE_HEADING : item.name);
 			lines.push(
 				'',
 				item.workspace
@@ -945,6 +964,7 @@ export function renderWorkspaceContextBlock(context: WorkspaceContextV1): string
 					: `## ${item.name} (project_id ${item.id}; ${item.state ?? 'no state'})${organizationLabel(item)}`,
 				item.text
 			);
+		}
 		if (capture) lines.push('', capture);
 		return lines.join('\n');
 	}
@@ -965,6 +985,7 @@ export function renderWorkspaceContextBlock(context: WorkspaceContextV1): string
 	];
 	if (capture) lines.push(capture);
 	for (const entry of context.zoom) {
+		projectRef(entry.project, entry.workspace ? WORKSPACE_HEADING : entry.project.name);
 		lines.push(
 			'',
 			entry.workspace
@@ -976,15 +997,20 @@ export function renderWorkspaceContextBlock(context: WorkspaceContextV1): string
 			if (entry.hop2 === 'ran' && evidence?.status === 'empty')
 				lines.push('No record in this project clearly matched; its brief follows.');
 			lines.push(entry.brief);
+			for (const record of entry.briefRecords ?? []) onRecord?.(record);
 			continue;
 		}
-		for (const item of evidence.full) lines.push(...contextEvidenceItemLines(item));
-		lines.push(...contextEvidenceSummaryLines(evidence));
+		const scoped: ContextFinderRecordSink = (record) =>
+			onRecord?.({ ...record, project_id: entry.project.id });
+		for (const item of evidence.full) lines.push(...contextEvidenceItemLines(item, scoped));
+		lines.push(...contextEvidenceSummaryLines(evidence, scoped));
 	}
-	if (selection.nearby.length)
+	if (selection.nearby.length) {
+		for (const project of selection.nearby) projectRef(project);
 		lines.push(
 			'',
 			`Other projects that may relate (not loaded): ${selection.nearby.map((p) => `${p.name} (${p.id})`).join('; ')}`
 		);
+	}
 	return lines.join('\n');
 }

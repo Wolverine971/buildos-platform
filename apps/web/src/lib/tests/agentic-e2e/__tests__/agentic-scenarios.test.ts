@@ -28,8 +28,13 @@ import {
 	sweepStaleOrphanProjects,
 	teardownProject
 } from '../harness/seed';
-import { releaseTurnForFollowup, teardownChatSession, waitForTurnRun } from '../harness/telemetry';
-import { judgeQuality, type JudgeAttempt } from '../harness/judge';
+import {
+	readCompletionDisposition,
+	releaseTurnForFollowup,
+	teardownChatSession,
+	waitForTurnRun
+} from '../harness/telemetry';
+import { judgeQuality, judgeWriteClaim, type JudgeAttempt } from '../harness/judge';
 import { gateSnapshot, captureGateTurn } from '../harness/gate-evidence';
 import { checkTurnBeforeFollowupRelease } from '../harness/turn-sequencing';
 import { evaluateTurnEvidenceChecks } from '../harness/evidence-checks';
@@ -367,6 +372,17 @@ describe('agentic chat e2e scenarios (real model + tools + DB)', () => {
 
 							await checkTurnBeforeFollowupRelease({
 								hasFollowup: turnIndex < scenario.turns.length - 1,
+								readCompletionDisposition: () =>
+									readCompletionDisposition(c.db.admin, result.streamRunId),
+								judgeFailedWriteClaim: (failedCheck) => {
+									judgeInput = { kind: 'write_claim', failedCheck };
+									return judgeWriteClaim({
+										message: turn.message,
+										answer: result.assistantText,
+										failedCheck,
+										onAttempt: (attempt) => judgeAttempts.push(attempt)
+									});
+								},
 								assertTurn: async () => {
 									if (
 										batteryProvenance &&

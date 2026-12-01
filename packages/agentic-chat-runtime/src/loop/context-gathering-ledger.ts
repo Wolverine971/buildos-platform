@@ -98,7 +98,10 @@ export class ContextGatheringLedger {
 
 		// Control-only rounds (declarations, reviewer decisions) gather nothing
 		// and leave the ladder where it is.
-		if (params.roundPattern.readOps.length === 0) {
+		if (
+			params.roundPattern.readOps.length === 0 &&
+			params.roundPattern.researchOps.length === 0
+		) {
 			return this.buildObservation('open', params, {
 				newEvidenceThisRound: false,
 				reasons: []
@@ -223,6 +226,17 @@ export class ContextGatheringLedger {
 			rank = Math.max(rank, STATUS_RANK[status]);
 		};
 
+		const contextStatus = params.liveContextUsage?.status;
+		if (contextStatus === 'over_budget') {
+			reasons.push('context window is over budget');
+			raise('must_synthesize');
+		} else if (contextStatus === 'near_limit') {
+			reasons.push('context window is near limit');
+			raise('narrowing');
+		}
+		// Research-only rounds use their own round allowance, but share the acting context window.
+		if (!params.roundPattern.readOps.length) return { status: STATUS_BY_RANK[rank]!, reasons };
+
 		const floor = READ_ROUND_COUNT_FLOOR.find((step) => params.toolRounds >= step.rounds);
 		if (floor) {
 			reasons.push(`${params.toolRounds} read rounds without a write`);
@@ -243,12 +257,6 @@ export class ContextGatheringLedger {
 				reasons.push('independent scoped searches completed');
 				raise('narrowing');
 			}
-			const contextStatus = params.liveContextUsage?.status;
-			if (contextStatus === 'over_budget') {
-				reasons.push('context window is over budget');
-			} else if (contextStatus === 'near_limit') {
-				reasons.push('context window is near limit');
-			}
 			if (!novelty.newEvidenceThisRound) {
 				reasons.push('last read round added no new entity IDs');
 			}
@@ -264,11 +272,7 @@ export class ContextGatheringLedger {
 				reasons.push(`${this.repeatedSearchRounds} repeated search rounds`);
 			}
 
-			if (
-				contextStatus === 'over_budget' ||
-				this.lowNoveltyRounds >= 3 ||
-				this.repeatedSearchRounds >= 3
-			) {
+			if (this.lowNoveltyRounds >= 3 || this.repeatedSearchRounds >= 3) {
 				raise('must_synthesize');
 			} else if (
 				this.lowNoveltyRounds >= 2 ||
@@ -276,7 +280,7 @@ export class ContextGatheringLedger {
 				(contextStatus === 'near_limit' && this.lowNoveltyRounds >= 1)
 			) {
 				raise('saturated');
-			} else if (this.lowNoveltyRounds >= 1 || contextStatus === 'near_limit') {
+			} else if (this.lowNoveltyRounds >= 1) {
 				raise('narrowing');
 			}
 		}

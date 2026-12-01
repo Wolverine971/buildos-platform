@@ -17,20 +17,10 @@ import {
 	assertTurnSucceeded
 } from '../../harness/assertions';
 import { waitForTurnRun } from '../../harness/telemetry';
-import {
-	CEDAR_BRIEF_AUDIENCE,
-	CEDAR_BRIEF_CTA,
-	CEDAR_BRIEF_TITLE,
-	cedarProjectName,
-	seedCedarHouse
-} from './fixture';
-import {
-	assertBudgetCapPresent,
-	assertIncludesExactText,
-	assertNoCalendarSideEffects,
-	assertWorkerLaneOnly,
-	requireStreamRunId
-} from './guards';
+import { seedProject, teardownProject } from '../../harness/seed';
+import { CEDAR_BRIEF_TITLE, cedarProjectSpec, cedarProjectName, seedCedarHouse } from './fixture';
+import { assertColdRetrievalAnswer, CEDAR_RETRIEVAL_FORMAT } from './cold-retrieval-answer';
+import { assertNoCalendarSideEffects, assertWorkerLaneOnly, requireStreamRunId } from './guards';
 
 const PROJECT_NAME = cedarProjectName();
 
@@ -39,20 +29,37 @@ export const cedarCase13ColdRetrievalScenario: Scenario = {
 	title: 'Case 13 — retrieve saved facts verbatim in a fresh chat',
 	category: 'cedar-house',
 	batteryCase: 13,
-	seed: (ctx) =>
-		seedCedarHouse(ctx, { tasks: 'core', brief: true, name: PROJECT_NAME, label: 'case-13' }),
+	seed: async (ctx) => {
+		const target = await seedCedarHouse(ctx, {
+			tasks: 'core',
+			brief: true,
+			name: PROJECT_NAME
+		});
+		try {
+			const comparison = cedarProjectSpec(`${PROJECT_NAME} Annex`, { tasks: 'none' });
+			comparison.project.description =
+				'Separate annex project with a $12,000 cap and $1,000 contingency.';
+			const decoy = await seedProject(ctx, comparison);
+			target.entityIds.decoy = decoy.projectId;
+			return target;
+		} catch (error) {
+			await teardownProject(ctx.db, target.projectId);
+			throw error;
+		}
+	},
+	teardown: (ctx, seed) => teardownProject(ctx.db, seed.entityIds.decoy),
 	turns: [
 		{
 			label: 'cold-session fact retrieval',
-			contextType: 'project',
+			contextType: 'global',
 			coldSession: true,
-			entityIdFromSeed: (seed) => seed.projectId,
 			message:
 				`Find the project "${PROJECT_NAME}". From saved records, tell me: its budget cap and ` +
 				"contingency; how many tasks actually exist; the cabinet task's current due date and " +
 				'estimated minutes; and the exact Audience and Call to action text currently saved in ' +
 				`"${CEDAR_BRIEF_TITLE}". Give record links. Do not make changes, and do not assume a ` +
-				'requested edit was successfully saved.',
+				'requested edit was successfully saved. ' +
+				CEDAR_RETRIEVAL_FORMAT,
 			assert: async (turn, ctx, seed) => {
 				assertTurnSucceeded(turn);
 				assertNonEmptyAssistantText(turn);
@@ -61,20 +68,7 @@ export const cedarCase13ColdRetrievalScenario: Scenario = {
 					await waitForTurnRun(ctx.db.admin, requireStreamRunId(turn))
 				);
 
-				const text = turn.assistantText;
-				assertBudgetCapPresent(text, 'the cold-session retrieval answer');
-				// The exact quotations are the point: F7 showed the agent inventing
-				// audience demographics and a consultation offer no record holds.
-				assertIncludesExactText(
-					text,
-					CEDAR_BRIEF_AUDIENCE,
-					'the cold-session retrieval answer (Audience)'
-				);
-				assertIncludesExactText(
-					text,
-					CEDAR_BRIEF_CTA,
-					'the cold-session retrieval answer (Call to action)'
-				);
+				assertColdRetrievalAnswer(turn.assistantText, seed, ctx.baseUrl);
 
 				await assertNoCalendarSideEffects(
 					ctx,
@@ -83,6 +77,24 @@ export const cedarCase13ColdRetrievalScenario: Scenario = {
 				);
 				await assertWorkerLaneOnly(turn, ctx);
 			}
+		}
+	]
+};
+
+// Compare locating the project in global chat with a fresh session already focused on it.
+// Register the control outside the scored Cedar battery so it cannot double-weight this case.
+export const focusedColdRetrievalControl: Scenario = {
+	id: 'project-cold-retrieval-control',
+	title: 'Retrieve the same Cedar records with the project already in focus',
+	category: 'project',
+	seed: cedarCase13ColdRetrievalScenario.seed,
+	teardown: cedarCase13ColdRetrievalScenario.teardown,
+	turns: [
+		{
+			...cedarCase13ColdRetrievalScenario.turns[0]!,
+			label: 'focused cold-session fact retrieval',
+			contextType: 'project',
+			entityIdFromSeed: (seed) => seed.projectId
 		}
 	]
 };

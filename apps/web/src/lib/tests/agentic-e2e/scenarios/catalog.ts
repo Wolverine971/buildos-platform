@@ -36,7 +36,10 @@ import { cedarCase08DocumentEditScenario } from './cedar-house/case-08-document-
 import { cedarCase09HostileSourceScenario } from './cedar-house/case-09-hostile-source.scenario';
 import { cedarCase10CalendarAvailabilityScenario } from './cedar-house/case-10-calendar-availability.scenario';
 import { cedarCase11DstValidationScenario } from './cedar-house/case-11-dst-validation.scenario';
-import { cedarCase13ColdRetrievalScenario } from './cedar-house/case-13-cold-retrieval.scenario';
+import {
+	cedarCase13ColdRetrievalScenario,
+	focusedColdRetrievalControl
+} from './cedar-house/case-13-cold-retrieval.scenario';
 import { cedarCase14GroundedStatusScenario } from './cedar-house/case-14-grounded-status.scenario';
 // Workspace chat battery (tasker/146). Select with AGENTIC_BATTERY=workspace-chat, or
 // `pnpm agentic:prod-battery --battery=workspace-chat` against production.
@@ -63,6 +66,7 @@ export const scenarioCatalog: Scenario[] = [
 	documentFromVagueDescriptionScenario,
 	researchLogReadbackScenario,
 	projectCatchupColdScenario,
+	focusedColdRetrievalControl,
 	semanticContractCancellationScenario,
 	projectCreateContractScenario,
 	toolGraphParallelReadsScenario,

@@ -150,6 +150,7 @@ export type AgenticChatEffectiveSettingsV1 = {
 		concurrency: number;
 		providerBudgetMs: number;
 		maxToolRounds: number;
+		orchestrationTokenBudget: number;
 		maxToolCalls: number;
 		maxToolConcurrency: number;
 	};
@@ -185,6 +186,7 @@ export function summarizeAgenticChatEffectiveSettingsV1(
 			concurrency: config.consumer.concurrency,
 			providerBudgetMs: config.providerBudgetMs,
 			maxToolRounds: config.maxProviderRounds,
+			orchestrationTokenBudget: config.orchestrationTokenBudget,
 			maxToolCalls: config.maxToolCalls,
 			maxToolConcurrency: config.maxToolConcurrency
 		}
@@ -832,6 +834,7 @@ function createDefaultComposition(
 		publisherConfig: input.config.publisher,
 		providerBudgetMs: input.config.providerBudgetMs,
 		maxProviderRounds: input.config.maxProviderRounds,
+		orchestrationTokenBudget: input.config.orchestrationTokenBudget,
 		maxToolCalls: input.config.maxToolCalls,
 		maxToolConcurrency: input.config.maxToolConcurrency,
 		onExecutionObservationError: input.onUsageError,

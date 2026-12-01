@@ -394,7 +394,11 @@ function durableReadFeedbackFor(
 	result: JsonObject = { ok: true }
 ): AgenticChatProviderReadSynthesisInputV1 {
 	if (toolName === 'approve_mutation_batch_review' && argumentsValue.request_expectation) {
-		result = { ...result, request_expectation: argumentsValue.request_expectation };
+		result = {
+			...result,
+			request_expectation: argumentsValue.request_expectation,
+			...(argumentsValue.receipt_only === true ? { receipt_only: true } : {})
+		};
 	}
 	return {
 		providerToolCallId,
@@ -1231,11 +1235,10 @@ describe('AgenticChatTurnProviderAdapter', () => {
 				})
 			)
 		).resolves.toEqual([
-			// The landed write closes on its ledger receipt: no closing model pass.
-			{ type: 'text_delta', text: 'Done — created task “Send the launch email”.' },
+			{ type: 'text_delta', text: 'Created the launch email task.' },
 			{ type: 'finish', finishedReason: 'stop', usage: null }
 		]);
-		expect(client.stream).toHaveBeenCalledTimes(1);
+		expect(client.stream).toHaveBeenCalledTimes(2);
 		expect(semanticReviewer.stream).not.toHaveBeenCalled();
 	});
 
@@ -2711,15 +2714,17 @@ describe('AgenticChatTurnProviderAdapter', () => {
 			{ type: 'text_delta', text: 'The task is now in progress.' },
 			{ type: 'finish', finishedReason: 'stop', usage: null }
 		]);
-		const continuationMessages = client.stream.mock.calls[1]?.[0].messages;
-		expect(continuationMessages.at(-3)?.tool_calls?.map((call) => call.id)).toEqual([
+		const continuationMessages = client.stream.mock.calls[1]![0].messages;
+		const batch = continuationMessages.findIndex((message) =>
+			message.tool_calls?.some((call) => call.id === 'provider-read-before-write')
+		);
+		expect(continuationMessages[batch]?.tool_calls?.map((call) => call.id)).toEqual([
 			'provider-read-before-write',
 			'provider-update-task'
 		]);
-		expect(continuationMessages.slice(-2).map((message) => message.tool_call_id)).toEqual([
-			'provider-read-before-write',
-			'provider-update-task'
-		]);
+		expect(
+			continuationMessages.slice(batch + 1, batch + 3).map((message) => message.tool_call_id)
+		).toEqual(['provider-read-before-write', 'provider-update-task']);
 	});
 
 	it('projects create_onto_task as a downstream-idempotent mutation only when enabled', async () => {
@@ -4667,80 +4672,146 @@ describe('AgenticChatTurnProviderAdapter', () => {
 		expect(capacity.getSnapshot()).toMatchObject({ available: true, activeRequests: 0 });
 	});
 
-	it('uses the admission context snapshot to force synthesis when context is already over budget', async () => {
+	it.each([
+		{
+			label: 'keeps reading above the UI badge limit',
+			promptTokens: 16_000,
+			budget: undefined,
+			expected: 'auto'
+		},
+		{
+			label: 'forces synthesis when projected feedback crosses the worker budget',
+			promptTokens: 79_990,
+			budget: undefined,
+			expected: 'none'
+		},
+		{
+			label: 'estimates a large assembled prompt when the provider omits usage',
+			promptTokens: undefined,
+			budget: 12_000,
+			expected: 'none'
+		},
+		{
+			label: 'preserves headroom when usage is missing and the UI badge is over',
+			promptTokens: undefined,
+			budget: undefined,
+			expected: 'auto'
+		}
+	])('$label', async ({ promptTokens, budget, expected }) => {
 		const projectId = '40000000-0000-4000-8000-000000000004';
-		const baseInput = executionInputWithReadSurface();
-		const input: AgenticChatWorkerExecutionInputV1 = {
-			...baseInput,
-			artifact: {
-				...baseInput.artifact,
-				artifactVersion: AGENTIC_CHAT_INPUT_ARTIFACT_VERSION,
-				prepared: {
-					...baseInput.artifact.prepared,
-					sessionSnapshot: {},
-					contextUsageSnapshot: {
-						estimatedTokens: 81_000,
-						tokenBudget: 80_000,
-						usagePercent: 101,
-						tokensRemaining: 0,
-						status: 'over_budget'
-					}
+		const input = executionInputWithReadSurface();
+		input.artifact = {
+			...input.artifact,
+			artifactVersion: AGENTIC_CHAT_INPUT_ARTIFACT_VERSION,
+			prepared: {
+				...input.artifact.prepared,
+				systemPrompt: 'x'.repeat(64_000),
+				sessionSnapshot: {},
+				contextUsageSnapshot: {
+					estimatedTokens: 16_000,
+					tokenBudget: 15_000,
+					usagePercent: 107,
+					tokensRemaining: 0,
+					status: 'over_budget'
 				}
 			}
 		};
-		const streams = [
-			providerReadRound('provider-read-1', { project_id: projectId }),
+		const client = clientWithRounds([
+			providerReadRound(
+				'read',
+				{ project_id: projectId },
+				'get_project_overview',
+				promptTokens === undefined
+					? undefined
+					: {
+							promptTokens,
+							completionTokens: 4,
+							totalTokens: promptTokens + 4
+						}
+			),
 			[
-				{ type: 'text', content: 'The loaded evidence answers it.' },
+				{ type: 'text', content: 'Found the project.' },
 				{ type: 'done', finishedReason: 'stop' }
-			] satisfies AgenticChatTurnProviderClientEventV1[]
-		];
-		const client = {
-			stream: vi.fn<AgenticChatTurnProviderClientPortV1['stream']>(() => {
-				const events = streams.shift() ?? [];
-				return (async function* () {
-					for (const event of events) yield event;
-				})();
-			})
-		};
-		const capacity = new AgenticChatProviderCapacity({ configured: true, concurrency: 1 });
+			]
+		]);
 		const invocation = await new AgenticChatTurnProviderAdapter({
 			client,
-			capacity
+			capacity: new AgenticChatProviderCapacity({ configured: true, concurrency: 1 }),
+			orchestrationTokenBudget: budget
 		}).prepare({
 			executionInput: input,
 			processingToken: PROCESSING_TOKEN,
 			signal: new AbortController().signal
 		});
 		await collect(invocation.stream());
-		await expect(
-			collect(
+		await collect(
+			invocation.continueWithToolResults!({
+				round: 2,
+				results: [
+					durableReadFeedback(
+						'read',
+						{ project_id: projectId },
+						{ project: { id: projectId } }
+					)
+				]
+			})
+		);
+		const next = client.stream.mock.calls[1]![0];
+		expect(next.toolChoice).toBe(expected);
+		expect(next.tools.map((tool) => tool.function.name)).toEqual(
+			expected === 'none' ? [] : expect.arrayContaining(['get_project_overview'])
+		);
+		expect(
+			next.messages.some(
+				(message) =>
+					typeof message.content === 'string' &&
+					message.content.includes('Context gathering: must synthesize.')
+			)
+		).toBe(expected === 'none');
+	});
+
+	it('does the second read and keeps its tools when cumulative billing exceeds the working window', async () => {
+		const ids = [
+			'40000000-0000-4000-8000-000000000004',
+			'50000000-0000-4000-8000-000000000005'
+		];
+		const client = clientWithRounds([
+			...ids.map((id, index) =>
+				providerReadRound('read-' + index, { project_id: id }, 'get_project_overview', {
+					promptTokens: 44_000,
+					completionTokens: 4,
+					totalTokens: 44_004
+				})
+			),
+			[
+				{ type: 'text', content: 'Both projects are covered.' },
+				{ type: 'done', finishedReason: 'stop' }
+			]
+		]);
+		const invocation = await new AgenticChatTurnProviderAdapter({
+			client,
+			capacity: new AgenticChatProviderCapacity({ configured: true, concurrency: 1 })
+		}).prepare({
+			executionInput: executionInputWithReadSurface(),
+			processingToken: PROCESSING_TOKEN,
+			signal: new AbortController().signal
+		});
+		await collect(invocation.stream());
+		for (const [i, id] of ids.entries()) {
+			await collect(
 				invocation.continueWithToolResults!({
-					round: 2,
+					round: i + 2,
 					results: [
-						durableReadFeedback(
-							'provider-read-1',
-							{ project_id: projectId },
-							{ project: { id: projectId } }
-						)
+						durableReadFeedback('read-' + i, { project_id: id }, { project: { id } })
 					]
 				})
-			)
-		).resolves.toEqual([
-			{ type: 'text_delta', text: 'The loaded evidence answers it.' },
-			{ type: 'finish', finishedReason: 'stop', usage: null }
+			);
+		}
+		expect(client.stream.mock.calls.map(([request]) => request.toolChoice)).toEqual([
+			'auto',
+			'auto',
+			'auto'
 		]);
-		expect(client.stream.mock.calls[1]?.[0]).toMatchObject({
-			tools: [],
-			toolChoice: 'none',
-			messages: expect.arrayContaining([
-				expect.objectContaining({
-					role: 'system',
-					content: expect.stringContaining('Context gathering: must synthesize.')
-				})
-			])
-		});
-		expect(capacity.getSnapshot()).toMatchObject({ available: true, activeRequests: 0 });
 	});
 
 	it('retries forced synthesis once when the provider requests a tool and writes no prose', async () => {
@@ -5727,7 +5798,7 @@ describe('turn-executor audit 2026-09-02 provider fixes', () => {
 			'Surface repair instruction'
 		);
 		expect(instruction).toContain(
-			'Tool surface repair: update_onto_task is not callable in this pass'
+			'Tool surface repair: update_onto_task was unavailable on the previous pass'
 		);
 		expect(instruction).toContain('exactly: get_project_overview.');
 		expect(capacity.getSnapshot()).toMatchObject({ available: true, activeRequests: 0 });
@@ -5812,7 +5883,7 @@ describe('turn-executor audit 2026-09-02 provider fixes', () => {
 		]);
 		expect(semanticReviewer.stream).not.toHaveBeenCalled();
 		expect(client.stream).toHaveBeenCalledTimes(3);
-		expect(client.stream.mock.calls[2]?.[0]).toMatchObject({ tools: [], toolChoice: 'none' });
+		expect(client.stream.mock.calls[2]?.[0].toolChoice).toBe('auto');
 	});
 
 	// A "reschedule" to the date the task already carries executes, succeeds, and
@@ -5933,11 +6004,10 @@ describe('turn-executor audit 2026-09-02 provider fixes', () => {
 				})
 			)
 		).resolves.toEqual([
-			// The landed write closes on its ledger receipt: no closing model pass.
-			{ type: 'text_delta', text: 'Done — updated the task.' },
+			{ type: 'text_delta', text: 'Pushed it to Friday.' },
 			{ type: 'finish', finishedReason: 'stop', usage: null }
 		]);
-		expect(client.stream).toHaveBeenCalledTimes(1);
+		expect(client.stream).toHaveBeenCalledTimes(2);
 	});
 
 	it('executes three resolved single-target updates as one direct batch', async () => {
@@ -6915,7 +6985,10 @@ describe('turn-executor audit 2026-09-02 provider fixes', () => {
 
 	// 2026-09-03 fresh-retrieval battery: a stray tool call under
 	// tool_choice=none discarded a usable answer and then died permanently.
-	const streamStraySynthesis = async (synthesis: AgenticChatTurnProviderClientEventV1[][]) => {
+	const streamPostWrite = async (
+		synthesis: AgenticChatTurnProviderClientEventV1[][],
+		requiresUserAction = false
+	) => {
 		const client = clientWithRounds([
 			providerReadRound('provider-list-1', { project_id: projectId }, 'list_onto_tasks'),
 			providerReadRound(
@@ -6945,17 +7018,17 @@ describe('turn-executor audit 2026-09-02 provider fixes', () => {
 			})
 		);
 		const update = mutationStepOf(updateSteps, 'update_onto_task');
+		const feedback = durableMutationFeedback({
+			providerToolCallId: 'provider-update-1',
+			logicalOperationId: update.logicalOperationId,
+			arguments: { task_id: taskId, state_key: 'done' }
+		});
+		feedback.execution.requiresUserAction = requiresUserAction;
 		return {
 			client,
 			steps: invocation.continueWithToolResults!({
 				round: 3,
-				results: [
-					durableMutationFeedback({
-						providerToolCallId: 'provider-update-1',
-						logicalOperationId: update.logicalOperationId,
-						arguments: { task_id: taskId, state_key: 'done' }
-					})
-				]
+				results: [feedback]
 			})
 		};
 	};
@@ -6972,13 +7045,16 @@ describe('turn-executor audit 2026-09-02 provider fixes', () => {
 	};
 
 	it('emits the accumulated answer when a forced synthesis pass also returns a stray tool call', async () => {
-		const { client, steps } = await streamStraySynthesis([
+		const { client, steps } = await streamPostWrite(
 			[
-				{ type: 'text', content: 'Marked it done; nothing else changed.' },
-				strayToolCall,
-				{ type: 'done', finishedReason: 'tool_calls' }
-			]
-		]);
+				[
+					{ type: 'text', content: 'Marked it done; nothing else changed.' },
+					strayToolCall,
+					{ type: 'done', finishedReason: 'tool_calls' }
+				]
+			],
+			true
+		);
 		await expect(collect(steps)).resolves.toEqual([
 			{ type: 'text_delta', text: 'Marked it done; nothing else changed.' },
 			{ type: 'finish', finishedReason: 'stop', usage: null }
@@ -6989,13 +7065,16 @@ describe('turn-executor audit 2026-09-02 provider fixes', () => {
 	});
 
 	it('still spends the one bounded retry when a stray tool call carried no text', async () => {
-		const { client, steps } = await streamStraySynthesis([
-			[strayToolCall, { type: 'done', finishedReason: 'tool_calls' }],
+		const { client, steps } = await streamPostWrite(
 			[
-				{ type: 'text', content: 'Marked it done.' },
-				{ type: 'done', finishedReason: 'stop' }
-			]
-		]);
+				[strayToolCall, { type: 'done', finishedReason: 'tool_calls' }],
+				[
+					{ type: 'text', content: 'Marked it done.' },
+					{ type: 'done', finishedReason: 'stop' }
+				]
+			],
+			true
+		);
 		await expect(collect(steps)).resolves.toEqual([
 			{ type: 'text_delta', text: 'Marked it done.' },
 			{ type: 'finish', finishedReason: 'stop', usage: null }
@@ -7018,7 +7097,7 @@ describe('turn-executor audit 2026-09-02 provider fixes', () => {
 	it('ends a timed-out people-synthesis pass with its partial answer instead of failing the turn', async () => {
 		const partial =
 			'Marked the launch email done. The remaining beta tasks are still open and unassigned';
-		const { client, steps } = await streamStraySynthesis([
+		const { client, steps } = await streamPostWrite([
 			timedOutSynthesisRound('discarded first attempt'),
 			timedOutSynthesisRound(partial)
 		]);
@@ -7035,7 +7114,7 @@ describe('turn-executor audit 2026-09-02 provider fixes', () => {
 	});
 
 	it('renders saved receipts when a timed-out synthesis partial is only a lead-in', async () => {
-		const { steps } = await streamStraySynthesis([
+		const { steps } = await streamPostWrite([
 			timedOutSynthesisRound(),
 			timedOutSynthesisRound('Here are')
 		]);
@@ -7047,6 +7126,23 @@ describe('turn-executor audit 2026-09-02 provider fixes', () => {
 				})
 			])
 		);
+	});
+
+	it('drops prose accompanying an unfinished call and reports only earlier saved changes', async () => {
+		const { steps } = await streamPostWrite([
+			timedOutSynthesisRound(),
+			[
+				{ type: 'text', content: 'I have also created a second task for the follow-up.' },
+				strayToolCall,
+				...timedOutSynthesisRound()
+			]
+		]);
+		const closing = await collect(steps);
+		expect(closing).toEqual([
+			{ type: 'text_delta', text: expect.stringContaining('Updated task:') },
+			{ type: 'finish', finishedReason: 'synthesis_receipt_fallback', usage: null }
+		]);
+		expect(JSON.stringify(closing)).not.toContain('a second task');
 	});
 
 	it('mounts the batching instruction only when a mounted tool carries the scheduling sidecar', async () => {
@@ -7353,7 +7449,8 @@ describe('SHA-bound mutation batch approval', () => {
 	}
 	function reviewerApproval(
 		sha: string,
-		expectation = requestChecklist()
+		expectation = requestChecklist(),
+		receiptOnly = false
 	): AgenticChatTurnProviderClientEventV1[] {
 		return [
 			{
@@ -7369,6 +7466,7 @@ describe('SHA-bound mutation batch approval', () => {
 								reason: 'The user asked for exactly these four tasks.',
 								batch_sha256: sha,
 								reference_candidates: [],
+								...(receiptOnly ? { receipt_only: true } : {}),
 								request_expectation: expectation
 							})
 						}
@@ -8903,7 +9001,11 @@ describe('SHA-bound mutation batch approval', () => {
 		expect(steps.filter((step) => step.type === 'mutating_tool')).toHaveLength(1);
 		expect(semanticReviewer.stream).not.toHaveBeenCalled();
 	});
-	function approvingReviewer(mismatchOnCall?: number, expectation = requestChecklist()) {
+	function approvingReviewer(
+		mismatchOnCall?: number,
+		expectation = requestChecklist(),
+		receiptOnly = false
+	) {
 		let count = 0;
 		return {
 			stream: vi.fn<AgenticChatTurnProviderClientPortV1['stream']>((request) => {
@@ -8912,7 +9014,8 @@ describe('SHA-bound mutation batch approval', () => {
 				const reviewCall = ++count;
 				const events = reviewerApproval(
 					reviewCall === mismatchOnCall ? 'f'.repeat(64) : sha,
-					expectation
+					expectation,
+					reviewCall === 1 && receiptOnly
 				);
 				(events[0] as { toolCall: Array<{ id: string }> }).toolCall[0]!.id =
 					`stage-review-${reviewCall}`;
@@ -8994,7 +9097,7 @@ describe('SHA-bound mutation batch approval', () => {
 				{ type: 'done', finishedReason: 'stop' }
 			]
 		]);
-		const reviewer = approvingReviewer(undefined, checklist);
+		const reviewer = approvingReviewer(undefined, checklist, true);
 		const invocation = await batchProvider(client, reviewer);
 		const review = await collect(invocation.stream());
 		const feedback = approvalFeedback(review);

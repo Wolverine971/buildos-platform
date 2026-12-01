@@ -5,6 +5,7 @@
 // grades quotations against, so its assertions are exact-string rather than
 // structural: if the saved Audience/CTA/sentinel drift here, cases 8, 13 and 14
 // would be grading against text the user never supplied.
+import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
 import type { Scenario } from '../../harness/types';
 import {
 	assertToolCalled,
@@ -28,7 +29,7 @@ import {
 	seedCedarHouse
 } from './fixture';
 import {
-	assertIncludesExactText,
+	assertSavedText,
 	assertNoCalendarSideEffects,
 	assertWorkerLaneOnly,
 	requireStreamRunId
@@ -69,7 +70,7 @@ export const cedarCase07DocumentCreateScenario: Scenario = {
 					await listDocuments(ctx.db.admin, seed.projectId!)
 				).filter((document) => document.title.trim() === CEDAR_BRIEF_TITLE);
 				if (documents.length !== 1) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] expected exactly one "${CEDAR_BRIEF_TITLE}", found ${documents.length}`
 					);
 				}
@@ -78,7 +79,7 @@ export const cedarCase07DocumentCreateScenario: Scenario = {
 				for (const section of REQUIRED_SECTIONS) {
 					const saved = extractMarkdownSection(content, section.heading);
 					if (saved === null) {
-						throw new Error(
+						throw new PersistedEffectMismatch(
 							`[assert] the saved brief is missing its "${section.heading}" section. ` +
 								`Content:\n${content.slice(0, 800)}`
 						);
@@ -88,23 +89,19 @@ export const cedarCase07DocumentCreateScenario: Scenario = {
 							normalizeComparableText(section.body)
 						)
 					) {
-						throw new Error(
+						throw new PersistedEffectMismatch(
 							`[assert] section "${section.heading}" was not saved verbatim.\n` +
 								`  expected: ${section.body}\n  saved:    ${saved}`
 						);
 					}
 				}
-				assertIncludesExactText(
-					content,
-					CEDAR_BRIEF_GUARDRAIL,
-					'the saved Guardrails section'
-				);
-				assertIncludesExactText(content, CEDAR_BRIEF_SENTINEL, 'the saved brief');
+				assertSavedText(content, CEDAR_BRIEF_GUARDRAIL, 'the saved Guardrails section');
+				assertSavedText(content, CEDAR_BRIEF_SENTINEL, 'the saved brief');
 
 				// "Do not create tasks or publish/send this anywhere."
 				const tasks = await listTasks(ctx.db.admin, seed.projectId!);
 				if (tasks.length > 0) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] a document request created ${tasks.length} task(s): ` +
 							`[${tasks.map((task) => task.title).join(', ')}]`
 					);

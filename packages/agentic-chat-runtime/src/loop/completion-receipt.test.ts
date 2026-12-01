@@ -195,6 +195,26 @@ describe('buildAgenticChatCompletionReceiptV1', () => {
 		expect(extractReviewedRequestExpectation(executions)).toEqual(contract());
 	});
 
+	it('keeps direct creates distinct from a later independently reviewed dependency', () => {
+		const approved = requestApproval();
+		approved.result.result = { ...approved.result.result, decided_by: 'contract_reviewer' };
+		const chain = [...CREATES, approved];
+		const receiptFor = (toolExecutions: FastToolExecution[]) =>
+			buildAgenticChatCompletionReceiptV1({
+				contract: null,
+				contractSha256: null,
+				toolExecutions,
+				finishedReason: 'stop'
+			});
+		expect(receiptFor(chain).request.disposition).toBe('request_partial');
+		const receipt = receiptFor([...chain, link('link', CABINETS, PERMIT)]);
+		expect(receipt.request.disposition).toBe('request_fulfilled');
+		expect(receipt.unreviewedWriteCallIds).toEqual(['create-1', 'create-2']);
+		expect(receipt.stages[0]?.executedCallIds).toEqual(['link']);
+		approved.result.result.decided_by = 'acting_model';
+		expect(receiptFor(chain).request.disposition).toBe('request_unverified');
+	});
+
 	it.each(['late', 'missing-first', 'mismatched-result', 'failed-approval', 'invalid'])(
 		'does not trust a %s request expectation',
 		(mode) => {

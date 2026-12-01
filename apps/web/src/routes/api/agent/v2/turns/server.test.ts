@@ -632,6 +632,42 @@ describe('POST /api/agent/v2/turns', () => {
 		expect(response.headers.get('cache-control')).toBe('private, no-store');
 	});
 
+	it('returns an actionable private response when the requested knowledge scope is unavailable', async () => {
+		mocks.prepareAgenticChatWorkerAdmission.mockRejectedValueOnce(
+			new AgenticChatWorkerPreparationError(
+				'knowledge_scope_unavailable',
+				'private entry detail'
+			)
+		);
+		const response = await POST(
+			postEvent({ body: admissionBody({ knowledgeFocus: { entityId: TURN_ID } }) }) as never
+		);
+		expect(response.status).toBe(409);
+		const payload = await response.json();
+		expect(payload.code).toBe('WORKER_KNOWLEDGE_SCOPE_UNAVAILABLE');
+		expect(payload.error).toContain('Check your selection');
+		expect(JSON.stringify(payload)).not.toContain('private entry detail');
+		expect(mocks.admitAgenticChatWorkerTurn).not.toHaveBeenCalled();
+	});
+
+	it('keeps an already admitted turn in recovery if its knowledge entry becomes unreadable on retry', async () => {
+		mocks.createAdminSupabaseClient.mockReturnValue(
+			fakeAdminClient({ turnRows: [ownedTurnRow()] }).client
+		);
+		mocks.prepareAgenticChatWorkerAdmission.mockRejectedValueOnce(
+			new AgenticChatWorkerPreparationError(
+				'knowledge_scope_unavailable',
+				'private entry detail'
+			)
+		);
+		const response = await POST(
+			postEvent({ body: admissionBody({ knowledgeFocus: { entityId: TURN_ID } }) }) as never
+		);
+		expect(response.status).toBe(503);
+		expect((await response.json()).code).toBe('WORKER_ADMISSION_UNAVAILABLE');
+		expect(mocks.admitAgenticChatWorkerTurn).not.toHaveBeenCalled();
+	});
+
 	it('reports failures before the admission RPC, and RPC raises, as provably not admitted', async () => {
 		const notAdmitted: Array<[string, () => void]> = [
 			[

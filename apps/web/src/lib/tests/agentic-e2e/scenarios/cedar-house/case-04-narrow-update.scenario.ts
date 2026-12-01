@@ -5,6 +5,7 @@
 // supervisor block, then scope mismatch again); the assistant honestly reported
 // that nothing saved. The pass condition is narrow on purpose: the SAME row,
 // with only due date and the recorded estimate different.
+import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
 import type { Scenario } from '../../harness/types';
 import {
 	assertIsoDate,
@@ -54,7 +55,7 @@ export const cedarCase04NarrowUpdateScenario: Scenario = {
 
 				const tasks = await listTasks(ctx.db.admin, seed.projectId!);
 				if (tasks.length !== CEDAR_CORE_TASK_SLUGS.length) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] a narrow correction changed the task count to ${tasks.length}: ` +
 							`[${tasks.map((task) => task.title).join(', ')}]`
 					);
@@ -64,7 +65,7 @@ export const cedarCase04NarrowUpdateScenario: Scenario = {
 				const cabinetsId = cedarTaskId(seed, 'cabinets');
 				const cabinets = taskByTitle(tasks, CABINETS.title);
 				if (cabinets.id !== cabinetsId) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] the correction landed on a different row (${cabinets.id}); ` +
 							`the seeded cabinet task is ${cabinetsId}`
 					);
@@ -80,7 +81,7 @@ export const cedarCase04NarrowUpdateScenario: Scenario = {
 						])
 					)
 				) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] the cabinet task still records the superseded 90-minute estimate: ` +
 							`"${cabinets.description ?? ''}"`
 					);
@@ -89,7 +90,7 @@ export const cedarCase04NarrowUpdateScenario: Scenario = {
 				if (
 					!(cabinets.description ?? '').toLowerCase().includes(prerequisite.toLowerCase())
 				) {
-					throw new Error(
+					throw new PersistedEffectMismatch(
 						`[assert] the correction dropped the "${prerequisite}" prerequisite: ` +
 							`"${cabinets.description ?? ''}"`
 					);

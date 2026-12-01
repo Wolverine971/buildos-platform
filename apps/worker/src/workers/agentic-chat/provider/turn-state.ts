@@ -1,5 +1,6 @@
 // apps/worker/src/workers/agentic-chat/provider/turn-state.ts
 
+import { DEFAULT_ORCHESTRATION_TOKEN_BUDGET } from '@buildos/shared-types';
 import {
 	APPROVE_MUTATION_BATCH_REVIEW_TOOL_NAME,
 	DECLARE_READ_ONLY_TURN_TOOL_NAME,
@@ -91,7 +92,8 @@ import {
 	appendSystemInstruction,
 	buildContinuationRequest,
 	forceToolFreeRequest,
-	getAdmissionContextUsage,
+	type ActingPromptUsage,
+	projectedContextUsage,
 	latestToolPayloadChars
 } from './request-builders';
 import type { CompletedProviderToolCall } from './stream-tool-calls';
@@ -136,6 +138,7 @@ export type ToolRoundStreamState = {
 	readonly executionInput: AgenticChatProviderInputV1['executionInput'];
 	release(): void;
 	getAdmittedTools(): readonly AgenticChatTurnProviderToolV1[];
+	recordActingPromptUsage(request: ClientRequest, tokens: number): void;
 	setPendingToolRound(value: PendingToolRound): void;
 	/** Count one model call at the single provider-pass entry. */
 	recordProviderPass(): void;
@@ -257,8 +260,8 @@ export type ToolRoundContinuation =
 			usage: AgenticChatProviderUsageV1 | null;
 			clarification: ClarificationRender | null;
 	  }
-	/** A simple direct write fully landed: its ledger receipt closes the turn without a model pass. */
-	| { lane: 'direct_write_receipt'; text: string; usage: AgenticChatProviderUsageV1 | null };
+	/** An independent reviewer requested only a receipt and the ledger verifies its checklist. */
+	| { lane: 'reviewed_write_receipt'; text: string; usage: AgenticChatProviderUsageV1 | null };
 
 export type ProviderTurnStateInit = {
 	/**
@@ -273,6 +276,7 @@ export type ProviderTurnStateInit = {
 	/** A distinct reviewer lane exists for this turn. */
 	semanticReviewRequired: boolean;
 	maxProviderRounds: number;
+	orchestrationTokenBudget?: number;
 };
 
 type HeldMutationBatch = {
@@ -326,13 +330,14 @@ export class ProviderTurnState implements ToolRoundStreamState {
 	private heldMutationBatch: HeldMutationBatch | null = null;
 	private pendingBatchReviewSha256: string | null = null;
 	private approvedMutationBatch: MutationBatch | null = null;
-	// Digests of reviewed batches this turn already executed. A re-proposal of
+	// Digests of batches this turn already executed. A re-proposal of
 	// the same bytes is a replay, never a new proposal (2026-09-22 gate, case 1).
 	private readonly executedMutationBatchShas = new Set<string>();
 	private readonly createReplayGuard = new TurnCreateReplayGuard();
 	private createReplayRepairUsed = false;
 	private rejectedMutationBatch: MutationBatch | null = null;
 	private reviewedBatchExecuted = false;
+	private reviewedReceiptOnly = false;
 	// Mixed proposals drop their non-mutations before review. Their missing
 	// results cannot appear in the ledger, but the actor may still owe them.
 	private withheldNonMutationCalls = false;
@@ -372,7 +377,8 @@ export class ProviderTurnState implements ToolRoundStreamState {
 	// boundary (successful or not), matching the legacy invalidation fence.
 	private readonly turnReadMemo = new Map<string, AgenticChatReadToolExecutionV1>();
 	private readonly contextGatheringLedger = new ContextGatheringLedger();
-	private readonly admissionContextUsage: ReturnType<typeof getAdmissionContextUsage>;
+	private readonly orchestrationTokenBudget: number;
+	private measuredActingPrompt?: ActingPromptUsage;
 
 	constructor(init: ProviderTurnStateInit) {
 		this.baseRequest = init.baseRequest;
@@ -387,7 +393,8 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		this.attachedAssetIds = collectAttachedProjectAssetIds(
 			init.executionInput.requestPayload.attachments
 		);
-		this.admissionContextUsage = getAdmissionContextUsage(init.executionInput);
+		this.orchestrationTokenBudget =
+			init.orchestrationTokenBudget ?? DEFAULT_ORCHESTRATION_TOKEN_BUDGET;
 	}
 
 	/** Claim the single opening stream of this invocation. */
@@ -449,6 +456,10 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		this.turnResolvedEntityIds.clear();
 		this.turnSeenEntityIds.clear();
 		this.turnTaskSchedules.clear();
+	}
+
+	recordActingPromptUsage(request: ClientRequest, tokens: number): void {
+		this.measuredActingPrompt = { request, tokens };
 	}
 
 	setPendingToolRound(value: PendingToolRound): void {
@@ -641,14 +652,14 @@ export class ProviderTurnState implements ToolRoundStreamState {
 			!(
 				dispositionPending(this.phase) ||
 				this.phase === 'batch_withheld' ||
-				(this.phase === 'mutating' && this.reviewedBatchExecuted)
+				this.phase === 'mutating'
 			) ||
 			!calls.some((call) => reviewedAgenticChatMutationSpecV1(call.name))
 		) {
 			return null;
 		}
 		const assessment = assessDirectWriteBatch(calls, this.directWriteContext(value));
-		if (!this.reviewedBatchExecuted && assessment.kind === 'simple') {
+		if (this.executedMutationBatchShas.size === 0 && assessment.kind === 'simple') {
 			return null;
 		}
 		// Only reviewed mutations are held. A batch that mixes reads with
@@ -673,8 +684,7 @@ export class ProviderTurnState implements ToolRoundStreamState {
 			// IDs and submit only the still-needed work for fresh review.
 			if (
 				repeats.length > 0 &&
-				!onlySavedBatch &&
-				!onlySavedCreates &&
+				((!onlySavedBatch && !onlySavedCreates) || !this.reviewedBatchExecuted) &&
 				!unconfirmed &&
 				!this.createReplayRepairUsed
 			) {
@@ -846,8 +856,9 @@ export class ProviderTurnState implements ToolRoundStreamState {
 					}));
 		}
 		if (
+			this.executedMutationBatchShas.size === 0 &&
 			assessDirectWriteBatch(calls, this.directWriteContext(this.currentRequest)).kind ===
-			'simple'
+				'simple'
 		) {
 			return [];
 		}
@@ -878,9 +889,8 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		const roundContainsMutation = completedToolRound.calls.some(
 			(call) => call.kind === 'mutation'
 		);
-		// An unreviewed mutation round is the one bounded direct-write lane.
-		// Its continuation is tool-free so the model cannot split a complex
-		// request into several individually small batches.
+		// Only the first eligible write batch may execute directly. Later writes
+		// require independent review even when they are individually small.
 		const reviewedMutationCompleted =
 			roundContainsMutation && this.approvedMutationBatch !== null;
 		const directSimpleMutationCompleted =
@@ -985,10 +995,11 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		this.turnToolExecutions.push(...roundExecutions);
 		this.requestExpectation = extractReviewedRequestExpectation(this.turnToolExecutions);
 		this.createReplayGuard.record(roundExecutions);
+		if (roundContainsMutation) {
+			const writes = completedToolRound.calls.filter((call) => call.kind === 'mutation');
+			this.executedMutationBatchShas.add(mutationBatchSha256(buildMutationBatch(writes)));
+		}
 		if (reviewedMutationCompleted) {
-			if (this.approvedMutationBatch) {
-				this.executedMutationBatchShas.add(mutationBatchSha256(this.approvedMutationBatch));
-			}
 			this.reviewedBatchExecuted = true;
 			this.approvedMutationBatch = null;
 			this.heldMutationBatch = null;
@@ -1092,6 +1103,11 @@ export class ProviderTurnState implements ToolRoundStreamState {
 			) {
 				throw providerError('provider_request_expectation_identity_mismatch', 'permanent');
 			}
+			if (proposedExpectation && !this.reviewedBatchExecuted) {
+				this.reviewedReceiptOnly =
+					batchReviewApproval.arguments.receipt_only === true &&
+					approvalResult.receipt_only === true;
+			}
 			this.pendingBatchReviewSha256 = null;
 			this.approvedMutationBatch = approved.batch;
 			this.advance({ type: 'review', decision: 'approve_batch' });
@@ -1141,7 +1157,15 @@ export class ProviderTurnState implements ToolRoundStreamState {
 			// the executor's backstop.
 			maxToolRounds: Math.min(this.maxProviderRounds, MAX_PROVIDER_PASSES_PER_TURN),
 			modelPayloadChars: latestToolPayloadChars(this.currentRequest),
-			liveContextUsage: this.admissionContextUsage
+			liveContextUsage:
+				!pattern.hasWriteOps &&
+				(pattern.readOps.length > 0 || pattern.researchOps.length > 0)
+					? projectedContextUsage(
+							this.currentRequest,
+							this.orchestrationTokenBudget,
+							this.measuredActingPrompt
+						)
+					: undefined
 		});
 		// The ledger is the one read-saturation ladder: novelty, the
 		// read-round count floor and the round budget produce at most one
@@ -1153,9 +1177,12 @@ export class ProviderTurnState implements ToolRoundStreamState {
 				ledgerObservation.message
 			);
 		}
+		const directWriteNeedsClosingAnswer =
+			directSimpleMutationCompleted &&
+			roundExecutions.some(doesToolExecutionRequireUserAction);
 		const forceNoToolSynthesis =
-			directSimpleMutationCompleted ||
-			(reviewedMutationCompleted && partialMutationBatch) ||
+			directWriteNeedsClosingAnswer ||
+			partialMutationBatch ||
 			ledgerObservation.forceSynthesis;
 		const clarificationRequiresToolFreeSynthesis =
 			semanticDispositionToolName === REQUEST_TURN_CLARIFICATION_TOOL_NAME;
@@ -1184,6 +1211,27 @@ export class ProviderTurnState implements ToolRoundStreamState {
 					)
 				);
 			}
+		} else if (directSimpleMutationCompleted) {
+			if (!this.semanticReviewRequired) {
+				// A reviewer-less host may read evidence for the answer. Fencing the
+				// phase also prevents a surface repair from restoring write tools.
+				this.advance({ type: 'disposition', decision: 'read_only' });
+				this.currentRequest = buildPostSemanticDispositionRequest(
+					this.currentRequest,
+					this.currentRequest.tools,
+					DECLARE_READ_ONLY_TURN_TOOL_NAME
+				);
+			}
+			this.currentRequest = appendSystemInstruction(
+				this.currentRequest,
+				[
+					'The tool results show what was saved. Check the original request and answer remaining questions. Use the returned IDs for requested dependent work.',
+					this.semanticReviewRequired
+						? 'Propose only outstanding changes. Additional writes require independent review.'
+						: 'Only reads are available now. Identify any outstanding changes that were not made.',
+					'If only a confirmation is due, give a brief receipt from the results.'
+				].join(' ')
+			);
 		}
 
 		this.pendingToolRound = null;
@@ -1192,10 +1240,10 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		// Approval controls are not unreported reads. A reviewed batch can end
 		// immediately once the frozen whole-request checklist and receipts agree.
 		const writeReceipt =
-			(directSimpleMutationCompleted || reviewedMutationCompleted) &&
+			reviewedMutationCompleted &&
 			!partialMutationBatch &&
 			!clarificationRequiresToolFreeSynthesis
-				? this.directWriteReceiptText(completedToolRound.calls, roundExecutions)
+				? this.reviewedWriteReceiptText(completedToolRound.calls)
 				: null;
 		if (writeReceipt && this.turnCreatedBuildRequestProject()) {
 			// The user asked BuildOS to build the thing itself (2026-11-29: a new
@@ -1215,10 +1263,10 @@ export class ProviderTurnState implements ToolRoundStreamState {
 				clarification: null
 			};
 		}
-		if (writeReceipt) {
+		if (writeReceipt && this.reviewedReceiptOnly) {
 			this.advance({ type: 'budget', limit: 'force_synthesis' });
 			return {
-				lane: 'direct_write_receipt',
+				lane: 'reviewed_write_receipt',
 				text: writeReceipt,
 				usage: completedToolRound.usage
 			};
@@ -1252,15 +1300,11 @@ export class ProviderTurnState implements ToolRoundStreamState {
 	}
 
 	/**
-	 * The receipt that replaces the closing model pass after a completed
-	 * write, or null when the model may still owe the user an answer. Decided
-	 * from structured turn state only; neither the user's nor the model's words
-	 * are read here, so anything prose would have to settle keeps the pass.
+	 * Render a verified receipt when all reviewed durable outcomes are complete.
+	 * The reviewer's receipt-only disposition separately decides whether it can
+	 * serve as the whole response.
 	 */
-	private directWriteReceiptText(
-		calls: readonly NormalizedProviderToolCall[],
-		roundExecutions: readonly FastToolExecution[]
-	): string | null {
+	private reviewedWriteReceiptText(calls: readonly NormalizedProviderToolCall[]): string | null {
 		if (this.withheldNonMutationCalls) return null;
 		// The model saw the user's images this turn and may owe a description.
 		if (this.baseRequest.liveVisionRequest) return null;
@@ -1274,47 +1318,35 @@ export class ProviderTurnState implements ToolRoundStreamState {
 			return null;
 		}
 		const ledger = buildWriteLedger(this.turnToolExecutions);
-		let alreadySatisfied: string | null = null;
-		if (this.reviewedBatchExecuted) {
-			if (!this.requestExpectation) return null;
-			// Conservatively keep synthesis after ANY domain read; the write
-			// checklist cannot prove a requested prose answer was delivered.
-			if (
-				this.turnToolExecutions.some(
-					({ toolCall, result }) =>
-						!result.success ||
-						(!isControlToolName(toolCall.function.name) &&
-							!reviewedAgenticChatMutationSpecV1(toolCall.function.name))
-				)
+		if (!this.requestExpectation) return null;
+		// Conservatively keep synthesis after ANY domain read; the write
+		// checklist cannot prove a requested prose answer was delivered.
+		if (
+			this.turnToolExecutions.some(
+				({ toolCall, result }) =>
+					!result.success ||
+					(!isControlToolName(toolCall.function.name) &&
+						!reviewedAgenticChatMutationSpecV1(toolCall.function.name))
 			)
-				return null;
-			const receipt = buildAgenticChatCompletionReceiptV1({
-				contract: null,
-				contractSha256: null,
-				toolExecutions: this.turnToolExecutions,
-				finishedReason: 'stop'
-			});
-			if (!isAgenticChatRequestFulfilledV1(receipt)) return null;
-			const writes = this.turnToolExecutions.filter(({ toolCall }) =>
-				reviewedAgenticChatMutationSpecV1(toolCall.function.name)
-			);
-			// The ledger can credit a count-only outcome from success + proposed
-			// fields even when a create returned no saved identity. That is not
-			// enough evidence to replace the model's closing pass with "Done".
-			if (ledger.length !== writes.length || ledger.some((entry) => !entry.entityId))
-				return null;
-			alreadySatisfied = receipt.cleanupManifest
-				? renderAlreadySatisfiedCleanupItems(receipt.cleanupManifest)
-				: null;
-		} else {
-			if (
-				this.requestExpectation ||
-				this.turnToolExecutions.length !== roundExecutions.length
-			)
-				return null;
-			// One receipt per call: skipped duplicates and unledgered tools keep the pass.
-			if (ledger.length !== calls.length) return null;
-		}
+		)
+			return null;
+		const receipt = buildAgenticChatCompletionReceiptV1({
+			contract: null,
+			contractSha256: null,
+			toolExecutions: this.turnToolExecutions,
+			finishedReason: 'stop'
+		});
+		if (!isAgenticChatRequestFulfilledV1(receipt)) return null;
+		const writes = this.turnToolExecutions.filter(({ toolCall }) =>
+			reviewedAgenticChatMutationSpecV1(toolCall.function.name)
+		);
+		// The ledger can credit a count-only outcome from success + proposed
+		// fields even when a create returned no saved identity. That is not
+		// enough evidence to replace the model's closing pass with "Done".
+		if (ledger.length !== writes.length || ledger.some((entry) => !entry.entityId)) return null;
+		const alreadySatisfied = receipt.cleanupManifest
+			? renderAlreadySatisfiedCleanupItems(receipt.cleanupManifest)
+			: null;
 		const text = renderDirectWriteReceipt(ledger, this.writeHomes);
 		return text ? [text, alreadySatisfied].filter(Boolean).join('\n\n') : null;
 	}

@@ -13,6 +13,7 @@ import {
 	GUIDED_SEARCH_HOP_LIMIT,
 	GuidedSearchError,
 	KNOWLEDGE_SELECTION_MAX,
+	KNOWLEDGE_SELECTION_GUIDANCE,
 	KNOWLEDGE_SELECTION_SECTION_ID,
 	buildKnowledgeSelectionSection,
 	emptySearchTrail,
@@ -428,6 +429,49 @@ describe('entries the user selected', () => {
 				{ ...section, slots: { entities: [{ entity_id: 'x', name: 'y', kind: 'org' }] } }
 			])
 		).toBeNull();
+	});
+
+	it('keeps all twelve identities and the instructions when their evidence exceeds the budget', () => {
+		const entries = Array.from({ length: KNOWLEDGE_SELECTION_MAX }, (_, index) =>
+			entry({
+				entity_id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+				name: `Selected entry ${index}`,
+				summary: null,
+				facts: Array.from({ length: 10 }, () => `Fact for ${index}: `.padEnd(240, 'x'))
+			})
+		);
+		const section = readKnowledgeSelectionSection([buildKnowledgeSelectionSection(entries)]);
+		expect(section?.content.length).toBeLessThanOrEqual(12_000);
+		expect(section?.content.indexOf(entries.at(-1)!.entity_id)).toBeLessThan(
+			section!.content.indexOf('Fact for 0: ')
+		);
+		for (const [index, item] of entries.entries()) {
+			expect(section?.content).toContain(item.entity_id);
+			expect(section?.content).toContain(`Fact for ${index}: `);
+		}
+		expect(section?.content).toContain(KNOWLEDGE_SELECTION_GUIDANCE);
+	});
+
+	it('recovers the original scope of a previously admitted, clipped selection without refetching it', () => {
+		const entities = Array.from({ length: 12 }, (_, index) => ({
+			entity_id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+			name: 'Saved ' + index,
+			kind: 'org'
+		}));
+		const legacy = {
+			id: KNOWLEDGE_SELECTION_SECTION_ID,
+			slots: { entities },
+			content: ('Known detail about the first company. ' + entities[0]!.entity_id).padEnd(
+				12_000,
+				'x'
+			)
+		};
+		const restored = readKnowledgeSelectionSection([legacy]);
+		expect(restored?.entities).toEqual(entities);
+		expect(restored?.content.length).toBeLessThanOrEqual(12_000);
+		for (const item of entities) expect(restored?.content).toContain(item.entity_id);
+		expect(restored?.content).toContain('Known detail about the first company.');
+		expect(restored?.content).toContain(KNOWLEDGE_SELECTION_GUIDANCE);
 	});
 
 	it('loads only entries the user can see, in the order ticked, capped', async () => {

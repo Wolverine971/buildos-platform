@@ -28,7 +28,7 @@ export type AgenticChatWorkerTransportBinding = Pick<
 >;
 
 export type AgenticChatWorkerTransportDecision =
-	| { ok: true; decisionId: string }
+	| { ok: true; decisionId: string; existingTurn: boolean }
 	| { ok: false; response: Response };
 
 /**
@@ -61,6 +61,7 @@ export async function resolveAgenticChatWorkerTransportDecision(input: {
 		// An owned persisted turn keeps its id; otherwise the server mints one.
 		return {
 			ok: true,
+			existingTurn: existing !== null,
 			decisionId: existing?.decisionId ?? input.newDecisionId ?? randomUUID()
 		};
 	} catch (error) {

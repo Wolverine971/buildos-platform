@@ -1,6 +1,9 @@
 // apps/worker/src/workers/agentic-chat/provider/repair-policy.ts
 
-import { AGENTIC_CHAT_REVIEWER_CONTROL_TOOL_NAMES } from '@buildos/agentic-chat-runtime/catalog';
+import {
+	AGENTIC_CHAT_REVIEWER_CONTROL_TOOL_NAMES,
+	REQUEST_TURN_CLARIFICATION_TOOL_NAME
+} from '@buildos/agentic-chat-runtime/catalog';
 import type { WriteLedgerEntry } from '@buildos/agentic-chat-runtime/loop';
 import { AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 } from '../mutations/tool-catalog';
 import { isAgenticChatProductionReadToolNameV1 } from '../tools/execution-adapter';
@@ -125,16 +128,23 @@ export function buildUnavailableSurfaceToolRepairRequest(
 	});
 	if (!surface || surface.tools.length === 0) return null;
 	const callableNames = surface.tools.map((tool) => tool.function.name);
+	const stillUnavailable = rejectedNames.filter((name) => !callableNames.includes(name));
 	const rejection =
 		rejectedNames.length === 1
-			? `${rejectedNames[0]} is not callable in this pass and the call was rejected without execution.`
-			: `${rejectedNames.join(', ')} are not callable in this pass and the calls were rejected without execution.`;
+			? `${rejectedNames[0]} was unavailable on the previous pass. That call did not execute.`
+			: `${rejectedNames.join(', ')} were unavailable on the previous pass. Those calls did not execute.`;
 	const guidance = (() => {
 		switch (phase) {
 			case 'post_read_only':
-				return 'This turn was declared read-only, so no write tool is callable now. Answer the user from what has been read, or ask with request_turn_clarification if a required choice is unresolved. If the user asked for a change, say plainly that it was not made and what they can do instead.';
+				return [
+					'This turn was declared read-only. Answer from the available reads.',
+					...(callableNames.includes(REQUEST_TURN_CLARIFICATION_TOOL_NAME)
+						? ['Use request_turn_clarification if a required choice is unresolved.']
+						: []),
+					'If a requested change was not made, tell the user.'
+				].join(' ');
 			case 'opening':
-				return 'Use only the tools present in this request. For one bounded batch of at most three independent ordinary mutations, call them directly; for a complex, dependent, organizational, destructive, or larger write, declare the complete turn contract first. If none of the present tools can do what the user asked, say so plainly instead of calling an absent tool.';
+				return 'Call the needed tool now if it is on this surface. For a commissioned change, propose the concrete calls whose arguments are known. The worker independently reviews stages when needed. Wait for a saved result before proposing a stage that needs its ID.';
 		}
 	})();
 	return appendSystemInstruction(
@@ -150,7 +160,9 @@ export function buildUnavailableSurfaceToolRepairRequest(
 		[
 			`Tool surface repair: ${rejection}`,
 			`The tools callable in this pass are exactly: ${callableNames.join(', ')}.`,
-			`Do not call ${rejectedNames.join(' or ')} again in this turn.`,
+			...(stillUnavailable.length
+				? [`Do not call ${stillUnavailable.join(' or ')} on this surface.`]
+				: []),
 			guidance
 		].join(' ')
 	);

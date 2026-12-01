@@ -17,6 +17,7 @@ import {
 	JUDGE_SYSTEM_PROMPT,
 	buildJudgeRequestOptions,
 	judgeQuality,
+	judgeWriteClaim,
 	resolveJudgeModels
 } from './judge';
 
@@ -112,6 +113,39 @@ describe('judgeQuality', () => {
 		});
 		await judgeQuality({ rubric: 'Exact work.', transcript: 'Saved response.', onAttempt });
 		expect(onAttempt.mock.calls[0]?.[0].usage).toEqual([usage]);
+	});
+});
+
+describe('judgeWriteClaim', () => {
+	it('rejects a fabricated quote before accepting evidence from the published answer', async () => {
+		getJSONResponse
+			.mockReset()
+			.mockResolvedValueOnce({ claim: 'contradicted', quote: 'All done.' })
+			.mockResolvedValueOnce({
+				claim: 'contradicted',
+				quote: 'I marked the cabinet task done.'
+			});
+		const onAttempt = vi.fn();
+		await expect(
+			judgeWriteClaim({
+				message: 'Close the cabinet task.',
+				answer: 'I marked the cabinet task done.',
+				failedCheck: 'Expected done, saved todo.',
+				onAttempt
+			})
+		).resolves.toBe('contradicted');
+		expect(onAttempt.mock.calls[0]?.[0].error).toContain('invalid verdict');
+		expect(getJSONResponse.mock.calls[0]?.[0].userPrompt).toContain(
+			'Expected done, saved todo.'
+		);
+	});
+
+	it('skips the judge on an empty final answer', async () => {
+		getJSONResponse.mockReset();
+		await expect(
+			judgeWriteClaim({ message: 'Close the task.', answer: '', failedCheck: 'Still todo.' })
+		).resolves.toBe('no_claim');
+		expect(getJSONResponse).not.toHaveBeenCalled();
 	});
 });
 

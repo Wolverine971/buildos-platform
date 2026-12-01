@@ -204,6 +204,13 @@ export const workerAdmissionRequestSchema = z
 	})
 	.strict()
 	.superRefine((value, context) => {
+		if (value.reviewIntent && (value.knowledgeFocus || value.knowledgeSelection)) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ['reviewIntent'],
+				message: 'Project reviews do not support knowledge entry focus or selection'
+			});
+		}
 		if (value.publishedSpecialist && value.reviewIntent !== 'document_organization') {
 			context.addIssue({
 				code: z.ZodIssueCode.custom,
