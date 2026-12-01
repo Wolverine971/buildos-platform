@@ -19,8 +19,8 @@
 	const currentUser = $derived(data.currentUser ?? null);
 	const signInHref = $derived(
 		page
-			? `/signup?return_to=${encodeURIComponent(page.url_path || `/p/${page.slug}`)}`
-			: '/signup'
+			? `/auth/register?redirect=${encodeURIComponent(page.url_path || `/p/${page.slug}`)}`
+			: '/auth/register'
 	);
 
 	const title = $derived(page?.title || 'Public Page');

@@ -48,7 +48,10 @@ function escapeXml(value: string): string {
 		.replaceAll("'", '&apos;');
 }
 
-export function buildPublicPageSitemapUrls(rows: PublicPageSitemapRow[]): PublicPageSitemapUrl[] {
+export async function buildPublicPageSitemapUrls(
+	rows: PublicPageSitemapRow[],
+	resolveAuthorHref: (slugPrefix: string) => Promise<string | null>
+): Promise<PublicPageSitemapUrl[]> {
 	const pageUrls = new Map<string, PublicPageSitemapUrl>();
 	const authorLastmod = new Map<string, string | null>();
 
@@ -78,14 +81,28 @@ export function buildPublicPageSitemapUrls(rows: PublicPageSitemapRow[]): Public
 		}
 	}
 
-	const authorUrls = [...authorLastmod.entries()].map(([slugPrefix, lastmod]) => ({
-		loc: `${SITE_URL}/p/${slugPrefix}`,
-		lastmod,
-		changefreq: 'weekly' as const,
-		priority: '0.7' as const
-	}));
+	const authors = [...authorLastmod];
+	const batchSize = 8;
+	for (let offset = 0; offset < authors.length; offset += batchSize) {
+		await Promise.all(
+			authors.slice(offset, offset + batchSize).map(async ([prefix, lastmod]) => {
+				const authorIndex = `/p/${prefix}`;
+				// The public route serves a matching document before it tries an author lookup.
+				if (pageUrls.has(authorIndex)) return;
+				const profile = await resolveAuthorHref(prefix);
+				const path = profile ?? authorIndex;
+				pageUrls.set(path, {
+					loc: `${SITE_URL}${path}`,
+					// A document update dates the author index, but not the separate builder profile.
+					lastmod: profile ? null : lastmod,
+					changefreq: 'weekly',
+					priority: '0.7'
+				});
+			})
+		);
+	}
 
-	return [...authorUrls, ...pageUrls.values()].sort((a, b) => a.loc.localeCompare(b.loc));
+	return [...pageUrls.values()].sort((a, b) => a.loc.localeCompare(b.loc));
 }
 
 export function renderPublicPageSitemapXml(urls: PublicPageSitemapUrl[]): string {

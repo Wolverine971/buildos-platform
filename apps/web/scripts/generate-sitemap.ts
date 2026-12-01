@@ -111,10 +111,10 @@ const STATIC_URLS: SitemapUrl[] = [
 		priority: '0.6'
 	},
 	{
-		loc: `${BASE_URL}/beta`,
-		lastmod: '2026-03-27',
-		changefreq: 'weekly',
-		priority: '0.9'
+		loc: `${BASE_URL}/marketing-assets`,
+		lastmod: '2026-12-01',
+		changefreq: 'monthly',
+		priority: '0.6'
 	},
 	{
 		loc: `${BASE_URL}/road-map`,

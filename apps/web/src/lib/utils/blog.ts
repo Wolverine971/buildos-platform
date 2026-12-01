@@ -1,6 +1,7 @@
 // apps/web/src/lib/utils/blog.ts
 import { error } from '@sveltejs/kit';
 import { format, isValid, parseISO } from 'date-fns';
+import { getLegacyRedirectPath } from './legacy-redirects';
 
 export interface BlogFaqItem {
 	q: string;
@@ -408,6 +409,7 @@ export async function loadBlogPosts(): Promise<BlogPost[]> {
 		const slug = filename.replace('.md', '');
 
 		if (!isKnownContentCategory(category)) continue;
+		if (getLegacyRedirectPath(getContentPostPath({ category, slug }))) continue;
 		if (!isBlogModule(module)) continue;
 
 		const post = buildBlogPost(path, slug, category, module);

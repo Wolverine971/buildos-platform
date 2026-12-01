@@ -98,10 +98,6 @@
 
 	type JsonLdNode = Record<string, unknown>;
 
-	function isYoutubeUrl(url?: string) {
-		return Boolean(url && (url.includes('youtube.com') || url.includes('youtu.be')));
-	}
-
 	function getYoutubeVideoId(url?: string): string | null {
 		if (!url) return null;
 		try {
@@ -229,10 +225,6 @@
 					: getLineageCreatorId(source, index)
 				: null;
 			const channelId = source.channelName ? getLineageChannelId(source, index) : null;
-			const sourceType =
-				source.sourceType === 'youtube_video' || isYoutubeUrl(source.url)
-					? 'VideoObject'
-					: 'CreativeWork';
 
 			if (source.creator && creatorId) {
 				nodesById.set(creatorId, {
@@ -263,13 +255,12 @@
 			}
 
 			const sourceNode: JsonLdNode = {
-				'@type': sourceType,
+				'@type': 'CreativeWork',
 				'@id': sourceId,
 				name: source.title,
 				url: source.url,
 				creator: creatorId ? { '@id': creatorId } : source.creator,
-				publisher: channelId ? { '@id': channelId } : undefined,
-				isPartOf: channelId ? { '@id': channelId } : undefined
+				publisher: channelId ? { '@id': channelId } : undefined
 			};
 
 			nodesById.set(sourceId, sourceNode);
@@ -341,10 +332,7 @@
 			? {
 					title: data.post.sourceTitle,
 					creator: data.post.sourceCreator,
-					url: data.post.sourceUrl,
-					sourceType: isYoutubeUrl(data.post.sourceUrl)
-						? 'youtube_video'
-						: 'creative_work'
+					url: data.post.sourceUrl
 				}
 			: null;
 		const citationSources =

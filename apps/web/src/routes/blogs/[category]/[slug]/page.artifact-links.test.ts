@@ -39,6 +39,38 @@ const data = {
 afterEach(cleanup);
 
 describe('agent skill artifact links', () => {
+	it('cites a source video as a creative work and credits its publisher', () => {
+		const url = 'https://www.youtube.com/watch?v=h8u840Wm-BI';
+		const channelUrl = 'https://www.youtube.com/@InstantlyAI';
+		render(BlogPostPage, {
+			props: {
+				data: {
+					...data,
+					post: {
+						...data.post,
+						lineageSources: [
+							{ title: 'Source video', url, channelName: 'Instantly', channelUrl }
+						]
+					}
+				}
+			}
+		});
+
+		const script = document.head.querySelector('script[type="application/ld+json"]');
+		const graph: Record<string, unknown>[] = JSON.parse(script!.textContent!)['@graph'];
+		const sourceId = `${url}#source`;
+		expect(graph.find((node) => node['@type'] === 'BlogPosting')?.citation).toEqual([
+			{ '@id': sourceId }
+		]);
+		const citation = graph.find((node) => node['@id'] === sourceId);
+		expect(citation).toMatchObject({
+			'@type': 'CreativeWork',
+			url,
+			publisher: { '@id': `${channelUrl}#channel` }
+		});
+		expect(citation).not.toHaveProperty('isPartOf');
+	});
+
 	it('bypasses client-side routing for raw files and offers one SKILL.md', () => {
 		render(BlogPostPage, { props: { data } });
 

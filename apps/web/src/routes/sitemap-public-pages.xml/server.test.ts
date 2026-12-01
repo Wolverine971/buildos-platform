@@ -1,5 +1,10 @@
 // apps/web/src/routes/sitemap-public-pages.xml/server.test.ts
 import { describe, expect, it, vi } from 'vitest';
+import { authorPageHref } from '$lib/server/builder-profile/builder-profile.service';
+
+vi.mock('$lib/server/builder-profile/builder-profile.service', () => ({
+	authorPageHref: vi.fn()
+}));
 
 function createSupabaseResult(data: unknown[] | null, error: unknown = null) {
 	const calls: Array<[string, ...unknown[]]> = [];
@@ -31,6 +36,7 @@ function createSupabaseResult(data: unknown[] | null, error: unknown = null) {
 
 describe('public pages sitemap route', () => {
 	it('queries only indexable public pages and returns cached XML', async () => {
+		vi.mocked(authorPageHref).mockResolvedValue('/@djwayne');
 		const result = createSupabaseResult([
 			{
 				slug: 'dj-wayne-alpha',
@@ -50,8 +56,10 @@ describe('public pages sitemap route', () => {
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-type')).toBe('application/xml; charset=utf-8');
 		expect(response.headers.get('cache-control')).toContain('s-maxage=3600');
-		expect(xml).toContain('https://build-os.com/p/dj-wayne/alpha');
-		expect(xml).toContain('https://build-os.com/p/dj-wayne');
+		expect(authorPageHref).toHaveBeenCalledWith('dj-wayne');
+		expect(xml).toContain('<loc>https://build-os.com/p/dj-wayne/alpha</loc>');
+		expect(xml).toContain('<loc>https://build-os.com/@djwayne</loc>');
+		expect(xml).not.toContain('<loc>https://build-os.com/p/dj-wayne</loc>');
 		expect(result.calls).toEqual(
 			expect.arrayContaining([
 				['eq', 'status', 'published'],

@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { buildPublicPageSitemapUrls, renderPublicPageSitemapXml } from './public-page-sitemap';
 
 describe('public page sitemap', () => {
-	it('emits canonical page and author URLs with real stable lastmod dates', () => {
-		const urls = buildPublicPageSitemapUrls([
+	it('keeps the author index when there is no published profile and uses stable lastmod dates', async () => {
+		const rows = [
 			{
 				slug: 'dj-wayne-alpha',
 				slug_prefix: 'dj-wayne',
@@ -37,7 +37,8 @@ describe('public page sitemap', () => {
 				last_live_sync_at: null,
 				updated_at: null
 			}
-		]);
+		];
+		const urls = await buildPublicPageSitemapUrls(rows, async () => null);
 
 		expect(urls).toEqual([
 			expect.objectContaining({

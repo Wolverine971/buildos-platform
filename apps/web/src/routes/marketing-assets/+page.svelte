@@ -1,6 +1,8 @@
 <!-- apps/web/src/routes/marketing-assets/+page.svelte -->
 <script lang="ts">
+	import SEOHead from '$lib/components/SEOHead.svelte';
 	import { BRAND_TAGLINE, BRAND_EXPLAINER } from '$lib/constants/brand';
+	import { SITE_URL } from '$lib/constants/seo';
 	import {
 		ArrowDown,
 		ArrowUpRight,
@@ -65,13 +67,16 @@
 	}
 </script>
 
-<svelte:head>
-	<title>Marketing assets · BuildOS</title>
-	<meta
-		name="description"
-		content="The BuildOS brand toolkit. Download Brainbolt logos, LinkedIn banners, social graphics, and separated brand elements."
-	/>
-</svelte:head>
+<SEOHead
+	title="Marketing assets · BuildOS"
+	description="The BuildOS brand toolkit. Download Brainbolt logos, LinkedIn banners, social graphics, and separated brand elements."
+	keywords="BuildOS brand kit, BuildOS logos, Brainbolt, marketing assets"
+	canonical={`${SITE_URL}/marketing-assets`}
+	ogImage={`${SITE_URL}/marketing-assets/presentation-cover.png`}
+	ogImageWidth={1920}
+	ogImageHeight={1080}
+	ogImageAlt="BuildOS brand cover with the Brainbolt logo and the words “Turn messy thinking into structured work.”"
+/>
 
 {#snippet downloads(asset: Asset)}
 	<div class="downloads">

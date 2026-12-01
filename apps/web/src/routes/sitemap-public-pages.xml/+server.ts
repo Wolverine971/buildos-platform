@@ -1,5 +1,6 @@
 // apps/web/src/routes/sitemap-public-pages.xml/+server.ts
 import type { RequestHandler } from './$types';
+import { authorPageHref } from '$lib/server/builder-profile/builder-profile.service';
 import {
 	buildPublicPageSitemapUrls,
 	renderPublicPageSitemapXml,
@@ -40,7 +41,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 		if (batch.length < PAGE_SIZE) break;
 	}
 
-	const xml = renderPublicPageSitemapXml(buildPublicPageSitemapUrls(rows));
+	const xml = renderPublicPageSitemapXml(await buildPublicPageSitemapUrls(rows, authorPageHref));
 	return new Response(xml, {
 		headers: {
 			'Cache-Control': 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400',
