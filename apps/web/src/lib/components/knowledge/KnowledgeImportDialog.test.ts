@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { summarizeContactFile } from '@buildos/shared-agent-ops/knowledge';
 import KnowledgeImportDialog from './KnowledgeImportDialog.svelte';
 import { knowledgeApi } from './knowledge-client';
+import * as contactReader from './read-contact-export';
 
 afterEach(() => {
 	cleanup();
@@ -123,8 +124,9 @@ it('shows how a phone file lines up with who is already here, then lets the impo
 	expect(lineup).toHaveTextContent('1 already here');
 	expect(lineup).toHaveTextContent('1 new person');
 	expect(lineup).toHaveTextContent('1 business, saved as an organization');
-	expect(lineup).toHaveTextContent('1 looks like someone already here');
+	expect(lineup).toHaveTextContent('1 possible match needs your review');
 	expect(lineup).toHaveTextContent('Mike Smith · Michael Smith');
+	expect(lineup).toHaveTextContent('Same last name, similar first name');
 	expect(matches).toHaveBeenCalledTimes(1);
 	expect(upload).not.toHaveBeenCalled();
 
@@ -146,6 +148,71 @@ it('shows how a phone file lines up with who is already here, then lets the impo
 	expect(onUndone).toHaveBeenCalledTimes(1);
 	expect(onClose).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+	'asks who owns a tied Instagram export before preview or upload (mutuals only = %s)',
+	async (mutualsOnly) => {
+		vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+		vi.spyOn(knowledgeApi, 'recentImports').mockResolvedValue({ imports: [] });
+		const empty = { emails: [], phones: [], urls: [], addresses: [] };
+		const mutual = { ...empty, name: '@river', instagram: { mutual: true, dm: false } };
+		const dm = { ...empty, name: 'Jordan Lee', instagram: { mutual: false, dm: true } };
+		const reader = vi
+			.spyOn(contactReader, 'readContactExport')
+			.mockResolvedValueOnce({
+				format: 'instagram_zip',
+				contacts: mutualsOnly ? [mutual] : [],
+				skipped: 1,
+				ownerCandidates: ['Alex Lee', 'Jordan Lee']
+			})
+			.mockResolvedValueOnce({ format: 'instagram_zip', contacts: [dm], skipped: 0 });
+		const matches = vi
+			.spyOn(knowledgeApi, 'previewContactMatches')
+			.mockImplementation(async (read) => ({
+				...summarizeContactFile(read),
+				preview: true,
+				will_match: 0,
+				will_create: 1,
+				to_review: 0,
+				review_examples: []
+			}));
+		const upload = vi
+			.spyOn(knowledgeApi, 'importContacts')
+			.mockImplementation(async (read) => summarizeContactFile(read));
+		render(KnowledgeImportDialog, { isOpen: true, onClose: vi.fn(), onImported: vi.fn() });
+		const file = new File([], 'instagram.zip');
+		await fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, {
+			target: { files: [file] }
+		});
+		const select = await screen.findByRole('combobox', { name: /Which name is yours/ });
+		expect(matches).not.toHaveBeenCalled();
+		expect(upload).not.toHaveBeenCalled();
+		const preview = screen.getByRole('button', { name: 'Preview with DM contacts' });
+		expect(preview).toBeDisabled();
+		if (mutualsOnly) {
+			await fireEvent.click(
+				screen.getByRole('button', { name: 'Preview mutual follows only' })
+			);
+			expect(await screen.findByText('Mutual follows only.')).toBeTruthy();
+			expect(screen.getByText('1 message thread was left out.')).toBeTruthy();
+			expect(reader).toHaveBeenCalledTimes(1);
+		} else {
+			expect(screen.getByText(/no mutual follows to import/)).toBeTruthy();
+			await fireEvent.change(select, { target: { value: 'Alex Lee' } });
+			await fireEvent.click(preview);
+			expect(await screen.findByText('Jordan Lee')).toBeTruthy();
+			expect(reader).toHaveBeenLastCalledWith(file, 'Alex Lee');
+		}
+		await fireEvent.click(screen.getByRole('button', { name: /Import 1 contact/ }));
+		await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+		expect(upload.mock.calls[0]?.[0]).toEqual({
+			format: 'instagram_zip',
+			contacts: [mutualsOnly ? mutual : dm],
+			skipped: mutualsOnly ? 1 : 0
+		});
+		expect(matches.mock.calls[0]?.[0]).not.toHaveProperty('ownerCandidates');
+	}
+);
 
 it('offers Undo on a recent import and marks one already undone', async () => {
 	vi.spyOn(window, 'scrollTo').mockImplementation(() => {});

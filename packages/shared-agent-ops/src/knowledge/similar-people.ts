@@ -12,7 +12,7 @@
 // tap on "Not them". Nothing is merged here.
 
 import { canonicalFirstName, sameFirstName } from './import-near-matches';
-import { personNameTokens } from './normalize';
+import { normalizeKnowledgeName, personNameTokens } from './normalize';
 
 export interface SimilarPersonInput {
 	id: string;
@@ -271,7 +271,12 @@ export function findSimilarPairs(
 				seen.add(key);
 				const match = compare(x, y);
 				// The exact same name is the same-name review's job ("Craig" ×2).
-				if (match && match.rule !== 'same_name' && match.score >= minScore)
+				if (
+					match &&
+					(match.rule !== 'same_name' ||
+						normalizeKnowledgeName(x.name) !== normalizeKnowledgeName(y.name)) &&
+					match.score >= minScore
+				)
 					out.push({ a: x.id, b: y.id, ...match });
 			}
 	}

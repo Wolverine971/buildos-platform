@@ -117,6 +117,33 @@ describe('Instagram export', () => {
 		expect(byName.has('@dee.rae')).toBe(true);
 	});
 
+	it('keeps distinct thread IDs and never assigns several names to a longer handle', () => {
+		const files = [
+			{
+				path: DIR + '/following.json',
+				text: JSON.stringify({
+					relationships_following: ['annabellegreyhound', 'alexkim'].map(followed)
+				})
+			},
+			thread('one', 'Owner', 'Ann Grey'),
+			thread('two', 'Owner', 'Annabelle Grey'),
+			thread('three', 'Owner', 'Alex Kim'),
+			thread('four', 'Owner', 'Alex Kim')
+		];
+		const parsed = parseInstagramExport(files);
+		expect(parsed.instagram.dm_linked).toBe(0);
+		expect(parsed.contacts.map((c) => c.sourceId)).toEqual(['one', 'two', 'three', 'four']);
+		const tied = parseInstagramExport([thread('single', 'Alex Kim', 'Owner')]);
+		expect(tied.contacts).toEqual([]);
+		expect(tied.skipped).toBe(1);
+		expect(tied.ownerCandidates).toEqual(['Alex Kim', 'Owner']);
+		expect(
+			parseInstagramExport([thread('single', 'Alex Kim', 'Owner')], 'Owner').contacts.map(
+				(c) => c.name
+			)
+		).toEqual(['Alex Kim']);
+	});
+
 	it('survives the trip to the server and saves as Instagram people with a link key', () => {
 		const parsed = parseInstagramExport(exportFiles());
 		const checked = readParsedContactPayload(JSON.parse(JSON.stringify(parsed)))!;
@@ -129,7 +156,9 @@ describe('Instagram export', () => {
 		const batch = planContactImport(checked.contacts, { format: 'instagram_zip' });
 		const quillon = batch.entities.find((e) => e.name === 'Quillon Varga')!;
 		expect(quillon.keys).toEqual([
-			{ type: 'url', value: 'https://instagram.com/quillonvarga' }
+			{ type: 'url', value: 'https://instagram.com/quillonvarga' },
+			{ type: 'external', value: expect.stringMatching(/^instagram-thread:/) },
+			{ type: 'external', value: expect.stringMatching(/^contact-row:instagram_zip:/) }
 		]);
 		expect(batch.facts).toContainEqual(
 			expect.objectContaining({

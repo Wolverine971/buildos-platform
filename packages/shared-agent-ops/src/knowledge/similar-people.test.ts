@@ -103,6 +103,15 @@ describe('compareSimilarPeople', () => {
 });
 
 describe('findSimilarPairs', () => {
+	it('includes accent variants missing from the literal same-name groups', () => {
+		expect(
+			findSimilarPairs([
+				{ id: 'a', name: 'José García' },
+				{ id: 'b', name: 'Jose Garcia' }
+			])
+		).toMatchObject([{ a: 'a', b: 'b' }]);
+	});
+
 	it('finds the Solo / Solowynsky pair across the graph and skips weak guesses', () => {
 		const pairs = findSimilarPairs(people);
 		const keys = pairs.map((p) => `${p.a}|${p.b}`);

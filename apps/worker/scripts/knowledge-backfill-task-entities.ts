@@ -71,7 +71,7 @@ async function main() {
 		const { data, error } = await db
 			.from('onto_task_entities')
 			.select(
-				'id, task_id, project_id, kind, natural_key, value, display, role, about, quote, status'
+				'id, task_id, project_id, kind, natural_key, value, display, role, about, quote, status, confidence, in_text, source'
 			)
 			.in('project_id', projectIds)
 			.range(from, from + 999);

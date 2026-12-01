@@ -129,10 +129,10 @@ describe('suggestAccounts', () => {
 		expect(ids(out, 'p1')).toEqual(['i1']);
 	});
 
-	it('never pairs two people on the same platform or someone marked not on it', () => {
+	it('excludes conflicting account handles and a platform explicitly marked absent', () => {
 		const same = suggestAccounts([
-			linkedin('l1', 'Priya Natarajan'),
-			linkedin('l2', 'Priya Natarajan')
+			linkedin('l1', 'Priya Natarajan', { handles: { linkedin: 'priya1' } }),
+			linkedin('l2', 'Priya Natarajan', { handles: { linkedin: 'priya2' } })
 		]);
 		expect(same.size).toBe(0);
 		const absent = suggestAccounts([

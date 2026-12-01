@@ -222,7 +222,8 @@ describe('planContactImport', () => {
 		expect(orgs.map((o) => o.name)).toEqual(['Palantir', 'Palantir Technologies']);
 		expect(people[1]!.keys).toEqual([
 			{ type: 'email', value: 'sam@palantir.example' },
-			{ type: 'linkedin', value: 'https://www.linkedin.com/in/sam-rivera-123' }
+			{ type: 'linkedin', value: 'https://www.linkedin.com/in/sam-rivera-123' },
+			{ type: 'external', value: expect.stringMatching(/^contact-row:linkedin_csv:/) }
 		]);
 		const knows = batch.facts.filter((f) => f.predicate === 'knows');
 		expect(knows).toHaveLength(2);
@@ -264,7 +265,8 @@ describe('vocabulary', () => {
 		const sql = [
 			'20261116230000_knowledge_graph.sql',
 			'20261118120000_knowledge_educated_at.sql',
-			'20261121231933_knowledge_linkedin_import.sql'
+			'20261121231933_knowledge_linkedin_import.sql',
+			'20261201040007_knowledge_identity_evidence.sql'
 		]
 			.map((file) =>
 				readFileSync(
@@ -287,6 +289,11 @@ describe('vocabulary', () => {
 				/^\t\('([a-z_]+)', '(?:[^']|'')+', (?:NULL|'(?:[^']|'')+'), '(?:[^']|'')+', '([a-z]+)', '\{([a-z,]*)\}', '\{([a-z,]*)\}', '(one|many)', '\{([a-z,]*)\}', '\{([a-z,]*)\}', \d+\)/gm
 			)
 		];
+		const updates = new Map(
+			[...sql.matchAll(/SET qualifier_keys=ARRAY\[([^\]]+)\] WHERE key='([a-z_]+)'/g)].map(
+				(m) => [m[2], m[1]!.replaceAll("'", '').split(',')]
+			)
+		);
 		expect(predicateRows.length).toBe(KNOWLEDGE_PREDICATES.length);
 		for (const [
 			,
@@ -308,7 +315,7 @@ describe('vocabulary', () => {
 				objects: list(objects),
 				cardinality,
 				shareable: list(shareable),
-				qualifiers: list(qualifiers)
+				qualifiers: updates.get(key!) ?? list(qualifiers)
 			}).toEqual({
 				key,
 				valueType: def!.valueType,

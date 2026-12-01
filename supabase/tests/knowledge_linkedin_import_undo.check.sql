@@ -42,6 +42,8 @@ BEGIN
 		(me,'person','Alice',NULL,'private',alice,'system',true,NULL),
 		(maya,'person','Maya Chen','My old boss','private',alice,'manual',false,now()),
 		(lee,'person','Lee Park','Analyst at Acme','private',alice,'import',false,NULL);
+	INSERT INTO public.knowledge_entity_keys(entity_id,key_type,key_value,scope,owner_user_id) VALUES
+		(maya,'linkedin','in/maya','private',alice),(lee,'linkedin','in/lee','private',alice);
 	INSERT INTO public.knowledge_facts(id,entity_id,predicate,value_text,scope,owner_user_id,created_via,created_at)
 	VALUES (old_headline,lee,'headline','Analyst at Acme','private',alice,'import',now() - interval '1 year');
 

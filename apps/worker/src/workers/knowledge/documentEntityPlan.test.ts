@@ -271,3 +271,31 @@ describe('cut-short names (Wayne Strategies)', () => {
 		]);
 	});
 });
+
+it('keeps adjacent known names and identically spelled people and organizations separate', () => {
+	const chunks = ['Sam Lee Acme', 'Jordan', 'Jordan'];
+	const spans: NerSpan[] = [
+		{ type: 'PER', text: 'Sam Lee', chunk: 0, start: 0, end: 7, score: 0.99 },
+		{ type: 'ORG', text: 'Acme', chunk: 0, start: 8, end: 12, score: 0.99 },
+		{ type: 'PER', text: 'Jordan', chunk: 1, start: 0, end: 6, score: 0.99 },
+		{ type: 'ORG', text: 'Jordan', chunk: 2, start: 0, end: 6, score: 0.99 }
+	];
+	const pick = pickDocumentEntities(spans, chunks, chunks, {
+		selfNames: [],
+		hiddenNames: [],
+		projectNames: [],
+		knownPeople: new Set(['jordan']),
+		knownNames: [
+			{ kind: 'org', name: 'Jordan' },
+			{ kind: 'person', name: 'Jordan' },
+			{ kind: 'org', name: 'Acme' },
+			{ kind: 'person', name: 'Sam Lee' }
+		]
+	});
+	expect(pick.kept.map((c) => c.kind + '|' + c.name).sort()).toEqual([
+		'org|Acme',
+		'org|Jordan',
+		'person|Jordan',
+		'person|Sam Lee'
+	]);
+});

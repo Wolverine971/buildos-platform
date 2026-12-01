@@ -5,7 +5,7 @@ import { listZipEntries, readZipEntry } from './zip-entries';
 import { readContactExport } from './read-contact-export';
 
 /** A Blob that counts the bytes read through slice(). */
-function counted(bytes: Uint8Array) {
+function counted(bytes: Uint8Array<ArrayBuffer>) {
 	const blob = new Blob([bytes]);
 	const stats = { read: 0 };
 	const wrap = (b: Blob): Blob =>

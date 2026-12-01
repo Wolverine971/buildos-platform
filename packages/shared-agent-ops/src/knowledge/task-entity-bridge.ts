@@ -14,6 +14,7 @@
 // reads are noisy ("front desk", "US"), so they never flow in automatically. A filed place keeps
 // the task's wording as its address and any phone the task ties to it.
 
+import { findNameSpans } from './mentions';
 import { normalizeKnowledgeName } from './normalize';
 import type { KnowledgeWriteBatch } from './types';
 
@@ -27,6 +28,9 @@ export interface TaskEntityRowForKnowledge {
 	about: string | null;
 	quote: string | null;
 	status: string;
+	confidence?: string;
+	in_text?: boolean;
+	source?: string;
 }
 
 export interface PlanTaskEntityKnowledgeOptions {
@@ -41,7 +45,15 @@ export function planTaskEntityKnowledge(
 	rows: TaskEntityRowForKnowledge[],
 	options: PlanTaskEntityKnowledgeOptions = {}
 ): KnowledgeWriteBatch {
-	const live = rows.filter((row) => row.status !== 'dismissed' && row.role !== 'owner_self');
+	const live = rows.filter((row) => {
+		if (row.status === 'dismissed' || row.role === 'owner_self') return false;
+		if (row.role === 'avoid') return false;
+		if (row.status === 'confirmed') return true;
+		if (row.confidence === 'low' || row.in_text === false) return false;
+		if (row.source === 'llm' && (row.kind === 'person' || row.kind === 'org'))
+			return Boolean(row.quote && findNameSpans(row.quote, row.value).length);
+		return true;
+	});
 	const only = options.onlyRowIds ? new Set(options.onlyRowIds) : null;
 	const named = live.filter(
 		(row) =>
@@ -64,7 +76,9 @@ export function planTaskEntityKnowledge(
 	const refByName = new Map<string, { ref: string; kind: string }>();
 	for (const row of named) {
 		const ref = `t${row.id}`;
-		const name = (row.display || row.value).trim();
+		const name = (
+			row.kind === 'place' ? row.display || row.value : row.value || row.display
+		).trim();
 		if (!name) continue;
 		const kind = row.kind === 'org' ? 'org' : row.kind === 'place' ? 'place' : 'person';
 		batch.entities.push({ ref, kind, name });

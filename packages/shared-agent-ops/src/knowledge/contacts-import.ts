@@ -12,6 +12,7 @@ import {
 	normalizePhone,
 	normalizeUrl
 } from './normalize';
+import { sha256 } from 'js-sha256';
 import { socialProfileKey } from './social-profiles';
 import type { KnowledgeWriteBatch, KnowledgeWriteEntity, KnowledgeWriteFact } from './types';
 
@@ -31,6 +32,7 @@ export interface ImportedContactValue {
 
 export interface ImportedContact {
 	name: string;
+	sourceId?: string;
 	givenName?: string;
 	familyName?: string;
 	nickname?: string;
@@ -52,6 +54,8 @@ export interface ImportedContact {
 }
 
 export interface ParsedContactFile {
+	/** Local preview only: select the owner of tied Instagram threads before naming DM contacts. */
+	ownerCandidates?: string[];
 	format: ContactFileFormat;
 	contacts: ImportedContact[];
 	skipped: number;
@@ -140,6 +144,7 @@ export function readParsedContactPayload(value: unknown): ParsedContactFile | nu
 			addresses: values(c.addresses)
 		};
 		for (const key of [
+			'sourceId',
 			'givenName',
 			'familyName',
 			'nickname',
@@ -390,6 +395,9 @@ function vcardToContact(lines: VCardLine[]): ImportedContact | null {
 	for (const line of lines) {
 		const label = typeLabel(line, groupLabels);
 		switch (line.name) {
+			case 'UID':
+				contact.sourceId = unescapeVCardText(line.value).trim().slice(0, 300);
+				break;
 			case 'FN':
 				fn = collapseWhitespace(unescapeVCardText(line.value));
 				break;
@@ -906,6 +914,23 @@ export function planContactImportWithRefs(
 			if (key && !keys.some((k) => k.type === key.type && k.value === key.value))
 				keys.push(key);
 		}
+
+		if (contact.sourceId) {
+			const prefix = options.format === 'instagram_zip' ? 'instagram-thread' : options.format;
+			keys.push({ type: 'external', value: prefix + ':' + sha256(contact.sourceId) });
+		}
+		// A replay can retrieve its own separate observation even when other identifiers disagree.
+		const rowData = JSON.stringify(contact, (_key, value) =>
+			value && typeof value === 'object' && !Array.isArray(value)
+				? Object.fromEntries(
+						Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+					)
+				: value
+		);
+		keys.push({
+			type: 'external',
+			value: 'contact-row:' + options.format + ':' + sha256(rowData)
+		});
 
 		const summary =
 			contact.title && contact.org

@@ -7,21 +7,14 @@
 import type {
 	Database,
 	Json,
-	LoopOperation,
 	ProjectAuditSuggestionRole,
 	ProjectLoopBrief,
 	ProjectLoopJobMetadata,
 	ProjectLoopRun,
-	ProjectSuggestionEvidenceRef,
 	ProjectSuggestionKind,
 	ProposedSuggestion
 } from '@buildos/shared-types';
-import { parseProjectGraphContext } from '@buildos/shared-types';
 import { JevClient, LLMUsageLogger } from '@buildos/smart-llm';
-import {
-	START_HERE_DOCUMENT_TYPE_KEY,
-	readStartHereAuthoredSections
-} from '@buildos/shared-agent-ops/ontology/start-here';
 import type { ProcessingJob } from '../../lib/supabaseQueue';
 import { supabase } from '../../lib/supabase';
 import { projectLoopJobRefusal } from './jobIdentity';
@@ -32,11 +25,6 @@ import { PermanentQueueError, classifyQueueError } from '../../lib/queueErrors';
 import { queueConfig, resolveWorkerTimeout } from '../../config/queueConfig';
 import { captureWorkerEvent } from '../../lib/posthog';
 import {
-	type LoopContext,
-	type LoopDocument,
-	type LoopPriorDecision,
-	type LoopStartHere,
-	type LoopTask,
 	type RadarConcernSubject,
 	type UsageEvent,
 	generateDocOrganization,
@@ -49,17 +37,13 @@ import {
 } from './generators';
 import { rankTaskConflictPairs } from './taskPairs';
 import {
-	MAX_PROJECT_LOOP_CONTEXT_DOCUMENTS,
 	PROJECT_REVIEW_SIGNAL_QUEUE_MODE,
 	PROJECT_REVIEW_SIGNAL_TRIGGER_REASON,
 	type ProjectLoopScopedEntity,
-	buildProjectLoopParentMap,
 	buildScopedSuggestionFingerprint,
 	extractProjectLoopSuggestionEntities,
 	loadProjectLoopSuggestionEntityStates,
-	projectLoopDocumentRecencyMs,
-	projectReviewSignalDedupKey,
-	summarizeProjectLoopDocTree
+	projectReviewSignalDedupKey
 } from '@buildos/shared-agent-ops';
 import {
 	applyProjectAttentionBudget,
@@ -72,27 +56,16 @@ import {
 	processProjectAuditTriggerEvaluationJob,
 	queueProjectAuditFromWorker
 } from './auditEnqueue';
-import {
-	type AuditActivityRow,
-	auditEvidenceToSuggestionEvidence,
-	compactAuditText
-} from './auditEvidence';
+import { auditEvidenceToSuggestionEvidence, compactAuditText } from './auditEvidence';
+import { loadAuditMemory, loadAuditRecentActivity } from './auditMemory';
 import {
 	auditChildSuggestionKey,
 	auditRecommendationRole,
 	openAuditRecommendationKey,
 	recommendationMemoryKey,
-	recommendationRiskTier,
-	storedAuditRecommendationKey
+	recommendationRiskTier
 } from './auditRecommendations';
-import {
-	type AuditMemory,
-	type AuditRecommendationDecision,
-	COMPLETE_AUDIT_ACTIVITY_LOOKBACK_DAYS,
-	type CompleteAuditPacket,
-	type PriorAuditSummary,
-	buildCompleteAuditPacket
-} from './completeAuditPacket';
+import { type CompleteAuditPacket, buildCompleteAuditPacket } from './completeAuditPacket';
 import {
 	type AuditSynthesisResult,
 	CompleteAuditSynthesisError,
@@ -116,7 +89,9 @@ import {
 	type ProjectDriftEvidence,
 	loadProjectDriftEvidence
 } from './driftEvidence';
-import { asRecord, asString, nowIso, parseDateMs, parseDecisionFeedback } from './reviewValues';
+import { loadLoopContext } from './reviewContext';
+import { loadDecidedSuggestionKeys } from './reviewDecisions';
+import { asRecord, asString, nowIso } from './reviewValues';
 import { randomUUID } from 'node:crypto';
 import type { ProjectCleanupSynthesis } from '@buildos/shared-types';
 import { type CleanupSynthesisResult, buildHeuristicCleanupSynthesis } from './cleanupSynthesis';
@@ -179,19 +154,6 @@ const MAX_SUGGESTIONS = 25;
 const MAX_AUDIT_CHILD_SUGGESTIONS = 8;
 const PROJECT_LOOP_COST_CAP_USD = 0.35;
 const COMPLETE_AUDIT_SYNTHESIS_COST_CAP_USD = 0.35;
-const PRIOR_DECISION_LOOKBACK_DAYS = 60;
-const AUDIT_MEMORY_LOOKBACK_DAYS = 90;
-const SUGGESTION_SUPPRESSION_LOOKBACK_DAYS = 60;
-// Statuses whose suggestions suppress a fresh duplicate: what the user decided (rejected,
-// addressed, applied) or handed to chat (delegated). Open findings are no longer suppressed:
-// the roll-up confirms them in place (tasker 112). 'superseded' and 'failed' are excluded —
-// the user never acted on those.
-const SUGGESTION_SUPPRESSION_STATUSES = ['delegated', 'addressed', 'rejected', 'applied'];
-// Only the user's own decisions teach the checks; superseded and delegated rows are not
-// decisions (tasker 112: they read as "previously reviewed" and silenced true findings).
-const PRIOR_DECISION_STATUSES = ['addressed', 'rejected', 'applied'];
-/** Older live documents listed compactly beyond the full-description window. */
-const MAX_COMPACT_CONTEXT_DOCUMENTS = 200;
 
 type ProjectSuggestionInsert = Database['public']['Tables']['project_suggestions']['Insert'];
 type ProjectSuggestionRow = Database['public']['Tables']['project_suggestions']['Row'];
@@ -288,290 +250,6 @@ async function supersedeOlderProjectManagerBriefs(params: {
 		}
 	}
 	return olderRunIds.length;
-}
-
-async function loadPriorDecisions(projectId: string): Promise<LoopPriorDecision[]> {
-	const since = new Date(
-		Date.now() - PRIOR_DECISION_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
-	).toISOString();
-	// No user_feedback filter: dismissals now always carry synthetic feedback,
-	// and applied cleanup carries none — but future runs still need to see that
-	// work was already done so the model does not re-propose it.
-	const { data, error } = await supabase
-		.from('project_suggestions')
-		.select('title, kind, status, user_feedback, decided_at, updated_at')
-		.eq('project_id', projectId)
-		.in('status', PRIOR_DECISION_STATUSES)
-		.gte('updated_at', since)
-		.order('updated_at', { ascending: false })
-		.limit(30);
-
-	if (error) {
-		console.warn(
-			`[ProjectLoops] Failed to load prior decisions for project ${projectId}:`,
-			error.message
-		);
-		return [];
-	}
-
-	return ((data ?? []) as Record<string, unknown>[])
-		.map((row): LoopPriorDecision | null => {
-			const title = asString(row.title);
-			const kind = asString(row.kind);
-			const status = asString(row.status);
-			if (!title || !kind || !status) return null;
-			const feedback = parseDecisionFeedback(row.user_feedback);
-			return {
-				title,
-				kind,
-				status,
-				reason: feedback.reason,
-				note: feedback.note,
-				decided_at: asString(row.decided_at) ?? asString(row.updated_at)
-			};
-		})
-		.filter((decision): decision is LoopPriorDecision => Boolean(decision));
-}
-
-/**
- * Suppression keys for the project's recently decided suggestions, so a fresh run does not
- * re-raise what the user already acted on. `rejected` keys are tracked separately so the
- * caller can count how often the model tries to re-surface something the user dismissed
- * (repeated-after-dismissal telemetry — audit Tier 1 #6).
- */
-async function loadDecidedSuggestionKeys(
-	projectId: string
-): Promise<{ all: Set<string>; rejected: Set<string> }> {
-	const since = new Date(
-		Date.now() - SUGGESTION_SUPPRESSION_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
-	).toISOString();
-	const { data, error } = await supabase
-		.from('project_suggestions')
-		.select('kind, operations, evidence_refs, title, status')
-		.eq('project_id', projectId)
-		.in('status', SUGGESTION_SUPPRESSION_STATUSES)
-		.gte('created_at', since)
-		.limit(500);
-
-	if (error) {
-		console.warn(
-			`[ProjectLoops] Failed to load existing suggestion keys for project ${projectId}:`,
-			error.message
-		);
-		return { all: new Set(), rejected: new Set() };
-	}
-
-	const all = new Set<string>();
-	const rejected = new Set<string>();
-	for (const row of (data ?? []) as Record<string, unknown>[]) {
-		const key = suggestionSuppressionKey({
-			kind: asString(row.kind) ?? '',
-			operations: (row.operations as LoopOperation[] | null) ?? [],
-			evidence_refs: (row.evidence_refs as ProjectSuggestionEvidenceRef[] | null) ?? null,
-			title: asString(row.title)
-		});
-		if (!key) continue;
-		all.add(key);
-		if (asString(row.status) === 'rejected') rejected.add(key);
-	}
-	return { all, rejected };
-}
-
-async function loadLoopContext(projectId: string): Promise<LoopContext | null> {
-	const { data: projectRow, error: projectError } = await supabase
-		.from('onto_projects')
-		.select('id, name, description, type_key, kind, doc_structure, deleted_at, archived_at')
-		.eq('id', projectId)
-		.maybeSingle();
-
-	if (projectError) throw new Error(`Failed to load project: ${projectError.message}`);
-	if (!projectRow || projectRow.deleted_at || projectRow.archived_at) return null;
-	// The Workspace (loose items) isn't a project: no paid reviews or audits, whatever queued them.
-	if (projectRow.kind === 'workspace') return null;
-
-	const { data: graphData, error: graphError } = await supabase.rpc(
-		'load_project_graph_context',
-		{ p_project_id: projectId }
-	);
-	if (graphError) throw new Error(`Failed to load project graph: ${graphError.message}`);
-
-	const graph = parseProjectGraphContext(graphData);
-	// Tree-archived documents keep deleted_at null (tasker 113); they are not live work.
-	const rawDocsAll = graph.documents.filter((doc) => doc.state_key !== 'archived');
-	const rawTasks = graph.tasks;
-	const rawGoals = graph.goals;
-	const rawEdges = graph.edges;
-	const [priorDecisions, documentFacts] = await Promise.all([
-		loadPriorDecisions(projectId),
-		loadDocumentFacts(projectId)
-	]);
-
-	const parentMap = buildProjectLoopParentMap(projectRow.doc_structure);
-	// Titles for the whole tree stay complete so the doc-tree summary never
-	// degrades to raw UUIDs, but the document list fed into generator prompts is
-	// capped to the most-recently-updated N (audit §6 / Tier 1 #8).
-	const titleById = new Map<string, string>(
-		rawDocsAll.map((document) => [document.id, document.title || 'Untitled'])
-	);
-	const byRecency = [...rawDocsAll].sort(
-		(a, b) => projectLoopDocumentRecencyMs(b) - projectLoopDocumentRecencyMs(a)
-	);
-	const toLoopDocument = (d: (typeof rawDocsAll)[number]): LoopDocument => {
-		const facts = documentFacts.get(d.id);
-		return {
-			id: d.id,
-			title: d.title ?? 'Untitled',
-			type_key: d.type_key ?? null,
-			state_key: d.state_key ?? null,
-			description: d.description ?? null,
-			updated_at: d.updated_at ?? d.created_at ?? null,
-			parent_id: parentMap.get(d.id) ?? null,
-			...(facts ? { content_chars: facts.content_chars, is_public: facts.is_public } : {})
-		};
-	};
-	// The most recent documents in full; every other live document as one compact line, so
-	// the stalest ones stay in view (tasker 112).
-	const documents = byRecency.slice(0, MAX_PROJECT_LOOP_CONTEXT_DOCUMENTS).map(toLoopDocument);
-	const moreDocuments = byRecency
-		.slice(
-			MAX_PROJECT_LOOP_CONTEXT_DOCUMENTS,
-			MAX_PROJECT_LOOP_CONTEXT_DOCUMENTS + MAX_COMPACT_CONTEXT_DOCUMENTS
-		)
-		.map(toLoopDocument);
-	const startHereDocumentId =
-		byRecency.find((doc) => doc.type_key === START_HERE_DOCUMENT_TYPE_KEY)?.id ?? null;
-
-	const goalNameById = new Map<string, string>(
-		rawGoals.map((goal) => [goal.id, goal.name || goal.goal || 'Untitled goal'])
-	);
-	const goalNamesByTaskId = new Map<string, Set<string>>();
-	for (const edge of rawEdges) {
-		// Tasks reach goals as task→supports_goal→goal or goal→has_task→task.
-		if (edge?.rel !== 'supports_goal' && edge?.rel !== 'has_task') continue;
-		const taskId =
-			edge.src_kind === 'task' ? edge.src_id : edge.dst_kind === 'task' ? edge.dst_id : null;
-		const goalId =
-			edge.src_kind === 'goal' ? edge.src_id : edge.dst_kind === 'goal' ? edge.dst_id : null;
-		if (typeof taskId !== 'string' || typeof goalId !== 'string') continue;
-		const goalName = goalNameById.get(goalId);
-		if (!goalName) continue;
-		const next = goalNamesByTaskId.get(taskId) ?? new Set<string>();
-		next.add(goalName);
-		goalNamesByTaskId.set(taskId, next);
-	}
-
-	const tasks: LoopTask[] = rawTasks
-		.filter((t) => t.state_key !== 'done')
-		.sort((a, b) => {
-			const bMs = parseDateMs(b.updated_at ?? b.created_at) ?? 0;
-			const aMs = parseDateMs(a.updated_at ?? a.created_at) ?? 0;
-			return bMs - aMs || String(a.title ?? '').localeCompare(String(b.title ?? ''));
-		})
-		.slice(0, 20)
-		.map((t) => ({
-			id: t.id,
-			title: t.title ?? 'Untitled',
-			description: t.description ?? null,
-			type_key: t.type_key ?? null,
-			state_key: t.state_key ?? null,
-			priority: typeof t.priority === 'number' ? t.priority : null,
-			start_at: t.start_at ?? null,
-			due_at: t.due_at ?? null,
-			updated_at: t.updated_at ?? t.created_at ?? null,
-			goal_names: Array.from(goalNamesByTaskId.get(t.id) ?? []).sort()
-		}));
-
-	return {
-		projectId,
-		projectName: projectRow.name ?? 'Untitled project',
-		projectDescription: projectRow.description ?? null,
-		projectTypeKey: projectRow.type_key ?? null,
-		goals: rawGoals
-			.filter((g) => g.state_key !== 'archived')
-			.slice(0, 10)
-			.map((g) => ({
-				id: g.id,
-				name: g.name ?? g.goal ?? 'Untitled goal',
-				description: g.description ?? null,
-				state_key: g.state_key ?? null
-			})),
-		documents,
-		moreDocuments,
-		startHereDocumentId,
-		docStructureSummary: summarizeProjectLoopDocTree(projectRow.doc_structure, titleById),
-		tasks,
-		priorDecisions,
-		plans: [...graph.plans]
-			.sort((a, b) => (parseDateMs(a.created_at) ?? 0) - (parseDateMs(b.created_at) ?? 0))
-			.slice(0, 20)
-			.map((plan) => ({
-				name: plan.name ?? 'Untitled plan',
-				state_key: plan.state_key ?? null
-			})),
-		startHere: await loadLoopStartHere(projectId)
-	};
-}
-
-/**
- * Body size and public-page flag for every live document (tasker 112), so the checks can see
- * empty placeholders and know an archive would touch a published page. A failed read (for
- * example before the migration is applied) only loses these two facts.
- */
-async function loadDocumentFacts(
-	projectId: string
-): Promise<Map<string, { content_chars: number; is_public: boolean }>> {
-	try {
-		// project_review_document_facts is newer than the generated database types.
-		const { data, error } = await (
-			supabase as unknown as {
-				rpc: (
-					name: string,
-					args: Record<string, unknown>
-				) => Promise<{ data: unknown; error: { message: string } | null }>;
-			}
-		).rpc('project_review_document_facts', { p_project_id: projectId });
-		if (error) throw new Error(error.message);
-		const facts = new Map<string, { content_chars: number; is_public: boolean }>();
-		for (const row of Array.isArray(data) ? (data as Array<Record<string, unknown>>) : []) {
-			if (typeof row.document_id !== 'string') continue;
-			facts.set(row.document_id, {
-				content_chars: typeof row.content_chars === 'number' ? row.content_chars : 0,
-				is_public: row.is_public === true
-			});
-		}
-		return facts;
-	} catch (error) {
-		console.warn(
-			`[ProjectLoops] Document facts unavailable for ${projectId}:`,
-			error instanceof Error ? error.message : error
-		);
-		return new Map();
-	}
-}
-
-/** START HERE's authored sections: where the project is, for the next-action judgment. */
-async function loadLoopStartHere(projectId: string): Promise<LoopStartHere | null> {
-	// START HERE only sharpens the brief; a failed read never fails the review.
-	try {
-		const { data, error } = await supabase
-			.from('onto_documents')
-			.select('content')
-			.eq('project_id', projectId)
-			.eq('type_key', START_HERE_DOCUMENT_TYPE_KEY)
-			.is('deleted_at', null)
-			.order('updated_at', { ascending: false })
-			.limit(1)
-			.maybeSingle();
-		if (error || !data?.content) return null;
-		const sections = readStartHereAuthoredSections(data.content);
-		return {
-			currentState: sections['Current state'] ?? null,
-			decisions: sections.Decisions ?? null,
-			openQuestions: sections['Open questions'] ?? null
-		};
-	} catch {
-		return null;
-	}
 }
 
 let projectLoopJev: JevClient | null | undefined;
@@ -943,125 +621,6 @@ type ProjectReviewSignalRow = Pick<
 	Database['public']['Tables']['project_review_signals']['Row'],
 	'id' | 'project_id' | 'user_id' | 'status' | 'due_at'
 >;
-
-async function loadAuditRecentActivity(projectId: string): Promise<AuditActivityRow[]> {
-	const since = new Date(
-		Date.now() - COMPLETE_AUDIT_ACTIVITY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
-	).toISOString();
-	const { data, error } = await supabase
-		.from('onto_project_logs')
-		.select('entity_type, entity_id, action, created_at')
-		.eq('project_id', projectId)
-		.gte('created_at', since)
-		.order('created_at', { ascending: false })
-		.limit(100);
-	if (error) {
-		console.warn(
-			`[ProjectAudits] Failed to load recent activity for ${projectId}:`,
-			error.message
-		);
-		return [];
-	}
-	return (data ?? []) as AuditActivityRow[];
-}
-
-async function loadAuditMemory(projectId: string): Promise<AuditMemory> {
-	const since = new Date(
-		Date.now() - AUDIT_MEMORY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
-	).toISOString();
-	const [priorAuditsRes, priorRecommendationsRes, unresolvedRecommendationsRes, inboxRes] =
-		await Promise.all([
-			supabase
-				.from('project_audits')
-				.select(
-					'id, status, delivery_confidence, summary, finished_at, created_at, unresolved_suggestion_count'
-				)
-				.eq('project_id', projectId)
-				.in('status', ['ready', 'reviewed', 'superseded'])
-				.order('created_at', { ascending: false })
-				.limit(5),
-			supabase
-				.from('project_suggestions')
-				.select('title, status, user_feedback, decided_at, updated_at, preview')
-				.eq('project_id', projectId)
-				.eq('kind', 'audit_recommendation')
-				.in('status', ['addressed', 'rejected', 'applied'])
-				.gte('updated_at', since)
-				.order('updated_at', { ascending: false })
-				.limit(40),
-			supabase
-				.from('project_suggestions')
-				.select('id')
-				.eq('project_id', projectId)
-				.eq('kind', 'audit_recommendation')
-				.in('status', ['pending', 'delegated', 'failed'])
-				.limit(100),
-			supabase
-				.from('inbox_items')
-				.select('id')
-				.eq('project_id', projectId)
-				.in('status', ['pending', 'deciding', 'blocked'])
-				.limit(100)
-		]);
-
-	if (priorAuditsRes.error) {
-		console.warn(
-			`[ProjectAudits] Failed to load prior audit summaries for ${projectId}:`,
-			priorAuditsRes.error.message
-		);
-	}
-	if (priorRecommendationsRes.error) {
-		console.warn(
-			`[ProjectAudits] Failed to load prior audit recommendation decisions for ${projectId}:`,
-			priorRecommendationsRes.error.message
-		);
-	}
-	if (unresolvedRecommendationsRes.error) {
-		console.warn(
-			`[ProjectAudits] Failed to load unresolved audit recommendations for ${projectId}:`,
-			unresolvedRecommendationsRes.error.message
-		);
-	}
-	if (inboxRes.error) {
-		console.warn(
-			`[ProjectAudits] Failed to load open inbox count for ${projectId}:`,
-			inboxRes.error.message
-		);
-	}
-
-	const priorRecommendationDecisions = (
-		(priorRecommendationsRes.error ? [] : (priorRecommendationsRes.data ?? [])) as Record<
-			string,
-			unknown
-		>[]
-	)
-		.map((row): AuditRecommendationDecision | null => {
-			const title = asString(row.title);
-			const status = asString(row.status);
-			if (!title || !status) return null;
-			const feedback = parseDecisionFeedback(row.user_feedback);
-			return {
-				title,
-				status,
-				reason: feedback.reason,
-				note: feedback.note,
-				decided_at: asString(row.decided_at) ?? asString(row.updated_at),
-				key: storedAuditRecommendationKey(row.preview)
-			};
-		})
-		.filter((item): item is AuditRecommendationDecision => Boolean(item));
-
-	return {
-		priorAudits: (priorAuditsRes.error
-			? []
-			: (priorAuditsRes.data ?? [])) as PriorAuditSummary[],
-		priorRecommendationDecisions,
-		unresolvedAuditRecommendationCount: unresolvedRecommendationsRes.error
-			? 0
-			: (unresolvedRecommendationsRes.data ?? []).length,
-		openInboxCount: inboxRes.error ? 0 : (inboxRes.data ?? []).length
-	};
-}
 
 export function buildAuditChildSuggestionDrafts(params: {
 	auditId: string;
@@ -1618,8 +1177,8 @@ async function processCompleteProjectAuditJob(
 		}
 		await job.updateProgress({ current: 2, total: 6, message: 'Computing audit metrics' });
 		const [recentActivity, auditMemory] = await Promise.all([
-			loadAuditRecentActivity(projectId),
-			loadAuditMemory(projectId)
+			loadAuditRecentActivity(supabase, projectId),
+			loadAuditMemory(supabase, projectId)
 		]);
 
 		job.signal.throwIfAborted();

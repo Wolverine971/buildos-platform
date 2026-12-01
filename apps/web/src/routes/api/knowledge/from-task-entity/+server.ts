@@ -23,7 +23,8 @@ import {
 } from '$lib/server/knowledge/knowledge.server';
 
 const FILEABLE = new Set(['person', 'org', 'place']);
-const ROW_COLUMNS = 'id, task_id, kind, natural_key, value, display, role, about, quote, status';
+const ROW_COLUMNS =
+	'id, task_id, kind, natural_key, value, display, role, about, quote, status, confidence, in_text, source';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const { user } = await locals.safeGetSession();
@@ -71,6 +72,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			via: 'task'
 		});
 		const filed = receipt.entities.find((entity) => entity.ref === `t${row.id}`);
+		if (!filed && receipt.unresolved_ids?.length)
+			return ApiResponse.conflict(
+				'Review this name in Knowledge → Tidy up → Review names to choose the right entry.'
+			);
 		if (!filed) {
 			return ApiResponse.badRequest(receipt.problems[0]?.message ?? 'Could not add that');
 		}

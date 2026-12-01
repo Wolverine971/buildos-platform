@@ -1,3 +1,4 @@
+import { findNameSpans } from '../knowledge/mentions';
 // packages/shared-agent-ops/src/task-entities/task-entities.ts
 //
 // Task entities: the people, places, times, phone numbers, emails and links a task's text
@@ -180,7 +181,12 @@ export function looksLikeFileName(raw: string | null | undefined): boolean {
 	if (typeof raw !== 'string') return false;
 	const text = raw.trim();
 	if (!text || /^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return false;
-	const last = text.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() ?? '';
+	const last =
+		text
+			.replace(/[?#].*$/, '')
+			.replace(/\/+$/, '')
+			.split('/')
+			.pop() ?? '';
 	const dot = last.lastIndexOf('.');
 	return dot > 0 && FILE_EXTENSIONS.has(last.slice(dot + 1).toLowerCase());
 }
@@ -540,13 +546,22 @@ export function normalizeExtractedTaskEntities(
 			if (end) data.end = end;
 		} else {
 			const named = cleanText(rawValue, 300) ?? display ?? quote;
+			if (
+				(kind === 'person' || kind === 'org') &&
+				(!rawValue.trim() ||
+					!findNameSpans(compactForSearch(quote), compactForSearch(named)).length)
+			) {
+				dropped.push(`${kind}: name missing from its quote`);
+				continue;
+			}
 			value = named;
 			naturalKey = entityTextKey(named);
 			if (!naturalKey) {
 				dropped.push(`${kind}: empty value`);
 				continue;
 			}
-			if (!display) display = cleanText(named, MAX_DISPLAY) ?? named;
+			if (!display || ((kind === 'person' || kind === 'org') && !quoteInText(named, display)))
+				display = cleanText(named, MAX_DISPLAY) ?? named;
 		}
 
 		// The few things the owner needs at hand to do the task (v5 prompt). Not for the owner's

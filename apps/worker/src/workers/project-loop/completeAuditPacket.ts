@@ -5,7 +5,12 @@ import type {
 	ProjectAuditDimensionKey,
 	ProjectAuditRecommendation
 } from '@buildos/shared-types';
-import { type AuditActivityRow, auditEvidenceRef, compactAuditText } from './auditEvidence';
+import { auditEvidenceRef, compactAuditText } from './auditEvidence';
+import {
+	type AuditActivityRow,
+	type AuditMemory,
+	COMPLETE_AUDIT_ACTIVITY_LOOKBACK_DAYS
+} from './auditMemory';
 import {
 	auditRecommendationRole,
 	recommendationMemoryKey,
@@ -13,8 +18,6 @@ import {
 } from './auditRecommendations';
 import type { LoopContext } from './generators';
 import { parseDateMs } from './reviewValues';
-
-export const COMPLETE_AUDIT_ACTIVITY_LOOKBACK_DAYS = 30;
 
 type AuditMetricSummary = {
 	documentCount: number;
@@ -24,33 +27,6 @@ type AuditMetricSummary = {
 	blockedTaskCount: number;
 	staleDocumentCount: number;
 	recentActivityCount: number;
-};
-
-export type AuditRecommendationDecision = {
-	title: string;
-	status: string;
-	reason?: string | null;
-	note?: string | null;
-	decided_at?: string | null;
-	/** Dimension + target record it was about; rows from before 2026-11-14 stored none. */
-	key?: string | null;
-};
-
-export type PriorAuditSummary = {
-	id: string;
-	status: string | null;
-	delivery_confidence: string | null;
-	summary: string | null;
-	finished_at: string | null;
-	created_at: string | null;
-	unresolved_suggestion_count: number | null;
-};
-
-export type AuditMemory = {
-	priorAudits: PriorAuditSummary[];
-	priorRecommendationDecisions: AuditRecommendationDecision[];
-	unresolvedAuditRecommendationCount: number;
-	openInboxCount: number;
 };
 
 function computeAuditMetrics(

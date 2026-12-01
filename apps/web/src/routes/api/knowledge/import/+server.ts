@@ -16,7 +16,7 @@
  * lines up with who is already here. The file text is never stored.
  *
  * Phone and Google imports are careful with what is already here: a contact lands on an
- * existing person only on the exact name or a shared email, phone or LinkedIn link; a near
+ * existing person on a consistent profile or a shared email/phone corroborated by the full name; a near
  * miss ("Mike Smith" / "Michael Smith") becomes a "same person?" question; a job title or
  * employer that disagrees with one already on record is saved as a suggestion.
  */

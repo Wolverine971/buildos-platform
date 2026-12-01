@@ -180,9 +180,12 @@ export function accountAdds(person: AccountPerson, other: AccountPerson): Accoun
 }
 
 export function accountsConflict(a: AccountPerson, b: AccountPerson): boolean {
-	// Two LinkedIn profiles (or two phones) are two people; so is someone you said isn't on
-	// Instagram and an Instagram account.
-	if (a.has.some((p) => strongOn(a, p) && strongOn(b, p))) return true;
+	// Actual profile values can conflict. A person can have more than one phone.
+	for (const platform of ['linkedin', 'instagram', 'facebook'] as const) {
+		const left = a.handles?.[platform],
+			right = b.handles?.[platform];
+		if (left && right && left.toLowerCase() !== right.toLowerCase()) return true;
+	}
 	if (a.has.some((p) => b.absent?.includes(p))) return true;
 	return b.has.some((p) => a.absent?.includes(p));
 }

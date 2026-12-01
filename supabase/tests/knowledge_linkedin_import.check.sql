@@ -11,6 +11,7 @@ VALUES
 	('works_at','Works at','Employer','entity','{person}','{org}','many',200),
 	('email','Email','Email','email','{person}','{}','many',70),
 	('profile_url','Profile','Profile','url','{person}','{}','many',60),
+	('connected_on','Connected','Connection date','date','{person}','{}','one',215),
 	('headline','Headline','Title','text','{person}','{}','one',30)
 ON CONFLICT DO NOTHING;
 
@@ -71,6 +72,7 @@ BEGIN
 		RAISE EXCEPTION 'A rejected batch committed a partial graph';
 	END IF;
 	UPDATE public.knowledge_entities SET circle = 'public' WHERE id = full_person;
+	INSERT INTO public.knowledge_entity_keys(entity_id,key_type,key_value,scope,owner_user_id) VALUES(full_person,'email','alex@example.org','private',alice);
 	first_run := public.knowledge_import_linkedin(people,'Connections.csv',run);
 	IF NOT first_run @> '{"people_created":3,"people_matched":1,"possible_duplicates":2,"facts_added":16}' THEN
 		RAISE EXCEPTION 'Unexpected first receipt %', first_run;
@@ -80,7 +82,7 @@ BEGIN
 		OR NOT EXISTS (SELECT FROM public.knowledge_facts WHERE entity_id = full_person AND predicate = 'works_at'
 			AND object_entity_id = other_company AND qualifiers->>'title' = 'Engineer')
 		OR (SELECT count(*) FROM public.knowledge_entities WHERE kind='person' AND normalized_org_name IS NOT NULL) <> 0 THEN
-		RAISE EXCEPTION 'Exact full name, employer folding, title or contact privacy failed';
+		RAISE EXCEPTION 'Corroborated email and full name, employer folding, title or contact privacy failed';
 	END IF;
 	IF NOT EXISTS (SELECT FROM public.knowledge_merge_candidates m JOIN public.knowledge_entities e
 		ON e.id IN (m.entity_a, m.entity_b) WHERE short IN (m.entity_a,m.entity_b) AND e.name='Phil West')
@@ -108,6 +110,14 @@ BEGIN
 	-- Same full name, different LinkedIn key, even when a team inbox is shared.
 	replay := public.knowledge_import_linkedin('[{"name":"Alex Kim","given_name":"Alex","linkedin_key":"in/another-alex","email":"alex@example.org"}]', 'new.csv',run);
 	IF (replay->>'people_created')::int <> 1 THEN RAISE EXCEPTION 'Different LinkedIn profiles were joined'; END IF;
+	-- A shared inbox does not override a different person's established profile, even on replay.
+	people := '[{"name":"Phil West","given_name":"Phil","linkedin_key":"in/phil-west","email":"alex@example.org"}]';
+	first_run := public.knowledge_import_linkedin(people,'conflict.csv',run);
+	replay := public.knowledge_import_linkedin(people,'same-conflict.csv',replay_run);
+	IF (first_run->>'people_created')::int<>1 OR (first_run->>'possible_duplicates')::int<2 OR
+		(replay->>'people_matched')::int<>1 OR (replay->>'people_created')::int<>0 THEN
+		RAISE EXCEPTION 'Conflicting claims or replay incorrectly filed %, %',first_run,replay;
+	END IF;
 	PERFORM set_config('request.jwt.claims', jsonb_build_object('sub',bob,'role','authenticated')::text,true);
 	IF EXISTS (SELECT FROM public.knowledge_facts WHERE owner_user_id=alice) OR
 		EXISTS (SELECT FROM public.knowledge_entity_keys WHERE owner_user_id=alice) OR

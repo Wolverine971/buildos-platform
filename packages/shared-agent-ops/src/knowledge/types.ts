@@ -119,6 +119,9 @@ export interface KnowledgeWriteOptions {
 export type KnowledgeEntityMatch = 'id' | 'self' | 'key' | 'name' | 'created';
 
 export interface KnowledgeWriteReceipt {
+	/** Candidate entries deliberately left unlinked by the reader. */
+	unresolved_ids?: string[];
+	unresolved_refs?: string[];
 	entities: Array<{
 		ref: string;
 		id: string;
@@ -148,6 +151,7 @@ export interface KnowledgeEntitySummary {
 
 /** One entry in a merge preview: what folding it into another would carry over. */
 export interface KnowledgeMergePreviewEntry extends KnowledgeEntitySummary {
+	source_count?: number;
 	created_at: string;
 	created_via: string;
 	circle: string | null;
@@ -248,6 +252,7 @@ export interface KnowledgeKindChange {
 }
 
 export interface KnowledgeMergePreview {
+	different_pairs?: Array<{ a: string; b: string }>;
 	entries: KnowledgeMergePreviewEntry[];
 	suggested_keep: string | null;
 	/** What the entries share and where they differ. */
@@ -305,6 +310,8 @@ export interface KnowledgeMergeFailure {
 }
 
 export interface KnowledgeSourceView {
+	/** Qualifiers from this particular citation (for example the relationship on this export). */
+	qualifiers?: Record<string, unknown>;
 	id: string;
 	type: KnowledgeSourceType;
 	url: string | null;

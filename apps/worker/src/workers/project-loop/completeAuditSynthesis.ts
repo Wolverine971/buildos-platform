@@ -4,11 +4,11 @@ import { PROJECT_LOOP_JSON_PROVIDER_ORDER_RESOLVED } from '../../config/projectL
 import { TransientQueueError } from '../../lib/queueErrors';
 import type { SmartLLMService } from '../../lib/services/smart-llm-service';
 import {
-	type AuditActivityRow,
 	buildCompleteAuditEvidenceCatalog,
 	describeAuditEvidenceCatalog,
 	withAuditRecommendationTargets
 } from './auditEvidence';
+import type { AuditActivityRow } from './auditMemory';
 import { asAuditDimensionKey } from './auditRecommendations';
 import {
 	COMPLETE_AUDIT_SYNTHESIS_MODEL_USED,

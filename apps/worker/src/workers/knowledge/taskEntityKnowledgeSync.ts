@@ -43,7 +43,9 @@ export async function syncTaskEntitiesToKnowledge(
 		if (!(await canOpenProject(db, input.userId, input.projectId))) return null;
 		const { data, error } = await db
 			.from('onto_task_entities')
-			.select('id, kind, natural_key, value, display, role, about, quote, status')
+			.select(
+				'id, kind, natural_key, value, display, role, about, quote, status, confidence, in_text, source'
+			)
 			.eq('task_id', input.task.id);
 		if (error) throw new Error(error.message);
 		const rows = (data ?? []) as TaskEntityRowForKnowledge[];
@@ -137,12 +139,9 @@ export async function editorRowIds(
 export function taskRowNames(
 	row: Pick<TaskEntityRowForKnowledge, 'display' | 'value' | 'natural_key' | 'quote'>
 ): string[] {
-	const names = [row.display, row.value, row.natural_key].filter(
+	const names = [row.value, row.natural_key].filter(
 		(name): name is string => typeof name === 'string' && name.trim().length > 1
 	);
-	// A quote short enough to be the name as written ("Bruce P."), never a sentence.
-	if (row.quote && row.quote.trim().length <= 40 && !row.quote.includes('\n'))
-		names.push(row.quote.trim());
 	return names;
 }
 

@@ -125,8 +125,10 @@
 	const shown = $derived(visible.slice(0, limit));
 	const focused = $derived(focusedId ? (byId.get(focusedId) ?? null) : null);
 
-	/** Two rows can't be one person: both on a platform, or one marked "not on" the other's. */
-	const conflicts = (a: AccountBoardRow, b: AccountBoardRow) => accountsConflict(a, b);
+	const conflicts = (a: AccountBoardRow, b: AccountBoardRow) =>
+		a.different_from?.includes(b.id) ||
+		b.different_from?.includes(a.id) ||
+		accountsConflict(a, b);
 
 	const searchResults = $derived.by(() => {
 		const me = focused;
@@ -213,6 +215,9 @@
 				])
 			),
 			handles: { ...gone.handles, ...keep.handles },
+			different_from: [
+				...new Set([...(keep.different_from ?? []), ...(gone.different_from ?? [])])
+			],
 			absent: [...new Set([...keep.absent, ...gone.absent])].filter((p) => !has.includes(p)),
 			suggestions: []
 		};
@@ -263,7 +268,7 @@
 
 	async function same(row: AccountBoardRow, otherId: string) {
 		const other = byId.get(otherId);
-		if (!other || busy) return;
+		if (!other || busy || conflicts(row, other)) return;
 		await commit();
 		const before = rows;
 		const listBefore = visible;
@@ -286,20 +291,27 @@
 		const before = rows;
 		const listBefore = visible;
 		const drop = new Set(ids);
-		rows = rows.map((r) =>
-			r.id === row.id
-				? { ...r, suggestions: r.suggestions.filter((s) => !drop.has(s.id)) }
-				: drop.has(r.id)
-					? { ...r, suggestions: r.suggestions.filter((s) => s.id !== row.id) }
-					: r
-		);
+		rows = rows.map((r) => {
+			const others = r.id === row.id ? drop : drop.has(r.id) ? new Set([row.id]) : null;
+			if (!others) return r;
+			return {
+				...r,
+				different_from: [...new Set([...(r.different_from ?? []), ...others])],
+				suggestions: r.suggestions.filter((s) => !others.has(s.id))
+			};
+		});
 		if (!byId.get(row.id)?.suggestions.length && filter === 'review')
 			advanceFrom(row.id, listBefore);
 		try {
-			await Promise.all(ids.map((id) => knowledgeApi.markDifferent([row.id, id])));
+			const results = await Promise.allSettled(
+				ids.map((id) => knowledgeApi.markDifferent([row.id, id]))
+			);
+			const failed = results.find((answer) => answer.status === 'rejected');
+			if (failed) throw failed.reason;
 		} catch (error) {
 			rows = before;
 			toastService.error(error instanceof Error ? error.message : 'Could not save that');
+			await refresh();
 		} finally {
 			busy = false;
 		}

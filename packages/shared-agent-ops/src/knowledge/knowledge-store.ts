@@ -14,6 +14,7 @@ import {
 	keysForKnowledgeValue,
 	normalizeKnowledgeKey,
 	normalizeKnowledgeName,
+	normalizePhone,
 	normalizeKnowledgeValue,
 	type KnowledgeKey
 } from './normalize';
@@ -24,6 +25,7 @@ import {
 	KNOWLEDGE_KIND_DEFINITIONS,
 	type KnowledgeKind
 } from './vocabulary';
+import { contactObservationId, planContactIdentities } from './contact-identity';
 import { knowledgeSortDefaultDir } from './types';
 import { findSimilarPairs, findSimilarPeople } from './similar-people';
 import { socialProfileFromUrl, socialProfileKey } from './social-profiles';
@@ -230,9 +232,9 @@ function aKind(kind: KnowledgeKind): string {
 	return `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`;
 }
 
-/** Phone numbers compare by their last ten digits ("+1 (410) 555-0144" = "4105550144"). */
+/** Compare the whole international number, including its country code. */
 function phoneKey(value: string): string {
-	return value.replace(/\D/g, '').slice(-10);
+	return normalizePhone(value) ?? value;
 }
 
 /** Where a detail came from when no import or research run made it. */
@@ -532,11 +534,100 @@ export class KnowledgeStore {
 			if (keys.length) keysByRef.set(e.ref, keys);
 		}
 		const entityByRef = new Map(entities.map((e) => [e.ref, e]));
-		const candidatePairs: Array<{ ref: string; existing: string }> = [];
+		const candidatePairs: Array<{ ref: string; existing: string; reason?: string }> = [];
 		const keyOwners = await this.lookupKeys([...keysByRef.values()].flat());
 		const keyEntityIds = unique([...keyOwners.values()]);
-		const keyEntities = keyEntityIds.length ? await this.loadEntities(keyEntityIds) : new Map();
+		const keyEntities = await this.loadEntities(keyEntityIds);
+		const aliasOf = new Map<string, string>();
+		const imports = new Set<string>();
+		if (options.via === 'import') {
+			const contacts = entities.filter(
+				(e) => e.kind === 'person' && !e.id && !e.self && !byRef.has(e.ref)
+			);
+			const matches = await this.lookupPrivateNames(contacts.map((e) => e.name));
+			const byName = new Map(
+				[...matches].map(([name, rows]) => [
+					name,
+					rows.filter((row) => row.kind === 'person' && !row.is_self).map((row) => row.id)
+				])
+			);
+			const weakValues = unique(
+				contacts.flatMap((e) =>
+					(keysByRef.get(e.ref) ?? [])
+						.filter((k) => k.type === 'email' || k.type === 'phone')
+						.map((k) => k.value)
+				)
+			);
+			const sharedFacts = await mapChunks(weakValues, ID_CHUNK, (group) =>
+				this.readAll<{
+					entity_id: string;
+					predicate: 'email' | 'phone';
+					value_text: string;
+				}>('Look up contact evidence', () =>
+					this.db
+						.from('knowledge_facts')
+						.select('entity_id,predicate,value_text')
+						.eq('owner_user_id', this.userId)
+						.eq('status', 'active')
+						.in('predicate', ['email', 'phone'])
+						.in('value_text', group)
+						.order('id')
+				)
+			);
+			const factEntities = await this.loadEntities(
+				unique(sharedFacts.map((f) => f.entity_id))
+			);
+			const all = new Map(
+				[...keyEntities.values(), ...factEntities.values(), ...[...matches.values()].flat()]
+					.filter(
+						(row) => row.kind === 'person' && row.status === 'active' && !row.is_self
+					)
+					.map((row) => [row.id, row])
+			);
+			const held = await this.loadPrivateKeyTypes([...all.keys()]);
+			const people = [...all.values()].map((row) => ({
+				id: row.id,
+				name: row.name,
+				keys: [...(held.get(row.id) ?? [])].flatMap(([type, values]) =>
+					[...values].map((value) => ({ type: type as KnowledgeKey['type'], value }))
+				)
+			}));
+			// A visible public key may identify a person before the owner has a private key.
+			const peopleById = new Map(people.map((p) => [p.id, p]));
+			for (const fact of sharedFacts)
+				peopleById
+					.get(fact.entity_id)
+					?.keys.push({ type: fact.predicate, value: fact.value_text });
+			for (const keys of keysByRef.values())
+				for (const key of keys) {
+					const owner = keyOwners.get(key.type + ':' + key.value);
+					if (owner && all.get(owner)?.scope === 'public')
+						peopleById.get(owner)?.keys.push(key);
+				}
+			for (const choice of planContactIdentities(
+				contacts.map((e) => ({
+					ref: e.ref,
+					name: e.name,
+					keys: keysByRef.get(e.ref) ?? []
+				})),
+				people,
+				byName
+			)) {
+				imports.add(choice.ref);
+				if (choice.target.startsWith('new:')) {
+					const first = choice.target.slice(4);
+					if (first !== choice.ref) aliasOf.set(choice.ref, first);
+				} else {
+					byRef.set(choice.ref, all.get(choice.target)!);
+					match.set(choice.ref, 'key');
+				}
+				for (const existing of choice.questions)
+					candidatePairs.push({ ref: choice.ref, existing, reason: choice.reason });
+			}
+		}
+
 		for (const [ref, keys] of keysByRef) {
+			if (imports.has(ref)) continue;
 			const incoming = entityByRef.get(ref)!;
 			for (const key of keys) {
 				const id = keyOwners.get(`${key.type}:${key.value}`);
@@ -556,10 +647,10 @@ export class KnowledgeStore {
 
 		// Refs in one batch that share an identity key are one entity (the same contact twice in a
 		// file). Later refs alias the first.
-		const aliasOf = new Map<string, string>();
 		const firstByKey = new Map<string, string>();
 		for (const [ref, keys] of keysByRef) {
 			if (byRef.has(ref)) continue;
+			if (imports.has(ref)) continue;
 			const incoming = entityByRef.get(ref)!;
 			const seenAs = keys
 				.map((key) => firstByKey.get(`${incoming.kind}|${key.type}:${key.value}`))
@@ -583,23 +674,191 @@ export class KnowledgeStore {
 			}
 		}
 
-		// 3. Names, within the user's own private entities. A one-word person name ("Louis") is
-		// reused only for the user's own notes (tasks, backfill), where it almost always means
-		// the same person, or when an earlier import made it (re-importing the same contact book);
-		// elsewhere it becomes a "same person?" suggestion. A name never matches an entry that
-		// already holds a different identifier of the same kind (two LinkedIn "John Smith"s).
-		// 'system' is the document re-reader (tasker 167): the user's own notes, same rule as tasks.
-		// Before it was included here, every re-read of a doc made another "Craig".
+		// Readers reuse an unambiguous name or a choice for this record. An unresolved name
+		// must not create a third contact or route the rest of the record's facts to either one.
 		const ownNotes =
 			options.via === 'task' || options.via === 'backfill' || options.via === 'system';
 		const singleNamesOk = ownNotes;
 		const unresolved = entities.filter(
-			(e) => !byRef.has(e.ref) && !aliasOf.has(e.ref) && !e.id && isKnowledgeKind(e.kind)
+			(e) =>
+				!imports.has(e.ref) &&
+				!byRef.has(e.ref) &&
+				!aliasOf.has(e.ref) &&
+				!e.id &&
+				isKnowledgeKind(e.kind)
 		);
 		const nameMatches = await this.lookupPrivateNames(unresolved.map((e) => e.name));
+		if (ownNotes && batch.links?.length) {
+			const shortNames = unique(
+				unresolved
+					.filter((e) => e.kind === 'person')
+					.map((e) => normalizeKnowledgeName(e.name))
+					.filter((n) => n.length >= 2 && !n.includes(' '))
+			);
+			await inParallel(shortNames, async (name) => {
+				const literal = name.replace(/[\\%_]/g, '\\$&');
+				const matches = await Promise.all(
+					[literal + ' %', '% ' + literal].map((pattern) =>
+						this.readAll<EntityRow>('Look up short name', () =>
+							this.db
+								.from('knowledge_entities')
+								.select(ENTITY_COLUMNS)
+								.eq('owner_user_id', this.userId)
+								.eq('kind', 'person')
+								.eq('status', 'active')
+								.eq('is_self', false)
+								.like('normalized_name', pattern)
+								.order('id')
+						)
+					)
+				);
+				const exact = nameMatches.get(name) ?? [];
+				const candidates = new Map([...exact, ...matches.flat()].map((e) => [e.id, e]));
+				if (
+					[...candidates.values()].filter((e) => e.kind === 'person' && !e.is_self)
+						.length > 1
+				)
+					nameMatches.set(name, [...candidates.values()]);
+			});
+		}
 		const heldKeys = await this.loadPrivateKeyTypes(
 			unique([...nameMatches.values()].flat().map((row) => row.id))
 		);
+		const blocked = new Set<string>();
+		const reviewLinks = ownNotes
+			? (batch.links ?? []).filter(
+					(link) => link.record_kind === 'task' || link.record_kind === 'document'
+				)
+			: [];
+		const reviews = new Map<
+			string,
+			{ status: string; resolved_entity_id: string | null; candidate_ids: string[] }
+		>();
+		const reviewKey = (link: (typeof reviewLinks)[number], kind: string, name: string) =>
+			[link.record_kind, link.record_id, kind, normalizeKnowledgeName(name)].join('|');
+		for (const record of new Map(
+			reviewLinks.map((l) => [l.record_kind + '|' + l.record_id, l])
+		).values()) {
+			const { data, error } = await this.db
+				.from('knowledge_name_mentions')
+				.select('kind,normalized_name,status,resolved_entity_id,candidate_ids')
+				.eq('owner_user_id', this.userId)
+				.eq('record_kind', record.record_kind)
+				.eq('record_id', record.record_id);
+			if (error) throw dbError('Load mention decisions', error);
+			for (const m of data ?? [])
+				reviews.set(reviewKey(record, m.kind, m.normalized_name), m);
+		}
+		const rememberAmbiguity = async (e: KnowledgeWriteEntity, matches: EntityRow[]) => {
+			if (!ownNotes || (e.kind !== 'person' && e.kind !== 'org')) return false;
+			const links = reviewLinks.filter((link) => link.entity === e.ref);
+			const decisions = links.map((link) => reviews.get(reviewKey(link, e.kind, e.name)));
+			if (matches.length < 2 && !decisions.some(Boolean)) return false;
+			// Use structured, record-grounded phone/email facts only when all supplied values
+			// identify the same candidate and none is shared by another candidate.
+			const evidence = (batch.facts ?? []).filter(
+				(f) =>
+					f.subject === e.ref &&
+					(f.predicate === 'email' || f.predicate === 'phone') &&
+					f.value &&
+					f.status !== 'suggested'
+			);
+			if (evidence.length && !decisions.some(Boolean)) {
+				const facts = await mapChunks(
+					matches.map((row) => row.id),
+					ID_CHUNK,
+					(group) =>
+						this.readAll<{ entity_id: string; predicate: string; value_text: string }>(
+							'Check mention evidence',
+							() =>
+								this.db
+									.from('knowledge_facts')
+									.select('entity_id,predicate,value_text')
+									.eq('owner_user_id', this.userId)
+									.eq('status', 'active')
+									.in('predicate', ['email', 'phone'])
+									.in('entity_id', group)
+									.order('id')
+						)
+				);
+				const holders = evidence.map(
+					(f) =>
+						new Set(
+							facts
+								.filter(
+									(row) =>
+										row.predicate === f.predicate &&
+										row.value_text ===
+											normalizeKnowledgeValue(
+												f.predicate as 'email' | 'phone',
+												String(f.value)
+											)
+								)
+								.map((row) => row.entity_id)
+						)
+				);
+				const chosen = matches.find((row) =>
+					holders.every((ids) => ids.size === 1 && ids.has(row.id))
+				);
+				if (chosen) {
+					byRef.set(e.ref, chosen);
+					match.set(e.ref, 'key');
+					return true;
+				}
+			}
+
+			blocked.add(e.ref);
+			const picked = decisions[0]?.resolved_entity_id;
+			if (
+				picked &&
+				decisions.every((d) => d?.status === 'resolved' && d.resolved_entity_id === picked)
+			) {
+				const chosen = (await this.loadEntities([picked])).get(picked);
+				if (chosen?.status === 'active' && chosen.kind === e.kind) {
+					byRef.set(e.ref, chosen);
+					match.set(e.ref, 'id');
+					return true;
+				}
+			}
+			const candidateIds = unique([
+				...matches.map((r) => r.id),
+				...decisions.flatMap((d) => d?.candidate_ids ?? [])
+			]);
+			(receipt.unresolved_refs ??= []).push(e.ref);
+			receipt.unresolved_ids = unique([...(receipt.unresolved_ids ?? []), ...candidateIds]);
+			if (!dryRun)
+				for (const link of links) {
+					const decision = reviews.get(reviewKey(link, e.kind, e.name));
+					if (decision && decision.status !== 'pending') continue;
+					const key = {
+						owner_user_id: this.userId,
+						record_kind: link.record_kind,
+						record_id: link.record_id,
+						kind: e.kind,
+						normalized_name: normalizeKnowledgeName(e.name)
+					};
+					const evidence = { quote: link.quote ?? null, candidate_ids: candidateIds };
+					const saved = await this.db.from('knowledge_name_mentions').upsert(
+						{ ...key, name: e.name, ...evidence },
+						{
+							onConflict: 'owner_user_id,record_kind,record_id,kind,normalized_name',
+							ignoreDuplicates: true
+						}
+					);
+					if (saved.error) throw dbError('Queue ambiguous name', saved.error);
+					if (decision) {
+						let update = this.db
+							.from('knowledge_name_mentions')
+							.update({ ...evidence, updated_at: new Date().toISOString() })
+							.eq('status', 'pending');
+						for (const [field, value] of Object.entries(key))
+							update = update.eq(field, value);
+						const { error } = await update;
+						if (error) throw dbError('Refresh mention candidates', error);
+					}
+				}
+			return true;
+		};
 		const asked = new Set<string>();
 		for (const e of unresolved) {
 			const ownKeys = keysByRef.get(e.ref) ?? [];
@@ -612,25 +871,9 @@ export class KnowledgeStore {
 						return STRONG_KEY_TYPES.has(key.type) && held && !held.has(key.value);
 					})
 			);
+			if (await rememberAmbiguity(e, existing)) continue;
 			if (!existing.length) continue;
-			// The user's own notes naming someone who already has several same-name entries (two
-			// "Craig"s waiting in the duplicates review): file under the oldest one rather than
-			// making yet another. Contact imports (with their own identifiers) keep the old rule.
-			if (ownNotes && existing.length > 1 && !ownKeys.length) {
-				const oldest = [...existing].sort((a, b) =>
-					String((a as { created_at?: string }).created_at ?? '').localeCompare(
-						String((b as { created_at?: string }).created_at ?? '')
-					)
-				)[0]!;
-				byRef.set(e.ref, oldest);
-				match.set(e.ref, 'name');
-				continue;
-			}
-			const reusable =
-				e.kind !== 'person' ||
-				isSpecificPersonName(e.name) ||
-				singleNamesOk ||
-				(options.via === 'import' && existing[0]!.created_via === 'import');
+			const reusable = e.kind !== 'person' || isSpecificPersonName(e.name) || singleNamesOk;
 			if (reusable && existing.length === 1) {
 				// Within this batch, the first ref to claim an entry fixes its strong keys.
 				const claimed = heldKeys.get(existing[0]!.id) ?? new Map<string, Set<string>>();
@@ -655,7 +898,7 @@ export class KnowledgeStore {
 		// 3b. Organizations also match on their folded name: "The Cadre" is "Cadre", and
 		// "Magnum-LPL" is "Magnum/LPL". The oldest entry wins. People never fold by name.
 		const foldTargets = unresolved.filter(
-			(e) => e.kind === 'org' && !byRef.has(e.ref) && !asked.has(e.ref)
+			(e) => e.kind === 'org' && !blocked.has(e.ref) && !byRef.has(e.ref) && !asked.has(e.ref)
 		);
 		if (foldTargets.length) {
 			const folded = await this.lookupPrivateOrgFolds(foldTargets.map((e) => e.name));
@@ -667,13 +910,15 @@ export class KnowledgeStore {
 				const fold = foldOrgName(e.name);
 				if (!fold) continue;
 				const ownKeys = keysByRef.get(e.ref) ?? [];
-				const row = (folded.get(fold) ?? []).find(
+				const compatible = (folded.get(fold) ?? []).filter(
 					(candidate) =>
 						!ownKeys.some((key) => {
 							const held = foldedKeys.get(candidate.id)?.get(key.type);
 							return STRONG_KEY_TYPES.has(key.type) && held && !held.has(key.value);
 						})
 				);
+				if (await rememberAmbiguity(e, compatible)) continue;
+				const row = compatible[0];
 				if (!row) continue;
 				byRef.set(e.ref, row);
 				match.set(e.ref, 'name');
@@ -683,7 +928,14 @@ export class KnowledgeStore {
 		// Two refs in one batch with the same kind + name (and no key) share one entity.
 		const batchNames = new Map<string, string>();
 		for (const e of entities) {
-			if (byRef.has(e.ref) || aliasOf.has(e.ref) || e.id || !isKnowledgeKind(e.kind))
+			if (
+				blocked.has(e.ref) ||
+				imports.has(e.ref) ||
+				byRef.has(e.ref) ||
+				aliasOf.has(e.ref) ||
+				e.id ||
+				!isKnowledgeKind(e.kind)
+			)
 				continue;
 			const reusable = e.kind !== 'person' || isSpecificPersonName(e.name) || singleNamesOk;
 			if (!reusable || keysByRef.has(e.ref)) continue;
@@ -699,6 +951,7 @@ export class KnowledgeStore {
 		// again (a re-read task, a chat wrap-up, a web search) does not file it a second time.
 		let toCreate = entities.filter(
 			(e) =>
+				!blocked.has(e.ref) &&
 				!byRef.has(e.ref) &&
 				!e.id &&
 				isKnowledgeKind(e.kind) &&
@@ -717,6 +970,50 @@ export class KnowledgeStore {
 					return false;
 				});
 			}
+		}
+		// The row and its deterministic ID are inserted together. Retrying a partially written
+		// import (including from another web process) retrieves the original observation.
+		if (!dryRun && imports.size) {
+			const observations = toCreate.flatMap((e) => {
+				const id =
+					imports.has(e.ref) &&
+					contactObservationId(this.userId, keysByRef.get(e.ref) ?? []);
+				return id ? [{ e, id }] : [];
+			});
+			const observedRefs = new Set(observations.map((o) => o.e.ref));
+			for (const group of chunk(observations, PAGE)) {
+				const inserted = await this.db
+					.from('knowledge_entities')
+					.upsert(
+						group.map(({ e, id }) => ({
+							id,
+							kind: 'person',
+							name: e.name.trim().slice(0, 300),
+							summary: e.summary?.trim().slice(0, 300) || null,
+							image_url: e.image_url ?? null,
+							scope: 'private',
+							owner_user_id: this.userId,
+							created_via: 'import',
+							...runStamp
+						})),
+						{ onConflict: 'id', ignoreDuplicates: true }
+					)
+					.select(ENTITY_COLUMNS);
+				if (inserted.error) throw dbError('Save contact observations', inserted.error);
+				const fresh = new Map(
+					((inserted.data as EntityRow[]) ?? []).map((row) => [row.id, row])
+				);
+				const prior = await this.loadEntities(
+					group.map((o) => o.id).filter((id) => !fresh.has(id))
+				);
+				for (const { e, id } of group) {
+					const row = fresh.get(id) ?? prior.get(id);
+					if (!row || row.status !== 'active') continue;
+					byRef.set(e.ref, row);
+					match.set(e.ref, fresh.has(id) ? 'created' : 'key');
+				}
+			}
+			toCreate = toCreate.filter((e) => !observedRefs.has(e.ref));
 		}
 		for (const group of chunk(toCreate, PAGE)) {
 			if (dryRun) {
@@ -784,7 +1081,8 @@ export class KnowledgeStore {
 			const row = byRef.get(ref);
 			if (!row) continue;
 			for (const key of keys) {
-				if (keyOwners.has(`${key.type}:${key.value}`)) continue;
+				const owner = keyOwners.get(`${key.type}:${key.value}`);
+				if (owner && owner !== row.id) continue;
 				keyRows.push({
 					entity_id: row.id,
 					key_type: key.type,
@@ -799,7 +1097,9 @@ export class KnowledgeStore {
 
 		// Same-name people that were not merged automatically.
 		const mergeRows = candidatePairs
-			.map(({ ref, existing }) => {
+			.map(({ ref, existing: other, reason }) => {
+				const existing = other.startsWith('new:') ? byRef.get(other.slice(4))?.id : other;
+				if (!existing) return null;
 				const row = byRef.get(ref);
 				if (!row || row.id === existing) return null;
 				// Pairs are stored in a fixed order so one unique constraint covers both ways.
@@ -808,7 +1108,7 @@ export class KnowledgeStore {
 					owner_user_id: this.userId,
 					entity_a: a,
 					entity_b: b,
-					reason: `Same name: "${row.name}"`,
+					reason: reason ?? `Same name: "${row.name}"`,
 					score: 0.6
 				};
 			})
@@ -817,14 +1117,19 @@ export class KnowledgeStore {
 			...new Map(mergeRows.map((r) => [`${r.entity_a}|${r.entity_b}`, r])).values()
 		];
 		for (const group of chunk(pairs, PAGE)) {
-			if (!dryRun) {
-				const { error } = await this.db.from('knowledge_merge_candidates').upsert(group, {
+			if (dryRun) {
+				receipt.merge_candidates += group.length;
+				continue;
+			}
+			const { data, error } = await this.db
+				.from('knowledge_merge_candidates')
+				.upsert(group, {
 					onConflict: 'owner_user_id,entity_a,entity_b',
 					ignoreDuplicates: true
-				});
-				if (error) throw dbError('Save merge candidates', error);
-			}
-			receipt.merge_candidates += group.length;
+				})
+				.select('id');
+			if (error) throw dbError('Save merge candidates', error);
+			receipt.merge_candidates += (data ?? []).length;
 		}
 
 		for (const e of entities) {
@@ -865,16 +1170,17 @@ export class KnowledgeStore {
 	private async lookupPrivateNames(names: string[]): Promise<Map<string, EntityRow[]>> {
 		const out = new Map<string, EntityRow[]>();
 		const normalized = unique(names.map(normalizeKnowledgeName).filter(Boolean));
-		const rows = await mapChunks(normalized, ID_CHUNK, async (group) => {
-			const { data, error } = await this.db
-				.from('knowledge_entities')
-				.select(ENTITY_COLUMNS + ', normalized_name, created_via, created_at')
-				.eq('owner_user_id', this.userId)
-				.in('status', ['active', 'merged'])
-				.in('normalized_name', group);
-			if (error) throw dbError('Look up names', error);
-			return (data ?? []) as Array<EntityRow & { normalized_name: string }>;
-		});
+		const rows = await mapChunks(normalized, ID_CHUNK, (group) =>
+			this.readAll<EntityRow & { normalized_name: string }>('Look up names', () =>
+				this.db
+					.from('knowledge_entities')
+					.select(ENTITY_COLUMNS + ', normalized_name, created_via, created_at')
+					.eq('owner_user_id', this.userId)
+					.in('status', ['active', 'merged'])
+					.in('normalized_name', group)
+					.order('id')
+			)
+		);
 		for (const row of rows) {
 			if (row.status !== 'active') continue;
 			out.set(row.normalized_name, [...(out.get(row.normalized_name) ?? []), row]);
@@ -995,15 +1301,16 @@ export class KnowledgeStore {
 	): Promise<Map<string, Map<string, Set<string>>>> {
 		const out = new Map<string, Map<string, Set<string>>>();
 		type Row = { entity_id: string; key_type: string; key_value: string };
-		const rows = await mapChunks(entityIds, ID_CHUNK, async (group) => {
-			const { data, error } = await this.db
-				.from('knowledge_entity_keys')
-				.select('entity_id, key_type, key_value')
-				.in('entity_id', group)
-				.eq('owner_user_id', this.userId);
-			if (error) throw dbError('Load keys', error);
-			return (data ?? []) as Row[];
-		});
+		const rows = await mapChunks(entityIds, ID_CHUNK, (group) =>
+			this.readAll<Row>('Load keys', () =>
+				this.db
+					.from('knowledge_entity_keys')
+					.select('entity_id,key_type,key_value')
+					.in('entity_id', group)
+					.eq('owner_user_id', this.userId)
+					.order('id')
+			)
+		);
 		for (const row of rows) {
 			const byType = out.get(row.entity_id) ?? new Map<string, Set<string>>();
 			byType.set(row.key_type, (byType.get(row.key_type) ?? new Set()).add(row.key_value));
@@ -1115,17 +1422,18 @@ export class KnowledgeStore {
 			index: number;
 			row: Record<string, unknown>;
 			identity: string;
-			sources: string[];
-			quote: string | null;
 			cardinalityOne: boolean;
 		}
 		const planned: Planned[] = [];
-		const seen = new Set<string>();
-		const derivedKeys: Array<Record<string, unknown>> = [];
+		const citationsByIdentity = new Map<
+			string,
+			Array<{ source_id: string; quote: string | null; qualifiers: Record<string, unknown> }>
+		>();
 
 		facts.forEach((fact, index) => {
 			const subject = entityFor(fact.subject);
 			if (!subject) {
+				if (receipt.unresolved_refs?.includes(fact.subject)) return;
 				receipt.problems.push({
 					fact: index,
 					message: `Unknown subject "${fact.subject}".`
@@ -1135,6 +1443,7 @@ export class KnowledgeStore {
 			const def = getKnowledgePredicate(fact.predicate);
 			const object = fact.object ? entityFor(fact.object) : null;
 			if (fact.object && !object) {
+				if (receipt.unresolved_refs?.includes(fact.object)) return;
 				receipt.problems.push({ fact: index, message: `Unknown object "${fact.object}".` });
 				return;
 			}
@@ -1159,6 +1468,7 @@ export class KnowledgeStore {
 				return;
 
 			let valueText: string | null = null;
+			let identityKeys: KnowledgeKey[] = [];
 			if (!object) {
 				valueText = normalizeKnowledgeValue(def.valueType, fact.value as string | number);
 				if (!valueText) {
@@ -1169,23 +1479,29 @@ export class KnowledgeStore {
 					return;
 				}
 				const social = def.key === 'profile_url' ? socialProfileKey(valueText) : null;
-				for (const key of [
+				identityKeys = [
 					...keysForKnowledgeValue(def.key, valueText),
 					...(social ? [social] : [])
-				]) {
-					derivedKeys.push({
-						entity_id: subject.id,
-						key_type: key.type,
-						key_value: key.value,
-						scope: 'private',
-						owner_user_id: this.userId,
-						...(options.trackRun && options.runId ? { run_id: options.runId } : {})
-					});
-				}
+				];
 			}
 			const identity = factIdentity(subject.id, def.key, object?.id ?? null, valueText);
-			if (seen.has(identity)) return;
-			seen.add(identity);
+			const qualifiers = profilePlatform(
+				def.key,
+				valueText,
+				sanitizeQualifiers(fact.qualifiers, def.qualifierKeys)
+			);
+			const citations = (fact.sources ?? []).flatMap((ref) => {
+				const source_id = sourceIds.get(ref);
+				return source_id
+					? [{ source_id, quote: fact.quote?.trim().slice(0, 1000) || null, qualifiers }]
+					: [];
+			});
+			const priorCitations = citationsByIdentity.get(identity);
+			if (priorCitations) {
+				priorCitations.push(...citations);
+				return;
+			}
+			citationsByIdentity.set(identity, citations);
 
 			const confidence =
 				typeof fact.confidence === 'number' && fact.confidence >= 0 && fact.confidence <= 1
@@ -1195,20 +1511,13 @@ export class KnowledgeStore {
 				index,
 				identity,
 				cardinalityOne: def.cardinality === 'one' && !object,
-				sources: (fact.sources ?? [])
-					.map((ref) => sourceIds.get(ref))
-					.filter((id): id is string => Boolean(id)),
-				quote: fact.quote?.trim().slice(0, 1000) || null,
 				row: {
 					entity_id: subject.id,
 					predicate: def.key,
 					object_entity_id: object?.id ?? null,
 					value_text: valueText,
-					qualifiers: profilePlatform(
-						def.key,
-						valueText,
-						sanitizeQualifiers(fact.qualifiers, def.qualifierKeys)
-					),
+					identity_keys: identityKeys,
+					qualifiers,
 					scope: 'private',
 					owner_user_id: this.userId,
 					status: fact.status === 'suggested' ? 'suggested' : 'active',
@@ -1221,10 +1530,7 @@ export class KnowledgeStore {
 			});
 		});
 
-		if (!planned.length) {
-			await this.insertKeys(derivedKeys);
-			return;
-		}
+		if (!planned.length) return;
 
 		// Existing private facts for the touched subjects (not ones this batch just created).
 		const subjectIds = unique(planned.map((p) => p.row.entity_id as string)).filter(
@@ -1411,6 +1717,22 @@ export class KnowledgeStore {
 					.single();
 				if (single.error) {
 					if (single.error.code === '23505') {
+						let query = this.db
+							.from('knowledge_facts')
+							.select('id')
+							.eq('owner_user_id', this.userId)
+							.eq('entity_id', plan.row.entity_id)
+							.eq('predicate', plan.row.predicate);
+						query = plan.row.object_entity_id
+							? query.eq('object_entity_id', plan.row.object_entity_id)
+							: query.eq('value_text', plan.row.value_text);
+						const saved = await query.maybeSingle();
+						if (saved.error || !saved.data)
+							throw dbError(
+								'Find concurrently saved fact',
+								saved.error ?? single.error
+							);
+						factIdFor.set(plan.index, saved.data.id);
 						receipt.facts.existing++;
 					} else {
 						receipt.problems.push({ fact: plan.index, message: single.error.message });
@@ -1433,8 +1755,8 @@ export class KnowledgeStore {
 		for (const plan of planned) {
 			const factId = factIdFor.get(plan.index);
 			if (!factId) continue;
-			for (const sourceId of plan.sources)
-				citations.push({ fact_id: factId, source_id: sourceId, quote: plan.quote });
+			for (const citation of citationsByIdentity.get(plan.identity) ?? [])
+				citations.push({ fact_id: factId, ...citation });
 		}
 		for (const group of chunk(citations, PAGE)) {
 			const { error } = await this.db
@@ -1442,9 +1764,6 @@ export class KnowledgeStore {
 				.upsert(group, { onConflict: 'fact_id,source_id', ignoreDuplicates: true });
 			if (error) throw dbError('Save citations', error);
 		}
-
-		// Keys implied by values (an email identifies its person); keys already held are skipped.
-		await this.insertKeys(derivedKeys);
 
 		// Keep a person's one-line summary in step with their headline.
 		const rowsById = new Map(
@@ -1809,6 +2128,8 @@ export class KnowledgeStore {
 		if (error) {
 			// A refusal the entries explain is the caller's to fix (400); anything else (a timeout,
 			// a lost connection) stays a database failure rather than "the merge was refused".
+			if (error.code === 'KDIFF')
+				throw new KnowledgeStoreError(error.message, 'INVALID', error);
 			const reason = await this.whyMergeFailed(keepId, mergeId);
 			if (reason) throw new KnowledgeStoreError(reason, 'INVALID', error);
 			throw dbError('Merge entries', error);
@@ -1874,6 +2195,12 @@ export class KnowledgeStore {
 		keepId: string,
 		mergeIds: string[]
 	): Promise<{ kept: string; merged: string[]; failed: KnowledgeMergeFailure[] }> {
+		const different = await this.rejectedPairs([keepId, ...mergeIds]);
+		if (different.length)
+			throw new KnowledgeStoreError(
+				'Two selected entries were marked as different.',
+				'INVALID'
+			);
 		const merged: string[] = [];
 		const failed: KnowledgeMergeFailure[] = [];
 		for (const id of unique(mergeIds)) {
@@ -1925,11 +2252,13 @@ export class KnowledgeStore {
 				counts.set(row.entity_id, (counts.get(row.entity_id) ?? 0) + 1);
 			return counts;
 		};
-		const [facts, links, mentions, material] = await Promise.all([
+		const [facts, links, mentions, material, different, sourceCounts] = await Promise.all([
 			countBy('knowledge_facts', true),
 			countBy('knowledge_record_links'),
 			countBy('knowledge_mentions'),
-			this.loadReviewMaterial(found)
+			this.loadReviewMaterial(found),
+			this.rejectedPairs(found),
+			this.mergeSourceCounts(found)
 		]);
 		const about = this.aboutFrom(material);
 		const entries: KnowledgeMergePreviewEntry[] = rows
@@ -1939,6 +2268,7 @@ export class KnowledgeStore {
 				created_via: r.created_via,
 				circle: r.circle ?? null,
 				mergeable: r.scope === 'private' && r.owner_user_id === this.userId && !r.is_self,
+				source_count: sourceCounts.get(r.id)?.size ?? 0,
 				facts: facts.get(r.id) ?? 0,
 				links: links.get(r.id) ?? 0,
 				mentions: mentions.get(r.id) ?? 0,
@@ -1954,8 +2284,57 @@ export class KnowledgeStore {
 		return {
 			entries,
 			suggested_keep: best?.id ?? null,
+			different_pairs: different,
 			evidence: this.evidenceFrom(material, found)
 		};
+	}
+
+	private async mergeSourceCounts(ids: string[]): Promise<Map<string, Set<string>>> {
+		const sources = new Map<string, Set<string>>();
+		if (!ids.length) return sources;
+		const rows = await Promise.all(
+			['entity_id', 'object_entity_id'].map((column) =>
+				this.readAll<{
+					entity_id: string;
+					object_entity_id: string | null;
+					knowledge_fact_sources?: Array<{ source_id: string }>;
+				}>('Count cited sources', () =>
+					this.db
+						.from('knowledge_facts')
+						.select('entity_id,object_entity_id,knowledge_fact_sources(source_id)')
+						.eq('owner_user_id', this.userId)
+						.in(column, ids)
+						.order('id')
+				)
+			)
+		);
+		const selected = new Set(ids);
+		for (const fact of rows.flat())
+			for (const id of [fact.entity_id, fact.object_entity_id]) {
+				if (!id || !selected.has(id)) continue;
+				const set = sources.get(id) ?? new Set<string>();
+				for (const source of fact.knowledge_fact_sources ?? []) set.add(source.source_id);
+				sources.set(id, set);
+			}
+		return sources;
+	}
+
+	async rejectedPairs(ids: string[]): Promise<Array<{ a: string; b: string }>> {
+		const wanted = new Set(ids);
+		const rows = await mapChunks([...wanted], ID_CHUNK, (group) =>
+			this.readAll<{ entity_a: string; entity_b: string }>('Load different people', () =>
+				this.db
+					.from('knowledge_merge_candidates')
+					.select('entity_a,entity_b')
+					.eq('owner_user_id', this.userId)
+					.eq('status', 'rejected')
+					.in('entity_a', group)
+					.order('id')
+			)
+		);
+		return rows
+			.filter((row) => wanted.has(row.entity_b))
+			.map((row) => ({ a: row.entity_a, b: row.entity_b }));
 	}
 
 	/**
@@ -2258,7 +2637,7 @@ export class KnowledgeStore {
 			created_at: string;
 		};
 		const rows: TwinRow[] = [];
-		for (let from = 0; from < 20_000; from += PAGE) {
+		for (let from = 0; ; from += PAGE) {
 			const { data, error } = await this.db
 				.from('knowledge_entities')
 				.select('id, kind, name, normalized_name, created_at')
@@ -2287,32 +2666,29 @@ export class KnowledgeStore {
 		const twins = [...groups.values()].filter((g) => g.length > 1);
 		if (!twins.length) return [];
 		const ids = twins.flat().map((r) => r.id);
-		const rejected = new Set<string>();
-		await mapChunks(ids, ID_CHUNK, async (group) => {
-			const { data, error } = await this.db
-				.from('knowledge_merge_candidates')
-				.select('entity_a, entity_b')
-				.eq('owner_user_id', this.userId)
-				.eq('status', 'rejected')
-				.in('entity_a', group);
-			if (error) throw dbError('Load answered pairs', error);
-			for (const r of (data ?? []) as Array<{ entity_a: string; entity_b: string }>) {
-				rejected.add(`${r.entity_a}|${r.entity_b}`);
-				rejected.add(`${r.entity_b}|${r.entity_a}`);
+		const rejected = new Set(
+			(await this.rejectedPairs(ids)).map(({ a, b }) => [a, b].sort().join('|'))
+		);
+		const different = (a: TwinRow, b: TwinRow) => rejected.has([a.id, b.id].sort().join('|'));
+		const result: KnowledgeNameTwins[] = [];
+		for (const group of twins.sort(
+			(a, b) => b.length - a.length || a[0]!.name.localeCompare(b[0]!.name)
+		)) {
+			if (result.length >= limit) break;
+			const { kind, name } = group[0]!;
+			if (
+				group.length <= MERGE_MAX + 1 &&
+				!group.some((a, i) => group.slice(i + 1).some((b) => different(a, b)))
+			) {
+				result.push({ kind, name, ids: group.map((row) => row.id) });
+				continue;
 			}
-			return [];
-		});
-		return twins
-			.filter((g) => {
-				// Hidden only when every pair in the group was answered "Different".
-				for (let i = 0; i < g.length; i++)
-					for (let j = i + 1; j < g.length; j++)
-						if (!rejected.has(`${g[i]!.id}|${g[j]!.id}`)) return true;
-				return false;
-			})
-			.sort((a, b) => b.length - a.length || a[0]!.name.localeCompare(b[0]!.name))
-			.slice(0, limit)
-			.map((g) => ({ kind: g[0]!.kind, name: g[0]!.name, ids: g.map((r) => r.id) }));
+			for (let i = 0; i < group.length && result.length < limit; i++)
+				for (let j = i + 1; j < group.length && result.length < limit; j++)
+					if (!different(group[i]!, group[j]!))
+						result.push({ kind, name, ids: [group[i]!.id, group[j]!.id] });
+		}
+		return result;
 	}
 
 	/**
@@ -3097,37 +3473,21 @@ export class KnowledgeStore {
 		const list = unique(ids).filter((id) => UUID.test(id));
 		if (list.length < 2 || list.length > MERGE_MAX + 1)
 			throw new KnowledgeStoreError('Pick two or more entries.', 'INVALID');
-		const own = await this.loadEntities(list);
-		if (list.some((id) => own.get(id)?.owner_user_id !== this.userId))
-			throw new KnowledgeStoreError('Entry not found.', 'NOT_FOUND');
-		const now = new Date().toISOString();
-		const rows: Array<Record<string, unknown>> = [];
-		for (let i = 0; i < list.length; i++)
-			for (let j = i + 1; j < list.length; j++) {
-				const [a, b] = list[i]! < list[j]! ? [list[i]!, list[j]!] : [list[j]!, list[i]!];
-				rows.push({
-					owner_user_id: this.userId,
-					entity_a: a,
-					entity_b: b,
-					reason: 'Same name',
-					score: 0.5,
-					status: 'rejected',
-					resolved_at: now
-				});
-			}
-		const { error } = await this.db
-			.from('knowledge_merge_candidates')
-			.upsert(rows, { onConflict: 'owner_user_id,entity_a,entity_b' });
-		if (error) throw dbError('Save answer', error);
+		await this.rejectMerge(list, null);
 	}
 
-	async resolveMergeCandidate(id: string, status: 'rejected'): Promise<void> {
-		const { error } = await this.db
-			.from('knowledge_merge_candidates')
-			.update({ status, resolved_at: new Date().toISOString() })
-			.eq('id', id)
-			.eq('owner_user_id', this.userId);
-		if (error) throw dbError('Resolve merge candidate', error);
+	async resolveMergeCandidate(id: string, _status: 'rejected'): Promise<void> {
+		await this.rejectMerge(null, id);
+	}
+
+	private async rejectMerge(ids: string[] | null, candidate: string | null): Promise<void> {
+		const { error } = await this.db.rpc('knowledge_reject_merge', {
+			p_ids: ids,
+			p_candidate: candidate,
+			p_viewer: this.userId
+		});
+		if (error?.code === '22023') throw new KnowledgeStoreError(error.message, 'INVALID', error);
+		if (error) throw dbError('Save different people', error);
 	}
 
 	// -------------------------------------------------------------------------
@@ -3404,6 +3764,7 @@ export class KnowledgeStore {
 		type CitationRow = {
 			fact_id: string;
 			quote: string | null;
+			qualifiers?: Record<string, unknown>;
 			source: {
 				id: string;
 				source_type: string;
@@ -3418,7 +3779,7 @@ export class KnowledgeStore {
 			const { data, error } = await this.db
 				.from('knowledge_fact_sources')
 				.select(
-					'fact_id, quote, source:knowledge_sources(id, source_type, url, title, captured_at, scope, owner_user_id)'
+					'fact_id, quote, qualifiers, source:knowledge_sources(id, source_type, url, title, captured_at, scope, owner_user_id)'
 				)
 				.in('fact_id', group);
 			if (error) throw dbError('Load sources', error);
@@ -3436,6 +3797,7 @@ export class KnowledgeStore {
 						url: s.url,
 						title: s.title,
 						quote: row.quote,
+						qualifiers: row.qualifiers ?? {},
 						captured_at: s.captured_at,
 						scope: s.scope
 					}
@@ -3455,64 +3817,79 @@ export class KnowledgeStore {
 			question?: string | null;
 			origin?: 'name' | 'identity';
 		};
-		const read = (columns: string) =>
+		const read = (columns: string, from: number) =>
 			this.db
 				.from('knowledge_merge_candidates')
 				.select(columns)
 				.eq('owner_user_id', this.userId)
 				.eq('status', 'pending')
+				.order('score', { ascending: false })
 				.order('created_at', { ascending: false })
-				.limit(Math.min(limit, 200));
-		let res = await read('id, entity_a, entity_b, reason, score, question, origin');
-		// Before 20261118100000 there is no question/origin.
-		if (res.error && (res.error as { code?: string }).code === '42703')
-			res = await read('id, entity_a, entity_b, reason, score');
-		if (res.error) throw dbError('Load merge candidates', res.error);
-		const rows = (res.data ?? []) as Row[];
-		const ids = rows.flatMap((r) => [r.entity_a, r.entity_b]);
-		const summaries = await this.getSummaries(ids);
-		// Which side is the original: not the public identity the check created, else the older.
-		const created = new Map<string, string>();
-		if (rows.some((r) => r.origin === 'identity')) {
-			const { data } = await this.db
-				.from('knowledge_entities')
-				.select('id, created_at, circle')
-				.in('id', unique(ids));
-			for (const row of (data ?? []) as Array<{
-				id: string;
-				created_at: string;
-				circle?: string;
-			}>)
-				created.set(row.id, `${row.circle === 'public' ? '1' : '0'}|${row.created_at}`);
+				.order('id')
+				.range(from, from + size - 1);
+		const size = Math.min(limit, 200);
+		const questions: KnowledgeMergeQuestion[] = [];
+		for (let from = 0; questions.length < size; from += size) {
+			let res = await read('id, entity_a, entity_b, reason, score, question, origin', from);
+			// Before 20261118100000 there is no question/origin.
+			if (res.error && (res.error as { code?: string }).code === '42703')
+				res = await read('id, entity_a, entity_b, reason, score', from);
+			if (res.error) throw dbError('Load merge candidates', res.error);
+			const rows = (res.data ?? []) as Row[];
+			const ids = rows.flatMap((r) => [r.entity_a, r.entity_b]);
+			const entities = await this.loadEntities(ids);
+			const summaries = new Map(
+				[...entities]
+					.filter(([id, e]) => id === e.id && e.status === 'active')
+					.map(([id, e]) => [id, summarize(e)])
+			);
+			// Which side is the original: not the public identity the check created, else the older.
+			const created = new Map<string, string>();
+			if (rows.some((r) => r.origin === 'identity')) {
+				const { data } = await this.db
+					.from('knowledge_entities')
+					.select('id, created_at, circle')
+					.in('id', unique(ids));
+				for (const row of (data ?? []) as Array<{
+					id: string;
+					created_at: string;
+					circle?: string;
+				}>)
+					created.set(row.id, `${row.circle === 'public' ? '1' : '0'}|${row.created_at}`);
+			}
+			questions.push(
+				...rows
+					.filter(
+						(r) =>
+							summaries.has(r.entity_a) &&
+							summaries.has(r.entity_b) &&
+							summaries.get(r.entity_a)!.id !== summaries.get(r.entity_b)!.id
+					)
+					.map((r) => {
+						const a = summaries.get(r.entity_a)!;
+						const b = summaries.get(r.entity_b)!;
+						const origin = r.origin ?? 'name';
+						const keep =
+							origin === 'identity'
+								? (created.get(r.entity_a) ?? '') <= (created.get(r.entity_b) ?? '')
+									? a.id
+									: b.id
+								: null;
+						return {
+							id: r.id,
+							reason: r.reason,
+							score: r.score,
+							a,
+							b,
+							question: r.question ?? null,
+							origin,
+							keep_id: keep
+						};
+					})
+			);
+			if (rows.length < size) break;
 		}
-		return rows
-			.filter(
-				(r) =>
-					summaries.has(r.entity_a) &&
-					summaries.has(r.entity_b) &&
-					summaries.get(r.entity_a)!.id !== summaries.get(r.entity_b)!.id
-			)
-			.map((r) => {
-				const a = summaries.get(r.entity_a)!;
-				const b = summaries.get(r.entity_b)!;
-				const origin = r.origin ?? 'name';
-				const keep =
-					origin === 'identity'
-						? (created.get(r.entity_a) ?? '') <= (created.get(r.entity_b) ?? '')
-							? a.id
-							: b.id
-						: null;
-				return {
-					id: r.id,
-					reason: r.reason,
-					score: r.score,
-					a,
-					b,
-					question: r.question ?? null,
-					origin,
-					keep_id: keep
-				};
-			});
+		return questions.slice(0, size);
 	}
 
 	// -------------------------------------------------------------------------

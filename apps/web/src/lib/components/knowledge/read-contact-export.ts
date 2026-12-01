@@ -18,9 +18,15 @@ const MAX_ZIPPED_CSV_BYTES = 32 * 1024 * 1024;
 /** Follower lists and DM headers of a large account come to a few MB; this is far past that. */
 const MAX_INSTAGRAM_JSON_BYTES = 200 * 1024 * 1024;
 
-export async function readContactExport(file: File): Promise<ParsedContactFile> {
-	const parsed = /\.zip$/i.test(file.name) ? await readZip(file) : await readText(file);
-	if (!parsed.contacts.length) throw new Error('No contacts with names were found in this file.');
+export async function readContactExport(
+	file: File,
+	ownerName?: string
+): Promise<ParsedContactFile> {
+	const parsed = /\.zip$/i.test(file.name)
+		? await readZip(file, ownerName)
+		: await readText(file);
+	if (!parsed.contacts.length && !parsed.ownerCandidates?.length)
+		throw new Error('No contacts with names were found in this file.');
 	return parsed;
 }
 
@@ -34,7 +40,7 @@ async function readText(file: File): Promise<ParsedContactFile> {
 	return parsed;
 }
 
-async function readZip(file: File): Promise<ParsedContactFile> {
+async function readZip(file: File, ownerName?: string): Promise<ParsedContactFile> {
 	let entries: ZipEntry[];
 	try {
 		entries = await listZipEntries(file);
@@ -42,7 +48,7 @@ async function readZip(file: File): Promise<ParsedContactFile> {
 		throw new Error('Could not open this ZIP. Unzip it and choose the file inside.');
 	}
 	const names = entries.map((e) => e.name);
-	if (isInstagramExport(names)) return readInstagram(file, entries);
+	if (isInstagramExport(names)) return readInstagram(file, entries, ownerName);
 
 	const connections = entries.filter(
 		(e) => e.name.split('/').at(-1)?.toLowerCase() === 'connections.csv'
@@ -70,7 +76,11 @@ async function readZip(file: File): Promise<ParsedContactFile> {
 	return parsed;
 }
 
-async function readInstagram(file: File, entries: ZipEntry[]): Promise<ParsedContactFile> {
+async function readInstagram(
+	file: File,
+	entries: ZipEntry[],
+	ownerName?: string
+): Promise<ParsedContactFile> {
 	const wanted = entries.filter((e) => isInstagramPeopleFile(e.name));
 	const total = wanted.reduce((sum, e) => sum + e.size, 0);
 	if (total > MAX_INSTAGRAM_JSON_BYTES)
@@ -93,5 +103,5 @@ async function readInstagram(file: File, entries: ZipEntry[]): Promise<ParsedCon
 	} catch {
 		throw new Error('Could not read this Instagram export. Download it again as JSON.');
 	}
-	return parseInstagramExport(files);
+	return parseInstagramExport(files, ownerName);
 }

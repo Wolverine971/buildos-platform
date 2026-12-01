@@ -16,7 +16,7 @@
 // Parses Instagram's JSON shapes and handle syntax only: structured values, not language.
 
 import type { ImportedContact, ParsedContactFile } from './contacts-import';
-import { handleMatchesName } from './account-board';
+import { personNameTokens } from './normalize';
 
 export interface InstagramExportFile {
 	/** Path inside the export, e.g. "connections/followers_and_following/following.json". */
@@ -110,12 +110,15 @@ export const INSTAGRAM_PROFILE_BASE = 'https://instagram.com/';
  * "@username" until a DM gives their name) and DM people (with their username when one followed
  * account spells their name).
  */
-export function parseInstagramExport(files: InstagramExportFile[]): ParsedContactFile & {
+export function parseInstagramExport(
+	files: InstagramExportFile[],
+	ownerName?: string
+): ParsedContactFile & {
 	instagram: InstagramExportStats;
 } {
 	const followers = new Set<string>();
 	const following = new Set<string>();
-	const threads: string[][] = [];
+	const threads: Array<{ id: string; names: string[] }> = [];
 	for (const file of files) {
 		const path = file.path.toLowerCase();
 		if (/followers_\d+\.json$/.test(path))
@@ -132,22 +135,26 @@ export function parseInstagramExport(files: InstagramExportFile[]): ParsedContac
 						: [];
 				}
 			);
-			if (names.length) threads.push(names);
+			if (names.length) threads.push({ id: path.split('/').at(-2)!, names });
 		}
 	}
 
-	// You are the one name in (nearly) every thread.
+	// Infer the owner only if a single participant occurs in every one-on-one conversation.
+	const direct = threads.filter((t) => t.names.length === 2 && new Set(t.names).size === 2);
 	const seen = new Map<string, number>();
-	for (const names of threads)
-		for (const n of new Set(names)) seen.set(n, (seen.get(n) ?? 0) + 1);
-	const self = [...seen.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-	const dmNames = new Set<string>();
-	for (const names of threads) {
-		const others = [...new Set(names)].filter((n) => n !== self);
-		// One-on-one only. "Instagram User" is how the export names a deleted account; skipping
-		// that exact placeholder is harmless if a real person shares it.
-		if (others.length === 1 && others[0] !== 'Instagram User') dmNames.add(others[0]!);
-	}
+	for (const thread of direct)
+		for (const name of thread.names) seen.set(name, (seen.get(name) ?? 0) + 1);
+	const common = [...seen].filter(([, count]) => count === direct.length).map(([name]) => name);
+	const self =
+		ownerName && seen.has(ownerName) ? ownerName : common.length === 1 ? common[0] : null;
+	const ownerCandidates =
+		self || !direct.length ? [] : (common.length ? common : [...seen.keys()]).sort();
+
+	const dmPeople = threads.flatMap(({ id, names }) => {
+		if (!self || names.length !== 2 || !names.includes(self)) return [];
+		const other = names.find((name) => name !== self);
+		return other && other !== 'Instagram User' ? [{ id, name: other }] : [];
+	});
 
 	const mutual = [...followers].filter((h) => following.has(h)).sort();
 	const known = [...new Set([...followers, ...following])];
@@ -178,16 +185,32 @@ export function parseInstagramExport(files: InstagramExportFile[]): ParsedContac
 
 	let linked = 0;
 	const nameOnly: ImportedContact[] = [];
-	for (const name of [...dmNames].sort()) {
-		const strong = known.filter((h) => (handleMatchesName(h, name)?.score ?? 0) >= 0.85);
-		if (strong.length === 1) {
+	// An inferred join requires exact spelling and one participant and one account in both directions.
+	const handlesBySpelling = new Map<string, string[]>();
+	for (const h of known) {
+		const key = h.replace(/[._]/g, '');
+		handlesBySpelling.set(key, [...(handlesBySpelling.get(key) ?? []), h]);
+	}
+	const spelling = (name: string) => {
+		const parts = personNameTokens(name);
+		return parts.length >= 2 ? parts.join('') : '';
+	};
+	const counts = new Map<string, number>();
+	for (const { name } of dmPeople)
+		counts.set(spelling(name), (counts.get(spelling(name)) ?? 0) + 1);
+	for (const { id, name } of dmPeople) {
+		const key = spelling(name);
+		const strong = handlesBySpelling.get(key) ?? [];
+		if (strong.length === 1 && counts.get(key) === 1) {
 			const contact = forHandle(strong[0]!);
 			contact.name = name;
+			contact.sourceId = id;
 			contact.instagram.dm = true;
 			linked += 1;
 			continue;
 		}
 		nameOnly.push({
+			sourceId: id,
 			name,
 			emails: [],
 			phones: [],
@@ -200,12 +223,13 @@ export function parseInstagramExport(files: InstagramExportFile[]): ParsedContac
 	return {
 		format: 'instagram_zip',
 		contacts: [...contacts.values(), ...nameOnly],
-		skipped: 0,
+		skipped: self ? direct.filter((t) => !t.names.includes(self)).length : direct.length,
+		...(ownerCandidates.length ? { ownerCandidates } : {}),
 		instagram: {
 			followers: followers.size,
 			following: following.size,
 			mutual: mutual.length,
-			dm_people: dmNames.size,
+			dm_people: dmPeople.length,
 			dm_linked: linked
 		}
 	};

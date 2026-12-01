@@ -5,8 +5,8 @@
 	group in the duplicates review. Shows what each entry carries (tasks and docs it's on,
 	highlighted names, details), suggests which to keep, and lets you untick any that aren't the
 	same. "Details" opens an entry up: every detail and where it came from. Above the list it
-	says what the entries share and where they differ. Merging can't be undone (duplicate details
-	are dropped), so the button says exactly what happens; an entry that can't be merged says why
+	says what the entries share and where they differ. The button says exactly what happens.
+	An entry that can't be merged says why
 	under it, before and after you try. Mount it only while open (the parent wraps it in {#if}).
 -->
 <script lang="ts">
@@ -64,6 +64,7 @@
 	let error = $state<string | null>(null);
 	/** What the entries share and where they differ. */
 	let evidence = $state.raw<KnowledgeReviewEvidence | null>(null);
+	let differentPairs = $state.raw<Array<{ a: string; b: string }>>([]);
 	/** Why an entry wasn't merged on the last try, by id. */
 	let failures = $state.raw<Record<string, string>>({});
 	/** Entries opened up ("Details"). */
@@ -92,6 +93,16 @@
 			(e) => e.id !== keepId && !left.has(e.id) && e.mergeable && e.kind === keep?.kind
 		)
 	);
+	const selectedIds = $derived(new Set([keepId, ...folding.map((entry) => entry.id)]));
+	const selectionConflicts = $derived(
+		differentPairs.some(({ a, b }) => selectedIds.has(a) && selectedIds.has(b))
+	);
+	const canAnswerDifferent = $derived(
+		onDifferent &&
+			ids.length >= 2 &&
+			entries.length === ids.length &&
+			entries.every((entry) => ids.includes(entry.id) && !left.has(entry.id))
+	);
 	const title = $derived(
 		entries.length < 2 && keep ? `Merge ${keep.name} with…` : 'Merge entries'
 	);
@@ -104,7 +115,8 @@
 		const parts = [
 			e.links ? plural(e.links, 'task or doc', 'tasks & docs') : null,
 			e.mentions ? plural(e.mentions, 'highlight') : null,
-			e.facts ? plural(e.facts, 'detail') : null
+			e.facts ? plural(e.facts, 'detail') : null,
+			e.source_count !== undefined ? plural(e.source_count, 'cited source') : null
 		].filter(Boolean);
 		return parts.length ? parts.join(' · ') : 'Nothing attached yet';
 	}
@@ -126,12 +138,21 @@
 		return null;
 	}
 
+	function markedDifferentFrom(id: string) {
+		const partners = new Set(
+			differentPairs.flatMap(({ a, b }) => (a === id ? [b] : b === id ? [a] : []))
+		);
+		return entries.filter((entry) => partners.has(entry.id));
+	}
+
 	/** Why the Merge button is off, when it is. */
 	const idleReason = $derived.by(() => {
 		if (!keep || entries.length < 2 || folding.length) return null;
 		const others = entries.filter((e) => e.id !== keepId);
-		return others.every((e) => blocked(e))
-			? `Nothing here can be merged into ${keep.name}. The reason is under each entry.`
+		return others.every(
+			(e) => blocked(e) || markedDifferentFrom(e.id).some((p) => p.id === keepId)
+		)
+			? `These entries must stay separate from ${keep.name}.`
 			: `Tick "Same" on the entries that are the same as ${keep.name}.`;
 	});
 
@@ -142,13 +163,18 @@
 		opened = next;
 	}
 
+	let loadSeq = 0;
 	async function load(next: string[]) {
+		const seq = ++loadSeq;
 		loading = true;
 		error = null;
 		try {
 			const preview = await knowledgeApi.mergePreview(next);
+			if (seq !== loadSeq) return;
+			const previous = new Set(entries.map((entry) => entry.id));
 			entries = preview.entries;
 			evidence = preview.evidence ?? null;
+			differentPairs = preview.different_pairs ?? [];
 			// Keep the user's pick across reloads; otherwise where the review said, then the suggestion.
 			if (!keepId || !entries.some((e) => e.id === keepId))
 				keepId =
@@ -157,13 +183,27 @@
 						: preview.suggested_keep) ??
 					entries[0]?.id ??
 					null;
+			// Prefer a previously included entry over a newly added one. When both are new,
+			// let the owner choose either side of the disagreement.
+			const excluded = new Set(left);
+			if (keepId) excluded.delete(keepId);
+			for (const { a, b } of differentPairs) {
+				if (a === keepId) excluded.add(b);
+				else if (b === keepId) excluded.add(a);
+				else if (!left.has(a) && !left.has(b)) {
+					if (!previous.has(a) || previous.has(b)) excluded.add(a);
+					if (!previous.has(b) || previous.has(a)) excluded.add(b);
+				}
+			}
+			left = excluded;
 			if (!entries.length) error = 'Those entries are gone (already merged or deleted).';
 			else if (next.length > 1 && entries.length === 1)
 				error = `Only ${entries[0]!.name} is left: the other was already merged or deleted.`;
 		} catch (err) {
+			if (seq !== loadSeq) return;
 			error = err instanceof Error ? err.message : 'Could not load those entries';
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -211,14 +251,24 @@
 
 	function toggle(id: string) {
 		const next = new Set(left);
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
+		if (next.has(id)) {
+			if (markedDifferentFrom(id).some((partner) => selectedIds.has(partner.id))) return;
+			next.delete(id);
+		} else next.add(id);
+		left = next;
+	}
+
+	function chooseKeep(id: string) {
+		keepId = id;
+		const next = new Set(left);
+		next.delete(id);
+		for (const partner of markedDifferentFrom(id)) next.add(partner.id);
 		left = next;
 	}
 
 	async function merge(event: SubmitEvent) {
 		event.preventDefault();
-		if (!keep || !folding.length || merging) return;
+		if (!keep || !folding.length || selectionConflicts || merging || loading) return;
 		merging = true;
 		error = null;
 		failures = {};
@@ -278,6 +328,10 @@
 					{@const Icon = KIND_ICON[entry.kind]}
 					{@const isKeep = entry.id === keepId}
 					{@const why = blocked(entry)}
+					{@const differentFrom = markedDifferentFrom(entry.id)}
+					{@const conflictsWithSelection = differentFrom.some((other) =>
+						selectedIds.has(other.id)
+					)}
 					{@const out = !isKeep && (left.has(entry.id) || Boolean(why))}
 					<li
 						class="flex items-start gap-3 rounded-md border p-3 {isKeep
@@ -290,12 +344,8 @@
 							class="mt-1 h-4 w-4 shrink-0 border-border text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 							checked={isKeep}
 							aria-label="Keep {entry.name}"
-							onchange={() => {
-								keepId = entry.id;
-								const next = new Set(left);
-								next.delete(entry.id);
-								left = next;
-							}}
+							disabled={merging || loading}
+							onchange={() => chooseKeep(entry.id)}
 						/>
 						<div class="min-w-0 flex-1">
 							<p
@@ -330,6 +380,18 @@
 							{#if why}
 								<p class="mt-1 text-xs text-warning">{why}</p>
 							{/if}
+							{#if differentFrom.length}
+								<p class="mt-1 text-xs text-warning">
+									You marked this entry as different from
+									{differentFrom
+										.map((other) =>
+											other.summary
+												? `${other.name} (${other.summary})`
+												: other.name
+										)
+										.join(', ')}.
+								</p>
+							{/if}
 							{#if failures[entry.id]}
 								<p class="mt-1 text-xs text-destructive" role="alert">
 									<span class="font-medium">Not merged.</span>
@@ -361,6 +423,8 @@
 									type="checkbox"
 									class="h-4 w-4 rounded border-border text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 									checked={!left.has(entry.id)}
+									aria-label="Include {entry.name} in the merge"
+									disabled={merging || loading || conflictsWithSelection}
 									onchange={() => toggle(entry.id)}
 								/>
 								Same
@@ -443,8 +507,8 @@
 							? folding[0]!.name
 							: plural(folding.length, 'entry', 'entries')}
 						will become part of <span class="font-medium">{keep.name}</span>. Tasks,
-						docs, highlights and details move over; other spellings stay searchable.
-						This can't be undone.
+						docs, highlights, details and their sources move over. Other spellings stay
+						searchable. This can't be undone.
 						{#if keep.is_self}
 							You are keeping your own entry, so only fold in entries that are also
 							you.
@@ -461,24 +525,28 @@
 		{/if}
 
 		<div class="flex flex-wrap justify-end gap-2">
-			{#if onDifferent && entries.length >= 2}
+			{#if canAnswerDifferent}
 				<button
 					type="button"
 					class="mr-auto rounded-md border border-border px-3 py-2 text-sm text-foreground pressable hover:bg-muted disabled:opacity-60"
-					disabled={answering || merging}
+					disabled={answering || merging || loading}
 					onclick={() => void different()}
-					>{keep?.kind === 'person' ? 'Different people' : 'Different'}</button
+					>{entries.length > 2
+						? 'All different'
+						: keep?.kind === 'person'
+							? 'Different people'
+							: 'Different'}</button
 				>
 			{/if}
 			<button
 				type="button"
 				class="rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted"
-				onclick={onClose}>Cancel</button
+				onclick={onClose}>{onDifferent ? 'Leave unresolved' : 'Cancel'}</button
 			>
 			<button
 				type="submit"
 				class="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium text-accent-foreground pressable disabled:opacity-60"
-				disabled={!keep || !folding.length || merging || loading}
+				disabled={!keep || !folding.length || selectionConflicts || merging || loading}
 			>
 				{#if merging}
 					<Loader2 class="h-4 w-4 animate-spin" aria-hidden="true" />

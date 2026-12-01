@@ -15,7 +15,7 @@
 //
 // The model often cuts a name short or splits it: "Wayne Strategies" comes back as the person
 // "Wayne" plus the organization "Strategies". Two repairs run before anything is counted:
-// names the model split with only a space between them are joined, and a span that sits inside
+// adjacent spans are joined when a complete name corroborates them, and a span that sits inside
 // a longer name the user already has an entry for grows to that name and takes that entry's
 // kind. A name already in the graph needs less model confidence (it was confirmed before) and
 // is never dropped for also being a project name ("Wayne Strategies" the project and the firm).
@@ -117,14 +117,43 @@ function wordSpans(haystack: string, needle: string): Array<{ start: number; end
  * "Strategies"). The joined span is an organization when either piece was one, and carries the
  * mean probability (a weak piece keeps the whole name honest).
  */
-export function joinSplitNames(spans: NerSpan[], chunks: string[]): NerSpan[] {
+export function joinSplitNames(
+	spans: NerSpan[],
+	chunks: string[],
+	known: DocumentEntityContext['knownNames'] = []
+): NerSpan[] {
+	const knownKinds = new Map<string, Set<string>>();
+	for (const entry of known) {
+		const key = normalizeKnowledgeName(entry.name);
+		const kinds = knownKinds.get(key) ?? new Set<string>();
+		kinds.add(entry.kind);
+		knownKinds.set(key, kinds);
+	}
+	const attested = new Map<string, Set<string>>();
+	const add = (name: string, type: string) => {
+		const key = normalizeKnowledgeName(name);
+		const types = attested.get(key) ?? new Set<string>();
+		types.add(type);
+		attested.set(key, types);
+	};
+	for (const span of spans)
+		if (span.type === 'PER' || span.type === 'ORG') add(span.text, span.type);
+	for (const entry of known) add(entry.name, entry.kind === 'person' ? 'PER' : 'ORG');
 	const sorted = [...spans].sort((a, b) => a.chunk - b.chunk || a.start - b.start);
 	const out: NerSpan[] = [];
 	for (const span of sorted) {
 		const prev = out[out.length - 1];
+		const entire = (chunks[span.chunk] ?? '').slice(prev?.start ?? span.start, span.end);
+		const types = attested.get(normalizeKnowledgeName(entire));
 		const named = (s: NerSpan) => s.type === 'PER' || s.type === 'ORG';
 		if (
 			prev &&
+			types?.size &&
+			(knownKinds.get(normalizeKnowledgeName(entire))?.size === 1 ||
+				!(
+					knownKinds.has(normalizeKnowledgeName(prev.text)) &&
+					knownKinds.has(normalizeKnowledgeName(span.text))
+				)) &&
 			named(prev) &&
 			named(span) &&
 			prev.chunk === span.chunk &&
@@ -132,7 +161,11 @@ export function joinSplitNames(spans: NerSpan[], chunks: string[]): NerSpan[] {
 		) {
 			const chunk = chunks[span.chunk] ?? '';
 			out[out.length - 1] = {
-				type: prev.type === 'ORG' || span.type === 'ORG' ? 'ORG' : 'PER',
+				type:
+					types.has('ORG') &&
+					(types.size === 1 || prev.type === 'ORG' || span.type === 'ORG')
+						? 'ORG'
+						: 'PER',
 				text: chunk.slice(prev.start, span.end),
 				score: (prev.score + span.score) / 2,
 				chunk: span.chunk,
@@ -162,6 +195,12 @@ export function completeKnownNames(
 	const names = known
 		.map((k) => ({ ...k, key: normalizeKnowledgeName(k.name) }))
 		.filter((k) => k.key.replace(/[^\p{L}]/gu, '').length >= 2);
+	const kinds = new Map<string, Set<string>>();
+	for (const n of names) {
+		const set = kinds.get(n.key) ?? new Set<string>();
+		set.add(n.kind);
+		kinds.set(n.key, set);
+	}
 	const out: NerSpan[] = [];
 	for (const span of spans) {
 		const chunk = chunks[span.chunk] ?? '';
@@ -172,6 +211,11 @@ export function completeKnownNames(
 		}
 		let best: { start: number; end: number; kind: 'person' | 'org' } | null = null;
 		for (const name of names) {
+			if (
+				kinds.get(name.key)!.size > 1 &&
+				(name.kind === 'org' ? 'ORG' : 'PER') !== span.type
+			)
+				continue;
 			if (name.key.length < key.length || !wordSpans(name.key, key).length) continue;
 			for (const at of wordSpans(chunk, name.name.trim())) {
 				if (at.start > span.start || at.end < span.end) continue;
@@ -202,7 +246,8 @@ export function completeKnownNames(
 			last &&
 			last.chunk === grown.chunk &&
 			last.start === grown.start &&
-			last.end === grown.end
+			last.end === grown.end &&
+			last.type === grown.type
 		) {
 			last.score = Math.max(last.score, grown.score);
 			continue;
@@ -234,12 +279,13 @@ export function pickDocumentEntities(
 	type Group = {
 		name: string;
 		mentions: number;
-		scores: { PER: number[]; ORG: number[] };
+		kind: 'person' | 'org';
+		scores: number[];
 		first: NerSpan;
 		known: boolean;
 	};
 	const repaired = completeKnownNames(
-		joinSplitNames(spans, chunks),
+		joinSplitNames(spans, chunks, context.knownNames),
 		chunks,
 		context.knownNames ?? []
 	);
@@ -248,49 +294,45 @@ export function pickDocumentEntities(
 		if (span.type !== 'PER' && span.type !== 'ORG') continue;
 		const name = tidyEntityName(span.text);
 		if (name.replace(/[^\p{L}]/gu, '').length < 2 || name.length > 120) continue;
-		const key = normalizeKnowledgeName(name);
-		const group = groups.get(key) ?? {
+		const kind = span.type === 'PER' ? 'person' : 'org';
+		const key = kind + '|' + normalizeKnowledgeName(name);
+		const group: Group = groups.get(key) ?? {
 			name,
+			kind,
 			mentions: 0,
-			scores: { PER: [], ORG: [] },
+			scores: [],
 			first: span,
 			known: false
 		};
-		if (span.known) group.known = true;
+		group.known ||= Boolean(span.known);
 		group.mentions++;
-		group.scores[span.type].push(span.score);
+		group.scores.push(span.score);
 		groups.set(key, group);
 	}
-
-	// The type the model leaned to across all mentions; its mean probability is the score.
-	const kindOf = (group: Group) => {
-		const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
-		const person = sum(group.scores.PER) >= sum(group.scores.ORG);
-		const values = person ? group.scores.PER : group.scores.ORG;
-		return {
-			kind: (person ? 'person' : 'org') as 'person' | 'org',
-			score: sum(values) / values.length
-		};
-	};
-
-	// Fold "Coogan" / "John" into the only fuller person name it is part of.
-	const fullPeople = [...groups.entries()].filter(
-		([key, group]) => key.includes(' ') && kindOf(group).kind === 'person'
+	const fullPeople = [...groups.values()].filter(
+		(g) => g.kind === 'person' && normalizeKnowledgeName(g.name).includes(' ')
 	);
-	for (const [key, group] of [...groups]) {
-		if (key.includes(' ') || kindOf(group).kind !== 'person') continue;
-		const owners = fullPeople.filter(([full]) => {
-			const words = full.split(' ');
-			return words[0] === key || words[words.length - 1] === key;
+	for (const [key, group] of groups) {
+		const short = normalizeKnowledgeName(group.name);
+		if (group.kind !== 'person' || short.includes(' ')) continue;
+		const owners = fullPeople.filter((g) => {
+			const words = normalizeKnowledgeName(g.name).split(' ');
+			return words[0] === short || words[words.length - 1] === short;
 		});
-		if (owners.length === 1) {
-			const owner = owners[0]![1];
-			owner.mentions += group.mentions;
-			owner.scores.PER.push(...group.scores.PER);
+		if (owners.length === 1 && !context.knownPeople.has(short)) {
+			owners[0]!.mentions += group.mentions;
+			owners[0]!.scores.push(...group.scores);
 			groups.delete(key);
 		}
 	}
 
+	const shortOwners = new Map<string, number>();
+	for (const entry of context.knownNames ?? []) {
+		if (entry.kind !== 'person') continue;
+		const words = normalizeKnowledgeName(entry.name).split(' ');
+		for (const word of new Set([words[0]!, words[words.length - 1]!]))
+			shortOwners.set(word, (shortOwners.get(word) ?? 0) + 1);
+	}
 	const self = new Set<string>();
 	for (const name of context.selfNames) {
 		const key = normalizeKnowledgeName(name);
@@ -303,8 +345,10 @@ export function pickDocumentEntities(
 	const headingText = headings.map((h) => normalizeKnowledgeName(h));
 
 	const kept: DocumentEntityCandidate[] = [];
-	for (const [key, group] of groups) {
-		const { kind, score } = kindOf(group);
+	for (const group of groups.values()) {
+		const { kind } = group;
+		const key = normalizeKnowledgeName(group.name);
+		const score = group.scores.reduce((a, b) => a + b, 0) / group.scores.length;
 		const name = group.name;
 		const drop = (reason: DocumentEntityDropReason) => dropped.push({ kind, name, reason });
 		if (self.has(key)) {
@@ -328,7 +372,8 @@ export function pickDocumentEntities(
 		if (
 			kind === 'person' &&
 			!key.includes(' ') &&
-			(options.onlyExisting || !context.knownPeople.has(key))
+			(options.onlyExisting ||
+				(!context.knownPeople.has(key) && (shortOwners.get(key) ?? 0) < 2))
 		) {
 			drop('first_name_only');
 			continue;

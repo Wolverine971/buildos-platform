@@ -328,7 +328,7 @@ export const KNOWLEDGE_PREDICATES: readonly KnowledgePredicateDefinition[] = [
 		['person'],
 		'many',
 		[],
-		['via', 'since', 'context'],
+		['via', 'since', 'context', 'mutual', 'dm'],
 		210
 	),
 	p(

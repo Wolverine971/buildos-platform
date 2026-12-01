@@ -20,6 +20,32 @@ const row = (over: Partial<TaskEntityRowForKnowledge>): TaskEntityRowForKnowledg
 });
 
 describe('planTaskEntityKnowledge', () => {
+	it('keeps avoided numbers, weak reads and ungrounded legacy names off the card', () => {
+		const r = row({
+			id: 'p',
+			kind: 'person',
+			value: 'Pat Lee',
+			display: 'Invented Label',
+			quote: 'Call Pat Lee',
+			source: 'llm'
+		});
+		const plan = planTaskEntityKnowledge({ id: 'task', title: 'Call Pat Lee' }, [
+			r,
+			{ ...r, id: 'weak', confidence: 'low' },
+			{ ...r, id: 'invented', value: 'Evelyn Park' },
+			{ ...r, id: 'gone', in_text: false },
+			row({
+				kind: 'phone',
+				value: '+14105550123',
+				about: 'Pat Lee',
+				role: 'avoid',
+				status: 'confirmed'
+			})
+		]);
+		expect(plan.entities).toEqual([{ ref: 'tp', kind: 'person', name: 'Pat Lee' }]);
+		expect(plan.facts).toEqual([]);
+	});
+
 	it('turns task people and orgs into linked entries with their contacts', () => {
 		const batch = planTaskEntityKnowledge({ id: 'task-1', title: 'Pitch Casey' }, [
 			row({

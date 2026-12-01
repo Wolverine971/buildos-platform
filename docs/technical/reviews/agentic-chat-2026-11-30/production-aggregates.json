@@ -1,0 +1,866 @@
+{
+  "window_utc": {
+    "from_inclusive": "2026-11-16T00:00:00Z",
+    "to_exclusive": "2026-11-30T00:00:00Z"
+  },
+  "source": "BuildOS production Postgres. Aggregate reads only. Each section includes the exact SELECT executed. The four accounts are unsegmented. Receipt costs use the provider field when available and fallback logged cost where indicated.",
+  "queries": {
+    "checkpoint_operations_for_sample_sessions": {
+      "sql": "with chat_sessions_in_window as (\n  select distinct session_id from chat_turn_runs\n  where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z'\n)\nselect operation_type,count(*) calls,count(turn_run_id) turn_linked,\n  round(sum(coalesce(openrouter_usage_cost_usd,total_cost_usd))::numeric,6) usd\nfrom llm_usage_logs\nwhere created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z'\n  and chat_session_id in (select session_id from chat_sessions_in_window)\n  and operation_type not like 'agentic_chat_%'\ngroup by operation_type order by usd desc nulls last",
+      "rows": [
+        {
+          "operation_type": "chat_checkpoint_start_here_synthesis",
+          "calls": 30,
+          "turn_linked": 0,
+          "usd": "0.012654"
+        },
+        {
+          "operation_type": "chat_checkpoint_knowledge",
+          "calls": 18,
+          "turn_linked": 0,
+          "usd": "0.008645"
+        },
+        {
+          "operation_type": "chat_checkpoint_thinking_log",
+          "calls": 30,
+          "turn_linked": 0,
+          "usd": "0.007155"
+        },
+        {
+          "operation_type": "chat_checkpoint_knowledge_gate",
+          "calls": 38,
+          "turn_linked": 0,
+          "usd": "0.001873"
+        }
+      ]
+    },
+    "turn_outcomes": {
+      "sql": "select execution_mode,status,coalesce(failure_code,'') failure,count(*) n, count(distinct user_id) users, count(distinct session_id) sessions, round((percentile_cont(.5) within group(order by extract(epoch from finished_at-started_at)))::numeric,1) p50_s, round((percentile_cont(.95) within group(order by extract(epoch from finished_at-started_at)))::numeric,1) p95_s, round((percentile_cont(.5) within group(order by extract(epoch from first_visible_text_at-started_at)))::numeric,1) first_visible_p50_s,count(first_visible_text_at) first_measured, sum(tool_call_count) toolcalls, sum(validation_failure_count) validation, sum(llm_pass_count) passes from chat_turn_runs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' group by 1,2,3 order by n desc limit 35",
+      "rows": [
+        {
+          "execution_mode": "worker_realtime",
+          "status": "completed",
+          "failure": "",
+          "n": 63,
+          "users": 4,
+          "sessions": 25,
+          "p50_s": "11.1",
+          "p95_s": "64.7",
+          "first_visible_p50_s": "4.3",
+          "first_measured": 16,
+          "toolcalls": 205,
+          "validation": 3,
+          "passes": 196
+        }
+      ]
+    },
+    "turn_contexts": {
+      "sql": "select context_type,count(*) n,count(first_visible_text_at) first_recorded,round((percentile_cont(.5) within group(order by llm_pass_count))::numeric,1) p50_passes,max(llm_pass_count) max_passes,round((percentile_cont(.5) within group(order by tool_call_count))::numeric,1) p50_calls, max(tool_call_count) max_calls from chat_turn_runs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' group by 1 order by n desc",
+      "rows": [
+        {
+          "context_type": "project",
+          "n": 34,
+          "first_recorded": 11,
+          "p50_passes": "4.0",
+          "max_passes": 20,
+          "p50_calls": "3.0",
+          "max_calls": 21
+        },
+        {
+          "context_type": "project_create",
+          "n": 19,
+          "first_recorded": 3,
+          "p50_passes": "1.0",
+          "max_passes": 4,
+          "p50_calls": "0.0",
+          "max_calls": 6
+        },
+        {
+          "context_type": "global",
+          "n": 10,
+          "first_recorded": 2,
+          "p50_passes": "2.0",
+          "max_passes": 4,
+          "p50_calls": "2.0",
+          "max_calls": 6
+        }
+      ]
+    },
+    "spend_summary": {
+      "sql": "select count(*) n,count(openrouter_usage_cost_usd) receipted,round(sum(openrouter_usage_cost_usd)::numeric,6) reported,round(sum(total_cost_usd) filter (where openrouter_usage_cost_usd is null)::numeric,6) other,round(sum(coalesce(openrouter_usage_cost_usd,total_cost_usd))::numeric,6) blended from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and operation_type like 'agentic_chat_%'",
+      "rows": [
+        {
+          "n": 349,
+          "receipted": 326,
+          "reported": "0.883479",
+          "other": "0.057266",
+          "blended": "0.940745"
+        }
+      ]
+    },
+    "cost_per_turn_with_turn_link": {
+      "sql": "with linked as (\n  select turn_run_id, sum(coalesce(openrouter_usage_cost_usd,total_cost_usd)) as usd\n  from llm_usage_logs\n  where turn_run_id is not null and operation_type like 'agentic_chat_%'\n    and created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z'\n  group by turn_run_id\n)\nselect count(*) as turns, round((percentile_cont(.5) within group (order by l.usd))::numeric,4) as p50_usd,\n  round((percentile_cont(.95) within group (order by l.usd))::numeric,4) as p95_usd,\n  round(max(l.usd)::numeric,4) as max_usd, round(sum(l.usd)::numeric,5) as usd\nfrom linked l join chat_turn_runs t on t.id = l.turn_run_id\nwhere t.created_at >= '2026-11-16T00:00:00Z' and t.created_at < '2026-11-30T00:00:00Z'",
+      "rows": [
+        {
+          "turns": 63,
+          "p50_usd": "0.0091",
+          "p95_usd": "0.0401",
+          "max_usd": "0.1257",
+          "usd": "0.90767"
+        }
+      ]
+    },
+    "roles_with_provider_cost": {
+      "sql": "select metadata->>'passRole' role,case when metadata->>'logicalProviderRound'='1' then 'round1' else 'later' end phase,count(*) n,sum(prompt_tokens) input,sum(cached_prompt_tokens) cached,round(100.0*sum(cached_prompt_tokens)/nullif(sum(prompt_tokens),0),1) hit_pct,round(sum(openrouter_usage_cost_usd)::numeric,5) usd from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and operation_type='agentic_chat_worker_stream' and openrouter_usage_cost_usd is not null group by 1,2 order by usd desc",
+      "rows": [
+        {
+          "role": "acting",
+          "phase": "round1",
+          "n": 63,
+          "input": 834670,
+          "cached": 92288,
+          "hit_pct": "11.1",
+          "usd": "0.34611"
+        },
+        {
+          "role": "acting",
+          "phase": "later",
+          "n": 81,
+          "input": 1909876,
+          "cached": 1542228,
+          "hit_pct": "80.8",
+          "usd": "0.27547"
+        },
+        {
+          "role": "mutation_review",
+          "phase": "later",
+          "n": 25,
+          "input": 526955,
+          "cached": 49755,
+          "hit_pct": "9.4",
+          "usd": "0.14723"
+        },
+        {
+          "role": "repair",
+          "phase": "later",
+          "n": 7,
+          "input": 214217,
+          "cached": 196352,
+          "hit_pct": "91.7",
+          "usd": "0.01782"
+        },
+        {
+          "role": "mutation_review",
+          "phase": "round1",
+          "n": 9,
+          "input": 100378,
+          "cached": 5062,
+          "hit_pct": "5.0",
+          "usd": "0.01370"
+        },
+        {
+          "role": "final_response",
+          "phase": "later",
+          "n": 3,
+          "input": 46028,
+          "cached": 12288,
+          "hit_pct": "26.7",
+          "usd": "0.01233"
+        },
+        {
+          "role": "research_review",
+          "phase": "later",
+          "n": 10,
+          "input": 4727,
+          "cached": 0,
+          "hit_pct": "0.0",
+          "usd": "0.00087"
+        },
+        {
+          "role": "research_review",
+          "phase": "round1",
+          "n": 2,
+          "input": 990,
+          "cached": 0,
+          "hit_pct": "0.0",
+          "usd": "0.00028"
+        }
+      ]
+    },
+    "all_worker_attempts_by_role": {
+      "sql": "select metadata->>'passRole' role,case when metadata->>'logicalProviderRound'='1' then 'round1' else 'later' end phase,count(*) n, count(*) filter(where openrouter_usage_cost_usd is not null) reported, sum(prompt_tokens) prompt,sum(cached_prompt_tokens) cached,round(100.0*sum(cached_prompt_tokens)/nullif(sum(prompt_tokens),0),1) hit_pct, sum(completion_tokens) completion,sum(reasoning_tokens) reasoning, round(sum(coalesce(openrouter_usage_cost_usd,total_cost_usd))::numeric,5) usd from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and operation_type='agentic_chat_worker_stream' group by 1,2 order by usd desc",
+      "rows": [
+        {
+          "role": "acting",
+          "phase": "round1",
+          "n": 67,
+          "reported": 63,
+          "prompt": 881579,
+          "cached": 92288,
+          "hit_pct": "10.5",
+          "completion": 102398,
+          "reasoning": 72206,
+          "usd": "0.36018"
+        },
+        {
+          "role": "acting",
+          "phase": "later",
+          "n": 87,
+          "reported": 81,
+          "prompt": 2006521,
+          "cached": 1542228,
+          "hit_pct": "76.9",
+          "completion": 123336,
+          "reasoning": 81138,
+          "usd": "0.30447"
+        },
+        {
+          "role": "mutation_review",
+          "phase": "later",
+          "n": 26,
+          "reported": 25,
+          "prompt": 526955,
+          "cached": 49755,
+          "hit_pct": "9.4",
+          "completion": 14289,
+          "reasoning": 2760,
+          "usd": "0.14723"
+        },
+        {
+          "role": "repair",
+          "phase": "later",
+          "n": 7,
+          "reported": 7,
+          "prompt": 214217,
+          "cached": 196352,
+          "hit_pct": "91.7",
+          "completion": 9403,
+          "reasoning": 1518,
+          "usd": "0.01782"
+        },
+        {
+          "role": "mutation_review",
+          "phase": "round1",
+          "n": 9,
+          "reported": 9,
+          "prompt": 100378,
+          "cached": 5062,
+          "hit_pct": "5.0",
+          "completion": 3520,
+          "reasoning": 0,
+          "usd": "0.01370"
+        },
+        {
+          "role": "final_response",
+          "phase": "later",
+          "n": 3,
+          "reported": 3,
+          "prompt": 46028,
+          "cached": 12288,
+          "hit_pct": "26.7",
+          "completion": 1778,
+          "reasoning": 86,
+          "usd": "0.01233"
+        },
+        {
+          "role": "research_review",
+          "phase": "later",
+          "n": 10,
+          "reported": 10,
+          "prompt": 4727,
+          "cached": 0,
+          "hit_pct": "0.0",
+          "completion": 804,
+          "reasoning": 266,
+          "usd": "0.00087"
+        },
+        {
+          "role": "research_review",
+          "phase": "round1",
+          "n": 2,
+          "reported": 2,
+          "prompt": 990,
+          "cached": 0,
+          "hit_pct": "0.0",
+          "completion": 371,
+          "reasoning": 264,
+          "usd": "0.00028"
+        }
+      ]
+    },
+    "worker_status_and_cost_source": {
+      "sql": "select metadata->>'providerStatus' status,metadata->>'costSource' cost_source,count(*) calls, round(sum(coalesce(openrouter_usage_cost_usd,total_cost_usd))::numeric,5) usd from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and operation_type='agentic_chat_worker_stream' group by 1,2 order by calls desc",
+      "rows": [
+        {
+          "status": "success",
+          "cost_source": "provider_reported",
+          "calls": 199,
+          "usd": "0.80776"
+        },
+        {
+          "status": "failure",
+          "cost_source": "catalog_estimate",
+          "calls": 6,
+          "usd": "0.03161"
+        },
+        {
+          "status": "aborted",
+          "cost_source": "catalog_estimate",
+          "calls": 3,
+          "usd": "0.01145"
+        },
+        {
+          "status": "aborted",
+          "cost_source": "unknown",
+          "calls": 1,
+          "usd": "0.00000"
+        },
+        {
+          "status": "failure",
+          "cost_source": "unknown",
+          "calls": 1,
+          "usd": "0.00000"
+        },
+        {
+          "status": "failure",
+          "cost_source": "provider_reported",
+          "calls": 1,
+          "usd": "0.00605"
+        }
+      ]
+    },
+    "models": {
+      "sql": "select model_used,status,count(*) n,count(openrouter_usage_cost_usd) receipted,sum(prompt_tokens) input,sum(cached_prompt_tokens) cached,sum(reasoning_tokens) reasoning,round(sum(coalesce(openrouter_usage_cost_usd,total_cost_usd))::numeric,5) spend from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and operation_type='agentic_chat_worker_stream' group by 1,2 order by n desc",
+      "rows": [
+        {
+          "model_used": "deepseek/deepseek-v4.1-flash",
+          "status": "success",
+          "n": 154,
+          "receipted": 154,
+          "input": 3004791,
+          "cached": 1843156,
+          "reasoning": 154948,
+          "spend": "0.65173"
+        },
+        {
+          "model_used": "openai/gpt-6-luna",
+          "status": "success",
+          "n": 43,
+          "receipted": 43,
+          "input": 516176,
+          "cached": 49755,
+          "reasoning": 872,
+          "spend": "0.06471"
+        },
+        {
+          "model_used": "deepseek/deepseek-v4.1-flash",
+          "status": "failure",
+          "n": 10,
+          "receipted": 0,
+          "input": 143554,
+          "cached": 0,
+          "reasoning": 0,
+          "spend": "0.04307"
+        },
+        {
+          "model_used": "z-ai/glm-5.3",
+          "status": "success",
+          "n": 1,
+          "receipted": 1,
+          "input": 38990,
+          "cached": 0,
+          "reasoning": 76,
+          "spend": "0.00466"
+        },
+        {
+          "model_used": "openai/gpt-6-luna",
+          "status": "failure",
+          "n": 1,
+          "receipted": 1,
+          "input": 37097,
+          "cached": 5062,
+          "reasoning": 374,
+          "spend": "0.00605"
+        },
+        {
+          "model_used": "z-ai/glm-5.3",
+          "status": "failure",
+          "n": 1,
+          "receipted": 0,
+          "input": 0,
+          "cached": 0,
+          "reasoning": 0,
+          "spend": "0.00000"
+        },
+        {
+          "model_used": "deepseek/deepseek-v4-pro",
+          "status": "success",
+          "n": 1,
+          "receipted": 1,
+          "input": 40787,
+          "cached": 0,
+          "reasoning": 1968,
+          "spend": "0.08667"
+        }
+      ]
+    },
+    "acting_input_size": {
+      "sql": "select count(*) n, min(prompt_tokens) min_prompt,round(percentile_cont(.5) within group(order by prompt_tokens)::numeric) median_prompt,round(percentile_cont(.95) within group(order by prompt_tokens)::numeric) p95_prompt,max(prompt_tokens) max_prompt from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and operation_type='agentic_chat_worker_stream' and metadata->>'passRole'='acting' and openrouter_usage_cost_usd is not null",
+      "rows": [
+        {
+          "n": 144,
+          "min_prompt": 4499,
+          "median_prompt": "18221",
+          "p95_prompt": "35517",
+          "max_prompt": 47694
+        }
+      ]
+    },
+    "operations": {
+      "sql": "select operation_type,count(*) n, count(distinct turn_run_id) turns, count(*) filter (where turn_run_id is null) unlinked,sum(prompt_tokens) input,sum(cached_prompt_tokens) cached,sum(completion_tokens) output,round(sum(coalesce(openrouter_usage_cost_usd,total_cost_usd))::numeric,5) spend, count(*) filter(where openrouter_usage_cost_usd is null) no_provider_cost from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and (operation_type like 'agentic_chat%' or operation_type ilike '%jev%' or turn_run_id is not null) group by 1 order by spend desc nulls last limit 55",
+      "rows": [
+        {
+          "operation_type": "agentic_chat_worker_stream",
+          "n": 211,
+          "turns": 63,
+          "unlinked": 0,
+          "input": 3781395,
+          "cached": 1897973,
+          "output": 255899,
+          "spend": "0.85688",
+          "no_provider_cost": 11
+        },
+        {
+          "operation_type": "agentic_chat_tool_selection",
+          "n": 44,
+          "turns": 44,
+          "unlinked": 0,
+          "input": 867025,
+          "cached": 0,
+          "output": 65732,
+          "spend": "0.03642",
+          "no_provider_cost": 0
+        },
+        {
+          "operation_type": "agentic_chat_context_finder_chat",
+          "n": 59,
+          "turns": 0,
+          "unlinked": 59,
+          "input": 430308,
+          "cached": 0,
+          "output": 31441,
+          "spend": "0.01807",
+          "no_provider_cost": 0
+        },
+        {
+          "operation_type": "agentic_chat_context_finder_global",
+          "n": 19,
+          "turns": 0,
+          "unlinked": 19,
+          "input": 357244,
+          "cached": 0,
+          "output": 21165,
+          "spend": "0.01500",
+          "no_provider_cost": 0
+        },
+        {
+          "operation_type": "agentic_chat_web_search",
+          "n": 11,
+          "turns": 2,
+          "unlinked": 0,
+          "input": 0,
+          "cached": 0,
+          "output": 0,
+          "spend": "0.01100",
+          "no_provider_cost": 11
+        },
+        {
+          "operation_type": "agentic_chat_web_navigation",
+          "n": 5,
+          "turns": 1,
+          "unlinked": 0,
+          "input": 4157,
+          "cached": 0,
+          "output": 510,
+          "spend": "0.00337",
+          "no_provider_cost": 1
+        }
+      ]
+    },
+    "preparation_hits": {
+      "sql": "select cache_source, prepared_prompt_hit,prepared_prompt_miss_reason,count(*) n from chat_turn_runs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' group by 1,2,3 order by n desc limit 35",
+      "rows": [
+        {
+          "cache_source": null,
+          "prepared_prompt_hit": true,
+          "prepared_prompt_miss_reason": null,
+          "n": 34
+        },
+        {
+          "cache_source": null,
+          "prepared_prompt_hit": false,
+          "prepared_prompt_miss_reason": null,
+          "n": 29
+        }
+      ]
+    },
+    "opening_cache_by_session_position_and_preparation": {
+      "sql": "with turns as (select t.*,exists(select 1 from chat_turn_runs p where p.session_id=t.session_id and p.started_at<t.started_at) prior from chat_turn_runs t where t.created_at >= '2026-11-16T00:00:00Z' and t.created_at < '2026-11-30T00:00:00Z') select case when prior then 'returning' else 'first' end session_position,t.prepared_prompt_hit,count(*) attempts,round(100.0*sum(l.cached_prompt_tokens)/nullif(sum(l.prompt_tokens),0),1) cached_percent,round(avg(l.prompt_tokens)) avg_input from llm_usage_logs l join turns t on t.id=l.turn_run_id where l.operation_type='agentic_chat_worker_stream' and l.metadata->>'passRole'='acting' and l.metadata->>'logicalProviderRound'='1' and l.openrouter_usage_cost_usd is not null group by 1,2 order by 1,2",
+      "rows": [
+        {
+          "session_position": "first",
+          "prepared_prompt_hit": false,
+          "attempts": 24,
+          "cached_percent": "2.2",
+          "avg_input": "14132"
+        },
+        {
+          "session_position": "returning",
+          "prepared_prompt_hit": false,
+          "attempts": 5,
+          "cached_percent": "11.1",
+          "avg_input": "17980"
+        },
+        {
+          "session_position": "returning",
+          "prepared_prompt_hit": true,
+          "attempts": 34,
+          "cached_percent": "18.5",
+          "avg_input": "11929"
+        }
+      ]
+    },
+    "finder_links": {
+      "sql": "select operation_type,coalesce(metadata->>'contextFinderStage','') stage, count(*) n,count(chat_session_id) session_linked,count(turn_run_id) turn_linked,round(sum(coalesce(openrouter_usage_cost_usd,total_cost_usd))::numeric,6) usd from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and operation_type like 'agentic_chat_context_finder%' group by 1,2",
+      "rows": [
+        {
+          "operation_type": "agentic_chat_context_finder_chat",
+          "stage": "entities",
+          "n": 34,
+          "session_linked": 34,
+          "turn_linked": 0,
+          "usd": "0.010069"
+        },
+        {
+          "operation_type": "agentic_chat_context_finder_chat",
+          "stage": "headings",
+          "n": 25,
+          "session_linked": 25,
+          "turn_linked": 0,
+          "usd": "0.008004"
+        },
+        {
+          "operation_type": "agentic_chat_context_finder_global",
+          "stage": "entities",
+          "n": 5,
+          "session_linked": 5,
+          "turn_linked": 0,
+          "usd": "0.003562"
+        },
+        {
+          "operation_type": "agentic_chat_context_finder_global",
+          "stage": "headings",
+          "n": 4,
+          "session_linked": 4,
+          "turn_linked": 0,
+          "usd": "0.002708"
+        },
+        {
+          "operation_type": "agentic_chat_context_finder_global",
+          "stage": "projects",
+          "n": 10,
+          "session_linked": 10,
+          "turn_linked": 0,
+          "usd": "0.008735"
+        }
+      ]
+    },
+    "selector_narrowing": {
+      "sql": "with s as (select turn_run_id,metadata->>'mode' mode, metadata->>'reason' reason,metadata->'selectedToolNames' picks, (metadata->>'schemaCharsBefore')::numeric b,(metadata->>'schemaCharsAfter')::numeric a,response_time_ms,coalesce(openrouter_usage_cost_usd,total_cost_usd) usd from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and operation_type='agentic_chat_tool_selection'),t as (select s.*, exists(select 1 from chat_tool_executions x where x.turn_run_id=s.turn_run_id and not (s.picks ? x.tool_name)) outside from s) select mode,reason,count(*) n,round(avg(b)) before,round(avg(a)) after,round(avg(1-a/nullif(b,0)),3) cut,count(*) filter(where outside) executed_outside,round(avg(response_time_ms)) ms from t group by 1,2 order by 3 desc",
+      "rows": [
+        {
+          "mode": "on",
+          "reason": "classified",
+          "n": 44,
+          "before": "87711",
+          "after": "20835",
+          "cut": "0.763",
+          "executed_outside": 20,
+          "ms": "390"
+        }
+      ]
+    },
+    "executed_outside_initial_selection": {
+      "sql": "with s as (select turn_run_id,metadata->'selectedToolNames' picks from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and operation_type='agentic_chat_tool_selection'), t as (select s.turn_run_id,x.tool_name from s join chat_tool_executions x on x.turn_run_id=s.turn_run_id where not(s.picks ? x.tool_name)) select tool_name,count(*) attempts,count(distinct turn_run_id) turns from t group by 1 order by 2 desc",
+      "rows": [
+        {
+          "tool_name": "approve_mutation_batch_review",
+          "attempts": 22,
+          "turns": 19
+        },
+        {
+          "tool_name": "request_proposal_revision",
+          "attempts": 3,
+          "turns": 2
+        },
+        {
+          "tool_name": "get_onto_task_details",
+          "attempts": 2,
+          "turns": 1
+        },
+        {
+          "tool_name": "get_document_outline",
+          "attempts": 1,
+          "turns": 1
+        },
+        {
+          "tool_name": "read_document_section",
+          "attempts": 1,
+          "turns": 1
+        }
+      ]
+    },
+    "initial_selection_outside_domain_turns": {
+      "sql": "with s as (select turn_run_id,metadata->'selectedToolNames' picks from llm_usage_logs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' and operation_type='agentic_chat_tool_selection') select count(distinct s.turn_run_id) outside_nonreview_turns from s join chat_tool_executions x on x.turn_run_id=s.turn_run_id where not(s.picks ? x.tool_name) and x.tool_name not in ('approve_mutation_batch_review','request_proposal_revision')",
+      "rows": [
+        {
+          "outside_nonreview_turns": 1
+        }
+      ]
+    },
+    "tool_totals": {
+      "sql": "select count(*) calls,count(*) filter(where success=false) failed,count(*) filter(where success is null) unknown from chat_tool_executions where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z'",
+      "rows": [
+        {
+          "calls": 205,
+          "failed": 9,
+          "unknown": 0
+        }
+      ]
+    },
+    "most_used_tools": {
+      "sql": "select tool_name, count(*) n,count(*) filter(where success is false) failures, count(*) filter(where zero_result) empty,round((percentile_cont(.5) within group(order by length(result::text)))::numeric) p50_stored_result_chars,max(length(result::text)) max_stored_result_chars from chat_tool_executions where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' group by 1 order by n desc limit 25",
+      "rows": [
+        {
+          "tool_name": "read_document_section",
+          "n": 39,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "8028",
+          "max_stored_result_chars": 13178
+        },
+        {
+          "tool_name": "approve_mutation_batch_review",
+          "n": 27,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "1230",
+          "max_stored_result_chars": 6294
+        },
+        {
+          "tool_name": "get_onto_document_details",
+          "n": 18,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "4427",
+          "max_stored_result_chars": 43452
+        },
+        {
+          "tool_name": "create_onto_milestone",
+          "n": 15,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "1014",
+          "max_stored_result_chars": 1020
+        },
+        {
+          "tool_name": "update_onto_document",
+          "n": 15,
+          "failures": 3,
+          "empty": 0,
+          "p50_stored_result_chars": "33595",
+          "max_stored_result_chars": 71467
+        },
+        {
+          "tool_name": "create_onto_task",
+          "n": 13,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "1002",
+          "max_stored_result_chars": 2508
+        },
+        {
+          "tool_name": "web_search",
+          "n": 12,
+          "failures": 1,
+          "empty": 0,
+          "p50_stored_result_chars": "1160",
+          "max_stored_result_chars": 1337
+        },
+        {
+          "tool_name": "create_onto_document",
+          "n": 12,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "7911",
+          "max_stored_result_chars": 24181
+        },
+        {
+          "tool_name": "web_visit",
+          "n": 10,
+          "failures": 5,
+          "empty": 0,
+          "p50_stored_result_chars": "574",
+          "max_stored_result_chars": 815
+        },
+        {
+          "tool_name": "search_knowledge",
+          "n": 5,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "160",
+          "max_stored_result_chars": 384
+        },
+        {
+          "tool_name": "get_document_outline",
+          "n": 4,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "3950",
+          "max_stored_result_chars": 5411
+        },
+        {
+          "tool_name": "search_onto_documents",
+          "n": 4,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "4404",
+          "max_stored_result_chars": 5043
+        },
+        {
+          "tool_name": "create_onto_project",
+          "n": 3,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "749",
+          "max_stored_result_chars": 861
+        },
+        {
+          "tool_name": "request_proposal_revision",
+          "n": 3,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "1549",
+          "max_stored_result_chars": 1650
+        },
+        {
+          "tool_name": "search_project",
+          "n": 3,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "6767",
+          "max_stored_result_chars": 21056
+        },
+        {
+          "tool_name": "record_knowledge",
+          "n": 2,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "397",
+          "max_stored_result_chars": 482
+        },
+        {
+          "tool_name": "get_onto_asset",
+          "n": 2,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "771",
+          "max_stored_result_chars": 1043
+        },
+        {
+          "tool_name": "get_onto_task_details",
+          "n": 2,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "6627",
+          "max_stored_result_chars": 10043
+        },
+        {
+          "tool_name": "get_project_overview",
+          "n": 2,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "5400",
+          "max_stored_result_chars": 6601
+        },
+        {
+          "tool_name": "get_workspace_overview",
+          "n": 2,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "11542",
+          "max_stored_result_chars": 20445
+        },
+        {
+          "tool_name": "list_calendar_events",
+          "n": 2,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "6164",
+          "max_stored_result_chars": 6273
+        },
+        {
+          "tool_name": "list_onto_documents",
+          "n": 2,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "2489",
+          "max_stored_result_chars": 3202
+        },
+        {
+          "tool_name": "create_task_document",
+          "n": 2,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "18842",
+          "max_stored_result_chars": 24574
+        },
+        {
+          "tool_name": "create_onto_goal",
+          "n": 1,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "970",
+          "max_stored_result_chars": 970
+        },
+        {
+          "tool_name": "update_onto_project",
+          "n": 1,
+          "failures": 0,
+          "empty": 0,
+          "p50_stored_result_chars": "1507",
+          "max_stored_result_chars": 1507
+        }
+      ]
+    },
+    "first_visible_sample": {
+      "sql": "select first_visible_text_source, count(*) n, count(distinct user_id) users, min(created_at)::date first_day,max(created_at)::date last_day from chat_turn_runs where created_at >= '2026-11-16T00:00:00Z' and created_at < '2026-11-30T00:00:00Z' group by 1 order by 2 desc",
+      "rows": [
+        {
+          "first_visible_text_source": null,
+          "n": 47,
+          "users": 3,
+          "first_day": "2026-11-18",
+          "last_day": "2026-11-28"
+        },
+        {
+          "first_visible_text_source": "preview",
+          "n": 16,
+          "users": 4,
+          "first_day": "2026-11-18",
+          "last_day": "2026-11-29"
+        }
+      ]
+    }
+  }
+}

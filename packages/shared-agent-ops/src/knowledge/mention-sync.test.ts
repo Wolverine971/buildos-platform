@@ -279,6 +279,38 @@ function setup() {
 }
 
 describe('syncRecordMentions', () => {
+	it('drops a stale automatic link to an ambiguous name and keeps a separately named full person', async () => {
+		const { db, user, doc, person, link, record } = setup();
+		const short = person('Alex'),
+			full = person('Alex Kim');
+		link(short, doc, 'Call Alex');
+		link(full, doc, 'Meet Alex Kim');
+		db.rows('knowledge_name_mentions').push({
+			id: randomUUID(),
+			record_id: doc,
+			record_kind: 'document',
+			owner_user_id: user,
+			name: 'Alex',
+			status: 'pending',
+			candidate_ids: [short.id, full.id],
+			resolved_entity_id: null
+		});
+		const report = await syncRecordMentions(
+			db,
+			user,
+			{
+				record,
+				fields: { content: 'Call Alex. Meet Alex Kim.' },
+				reader: [],
+				readerComplete: false
+			},
+			{ via: 'system' }
+		);
+		expect(report.mentions.map((m) => [m.entityId, m.text])).toEqual([[full.id, 'Alex Kim']]);
+		expect(db.rows('knowledge_record_links').map((l) => l.entity_id)).toEqual([full.id]);
+		expect(short.status).toBe('active');
+	});
+
 	it('Phil test: a spelling fix folds the reader-made entry into the corrected one', async () => {
 		const { db, user, doc, person, link, record } = setup();
 		const valeo = person('Phil Valeo');

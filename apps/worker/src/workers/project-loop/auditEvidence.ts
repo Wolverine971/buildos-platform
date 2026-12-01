@@ -5,16 +5,10 @@ import type {
 	ProjectAuditRecommendation,
 	ProjectSuggestionEvidenceRef
 } from '@buildos/shared-types';
+import type { AuditActivityRow } from './auditMemory';
 import { scrubHandleTokens } from './cleanupSynthesis';
 import type { LoopContext } from './generators';
 import { asRecord, asString, asUnknownArray } from './reviewValues';
-
-export type AuditActivityRow = {
-	entity_type: string | null;
-	entity_id: string | null;
-	action: string | null;
-	created_at: string | null;
-};
 
 type RawAuditEvidenceRef = {
 	entity_type?: unknown;

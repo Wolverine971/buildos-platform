@@ -70,6 +70,16 @@ export type {
 	KnowledgeSource
 };
 export type KnowledgeMergeEntry = KnowledgeMergePreviewEntry;
+export interface KnowledgeNameMention {
+	id: string;
+	name: string;
+	kind: 'person' | 'org';
+	quote: string | null;
+	record_kind: 'task' | 'document';
+	record_title: string;
+	record_href: string;
+	candidates: Array<{ id: string; name: string; summary: string | null; details: string[] }>;
+}
 export type {
 	KnowledgeMergeQuestion,
 	KnowledgeReviewAbout,
@@ -126,6 +136,8 @@ export type { AccountPlatform, AccountSuggestion } from '@buildos/shared-agent-o
 
 /** One person on the accounts board (/knowledge/accounts). */
 export interface AccountBoardRow {
+	/** Other entries the owner has explicitly marked as different. */
+	different_from?: string[];
 	id: string;
 	name: string;
 	summary: string | null;
@@ -308,6 +320,17 @@ const json = (body: unknown): RequestInit => ({
 });
 
 export const knowledgeApi = {
+	nameMentions(after?: string) {
+		return call<{ mentions: KnowledgeNameMention[]; next: string | null }>(
+			`/api/knowledge/name-mentions${after ? `?after=${encodeURIComponent(after)}` : ''}`
+		);
+	},
+	answerNameMention(id: string, entityId: string | null) {
+		return call<{ ok: boolean }>(
+			'/api/knowledge/name-mentions',
+			json({ id, entity_id: entityId })
+		);
+	},
 	list(params: {
 		kind?: KnowledgeKind | null;
 		filter?: string;

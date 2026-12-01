@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 // v5 (2026-10-08, after DJ saw the chip wall): the app no longer shows every entity. `key` marks
 // the few details shown above the text; names become links to a card built from `about`. The
 // owner's sign-off (town, number) is owner_self; AI tools are not people; slugs are not orgs.
-export const TASK_ENTITY_EXTRACTOR_VERSION = 5;
+export const TASK_ENTITY_EXTRACTOR_VERSION = 6;
 export const TASK_ENTITY_OPERATION = 'task_entity_extraction';
 /**
  * Hard ceiling per request (SmartLLM reserves it before sending). A task of median length is
@@ -84,13 +84,13 @@ Each entity:
   email: lowercase.
   link / meeting_link: the URL or domain exactly as written in the text. Never build a URL from a description ("their contact form").
   place: the full street address when the text gives one (include the town), otherwise the venue name and town.
-  person: the name as written ("Pat S.", "Bruce Pugh").
+  person: the name as written ("Patrick (Pat) S.", "Bruce Pugh").
   org: the organization's name.
   time: ISO 8601 with the UTC offset (2026-10-08T10:00:00-04:00), or just the date (2026-10-12) when no clock time is given.
 - end: for a time range only, the end in the same format.
-- display: a short chip label, at most 32 characters ("Thu Oct 8, 10:00 AM", "115-C Holsum Way", "Pat S."). A time's label always has the weekday and date ("Thu Oct 8", never just "Thursday").
-- quote: the exact words in the task text this came from, copied character for character. The shortest span that identifies it.
-- about: who or what this belongs to, written exactly as that person's or organization's value: a phone, email, link, place or time → its person or organization ("Pat S."); a person → the organization they are with ("Chesapeake Tax"). Else null.
+- display: a short chip label, at most 32 characters ("Thu Oct 8, 10:00 AM", "115-C Holsum Way", "Patrick (Pat) S."). A time's label always has the weekday and date ("Thu Oct 8", never just "Thursday").
+- quote: the exact words in the task text this came from, copied character for character. The shortest span that identifies it. For a person or organization, copy the value as a contiguous name inside that quote.
+- about: who or what this belongs to, written exactly as that person's or organization's value: a phone, email, link, place or time → its person or organization ("Patrick (Pat) S."); a person → the organization they are with ("Chesapeake Tax"). Else null.
 - role:
   primary: the one to use.
   secondary: an alternative or fallback ("use whatever number he gives you", a second office).
@@ -115,7 +115,7 @@ Rules:
 - At most 20 entities, most useful first. If there are none, return {"entities":[]}.
 
 Return only JSON:
-{"entities":[{"kind":"person","value":"Pat S.","display":"Pat S.","quote":"Patrick (Pat) S.","about":"Chesapeake Tax","role":"primary","confidence":"high"},{"kind":"phone","value":"+14105550144","display":"410-555-0144","quote":"410-555-0144","about":"Pat S.","role":"primary","confidence":"high","key":true}]}`;
+{"entities":[{"kind":"person","value":"Patrick (Pat) S.","display":"Patrick (Pat) S.","quote":"Patrick (Pat) S.","about":"Chesapeake Tax","role":"primary","confidence":"high"},{"kind":"phone","value":"+14105550144","display":"410-555-0144","quote":"410-555-0144","about":"Patrick (Pat) S.","role":"primary","confidence":"high","key":true}]}`;
 
 export function taskEntityUserPrompt(
 	input: TaskEntityPromptInput,

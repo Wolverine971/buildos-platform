@@ -48,6 +48,12 @@
 	let fileName = $state('');
 	let pendingImport: ReturnType<typeof prepareContactImport> | null = null;
 	let readSeq = 0;
+	let ownerChoice = $state.raw<{
+		file: File;
+		names: string[];
+		mutuals: ParsedContactFile;
+	} | null>(null);
+	let selectedOwner = $state('');
 	let preview = $state.raw<ContactFileSummary | null>(null);
 	let dated = $state(0);
 	/** Instagram: who follows each other, who you DM, and who has a real name (not "@handle"). */
@@ -72,6 +78,8 @@
 		readSeq++;
 		fileName = '';
 		pendingImport = null;
+		ownerChoice = null;
+		selectedOwner = '';
 		preview = null;
 		instagramCounts = null;
 		matching = null;
@@ -155,28 +163,69 @@
 			if (source === 'instagram' && read.format !== 'instagram_zip')
 				throw new Error('Choose the ZIP from your Instagram export.');
 			fileName = next.name;
-			preview = summarizeContactFile(read);
-			dated = read.contacts.filter((contact) => contact.connectedOn).length;
-			instagramCounts =
-				read.format === 'instagram_zip'
-					? {
-							mutual: read.contacts.filter((c) => c.instagram?.mutual).length,
-							dm: read.contacts.filter((c) => c.instagram?.dm).length,
-							named: read.contacts.filter((c) => !c.name.startsWith('@')).length
-						}
-					: null;
-			const uploadName =
-				read.format === 'linkedin_csv' && /\.zip$/i.test(next.name)
-					? 'Connections.csv'
-					: next.name;
-			pendingImport = prepareContactImport(read, uploadName, preview);
-			if (read.format !== 'linkedin_csv') void checkMatches(read, uploadName, seq);
+			if (read.format === 'instagram_zip' && read.ownerCandidates?.length) {
+				ownerChoice = { file: next, names: read.ownerCandidates, mutuals: read };
+				return;
+			}
+			showPreview(read, seq);
 		} catch (err) {
 			if (seq === readSeq)
 				error = err instanceof Error ? err.message : 'Could not read that file';
 		} finally {
 			if (seq === readSeq) busy = null;
 		}
+	}
+
+	function showPreview(read: ParsedContactFile, seq: number) {
+		// The file and the list of possible owners stay in the browser.
+		const parsed = { format: read.format, contacts: read.contacts, skipped: read.skipped };
+		preview = summarizeContactFile(parsed);
+		dated = parsed.contacts.filter((contact) => contact.connectedOn).length;
+		instagramCounts =
+			parsed.format === 'instagram_zip'
+				? {
+						mutual: parsed.contacts.filter((c) => c.instagram?.mutual).length,
+						dm: parsed.contacts.filter((c) => c.instagram?.dm).length,
+						named: parsed.contacts.filter((c) => !c.name.startsWith('@')).length
+					}
+				: null;
+		const uploadName =
+			parsed.format === 'linkedin_csv' && /\.zip$/i.test(fileName)
+				? 'Connections.csv'
+				: fileName;
+		pendingImport = prepareContactImport(parsed, uploadName, preview);
+		if (parsed.format !== 'linkedin_csv') void checkMatches(parsed, uploadName, seq);
+	}
+
+	async function previewInstagram(owner?: string) {
+		if (!ownerChoice || busy) return;
+		const seq = ++readSeq;
+		busy = 'reading';
+		error = null;
+		try {
+			const read = owner
+				? await readContactExport(ownerChoice.file, owner)
+				: ownerChoice.mutuals;
+			if (seq === readSeq) {
+				selectedOwner = owner ?? '';
+				showPreview(read, seq);
+			}
+		} catch (err) {
+			if (seq === readSeq)
+				error =
+					err instanceof Error ? err.message : 'Could not read the Instagram contacts.';
+		} finally {
+			if (seq === readSeq) busy = null;
+		}
+	}
+
+	function changeOwnerChoice() {
+		readSeq++;
+		preview = null;
+		matching = null;
+		matchingBusy = false;
+		pendingImport = null;
+		error = null;
 	}
 
 	async function runImport() {
@@ -188,6 +237,7 @@
 			onImported(summary);
 			// Every format ends on the receipt, with Undo while the import can still be taken back.
 			result = summary;
+			ownerChoice = null;
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'The import stopped';
 		} finally {
@@ -310,9 +360,66 @@
 					</div>
 				{/if}
 			</div>
+		{:else if ownerChoice && !preview}
+			<p class="text-sm text-muted-foreground">Instagram · {fileName}</p>
+			<label class="flex flex-col gap-2 text-sm font-medium text-foreground">
+				Which name is yours in these Instagram messages?
+				<select
+					bind:value={selectedOwner}
+					disabled={busy === 'reading'}
+					class="rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground"
+				>
+					<option value="" disabled>Choose your name</option>
+					{#each ownerChoice.names as name (name)}
+						<option value={name}>{name}</option>
+					{/each}
+				</select>
+			</label>
+			<p class="text-sm text-muted-foreground">
+				Choosing your name includes the other participants as contacts.
+				{#if ownerChoice.mutuals.contacts.length}
+					You can also import just the {count(
+						ownerChoice.mutuals.contacts.length,
+						'mutual follow',
+						'mutual follows'
+					)} in this file.
+				{:else}
+					This file has no mutual follows to import on their own.
+				{/if}
+			</p>
+			{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+			<div class="flex flex-wrap justify-end gap-2">
+				<button
+					type="button"
+					class="mr-auto rounded-md px-2 py-2 text-sm text-muted-foreground hover:bg-muted"
+					onclick={reset}>Pick another file</button
+				>
+				{#if ownerChoice.mutuals.contacts.length}
+					<button
+						type="button"
+						class="rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
+						disabled={!!busy}
+						onclick={() => void previewInstagram()}>Preview mutual follows only</button
+					>
+				{/if}
+				<button
+					type="button"
+					class="rounded-md bg-accent px-3 py-2 text-sm font-medium text-accent-foreground disabled:opacity-60"
+					disabled={!!busy || !selectedOwner}
+					onclick={() => void previewInstagram(selectedOwner)}
+					>{busy ? 'Reading…' : 'Preview with DM contacts'}</button
+				>
+			</div>
 		{:else if preview}
 			<div class="flex flex-col gap-3">
 				<p class="text-sm text-muted-foreground">{preview.format_label} · {fileName}</p>
+				{#if ownerChoice}
+					<p class="text-sm text-muted-foreground">
+						{selectedOwner
+							? `Including DM contacts for ${selectedOwner}.`
+							: 'Mutual follows only.'}
+					</p>
+				{/if}
 				<p class="text-base font-semibold text-foreground">
 					{n(preview.contacts)} contacts
 				</p>
@@ -420,9 +527,9 @@
 							{#if matching.to_review}
 								<li>
 									<span class="font-semibold">{n(matching.to_review)}</span>
-									{matching.to_review === 1 ? 'looks' : 'look'} like someone already
-									here under a different name. You'll be asked "same person?" and nothing
-									merges until you answer.
+									{matching.to_review === 1
+										? 'possible match needs'
+										: 'possible matches need'} your review.
 									{#if matching.review_examples.length}
 										<ul
 											class="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground"
@@ -430,8 +537,11 @@
 											<!-- Example pairs may repeat a name. -->
 											<!-- eslint-disable-next-line svelte/require-each-key -->
 											{#each matching.review_examples as pair}
-												<li class="truncate">
+												<li>
 													{pair.contact} · {pair.existing}
+													{#if pair.reason}<span>
+															· {pair.reason}</span
+														>{/if}
 												</li>
 											{/each}
 										</ul>
@@ -449,14 +559,20 @@
 				{#if preview.skipped}
 					<p class="text-xs text-muted-foreground">
 						{n(preview.skipped)}
-						{preview.skipped === 1 ? 'row has' : 'rows have'} no contact name and will be
-						skipped.
+						{#if instagramCounts}
+							{preview.skipped === 1 ? 'message thread was' : 'message threads were'} left
+							out.
+						{:else}
+							{preview.skipped === 1 ? 'row has' : 'rows have'} no contact name and will
+							be skipped.
+						{/if}
 					</p>
 				{/if}
 				<p class="flex items-start gap-1.5 text-xs text-muted-foreground">
 					<Lock class="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-					Contacts are saved to your private knowledge graph. When a contact matches someone
-					already there, their details are added to that person. You can undo the import afterwards.
+					Contacts are saved to your private knowledge graph. Matching identifiers can update
+					an existing card. A shared name or conflicting identifiers leave the entries separate
+					for review. You can undo the import afterwards.
 				</p>
 				{#if saved}
 					<p class="text-sm text-muted-foreground" role="status">
@@ -464,7 +580,15 @@
 					</p>
 				{/if}
 				{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
-				<div class="flex justify-end gap-2">
+				<div class="flex flex-wrap justify-end gap-2">
+					{#if ownerChoice}
+						<button
+							type="button"
+							class="mr-auto rounded-md px-2 py-2 text-sm font-medium text-muted-foreground hover:bg-muted"
+							disabled={busy === 'importing'}
+							onclick={changeOwnerChoice}>Change Instagram selection</button
+						>
+					{/if}
 					<button
 						type="button"
 						class="rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted"

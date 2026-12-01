@@ -19,7 +19,6 @@ import {
 	type MentionReaderName,
 	type MentionSyncReport,
 	mentionFieldsHash,
-	normalizeKnowledgeName,
 	reviveOrphanEntries,
 	syncRecordMentions
 } from '@buildos/shared-agent-ops/knowledge';
@@ -209,12 +208,12 @@ export async function refreshDocumentMentions(
 		const reader =
 			owner === creator && options.ner && !doc.archived_at
 				? await readNewNames(db, owner, doc, options.ner, Boolean(options.dryRun))
-				: [];
+				: { reader: [], unresolvedIds: [] };
 		reports.push(
 			await syncRecordMentions(
 				db,
 				owner,
-				{ record, fields, reader, readerComplete: false },
+				{ record, fields, ...reader, readerComplete: false },
 				{ via: 'system', dryRun: options.dryRun }
 			)
 		);
@@ -230,37 +229,32 @@ async function readNewNames(
 	doc: DocRow,
 	ner: () => Promise<DocumentNer>,
 	dryRun: boolean
-): Promise<MentionReaderName[]> {
+): Promise<{ reader: MentionReaderName[]; unresolvedIds: string[] }> {
 	const text = documentNerText(doc.title ?? '', doc.content);
-	if (!text.chunks.length) return [];
+	if (!text.chunks.length) return { reader: [], unresolvedIds: [] };
 	const [model, context] = await Promise.all([ner(), loadReaderContext(db, userId)]);
 	const spans = await model.extract(text.chunks);
 	const linkOnly = LINK_ONLY_DOC_TYPES.has(doc.type_key ?? '');
 	const pick = pickDocumentEntities(spans, text.chunks, text.headings, context, {
 		...(linkOnly ? { onlyExisting: context.existing } : {})
 	});
-	if (!pick.kept.length) return [];
+	if (!pick.kept.length) return { reader: [], unresolvedIds: [] };
 	await reviveOrphanEntries(db, userId, pick.kept, { dryRun });
-	if (dryRun) {
-		// Only names already in the graph can be tagged without writing.
-		return pick.kept
-			.map((c) => ({
-				c,
-				id: context.idByKey.get(`${c.kind}|${normalizeKnowledgeName(c.name)}`)
-			}))
-			.filter((x): x is { c: (typeof pick.kept)[number]; id: string } => Boolean(x.id))
-			.map(({ c, id }) => ({ entityId: id, kind: c.kind, names: [c.name] }));
-	}
 	const receipt = await new KnowledgeStore(db, userId).record(
 		planDocumentEntityKnowledge(doc, pick.kept),
-		{ via: 'system' }
+		{ via: 'system', dryRun }
 	);
 	const byRef = new Map(pick.kept.map((c, i) => [`d${i}`, c]));
-	return receipt.entities.map((e) => ({
-		entityId: e.id,
-		kind: e.kind,
-		names: [byRef.get(e.ref)?.name ?? e.name]
-	}));
+	return {
+		unresolvedIds: receipt.unresolved_ids ?? [],
+		reader: receipt.entities
+			.filter((e) => !e.id.startsWith('new:'))
+			.map((e) => ({
+				entityId: e.id,
+				kind: e.kind,
+				names: [byRef.get(e.ref)?.name ?? e.name]
+			}))
+	};
 }
 
 async function loadReaderContext(db: KnowledgeDataClient, userId: string) {
@@ -329,7 +323,6 @@ async function loadReaderContext(db: KnowledgeDataClient, userId: string) {
 		knownNames: active
 			.filter((e) => !e.is_self && (e.kind === 'person' || e.kind === 'org'))
 			.map((e) => ({ kind: e.kind as 'person' | 'org', name: e.name })),
-		existing: new Set(active.map((e) => `${e.kind}|${e.normalized_name}`)),
-		idByKey: new Map(active.map((e) => [`${e.kind}|${e.normalized_name}`, e.id]))
+		existing: new Set(active.map((e) => `${e.kind}|${e.normalized_name}`))
 	};
 }

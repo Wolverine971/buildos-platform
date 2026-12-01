@@ -2,7 +2,7 @@
 
 # 173 — Split the three giant files (Codex run)
 
-**Status:** In progress. Part 1 Steps 0–6 are on main. Step 7 is committed on local main for review. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
+**Status:** In progress. Part 1 Steps 0–7 are on main. Steps 8–10 are in the local working tree for review. Wakes trackers 48 and 62. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P3
 
 **DJ (2026-11-28):** has spare Codex usage; picked this as one of three cleanup runs. That is the
 "selected as its own focused workstream" that tracker 48 was waiting for.
@@ -176,6 +176,18 @@ all ten exports, including `applyCompleteAuditSynthesis`.
 Step 7 (`8a1e00e51`) moves the synthesis request, system prompt, scaffold formatting and retryable
 synthesis error to `completeAuditSynthesis.ts` (239 lines). The worker entry goes from 3,009 to
 2,773 lines and retains its ten exports.
+
+Step 8 moves the prior-decision and suppression-key loaders to `reviewDecisions.ts` (104 lines).
+Prior decisions use the update date. Suppression keys use the creation date and include delegated
+suggestions. The worker entry goes from 2,773 to 2,674 lines and retains its ten exports.
+
+Step 9 moves the context loader shared by light reviews and complete audits to `reviewContext.ts`
+(216 lines), including project eligibility, the 40 full and 200 compact document limits, document
+facts and START HERE sections. The worker entry goes from 2,674 to 2,463 lines and retains its ten exports.
+
+Step 10 moves the audit history readers and their row types to `auditMemory.ts` (166 lines).
+The activity reader and packet builder share the 30-day window. Prior recommendation decisions
+use a 90-day window. The worker entry goes from 2,463 to 2,332 lines and retains its ten exports.
 
 ### Local baseline
 

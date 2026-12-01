@@ -41,7 +41,7 @@ import {
 	type StoredMention
 } from './mentions';
 
-export const MENTION_READER_VERSION = 1;
+export const MENTION_READER_VERSION = 2;
 
 /** Entries and links a reader made (not the user, an import, chat or research). */
 export const READER_VIA = new Set<string>(['task', 'backfill', 'system']);
@@ -61,6 +61,7 @@ export interface SyncRecordMentionsInput {
 	fields: MentionFields;
 	/** Names the reader found this time, already filed (entry ids). */
 	reader: MentionReaderName[];
+	unresolvedIds?: string[];
 	/**
 	 * The reader read the whole text (tasks: the model reads title + description), so a
 	 * reader-made link to a name it no longer reports goes. Documents keep a link while any
@@ -409,7 +410,14 @@ export async function loadFullerNames(
 	const all = Object.values(fields)
 		.map((t) => normalizeKnowledgeName(t ?? ''))
 		.join('\n');
-	return ((data ?? []) as EntityInfo[])
+	const rows = (data ?? []) as EntityInfo[];
+	const counts = new Map<string, number>();
+	for (const e of rows) {
+		const key = normalizeKnowledgeName(e.name);
+		counts.set(key, (counts.get(key) ?? 0) + 1);
+	}
+	return rows
+		.filter((e) => counts.get(normalizeKnowledgeName(e.name)) === 1)
 		.filter((row) => {
 			const name = normalizeKnowledgeName(row.name);
 			return (
@@ -444,7 +452,7 @@ export async function syncRecordMentions(
 	};
 
 	// 1. What's there: this owner's mentions and links on the record.
-	const [mentionRes, linkRes] = await Promise.all([
+	const [mentionRes, linkRes, reviewRes] = await Promise.all([
 		db
 			.from('knowledge_mentions')
 			.select(
@@ -458,11 +466,47 @@ export async function syncRecordMentions(
 			.select('entity_id, quote, created_via')
 			.eq('owner_user_id', userId)
 			.eq('record_kind', record.kind)
+			.eq('record_id', record.id),
+		db
+			.from('knowledge_name_mentions')
+			.select('id,name,status,candidate_ids,resolved_entity_id')
+			.eq('owner_user_id', userId)
+			.eq('record_kind', record.kind)
 			.eq('record_id', record.id)
 	]);
 	if (mentionRes.error) fail('Load mentions', mentionRes.error);
 	if (linkRes.error) fail('Load links', linkRes.error);
-	const existing = (mentionRes.data ?? []) as StoredMention[];
+	if (reviewRes.error) fail('Load name reviews', reviewRes.error);
+	const blocked = new Set(input.unresolvedIds ?? []);
+	const blockedNames = new Map<string, Set<string>>();
+	for (const review of reviewRes.data ?? []) {
+		const inRecord = Object.values(input.fields).some(
+			(text) => text && findNameSpans(text, review.name).length
+		);
+		if (!inRecord && review.status === 'pending' && !dryRun) {
+			const { error } = await db
+				.from('knowledge_name_mentions')
+				.delete()
+				.eq('id', review.id)
+				.eq('owner_user_id', userId)
+				.eq('status', 'pending');
+			if (error) fail('Retire outdated name review', error);
+		}
+		for (const id of review.candidate_ids)
+			if (id !== review.resolved_entity_id) {
+				blocked.add(id);
+				const names = blockedNames.get(id) ?? new Set<string>();
+				names.add(normalizeKnowledgeName(review.name));
+				blockedNames.set(id, names);
+			}
+	}
+	const ambiguous = (id: string, name: string) =>
+		blocked.has(id) &&
+		(!blockedNames.has(id) || blockedNames.get(id)!.has(normalizeKnowledgeName(name)));
+	const allMentions = (mentionRes.data ?? []) as StoredMention[];
+	const existing = allMentions.filter(
+		(m) => m.status !== 'active' || m.made_by !== 'reader' || !ambiguous(m.entity_id, m.text)
+	);
 	const links = (linkRes.data ?? []) as Array<{
 		entity_id: string;
 		quote: string | null;
@@ -491,7 +535,11 @@ export async function syncRecordMentions(
 		const e = entities.get(id);
 		if (!e || e.status !== 'active') continue;
 		readerIds.add(id);
-		reader.push({ entityId: id, kind: e.kind, names: namesOf(id, r.names) });
+		reader.push({
+			entityId: id,
+			kind: e.kind,
+			names: namesOf(id, r.names).filter((n) => !ambiguous(id, n))
+		});
 	}
 	// Linked entries the reader didn't report: their names are tagged wherever they appear.
 	const linked: MentionReaderName[] = [];
@@ -500,14 +548,20 @@ export async function syncRecordMentions(
 		const e = entities.get(id);
 		if (!e || e.status !== 'active' || !PEOPLE_AND_ORGS.has(e.kind) || readerIds.has(id))
 			continue;
+		const names = namesOf(id).filter(
+			(n) => !READER_VIA.has(link.created_via) || !ambiguous(id, n)
+		);
+		if (!names.length) continue;
 		if (linked.some((l) => l.entityId === id)) continue;
-		linked.push({ entityId: id, kind: e.kind, names: namesOf(id) });
+		linked.push({ entityId: id, kind: e.kind, names });
 	}
 	// First anchoring of this record: recover where names were from the links' quotes.
 	const seeds: Array<{ entityId: string; anchor: MentionAnchor }> = [];
 	if (!existing.length) {
 		for (const link of links) {
 			const e = entities.get(link.entity_id);
+			if (e && ambiguous(link.entity_id, e.name) && READER_VIA.has(link.created_via))
+				continue;
 			if (!e || !link.quote || !PEOPLE_AND_ORGS.has(e.kind) || e.status === 'hidden')
 				continue;
 			const anchor = anchorFromQuote(link.quote, e.name, 'content');
@@ -534,11 +588,13 @@ export async function syncRecordMentions(
 		seeds: seeds.map((s) => ({ ...s, entityId: live(s.entityId) })),
 		reader,
 		linked,
-		fuller: fuller.map((f) => ({
-			entityId: f.entityId,
-			kind: f.info.kind,
-			names: [f.info.name]
-		})),
+		fuller: fuller
+			.filter((f) => !ambiguous(f.entityId, f.info.name))
+			.map((f) => ({
+				entityId: f.entityId,
+				kind: f.info.kind,
+				names: [f.info.name]
+			})),
 		kinds
 	});
 	report.counts = plan.counts;
@@ -583,6 +639,8 @@ export async function syncRecordMentions(
 					await reviveOrphanEntries(db, userId, [
 						{ kind: old.kind, name: correction.to }
 					]);
+			} else if (usable.length > 1) {
+				continue;
 			} else if (rows.some((r) => r.status === 'hidden' && r.hidden_reason !== 'orphan')) {
 				// The user hid that name ("not a thing"): don't file it; the tag just goes.
 				report.deleted.push({ entityId: old.id, name: old.name, text: correction.from });
@@ -618,6 +676,9 @@ export async function syncRecordMentions(
 		} else if (folded.get(old.id) === newId) {
 			result.action = 'fold';
 			result.why = 'already folded in this read';
+		} else if (newId && (await store.rejectedPairs([old.id, newId])).length) {
+			result.action = 'retag';
+			result.why = 'Previously marked as different people';
 		} else if (strong && readerOnly(old, invested)) {
 			result.action = 'fold';
 			result.why = `“${correction.from}” was corrected to “${correction.to}”; the old entry was only read from your work`;
@@ -793,7 +854,7 @@ export async function syncRecordMentions(
 	const removable = links.filter((link) => {
 		const id = live(link.entity_id);
 		if (!READER_VIA.has(link.created_via) || present.has(id)) return false;
-		if (plan.removedByUser.has(id)) return true;
+		if (blocked.has(id) || plan.removedByUser.has(id)) return true;
 		// Every tag sat inside a fuller name: the reader only ever saw part of that name.
 		if (plan.absorbed.has(id)) return true;
 		if (readerIds.has(id)) return false;
@@ -814,6 +875,7 @@ export async function syncRecordMentions(
 			.eq('owner_user_id', userId)
 			.eq('record_kind', record.kind)
 			.eq('record_id', record.id)
+			.in('created_via', [...READER_VIA])
 			.in(
 				'entity_id',
 				removable.map((l) => l.entity_id)
@@ -823,7 +885,7 @@ export async function syncRecordMentions(
 
 	// 5. Orphans: reader-made entries with no link left anywhere are hidden (reversible).
 	const lost = [...new Set(removable.map((l) => live(l.entity_id)))].filter(
-		(id) => !folded.has(id)
+		(id) => !folded.has(id) && !blocked.has(id)
 	);
 	if (lost.length) {
 		const investedLost = await entriesWithUserFacts(db, userId, lost);

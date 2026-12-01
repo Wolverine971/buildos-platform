@@ -19,9 +19,11 @@ import { foldOrgName, normalizeKnowledgeName } from './normalize';
 type Row = Record<string, any>;
 
 const UNIQUE: Record<string, (row: Row) => string | null> = {
+	knowledge_name_mentions: (r) =>
+		[r.owner_user_id, r.record_kind, r.record_id, r.kind, r.normalized_name].join('|'),
 	knowledge_facts: (r) => `${r.dedupe_key}|${r.scope}|${r.owner_user_id}`,
 	knowledge_entity_keys: (r) => `${r.key_type}|${r.key_value}|${r.scope}|${r.owner_user_id}`,
-	knowledge_entities: (r) => (r.is_self ? `self|${r.owner_user_id}` : null),
+	knowledge_entities: (r) => (r.is_self ? `self|${r.owner_user_id}` : r.id),
 	knowledge_fact_sources: (r) => `${r.fact_id}|${r.source_id}`,
 	knowledge_record_links: (r) =>
 		`${r.entity_id}|${r.owner_user_id}|${r.record_kind}|${r.record_id}`,
@@ -54,7 +56,8 @@ function withGenerated(table: string, row: Row): Row {
 		out.dedupe_key = `${out.entity_id}|${out.predicate}|${out.object_entity_id ?? String(out.value_text).trim().toLowerCase()}`;
 	}
 	if (table === 'knowledge_sources') out.captured_at ??= now;
-	if (table === 'knowledge_merge_candidates') out.status ??= 'pending';
+	if (table === 'knowledge_merge_candidates' || table === 'knowledge_name_mentions')
+		out.status ??= 'pending';
 	return out;
 }
 
@@ -74,6 +77,34 @@ class FakeDb {
 		return new FakeQuery(this, table);
 	}
 	async rpc(fn: string, args: Row) {
+		if (fn === 'knowledge_reject_merge') {
+			const candidate = this.rows('knowledge_merge_candidates').find(
+				(c) => c.id === args.p_candidate
+			);
+			const ids: string[] = (
+				candidate ? [candidate.entity_a, candidate.entity_b] : args.p_ids
+			)
+				.slice()
+				.sort();
+			for (const [i, a] of ids.entries())
+				for (const b of ids.slice(i + 1)) {
+					const row = this.rows('knowledge_merge_candidates').find(
+						(c) =>
+							c.entity_a === a &&
+							c.entity_b === b &&
+							c.owner_user_id === args.p_viewer
+					);
+					if (row) row.status = 'rejected';
+					else
+						await this.from('knowledge_merge_candidates').insert({
+							entity_a: a,
+							entity_b: b,
+							owner_user_id: args.p_viewer,
+							status: 'rejected'
+						});
+				}
+			return { data: null, error: null };
+		}
 		if (fn === 'knowledge_search') {
 			const viewer = args.p_viewer;
 			const term = normalizeKnowledgeName(args.p_query);
@@ -522,7 +553,7 @@ describe('KnowledgeStore.record', () => {
 		).toHaveLength(2);
 		const phone = db.rows('knowledge_facts').find((f) => f.predicate === 'phone');
 		expect(phone?.value_text).toBe('+14105550101');
-		expect(db.rows('knowledge_entity_keys').some((k) => k.key_type === 'phone')).toBe(true);
+		expect(phone?.identity_keys).toContainEqual({ type: 'phone', value: '+14105550101' });
 	});
 
 	it('never lets enrichment overwrite a single-valued fact the user recorded', async () => {
@@ -882,7 +913,8 @@ describe('KnowledgeStore identity', () => {
 		const before = people(db, alice).length;
 		const receipt = await store.record(craig, { via: 'system' });
 		expect(people(db, alice)).toHaveLength(before);
-		expect(receipt.entities[0]).toMatchObject({ matched: 'name' });
+		expect(receipt.entities).toEqual([]);
+		expect(receipt.unresolved_ids).toHaveLength(2);
 	});
 
 	describe('merging by hand', () => {
@@ -921,6 +953,87 @@ describe('KnowledgeStore identity', () => {
 			expect(await store.listNameTwins()).toEqual([]);
 			// The pending "same person?" questions for those pairs are answered too.
 			expect(await store.listMergeCandidates()).toEqual([]);
+		});
+
+		it('reviews a first name shared by two full names and uses a corroborated number on a separate task', async () => {
+			const { db, store } = setup();
+			const a = (await store.record(person('Craig West'), { via: 'manual' })).entities[0]!.id;
+			await store.record(person('Craig East'), { via: 'manual' });
+			await store.record(
+				{
+					entities: [],
+					facts: [{ subject: a, predicate: 'phone', value: '+14105550123' }]
+				},
+				{ via: 'manual' }
+			);
+			const task = (id: string, withPhone: boolean) => ({
+				...person('Craig'),
+				facts: withPhone
+					? [{ subject: 'p', predicate: 'phone', value: '+14105550123' }]
+					: [],
+				links: [
+					{
+						entity: 'p',
+						record_kind: 'task' as const,
+						record_id: id,
+						quote: 'Meet Craig'
+					}
+				]
+			});
+			expect(
+				(await store.record(task(randomUUID(), false), { via: 'task' })).unresolved_ids
+			).toHaveLength(2);
+			expect(
+				(await store.record(task(randomUUID(), true), { via: 'task' })).entities[0]?.id
+			).toBe(a);
+			expect(db.rows('knowledge_name_mentions')).toHaveLength(1);
+		});
+
+		it('never offers or starts a group containing a pair marked different', async () => {
+			const { store } = setup();
+			const { a, b } = await twoCraigs(store);
+			const c = (await store.record(person('Craig'), { via: 'chat' })).entities[0]!.id;
+			await store.markDifferent([a, b]);
+			const twins = await store.listNameTwins();
+			expect(twins.map((t) => t.ids.sort().join('|')).sort()).toEqual(
+				[
+					[a, c],
+					[b, c]
+				]
+					.map((p) => p.sort().join('|'))
+					.sort()
+			);
+			await expect(store.mergeMany(c, [a, b])).rejects.toThrow('marked as different');
+		});
+
+		it('queues one quoted name per record, remembers dismissal and applies a choice only there', async () => {
+			const { db, store } = setup();
+			const { a, b } = await twoCraigs(store);
+			const task = randomUUID(),
+				doc = randomUUID();
+			const batch = (kind: 'task' | 'document', id: string) => ({
+				...person('Craig'),
+				facts: [{ subject: 'p', predicate: 'phone', value: '+14105550123' }],
+				links: [{ entity: 'p', record_kind: kind, record_id: id, quote: 'Call Craig' }]
+			});
+			for (let i = 0; i < 2; i++) await store.record(batch('task', task), { via: 'task' });
+			await store.record(batch('document', doc), { via: 'system', dryRun: true });
+			expect(db.rows('knowledge_name_mentions')).toHaveLength(1);
+			await store.record(batch('document', doc), { via: 'system' });
+			const [t, d] = db.rows('knowledge_name_mentions');
+			expect(t!.candidate_ids.sort()).toEqual([a, b].sort());
+			expect(t!.quote).toBe('Call Craig');
+			expect(db.rows('knowledge_record_links')).toHaveLength(0);
+			expect(db.rows('knowledge_facts')).toHaveLength(0);
+			Object.assign(t!, { status: 'resolved', resolved_entity_id: b });
+			d!.status = 'dismissed';
+			expect((await store.record(batch('task', task), { via: 'task' })).entities[0]?.id).toBe(
+				b
+			);
+			expect(
+				(await store.record(batch('document', doc), { via: 'system' })).entities
+			).toEqual([]);
+			expect(db.rows('knowledge_record_links').map((l) => l.entity_id)).toEqual([b]);
 		});
 
 		it('does not call one entry a pair when hundreds were created in the same instant', async () => {
@@ -1347,6 +1460,51 @@ describe('KnowledgeStore identity', () => {
 		});
 	});
 
+	it('recovers an imported row if a retry follows entity creation before its keys were saved', async () => {
+		const { db, store } = setup();
+		const batch = {
+			entities: [
+				{
+					ref: 'p',
+					kind: 'person' as const,
+					name: 'Craig',
+					keys: [{ type: 'external' as const, value: 'contact-row:vcard:row' }]
+				}
+			],
+			facts: []
+		};
+		const first = await store.record(batch, { via: 'import' });
+		db.tables.set('knowledge_entity_keys', []);
+		const retry = await store.record(batch, { via: 'import' });
+		expect(retry.entities[0]?.id).toBe(first.entities[0]!.id);
+		expect(db.rows('knowledge_entities')).toHaveLength(1);
+		expect(db.rows('knowledge_entity_keys')).toHaveLength(1);
+	});
+
+	it('retains conflicting identifier owners, independent of key order, and replays the disputed row', async () => {
+		const { db, store } = setup();
+		const input = (
+			ref: string,
+			keys: Array<{ type: 'email' | 'linkedin' | 'external'; value: string }>
+		) => ({ entities: [{ ref, kind: 'person' as const, name: 'Alex Kim', keys }], facts: [] });
+		const mail = { type: 'email' as const, value: 'shared@example.org' },
+			profile = { type: 'linkedin' as const, value: 'in/alex-two' };
+		const a = (await store.record(input('a', [mail]), { via: 'import' })).entities[0]!.id;
+		const b = (await store.record(input('b', [profile]), { via: 'import' })).entities[0]!.id;
+		const replay = { type: 'external' as const, value: 'contact-row:vcard:stable' };
+		const c = (await store.record(input('c', [mail, profile, replay]), { via: 'import' }))
+			.entities[0]!.id;
+		expect(new Set([a, b, c]).size).toBe(3);
+		expect(
+			(await store.record(input('c', [profile, mail, replay]), { via: 'import' }))
+				.entities[0]!.id
+		).toBe(c);
+		const pairs = db
+			.rows('knowledge_merge_candidates')
+			.map((r) => [r.entity_a, r.entity_b].sort().join('|'));
+		for (const id of [a, b]) expect(pairs).toContain([id, c].sort().join('|'));
+	});
+
 	it('never folds two LinkedIn profiles with the same name into one person', async () => {
 		const { db, alice, store } = setup();
 		// Already mentioned in a task, without a profile.
@@ -1361,7 +1519,8 @@ Ann,Bee,https://www.linkedin.com/in/ann-100%-bee,,Acme,CTO,01 Jan 2024
 `;
 		await importFile(store, 'Connections.csv', csv);
 		await importFile(store, 'Connections.csv', csv);
-		expect(people(db, alice)).toEqual(['Ann Bee', 'John Smith', 'John Smith']);
+		expect(people(db, alice)).toEqual(['Ann Bee', 'John Smith', 'John Smith', 'John Smith']);
+		expect(db.rows('knowledge_merge_candidates').length).toBeGreaterThan(0);
 	});
 });
 
@@ -1817,12 +1976,12 @@ describe('focus brief: everything known about one entry, before the chat starts'
 
 describe('a phone import after a LinkedIn import', () => {
 	const LINKEDIN_FIRST = `First Name,Last Name,URL,Email Address,Company,Position,Connected On
-Maya,Chen,https://www.linkedin.com/in/maya-chen,,The Cadre,Deployment Strategist,03 Feb 2025
+Maya,Chen,https://www.linkedin.com/in/maya-chen,maya@example.org,The Cadre,Deployment Strategist,03 Feb 2025
 Michael,Smith,https://www.linkedin.com/in/michael-smith,,Palantir,Engineer,16 Nov 2026
 `;
 	const PHONE = [
 		// Same full name as the LinkedIn person, with an older job on the card.
-		'BEGIN:VCARD\nVERSION:3.0\nN:Chen;Maya;;;\nFN:Maya Chen\nORG:OldCo;\nTITLE:Analyst\nTEL;type=CELL:(410) 555-0101\nEND:VCARD',
+		'BEGIN:VCARD\nVERSION:3.0\nN:Chen;Maya;;;\nFN:Maya Chen\nEMAIL:maya@example.org\nORG:OldCo;\nTITLE:Analyst\nTEL;type=CELL:(410) 555-0101\nEND:VCARD',
 		// A nickname of the other LinkedIn person: a new card (the endpoint asks "same person?").
 		'BEGIN:VCARD\nVERSION:3.0\nN:Smith;Mike;;;\nFN:Mike Smith\nTEL;type=CELL:(410) 555-0102\nEND:VCARD',
 		// Someone new, at the LinkedIn company written without "The".
@@ -1873,7 +2032,7 @@ Michael,Smith,https://www.linkedin.com/in/michael-smith,,Palantir,Engineer,16 No
 					: null
 			]);
 
-	it('lands a same-name contact on the LinkedIn person and keeps the newer job current', async () => {
+	it('lands a contact with the same email and full name on the LinkedIn person and keeps the newer job current', async () => {
 		const { db, alice } = await linkedInThenPhone({ via: 'import', fillOnly: true });
 		expect(people(db, alice)).toEqual(['Jin Park', 'Maya Chen', 'Michael Smith', 'Mike Smith']);
 		const maya = entity(db, 'Maya Chen')[0]!;
@@ -1977,7 +2136,7 @@ Michael,Smith,https://www.linkedin.com/in/michael-smith,,Palantir,Engineer,16 No
 			receipt.entities.filter((e) => e.ref !== 'self').map((e) => [e.name, e.matched])
 		);
 		expect(outcome).toEqual({
-			'Maya Chen': 'name',
+			'Maya Chen': 'key',
 			'Mike Smith': 'created',
 			'Jin Park': 'created',
 			OldCo: 'created',
@@ -2009,6 +2168,9 @@ Michael,Smith,https://www.linkedin.com/in/michael-smith,,Palantir,Engineer,16 No
 				.map((k) => [k.key_type, k.run_id === run])
 				.sort()
 		).toEqual([
+			['email', false],
+			['external', false],
+			['external', true],
 			['linkedin', false],
 			['phone', true]
 		]);

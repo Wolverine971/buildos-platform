@@ -48,6 +48,7 @@
 	import KnowledgeImportDialog from '$lib/components/knowledge/KnowledgeImportDialog.svelte';
 	import KnowledgeEnrichDialog from '$lib/components/knowledge/KnowledgeEnrichDialog.svelte';
 	import KnowledgeMergeDialog from '$lib/components/knowledge/KnowledgeMergeDialog.svelte';
+	import KnowledgeNameMentions from '$lib/components/knowledge/KnowledgeNameMentions.svelte';
 	import KnowledgeCleanup from '$lib/components/knowledge/KnowledgeCleanup.svelte';
 	import KnowledgeSourceTags from '$lib/components/knowledge/KnowledgeSourceTags.svelte';
 	import KnowledgeReviewDetails from '$lib/components/knowledge/KnowledgeReviewDetails.svelte';
@@ -189,6 +190,7 @@
 	let addOpen = $state(false);
 	let duplicates = $state<KnowledgeReviewList['candidates']>([]);
 	let duplicatesOpen = $state(false);
+	let nameMentionsOpen = $state(false);
 	/** Same kind + exact name, your own ("Craig" ×3): one merge each. */
 	let twins = $state<KnowledgeReviewList['twins']>([]);
 	/** What tells each entry in the review apart (job, LinkedIn, phone, where it's used), by id. */
@@ -208,17 +210,13 @@
 	);
 	/** The review card with a merge or an answer in flight. */
 	let twinBusy = $state<string | null>(null);
-	const twinKey = (group: { kind: string; name: string }) => `twin:${group.kind}:${group.name}`;
-	// A "same person?" pair inside a same-name group is answered by that group.
-	const twinOf = $derived(
-		new Map(twins.flatMap((t) => t.ids.map((id) => [id, t.ids[0]!] as const)))
-	);
+	const twinKey = (group: { ids: string[] }) => `twin:${[...group.ids].sort().join('|')}`;
+	// Once a pair is marked different, two remaining same-name reviews can share one entry.
 	const pairQuestions = $derived(
 		duplicates.filter(
 			(d) =>
 				d.origin === 'identity' ||
-				!twinOf.has(d.a.id) ||
-				twinOf.get(d.a.id) !== twinOf.get(d.b.id)
+				!twins.some((group) => group.ids.includes(d.a.id) && group.ids.includes(d.b.id))
 		)
 	);
 	const reviewCount = $derived(pairQuestions.length + twins.length);
@@ -725,6 +723,12 @@
 		clearReviewError(key);
 		try {
 			const preview = await knowledgeApi.mergePreview(group.ids);
+			if (preview.different_pairs?.length) {
+				void refreshDuplicates();
+				throw new Error(
+					'You marked entries in this group as different. Review the remaining pairs.'
+				);
+			}
 			const keep = preview.entries.find((e) => e.id === preview.suggested_keep);
 			if (!keep || preview.entries.length < 2) {
 				void refreshDuplicates();
@@ -1343,6 +1347,23 @@
 									</button>
 								</div>
 							{/if}
+							<div class="flex items-center gap-3 px-3 py-2">
+								<ListChecks
+									class="h-4 w-4 shrink-0 text-muted-foreground"
+									aria-hidden="true"
+								/>
+								<span class="min-w-0 flex-1 text-sm text-foreground"
+									>Names in tasks and documents</span
+								>
+								<button
+									type="button"
+									class={tidyAction}
+									onclick={() => {
+										tidyOpen = false;
+										nameMentionsOpen = true;
+									}}>Review names</button
+								>
+							</div>
 							{#if !companyLocate.live}
 								<div class="empty:hidden">
 									<KnowledgeLocateBanner
@@ -2103,6 +2124,18 @@
 		onClose={closeMerge}
 		{onMerged}
 	/>
+{/if}
+
+{#if nameMentionsOpen}
+	<ErrorBoundary area="name review">
+		<KnowledgeNameMentions
+			onClose={() => (nameMentionsOpen = false)}
+			onLinked={(id) => {
+				forgetWhere((entryId) => entryId === id);
+				void refresh();
+			}}
+		/>
+	</ErrorBoundary>
 {/if}
 
 {#if enrichEntries}

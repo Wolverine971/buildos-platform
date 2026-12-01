@@ -98,6 +98,22 @@ describe('normalizePhone', () => {
 });
 
 describe('normalizeExtractedTaskEntities', () => {
+	it('grounds the actual person or organization name in the supplied quote', () => {
+		const text = 'Call Pat Lee about the proposal from Pathfinder.';
+		const { entities } = normalizeExtractedTaskEntities(
+			{
+				entities: [
+					{ kind: 'person', value: 'Evelyn Park', quote: 'the proposal' },
+					{ kind: 'person', value: 'Pat', quote: 'Pathfinder' },
+					{ kind: 'org', value: 'Acme', quote: 'the proposal' },
+					{ kind: 'person', value: 'Pat Lee', quote: 'Call Pat Lee' }
+				]
+			},
+			text
+		);
+		expect(entities.map((e) => e.value)).toEqual(['Pat Lee']);
+	});
+
 	it('keeps checked entities, drops invented ones, and marks the owner', () => {
 		const { entities, dropped } = normalizeExtractedTaskEntities(
 			{

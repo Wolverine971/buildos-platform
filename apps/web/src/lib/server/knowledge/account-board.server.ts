@@ -86,10 +86,19 @@ export async function loadAccountBoard(supabase: unknown, userId: string): Promi
 				.order('id')
 		),
 		selfId
-			? readAll<{ object_entity_id: string | null; qualifiers: Json }>(() =>
+			? readAll<{
+					object_entity_id: string | null;
+					qualifiers: Json;
+					knowledge_fact_sources?: Array<{
+						qualifiers: Json;
+						source: { meta: Json } | null;
+					}>;
+				}>(() =>
 					db
 						.from('knowledge_facts')
-						.select('object_entity_id, qualifiers')
+						.select(
+							'object_entity_id, qualifiers, knowledge_fact_sources(qualifiers,source:knowledge_sources(meta))'
+						)
 						.eq('entity_id', selfId)
 						.eq('predicate', 'knows')
 						.eq('status', 'active')
@@ -129,7 +138,30 @@ export async function loadAccountBoard(supabase: unknown, userId: string): Promi
 		people: people.map((p) => ({ id: p.id, name: p.name, employerIds: employers.get(p.id) })),
 		facts,
 		linkedinKeys,
-		knows,
+		knows: knows.flatMap((edge) => [
+			edge,
+			...(edge.knowledge_fact_sources ?? []).flatMap((c) => {
+				const format = c.source?.meta?.format;
+				const via =
+					c.qualifiers?.via ??
+					(
+						{
+							vcard: 'phone',
+							google_csv: 'phone',
+							linkedin_csv: 'linkedin',
+							instagram_zip: 'instagram'
+						} as Record<string, string>
+					)[String(format)];
+				return typeof via === 'string'
+					? [
+							{
+								object_entity_id: edge.object_entity_id,
+								qualifiers: { ...c.qualifiers, via }
+							}
+						]
+					: [];
+			})
+		]),
 		absences
 	});
 	const rejected = new Map<string, Set<string>>();
@@ -160,6 +192,7 @@ export async function loadAccountBoard(supabase: unknown, userId: string): Promi
 			values: row.values,
 			handles: row.handles ?? {},
 			absent: (row.absent ?? []).filter(isAccountPlatform),
+			...(rejected.has(row.id) ? { different_from: [...rejected.get(row.id)!] } : {}),
 			suggestions: list
 		};
 	});
