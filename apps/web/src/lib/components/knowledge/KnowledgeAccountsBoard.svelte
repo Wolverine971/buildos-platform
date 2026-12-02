@@ -679,7 +679,7 @@
 															aria-hidden="true"
 														/> Same
 														<kbd
-															class="hidden text-[10px] opacity-70 sm:inline"
+															class="hidden text-2xs opacity-70 sm:inline"
 															>{i + 1}</kbd
 														>
 													</button>
