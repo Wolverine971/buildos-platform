@@ -3,7 +3,7 @@
 
 # 171 — Worker job safety net (Codex run)
 
-**Status:** W0 mapped. W1 verified. W2 live in production. W3 voice-note transcription verified. Other W3 jobs and W4 remain open. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P2
+**Status:** W0 mapped. W1 verified. W2 live in production. W3 voice-note transcription and asset image OCR verified. Other W3 jobs and W4 remain open. · **Opened:** 2026-11-28 · **Owner:** Codex · **Pri:** P2
 
 **DJ (2026-11-28):** has spare Codex usage and wants it spent on a big, finishable job inside BuildOS. Picked "give the worker a safety net".
 
@@ -208,7 +208,20 @@ python3 scripts/database/current_schema.py --check voice_note_transcription_disp
 pnpm db:rehearse supabase/migrations/20261130030052_fence_voice_note_transcription_dispatch.sql --role-probe --check supabase/tests/voice_note_transcription_dispatch.check.sql
 ```
 
-OCR, indexing and the other W3 paid-read jobs remain open.
+### W3 asset image OCR verification
+
+Tested `75f9f42e2`. Upload completion and explicit re-read now use the same transactional queue admission. Two database sessions competing for one revision get one paid dispatch. Replaying after a lost response preserves that hold. A user with write access can request a new revision after failure. Credit and rate rejections release only the issuing attempt. PDF file extraction runs locally.
+
+The worker, PDF and transcription suites passed 64 tests. The upload, re-read and storage-location suites passed 18. The production-schema rehearsal passed the role probe and all standing checks. Removing the receipt check sent an unexpected HTTP request. Removing the per-revision unique constraint let a stale status reset authorize a second payment.
+
+```sh
+test-gate run env VITEST_MAX_WORKERS=1 pnpm --filter @buildos/worker exec vitest run tests/assetOcrWorker.test.ts src/workers/assets/pdfAssetWorker.test.ts tests/voiceNoteTranscriptionJob.test.ts tests/voiceNoteStorage.test.ts
+test-gate run env VITEST_MAX_WORKERS=1 pnpm --filter @buildos/web exec vitest run complete/server.test.ts ocr/reprocess/server.test.ts src/routes/api/onto/assets/shared.storage-location.test.ts
+python3 scripts/database/current_schema.py --check asset_image_ocr_dispatch.check.sql --check voice_note_transcription_dispatch.check.sql
+pnpm db:rehearse supabase/migrations/20261202004250_fence_asset_image_ocr_dispatch.sql --role-probe --check supabase/tests/asset_image_ocr_dispatch.check.sql
+```
+
+Indexing and the other W3 paid-read jobs remain open. The separate on-demand PDF picture-reading endpoint was outside this background job check.
 
 ## Not covered by this run
 
