@@ -16,3 +16,4 @@ LinkedIn suggested comments were too long, AI-sounding, and always tried to "add
 - Only mention BuildOS when it's genuinely natural and transparent
 - Read the comment back and ask: "Would a real person type this quickly on their phone?" If no, it's too polished.
 - Vary comment lengths - some short cheerleader, some medium value-add, not all the same length
+- Same person as on Instagram: the banned patterns in `.claude/skills/instagram/references/comment-tone.md` apply here too (no "genuinely curious —" openers, no hedge stacks, no performed humility). One move at full conviction.

@@ -294,7 +294,7 @@ Content-Type: application/json
 				</p>
 			</div>
 
-			<!-- Provider chips — mirrors the "Works with" row in /landing-v2 -->
+			<!-- Provider chips -->
 			<div class="mx-auto max-w-3xl mb-10">
 				<div
 					class="text-center text-2xs uppercase tracking-[0.22em] text-muted-foreground mb-3"

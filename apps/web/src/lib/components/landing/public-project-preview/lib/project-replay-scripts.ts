@@ -1,6 +1,6 @@
 // apps/web/src/lib/components/landing/public-project-preview/lib/project-replay-scripts.ts
 // Scripted passages accompany real documents in the public examples.
-import { FADING_CROWN_PROJECT_ID } from '../../home-variants/fading-crown';
+import { FADING_CROWN_PROJECT_ID } from './public-project-types';
 import { HAIL_MARY_PROJECT_ID } from './public-project-types';
 
 export interface ReplaySource {

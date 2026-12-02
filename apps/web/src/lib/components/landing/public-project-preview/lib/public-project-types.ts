@@ -10,8 +10,8 @@
 import type { GraphSourceData } from '$lib/components/ontology/graph/lib/graph.types';
 import type { OntoEvent } from '$lib/types/onto';
 import type { DocStructure } from '$lib/types/onto-api';
-import { FADING_CROWN_PROJECT_ID } from '../../home-variants/fading-crown';
-
+/** The featured public example project, "Fading Crown" (owned by the demo account). */
+export const FADING_CROWN_PROJECT_ID = 'e81e7114-b6f7-4013-8052-13c792b6fdc5';
 export const HAIL_MARY_PROJECT_ID = '33333333-3333-3333-3333-333333333333';
 
 /** Art direction for the public gallery until a project has its own saved tile. */

@@ -185,9 +185,9 @@ the missing piece is context - not intelligence.
 When someone hypes AI productivity:
 
 ```
-genuinely curious - are you measuring the actual time spent? including debugging, re-prompting, and fixing the "almost right" outputs?
+are you measuring the actual time though? debugging, re-prompting, fixing the "almost right" outputs?
 
-not being cynical. I use AI every day. but I've also learned the hard way that "faster" isn't always faster.
+I use AI every day. "faster" isn't always faster.
 ```
 
 ### Topic 2: The Design Problem (Gas Town Angle)

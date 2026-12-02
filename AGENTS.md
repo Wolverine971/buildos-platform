@@ -19,6 +19,9 @@ learn from the code. Add a line only after an agent gets the same thing wrong tw
   hook limits heavy runs; follow its message when it makes you wait.
 - Pick tests by the user-visible failure they catch:
   [verification workflow](docs/testing/README.md#verification-workflow).
+- Local dev reads and writes production. Before debugging a weird failure, applying a migration,
+  changing dependencies, or checking the app in a browser, read
+  [AGENT_GOTCHAS.md](docs/testing/AGENT_GOTCHAS.md); add to it when you hit a new trap.
 
 ## Paid tests need explicit approval, every run
 

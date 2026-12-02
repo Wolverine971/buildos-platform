@@ -18,6 +18,10 @@ owning tests without treating test names as executable coverage.
 A test that needs a signed-in user signs in as the one test account; see
 [test accounts](./TEST_ACCOUNTS.md).
 
+Traps that have cost agents time or money (local dev hits production, dev-server breaks,
+migration and lockfile pitfalls, browser layout checks) are in
+[agent gotchas](./AGENT_GOTCHAS.md).
+
 ## Runner inventory
 
 Run `pnpm test:inventory` for current workspace test scripts and file counts. It reads the

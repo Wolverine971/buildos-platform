@@ -35,7 +35,6 @@ const META_PAGEVIEW_ROUTE_IDS = new Set([
 	'/contact',
 	'/beta',
 	'/investors',
-	'/landing-v2',
 	'/road-map',
 	'/help',
 	'/privacy',

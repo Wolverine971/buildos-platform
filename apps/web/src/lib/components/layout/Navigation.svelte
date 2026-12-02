@@ -159,18 +159,10 @@
 	let navHidden = $state(false);
 
 	const currentPath: string = $derived(page.url.pathname);
-	// Preview D has its own workflow and proof sections; other public routes keep the live-home links.
-	const publicNavItems = $derived(
-		currentPath === '/home-d'
-			? [
-					{ href: '#d-how', label: 'How it works' },
-					{ href: '#d-proof', label: 'What it does' }
-				]
-			: [
-					{ href: '/#loop', label: 'How it works' },
-					{ href: '/#agents', label: 'Agent context' }
-				]
-	);
+	const publicNavItems = [
+		{ href: '/#loop', label: 'How it works' },
+		{ href: '/#agents', label: 'Agent context' }
+	];
 	const startCta = $derived(publicStartCta(currentPath));
 	const readerChat = getReaderChatContext();
 	const taskFocus = $derived.by((): ProjectFocus | null => {

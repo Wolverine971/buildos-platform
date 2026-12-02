@@ -12,7 +12,7 @@ DJ has shipped real public posts using these patterns. They worked. Default to t
   - **Confession + reframe** (harder): "I've spent ten years buying productivity apps to avoid the actual work. Not the work on my to-do list. The work of thinking clearly about what's on it."
   - **Realization frame** (softer, slower burn): "I had a realization that's been hard to shake. For years I built software the way I was taught..." — source: `docs/marketing/social-media/publish-kits/2026-05-04_linkedin-bespoke-vs-reusable.md` v3.
 - Closing lands on a practice change, a reframe, or a quiet punchline. Not a manifesto.
-- Lists his actual daily stack when relevant (ChatGPT, Codex, Claude, Claude Code, OpenClaw) — naming his own product OpenClaw inside his personal stack is fine.
+- Lists his actual daily stack when relevant (ChatGPT, Codex, Claude, Claude Code, OpenClaw). Naming OpenClaw inside his personal stack is fine.
 
 **BuildOS brand account:**
 - Second-person "you" frame. Observational, aphoristic, optimized for quote-tweets and screenshots.
@@ -51,6 +51,6 @@ DJ used to draft with a "no product name in the body" posture. On 2026-05-13 he 
 - Thought-leader energy (structured Observation → Experience → Question templates).
 - Walls of text without line breaks.
 - Leading with AI as the hero. Anti-AI doctrine still holds — lead with the felt pain.
-- Calling BuildOS "AI-powered" or any of the locked-out phrases in `project_connect_your_agents_promo.md`.
+- Calling BuildOS "AI-powered" or any phrase on the avoid list in `docs/marketing/brand/brand-guide-1-pager.md`.
 - Em-dash-heavy AI rhythm. Use line breaks for emphasis instead.
 - Soft hedges like "I'm not sure if..." in the hook. Land the claim, then complicate it later in the post.
