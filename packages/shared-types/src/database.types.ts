@@ -29894,6 +29894,10 @@ export type Database = {
         Args: { p_counts: Json; p_increment?: number; p_key: string }
         Returns: Json
       }
+      knowledge_answer_name_mention: {
+        Args: { p_entity: string; p_id: string }
+        Returns: undefined
+      }
       knowledge_cancel_share_request: {
         Args: { p_share: string; p_viewer?: string }
         Returns: Json
@@ -30001,6 +30005,10 @@ export type Database = {
           p_value: string
         }
         Returns: boolean
+      }
+      knowledge_reject_merge: {
+        Args: { p_candidate: string; p_ids: string[]; p_viewer?: string }
+        Returns: undefined
       }
       knowledge_request_share: {
         Args: {
