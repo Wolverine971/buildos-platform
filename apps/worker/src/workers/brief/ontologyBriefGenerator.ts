@@ -8,7 +8,6 @@
 
 import { supabase } from '../../lib/supabase.js';
 import type { BriefJobData } from '../shared/queueUtils.js';
-import type { Json } from '@buildos/shared-types';
 import {
 	DEEPSEEK_V4_FLASH_MODEL,
 	GPT_6_LUNA_MODEL,
@@ -879,7 +878,7 @@ export async function generateOntologyProjectBrief(
 				daily_brief_id: dailyBriefId,
 				project_id: project.project.id,
 				brief_content: briefContent,
-				metadata: metadata as unknown as Json,
+				metadata,
 				updated_at: new Date().toISOString()
 			},
 			{
@@ -1634,12 +1633,12 @@ export async function generateOntologyDailyBrief(
 		const priorityActions = linkedPriorityActions.map((action) => action.text);
 
 		// Step 8: Update the daily brief with final content
-		const finalMetadata: OntologyBriefMetadata = {
+		const finalMetadata = {
 			...metadata,
 			isReengagement,
 			daysSinceLastLogin,
 			engagementStage
-		};
+		} satisfies OntologyBriefMetadata;
 
 		throwIfAborted(signal);
 		const { data: finalBrief, error: updateError } = await supabase
@@ -1648,7 +1647,7 @@ export async function generateOntologyDailyBrief(
 				executive_summary: mainBriefContent,
 				llm_analysis: llmAnalysis,
 				priority_actions: priorityActions,
-				metadata: finalMetadata as unknown as Json,
+				metadata: finalMetadata,
 				generation_status: 'completed',
 				generation_completed_at: new Date().toISOString()
 			})

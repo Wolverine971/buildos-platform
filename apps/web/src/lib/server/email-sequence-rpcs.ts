@@ -9,8 +9,6 @@ import {
 
 type TypedSupabaseClient = SupabaseClient<Database>;
 type EmailSequenceEnrollmentRow = Database['public']['Tables']['email_sequence_enrollments']['Row'];
-type EmailSequenceEnrollmentInsert =
-	Database['public']['Tables']['email_sequence_enrollments']['Insert'];
 type EmailSequenceRow = Pick<
 	Database['public']['Tables']['email_sequences']['Row'],
 	'id' | 'key' | 'metadata'
@@ -130,15 +128,6 @@ function toEnrollment(row: EmailSequenceEnrollmentRow): EmailSequenceEnrollment 
 		...row,
 		status: row.status as EmailSequenceEnrollmentStatus,
 		metadata: metadataRecord(row.metadata)
-	};
-}
-
-function toEnrollmentInsert(
-	payload: NonNullable<LegacyWelcomeSequenceMirrorPayload>
-): EmailSequenceEnrollmentInsert {
-	return {
-		...payload,
-		metadata: payload.metadata as Json
 	};
 }
 
@@ -461,7 +450,7 @@ export class EmailSequenceRpcClient {
 
 		const { data, error } = await this.supabase
 			.from('email_sequence_enrollments')
-			.upsert(toEnrollmentInsert(payload), { onConflict: 'sequence_id,user_id' })
+			.upsert(payload, { onConflict: 'sequence_id,user_id' })
 			.select('*')
 			.maybeSingle();
 

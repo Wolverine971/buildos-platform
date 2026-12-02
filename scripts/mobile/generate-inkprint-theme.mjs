@@ -82,14 +82,14 @@ function main() {
 	const css = readFileSync(resolve(root, CSS_REL), 'utf8');
 	const out = resolve(root, OUT_REL);
 	const next = render(css);
-	if (process.argv.includes('--check')) {
-		const current = existsSync(out) ? readFileSync(out, 'utf8') : '';
-		if (stripDate(current) !== stripDate(next)) {
-			console.error(`${OUT_REL} is out of date. Run: pnpm gen:mobile-theme`);
-			process.exit(1);
-		}
+	const current = existsSync(out) ? readFileSync(out, 'utf8') : '';
+	if (stripDate(current) === stripDate(next)) {
 		console.log(`${OUT_REL} is up to date.`);
 		return;
+	}
+	if (process.argv.includes('--check')) {
+		console.error(`${OUT_REL} is out of date. Run: pnpm gen:mobile-theme`);
+		process.exit(1);
 	}
 	mkdirSync(dirname(out), { recursive: true });
 	writeFileSync(out, next);

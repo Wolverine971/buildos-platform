@@ -10,7 +10,6 @@
 import type { RequestHandler } from './$types';
 import { ApiResponse } from '$lib/utils/api-response';
 import { DOCUMENT_STATES, type DocumentState } from '$lib/types/onto';
-import type { Json } from '@buildos/shared-types';
 import { ensureTaskAccess, TASK_DOCUMENT_REL } from '../../task-document-helpers';
 import { normalizeDocumentStateInput } from '../../../shared/document-state';
 import { normalizeMarkdownInput } from '../../../shared/markdown-normalization';
@@ -261,7 +260,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			);
 		}
 
-		const edgeProps: Record<string, unknown> = {
+		const edgeProps = {
 			role,
 			origin_task_id: taskId,
 			created_at: new Date().toISOString(),
@@ -276,7 +275,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			rel: TASK_DOCUMENT_REL,
 			dst_kind: 'document',
 			dst_id: document.id,
-			props: edgeProps as Json
+			props: edgeProps
 		});
 
 		if (edgeError) {

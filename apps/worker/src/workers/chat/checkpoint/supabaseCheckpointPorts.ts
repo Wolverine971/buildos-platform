@@ -694,7 +694,7 @@ export function createSupabaseCheckpointPorts(options?: {
 				scope_mode: 'read_write',
 				allowed_ops: ['onto.document.update'],
 				change_set: changeSet as unknown as Json,
-				budgets: {} as Json,
+				budgets: {},
 				result: result as unknown as Json,
 				metrics: metrics as unknown as Json,
 				completed_at: now
@@ -747,7 +747,7 @@ export function createSupabaseCheckpointPorts(options?: {
 						log_passages: record.thinkingLog?.passageCount ?? 0,
 						error: record.error,
 						knowledge: record.knowledge
-					} as unknown as Json
+					}
 				});
 				if (error) throw error;
 			}

@@ -9,7 +9,13 @@ export const config = {
 };
 
 import type { RequestHandler } from './$types';
-import type { ChatContextType, ChatSession, Json, ProjectFocus } from '@buildos/shared-types';
+import type {
+	ChatContextType,
+	ChatSession,
+	Json,
+	JsonObject,
+	ProjectFocus
+} from '@buildos/shared-types';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
@@ -340,14 +346,14 @@ async function buildPreparedPrompt(params: {
 			nonce_sha256: nonceSha256,
 			prompt_variant: LITE_PROMPT_VARIANT,
 			context_cache_version: FASTCHAT_CONTEXT_CACHE_VERSION,
-			context_payload: preparedContextPayload as unknown as Json,
+			context_payload: preparedContextPayload as JsonObject,
 			conversation_summary: conversationSummary,
-			history_for_model: historyComposition.historyForModel as unknown as Json,
+			history_for_model: historyComposition.historyForModel as unknown as Json[],
 			history_strategy: historyComposition.strategy,
 			history_compressed: historyComposition.compressed,
 			raw_history_count: historyComposition.rawHistoryCount,
 			history_for_model_count: historyComposition.historyForModel.length,
-			prepared_surfaces: preparedSurfaces as unknown as Json,
+			prepared_surfaces: preparedSurfaces as unknown as JsonObject,
 			default_surface_profile: defaultSurfaceProfile,
 			context_payload_sha256: sha256Json(preparedContextPayload),
 			context_invalidation_token: params.contextInvalidationToken ?? null,

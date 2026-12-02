@@ -332,9 +332,9 @@ class SupabaseProjectEmailProfilePublicationStore implements ProjectEmailProfile
 				compiler_version: input.compiled.compiler_version,
 				source_snapshot_at: input.compiled.source_snapshot_at,
 				profile_hash: input.compiled.profile_hash,
-				groups: input.compiled.groups as unknown as Json,
-				diff: input.compiled.diff as unknown as Json,
-				omitted: input.compiled.omitted as unknown as Json
+				groups: input.compiled.groups,
+				diff: input.compiled.diff,
+				omitted: input.compiled.omitted
 			})
 			.select(
 				'id, profile_id, profile_version, compiler_version, source_snapshot_at, profile_hash, groups, diff, omitted'

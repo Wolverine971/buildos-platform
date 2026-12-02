@@ -3,7 +3,7 @@
 // writes with no host runtime dependency — moved out of apps/web so the shared
 // calendar write service can create and update events on either host.
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
-import type { Database, Json } from '@buildos/shared-types';
+import type { Database, Json, TablesUpdate } from '@buildos/shared-types';
 
 type OntoEventRow = Database['public']['Tables']['onto_events']['Row'];
 
@@ -102,7 +102,7 @@ export class OntoEventService {
 		input: UpdateOntoEventInput
 	): Promise<OntoEventRow> {
 		// Template system removed Dec 2025 - events use type_key only
-		const updates: Partial<OntoEventRow> = {
+		const updates: TablesUpdate<'onto_events'> = {
 			title: input.title,
 			description: input.description,
 			location: input.location,
@@ -112,9 +112,9 @@ export class OntoEventService {
 			timezone: input.timezone,
 			state_key: input.stateKey,
 			type_key: input.typeKey,
-			recurrence: input.recurrence,
+			recurrence: input.recurrence === null ? {} : input.recurrence,
 			external_link: input.externalLink,
-			props: input.props
+			props: input.props === null ? {} : input.props
 		};
 
 		const { data, error } = await client

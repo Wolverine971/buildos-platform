@@ -577,7 +577,7 @@ export class PhaseMigrationService {
 						scale: this.determinePhaseScale(params.taskCount),
 						stage: params.phase ? this.determinePhaseStage(params.phase) : 'planning'
 					}
-				} as Json,
+				},
 				created_by: params.actorId
 			})
 			.select('id')

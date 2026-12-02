@@ -55,7 +55,7 @@ export type ProjectAuditSuggestionRole =
 	| 'cleanup'
 	| 'decision_point';
 
-export interface ProjectAuditEvidenceRef {
+export type ProjectAuditEvidenceRef = {
 	entity_type:
 		| 'project'
 		| 'goal'
@@ -74,9 +74,9 @@ export interface ProjectAuditEvidenceRef {
 	reason?: string;
 	excerpt?: string;
 	updated_at?: string;
-}
+};
 
-export interface ProjectAuditDimension {
+export type ProjectAuditDimension = {
 	key: ProjectAuditDimensionKey;
 	name: string;
 	rating: ProjectAuditRating;
@@ -84,9 +84,9 @@ export interface ProjectAuditDimension {
 	evidence_refs: ProjectAuditEvidenceRef[];
 	uncertainty?: string | null;
 	recommendations?: string[];
-}
+};
 
-export interface ProjectAuditRecommendation {
+export type ProjectAuditRecommendation = {
 	title: string;
 	summary: string;
 	role?: ProjectAuditSuggestionRole;
@@ -95,9 +95,9 @@ export interface ProjectAuditRecommendation {
 	target_entity_type?: string;
 	target_entity_id?: string;
 	evidence_refs?: ProjectAuditEvidenceRef[];
-}
+};
 
-export interface ProjectAuditMaturitySnapshot {
+export type ProjectAuditMaturitySnapshot = {
 	project_age_days: number | null;
 	active_or_planning: boolean;
 	activity_day_count: number;
@@ -123,9 +123,9 @@ export interface ProjectAuditMaturitySnapshot {
 	};
 	ineligible_reasons: string[];
 	manual_bypass: boolean;
-}
+};
 
-export interface ProjectAuditTriggerSnapshot {
+export type ProjectAuditTriggerSnapshot = {
 	trigger_reason: ProjectAuditTriggerReason;
 	evaluated_at: string;
 	eligible: boolean;
@@ -138,7 +138,7 @@ export interface ProjectAuditTriggerSnapshot {
 	cooldown_until?: string | null;
 	last_audit_id?: string | null;
 	reason_summary: string;
-}
+};
 
 export interface ProjectAudit {
 	id: string;

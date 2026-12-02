@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-02T01:41:42.517Z
+// Generated on: 2026-12-02T02:26:09.094Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -43,7 +43,7 @@ export type DatabaseSchema = {
 		external_agent_caller_id: string;
 		id: string;
 		last_accessed_at: string | null;
-		payload: Json;
+		payload: NonNullable<Json>;
 		setup_token_hash: string;
 		updated_at: string;
 		user_id: string;
@@ -52,11 +52,11 @@ export type DatabaseSchema = {
 		direction: string;
 		ended_at: string | null;
 		external_agent_caller_id: string;
-		granted_scope: Json;
+		granted_scope: NonNullable<Json>;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		rejection_reason: string | null;
-		requested_scope: Json;
+		requested_scope: NonNullable<Json>;
 		started_at: string;
 		status: string;
 		updated_at: string;
@@ -65,7 +65,7 @@ export type DatabaseSchema = {
 	};
 	agent_call_tool_executions: {
 		agent_call_session_id: string;
-		args: Json;
+		args: NonNullable<Json>;
 		completed_at: string | null;
 		created_at: string;
 		entity_id: string | null;
@@ -92,7 +92,7 @@ export type DatabaseSchema = {
 		id: string;
 		media_type: string;
 		message_id: string | null;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		project_id: string | null;
 		session_id: string | null;
 		source: string;
@@ -133,7 +133,7 @@ export type DatabaseSchema = {
 		user_id: string;
 	};
 	agent_oauth_clients: {
-		allowed_scopes: Json;
+		allowed_scopes: NonNullable<Json>;
 		client_id: string;
 		client_name: string;
 		client_secret_hash: string | null;
@@ -142,14 +142,14 @@ export type DatabaseSchema = {
 		created_at: string;
 		id: string;
 		logo_uri: string | null;
-		metadata: Json;
-		redirect_uris: Json;
+		metadata: NonNullable<Json>;
+		redirect_uris: NonNullable<Json>;
 		registration_source: string;
 		status: string;
 		updated_at: string;
 	};
 	agent_oauth_grants: {
-		allowed_ops: Json;
+		allowed_ops: NonNullable<Json>;
 		allowed_project_ids: Json | null;
 		client_id: string;
 		client_profile_id: string;
@@ -185,7 +185,7 @@ export type DatabaseSchema = {
 	};
 	agent_operatives: {
 		allowed_ops: string[] | null;
-		budgets: Json;
+		budgets: NonNullable<Json>;
 		context_type: string;
 		created_at: string;
 		expected_output: string | null;
@@ -272,7 +272,7 @@ export type DatabaseSchema = {
 		attempt_key: string;
 		id: string;
 		leaf_run_id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		operation: string;
 		provider: string;
 		provider_request_id: string | null;
@@ -298,7 +298,7 @@ export type DatabaseSchema = {
 		created_at: string;
 		event_type: string;
 		id: string;
-		payload: Json;
+		payload: NonNullable<Json>;
 		run_id: string;
 		seq: number | null;
 	};
@@ -313,7 +313,7 @@ export type DatabaseSchema = {
 	};
 	agent_runs: {
 		allowed_ops: string[] | null;
-		budgets: Json;
+		budgets: NonNullable<Json>;
 		change_set: Json | null;
 		commit_started_at: string | null;
 		completed_at: string | null;
@@ -330,7 +330,7 @@ export type DatabaseSchema = {
 		label: string;
 		metrics: Json | null;
 		operative_id: string | null;
-		orchestration_state: Json;
+		orchestration_state: NonNullable<Json>;
 		parent_message_id: string | null;
 		parent_run_id: string | null;
 		parent_session_id: string | null;
@@ -372,30 +372,30 @@ export type DatabaseSchema = {
 		comparison_id: string;
 		created_at: string;
 		id: string;
-		identity: Json;
+		identity: NonNullable<Json>;
 		position: number;
-		receipts: Json;
+		receipts: NonNullable<Json>;
 		source_packet_sha256: string;
 		user_id: string;
 	};
 	agentic_chat_answer_comparison_votes: {
 		choice: string;
 		comparison_id: string;
-		label_assignment: Json;
+		label_assignment: NonNullable<Json>;
 		preferred_candidate_id: string | null;
 		reason: string;
 		revealed_at: string | null;
 		reviewer_user_id: string;
-		rubric_scores: Json;
+		rubric_scores: NonNullable<Json>;
 		voted_at: string;
 	};
 	agentic_chat_answer_comparisons: {
 		created_at: string;
 		id: string;
 		question: string;
-		rubric: Json;
+		rubric: NonNullable<Json>;
 		set_kind: string;
-		source_packet: Json;
+		source_packet: NonNullable<Json>;
 		source_packet_sha256: string;
 		title: string;
 		user_id: string;
@@ -403,7 +403,7 @@ export type DatabaseSchema = {
 	agentic_chat_context_snapshots: {
 		cache_key: string;
 		context_cache_version: number;
-		context_payload: Json;
+		context_payload: NonNullable<Json>;
 		context_payload_sha256: string;
 		context_type: string;
 		created_at: string;
@@ -421,7 +421,7 @@ export type DatabaseSchema = {
 		id: number;
 		observation_key: string;
 		observed_at: string;
-		payload: Json;
+		payload: NonNullable<Json>;
 		phase: string;
 		session_id: string;
 		turn_run_id: string;
@@ -432,7 +432,7 @@ export type DatabaseSchema = {
 		consumed_at: string | null;
 		context_cache_version: number;
 		context_invalidation_token: string | null;
-		context_payload: Json;
+		context_payload: NonNullable<Json>;
 		context_payload_sha256: string;
 		context_type: string;
 		conversation_summary: string | null;
@@ -442,12 +442,12 @@ export type DatabaseSchema = {
 		expires_at: string;
 		history_compressed: boolean | null;
 		history_cutoff_at: string | null;
-		history_for_model: Json;
+		history_for_model: NonNullable<Json>;
 		history_for_model_count: number | null;
 		history_strategy: string | null;
 		id: string;
 		nonce_sha256: string;
-		prepared_surfaces: Json;
+		prepared_surfaces: NonNullable<Json>;
 		project_focus: Json | null;
 		project_id: string | null;
 		prompt_variant: string;
@@ -457,7 +457,7 @@ export type DatabaseSchema = {
 		user_id: string;
 	};
 	agentic_chat_specialist_drafts: {
-		draft: Json;
+		draft: NonNullable<Json>;
 		draft_hash: string;
 		id: string;
 		revision: number;
@@ -470,7 +470,7 @@ export type DatabaseSchema = {
 		expires_at: string;
 		finished_at: string | null;
 		id: string;
-		input: Json;
+		input: NonNullable<Json>;
 		input_hash: string;
 		project_id: string;
 		question: string;
@@ -483,7 +483,7 @@ export type DatabaseSchema = {
 		draft_id: string;
 		draft_revision: number;
 		name: string;
-		snapshot: Json;
+		snapshot: NonNullable<Json>;
 		snapshot_hash: string;
 		user_id: string;
 		version: number;
@@ -624,7 +624,7 @@ export type DatabaseSchema = {
 		event_type: string;
 		id: string;
 		idempotency_key: string | null;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		source_id: string | null;
 		source_type: string;
 		user_id: string;
@@ -635,7 +635,7 @@ export type DatabaseSchema = {
 		created_at: string;
 		delta_ratio: number | null;
 		delta_value: number | null;
-		details: Json;
+		details: NonNullable<Json>;
 		id: string;
 		metric_name: string;
 		notification_channels: string[];
@@ -657,7 +657,7 @@ export type DatabaseSchema = {
 		freeze_transitions_window_count: number;
 		frozen_account_share: number;
 		frozen_active_count: number;
-		generated_alerts: Json;
+		generated_alerts: NonNullable<Json>;
 		id: string;
 		manual_unfreeze_rate: number;
 		manual_unfreeze_window_count: number;
@@ -789,7 +789,7 @@ export type DatabaseSchema = {
 		connection_id: string | null;
 		created_at: string;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		operation: string;
 		outcome: string;
 		reason_code: string | null;
@@ -798,7 +798,7 @@ export type DatabaseSchema = {
 	calendar_analyses: {
 		ai_model: string | null;
 		ai_model_version: string | null;
-		analysis_warnings: Json;
+		analysis_warnings: NonNullable<Json>;
 		calendar_source_ids: string[];
 		calendars_analyzed: string[] | null;
 		completed_at: string | null;
@@ -814,7 +814,7 @@ export type DatabaseSchema = {
 		processing_time_ms: number | null;
 		projects_created: number | null;
 		projects_suggested: number | null;
-		source_statuses: Json;
+		source_statuses: NonNullable<Json>;
 		started_at: string | null;
 		status: string | null;
 		tasks_created: number | null;
@@ -830,7 +830,7 @@ export type DatabaseSchema = {
 		calendar_event_id: string;
 		calendar_id: string;
 		calendar_source_id: string | null;
-		contributing_source_event_ids: Json;
+		contributing_source_event_ids: NonNullable<Json>;
 		created_at: string | null;
 		event_end: string | null;
 		event_start: string | null;
@@ -895,10 +895,10 @@ export type DatabaseSchema = {
 		user_id: string;
 	};
 	calendar_ingest_changes: {
-		after: Json;
+		after: NonNullable<Json>;
 		applied_at: string;
 		applied_event_updated_at: string | null;
-		before: Json;
+		before: NonNullable<Json>;
 		calendar_source_id: string | null;
 		change_kind: string;
 		created_at: string;
@@ -933,7 +933,7 @@ export type DatabaseSchema = {
 		analysis_id: string;
 		calendar_event_ids: string[];
 		calendar_ids: string[] | null;
-		calendar_source_event_ids: Json;
+		calendar_source_event_ids: NonNullable<Json>;
 		confidence_score: number;
 		created_at: string | null;
 		created_project_id: string | null;
@@ -972,7 +972,7 @@ export type DatabaseSchema = {
 	chat_capture_checkpoints: {
 		applied_sections: string[];
 		created_at: string;
-		details: Json;
+		details: NonNullable<Json>;
 		id: string;
 		project_id: string | null;
 		review_run_id: string | null;
@@ -1007,7 +1007,7 @@ export type DatabaseSchema = {
 		tool_usage_summary: Json | null;
 	};
 	chat_context_cache: {
-		abbreviated_context: Json;
+		abbreviated_context: NonNullable<Json>;
 		abbreviated_tokens: number;
 		access_count: number | null;
 		accessed_at: string | null;
@@ -1031,7 +1031,7 @@ export type DatabaseSchema = {
 		id: string;
 		media_type: string;
 		message_id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		project_id: string | null;
 		role: string;
 		session_id: string;
@@ -1064,7 +1064,7 @@ export type DatabaseSchema = {
 		chat_session_id: string;
 		conditions: Json | null;
 		created_at: string | null;
-		data: Json;
+		data: NonNullable<Json>;
 		duration_ms: number | null;
 		enabled: boolean | null;
 		entity_id: string | null;
@@ -1101,7 +1101,7 @@ export type DatabaseSchema = {
 		scenario_version: string;
 		started_at: string;
 		status: string;
-		summary: Json;
+		summary: NonNullable<Json>;
 		turn_run_id: string;
 	};
 	chat_prompt_snapshots: {
@@ -1111,7 +1111,7 @@ export type DatabaseSchema = {
 		id: string;
 		message_chars: number;
 		messages_sha256: string;
-		model_messages: Json;
+		model_messages: NonNullable<Json>;
 		prompt_sections: Json | null;
 		prompt_variant: string;
 		rendered_dump_text: string | null;
@@ -1137,7 +1137,7 @@ export type DatabaseSchema = {
 		revoked_at: string | null;
 		session_id: string;
 		show_author: boolean;
-		snapshot: Json;
+		snapshot: NonNullable<Json>;
 		title: string;
 		token: string;
 		updated_at: string;
@@ -1178,8 +1178,8 @@ export type DatabaseSchema = {
 		project_id: string;
 	};
 	chat_tool_executions: {
-		affected_entities: Json;
-		arguments: Json;
+		affected_entities: NonNullable<Json>;
+		arguments: NonNullable<Json>;
 		client_turn_id: string | null;
 		created_at: string | null;
 		effect_id: string | null;
@@ -1206,19 +1206,19 @@ export type DatabaseSchema = {
 	chat_turn_checkpoints: {
 		checkpoint_type: string;
 		created_at: string;
-		digest: Json;
+		digest: NonNullable<Json>;
 		execution_generation: number | null;
 		expires_at: string | null;
 		id: string;
 		question: string | null;
 		reason: string;
-		resume_context: Json;
+		resume_context: NonNullable<Json>;
 		resume_started_at: string | null;
 		resume_turn_run_id: string | null;
 		resumed_at: string | null;
 		session_id: string;
 		status: string;
-		supervisor_decision: Json;
+		supervisor_decision: NonNullable<Json>;
 		supervisor_sequence: number | null;
 		supervisor_transition_id: string | null;
 		turn_run_id: string;
@@ -1227,10 +1227,10 @@ export type DatabaseSchema = {
 	};
 	chat_turn_document_read_batches: {
 		created_at: string;
-		document_ids: Json;
+		document_ids: NonNullable<Json>;
 		execution_generation: number;
 		request_hash: string;
-		result: Json;
+		result: NonNullable<Json>;
 		result_hash: string;
 		step_attempt_id: string;
 		turn_run_id: string;
@@ -1262,7 +1262,7 @@ export type DatabaseSchema = {
 		event_type: string;
 		execution_generation: number;
 		id: string;
-		payload: Json;
+		payload: NonNullable<Json>;
 		phase: string;
 		sequence_index: number;
 		session_id: string;
@@ -1276,7 +1276,7 @@ export type DatabaseSchema = {
 		content_bytes: number;
 		content_hash: string;
 		created_at: string;
-		history: Json;
+		history: NonNullable<Json>;
 		history_bytes: number;
 		history_hash: string | null;
 		history_source: string;
@@ -1345,7 +1345,7 @@ export type DatabaseSchema = {
 		request_hash: string | null;
 		request_hash_version: string | null;
 		request_message: string;
-		request_payload: Json;
+		request_payload: NonNullable<Json>;
 		request_payload_version: string;
 		request_prewarmed_context: boolean | null;
 		session_id: string;
@@ -1389,7 +1389,7 @@ export type DatabaseSchema = {
 		context_id: string;
 		created_at: string;
 		execution_generation: number;
-		input: Json;
+		input: NonNullable<Json>;
 		input_hash: string;
 		request_hash: string;
 		result: Json | null;
@@ -1401,7 +1401,7 @@ export type DatabaseSchema = {
 		project_id: string;
 		request_hash: string;
 		session_id: string;
-		snapshot: Json;
+		snapshot: NonNullable<Json>;
 		snapshot_hash: string;
 		turn_run_id: string;
 		user_id: string;
@@ -1415,7 +1415,7 @@ export type DatabaseSchema = {
 		last_text_batch_id: string | null;
 		last_text_end_bytes: number | null;
 		last_text_sequence: number | null;
-		projection: Json;
+		projection: NonNullable<Json>;
 		projection_durable_sequence: number;
 		reconcile_required: boolean;
 		session_id: string;
@@ -1434,7 +1434,7 @@ export type DatabaseSchema = {
 		max_output_tokens: number;
 		model_requested: string;
 		physical_attempt: number;
-		pricing: Json;
+		pricing: NonNullable<Json>;
 		provider_request_id: string | null;
 		provider_usage: Json | null;
 		reconciled_at: string | null;
@@ -1482,7 +1482,7 @@ export type DatabaseSchema = {
 		plan_installed_at: string | null;
 		plan_installed_generation: number | null;
 		plan_version: string | null;
-		policy: Json;
+		policy: NonNullable<Json>;
 		policy_ref: string;
 		preparation_version: string | null;
 		project_id: string;
@@ -1504,7 +1504,7 @@ export type DatabaseSchema = {
 	chat_turn_workflow_steps: {
 		accepted_at: string | null;
 		accepted_attempt_id: string | null;
-		assignment: Json;
+		assignment: NonNullable<Json>;
 		attempt_ids: string[];
 		attempts_used: number;
 		capability: string;
@@ -1528,6 +1528,32 @@ export type DatabaseSchema = {
 		updated_at: string;
 		user_id: string;
 	};
+	company_directory: {
+		country: string | null;
+		founded: number | null;
+		industry: string | null;
+		linkedin_url: string | null;
+		locality: string | null;
+		name: string;
+		name_key: string;
+		region: string | null;
+		size: string | null;
+		size_rank: number;
+		website: string | null;
+	};
+	company_directory_loads: {
+		countries: string[];
+		id: number;
+		loaded_at: string;
+		release: string;
+		row_count: number;
+	};
+	company_lookup_cache: {
+		candidates: NonNullable<Json>;
+		fetched_at: string;
+		name_key: string;
+		source: string;
+	};
 	consolidation_merges: {
 		cluster_key: string;
 		cost_usd: number;
@@ -1550,10 +1576,10 @@ export type DatabaseSchema = {
 		answered_at: string | null;
 		created_at: string;
 		draft: Json | null;
-		evidence: Json;
+		evidence: NonNullable<Json>;
 		header: string;
 		id: string;
-		options: Json;
+		options: NonNullable<Json>;
 		piece: string;
 		priority: number;
 		question: string;
@@ -1571,7 +1597,7 @@ export type DatabaseSchema = {
 		id: string;
 		mode: string;
 		plan: Json | null;
-		progress: Json;
+		progress: NonNullable<Json>;
 		project_ids: string[];
 		receipt: Json | null;
 		request: string | null;
@@ -1613,11 +1639,11 @@ export type DatabaseSchema = {
 		created_at: string;
 		cycle_id: string;
 		cycle_version: number;
-		definition_snapshot: Json;
-		delivery_intent: Json;
+		definition_snapshot: NonNullable<Json>;
+		delivery_intent: NonNullable<Json>;
 		error_code: string | null;
 		error_message: string | null;
-		execution_input: Json;
+		execution_input: NonNullable<Json>;
 		finished_at: string | null;
 		id: string;
 		idempotency_key: string;
@@ -1649,7 +1675,7 @@ export type DatabaseSchema = {
 		next_run_at: string | null;
 		scheduler_claim_expires_at: string | null;
 		scheduler_claim_token: string | null;
-		spec: Json;
+		spec: NonNullable<Json>;
 		state: string;
 		trigger_type: string;
 		updated_at: string;
@@ -1657,7 +1683,7 @@ export type DatabaseSchema = {
 	};
 	cycles: {
 		attention_policy: string;
-		config: Json;
+		config: NonNullable<Json>;
 		create_request_fingerprint: string;
 		create_request_id: string;
 		created_at: string;
@@ -1669,7 +1695,7 @@ export type DatabaseSchema = {
 		last_run_at: string | null;
 		last_run_id: string | null;
 		next_run_at: string | null;
-		policy: Json;
+		policy: NonNullable<Json>;
 		project_id: string | null;
 		state: string;
 		target_type: string;
@@ -1714,13 +1740,13 @@ export type DatabaseSchema = {
 		valid_until: string | null;
 	};
 	domain_research_queue: {
-		budget: Json;
+		budget: NonNullable<Json>;
 		claimed_at: string | null;
 		claimed_by: string | null;
 		completed_at: string | null;
 		created_at: string;
 		domain_ids: string[];
-		evidence: Json;
+		evidence: NonNullable<Json>;
 		first_seen_at: string;
 		id: string;
 		kind: string;
@@ -1772,7 +1798,7 @@ export type DatabaseSchema = {
 		connection_id: string | null;
 		created_at: string;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		operation: string;
 		outcome: string;
 		reason_code: string | null;
@@ -1802,7 +1828,7 @@ export type DatabaseSchema = {
 		body_override: string | null;
 		bounced_at: string | null;
 		campaign_id: string;
-		context: Json;
+		context: NonNullable<Json>;
 		created_at: string;
 		email: string;
 		email_id: string | null;
@@ -1831,7 +1857,7 @@ export type DatabaseSchema = {
 		user_id: string | null;
 	};
 	email_campaigns: {
-		audience: Json;
+		audience: NonNullable<Json>;
 		body_template: string;
 		canceled_at: string | null;
 		completed_at: string | null;
@@ -1839,7 +1865,7 @@ export type DatabaseSchema = {
 		created_by: string | null;
 		from_name: string;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		name: string;
 		queued_at: string | null;
 		source: string;
@@ -1912,10 +1938,10 @@ export type DatabaseSchema = {
 	email_project_profile_versions: {
 		compiler_version: string;
 		created_at: string;
-		diff: Json;
-		groups: Json;
+		diff: NonNullable<Json>;
+		groups: NonNullable<Json>;
 		id: string;
-		omitted: Json;
+		omitted: NonNullable<Json>;
 		profile_hash: string;
 		profile_id: string;
 		profile_version: number;
@@ -1965,12 +1991,12 @@ export type DatabaseSchema = {
 		connection_id: string | null;
 		created_at: string;
 		decided_at: string | null;
-		email: Json;
+		email: NonNullable<Json>;
 		error: string | null;
 		id: string;
 		message_id: string;
 		project_id: string;
-		proposal: Json;
+		proposal: NonNullable<Json>;
 		run_id: string | null;
 		status: string;
 		task_id: string | null;
@@ -2174,7 +2200,7 @@ export type DatabaseSchema = {
 	email_relevance_scan_runs: {
 		cancel_requested_at: string | null;
 		completed_at: string | null;
-		configuration: Json;
+		configuration: NonNullable<Json>;
 		connection_count: number;
 		control_plane_version: string;
 		created_at: string;
@@ -2222,7 +2248,7 @@ export type DatabaseSchema = {
 		created_at: string;
 		created_by: string | null;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		sequence_key: string;
 		step_key: string;
 		subject: string;
@@ -2239,7 +2265,7 @@ export type DatabaseSchema = {
 		last_email_id: string | null;
 		last_error: string | null;
 		last_sent_at: string | null;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		next_send_at: string | null;
 		next_step_number: number | null;
 		processing_started_at: string | null;
@@ -2256,7 +2282,7 @@ export type DatabaseSchema = {
 		enrollment_id: string | null;
 		event_type: string;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		reason: string | null;
 		sequence_id: string;
 		step_key: string | null;
@@ -2268,7 +2294,7 @@ export type DatabaseSchema = {
 		created_at: string;
 		delay_days_after_previous: number;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		send_on_weekends: boolean;
 		send_window_end_hour: number;
 		send_window_start_hour: number;
@@ -2284,7 +2310,7 @@ export type DatabaseSchema = {
 		display_name: string;
 		id: string;
 		key: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		status: string;
 		trigger_type: string;
 		updated_at: string;
@@ -2293,7 +2319,7 @@ export type DatabaseSchema = {
 		created_at: string;
 		email: string;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		reason: string;
 		scope: string;
 		source: string;
@@ -2372,9 +2398,9 @@ export type DatabaseSchema = {
 		id: string;
 		include_shared_projects: boolean;
 		last_used_at: string | null;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		permission_requests_enabled: boolean;
-		policy: Json;
+		policy: NonNullable<Json>;
 		project_scope_mode: string;
 		provider: string;
 		status: string;
@@ -2391,7 +2417,7 @@ export type DatabaseSchema = {
 		granted_at: string;
 		granted_by: string | null;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		project_id: string;
 		revoked_at: string | null;
 		source: string;
@@ -2449,8 +2475,8 @@ export type DatabaseSchema = {
 		closed_at: string | null;
 		closed_scan_id: string | null;
 		created_at: string;
-		detail: Json;
-		evidence: Json;
+		detail: NonNullable<Json>;
+		evidence: NonNullable<Json>;
 		evidence_count: number;
 		first_flag_id: string | null;
 		first_seen_at: string;
@@ -2475,7 +2501,7 @@ export type DatabaseSchema = {
 		user_id: string;
 	};
 	freshness_flags: {
-		answers: Json;
+		answers: NonNullable<Json>;
 		applied_after_updated_at: string | null;
 		applied_at: string | null;
 		applied_via: string | null;
@@ -2487,7 +2513,7 @@ export type DatabaseSchema = {
 		disposition: string;
 		disposition_reason: string | null;
 		evidence: Json | null;
-		features: Json;
+		features: NonNullable<Json>;
 		id: string;
 		model_used: string | null;
 		outcome: string | null;
@@ -2501,7 +2527,7 @@ export type DatabaseSchema = {
 		status: string;
 		subject_id: string;
 		subject_kind: string;
-		subject_snapshot: Json;
+		subject_snapshot: NonNullable<Json>;
 		subject_title: string;
 		subject_updated_at: string | null;
 		suggestion_id: string | null;
@@ -2534,7 +2560,7 @@ export type DatabaseSchema = {
 		candidates_evaluated: number;
 		candidates_total: number;
 		card_message_id: string | null;
-		counts: Json;
+		counts: NonNullable<Json>;
 		created_at: string;
 		error_message: string | null;
 		finished_at: string | null;
@@ -2552,7 +2578,7 @@ export type DatabaseSchema = {
 		mode: string;
 		model_requested: string | null;
 		model_used: string | null;
-		policy: Json;
+		policy: NonNullable<Json>;
 		policy_version: string;
 		project_id: string;
 		question_set_sha256: string;
@@ -2567,10 +2593,10 @@ export type DatabaseSchema = {
 		user_id: string;
 	};
 	freshness_track_scores: {
-		answers: Json;
+		answers: NonNullable<Json>;
 		created_at: string;
 		evidence_probability: number | null;
-		facts: Json;
+		facts: NonNullable<Json>;
 		gauge: string;
 		id: string;
 		model_used: string | null;
@@ -2621,7 +2647,7 @@ export type DatabaseSchema = {
 	};
 	homework_run_events: {
 		created_at: string;
-		event: Json;
+		event: NonNullable<Json>;
 		id: string;
 		iteration: number;
 		run_id: string;
@@ -2636,7 +2662,7 @@ export type DatabaseSchema = {
 		error_fingerprint: string | null;
 		id: string;
 		iteration: number;
-		metrics: Json;
+		metrics: NonNullable<Json>;
 		progress_delta: Json | null;
 		run_id: string;
 		started_at: string | null;
@@ -2644,7 +2670,7 @@ export type DatabaseSchema = {
 		summary: string | null;
 	};
 	homework_runs: {
-		budgets: Json;
+		budgets: NonNullable<Json>;
 		chat_session_id: string | null;
 		completed_at: string | null;
 		completion_criteria: Json | null;
@@ -2654,7 +2680,7 @@ export type DatabaseSchema = {
 		iteration: number;
 		last_error_fingerprint: string | null;
 		max_iterations: number | null;
-		metrics: Json;
+		metrics: NonNullable<Json>;
 		objective: string;
 		project_ids: string[] | null;
 		report: Json | null;
@@ -2705,6 +2731,27 @@ export type DatabaseSchema = {
 		subscription_id: string | null;
 		user_id: string;
 	};
+	knowledge_account_absences: {
+		created_at: string;
+		entity_id: string;
+		owner_user_id: string;
+		platform: string;
+	};
+	knowledge_company_lookups: {
+		answered_at: string | null;
+		checked_at: string;
+		chosen_key: string | null;
+		created_at: string;
+		entity_id: string;
+		id: string;
+		options: NonNullable<Json>;
+		options_total: number;
+		outcome: string;
+		owner_user_id: string;
+		question_status: string | null;
+		run_id: string | null;
+		updated_at: string;
+	};
 	knowledge_entities: {
 		circle: string;
 		circle_set_at: string | null;
@@ -2732,6 +2779,7 @@ export type DatabaseSchema = {
 	knowledge_entity_keys: {
 		created_at: string;
 		entity_id: string;
+		fact_derived: boolean;
 		id: string;
 		key_type: string;
 		key_value: string;
@@ -2742,6 +2790,7 @@ export type DatabaseSchema = {
 	knowledge_fact_sources: {
 		created_at: string;
 		fact_id: string;
+		qualifiers: NonNullable<Json>;
 		quote: string | null;
 		source_id: string;
 	};
@@ -2752,11 +2801,12 @@ export type DatabaseSchema = {
 		dedupe_key: string | null;
 		entity_id: string;
 		id: string;
+		identity_keys: NonNullable<Json>;
 		object_entity_id: string | null;
 		observed_at: string;
 		owner_user_id: string | null;
 		predicate: string;
-		qualifiers: Json;
+		qualifiers: NonNullable<Json>;
 		run_id: string | null;
 		scope: string;
 		status: string;
@@ -2813,6 +2863,28 @@ export type DatabaseSchema = {
 		resolved_at: string | null;
 		score: number;
 		status: string;
+	};
+	knowledge_merge_history: {
+		created_at: string;
+		id: string;
+		kept_id: string;
+		merged_id: string;
+		original: NonNullable<Json>;
+		owner_user_id: string;
+	};
+	knowledge_name_mentions: {
+		candidate_ids: string[];
+		id: string;
+		kind: string;
+		name: string;
+		normalized_name: string;
+		owner_user_id: string;
+		quote: string | null;
+		record_id: string;
+		record_kind: string;
+		resolved_entity_id: string | null;
+		status: string;
+		updated_at: string;
 	};
 	knowledge_predicates: {
 		cardinality: string;
@@ -2874,11 +2946,11 @@ export type DatabaseSchema = {
 		error: string | null;
 		finished_at: string | null;
 		id: string;
-		input: Json;
+		input: NonNullable<Json>;
 		owner_user_id: string;
 		run_type: string;
 		started_at: string | null;
-		stats: Json;
+		stats: NonNullable<Json>;
 		status: string;
 		title: string;
 		updated_at: string;
@@ -2886,7 +2958,7 @@ export type DatabaseSchema = {
 	knowledge_share_events: {
 		actor_user_id: string | null;
 		created_at: string;
-		detail: Json;
+		detail: NonNullable<Json>;
 		event: string;
 		id: string;
 		owner_user_id: string;
@@ -2915,7 +2987,7 @@ export type DatabaseSchema = {
 		content_hash: string | null;
 		created_at: string;
 		id: string;
-		meta: Json;
+		meta: NonNullable<Json>;
 		owner_user_id: string | null;
 		published_at: string | null;
 		record_id: string | null;
@@ -2929,7 +3001,7 @@ export type DatabaseSchema = {
 		id: number;
 		legacy_id: string;
 		legacy_table: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		migrated_at: string;
 		onto_id: string;
 		onto_table: string;
@@ -2974,14 +3046,14 @@ export type DatabaseSchema = {
 		logical_provider_round: number | null;
 		model_requested: string;
 		model_used: string | null;
-		outcome: Json;
+		outcome: NonNullable<Json>;
 		pass_role: string | null;
 		project_id: string | null;
 		provider: string | null;
 		provider_attempt: number | null;
 		reason: string;
 		request_body: string;
-		request_headers: Json;
+		request_headers: NonNullable<Json>;
 		request_sha256: string;
 		response_body: string | null;
 		response_headers: Json | null;
@@ -2989,7 +3061,7 @@ export type DatabaseSchema = {
 		route_id: string | null;
 		session_id: string | null;
 		started_at: string;
-		timeline: Json;
+		timeline: NonNullable<Json>;
 		turn_run_id: string | null;
 		updated_at: string;
 		usage_log_id: string | null;
@@ -3067,7 +3139,7 @@ export type DatabaseSchema = {
 		last_retry_at: string | null;
 		legacy_id: string | null;
 		legacy_table: string | null;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		onto_id: string | null;
 		onto_table: string | null;
 		operation: string;
@@ -3118,7 +3190,7 @@ export type DatabaseSchema = {
 		last_error: string | null;
 		max_attempts: number | null;
 		opened_at: string | null;
-		payload: Json;
+		payload: NonNullable<Json>;
 		recipient_user_id: string;
 		sent_at: string | null;
 		status: string;
@@ -3135,7 +3207,7 @@ export type DatabaseSchema = {
 		event_type: string;
 		id: string;
 		metadata: Json | null;
-		payload: Json;
+		payload: NonNullable<Json>;
 		target_user_id: string | null;
 	};
 	notification_logs: {
@@ -3180,7 +3252,7 @@ export type DatabaseSchema = {
 		email: string | null;
 		id: string;
 		kind: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		name: string;
 		org_id: string | null;
 		user_id: string | null;
@@ -3193,7 +3265,7 @@ export type DatabaseSchema = {
 		entity_kind: string;
 		id: string;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		role: string;
 	};
 	onto_asset_pages: {
@@ -3227,13 +3299,13 @@ export type DatabaseSchema = {
 		extracted_text_source: string;
 		extracted_text_updated_at: string | null;
 		extracted_text_updated_by: string | null;
-		extraction_metadata: Json;
+		extraction_metadata: NonNullable<Json>;
 		extraction_summary: string | null;
 		file_size_bytes: number;
 		height: number | null;
 		id: string;
 		kind: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		ocr_completed_at: string | null;
 		ocr_error: string | null;
 		ocr_model: string | null;
@@ -3301,7 +3373,7 @@ export type DatabaseSchema = {
 		entity_id: string;
 		entity_type: string;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		parent_id: string | null;
 		project_id: string;
 		root_id: string;
@@ -3317,7 +3389,7 @@ export type DatabaseSchema = {
 		document_id: string;
 		id: string;
 		instruction: string;
-		patch: Json;
+		patch: NonNullable<Json>;
 		patch_hash: string;
 		project_id: string;
 		result_content_hash: string;
@@ -3326,8 +3398,8 @@ export type DatabaseSchema = {
 		version_warning: string | null;
 	};
 	onto_document_rows: {
-		cell_meta: Json;
-		cells: Json;
+		cell_meta: NonNullable<Json>;
+		cells: NonNullable<Json>;
 		created_at: string;
 		created_by: string | null;
 		deleted_at: string | null;
@@ -3346,7 +3418,7 @@ export type DatabaseSchema = {
 		embedding: string | null;
 		id: string;
 		number: number;
-		props: Json;
+		props: NonNullable<Json>;
 		storage_uri: string;
 	};
 	onto_documents: {
@@ -3362,7 +3434,7 @@ export type DatabaseSchema = {
 		id: string;
 		outline: Json | null;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		search_vector: unknown;
 		state_key: string;
 		title: string;
@@ -3375,7 +3447,7 @@ export type DatabaseSchema = {
 		dst_kind: string;
 		id: string;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		rel: string;
 		src_id: string;
 		src_kind: string;
@@ -3428,8 +3500,8 @@ export type DatabaseSchema = {
 		owner_entity_id: string | null;
 		owner_entity_type: string;
 		project_id: string | null;
-		props: Json;
-		recurrence: Json;
+		props: NonNullable<Json>;
+		recurrence: NonNullable<Json>;
 		start_at: string;
 		state_key: string;
 		sync_error: string | null;
@@ -3440,7 +3512,7 @@ export type DatabaseSchema = {
 		updated_at: string;
 	};
 	onto_facet_definitions: {
-		allowed_values: Json;
+		allowed_values: NonNullable<Json>;
 		applies_to: string[];
 		created_at: string;
 		description: string | null;
@@ -3472,7 +3544,7 @@ export type DatabaseSchema = {
 		id: string;
 		name: string;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		search_vector: unknown;
 		state_key: string;
 		target_date: string | null;
@@ -3484,7 +3556,7 @@ export type DatabaseSchema = {
 		derived_from_signal_id: string | null;
 		id: string;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		title: string;
 	};
 	onto_metric_points: {
@@ -3492,7 +3564,7 @@ export type DatabaseSchema = {
 		id: string;
 		metric_id: string;
 		numeric_value: number;
-		props: Json;
+		props: NonNullable<Json>;
 		ts: string;
 	};
 	onto_metrics: {
@@ -3502,7 +3574,7 @@ export type DatabaseSchema = {
 		id: string;
 		name: string;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		type_key: string | null;
 		unit: string;
 	};
@@ -3517,7 +3589,7 @@ export type DatabaseSchema = {
 		id: string;
 		milestone: string | null;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		search_vector: unknown;
 		state_key: string;
 		title: string;
@@ -3526,13 +3598,13 @@ export type DatabaseSchema = {
 	};
 	onto_organize_batches: {
 		created_at: string;
-		effects: Json;
+		effects: NonNullable<Json>;
 		id: string;
 		inverse_of: string | null;
-		manifest: Json;
-		plan: Json;
+		manifest: NonNullable<Json>;
+		plan: NonNullable<Json>;
 		project_ids: string[];
-		receipt: Json;
+		receipt: NonNullable<Json>;
 		request_hash: string;
 		user_id: string;
 	};
@@ -3558,7 +3630,7 @@ export type DatabaseSchema = {
 		name: string;
 		plan: string | null;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		search_vector: unknown;
 		state_key: string;
 		type_key: string;
@@ -3569,11 +3641,11 @@ export type DatabaseSchema = {
 		destination_project_id: string;
 		folder_document_id: string | null;
 		id: string;
-		manifest: Json;
-		receipt: Json;
+		manifest: NonNullable<Json>;
+		receipt: NonNullable<Json>;
 		request_hash: string;
 		source_project_id: string;
-		source_state: Json;
+		source_state: NonNullable<Json>;
 		unfold_receipt: Json | null;
 		unfolded_at: string | null;
 		user_id: string;
@@ -3674,7 +3746,7 @@ export type DatabaseSchema = {
 		change_type: string;
 		changed_at: string | null;
 		changed_by: string | null;
-		doc_structure: Json;
+		doc_structure: NonNullable<Json>;
 		id: string;
 		project_id: string;
 		version: number;
@@ -3708,7 +3780,7 @@ export type DatabaseSchema = {
 		next_step_updated_at: string | null;
 		org_id: string | null;
 		parent_project_id: string | null;
-		props: Json;
+		props: NonNullable<Json>;
 		search_vector: unknown;
 		shared_folder_document_id: string | null;
 		start_at: string | null;
@@ -3725,16 +3797,16 @@ export type DatabaseSchema = {
 		created_by: string;
 		document_id: string;
 		id: string;
-		image_findings: Json;
+		image_findings: NonNullable<Json>;
 		policy_version: string;
 		project_id: string;
 		public_page_id: string | null;
-		reasons: Json;
-		review_metadata: Json;
+		reasons: NonNullable<Json>;
+		review_metadata: NonNullable<Json>;
 		source: string;
 		status: string;
 		summary: string | null;
-		text_findings: Json;
+		text_findings: NonNullable<Json>;
 	};
 	onto_public_page_slug_history: {
 		changed_at: string;
@@ -3772,7 +3844,7 @@ export type DatabaseSchema = {
 		published_by: string | null;
 		published_content: string | null;
 		published_description: string | null;
-		published_props: Json;
+		published_props: NonNullable<Json>;
 		published_version_number: number | null;
 		slug: string;
 		slug_base: string | null;
@@ -3794,7 +3866,7 @@ export type DatabaseSchema = {
 		id: string;
 		priority: number | null;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		search_vector: unknown;
 		text: string;
 		type_key: string;
@@ -3811,7 +3883,7 @@ export type DatabaseSchema = {
 		mitigated_at: string | null;
 		probability: number | null;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		search_vector: unknown;
 		state_key: string;
 		title: string;
@@ -3822,7 +3894,7 @@ export type DatabaseSchema = {
 		channel: string;
 		created_at: string;
 		id: string;
-		payload: Json;
+		payload: NonNullable<Json>;
 		project_id: string;
 		ts: string;
 	};
@@ -3832,7 +3904,7 @@ export type DatabaseSchema = {
 		created_by: string;
 		id: string;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		snapshot_uri: string | null;
 		uri: string;
 	};
@@ -3849,7 +3921,7 @@ export type DatabaseSchema = {
 		about: string | null;
 		confidence: string;
 		created_at: string;
-		data: Json;
+		data: NonNullable<Json>;
 		display: string;
 		extractor_version: number | null;
 		id: string;
@@ -3892,7 +3964,7 @@ export type DatabaseSchema = {
 		idempotency_key: string | null;
 		priority: number | null;
 		project_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		search_vector: unknown;
 		start_at: string | null;
 		state_key: string;
@@ -3930,7 +4002,7 @@ export type DatabaseSchema = {
 		generation_status: string;
 		id: string;
 		llm_analysis: string | null;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		priority_actions: string[] | null;
 		updated_at: string;
 		user_id: string;
@@ -3940,7 +4012,7 @@ export type DatabaseSchema = {
 		created_at: string;
 		daily_brief_id: string;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		project_id: string;
 		updated_at: string;
 	};
@@ -4051,7 +4123,7 @@ export type DatabaseSchema = {
 		deleted_at: string | null;
 		id: string;
 		profile_id: string;
-		props: Json;
+		props: NonNullable<Json>;
 		search_vector: unknown;
 		sensitivity: string;
 		summary: string | null;
@@ -4115,7 +4187,7 @@ export type DatabaseSchema = {
 		id: string;
 		last_audit_id: string | null;
 		major_change_count: number | null;
-		maturity_snapshot: Json;
+		maturity_snapshot: NonNullable<Json>;
 		project_id: string;
 		project_size_class: string;
 		quiet_until: string | null;
@@ -4126,35 +4198,35 @@ export type DatabaseSchema = {
 	project_audits: {
 		archived_at: string | null;
 		audit_depth: string;
-		change_summary: Json;
+		change_summary: NonNullable<Json>;
 		chat_session_id: string | null;
 		cost_usd: number | null;
 		created_at: string;
 		delivery_confidence: string;
-		dimensions: Json;
+		dimensions: NonNullable<Json>;
 		error_message: string | null;
-		evidence_refs: Json;
+		evidence_refs: NonNullable<Json>;
 		finished_at: string | null;
 		generated_suggestion_count: number;
 		id: string;
 		loop_run_id: string | null;
 		model_used: string | null;
-		open_questions: Json;
+		open_questions: NonNullable<Json>;
 		project_id: string;
 		project_size_class: string;
 		project_snapshot_fingerprint: string | null;
 		project_thesis: string | null;
-		recommendations: Json;
+		recommendations: NonNullable<Json>;
 		reviewed_at: string | null;
-		risks: Json;
+		risks: NonNullable<Json>;
 		started_at: string | null;
 		status: string;
 		summary: string;
 		superseded_by: string | null;
-		top_actions: Json;
-		top_findings: Json;
+		top_actions: NonNullable<Json>;
+		top_findings: NonNullable<Json>;
 		trigger_reason: string;
-		trigger_snapshot: Json;
+		trigger_snapshot: NonNullable<Json>;
 		unresolved_suggestion_count: number;
 		updated_at: string;
 		user_id: string;
@@ -4201,7 +4273,7 @@ export type DatabaseSchema = {
 		computed_at: string;
 		created_at: string;
 		project_id: string;
-		snapshot: Json;
+		snapshot: NonNullable<Json>;
 		snapshot_version: number;
 		source_updated_at: string | null;
 		updated_at: string;
@@ -4284,8 +4356,8 @@ export type DatabaseSchema = {
 		user_id: string;
 	};
 	project_notification_batches: {
-		action_counts: Json;
-		actor_counts: Json;
+		action_counts: NonNullable<Json>;
+		actor_counts: NonNullable<Json>;
 		attempts: number;
 		created_at: string;
 		event_count: number;
@@ -4333,7 +4405,7 @@ export type DatabaseSchema = {
 		finished_at: string | null;
 		id: string;
 		last_seen_at: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		operation_ids: string[];
 		operation_kind: string | null;
 		origin: string | null;
@@ -4357,13 +4429,13 @@ export type DatabaseSchema = {
 		created_at: string;
 		decided_at: string | null;
 		depends_on: string | null;
-		evidence_refs: Json;
+		evidence_refs: NonNullable<Json>;
 		freshness_scan_id: string | null;
 		freshness_state: string;
 		id: string;
 		kind: string;
 		lineage_id: string | null;
-		operations: Json;
+		operations: NonNullable<Json>;
 		preview: Json | null;
 		project_id: string;
 		rationale: string | null;
@@ -4391,7 +4463,7 @@ export type DatabaseSchema = {
 		operations_count: number | null;
 		project_id: string;
 		status: string | null;
-		synthesis_content: Json;
+		synthesis_content: NonNullable<Json>;
 		updated_at: string;
 		user_id: string;
 	};
@@ -4430,7 +4502,7 @@ export type DatabaseSchema = {
 		created_by: string | null;
 		history_id: string;
 		is_first_version: boolean | null;
-		project_data: Json;
+		project_data: NonNullable<Json>;
 		project_id: string;
 		version_number: number;
 	};
@@ -4542,7 +4614,7 @@ export type DatabaseSchema = {
 		failure_reason: string | null;
 		id: string;
 		member_id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		queued_by_admin: string | null;
 		recipient_email: string;
 		scheduled_for: string;
@@ -4608,7 +4680,7 @@ export type DatabaseSchema = {
 		external_agent_caller_id: string | null;
 		id: string;
 		ip_address: unknown;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		outcome: string;
 		reason: string | null;
 		request_id: string | null;
@@ -4824,7 +4896,7 @@ export type DatabaseSchema = {
 		id: string;
 		message_length: number | null;
 		message_received_at: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		plan_completed_at: string | null;
 		plan_created_at: string | null;
 		plan_creation_ms: number | null;
@@ -4885,15 +4957,15 @@ export type DatabaseSchema = {
 		computed_at: string;
 		confidence: number;
 		created_at: string;
-		dimensions: Json;
+		dimensions: NonNullable<Json>;
 		id: string;
-		next_analysis_trigger: Json;
+		next_analysis_trigger: NonNullable<Json>;
 		onboarding_seed: Json | null;
-		patterns: Json;
-		project_summary: Json;
+		patterns: NonNullable<Json>;
+		project_summary: NonNullable<Json>;
 		session_count: number;
 		updated_at: string;
-		user_context: Json;
+		user_context: NonNullable<Json>;
 		user_id: string;
 	};
 	user_brief_preferences: {
@@ -4909,9 +4981,9 @@ export type DatabaseSchema = {
 	user_buildos_agents: {
 		agent_handle: string;
 		created_at: string;
-		default_policy: Json;
+		default_policy: NonNullable<Json>;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		status: string;
 		updated_at: string;
 		user_id: string;
@@ -4999,7 +5071,7 @@ export type DatabaseSchema = {
 		context_type: string | null;
 		created_at: string;
 		id: string;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		reason: string | null;
 		user_id: string;
 	};
@@ -5015,7 +5087,7 @@ export type DatabaseSchema = {
 		profile_document_id: string | null;
 		profile_fragment_id: string | null;
 		project_id: string | null;
-		props: Json;
+		props: NonNullable<Json>;
 		user_id: string;
 	};
 	user_contact_merge_candidates: {
@@ -5055,7 +5127,7 @@ export type DatabaseSchema = {
 		created_at: string;
 		id: string;
 		idempotency_key: string;
-		inference_flags: Json;
+		inference_flags: NonNullable<Json>;
 		proposed_display_name: string | null;
 		proposed_method_hash: string | null;
 		proposed_method_normalized: string | null;
@@ -5211,7 +5283,7 @@ export type DatabaseSchema = {
 	user_profiles: {
 		actor_id: string | null;
 		created_at: string;
-		doc_structure: Json;
+		doc_structure: NonNullable<Json>;
 		extraction_enabled: boolean;
 		id: string;
 		safe_summary: string | null;
@@ -5225,9 +5297,9 @@ export type DatabaseSchema = {
 		computed_at: string;
 		confidence: number;
 		created_at: string;
-		dimensions: Json;
+		dimensions: NonNullable<Json>;
 		id: string;
-		patterns: Json;
+		patterns: NonNullable<Json>;
 		project_id: string;
 		session_count: number;
 		updated_at: string;
@@ -5311,7 +5383,7 @@ export type DatabaseSchema = {
 		id: string;
 		linked_entity_id: string | null;
 		linked_entity_type: string | null;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		status: string;
 		updated_at: string;
 		user_id: string;
@@ -5325,7 +5397,7 @@ export type DatabaseSchema = {
 		id: string;
 		linked_entity_id: string | null;
 		linked_entity_type: string | null;
-		metadata: Json;
+		metadata: NonNullable<Json>;
 		mime_type: string;
 		recorded_at: string | null;
 		segment_index: number | null;
@@ -5447,7 +5519,7 @@ export type DatabaseSchema = {
 		decided_at: string | null;
 		id: string;
 		item_key: string;
-		items: Json;
+		items: NonNullable<Json>;
 		kind: string;
 		model: string | null;
 		proposed_name: string | null;
@@ -5553,6 +5625,9 @@ export const tableNames = [
 	'chat_turn_workflow_dispatches',
 	'chat_turn_workflow_runs',
 	'chat_turn_workflow_steps',
+	'company_directory',
+	'company_directory_loads',
+	'company_lookup_cache',
 	'consolidation_merges',
 	'consolidation_questions',
 	'consolidation_runs',
@@ -5615,6 +5690,8 @@ export const tableNames = [
 	'homework_runs',
 	'inbox_items',
 	'invoices',
+	'knowledge_account_absences',
+	'knowledge_company_lookups',
 	'knowledge_entities',
 	'knowledge_entity_keys',
 	'knowledge_fact_sources',
@@ -5623,6 +5700,8 @@ export const tableNames = [
 	'knowledge_mention_reads',
 	'knowledge_mentions',
 	'knowledge_merge_candidates',
+	'knowledge_merge_history',
+	'knowledge_name_mentions',
 	'knowledge_predicates',
 	'knowledge_record_links',
 	'knowledge_research_hints',

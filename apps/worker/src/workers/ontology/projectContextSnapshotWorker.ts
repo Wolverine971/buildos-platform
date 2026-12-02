@@ -1,6 +1,7 @@
 // apps/worker/src/workers/ontology/projectContextSnapshotWorker.ts
 import {
 	type Json,
+	type JsonObject,
 	type ProjectContextSnapshotJobMetadata,
 	type ProjectGraphContext,
 	parseProjectGraphContext
@@ -30,7 +31,15 @@ const COMPLETE_STATE_KEYS = new Set([
 	'abandoned'
 ]);
 
-function serializeJson(value: unknown, path = 'value'): Json {
+function serializeJsonObject(value: object, path = 'value'): JsonObject {
+	const result: JsonObject = {};
+	for (const [key, item] of Object.entries(value)) {
+		if (item !== undefined) result[key] = serializeJson(item, `${path}.${key}`);
+	}
+	return result;
+}
+
+function serializeJson(value: unknown, path: string): Json {
 	if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
 	if (typeof value === 'number') {
 		if (Number.isFinite(value)) return value;
@@ -40,11 +49,7 @@ function serializeJson(value: unknown, path = 'value'): Json {
 		return value.map((item, index) => serializeJson(item, `${path}[${index}]`));
 	}
 	if (typeof value === 'object') {
-		const result: { [key: string]: Json | undefined } = {};
-		for (const [key, item] of Object.entries(value)) {
-			if (item !== undefined) result[key] = serializeJson(item, `${path}.${key}`);
-		}
-		return result;
+		return serializeJsonObject(value, path);
 	}
 	throw new TypeError(`${path} is not JSON serializable`);
 }
@@ -69,7 +74,7 @@ export async function queueProjectContextSnapshot(params: {
 		const { error } = await supabase.rpc('add_queue_job', {
 			p_user_id: params.userId,
 			p_job_type: 'build_project_context_snapshot',
-			p_metadata: serializeJson({
+			p_metadata: serializeJsonObject({
 				projectId: params.projectId,
 				reason: params.reason ?? 'unspecified',
 				force: params.force ?? false
@@ -585,7 +590,7 @@ export async function processProjectContextSnapshotJob(
 
 		const { error: upsertError } = await supabase.from('project_context_snapshot').upsert({
 			project_id: projectId,
-			snapshot: serializeJson(context),
+			snapshot: serializeJsonObject(context),
 			snapshot_version: SNAPSHOT_VERSION,
 			source_updated_at: projectRow?.updated_at ?? graph.project.updated_at ?? null,
 			computed_at: new Date().toISOString(),

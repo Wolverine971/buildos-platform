@@ -36,24 +36,24 @@ export const AUDIENCE_SEGMENTS: Record<AudienceSegment, { label: string; descrip
 /** Days without a visit before a user with a project counts as "went quiet". */
 export const WENT_QUIET_DAYS = 21;
 
-export interface ManualPerson {
+export type ManualPerson = {
 	email: string;
 	name?: string | null;
 	user_id?: string | null;
 	beta_signup_id?: string | null;
-}
+};
 
 /** Stored in email_campaigns.audience. */
-export interface CampaignAudience {
+export type CampaignAudience = {
 	segments: AudienceSegment[];
 	/** People added by hand (search or pasted addresses). */
 	people: ManualPerson[];
 	/** Lowercased addresses DJ removed from the list; they stay out on every refresh. */
 	removed_emails: string[];
-}
+};
 
 /** Facts about one person, used for merge fields and AI tailoring. Stored in recipient.context. */
-export interface RecipientContext {
+export type RecipientContext = {
 	has_account?: boolean;
 	signed_up_at?: string | null;
 	/** e.g. "July 2025" — from the account or the beta form, whichever is earlier. */
@@ -68,7 +68,7 @@ export interface RecipientContext {
 	job_title?: string | null;
 	company_name?: string | null;
 	onboarding_intent?: string | null;
-}
+};
 
 export type ExclusionReason =
 	| 'unsubscribed'

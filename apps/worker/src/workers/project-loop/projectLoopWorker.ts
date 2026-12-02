@@ -599,7 +599,7 @@ type AuditChildSuggestionDraft = {
 		rationale: string | null;
 		why_now: string | null;
 		confidence: number;
-		evidence_refs: Json;
+		evidence_refs: Json[];
 		preview: Json;
 		operations: Json;
 		freshness_state: 'fresh';
@@ -670,7 +670,7 @@ export function buildAuditChildSuggestionDrafts(params: {
 							: recommendation.priority === 'medium'
 								? 0.68
 								: 0.58,
-					evidence_refs: evidenceRefs as unknown as Json,
+					evidence_refs: evidenceRefs,
 					preview: {
 						kind: 'generic',
 						summary,
@@ -681,11 +681,11 @@ export function buildAuditChildSuggestionDrafts(params: {
 							target_entity_type: recommendation.target_entity_type ?? null,
 							target_entity_id: recommendation.target_entity_id ?? null
 						}
-					} as unknown as Json,
-					operations: [] as unknown as Json,
+					},
+					operations: [],
 					freshness_state: 'fresh',
 					reversible: false,
-					undo_operations: [] as unknown as Json,
+					undo_operations: [],
 					source_fingerprint: null,
 					status: 'pending',
 					sort_order: index
@@ -1266,14 +1266,14 @@ async function processCompleteProjectAuditJob(
 				delivery_confidence: packet.deliveryConfidence,
 				project_thesis: packet.projectThesis,
 				summary: packet.summary,
-				top_findings: packet.topFindings as unknown as Json,
-				top_actions: packet.topActions as unknown as Json,
-				change_summary: changeSummary as Json,
-				dimensions: packet.dimensions as unknown as Json,
-				risks: packet.risks as unknown as Json,
-				open_questions: packet.openQuestions as unknown as Json,
-				evidence_refs: packet.evidenceRefs as unknown as Json,
-				recommendations: packet.recommendations as unknown as Json,
+				top_findings: packet.topFindings,
+				top_actions: packet.topActions,
+				change_summary: changeSummary,
+				dimensions: packet.dimensions,
+				risks: packet.risks,
+				open_questions: packet.openQuestions,
+				evidence_refs: packet.evidenceRefs,
+				recommendations: packet.recommendations,
 				generated_suggestion_count: childSuggestions.generatedCount,
 				unresolved_suggestion_count: childSuggestions.unresolvedCount,
 				model_used: synthesisResult.modelUsed,

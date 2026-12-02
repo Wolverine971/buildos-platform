@@ -526,7 +526,7 @@ export async function startConsolidationRun(params: {
 			project_ids: projectIds,
 			mode,
 			request: params.request?.trim().slice(0, 2000) || null,
-			progress: { stage: 'queued' } as Json
+			progress: { stage: 'queued' }
 		})
 		.select('id')
 		.single();
@@ -1307,7 +1307,7 @@ async function createMergedDocument(params: {
 					cluster_key: draft.cluster_key,
 					source_ids: op.document_ids
 				}
-			} as Json,
+			},
 			created_by: actorId
 		})
 		.select('*')

@@ -1,5 +1,5 @@
 // apps/web/src/lib/services/agentic-chat-v2/prompt-evaluator.ts
-import type { Json } from '@buildos/shared-types';
+import type { Json, JsonObject } from '@buildos/shared-types';
 import { getSkillByReference } from '$lib/services/agentic-chat/tools/skills/registry';
 import type { PromptEvalScenario } from './prompt-eval-scenarios';
 import { toJsonValue } from './prompt-json';
@@ -53,7 +53,7 @@ export type PromptEvalTarget = {
 
 export type PromptEvalResult = {
 	status: 'passed' | 'failed' | 'error';
-	summary: Json;
+	summary: JsonObject;
 	assertions: PromptEvalAssertion[];
 };
 
@@ -470,7 +470,7 @@ export function evaluatePromptScenario(
 			event_types: eventTypes,
 			finished_reason: target.turnRun.finished_reason ?? null,
 			validation_failure_count: validationFailures
-		} as Json,
+		},
 		assertions
 	};
 }

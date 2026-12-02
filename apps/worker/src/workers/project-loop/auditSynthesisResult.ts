@@ -1,5 +1,6 @@
 // apps/worker/src/workers/project-loop/auditSynthesisResult.ts
 import type {
+	JsonObject,
 	ProjectAuditDeliveryConfidence,
 	ProjectAuditDimension,
 	ProjectAuditDimensionKey,
@@ -117,12 +118,9 @@ function asRecommendationPriority(value: unknown): 'low' | 'medium' | 'high' | n
 	return priority === 'low' || priority === 'medium' || priority === 'high' ? priority : null;
 }
 
-function sanitizeAuditFindings(
-	value: unknown,
-	catalog: ProjectAuditEvidenceRef[]
-): Record<string, unknown>[] {
+function sanitizeAuditFindings(value: unknown, catalog: ProjectAuditEvidenceRef[]): JsonObject[] {
 	return asUnknownArray(value)
-		.map((raw): Record<string, unknown> | null => {
+		.map((raw): JsonObject | null => {
 			const record = asRecord(raw) as RawAuditFinding | null;
 			if (!record) return null;
 			const title = auditProse(record.title, 180, catalog);
@@ -142,7 +140,7 @@ function sanitizeAuditFindings(
 				evidence_refs: evidenceRefs
 			};
 		})
-		.filter((item): item is Record<string, unknown> => Boolean(item))
+		.filter((item): item is JsonObject => Boolean(item))
 		.slice(0, 8);
 }
 
@@ -177,12 +175,9 @@ function sanitizeAuditDimensionUpdates(
 	return updates;
 }
 
-function sanitizeAuditRisks(
-	value: unknown,
-	catalog: ProjectAuditEvidenceRef[]
-): Record<string, unknown>[] {
+function sanitizeAuditRisks(value: unknown, catalog: ProjectAuditEvidenceRef[]): JsonObject[] {
 	return asUnknownArray(value)
-		.map((raw): Record<string, unknown> | null => {
+		.map((raw): JsonObject | null => {
 			const record = asRecord(raw) as RawAuditRisk | null;
 			if (!record) return null;
 			const title = auditProse(record.title, 180, catalog);
@@ -205,16 +200,16 @@ function sanitizeAuditRisks(
 				evidence_refs: evidenceRefs
 			};
 		})
-		.filter((item): item is Record<string, unknown> => Boolean(item))
+		.filter((item): item is JsonObject => Boolean(item))
 		.slice(0, 8);
 }
 
 function sanitizeAuditOpenQuestions(
 	value: unknown,
 	catalog: ProjectAuditEvidenceRef[]
-): Record<string, unknown>[] {
+): JsonObject[] {
 	return asUnknownArray(value)
-		.map((raw): Record<string, unknown> | null => {
+		.map((raw): JsonObject | null => {
 			const record = asRecord(raw) as RawAuditOpenQuestion | null;
 			if (!record) return null;
 			const question = auditProse(record.question, 260, catalog);
@@ -230,7 +225,7 @@ function sanitizeAuditOpenQuestions(
 				evidence_refs: evidenceRefs
 			};
 		})
-		.filter((item): item is Record<string, unknown> => Boolean(item))
+		.filter((item): item is JsonObject => Boolean(item))
 		.slice(0, 8);
 }
 
@@ -324,7 +319,7 @@ function recommendationsFromDimensionUpdates(
 }
 
 function recommendationsFromOpenQuestions(
-	openQuestions: Record<string, unknown>[]
+	openQuestions: JsonObject[]
 ): ProjectAuditRecommendation[] {
 	return openQuestions
 		.map((question): ProjectAuditRecommendation | null => {
@@ -397,7 +392,7 @@ export function applyCompleteAuditSynthesis(
 				return {
 					...packet,
 					recommendations,
-					topActions: recommendations.slice(0, 5) as unknown as Record<string, unknown>[]
+					topActions: recommendations.slice(0, 5)
 				};
 			})()
 		: packet;
@@ -486,7 +481,7 @@ export function applyCompleteAuditSynthesis(
 		risks,
 		openQuestions: openQuestions.length ? openQuestions : packet.openQuestions,
 		recommendations,
-		topActions: recommendations.slice(0, 5) as unknown as Record<string, unknown>[],
+		topActions: recommendations.slice(0, 5),
 		changeSummary: {
 			...packet.changeSummary,
 			synthesis_model: COMPLETE_AUDIT_SYNTHESIS_MODEL_USED,

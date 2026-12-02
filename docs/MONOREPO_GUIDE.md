@@ -65,12 +65,13 @@ TypeScript 5.x behavior.
 ### Development
 
 ```bash
-# Start all configured dev tasks
+# Start package watchers, the worker, then the web app
 pnpm dev
 
-# Start a specific app through Turbo
-pnpm dev --filter=@buildos/web      # Web app only
-pnpm dev --filter=@buildos/worker   # Worker API, queue consumer, and scheduler
+# Start a specific workspace
+pnpm --filter @buildos/web dev      # Web app only
+pnpm --filter @buildos/worker dev   # Worker API, queue consumer, and scheduler
+pnpm dev:mobile                     # Expo
 
 # Web app fast modes
 cd apps/web
@@ -256,9 +257,8 @@ When database types or schema docs have drifted, use the root generation
 scripts instead:
 
 ```bash
-pnpm gen:types
-pnpm gen:schema
-pnpm gen:all
+pnpm gen:all                  # Refresh public and libri, derive assets, format changes and typecheck
+pnpm gen:all --allow-stale    # Allow the checked-in types when developing offline
 ```
 
 ## Deployment

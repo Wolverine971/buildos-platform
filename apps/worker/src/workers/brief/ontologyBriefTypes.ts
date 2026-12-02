@@ -109,7 +109,7 @@ export type CalendarBriefSourceLabel =
 	| 'Google sync issue';
 export type CalendarBriefSyncFreshness = 'fresh' | 'stale' | 'unknown' | 'not_synced' | 'failed';
 
-export interface CalendarBriefItem {
+export type CalendarBriefItem = {
 	id: string;
 	title: string;
 	startAt: string;
@@ -133,7 +133,7 @@ export interface CalendarBriefItem {
 	externalLink: string | null;
 	displayTime: string;
 	displayDate: string;
-}
+};
 
 export interface CalendarBriefCounts {
 	total: number;
@@ -174,7 +174,7 @@ export type ProjectRecentChangeKind =
 	| 'requirement'
 	| 'event';
 
-export interface ProjectRecentChange {
+export type ProjectRecentChange = {
 	kind: ProjectRecentChangeKind;
 	id: string;
 	title: string;
@@ -182,7 +182,7 @@ export interface ProjectRecentChange {
 	changedAt: string;
 	actorName: string | null;
 	source: 'activity_log' | 'updated_at' | 'created_at' | 'calendar';
-}
+};
 
 // ============================================================================
 // CATEGORIZED TASKS

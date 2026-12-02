@@ -328,9 +328,13 @@ function generateBlogContext(): void {
 			}
 		}
 
-		// Write context file
-		console.log(`\n📝 Writing blog context to: ${outputPath}`);
-		writeFileSync(outputPath, JSON.stringify(context, null, 2));
+		const previous = existsSync(outputPath) ? readFileSync(outputPath, 'utf8') : '';
+		const next = JSON.stringify(context, null, 2);
+		// Preserve generatedAt and avoid waking Vite when the blog content is unchanged.
+		const timestamp = /^  "generatedAt": "[^"]*",$/m;
+		if (!previous || previous.replace(timestamp, '') !== next.replace(timestamp, '')) {
+			writeFileSync(outputPath, next);
+		}
 
 		// Summary
 		console.log('\n📊 Blog Context Summary:');

@@ -5,8 +5,7 @@
 // can never drift from the real schema again (it sat 7 months / 111 tables
 // stale before this existed). Runs as part of `pnpm gen:schema` / `gen:all`.
 //
-// Output is deterministic for a given database.schema.ts (the stamped date is
-// the source file's own generation timestamp, not the run time).
+// The reference only changes when the table or column listing changes.
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -137,7 +136,12 @@ function main() {
 		console.error('Parsed 0 tables from database.schema.ts — format changed? Aborting.');
 		process.exit(1);
 	}
-	fs.writeFileSync(TARGET, render(tables), 'utf8');
+	const reference = render(tables);
+	if (fs.existsSync(TARGET) && fs.readFileSync(TARGET, 'utf8') === reference) {
+		console.log(`Schema reference is current (${tables.length} tables).`);
+		return;
+	}
+	fs.writeFileSync(TARGET, reference, 'utf8');
 	console.log(`Wrote ${path.relative(repoRoot, TARGET)}: ${tables.length} tables`);
 }
 

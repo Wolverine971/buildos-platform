@@ -643,7 +643,9 @@ function generateSitemap(): void {
 
 		// Write to static directory
 		const outputPath = join(process.cwd(), 'static', 'sitemap.xml');
-		writeFileSync(outputPath, sitemapXml);
+		if (!existsSync(outputPath) || readFileSync(outputPath, 'utf8') !== sitemapXml) {
+			writeFileSync(outputPath, sitemapXml);
+		}
 
 		// Summary
 		console.log('\n📊 Sitemap Summary:');

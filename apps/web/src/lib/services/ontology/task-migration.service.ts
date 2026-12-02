@@ -917,7 +917,7 @@ export class TaskMigrationService {
 			state_key: recommendedStateKey as Database['public']['Enums']['task_state'],
 			priority,
 			due_at: dueAt,
-			props: props as unknown as Json,
+			props,
 			created_by: actorId
 		};
 		const { data, error } = await this.client

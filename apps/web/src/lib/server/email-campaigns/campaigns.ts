@@ -12,7 +12,7 @@
 // Spec: docs/specs/EMAIL_CAMPAIGNS_2026-10-25.md
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, Json } from '@buildos/shared-types';
+import type { Database, Json, JsonObject } from '@buildos/shared-types';
 import { findUnknownMergeFields, renderCampaignEmail } from '$lib/email-campaigns/render';
 import {
 	WAVE_INTERVAL_RANGE,
@@ -443,7 +443,7 @@ export interface CreateCampaignInput {
 	body_template?: string;
 	from_name?: string;
 	audience?: CampaignAudience;
-	metadata?: Record<string, unknown>;
+	metadata?: JsonObject;
 }
 
 export async function createCampaign(
@@ -458,8 +458,8 @@ export async function createCampaign(
 			subject_template: input.subject_template ?? '',
 			body_template: input.body_template ?? '',
 			from_name: input.from_name?.trim() || 'DJ',
-			audience: (input.audience ?? emptyAudience()) as unknown as Json,
-			metadata: (input.metadata ?? {}) as Json
+			audience: input.audience ?? emptyAudience(),
+			metadata: input.metadata ?? {}
 		})
 		.select('*')
 		.single();
@@ -544,8 +544,8 @@ export interface SyncResult {
 }
 
 /** Computed facts refresh the stored context; extra keys (e.g. import notes) are kept. */
-function mergeContext(existing: Json | null, fresh: RecipientContext): Json {
-	return { ...asContext(existing), ...fresh } as Json;
+function mergeContext(existing: Json | null, fresh: RecipientContext): RecipientContext {
+	return { ...asContext(existing), ...fresh };
 }
 
 /**
@@ -587,7 +587,7 @@ export async function syncRecipients(
 				user_id: person.user_id,
 				beta_signup_id: person.beta_signup_id,
 				segment: person.segment,
-				context: person.context as Json,
+				context: person.context,
 				// A paused campaign is mid-flight: new people wait in line for resume.
 				status: isPaused ? 'queued' : 'draft',
 				scheduled_for: null
@@ -647,7 +647,7 @@ export async function setAudience(
 	const normalized = normalizeAudience(audience);
 	const { error } = await supabase
 		.from('email_campaigns')
-		.update({ audience: normalized as unknown as Json })
+		.update({ audience: normalized })
 		.eq('id', campaignId);
 	if (error) throw error;
 	const { exclusions } = await syncRecipients(supabase, campaignId, options);

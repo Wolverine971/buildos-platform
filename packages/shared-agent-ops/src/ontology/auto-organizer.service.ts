@@ -6,7 +6,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, Json } from '@buildos/shared-types';
+import type { Database, Json, JsonObject } from '@buildos/shared-types';
 import type { EntityKind, RelationshipType } from './edge-direction';
 import {
 	applyContainmentEdges,
@@ -216,7 +216,7 @@ async function applyPlannedSemanticMutation(params: {
 
 	const edges = mutation.desiredEdges.map((edge) => ({
 		...edge,
-		props: edge.props as Json
+		props: edge.props as JsonObject
 	}));
 	const { error } = await supabase.from('onto_edges').insert(edges);
 	if (error) {

@@ -52,7 +52,7 @@ export { guestTaskCalendarUserId, enqueueGuestTaskCalendarSync } from './guest-t
 type OntoEventRow = Database['public']['Tables']['onto_events']['Row'];
 type OntoEventSyncRow = Database['public']['Tables']['onto_event_sync']['Row'];
 type ProjectCalendarRow = Database['public']['Tables']['project_calendars']['Row'];
-type OntoTaskRow = Database['public']['Tables']['onto_tasks']['Row'];
+type OntoTaskUpdate = Database['public']['Tables']['onto_tasks']['Update'];
 type TaskEventKind = 'range' | 'start' | 'due';
 
 export type CalendarScope = 'project' | 'user' | 'calendar_id';
@@ -2274,7 +2274,7 @@ export class OntoEventSyncService extends OntoEventReadService {
 			return;
 		}
 
-		const updates: Partial<OntoTaskRow> = {};
+		const updates: OntoTaskUpdate = {};
 
 		if (kind === 'range') {
 			if (!startAt || !endAt || endAt < startAt) {

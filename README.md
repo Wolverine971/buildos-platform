@@ -69,12 +69,13 @@ major in that range (24.x); the SvelteKit adapter keeps server functions on `nod
 ```bash
 pnpm install
 
-# Dev (all configured dev tasks via Turborepo)
+# Start package watchers, the worker, then the web app
 pnpm dev
 
 # Single app
-pnpm dev --filter=@buildos/web       # http://localhost:5173
-pnpm dev --filter=@buildos/worker    # http://localhost:3001
+pnpm --filter @buildos/web dev       # http://localhost:5173
+pnpm --filter @buildos/worker dev    # http://localhost:3001
+pnpm dev:mobile                     # Expo
 ```
 
 ### Environment
@@ -134,10 +135,15 @@ pnpm build --filter=@buildos/web
 pnpm build --filter=@buildos/worker
 
 # Generation
-pnpm gen:types                    # Regenerate Supabase types from local URL + service key
-pnpm gen:schema                   # Extract DB schema
-pnpm gen:all                      # Full regen: types + schema + web assets + typecheck
+pnpm gen:types                    # Refresh public and libri via the Supabase CLI
+pnpm gen:schema                   # Derive the public schema and its reference from local types
+pnpm gen:all                      # Generate DB, web and mobile assets, format changed files, typecheck
+pnpm gen:all --allow-stale        # Allow existing DB types when a refresh is unavailable
+pnpm gen:all:full                 # Same generation with repo-wide path labeling and formatting
 ```
+
+Fresh database types require `PUBLIC_SUPABASE_PROJECT_ID` and `SUPABASE_ACCESS_TOKEN` in
+the environment or the root `.env` / `.env.local`. Turbo builds shared packages during typecheck.
 
 Always use `pnpm`. Never `npm` or `yarn`.
 

@@ -1,6 +1,30 @@
 // scripts/dev.mjs
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const { values } = parseArgs({
+	options: { filter: { type: 'string' }, help: { type: 'boolean', short: 'h' } }
+});
+if (values.help) {
+	console.info(
+		'Use pnpm dev for the local stack, or pnpm --filter @buildos/web dev for one workspace.'
+	);
+	process.exit(0);
+}
+// Older runbooks place the pnpm workspace filter after "dev".
+if (values.filter !== undefined) {
+	const result = spawnSync(
+		'pnpm',
+		['--filter', values.filter, '--fail-if-no-match', 'run', 'dev'],
+		{
+			stdio: 'inherit',
+			shell: process.platform === 'win32'
+		}
+	);
+	if (result.error) console.error(result.error.message);
+	process.exit(result.status ?? 1);
+}
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const children = [];

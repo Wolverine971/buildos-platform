@@ -1,8 +1,9 @@
 // scripts/generate-types.ts
 import { execFileSync } from 'child_process';
+import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import { existsSync, mkdirSync } from 'fs';
-import { readFile, writeFile } from 'fs/promises';
+import { readFile, rename, rm, writeFile } from 'fs/promises';
 import { dirname } from 'path';
 import {
 	renderDatabaseTypesFromOpenApi,
@@ -15,7 +16,7 @@ config({ path: '.env.local', override: true });
 
 const allowStaleTypes =
 	process.argv.includes('--allow-stale') || process.env.BUILDOS_ALLOW_STALE_TYPES === '1';
-const typesSource = process.env.BUILDOS_SUPABASE_TYPES_SOURCE?.trim() || 'rest';
+const typesSource = process.env.BUILDOS_SUPABASE_TYPES_SOURCE?.trim() || 'cli';
 const requestedCliVersion = process.env.BUILDOS_SUPABASE_CLI_VERSION?.trim();
 
 if (typesSource !== 'rest' && typesSource !== 'cli') {
@@ -46,6 +47,17 @@ const auditedRpcReturnTypes = {
 
 function hasExistingTypes(): boolean {
 	return existsSync(sharedTypesOutputPath);
+}
+
+async function writeTypesIfChanged(content: string, previous: string): Promise<void> {
+	if (content === previous) return;
+	const temporaryPath = `${sharedTypesOutputPath}.${randomUUID()}.tmp`;
+	try {
+		await writeFile(temporaryPath, content);
+		await rename(temporaryPath, sharedTypesOutputPath);
+	} finally {
+		await rm(temporaryPath, { force: true });
+	}
 }
 
 function hasLocalSupabaseCli(): boolean {
@@ -80,6 +92,12 @@ function commandErrorOutput(error: unknown, key: 'stderr' | 'stdout'): string {
 }
 
 async function generateFromRest(): Promise<void> {
+	const existingTypes = hasExistingTypes() ? await readFile(sharedTypesOutputPath, 'utf8') : '';
+	if (/^\s*libri:\s*\{/m.test(existingTypes)) {
+		keepStaleOrExit(
+			'REST type generation only refreshes the public schema and would erase Libri types; use BUILDOS_SUPABASE_TYPES_SOURCE=cli'
+		);
+	}
 	if (!supabaseUrl || !serviceKey) {
 		keepStaleOrExit(
 			'PUBLIC_SUPABASE_URL and PRIVATE_SUPABASE_SERVICE_KEY are required for type generation'
@@ -106,16 +124,10 @@ async function generateFromRest(): Promise<void> {
 	}
 
 	const document = (await response.json()) as SupabaseOpenApiDocument;
-	const existingTypes = hasExistingTypes() ? await readFile(sharedTypesOutputPath, 'utf8') : '';
-	if (/^  libri: \{/m.test(existingTypes)) {
-		keepStaleOrExit(
-			'REST type generation only refreshes the public schema and would erase Libri types; set BUILDOS_SUPABASE_TYPES_SOURCE=cli'
-		);
-	}
 	const rendered = renderDatabaseTypesFromOpenApi(document, existingTypes, existingTypes, {
 		functionReturnTypes: auditedRpcReturnTypes
 	});
-	await writeFile(sharedTypesOutputPath, rendered.content);
+	await writeTypesIfChanged(rendered.content, existingTypes);
 
 	console.log(
 		`✅ Generated ${rendered.tableCount} tables and ${rendered.viewCount} views from the local Supabase URL/service key.`
@@ -133,40 +145,46 @@ async function generateFromCli(): Promise<void> {
 	}
 	if (!process.env.SUPABASE_ACCESS_TOKEN?.trim()) {
 		keepStaleOrExit(
-			'SUPABASE_ACCESS_TOKEN is required for CLI type generation so the CLI never reads the system credential store'
+			'SUPABASE_ACCESS_TOKEN is missing. Create a personal access token at https://supabase.com/dashboard/account/tokens with Database read-only access to this project, then set SUPABASE_ACCESS_TOKEN in the repo-root .env.local or your shell'
 		);
 	}
 
 	// A pinned version bypasses the globally installed CLI. This keeps type
 	// generation reproducible and provides an escape hatch for CLI regressions.
 	const hasLocalCli = !requestedCliVersion && hasLocalSupabaseCli();
-	if (!hasLocalCli && allowStaleTypes && hasExistingTypes()) {
-		console.warn(
-			'⚠️  Supabase CLI not found; keeping existing database.types.ts (stale types allowed).'
-		);
-		return;
+	if (!requestedCliVersion && !hasLocalCli && allowStaleTypes && hasExistingTypes()) {
+		keepStaleOrExit('Supabase CLI not found');
 	}
 
-	const command = hasLocalCli ? 'supabase' : 'npx';
+	const command = hasLocalCli ? 'supabase' : 'pnpm';
 	const commandArgs = hasLocalCli
-		? ['gen', 'types', 'typescript', '--project-id', projectId, '--schema', 'public,libri']
-		: [
-				'--yes',
-				requestedCliVersion ? `supabase@${requestedCliVersion}` : 'supabase',
-				'gen',
-				'types',
-				'typescript',
-				'--project-id',
-				projectId,
-				'--schema',
-				'public,libri'
-			];
+		? []
+		: ['dlx', requestedCliVersion ? `supabase@${requestedCliVersion}` : 'supabase'];
+	commandArgs.push(
+		'gen',
+		'types',
+		'--lang',
+		'typescript',
+		'--project-id',
+		projectId,
+		'--schema',
+		'public,libri'
+	);
 
 	const output = execFileSync(command, commandArgs, {
 		encoding: 'utf8',
+		maxBuffer: 16 * 1024 * 1024,
 		timeout: getTimeoutMs()
 	});
-	await writeFile(sharedTypesOutputPath, output);
+	if (
+		!/^export type Database = \{/m.test(output) ||
+		!/^\s*public:\s*\{\s*Tables:/m.test(output) ||
+		!/^\s*libri:\s*\{\s*Tables:/m.test(output)
+	) {
+		throw new Error('CLI output is missing the expected public or libri database types.');
+	}
+	const previous = hasExistingTypes() ? await readFile(sharedTypesOutputPath, 'utf8') : '';
+	await writeTypesIfChanged(output, previous);
 }
 
 (async () => {

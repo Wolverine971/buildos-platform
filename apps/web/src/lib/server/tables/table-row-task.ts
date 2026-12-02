@@ -118,7 +118,7 @@ export async function createTaskForTableRow(args: {
 	const task = (atomicResult as { task?: RowTaskResult['task'] }).task;
 	if (!task) throw new RowTaskError('Failed to create the task', 500);
 
-	const edgeProps: Record<string, unknown> = {
+	const edgeProps = {
 		role: TABLE_ROW_EDGE_ROLE,
 		row_id: row.id,
 		row_number: row.row_number,
@@ -133,7 +133,7 @@ export async function createTaskForTableRow(args: {
 		rel: TASK_DOCUMENT_REL,
 		dst_kind: 'document',
 		dst_id: document.id,
-		props: edgeProps as Json
+		props: edgeProps
 	});
 	if (edgeError) {
 		throw new RowTaskError(

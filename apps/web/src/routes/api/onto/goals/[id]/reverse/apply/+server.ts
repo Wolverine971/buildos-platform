@@ -1,7 +1,7 @@
 // apps/web/src/routes/api/onto/goals/[id]/reverse/apply/+server.ts
 import type { RequestHandler } from './$types';
 import { ApiResponse } from '$lib/utils/api-response';
-import type { Database, Json } from '@buildos/shared-types';
+import type { Database, JsonObject, TablesInsert } from '@buildos/shared-types';
 import { GoalReverseContextError, loadGoalReverseContext } from '../context';
 
 const SOURCE_TAG = 'goal_reverse_engineering_v1';
@@ -119,15 +119,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			}>;
 		}
 
-		const edgePayloads: Array<{
-			project_id: string;
-			src_kind: string;
-			src_id: string;
-			rel: string;
-			dst_kind: string;
-			dst_id: string;
-			props: Json;
-		}> = [];
+		const edgePayloads: TablesInsert<'onto_edges'>[] = [];
 
 		for (const milestone of insertedMilestones) {
 			edgePayloads.push(
@@ -276,7 +268,7 @@ function buildMilestoneProps(
 	confidence: number | undefined,
 	goalId: string
 ) {
-	const props: Record<string, unknown> = {
+	const props: JsonObject = {
 		source: SOURCE_TAG,
 		goal_id: goalId
 	};
@@ -289,7 +281,7 @@ function buildMilestoneProps(
 		props.confidence = confidence;
 	}
 
-	return props as Json;
+	return props;
 }
 
 function buildTaskProps(
@@ -297,8 +289,8 @@ function buildTaskProps(
 	priority: number | null | undefined,
 	goalId: string,
 	milestoneId: string
-): Json {
-	const props: Record<string, unknown> = {
+): JsonObject {
+	const props: JsonObject = {
 		source: SOURCE_TAG,
 		goal_id: goalId,
 		source_goal_id: goalId,
@@ -313,7 +305,7 @@ function buildTaskProps(
 		props.priority = priority;
 	}
 
-	return props as Json;
+	return props;
 }
 
 function buildEdgePayload(
@@ -331,6 +323,6 @@ function buildEdgePayload(
 		rel,
 		dst_kind: dstKind,
 		dst_id: dstId,
-		props: { source: SOURCE_TAG } as Json
+		props: { source: SOURCE_TAG }
 	};
 }

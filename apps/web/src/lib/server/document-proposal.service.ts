@@ -208,7 +208,7 @@ export async function createDocumentProposal(params: {
 			document_id: params.document.id,
 			created_by_actor_id: params.actorId,
 			instruction,
-			patch: patch as unknown as Json,
+			patch,
 			patch_hash: patch.patch_hash,
 			base_content_hash: patch.base_content_hash,
 			result_content_hash: hashDocumentContent(resolvedBase.next_content)

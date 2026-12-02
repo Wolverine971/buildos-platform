@@ -309,7 +309,7 @@ export async function queueProjectAudit(params: {
 			delivery_confidence: 'unknown',
 			project_size_class: auditSizeClassForInsert(evaluated.evaluation.project_size_class),
 			summary: 'Complete project audit queued.',
-			trigger_snapshot: triggerSnapshot as unknown as Json,
+			trigger_snapshot: triggerSnapshot,
 			project_snapshot_fingerprint: evaluated.snapshot.fingerprint
 		})
 		.select('id')

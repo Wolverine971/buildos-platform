@@ -1,6 +1,6 @@
 // packages/shared-agent-ops/src/ontology/start-here.service.ts
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, Json } from '@buildos/shared-types';
+import type { Database } from '@buildos/shared-types';
 import { addDocumentToTree } from './doc-structure.service';
 import {
 	buildStartHerePromptExcerpt,
@@ -277,7 +277,7 @@ export async function ensureProjectStartHereDocument(
 					origin: 'start_here_template',
 					body_markdown: content,
 					managed_region_version: 1
-				} as Json,
+				},
 				created_by: params.actorId
 			})
 			.select(

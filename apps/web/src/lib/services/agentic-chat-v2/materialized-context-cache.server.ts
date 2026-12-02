@@ -1,7 +1,13 @@
 // apps/web/src/lib/services/agentic-chat-v2/materialized-context-cache.server.ts
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ChatContextType, Database, Json, ProjectFocus } from '@buildos/shared-types';
+import type {
+	ChatContextType,
+	Database,
+	Json,
+	JsonObject,
+	ProjectFocus
+} from '@buildos/shared-types';
 import {
 	FASTCHAT_CONTEXT_CACHE_VERSION,
 	buildFastChatContextCacheEntry,
@@ -295,7 +301,7 @@ async function writeMaterializedSnapshot(params: {
 	invalidationToken: string;
 	nowMs: number;
 }): Promise<void> {
-	const contextPayload = params.cache.context as unknown as Json;
+	const contextPayload = params.cache.context as JsonObject;
 	const createdAt = new Date(params.nowMs).toISOString();
 	const { error } = await params.storeSupabase.from('agentic_chat_context_snapshots').upsert(
 		{

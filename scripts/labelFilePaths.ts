@@ -17,6 +17,7 @@ const EXCLUDED_DIRS = [
 	'.vercel',
 	'.netlify',
 	'coverage',
+	'__fixtures__',
 	'.nyc_output',
 	'tmp',
 	'temp',
@@ -99,6 +100,8 @@ function getRelativePath(fullPath: string, rootDir: string): string {
 }
 
 function shouldProcessFile(filePath: string): boolean {
+	// Migration history is immutable, including its comments.
+	if (filePath.split(path.sep).join('/').includes('/supabase/migrations/')) return false;
 	const fileName = path.basename(filePath);
 	const ext = getFileExtension(filePath);
 

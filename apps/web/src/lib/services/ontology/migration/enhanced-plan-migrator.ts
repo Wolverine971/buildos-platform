@@ -13,7 +13,6 @@
  */
 
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
-import type { Json } from '@buildos/shared-types';
 import type {
 	LegacyPhase,
 	MigrationContext,
@@ -74,7 +73,7 @@ export class EnhancedPlanMigrator {
 					project_id: projectContext.ontoProjectId,
 					type_key: typeKey,
 					state_key: stateKey,
-					props: propsWithFacets as Json,
+					props: propsWithFacets,
 					created_by: projectContext.actorId
 				})
 				.select('id')

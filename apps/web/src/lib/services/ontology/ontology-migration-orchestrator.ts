@@ -11,7 +11,7 @@
  */
 import { randomUUID } from 'crypto';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
-import type { Database, Json } from '@buildos/shared-types';
+import type { Database, Json, JsonObject } from '@buildos/shared-types';
 import { chunkArray } from '$lib/utils/chunk-array';
 import {
 	ProjectMigrationService,
@@ -1045,9 +1045,7 @@ export class OntologyMigrationOrchestrator {
 			params.entityType === 'run'
 				? null
 				: (params.entityType as Exclude<MigrationScope, 'run'>);
-		const metadata: Json = {
-			...((params.metadata ?? {}) as Record<string, unknown>)
-		} as Json;
+		const metadata = { ...(params.metadata as JsonObject | undefined) };
 
 		return {
 			run_id: params.runId,
@@ -1102,9 +1100,9 @@ export class OntologyMigrationOrchestrator {
 
 		if (metadata) {
 			payload.metadata = {
-				...((existing?.metadata ?? {}) as Record<string, unknown>),
-				...(metadata as Record<string, unknown>)
-			} as Json;
+				...(existing?.metadata as JsonObject | undefined),
+				...(metadata as JsonObject)
+			};
 		}
 
 		const { data: updatedRows, error } = await this.client

@@ -67,14 +67,14 @@ export type ProjectSuggestionEvidenceType =
 	| 'external'
 	| 'unknown';
 
-export interface ProjectSuggestionEvidenceRef {
+export type ProjectSuggestionEvidenceRef = {
 	entity_type: ProjectSuggestionEvidenceType;
 	entity_id?: string;
 	title: string;
 	reason?: string;
 	excerpt?: string;
 	updated_at?: string;
-}
+};
 
 export interface ProjectSuggestionPreview {
 	kind?: 'doc_tree' | 'outdated_flag' | 'task_merge' | 'drift' | 'brief' | 'generic';

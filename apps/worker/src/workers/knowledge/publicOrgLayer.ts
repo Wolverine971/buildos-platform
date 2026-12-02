@@ -17,7 +17,7 @@
 //
 // Service-role only (the worker's client). No model calls, no web requests.
 
-import type { Json } from '@buildos/shared-types';
+import type { JsonObject } from '@buildos/shared-types';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import type {
 	KnowledgeEntityDetail,
@@ -257,7 +257,7 @@ export async function promoteOrgFacts(
 						entity_id: publicId,
 						predicate: fact.predicate,
 						value_text: String(fact.value).slice(0, 4000),
-						qualifiers: (fact.qualifiers ?? {}) as Json,
+						qualifiers: (fact.qualifiers ?? {}) as JsonObject,
 						scope: 'public',
 						status: 'active',
 						confidence: 0.9,

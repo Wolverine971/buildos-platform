@@ -69,7 +69,7 @@ Every finding cites its pattern (`→ P#`, or `→ new P?` if no pattern fits). 
 
 The before-state is unrecoverable once fixes land — capture it now, not at verify time.
 
-- `pnpm dev --filter=@buildos/web`, then capture the surface with the Chrome tools at **1440×900 and 390×844, light and dark** (4 shots minimum; add real-data states if the surface has them).
+- `pnpm --filter @buildos/web dev`, then capture the surface with the Chrome tools at **1440×900 and 390×844, light and dark** (4 shots minimum; add real-data states if the surface has them).
 - Save to `apps/web/docs/technical/components/hyperplexed/screenshots/<surface-slug>/<date>-before-<viewport>-<theme>.png`.
 - Landmines: the extension's URL-safety policy must allowlist localhost (one-time setting); dev servers here have bound IPv6-only before — if `localhost:5173` refuses, try `http://[::1]:5173`.
 - If capture is blocked (extension policy, auth wall), **say so and continue** — record the before-pass as *blocked* in the audit doc, never silently skip it.

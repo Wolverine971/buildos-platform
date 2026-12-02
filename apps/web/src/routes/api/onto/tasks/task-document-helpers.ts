@@ -1,6 +1,6 @@
 // apps/web/src/routes/api/onto/tasks/task-document-helpers.ts
 import { ApiResponse } from '$lib/utils/api-response';
-import type { Json } from '@buildos/shared-types';
+import type { JsonObject } from '@buildos/shared-types';
 import { isValidUUID } from '$lib/utils/operations/validation-utils';
 import { TASK_DOCUMENT_REL } from '@buildos/agentic-chat-runtime/tools';
 
@@ -111,7 +111,7 @@ export async function ensureTaskDocumentLink(
 	| {
 			edge: {
 				id: string;
-				props: Record<string, unknown> | null;
+				props: JsonObject | null;
 			};
 	  }
 	| { error: Response }
@@ -137,15 +137,15 @@ export async function ensureTaskDocumentLink(
 		return { error: ApiResponse.notFound('Document link not found for this task') };
 	}
 
-	return { edge: { id: edge.id, props: edge.props as Record<string, unknown> | null } };
+	return { edge: { id: edge.id, props: edge.props as JsonObject | null } };
 }
 
 export function mergeEdgeProps(
-	edgeProps: Record<string, unknown> | null | undefined,
-	newProps: Record<string, unknown>
-): Json {
+	edgeProps: JsonObject | null | undefined,
+	newProps: JsonObject
+): JsonObject {
 	return {
 		...(edgeProps ?? {}),
 		...newProps
-	} as Json;
+	};
 }

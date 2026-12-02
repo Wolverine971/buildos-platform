@@ -215,9 +215,7 @@ async function postQuestions(run: RunRow, key: string, rows: MergeQuestionRow[])
 		.filter((row) => !posted.has(row.piece))
 		.map((row) => ({
 			run_id: run.id,
-			...row,
-			evidence: row.evidence as unknown as Json,
-			options: row.options as unknown as Json
+			...row
 		}))
 		// A card the web could not read would hold nothing up, but it would show nothing either.
 		.filter((insert) => parseConsolidationQuestion({ ...insert, id: run.id, status: 'open' }));

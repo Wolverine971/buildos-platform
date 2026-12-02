@@ -1,5 +1,5 @@
 // packages/shared-agent-ops/src/calendar/task-event-sync.ts
-import type { Database, Json, ProjectLogChangeSource } from '@buildos/shared-types';
+import type { Database, JsonObject, ProjectLogChangeSource } from '@buildos/shared-types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ActivityLogActorContext } from '../ops/async-activity-logger';
 import { guestTaskCalendarUserId, GUEST_TASK_CALENDAR_USER } from './guest-task-calendar';
@@ -32,7 +32,7 @@ export interface TaskEventMutationPort {
 			createdBy: string;
 			deferCalendarSync: true;
 			calendarSyncUserId?: string;
-			props: Json;
+			props: TaskEventRow['props'];
 			activityLog: TaskEventActivityLogOptions;
 		}
 	): Promise<{ event: TaskEventRow }>;
@@ -46,7 +46,7 @@ export interface TaskEventMutationPort {
 			endAt: string;
 			deferCalendarSync: true;
 			calendarSyncUserId?: string;
-			props: Json;
+			props: TaskEventRow['props'];
 			syncTaskFromEvent: false;
 			activityLog: TaskEventActivityLogOptions;
 		}
@@ -344,9 +344,9 @@ function taskEventProps(
 	task: Pick<OntoTaskRow, 'id' | 'project_id' | 'title' | 'props'>,
 	kind: TaskEventKind,
 	existingProps?: TaskEventRow['props']
-): Json {
+): JsonObject {
 	return {
-		...((existingProps as Record<string, unknown> | null) ?? {}),
+		...(existingProps as JsonObject | undefined),
 		...(guestTaskCalendarUserId(task)
 			? { [GUEST_TASK_CALENDAR_USER]: guestTaskCalendarUserId(task) }
 			: {}),
@@ -355,7 +355,7 @@ function taskEventProps(
 		task_title: task.title ?? 'Task',
 		task_link: `/projects/${task.project_id}/tasks/${task.id}`,
 		project_id: task.project_id
-	} as Json;
+	};
 }
 
 function buildActivityLogOptions(

@@ -28,7 +28,7 @@
  */
 
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
-import { ONTO_TASK_PRIORITY_WORDS, type Database, type Json } from '@buildos/shared-types';
+import { ONTO_TASK_PRIORITY_WORDS, type Database, type JsonObject } from '@buildos/shared-types';
 import type { SmartLLMService } from '$lib/services/smart-llm-service';
 import { chunkArray } from '$lib/utils/chunk-array';
 import type { MigrationContext, LegacyTask } from './migration/enhanced-migration.types';
@@ -1007,7 +1007,7 @@ IMPORTANT:
 			state_key: Database['public']['Enums']['task_state'];
 			priority: number;
 			due_at: string | null;
-			props: Json;
+			props: JsonObject;
 			created_by: string;
 			_legacy_id: string; // Temporary for mapping
 			_plan_id: string | null; // Per-task plan ID
@@ -1049,7 +1049,7 @@ IMPORTANT:
 				state_key: this.mapStatusToState(legacyTask.status),
 				priority: this.mapPriority(legacyTask.priority as unknown as number | null),
 				due_at: legacyTask.start_date ?? null, // start_date → due_at
-				props: propsWithMetadata as Json,
+				props: propsWithMetadata,
 				created_by: options.actorId,
 				_legacy_id: extraction.legacyId,
 				_plan_id: planId

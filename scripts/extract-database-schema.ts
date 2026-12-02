@@ -1,6 +1,7 @@
 // scripts/extract-database-schema.ts
 import fs from 'fs';
 import path from 'path';
+import * as prettier from 'prettier';
 
 // Read the database.types.ts file from shared-types package
 const databaseTypesPath = path.join(process.cwd(), 'packages/shared-types/src/database.types.ts');
@@ -20,10 +21,7 @@ if (!tablesMatch) {
 
 const tablesContent = tablesMatch[1];
 
-// Build the lightweight schema
-let lightweightSchema = `// Lightweight database schema - auto-generated from database.types.ts\n`;
-lightweightSchema += `// Generated on: ${new Date().toISOString()}\n\n`;
-lightweightSchema += `export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];\n\n`;
+let lightweightSchema = `export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];\n\n`;
 lightweightSchema += `export type DatabaseSchema = {\n`;
 
 const tables: string[] = [];
@@ -35,9 +33,11 @@ const tableSections = tablesContent.split(/\n\s{6}(?=\w+:\s*{)/);
 for (const section of tableSections) {
 	if (!section.trim()) continue;
 
-	// Extract table name and Row content
-	const tableMatch = section.match(/^(\w+):\s*{\s*Row:\s*{([\s\S]*?)}\s*Insert/);
-	if (!tableMatch) continue;
+	// New CLI output places ComputedFields before Insert. Both delimit the end of Row.
+	const tableMatch = section.match(
+		/^(\w+):\s*{\s*Row:\s*{([\s\S]*?)}\s*;?\s*(?:ComputedFields|Insert):/
+	);
+	if (!tableMatch) throw new Error('Unexpected public table definition in database.types.ts');
 
 	const tableName = tableMatch[1];
 	const rowContent = tableMatch[2]
@@ -57,6 +57,7 @@ for (const section of tableSections) {
 	tables.push(`    ${tableName}: {\n${rowContent}\n    }`);
 }
 
+if (tables.length === 0) throw new Error('No public tables found in database.types.ts');
 lightweightSchema += tables.join(';\n') + ';\n';
 lightweightSchema += `};\n\n`;
 lightweightSchema += `export const tableNames = [\n`;
@@ -74,8 +75,23 @@ const sharedTypesOutputPath = path.join(
 	'packages/shared-types/src/database.schema.ts'
 );
 
-fs.writeFileSync(sharedTypesOutputPath, lightweightSchema, 'utf-8');
+async function writeSchema() {
+	const body = await prettier.format(lightweightSchema, {
+		...(await prettier.resolveConfig(sharedTypesOutputPath)),
+		filepath: sharedTypesOutputPath
+	});
+	const existing = fs.existsSync(sharedTypesOutputPath)
+		? fs.readFileSync(sharedTypesOutputPath, 'utf8')
+		: '';
+	const label = '// packages/shared-types/src/database.schema.ts';
+	const stamp = existing.match(/^\/\/ Generated on: (.+)$/m)?.[1];
+	const render = (date: string) => `${label}\n// Generated on: ${date}\n\n${body}`;
+	if (stamp && existing === render(stamp)) {
+		console.log(`Lightweight schema is current (${tables.length} public tables).`);
+		return;
+	}
+	fs.writeFileSync(sharedTypesOutputPath, render(new Date().toISOString()));
+	console.log(`Updated ${sharedTypesOutputPath} (${tables.length} public tables).`);
+}
 
-console.log(`✅ Lightweight schema extracted successfully!`);
-console.log(`📁 Output file: ${sharedTypesOutputPath}`);
-console.log(`📊 Found ${tables.length} tables`);
+void writeSchema();

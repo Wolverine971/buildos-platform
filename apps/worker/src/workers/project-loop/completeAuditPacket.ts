@@ -1,5 +1,6 @@
 // apps/worker/src/workers/project-loop/completeAuditPacket.ts
 import type {
+	JsonObject,
 	ProjectAuditDeliveryConfidence,
 	ProjectAuditDimension,
 	ProjectAuditDimensionKey,
@@ -88,12 +89,12 @@ export function buildCompleteAuditPacket(params: {
 	deliveryConfidence: ProjectAuditDeliveryConfidence;
 	projectThesis: string | null;
 	summary: string;
-	topFindings: Record<string, unknown>[];
-	topActions: Record<string, unknown>[];
-	changeSummary: Record<string, unknown>;
+	topFindings: JsonObject[];
+	topActions: JsonObject[];
+	changeSummary: JsonObject;
 	dimensions: ProjectAuditDimension[];
-	risks: Record<string, unknown>[];
-	openQuestions: Record<string, unknown>[];
+	risks: JsonObject[];
+	openQuestions: JsonObject[];
 	evidenceRefs: ReturnType<typeof auditEvidenceRef>[];
 	recommendations: ProjectAuditRecommendation[];
 	/** Recommendations the user already decided, so none comes back reworded. */
@@ -357,7 +358,7 @@ export function buildCompleteAuditPacket(params: {
 			})
 		)
 	);
-	const topActions = recommendations.slice(0, 5) as unknown as Record<string, unknown>[];
+	const topActions = recommendations.slice(0, 5);
 	const summary =
 		nonGreen.length > 0
 			? `Complete audit generated ${nonGreen.length} non-green dimension${nonGreen.length === 1 ? '' : 's'} for ${ctx.projectName}.`

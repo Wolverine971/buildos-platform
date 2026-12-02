@@ -18,7 +18,12 @@ import {
 	TASK_STATES,
 	RISK_STATES
 } from './onto';
-import type { Json, ProjectLogChangeSource, ProjectLogEntityType } from '@buildos/shared-types';
+import type {
+	JsonObject,
+	ProjectLogChangeSource,
+	ProjectLogEntityType,
+	TablesInsert
+} from '@buildos/shared-types';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import { logActivitiesAsync, type ActivityLogActorContext } from '../ops/async-activity-logger';
 import { captureProductEvent } from '../analytics/posthog';
@@ -67,16 +72,6 @@ export interface InstantiateProjectResult {
 	counts: InstantiationCounts;
 	created_entities: InstantiatedEntityRef[];
 }
-
-type EdgeInsert = {
-	project_id: string;
-	src_kind: string;
-	src_id: string;
-	rel: string;
-	dst_kind: string;
-	dst_id: string;
-	props?: Json;
-};
 
 type InsertedEntities = {
 	projectId?: string;
@@ -255,7 +250,7 @@ async function insertDocument(
 			description: spec.description ?? null,
 			// Use new content column
 			content: spec.body_markdown ?? null,
-			props: props as Json,
+			props: props as JsonObject,
 			created_by: actorId
 		})
 		.select('id')
@@ -377,7 +372,7 @@ export async function instantiateProject(
 		PROJECT_STATE_MAP[parsed.project.state_key?.trim().toLowerCase() ?? 'planning'] ??
 		'planning';
 
-	const edgesToInsert: EdgeInsert[] = [];
+	const edgesToInsert: TablesInsert<'onto_edges'>[] = [];
 
 	let projectId: string | undefined;
 	try {
@@ -391,7 +386,7 @@ export async function instantiateProject(
 			description: parsed.project.description ?? null,
 			type_key: parsed.project.type_key,
 			state_key: projectState,
-			props: mergedProjectProps as Json,
+			props: mergedProjectProps,
 			start_at: parsed.project.start_at ?? null,
 			end_at: parsed.project.end_at ?? null,
 			created_by: actorId
@@ -517,7 +512,7 @@ export async function instantiateProject(
 								description: entity.description ?? null,
 								target_date: entity.target_date ?? null,
 								state_key: normalizedState,
-								props: goalProps as Json,
+								props: goalProps,
 								created_by: actorId
 							})
 							.select('id')
@@ -560,7 +555,7 @@ export async function instantiateProject(
 								due_at: entity.due_at,
 								description: entity.description ?? null,
 								state_key: normalizedState,
-								props: milestoneProps as Json,
+								props: milestoneProps,
 								created_by: actorId
 							})
 							.select('id')
@@ -617,7 +612,7 @@ export async function instantiateProject(
 								type_key: entity.type_key ?? 'plan.default',
 								state_key: normalizedPlanState,
 								description: entity.description ?? null,
-								props: mergedPlanProps as Json,
+								props: mergedPlanProps,
 								created_by: actorId
 							})
 							.select('id')
@@ -677,7 +672,7 @@ export async function instantiateProject(
 								start_at: entity.start_at ?? null,
 								due_at: entity.due_at ?? null,
 								description: entity.description ?? null,
-								props: mergedTaskProps as Json,
+								props: mergedTaskProps,
 								created_by: actorId
 							})
 							.select('id')
@@ -752,7 +747,7 @@ export async function instantiateProject(
 								impact: entity.impact ?? 'medium',
 								state_key: normalizedState,
 								content: entity.content ?? null,
-								props: riskProps as Json,
+								props: riskProps,
 								created_by: actorId
 							})
 							.select('id')
@@ -784,7 +779,7 @@ export async function instantiateProject(
 								project_id: typedProjectId,
 								text: entity.text,
 								type_key: entity.type_key ?? 'requirement.general',
-								props: requirementProps as Json,
+								props: requirementProps,
 								created_by: actorId
 							})
 							.select('id')
@@ -818,7 +813,7 @@ export async function instantiateProject(
 								unit: entity.unit,
 								type_key: entity.type_key ?? null,
 								definition: entity.definition ?? null,
-								props: metricProps as Json,
+								props: metricProps,
 								created_by: actorId
 							})
 							.select('id')
@@ -852,7 +847,7 @@ export async function instantiateProject(
 								project_id: typedProjectId,
 								uri: entity.uri,
 								snapshot_uri: entity.snapshot_uri ?? null,
-								props: sourceProps as Json,
+								props: sourceProps,
 								created_by: actorId
 							})
 							.select('id')
@@ -1257,18 +1252,15 @@ async function assertValidFacets(
 	}
 }
 
-function mergeProps(...sources: Array<Record<string, unknown>>): Record<string, unknown> {
-	const result: Record<string, unknown> = {};
+function mergeProps(...sources: Array<Record<string, unknown>>): JsonObject {
+	const result: JsonObject = {};
 
 	for (const source of sources) {
 		if (!source) continue;
-		for (const [key, value] of Object.entries(source)) {
+		for (const [key, value] of Object.entries(source as JsonObject)) {
 			const existing = result[key];
 			if (isPlainObject(existing) && isPlainObject(value)) {
-				result[key] = mergeProps(
-					existing as Record<string, unknown>,
-					value as Record<string, unknown>
-				);
+				result[key] = mergeProps(existing, value);
 			} else {
 				result[key] = value;
 			}

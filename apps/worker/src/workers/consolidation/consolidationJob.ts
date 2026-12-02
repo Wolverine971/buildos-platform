@@ -270,8 +270,8 @@ async function insertQuestion(
 		piece,
 		header: question.header,
 		question: question.question,
-		evidence: question.evidence as unknown as Json,
-		options: question.options as unknown as Json,
+		evidence: question.evidence,
+		options: question.options,
 		recommended_option_id: question.recommended_option_id,
 		skip_option_id: question.skip_option_id,
 		priority: question.priority

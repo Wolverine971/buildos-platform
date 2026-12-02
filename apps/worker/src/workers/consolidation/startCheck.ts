@@ -116,7 +116,7 @@ async function start(
 			project_ids: projectIds,
 			mode: 'check',
 			request: params.request?.trim().slice(0, 2000) || null,
-			progress: { stage: 'queued' } as Json
+			progress: { stage: 'queued' }
 		})
 		.select('id')
 		.single();

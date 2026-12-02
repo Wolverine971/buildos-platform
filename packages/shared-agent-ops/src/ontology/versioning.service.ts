@@ -1,7 +1,7 @@
 // packages/shared-agent-ops/src/ontology/versioning.service.ts
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, Json } from '@buildos/shared-types';
+import type { Database, Json, JsonObject } from '@buildos/shared-types';
 import { extractOutline } from '../utils/document-outline';
 
 type Supabase = SupabaseClient<Database>;
@@ -13,7 +13,7 @@ export type DocumentSnapshot = {
 	title: string | null;
 	content: string | null;
 	description: string | null;
-	props: Record<string, unknown>;
+	props: JsonObject;
 	state_key: string | null;
 	type_key: string | null;
 	project_id: string | null;
@@ -162,7 +162,7 @@ export function toDocumentSnapshot(document: Record<string, any>): DocumentSnaps
 		title: (document.title as string) ?? null,
 		content: (document.content as string) ?? null,
 		description: (document.description as string) ?? null,
-		props: (document.props as Record<string, unknown>) ?? {},
+		props: document.props ?? {},
 		state_key: (document.state_key as string) ?? null,
 		type_key: (document.type_key as string) ?? null,
 		project_id: (document.project_id as string) ?? null
@@ -258,7 +258,7 @@ export async function createOrMergeDocumentVersion(
 		const { data: merged, error: mergeError } = await supabase
 			.from('onto_document_versions')
 			.update({
-				props: updatedProps as Json,
+				props: updatedProps,
 				storage_uri: INLINE_STORAGE_URI
 			})
 			.eq('id', latestVersionRow.id)
@@ -310,7 +310,7 @@ export async function createOrMergeDocumentVersion(
 				document_id: documentId,
 				number: nextNumber,
 				storage_uri: INLINE_STORAGE_URI,
-				props: newProps as Json,
+				props: newProps,
 				created_by: actorId
 			})
 			.select('id, number')

@@ -13,7 +13,7 @@
  */
 
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
-import type { Database, Json } from '@buildos/shared-types';
+import type { Database } from '@buildos/shared-types';
 import type {
 	LegacyTask,
 	MigrationContext,
@@ -73,7 +73,7 @@ export class EnhancedTaskMigrator {
 					state_key: stateKey,
 					priority,
 					due_at: dueAt,
-					props: propsWithMetadata as Json,
+					props: propsWithMetadata,
 					created_by: projectContext.actorId
 				})
 				.select('id')

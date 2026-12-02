@@ -24,7 +24,7 @@ export interface AssetOcrTransitionPayload {
 	extracted_text_updated_at?: string | null;
 	extracted_text_updated_by?: string | null;
 	extraction_summary?: string | null;
-	extraction_metadata?: Json;
+	extraction_metadata?: JsonObject;
 	updated_at: string;
 }
 
@@ -58,9 +58,9 @@ function toJsonObject(value: unknown): JsonObject {
 	return {};
 }
 
-function toRecordOrNull(value: unknown): Record<string, unknown> | null {
+function toRecordOrNull(value: Json | undefined): JsonObject | null {
 	if (value && typeof value === 'object' && !Array.isArray(value)) {
-		return { ...(value as Record<string, unknown>) };
+		return { ...value };
 	}
 	return null;
 }
@@ -166,7 +166,7 @@ export function buildAssetManualOcrUpdate(
 		extracted_text_updated_by: params.actorId,
 		ocr_status: 'complete',
 		ocr_error: null,
-		extraction_metadata: nextMetadata as Json,
+		extraction_metadata: nextMetadata,
 		updated_at: nowIso
 	};
 
@@ -206,7 +206,7 @@ export function buildAssetOcrCompleteUpdate(
 				language: params.language,
 				latency_ms: params.latencyMs ?? null
 			}
-		} as Json,
+		},
 		updated_at: nowIso
 	};
 }

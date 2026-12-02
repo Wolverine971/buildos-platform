@@ -130,7 +130,7 @@ async function enqueueScheduledOperativeRun(
 		typeof operative.budgets === 'object' &&
 		!Array.isArray(operative.budgets)
 			? operative.budgets
-			: ({} as Json);
+			: {};
 	const metadata = {
 		run_id: randomUUID(),
 		trigger: 'scheduled' as const,
@@ -166,7 +166,7 @@ async function enqueueScheduledOperativeRun(
 			allowed_ops: operative.allowed_ops,
 			review_required: operative.review_required,
 			status: 'queued',
-			budgets: budgets as Json
+			budgets
 		})
 		.select('id')
 		.single();
