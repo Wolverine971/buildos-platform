@@ -138,10 +138,10 @@ export function buildProjectFamilySection(
 				const name = oneLine(child.name, NAME_MAX_CHARS) || 'Untitled project';
 				const state = child.state_key ? ` (${child.state_key})` : '';
 				const next = oneLine(child.next_step_short, NEXT_STEP_MAX_CHARS);
-				return `- ${name}${state}${next ? ` — next: ${next}` : ''} [${child.id}]`;
+				return `- ${name}${state} · ${child.can_write ? 'writable' : 'read-only'}${next ? ` — next: ${next}` : ''} [${child.id}]`;
 			}),
 			footer: [
-				"When a question needs one, read it by passing its project_id. Don't write into a sub-project from here."
+				'Read a sub-project by ID. Create tasks and documents in the writable sub-project the user names or is following up about. Keep that destination on retries. Ask if ambiguous. If unavailable, explain and wait for the user to choose another destination. Other changes belong in the sub-project’s own chat.'
 			],
 			lineLimit: CHILD_LINE_LIMIT,
 			budget: PROJECT_FAMILY_SECTION_MAX_CHARS - used

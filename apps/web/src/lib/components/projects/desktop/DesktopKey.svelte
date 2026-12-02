@@ -9,10 +9,11 @@
 </script>
 
 <div
-	class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground"
+	class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 text-xs text-muted-foreground"
 	aria-label="What the colors mean"
 	role="group"
 >
+	<span class="font-medium text-foreground">Activity</span>
 	<span class="flex flex-wrap items-center gap-x-3 gap-y-1">
 		{#each PULSES as pulse (pulse)}
 			<span
@@ -23,12 +24,11 @@
 			</span>
 		{/each}
 	</span>
-	<span class="divider" aria-hidden="true"></span>
+	<span class="font-medium text-foreground">Tasks</span>
 	<span
 		class="flex flex-wrap items-center gap-x-3 gap-y-1"
 		title="The bar is open tasks, longer means more than your other projects"
 	>
-		<span>Tasks</span>
 		{#each TASK_BUCKETS as bucket (bucket)}
 			<span
 				class="inline-flex items-center gap-1.5"
@@ -64,11 +64,6 @@
 	.pulse-parked {
 		--c: var(--desk-parked);
 	}
-	.divider {
-		width: 1px;
-		height: 12px;
-		background: hsl(var(--foreground) / 0.12);
-	}
 	.bar {
 		display: inline-block;
 		width: 12px;
@@ -86,10 +81,5 @@
 	}
 	.backlog {
 		background: hsl(var(--desk-backlog));
-	}
-	@media (max-width: 639px) {
-		.divider {
-			display: none;
-		}
 	}
 </style>

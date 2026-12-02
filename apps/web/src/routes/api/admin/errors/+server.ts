@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { ApiResponse } from '$lib/utils/api-response';
 import { ErrorLoggerService } from '$lib/services/errorLogger.service';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
+import { parseErrorSort } from '$lib/types/error-log-sort';
 import type { ErrorType, ErrorSeverity } from '$lib/types/error-logging';
 
 export const GET: RequestHandler = async ({ url, locals: { supabase, safeGetSession } }) => {
@@ -36,28 +37,32 @@ export const GET: RequestHandler = async ({ url, locals: { supabase, safeGetSess
 		100
 	);
 
-	// Build filters
-	const filters: any = {};
-	if (severity) filters.severity = severity;
-	if (errorType) filters.errorType = errorType;
-	if (resolved !== null) filters.resolved = resolved === 'true';
-	if (userId) filters.userId = userId;
-	if (projectId) filters.projectId = projectId;
+	const filters = {
+		severity: severity ?? undefined,
+		errorType: errorType ?? undefined,
+		resolved: resolved === null ? undefined : resolved === 'true',
+		userId: userId ?? undefined,
+		projectId: projectId ?? undefined
+	};
 
 	// Fetch errors and summary
 	const errorLogger = ErrorLoggerService.getInstance(adminSupabase);
-	const [{ errors, hasMore }, summary] = await Promise.all([
-		errorLogger.getRecentErrorsPage(page, limit, filters),
-		errorLogger.getErrorSummary()
-	]);
+	try {
+		const [{ errors, hasMore }, summary] = await Promise.all([
+			errorLogger.getRecentErrorsPage(page, limit, filters, parseErrorSort(url.searchParams)),
+			url.searchParams.get('summary') === 'false' ? undefined : errorLogger.getErrorSummary()
+		]);
 
-	return ApiResponse.success({
-		errors,
-		summary,
-		pagination: {
-			page,
-			limit,
-			hasMore
-		}
-	});
+		return ApiResponse.success({
+			errors,
+			summary,
+			pagination: {
+				page,
+				limit,
+				hasMore
+			}
+		});
+	} catch (error) {
+		return ApiResponse.internalError(error, 'Could not load error logs');
+	}
 };

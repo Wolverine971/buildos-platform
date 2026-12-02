@@ -1334,13 +1334,21 @@ export function buildAgenticChatAttachmentContextV1(
 			lines.push(`- summary: ${attachment.extraction_summary}`);
 		if (attachment.extracted_text_preview) {
 			lines.push(`- extracted_text: ${attachment.extracted_text_preview}`);
+		} else if (
+			attachment.asset_id &&
+			!options.rawMediaPassedToModel &&
+			(attachment.ocr_status === 'pending' || attachment.ocr_status === 'processing')
+		) {
+			lines.push(
+				'- For the image text, call get_onto_asset with this asset_id. It waits briefly for the upload to finish processing.'
+			);
 		} else if (attachment.ocr_status && attachment.ocr_status !== 'complete') {
 			lines.push('- extracted_text: OCR is still pending or unavailable.');
 		}
 	});
 
-	return truncateNormalizedAttachmentText(
-		lines.join('\n'),
+	return truncateAttachmentContext(
+		lines.join(' '),
 		Math.min(Math.max(1, options.maxChars ?? 7000), AGENTIC_CHAT_ATTACHMENT_CONTEXT_MAX_CHARS)
 	);
 }
@@ -2576,11 +2584,9 @@ function canonicalizeFrozenAttachmentV1(
 	};
 }
 
-function truncateNormalizedAttachmentText(value: string, maxChars: number): string | null {
-	const normalized = value.replace(/\s+/g, ' ').trim();
-	if (!normalized) return null;
-	if (normalized.length <= maxChars) return normalized;
-	return `${normalized.slice(0, Math.max(0, maxChars - 3))}...`;
+function truncateAttachmentContext(value: string, maxChars: number): string {
+	if (value.length <= maxChars) return value;
+	return `${value.slice(0, Math.max(0, maxChars - 3))}...`.slice(0, maxChars);
 }
 
 function canonicalizeJsonValue(

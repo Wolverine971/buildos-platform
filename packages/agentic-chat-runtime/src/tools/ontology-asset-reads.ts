@@ -41,12 +41,12 @@ const PDF_PICTURE_SHOWS_MAX_CHARS = 3000;
 /** Sent with every chart reading, so the model does not quote a misread number as fact. */
 export const PDF_CHART_CAUTION =
 	'Read off the picture by a vision model. A value can be attached to the wrong series or year, so give exact numbers as approximate and name the page so the user can check.';
-/** How long a read waits for a PDF the worker is still reading. Tests set this to 0. */
-let PDF_READ_WAIT_MS = 20_000;
-const PDF_READ_POLL_MS = 1_000;
-/** Test hook: how long reads wait for a PDF that is still being read. */
-export function __setPdfReadWaitMsForTests(ms: number): void {
-	PDF_READ_WAIT_MS = ms;
+/** Upper bound for a chat read of a newly uploaded file. */
+let assetReadWaitMs = 20_000;
+const ASSET_READ_POLL_MS = 1_000;
+/** Test hook for files whose OCR job is still pending. */
+export function __setAssetReadWaitMsForTests(ms: number): void {
+	assetReadWaitMs = ms;
 }
 const PDF_PAGE_INDEX_MAX_ENTRIES = 150;
 const PDF_PAGE_STARTS_MAX_CHARS = 80;
@@ -76,6 +76,7 @@ export interface SharedSearchOntoAssetsArgs {
 export interface SharedGetOntoAssetArgs {
 	asset_id: string;
 	include_text_preview?: boolean;
+	text_offset?: number;
 }
 
 export interface SharedReadOntoAssetPagesArgs {
@@ -461,35 +462,39 @@ async function loadPdfForRead(
 	if (row.kind !== 'pdf') {
 		throw new Error('This file is an image, not a PDF. Use get_onto_asset for images.');
 	}
-	return waitForPdfRead(context, row);
+	return waitForAssetRead(context, row, `${ASSET_LIST_SELECT}, storage_bucket`);
 }
 
 /**
- * A PDF attached seconds ago may still be in the worker's hands. Waiting here for a short
- * while is cheaper than sending the model away to ask again: most PDFs finish in a few
- * seconds.
+ * Let the upload's existing worker finish before asking the user for the file again.
+ * Pin re-reads to the project whose access was checked, even if the file moves.
  */
-async function waitForPdfRead(
+async function waitForAssetRead(
 	context: AgenticChatSharedReadContextV1,
-	row: Record<string, any>
+	row: Record<string, any>,
+	columns: string
 ): Promise<Record<string, any>> {
 	let current = row;
-	const deadline = Date.now() + PDF_READ_WAIT_MS;
+	const deadline = Date.now() + assetReadWaitMs;
 	while (
 		(current.ocr_status === 'pending' || current.ocr_status === 'processing') &&
 		Date.now() < deadline &&
 		!context.signal?.aborted
 	) {
-		await new Promise((resolve) => setTimeout(resolve, PDF_READ_POLL_MS));
+		await new Promise((resolve) => setTimeout(resolve, ASSET_READ_POLL_MS));
+		context.signal?.throwIfAborted();
 		const { data, error } = await (context.client as any)
 			.from('onto_assets')
-			.select(`${ASSET_LIST_SELECT}, storage_bucket`)
+			.select(columns)
 			.eq('id', row.id)
+			.eq('project_id', row.project_id)
 			.is('deleted_at', null)
 			.maybeSingle();
-		if (error || !data) break;
+		if (error) throw new AgenticChatAssetReadQueryError('assets', error);
+		if (!data) throw new Error('File not found');
 		current = data;
 	}
+	context.signal?.throwIfAborted();
 	return current;
 }
 
@@ -552,19 +557,27 @@ export async function getOntoAsset(
 	if (row.kind === 'pdf') {
 		return getPdfAsset(
 			context,
-			await waitForPdfRead(context, { ...row, storage_bucket: null }),
+			await waitForAssetRead(context, row, `${ASSET_LIST_SELECT}, storage_bucket`),
 			placement
 		);
 	}
-	return {
-		asset: serializeAsset(row, placement, {
-			detail: true,
-			includeTextPreview: args.include_text_preview !== false
-		}),
-		message: placement
-			? `Image is filed under "${placement.document_title ?? placement.document_id}".`
-			: "Image is on the project's Images shelf (not filed under a document)."
-	};
+	const includeText = args.include_text_preview !== false;
+	const image = includeText ? await waitForAssetRead(context, row, ASSET_DETAIL_SELECT) : row;
+	const asset = serializeAsset(image, placement, { detail: true, includeTextPreview: false });
+	let message = placement
+		? `Image is filed under "${placement.document_title ?? placement.document_id}".`
+		: "Image is on the project's Images shelf (not filed under a document).";
+	if (includeText) {
+		const transcript = typeof image.extracted_text === 'string' ? image.extracted_text : '';
+		const offset = clampInteger(args.text_offset, 0, 0, transcript.length);
+		const end = offset + ASSET_TEXT_PREVIEW_MAX_CHARS;
+		asset.extracted_text_preview = transcript.slice(offset, end) || null;
+		if (end < transcript.length) asset.next_text_offset = end;
+		if (!transcript && image.ocr_status === 'complete')
+			message +=
+				' No text was transcribed. For exact values, ask for the source file or pasted rows.';
+	}
+	return { asset, message };
 }
 
 async function getPdfAsset(

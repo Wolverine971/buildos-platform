@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@buildos/shared-types';
+import type { ErrorSortKey } from '$lib/types/error-log-sort';
 import { ErrorLoggerService } from './errorLogger.service';
 
 type ErrorRow = {
@@ -14,6 +15,8 @@ type ErrorRow = {
 	resolved: boolean;
 	created_at: string;
 	user_id?: string | null;
+	error_type?: string;
+	project_sort?: string;
 };
 
 type UserRow = {
@@ -30,8 +33,7 @@ class FakeQuery<T extends Record<string, any>>
 		}>
 {
 	private filters: Array<(row: T) => boolean> = [];
-	private orderColumn: string | null = null;
-	private ascending = true;
+	private orders: Array<{ column: string; ascending: boolean }> = [];
 	private rangeStart: number | null = null;
 	private rangeEnd: number | null = null;
 	private isSingle = false;
@@ -43,8 +45,7 @@ class FakeQuery<T extends Record<string, any>>
 	}
 
 	order(column: string, options?: { ascending?: boolean }) {
-		this.orderColumn = column;
-		this.ascending = options?.ascending ?? true;
+		this.orders.push({ column, ascending: options?.ascending ?? true });
 		return this;
 	}
 
@@ -72,17 +73,17 @@ class FakeQuery<T extends Record<string, any>>
 	private async execute() {
 		let data = this.rows.filter((row) => this.filters.every((filter) => filter(row)));
 
-		if (this.orderColumn) {
-			const column = this.orderColumn;
-			data = [...data].sort((a, b) => {
+		data.sort((a, b) => {
+			for (const { column, ascending } of this.orders) {
 				const left = a[column];
 				const right = b[column];
-				if (left === right) return 0;
-				if (left == null) return this.ascending ? -1 : 1;
-				if (right == null) return this.ascending ? 1 : -1;
-				return left > right ? (this.ascending ? 1 : -1) : this.ascending ? -1 : 1;
-			});
-		}
+				if (left === right) continue;
+				if (left == null) return 1;
+				if (right == null) return -1;
+				return (left > right ? 1 : -1) * (ascending ? 1 : -1);
+			}
+			return 0;
+		});
 
 		if (this.rangeStart !== null && this.rangeEnd !== null) {
 			data = data.slice(this.rangeStart, this.rangeEnd + 1);
@@ -112,10 +113,18 @@ class FakeSupabase {
 		}
 	) {}
 
-	from(table: 'error_logs' | 'users') {
-		return table === 'error_logs'
-			? new FakeQuery(this.tables.error_logs)
-			: new FakeQuery(this.tables.users);
+	from(table: 'admin_error_log_list' | 'users') {
+		if (table === 'users') return new FakeQuery(this.tables.users);
+		expect(table).toBe('admin_error_log_list');
+		return new FakeQuery(
+			this.tables.error_logs.map((row) => ({
+				...row,
+				user: this.tables.users.find((user) => user.id === row.user_id),
+				user_sort: this.tables.users.find((user) => user.id === row.user_id)?.email,
+				is_resolved: row.resolved,
+				severity_rank: { info: 1, warning: 2, error: 3, critical: 4 }[row.severity]
+			}))
+		);
 	}
 }
 
@@ -436,6 +445,70 @@ describe('ErrorLoggerService', () => {
 		expect(firstPage.hasMore).toBe(true);
 		expect(secondPage.errors.map((error) => error.id)).toEqual(['visible-2']);
 		expect(secondPage.hasMore).toBe(false);
+	});
+
+	it('orders actionable errors across page boundaries with stable ties', async () => {
+		const service = createService([
+			makeVisibleError('info', '2026-04-04', { severity: 'info' }),
+			makeVisibleError('second', '2026-04-01', { severity: 'critical' }),
+			makeNoiseError('hidden', '2026-04-05'),
+			makeVisibleError('first', '2026-04-01', { severity: 'critical' }),
+			makeVisibleError('warning', '2026-04-02', { severity: 'warning' }),
+			makeVisibleError('closed', '2026-04-06', { severity: 'critical', resolved: true })
+		]);
+		const filter = { resolved: false };
+		const sort = { key: 'severity', direction: 'desc' } as const;
+		const first = await service.getRecentErrorsPage(1, 2, filter, sort);
+		const second = await service.getRecentErrorsPage(2, 2, filter, sort);
+		expect(first.errors.map((row) => row.id)).toEqual(['first', 'second']);
+		expect(first.hasMore).toBe(true);
+		expect(second.errors.map((row) => row.id)).toEqual(['warning', 'info']);
+		expect(second.hasMore).toBe(false);
+		const reverse = await service.getRecentErrorsPage(1, 2, filter, {
+			...sort,
+			direction: 'asc'
+		});
+		expect(reverse.errors.map((row) => row.id)).toEqual(['info', 'warning']);
+	});
+
+	it.each<[ErrorSortKey, string[]]>([
+		['date', ['b', 'a']],
+		['severity', ['a', 'b']],
+		['type', ['b', 'a']],
+		['message', ['a', 'b']],
+		['user', ['b', 'a']],
+		['project', ['a', 'b']],
+		['status', ['b', 'a']]
+	])('sorts %s in both directions', async (key, expected) => {
+		const service = createService(
+			[
+				makeVisibleError('a', '2026-05-02', {
+					severity: 'warning',
+					error_type: 'tool_execution',
+					error_message: 'Alpha',
+					user_id: '1',
+					project_sort: 'alpha',
+					resolved: true
+				}),
+				makeVisibleError('b', '2026-05-01', {
+					severity: 'error',
+					error_type: 'api_error',
+					error_message: 'Zulu',
+					user_id: '2',
+					project_sort: 'zulu'
+				})
+			],
+			[
+				{ id: '1', email: 'z@example.com' },
+				{ id: '2', email: 'a@example.com' }
+			]
+		);
+		for (const direction of ['asc', 'desc'] as const) {
+			const page = await service.getRecentErrorsPage(1, 2, undefined, { key, direction });
+			expect(page.errors.map((row) => row.id)).toEqual(
+				direction === 'asc' ? expected : [...expected].reverse()
+			);
+		}
 	});
 
 	it('counts only displayable errors in the summary', async () => {

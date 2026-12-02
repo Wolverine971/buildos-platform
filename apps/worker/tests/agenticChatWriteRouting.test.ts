@@ -11,7 +11,7 @@ import {
 	collectSingleHitEntityIds,
 	summarizeReadResultEntityRefs
 } from '../src/workers/agentic-chat/provider/write-routing';
-import { workspaceProjectIdFromContextPayload } from '../src/workers/agentic-chat/shared/workspace-context';
+import { workspaceProjectIdFromContextPayload } from '../src/workers/agentic-chat/shared/project-create-destination';
 
 let callIndex = 0;
 
@@ -33,6 +33,26 @@ function call(
 }
 
 describe('direct write routing', () => {
+	it('reviews a prerequisite goal against the requested milestones and keeps a standalone goal direct', () => {
+		const goal = call('create_onto_goal', { project_id: '2', name: 'Commissioning' });
+		const context = { contextType: 'project', entityId: '2', projectId: '2' };
+		expect(
+			assessDirectWriteBatch([goal], {
+				...context,
+				commissionedWriteToolNames: ['create_onto_milestone']
+			})
+		).toEqual({
+			kind: 'contract_required',
+			reason: 'ordered_or_dependent_batch',
+			mutationCount: 1
+		});
+		expect(
+			assessDirectWriteBatch([goal], {
+				...context,
+				commissionedWriteToolNames: ['create_onto_goal']
+			})
+		).toEqual({ kind: 'simple', mutationCount: 1 });
+	});
 	it.each(['task', 'goal'])('reviews archiving even a focused %s', (kind) => {
 		expect(
 			assessDirectWriteBatch(

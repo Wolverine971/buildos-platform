@@ -660,7 +660,7 @@ export async function updateDocStructure(
 	return updatedStructure;
 }
 
-function buildChangedDocumentChildren(
+export function buildChangedDocumentChildren(
 	previousStructure: DocStructure,
 	nextStructure: DocStructure
 ): Array<{ document_id: string; children: Array<{ id: string; order: number }> }> {
@@ -721,6 +721,36 @@ function buildChangedDocumentChildren(
 	}));
 }
 
+/** Prepare one insertion from the same tree snapshot its write will version-check. */
+export function documentTreeWithInsertion(
+	structure: DocStructure,
+	docId: string,
+	options: AddDocumentOptions
+): DocStructure {
+	const { title, description, parentId = null, position } = options;
+	if (parentId && !findNodeById(structure.root, parentId))
+		throw new Error('The requested folder is unavailable in the destination project.');
+	const node: DocTreeNode = {
+		id: docId,
+		order: 0,
+		...(title !== undefined ? { title } : {}),
+		...(description !== undefined ? { description } : {}),
+		is_public: false,
+		public_slug: null,
+		public_url_path: null,
+		public_status: 'not_public'
+	};
+	return {
+		version: structure.version,
+		root: insertNodeIntoTree(
+			structure.root,
+			node,
+			parentId,
+			position ?? Number.MAX_SAFE_INTEGER
+		)
+	};
+}
+
 /**
  * Add a document to the tree
  */
@@ -764,37 +794,12 @@ export async function addDocumentToTree(
 		}
 	}
 
-	// Create new node
-	const newNode: DocTreeNode = {
-		id: docId,
-		order: 0, // Will be set by insertNodeIntoTree
-		...(resolvedTitle !== undefined ? { title: resolvedTitle } : {}),
-		...(resolvedDescription !== undefined ? { description: resolvedDescription } : {}),
-		is_public: false,
-		public_slug: null,
-		public_url_path: null,
-		public_status: 'not_public'
-	};
-
-	// Determine position
-	let insertPosition = position;
-	if (insertPosition === undefined) {
-		// Default to end
-		if (resolvedParentId === null) {
-			insertPosition = structure.root.length;
-		} else {
-			const parent = findNodeById(structure.root, resolvedParentId);
-			insertPosition = parent?.node.children?.length || 0;
-		}
-	}
-
-	// Insert into tree
-	const newRoot = insertNodeIntoTree(structure.root, newNode, resolvedParentId, insertPosition);
-
-	const newStructure: DocStructure = {
-		version: structure.version,
-		root: newRoot
-	};
+	const newStructure = documentTreeWithInsertion(structure, docId, {
+		parentId: resolvedParentId,
+		position,
+		title: resolvedTitle,
+		description: resolvedDescription
+	});
 
 	return updateDocStructure(supabase, projectId, newStructure, 'create', actorId);
 }

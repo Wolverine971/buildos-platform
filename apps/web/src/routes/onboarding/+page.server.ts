@@ -80,12 +80,22 @@ export const load: PageServerLoad = async ({
 				task_count: p.task_count ?? 0
 			}));
 		// A note saved to the Workspace in place of a first project also counts as a start.
-		if (!existingProjects.length && !user.onboarding_project_id)
+		if (
+			!user.onboarding_project_id &&
+			(existingProjects.length !== 1 || (user.onboarding_step ?? 0) >= 2)
+		)
 			hasWorkspaceItems = await workspaceHasLiveItems(supabase, actorId);
 	} catch (error) {
 		console.error('Error fetching existing projects for onboarding:', error);
 	}
 
+	// An interrupted first-project save can leave only the actual project. Resume
+	// with that ID when unambiguous, or let Capture confirm the choice among several.
+	const savedProjectId =
+		user.onboarding_project_id ??
+		(user.onboarding_intent !== 'explore' && !hasWorkspaceItems && existingProjects.length === 1
+			? existingProjects[0]!.id
+			: null);
 	return {
 		user,
 		existingProjects,
@@ -94,12 +104,9 @@ export const load: PageServerLoad = async ({
 			step: user.onboarding_step,
 			intent: user.onboarding_intent,
 			stakes: user.onboarding_stakes,
-			hasStart:
-				existingProjects.length > 0 ||
-				Boolean(user.onboarding_project_id) ||
-				hasWorkspaceItems
+			hasStart: Boolean(savedProjectId) || hasWorkspaceItems
 		}),
-		savedProjectId: user.onboarding_project_id ?? null,
+		savedProjectId,
 		savedIntent: user.onboarding_intent,
 		savedStakes: user.onboarding_stakes
 	};

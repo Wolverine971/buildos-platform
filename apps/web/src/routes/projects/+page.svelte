@@ -1,10 +1,4 @@
 <!-- apps/web/src/routes/projects/+page.svelte -->
-<!--
-  PERFORMANCE OPTIMIZATIONS (Dec 2024):
-  - projectCount available immediately for skeleton rendering
-  - Projects stream in background and hydrate skeletons
-  - Zero layout shift - exact number of cards rendered from start
--->
 <script lang="ts">
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
@@ -261,10 +255,6 @@
 	const projectsSource = $derived(data.projects);
 	const workspaceSource = $derived(data.workspace);
 	const dashboardSource = $derived(data.dashboard);
-
-	// SKELETON LOADING: Show skeletons based on projectCount while loading
-	// Must be defined after projectsLoading to avoid temporal dead zone
-	const showSkeletons = $derived(projectsLoading && projectCount > 0);
 
 	$effect(() => {
 		const incoming = projectsSource;
@@ -1126,25 +1116,6 @@
 	<title>Workspace | BuildOS</title>
 </svelte:head>
 
-{#snippet tileSkeleton(count: number)}
-	<div
-		class="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-1 sm:grid-cols-[repeat(auto-fill,minmax(104px,1fr))]"
-		aria-busy="true"
-		aria-label="Loading projects"
-	>
-		{#each Array.from({ length: Math.min(count, 48) }, (_, index) => index) as index (index)}
-			<div class="flex flex-col items-center gap-2 px-1 pb-2 pt-2.5">
-				<div
-					class="h-14 w-14 animate-pulse rounded-xl bg-muted motion-reduce:animate-none"
-				></div>
-				<div
-					class="h-3 w-16 animate-pulse rounded bg-muted motion-reduce:animate-none"
-				></div>
-			</div>
-		{/each}
-	</div>
-{/snippet}
-
 <PullToRefresh
 	onRefresh={handlePullRefresh}
 	disabled={isPullRefreshing || showChatModal || todayModalOpen || projectsLoading}
@@ -1243,10 +1214,7 @@
 
 		{#if activeTab === 'overview'}
 			<section class="space-y-4">
-				{#if projectsLoading && !showSkeletons}
-					<!-- Fallback loading state when projectCount is 0 or unknown. -->
-					{@render tileSkeleton(6)}
-				{:else if projectsError}
+				{#if projectsError}
 					<div class="wt-card p-6 text-center">
 						<h2 class="text-base font-medium text-foreground">
 							Could not load your projects
@@ -1521,30 +1489,26 @@
 				{/if}
 			</section>
 
-			<!-- SKELETON LOADING: Show exact number of skeleton cards while loading -->
-			{#if showSkeletons}
-				{@render tileSkeleton(projectCount)}
-			{:else if !projectsLoading || projects.length > 0}
-				<ProjectDesktop
-					bind:this={desktop}
-					{projects}
-					visible={filteredProjects}
-					completed={showCompletedDisclosure ? completedProjects : []}
-					searching={isSearching}
-					{workspaceId}
-					loose={showLooseColumn ? looseShelf : undefined}
-					emptyTiles={tilesEmpty}
-					looseCount={workspaceHome ? workspaceHome.items.length : null}
-					titleFor={looseTitle}
-					onContentMoved={handleContentMoved}
-					onPatch={applyProjectPatches}
-					onOpenFull={handleProjectClick}
-					onDataChanged={() => {
-						void refreshProjects();
-						void refreshWorkspace();
-					}}
-				/>
-			{/if}
+			<ProjectDesktop
+				bind:this={desktop}
+				{projects}
+				loadingCount={projectsLoading ? projectCount || 6 : null}
+				visible={filteredProjects}
+				completed={showCompletedDisclosure ? completedProjects : []}
+				searching={isSearching}
+				{workspaceId}
+				loose={showLooseColumn ? looseShelf : undefined}
+				emptyTiles={tilesEmpty}
+				looseCount={workspaceHome ? workspaceHome.items.length : null}
+				titleFor={looseTitle}
+				onContentMoved={handleContentMoved}
+				onPatch={applyProjectPatches}
+				onOpenFull={handleProjectClick}
+				onDataChanged={() => {
+					void refreshProjects();
+					void refreshWorkspace();
+				}}
+			/>
 
 			<!-- What moved lately across every project, and the latest chats. Hidden while a
 			     card has the page; left out for an empty account (nothing to show yet). -->
@@ -1706,8 +1670,8 @@
 
 {#snippet shelfList(api: LooseApi)}
 	<WorkspaceShelf
-		home={workspaceHome}
-		loading={workspaceLoading}
+		home={projectsLoading ? null : workspaceHome}
+		loading={workspaceLoading || projectsLoading}
 		{projectsById}
 		query={searchQuery}
 		{freshIds}

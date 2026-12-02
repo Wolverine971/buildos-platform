@@ -72,7 +72,9 @@ describe('DashboardBriefWidget', () => {
 		const onviewbrief = vi.fn();
 		render(DashboardBriefWidget, { props: { user, onviewbrief } });
 
+		expect(screen.getByRole('status', { name: "Loading today's brief" })).toBeInTheDocument();
 		const chip = await screen.findByRole('button', { name: /Today's brief/ });
+		expect(screen.queryByRole('status', { name: "Loading today's brief" })).toBeNull();
 		expect(chip).toHaveTextContent('2 priorities');
 		expect(mocks.ensureTodaysBrief).not.toHaveBeenCalled();
 

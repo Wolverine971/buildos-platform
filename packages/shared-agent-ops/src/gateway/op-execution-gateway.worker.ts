@@ -172,6 +172,7 @@ export async function runGatewayWriteOp(params: {
 	calendar?: CalendarPort;
 	taskSync?: TaskSyncPort;
 	downstreamIdempotencyKey?: string;
+	parentChatProjectId?: string;
 	documentWriteGuard?: ToolExecutionContext['documentWriteGuard'];
 	/** Lookups shared across the writes of one chat turn. */
 	memo?: GatewayLookupMemo;
@@ -213,6 +214,7 @@ export async function runGatewayWriteOp(params: {
 		taskSync: params.taskSync,
 		downstreamIdempotencyKey: params.downstreamIdempotencyKey,
 		documentWriteGuard: params.documentWriteGuard,
+		parentChatProjectId: params.parentChatProjectId,
 		memo: params.memo,
 		signal: params.signal
 	};

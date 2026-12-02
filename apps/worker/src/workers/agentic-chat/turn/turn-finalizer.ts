@@ -4,6 +4,7 @@
 // partial-completion lane after durable writes, the terminal finalize with its
 // one timing-free retry, committed-event delivery, queue reconciliation, and
 // the billing and timing work that must settle before the terminal fence.
+import { recentSubprojectsFromTurn } from '../shared/project-create-destination';
 import { buildFailedPartialText, collectUncertainEffects } from './failed-partial-receipt';
 import { randomUUID } from 'node:crypto';
 import { workerSourceProvenance } from '../../../lib/sourceProvenance';
@@ -20,6 +21,7 @@ import { buildTurnWorkingSetV1 } from '@buildos/agentic-chat-runtime/working-set
 import { contractSha256 } from '../provider/validation';
 import { resolveReviewedTurnContractFromExecutions } from './reviewed-turn-contract';
 import {
+	RECENT_SUBPROJECTS,
 	AGENTIC_CHAT_WORKER_CONTRACT_VERSION,
 	type AgenticChatRecoveryFailureClassV1,
 	type AgenticChatTerminalFinalizeRpcResultV1,
@@ -444,6 +446,14 @@ export class AgenticChatTurnFinalizer {
 		// are trustworthy; otherwise it safely falls back to the base terminal CAS.
 		const lastTurnContext =
 			status === 'cancelled' && timingDraft === null ? null : terminalLastTurnContext;
+		const recentChildren =
+			terminalEventContext && !terminalEventContext.terminalContext.contextShift
+				? recentSubprojectsFromTurn(
+						terminalEventContext.executionInput.requestPayload.context,
+						terminalEventContext.executionInput.artifact.prepared,
+						terminalEventContext.terminalContext.toolExecutions
+					)
+				: null;
 		const terminalInput: AgenticChatTerminalFinalizeInputV1 = {
 			...envelope,
 			userId: claim.userId,
@@ -457,6 +467,7 @@ export class AgenticChatTurnFinalizer {
 				transport_contract_version: AGENTIC_CHAT_WORKER_CONTRACT_VERSION,
 				turn_run_id: claim.turnRunId,
 				execution_generation: claim.executionGeneration,
+				...(recentChildren ? { [RECENT_SUBPROJECTS]: recentChildren } : {}),
 				worker_runtime: 'agentic_chat_v1',
 				...(status === 'completed' &&
 				finishedReason === 'stop' &&

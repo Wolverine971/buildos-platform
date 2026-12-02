@@ -1,4 +1,5 @@
 // apps/worker/tests/agenticChatToolExecutionAdapter.test.ts
+import { recentSubprojectsFromTurn } from '../src/workers/agentic-chat/shared/project-create-destination';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1,
@@ -1529,6 +1530,143 @@ describe('AgenticChatToolExecutionAdapter', () => {
 			zeroResult: null,
 			requiresUserAction: false
 		});
+	});
+
+	// A resolved name, an ambiguous name, and a missing project all return successful
+	// tool calls. Only a resolved overview establishes a child for the next turn.
+	describe('subproject continuity from project lookups', () => {
+		const child = 'b0000000-0000-4000-8000-000000000001';
+		const sibling = 'b0000000-0000-4000-8000-000000000002';
+		const name = 'Beyond Exit Planning';
+
+		async function lookup(
+			tool: string,
+			args: Record<string, unknown>,
+			visible: string[],
+			previous: string[] = [],
+			family: string[] = [child, sibling]
+		) {
+			const rows = visible.map((id) => projectSummary({ id, name }));
+			const access = accessStub({
+				resolveProjectSummaries: vi.fn(async () => rows as never)
+			});
+			const request = requestFor(tool, args);
+			const { result } = await adapterWith(
+				fakeSharedClient({ onto_projects: rows }),
+				access
+			).execute(request);
+			const context = request.executionInput.requestPayload.context;
+			const prepared = {
+				contextPayload: {
+					data: {
+						project_family: {
+							project_id: PROJECT_ID,
+							children: family.map((id) => ({ id, name, can_write: true }))
+						}
+					}
+				},
+				promptSections: [{ id: 'recent_subprojects', parent_id: PROJECT_ID, ids: previous }]
+			};
+			const recall = recentSubprojectsFromTurn(context, prepared, [
+				{
+					toolCall: {
+						id: request.providerToolCallId,
+						type: 'function',
+						function: { name: tool, arguments: JSON.stringify(args) }
+					},
+					result: { tool_call_id: request.providerToolCallId, success: true, result }
+				}
+			]);
+			return { result, recall };
+		}
+
+		it.each([
+			{
+				scenario: 'unique name after a different child was opened',
+				args: { query: name },
+				rows: [child],
+				previous: [sibling],
+				status: 'resolved',
+				expected: child
+			},
+			{
+				scenario: 'two children with the same name',
+				args: { query: name },
+				rows: [child, sibling],
+				previous: [],
+				status: 'ambiguous',
+				expected: null
+			},
+			{
+				scenario: 'ambiguous lookup after a previous choice',
+				args: { query: name },
+				rows: [child, sibling],
+				previous: [sibling],
+				status: 'ambiguous',
+				expected: null
+			},
+			{
+				scenario: 'an ID from a stale family snapshot',
+				args: { project_id: child },
+				rows: [],
+				previous: [],
+				status: 'not_found',
+				expected: null
+			}
+		])(
+			'uses the resolved overview for $scenario',
+			async ({ args, rows, previous, status, expected }) => {
+				const { result, recall } = await lookup(
+					'get_project_overview',
+					args,
+					rows,
+					previous
+				);
+				expect(result).toMatchObject({ match: { status } });
+				expect(recall).toEqual(
+					expected ? { parent_id: PROJECT_ID, ids: [expected] } : null
+				);
+			}
+		);
+
+		it('ignores a resolved project outside the parent family', async () => {
+			const { result, recall } = await lookup(
+				'get_project_overview',
+				{ query: name },
+				[sibling],
+				[],
+				[child]
+			);
+			expect(result).toMatchObject({ match: { status: 'resolved', project_id: sibling } });
+			expect(recall).toBeNull();
+		});
+
+		it('keeps the unavailable destination hint when an ambiguous lookup follows a detach', async () => {
+			const { result, recall } = await lookup(
+				'get_project_overview',
+				{ query: name },
+				[child, sibling],
+				[child],
+				[]
+			);
+			expect(result).toMatchObject({ match: { status: 'ambiguous' } });
+			expect(recall).toEqual({ parent_id: PROJECT_ID, ids: [child] });
+		});
+
+		it.each([true, false])(
+			'uses the returned project when a detail lookup found it (%s)',
+			async (found) => {
+				const { result, recall } = await lookup(
+					'get_onto_project_details',
+					{ project_id: child },
+					found ? [child] : []
+				);
+				expect(result.project).toEqual(
+					found ? expect.objectContaining({ id: child }) : null
+				);
+				expect(recall).toEqual(found ? { parent_id: PROJECT_ID, ids: [child] } : null);
+			}
+		);
 	});
 
 	it('rejects an overview payload whose project id is not a canonical uuid', async () => {

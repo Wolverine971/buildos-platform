@@ -19,7 +19,15 @@ import {
 	readProjectFollowUp
 } from '@buildos/agentic-chat-runtime/context';
 import { sha256Hex } from '../shared/identity-hash';
-import { workspaceProjectIdFromContextPayload } from '../shared/workspace-context';
+import {
+	projectChatParentId,
+	recentSubprojectIds,
+	RECENT_SUBPROJECTS
+} from '@buildos/shared-types';
+import {
+	projectChatChildren,
+	workspaceProjectIdFromContextPayload
+} from '../shared/project-create-destination';
 import {
 	KNOWLEDGE_FOCUS_TOOL_PINS,
 	KNOWLEDGE_SELECTION_TOOL_PINS,
@@ -419,11 +427,36 @@ export function buildBaseProviderRequest(
 				: 'After saving, confirm what was created. Leave optional setup questions to the separate follow-up decision.'
 		});
 	}
-	messages.push({ role: 'user', content: userMessage });
 	const focusedTableId = focusedTableIdFromContextPayload(input.artifact.prepared.contextPayload);
 	const workspaceProjectId = workspaceProjectIdFromContextPayload(
 		input.artifact.prepared.contextPayload
 	);
+	const projectId = nullableString(context.projectId, 'context project id');
+	const entityId = nullableString(context.entityId, 'context entity id');
+	const chatParentId = projectChatParentId(contextType, projectId, entityId);
+	const children = projectChatChildren(
+		contextType,
+		chatParentId,
+		input.artifact.prepared.contextPayload
+	);
+	const previousChildren = recentSubprojectIds(
+		input.artifact.prepared.promptSections.find((s) => s.id === RECENT_SUBPROJECTS),
+		chatParentId
+	);
+	if (previousChildren.length) {
+		messages.push({
+			role: 'system',
+			content: `Recently addressed subprojects (recall only): ${JSON.stringify(
+				previousChildren.map((id) => {
+					const child = children.find((c) => c.id === id);
+					return child
+						? { id, name: child.name, writable: child.can_write === true }
+						: { available: false };
+				})
+			)}. For a continuation, keep its intended destination. If unavailable, explain; if ambiguous, ask. An explicit new destination takes precedence.`
+		});
+	}
+	messages.push({ role: 'user', content: userMessage });
 	const toolSelectionPins = [
 		// A project image attached to this message may need naming or filing;
 		// keep that schema through relevance selection (structured, not text).
@@ -466,8 +499,10 @@ export function buildBaseProviderRequest(
 			streamRunId: input.streamRunId,
 			clientTurnId: input.clientTurnId,
 			contextType,
-			entityId: nullableString(context.entityId, 'context entity id'),
-			projectId: nullableString(context.projectId, 'context project id'),
+			entityId,
+			projectId,
+			...(children.length ? { projectChildren: children } : {}),
+			...(previousChildren.length ? { recentSubprojectIds: previousChildren } : {}),
 			queueJobId: input.claim.queueJobId,
 			processingToken,
 			executionGeneration: input.claim.executionGeneration,

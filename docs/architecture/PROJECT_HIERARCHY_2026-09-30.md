@@ -147,7 +147,7 @@ Originally written as "built locally"; DJ committed and deployed it. The list be
     - `context-models.ts`: the `project_family` field.
     - `apps/web/src/lib/services/agentic-chat-lite/prompt/project-family-section.ts` (+ test): the "Project Hierarchy" prompt section, capped at 1,200 characters, for stewards and non-stewards.
         - A child sees "Part of X" and the shared docs, read-only from chat.
-        - A hub sees its sub-projects and may read into them, but not write.
+        - A hub sees its readable sub-projects. With the December 2026 child-create migration, its chat can also create tasks and documents in a writable direct child. The commit checks the current relationship and access on both projects.
     - Wired in `build-lite-prompt.ts` and `types.ts`. `context-cache.ts` is bumped to version 7, and `prompt-cost-breakdown.ts` maps the new section.
     - `apps/worker/.../review/turn-contract.ts`: "Project Hierarchy" added to the acting and reviewer section lists.
     - `packages/agentic-chat-runtime/src/context-finder/load.ts`: passes `part_of` / `includes` to the global finder's project cards. The card code in `workspace.ts` shipped earlier in `baa0f470c`.

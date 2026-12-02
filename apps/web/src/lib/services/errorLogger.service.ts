@@ -9,6 +9,7 @@ import type {
 	LLMMetadata,
 	ErrorSummary
 } from '$lib/types/error-logging';
+import { errorSortColumns, initialErrorSort, type ErrorLogSort } from '$lib/types/error-log-sort';
 import { browser } from '$app/environment';
 import {
 	isPurgeablePersistedErrorNoise,
@@ -160,11 +161,18 @@ export class ErrorLoggerService {
 		return userData?.id ?? null;
 	}
 
-	private buildErrorLogsQuery(selectClause: string, filters?: ErrorLogFilters) {
+	private buildErrorLogsQuery(
+		selectClause: string,
+		filters: ErrorLogFilters | undefined,
+		sort: ErrorLogSort
+	) {
+		const column = errorSortColumns.find(({ key }) => key === sort.key)!;
 		let query = this.supabase
-			.from('error_logs')
+			.from('admin_error_log_list')
 			.select(selectClause)
-			.order('created_at', { ascending: false });
+			.order(column.field, { ascending: sort.direction === 'asc', nullsFirst: false });
+		if (sort.key !== 'date') query = query.order('created_at', { ascending: false });
+		query = query.order('id', { ascending: true });
 
 		if (filters?.userId) {
 			query = query.eq('user_id', filters.userId);
@@ -179,7 +187,7 @@ export class ErrorLoggerService {
 			query = query.eq('severity', filters.severity);
 		}
 		if (filters?.resolved !== undefined) {
-			query = query.eq('resolved', filters.resolved);
+			query = query.eq('is_resolved', filters.resolved);
 		}
 
 		return query;
@@ -203,7 +211,8 @@ export class ErrorLoggerService {
 		selectClause: string,
 		filters: ErrorLogFilters | undefined,
 		visibleTargetCount: number,
-		batchSize: number
+		batchSize: number,
+		sort: ErrorLogSort = initialErrorSort()
 	): Promise<{ rows: ErrorLogEntry[]; exhausted: boolean }> {
 		const resolvedUserId = await this.resolveUserFilter(filters?.userId);
 		if (resolvedUserId === null) {
@@ -218,20 +227,20 @@ export class ErrorLoggerService {
 		while (visibleRows.length < visibleTargetCount) {
 			const { data, error } = await this.buildErrorLogsQuery(
 				selectClause,
-				resolvedFilters
+				resolvedFilters,
+				sort
 			).range(offset, offset + batchSize - 1);
 
 			if (error) {
-				console.error('Failed to fetch error logs:', error);
-				return { rows: [], exhausted: true };
+				throw error;
 			}
 
 			if (!data || data.length === 0) {
 				return { rows: visibleRows, exhausted: true };
 			}
 
-			const displayableEntries = (data as unknown as ErrorLogEntry[]).filter((entry) =>
-				shouldDisplayPersistedErrorLog(entry as any)
+			const displayableEntries = (data as unknown as ErrorLogEntry[]).filter(
+				shouldDisplayPersistedErrorLog
 			);
 			visibleRows.push(...displayableEntries);
 
@@ -243,77 +252,6 @@ export class ErrorLoggerService {
 		}
 
 		return { rows: visibleRows, exhausted: false };
-	}
-
-	private async attachUsersToErrors(errors: ErrorLogEntry[]): Promise<ErrorLogEntry[]> {
-		if (errors.length === 0) {
-			return [];
-		}
-
-		const userIds = [
-			...new Set(errors.filter((error) => error.user_id).map((error) => error.user_id!))
-		];
-		let usersMap: Record<string, { id: string; email: string; name?: string | null }> = {};
-
-		if (userIds.length > 0) {
-			const { data: users } = await this.supabase
-				.from('users')
-				.select('id, email, name')
-				.in('id', userIds);
-
-			if (users) {
-				usersMap = users.reduce(
-					(acc, user) => {
-						acc[user.id] = user;
-						return acc;
-					},
-					{} as Record<string, { id: string; email: string; name?: string | null }>
-				);
-			}
-		}
-
-		return errors.map((error) => ({
-			...error,
-			user: error.user_id ? usersMap[error.user_id] : undefined
-		}));
-	}
-
-	private async attachProjectsToErrors(errors: ErrorLogEntry[]): Promise<ErrorLogEntry[]> {
-		if (errors.length === 0) {
-			return [];
-		}
-
-		const projectIds = [
-			...new Set(errors.filter((error) => error.project_id).map((error) => error.project_id!))
-		];
-		let projectsMap: Record<string, { id: string; name: string | null }> = {};
-
-		if (projectIds.length > 0) {
-			const { data: projects } = await this.supabase
-				.from('onto_projects')
-				.select('id, name')
-				.in('id', projectIds);
-
-			if (projects) {
-				projectsMap = projects.reduce(
-					(acc, project) => {
-						acc[project.id] = project;
-						return acc;
-					},
-					{} as Record<string, { id: string; name: string | null }>
-				);
-			}
-		}
-
-		return errors.map((error) => ({
-			...error,
-			project: error.project_id ? projectsMap[error.project_id] : undefined
-		}));
-	}
-
-	private async attachRelationsToErrors(errors: ErrorLogEntry[]): Promise<ErrorLogEntry[]> {
-		const withUsers = await this.attachUsersToErrors(errors);
-		return this.attachProjectsToErrors(withUsers);
 	}
 
 	private safeJsonValue(
@@ -862,7 +800,8 @@ export class ErrorLoggerService {
 	public async getRecentErrorsPage(
 		page: number = 1,
 		limit: number = 50,
-		filters?: ErrorLogFilters
+		filters?: ErrorLogFilters,
+		sort: ErrorLogSort = initialErrorSort()
 	): Promise<{ errors: ErrorLogEntry[]; hasMore: boolean }> {
 		const safePage = Math.max(page, 1);
 		const safeLimit = Math.max(limit, 1);
@@ -873,12 +812,13 @@ export class ErrorLoggerService {
 			'*',
 			filters,
 			visibleTargetCount,
-			batchSize
+			batchSize,
+			sort
 		);
 		const pageErrors = rows.slice(offset, offset + safeLimit);
 
 		return {
-			errors: await this.attachRelationsToErrors(pageErrors),
+			errors: pageErrors,
 			hasMore: rows.length > offset + safeLimit
 		};
 	}
@@ -985,7 +925,7 @@ export class ErrorLoggerService {
 			const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 			const lastWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 			const { rows } = await this.getVisibleErrorRows(
-				'id, endpoint, error_message, metadata, operation_type, severity, resolved, created_at',
+				'id, endpoint, environment, error_message, metadata, operation_type, severity, resolved, created_at',
 				filters,
 				Number.POSITIVE_INFINITY,
 				250

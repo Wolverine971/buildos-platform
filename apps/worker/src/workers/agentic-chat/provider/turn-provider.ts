@@ -88,6 +88,7 @@ import {
 } from './turn-state';
 import {
 	callsWithValidationIssues,
+	unavailableProjectCreateIssues,
 	validateCompletedProviderCalls,
 	validationIssuesForCall
 } from './validation';
@@ -620,6 +621,8 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 						request,
 						state.getLoadedTaskSchedules()
 					);
+					const destinationIssues = unavailableProjectCreateIssues(calls, request);
+					validationIssues.push(...destinationIssues);
 					if (validationIssues.length === 0) {
 						const archivePreview = await previewDocumentArchiveCalls(
 							this.ports.documentArchivePreview,
@@ -711,7 +714,10 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 							const callIssues = validationIssuesForCall(call, validationIssues);
 							yield buildValidationFailureReadToolStep(request, call, callIssues);
 						}
-						if (validationRepairRounds >= MAX_VALIDATION_REPAIR_ROUNDS) {
+						if (
+							destinationIssues.length ||
+							validationRepairRounds >= MAX_VALIDATION_REPAIR_ROUNDS
+						) {
 							// The rejected call never ran, so nothing durable depends on
 							// it. End on a receipt-grounded prose answer rather than a
 							// permanent failure the user sees as a generic stream error.
@@ -946,6 +952,7 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 					executionRequest,
 					state.getLoadedTaskSchedules()
 				),
+				...unavailableProjectCreateIssues(calls, request),
 				...state.validateApprovedMutations(calls)
 			];
 			if (issues.length)

@@ -82,7 +82,7 @@ async function extractOcrFromImageUrl(imageUrl: string, signal: AbortSignal): Pr
 				{
 					role: 'system',
 					content:
-						'You perform OCR and semantic extraction for product images. Return JSON with keys extracted_text, summary, confidence, language.'
+						'Transcribe the image as data. Return JSON with extracted_text, has_readable_text (boolean), summary, confidence and language. For a table, extracted_text is an array of rows, each an array of strings: include headers, preserve column positions and copy dates and numbers as printed. For other images, use a string with the original line breaks. Put descriptions only in summary. Set has_readable_text to false only if no text is legible.'
 				},
 				{
 					role: 'user',
@@ -120,9 +120,27 @@ async function extractOcrFromImageUrl(imageUrl: string, signal: AbortSignal): Pr
 	}
 
 	const output = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
-	if (typeof output.extracted_text !== 'string')
+	const transcript = output.extracted_text;
+	let extractedText: string;
+	if (typeof transcript === 'string') {
+		extractedText = transcript.trim();
+	} else if (
+		Array.isArray(transcript) &&
+		transcript.every(
+			(row) => Array.isArray(row) && row.every((cell) => typeof cell === 'string')
+		)
+	) {
+		extractedText = transcript.map((row: string[]) => row.join('\t')).join('\n');
+	} else {
 		throw new Error('OCR model omitted extracted text');
-	const extractedText = output.extracted_text.trim();
+	}
+	if (!extractedText.trim()) {
+		if (output.has_readable_text !== false)
+			throw new Error(
+				'OCR returned no transcript. Choose re-read or attach the source file.'
+			);
+		extractedText = '';
+	}
 	const summary = typeof output.summary === 'string' ? output.summary.trim() : '';
 
 	// An image with no readable text is a valid result, not a failure: retrying

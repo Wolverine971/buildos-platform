@@ -359,6 +359,9 @@ export type AgenticChatTurnProviderRequestV1 = AgenticChatTurnProviderClientRequ
 	 * document there routes directly, like one in the focused project.
 	 */
 	workspaceProjectId?: string;
+	/** Server-loaded direct children of the admitted project, including read-only ones. */
+	recentSubprojectIds?: readonly string[];
+	projectChildren?: readonly import('@buildos/shared-types').ProjectFamilyChildV1[];
 	/**
 	 * Mutation tools the schema selector (Jev) scored at or above
 	 * JEV_WRITE_COMMISSION_THRESHOLD for the current message: a structured,

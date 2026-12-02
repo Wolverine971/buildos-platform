@@ -547,7 +547,10 @@ describe('createTask civil-date normalization', () => {
 			if (name === 'get_onto_project_summaries_v1') {
 				return { data: [projectSummary()], error: null };
 			}
-			if (name === 'onto_task_create_with_relationships_atomic') {
+			if (
+				name === 'onto_task_create_with_relationships_atomic' ||
+				name === 'onto_chat_create_subproject_task'
+			) {
 				capture.task = args?.p_task as Record<string, unknown>;
 				return {
 					data: {
@@ -594,6 +597,34 @@ describe('createTask civil-date normalization', () => {
 			}
 		} as never;
 	}
+
+	it('commits in the child via the guarded RPC and displays the saved date in the user timezone', async () => {
+		const capture: { task?: any } = {};
+		const admin = adminFor({ timezone: 'America/New_York' }, capture);
+		const parent = '81000000-0000-4000-8000-000000000001';
+		const result = await createTask(
+			{ ...(contextFor(admin) as object), parentChatProjectId: parent } as never,
+			{
+				project_id: PROJECT_ID,
+				title: 'Contact Rod',
+				due_at: '2026-12-02'
+			}
+		);
+		expect(admin.rpc).toHaveBeenCalledWith(
+			'onto_chat_create_subproject_task',
+			expect.objectContaining({
+				p_parent_project_id: parent,
+				p_task: expect.objectContaining({
+					project_id: PROJECT_ID,
+					due_at: '2026-12-03T04:59:59.000Z'
+				})
+			})
+		);
+		expect(result.task).toMatchObject({
+			project_id: PROJECT_ID,
+			due_date_display: 'December 2, 2026'
+		});
+	});
 
 	it('resolves a date-only due_at to the end of that civil day in the user timezone', async () => {
 		const capture: { task?: any } = {};

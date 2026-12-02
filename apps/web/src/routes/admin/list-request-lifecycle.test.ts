@@ -3,6 +3,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PageData as ErrorPageData } from './errors/$types';
+import ErrorsPage from './errors/+page.svelte';
 import FeedbackPage from './feedback/+page.svelte';
 import UsersPage from './users/+page.svelte';
 
@@ -243,5 +245,63 @@ describe('admin users request lifecycle', () => {
 		await waitFor(() => expect(screen.getAllByText('Client User 0').length).toBeGreaterThan(0));
 		await new Promise((resolve) => window.setTimeout(resolve, 20));
 		expect(requests).toHaveLength(2);
+	});
+});
+
+describe('admin error log sorting', () => {
+	it('starts a new sort on page one, preserves the filter, and ignores a late response', async () => {
+		const requests = captureRequests();
+		const data = {
+			errors: [{ id: 'initial', error_message: 'Initial error' }],
+			summary: {
+				total_errors: 1,
+				unresolved_errors: 1,
+				critical_errors: 0,
+				errors_last_24h: 1,
+				error_trend: 0
+			},
+			hasMore: true
+		};
+		render(ErrorsPage, { props: { data: data as ErrorPageData } });
+		expect(screen.getByRole('columnheader', { name: 'Date' })).toHaveAttribute(
+			'aria-sort',
+			'descending'
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+		expect(requests[0]?.url).toContain('page=2');
+		await fireEvent.click(screen.getByRole('button', { name: 'Severity' }));
+		const descending = requests[1]!;
+		expect(
+			Object.fromEntries(new URL(descending.url, 'http://localhost').searchParams)
+		).toMatchObject({
+			sort: 'severity',
+			direction: 'desc',
+			resolved: 'false',
+			page: '1',
+			limit: '50',
+			summary: 'false'
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Severity' }));
+		const ascending = requests[2]!;
+		expect(ascending.url).toContain('direction=asc');
+		expect(descending.signal?.aborted).toBe(true);
+		const result = (id: string) =>
+			jsonResponse({
+				success: true,
+				data: {
+					errors: [{ id, error_message: id }],
+					pagination: { hasMore: false }
+				}
+			});
+		await settleResponse(ascending, result('Current error'));
+		await settleResponse(descending, result('Stale error'));
+		expect(screen.getByRole('columnheader', { name: 'Severity' })).toHaveAttribute(
+			'aria-sort',
+			'ascending'
+		);
+		expect(screen.getAllByText('Current error').length).toBeGreaterThan(0);
+		expect(screen.queryByText('Stale error')).not.toBeInTheDocument();
+		await fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'project' } });
+		expect(requests.at(-1)?.url).toContain('sort=project&direction=asc');
 	});
 });

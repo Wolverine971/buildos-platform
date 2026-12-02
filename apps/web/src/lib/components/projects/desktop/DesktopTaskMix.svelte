@@ -8,18 +8,20 @@
 	import './desktop-colors.css';
 	import { TASK_BUCKETS, TASK_BUCKET_LABEL, type TaskBucket } from './desktop-signals';
 
-	let { mix }: { mix: Record<TaskBucket, number> } = $props();
+	let { mix, showBar = true }: { mix: Record<TaskBucket, number>; showBar?: boolean } = $props();
 
 	const open = $derived(TASK_BUCKETS.reduce((total, bucket) => total + mix[bucket], 0));
 	const shown = $derived(TASK_BUCKETS.filter((bucket) => mix[bucket] > 0));
 </script>
 
 <div class="grid gap-2">
-	<div class="bar" aria-hidden="true">
-		{#each shown as bucket (bucket)}
-			<span class="seg {bucket}" style:width="{(mix[bucket] / open) * 100}%"></span>
-		{/each}
-	</div>
+	{#if showBar}
+		<div class="bar" aria-hidden="true">
+			{#each shown as bucket (bucket)}
+				<span class="seg {bucket}" style:width="{(mix[bucket] / open) * 100}%"></span>
+			{/each}
+		</div>
+	{/if}
 	<p class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
 		{#if open === 0}
 			<span>No open tasks</span>

@@ -1862,6 +1862,10 @@ describe('Agentic Chat worker turn preparation', () => {
 					role: 'assistant',
 					created_at: '2026-08-03T10:01:00.000Z',
 					metadata: {
+						recent_subprojects: {
+							parent_id: PROJECT_ID,
+							ids: ['c9000000-0000-4000-8000-000000000001']
+						},
 						project_follow_up: {
 							projectId: PROJECT_ID,
 							questions: [{ topic: 'audience', question: 'Who are the readers?' }],
@@ -1987,6 +1991,11 @@ describe('Agentic Chat worker turn preparation', () => {
 				expect.objectContaining({
 					id: 'operational_playbook_candidate',
 					slots: expect.objectContaining({ skillId: 'document_workspace' })
+				}),
+				expect.objectContaining({
+					id: 'recent_subprojects',
+					parent_id: PROJECT_ID,
+					ids: ['c9000000-0000-4000-8000-000000000001']
 				}),
 				expect.objectContaining({
 					id: 'project_follow_up',
@@ -3477,7 +3486,13 @@ describe('Agentic Chat worker turn preparation', () => {
 					user_id: USER_ID,
 					role: 'assistant',
 					content: 'Who are the readers?',
-					metadata: { project_follow_up: state },
+					metadata: {
+						project_follow_up: state,
+						recent_subprojects: {
+							parent_id: state.projectId,
+							ids: ['c9000000-0000-4000-8000-000000000001']
+						}
+					},
 					created_at: '2026-08-03T10:00:00.000Z'
 				};
 				const serviceClient = serviceClientWithTables({
@@ -3511,6 +3526,15 @@ describe('Agentic Chat worker turn preparation', () => {
 				const prepared = result.args.p_artifact_prepared as {
 					promptSections: Array<{ id: string }>;
 				};
+				const recall = prepared.promptSections.find(
+					(section) => section.id === 'recent_subprojects'
+				);
+				if (scenario === 'active' || scenario === 'specific inputs')
+					expect(recall).toMatchObject({
+						parent_id: PROJECT_ID,
+						ids: ['c9000000-0000-4000-8000-000000000001']
+					});
+				else expect(recall).toBeUndefined();
 				const followUp = prepared.promptSections.find(
 					(section) => section.id === 'project_follow_up'
 				);

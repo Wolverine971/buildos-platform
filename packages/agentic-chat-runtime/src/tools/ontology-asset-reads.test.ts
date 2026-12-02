@@ -194,7 +194,10 @@ describe('project image reads', () => {
 		});
 		expect(logo.message).toBe('Image is filed under "Brand guide".');
 
-		const shelf = await getOntoAsset(ctx, { asset_id: SCREENSHOT_ID });
+		const shelf = await getOntoAsset(ctx, {
+			asset_id: SCREENSHOT_ID,
+			include_text_preview: false
+		});
 		expect(shelf.asset).toMatchObject({ filed_under: null });
 		expect(shelf.message).toContain('Images shelf');
 
@@ -204,5 +207,32 @@ describe('project image reads', () => {
 		await expect(getOntoAsset(ctx, { asset_id: 'logo' })).rejects.toThrow(
 			'Invalid asset_id: expected UUID'
 		);
+	});
+
+	it('reads a just-uploaded schedule through the last row without losing its columns', async () => {
+		vi.useFakeTimers();
+		try {
+			const rows = tables();
+			const uploading = rows.onto_assets.find((asset) => asset.id === SCREENSHOT_ID)!;
+			const ctx = context(createClient(rows).client);
+			const schedule = 'Phase\tDate\tOwner\n' + 'Outage\t1/2/2027\t\n'.repeat(100);
+			const pending = getOntoAsset(ctx, { asset_id: SCREENSHOT_ID });
+			await vi.advanceTimersByTimeAsync(1_000);
+			Object.assign(uploading, { ocr_status: 'complete', extracted_text: schedule });
+			await vi.advanceTimersByTimeAsync(1_000);
+			const first = (await pending).asset;
+			expect(first.ocr_status).toBe('complete');
+			expect(first.next_text_offset).toBeTypeOf('number');
+			const next = await getOntoAsset(ctx, {
+				asset_id: SCREENSHOT_ID,
+				text_offset: first.next_text_offset as number
+			});
+			expect(String(first.extracted_text_preview) + next.asset.extracted_text_preview).toBe(
+				schedule
+			);
+			expect(next.asset.next_text_offset).toBeUndefined();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

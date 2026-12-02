@@ -70,6 +70,9 @@
 - Most reliable phone check: headless Playwright Chromium with `devices['iPhone 14']` against
   local Vite, signing in the test account inside the script (password never in chat). On a
   memory-tight laptop, one route per browser launch.
+- For touch layout comparisons, keep screenshots within the emulated viewport. In Chromium,
+  `locator.screenshot()` on a taller element switched `(pointer: coarse)` to `(pointer: fine)`
+  for subsequent measurements. A viewport-sized `page.screenshot({ clip })` preserved touch sizing.
 - Local dev in the automation browser may not be signed in, and agents can't type passwords. To
   see signed-in components, add a temporary `apps/web/src/routes/design-system/zz-*/+page.svelte`
   that renders them with a mock user, then delete it.
@@ -104,6 +107,9 @@
 
 ## Database and migrations
 
+- The Supabase CLI can load the repo's `.env.local` token ahead of a saved `--profile`.
+  If the migration profile still reports `database_write` missing, run the CLI from outside
+  the repo with `--workdir /absolute/path/to/buildos-platform` and an absolute SQL file path.
 - Never modify a committed migration file, even an unapplied one:
   `scripts/database/check-migration-ledger.mjs` fails the push. If an edit already shipped, leave
   it; reverting is another modification and fails again. Add a new file instead.
@@ -115,6 +121,8 @@
   `&& supabase migration repair` after a pipe: grep the output for `ERROR` first. A failed apply
   recorded as applied is undone with `supabase migration repair --status reverted <v> --linked`.
 - `db:rehearse` is schema-only: check SQL must seed its own vocabulary rows.
+- The disposable rehearsal creates a bare `service_role`. In rollback-only fixtures that exercise it,
+  use `ALTER ROLE service_role BYPASSRLS` inside the transaction to match hosted permissions.
 - PostgREST: `update` + `.or()` + `.select()` returns 42703, and an `or` filter applies to the
   rows an UPDATE returns. Use `count: 'exact'`, or two plain updates.
 - Revoking `anon` does nothing while `PUBLIC` holds EXECUTE. `upsert_legacy_entity_mapping`

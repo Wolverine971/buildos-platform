@@ -1,4 +1,5 @@
 // apps/worker/src/workers/agentic-chat/provider/repair-policy.ts
+import { isValidUUID } from '@buildos/shared-types';
 
 import {
 	AGENTIC_CHAT_REVIEWER_CONTROL_TOOL_NAMES,
@@ -271,7 +272,7 @@ function describeWriteReceipt(entry: WriteLedgerEntry): string {
 }
 
 /** Ledger text shown to the user: one line, no markdown or markup, bounded. */
-function cleanReceiptText(text: string): string {
+export function cleanReceiptText(text: string): string {
 	return text
 		.replace(/[\r\n]+/g, ' ')
 		.replace(/[\\`*_<>[\]]/g, '')
@@ -312,6 +313,18 @@ export type DirectWriteHomeNames = ReadonlyMap<string, string>;
 
 function describeDirectWrite(entry: WriteLedgerEntry, homes?: DirectWriteHomeNames): string {
 	const line = describeDirectWriteChange(entry);
+	if (
+		entry.createdInProject &&
+		entry.entityId &&
+		entry.projectId &&
+		(entry.entityKind === 'task' || entry.entityKind === 'document') &&
+		isValidUUID(entry.projectId) &&
+		isValidUUID(entry.entityId)
+	) {
+		const path = `/projects/${entry.projectId}/${entry.entityKind}s/${entry.entityId}`;
+		const due = entry.dueDateDisplay ? ` (due ${cleanReceiptText(entry.dueDateDisplay)})` : '';
+		return `${line} in ${cleanReceiptText(entry.createdInProject)}${due}. [Open ${entry.entityKind}](${path})`;
+	}
 	// A new record says where it went (2026-11-13: a brain dump filed four things into
 	// three homes and the reply named none of them). Updates stay where they already were.
 	const home =
@@ -411,6 +424,7 @@ export function renderWriteReceiptFallback(
 		reorganize: 'Reorganized'
 	};
 	const receipt = (entry: WriteLedgerEntry) => {
+		if (entry.createdInProject) return describeDirectWrite(entry);
 		const target = clean(entry.title ?? entry.entityId ?? entry.entityKind ?? 'item');
 		return `${verbs[entry.action ?? ''] ?? 'Saved'} ${entry.entityKind ?? 'item'}: ${target}`;
 	};

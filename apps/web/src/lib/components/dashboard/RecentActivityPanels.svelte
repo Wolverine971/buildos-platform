@@ -182,21 +182,25 @@
 	}
 </script>
 
-{#snippet skeletonRows(count: number)}
+{#snippet skeletonRows(count: number, groupedByDay = false)}
 	<div class="wt-paper min-w-0 divide-y divide-border overflow-hidden" aria-hidden="true">
+		{#if groupedByDay}
+			<div class="flex h-8 items-center bg-muted/30 px-3">
+				<span class="h-2.5 w-12 rounded bg-muted motion-safe:animate-pulse"></span>
+			</div>
+		{/if}
 		{#each Array.from({ length: count }, (_, index) => index) as index (index)}
-			<div class="flex items-start gap-3 px-3 py-2.5">
-				<div
-					class="mt-0.5 h-3.5 w-3.5 shrink-0 animate-pulse rounded bg-muted motion-reduce:animate-none"
-				></div>
-				<div class="min-w-0 flex-1 space-y-1.5">
-					<div
-						class="h-3.5 w-2/3 animate-pulse rounded bg-muted motion-reduce:animate-none"
-					></div>
-					<div
-						class="h-2.5 w-1/3 animate-pulse rounded bg-muted motion-reduce:animate-none"
-					></div>
+			<div class="flex items-start px-3 py-2.5 {groupedByDay ? 'gap-3' : 'gap-2'}">
+				<span class="mt-0.5 size-3.5 shrink-0 rounded bg-muted"></span>
+				<div class="min-w-0 flex-1 motion-safe:animate-pulse">
+					<div class="flex h-5 items-center">
+						<span class="h-3 w-2/3 rounded bg-muted"></span>
+					</div>
+					<div class="mt-0.5 flex h-4 items-center">
+						<span class="h-2.5 w-1/3 rounded bg-muted"></span>
+					</div>
 				</div>
+				<span class="mt-1 h-2 w-6 shrink-0 rounded bg-muted"></span>
 			</div>
 		{/each}
 	</div>
@@ -218,7 +222,7 @@
 		</div>
 
 		{#if !recent}
-			{@render skeletonRows(4)}
+			{@render skeletonRows(4, true)}
 		{:else if feed.length === 0}
 			<div class="wt-paper p-4 text-center tx tx-frame tx-weak">
 				<p class="text-sm text-muted-foreground">No recent activity yet.</p>

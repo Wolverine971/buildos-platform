@@ -3,6 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { PROJECT_FOLLOW_UP, readProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+	RECENT_SUBPROJECTS,
+	recentSubprojectIds,
+	projectChatParentId,
 	AGENTIC_CHAT_INPUT_ARTIFACT_VERSION,
 	AGENTIC_CHAT_INPUT_RETENTION_MS,
 	AGENTIC_CHAT_LIVE_VISION_MAX_IMAGE_BYTES,
@@ -654,6 +657,7 @@ async function prepareWorkerAdmission(
 	// envelope.
 	let preparedSurfaceForOverlay: PreparedPromptSurface | null = null;
 	let envelopeForOverlay: LitePromptEnvelope | null = null;
+	const chatParentId = projectChatParentId(contextType, projectId, entityId);
 	let latestAssistantMetadata: unknown;
 	let windowLoadedSkillIds: string[] = [];
 	let windowLaunchSkillId: string | null = null;
@@ -662,7 +666,7 @@ async function prepareWorkerAdmission(
 		historySource = 'prepared_prompt';
 		// A prepared prompt can predate the last delivered question. Only current,
 		// server-owned message metadata can continue a project interview.
-		if (contextType === 'project' && sessionIntent.session) {
+		if (chatParentId && sessionIntent.session) {
 			const { data } = await input.serviceClient
 				.from('chat_messages')
 				.select('metadata')
@@ -866,6 +870,18 @@ async function prepareWorkerAdmission(
 		};
 	}
 
+	if (chatParentId && isRecord(latestAssistantMetadata)) {
+		const recentIds = recentSubprojectIds(
+			latestAssistantMetadata[RECENT_SUBPROJECTS],
+			chatParentId
+		);
+		if (recentIds.length)
+			preparedArtifact.promptSections.push({
+				id: RECENT_SUBPROJECTS,
+				parent_id: chatParentId,
+				ids: recentIds
+			});
+	}
 	if (contextType === 'project' && isRecord(latestAssistantMetadata)) {
 		const followUp = readProjectFollowUp(latestAssistantMetadata[PROJECT_FOLLOW_UP], entityId);
 		if (followUp)

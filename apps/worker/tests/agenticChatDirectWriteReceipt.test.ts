@@ -6,7 +6,8 @@ import type { ProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
 import { ONTOLOGY_WRITE_TOOLS } from '@buildos/agentic-chat-runtime/catalog';
 import type { FastToolExecution, WriteLedgerEntry } from '@buildos/agentic-chat-runtime/loop';
 import { buildMutationBatch, mutationBatchSha256 } from '@buildos/agentic-chat-runtime/loop';
-import { canonicalizeAgenticChatJson } from '@buildos/shared-types';
+import { recentSubprojectsFromTurn } from '../src/workers/agentic-chat/shared/project-create-destination';
+import { canonicalizeAgenticChatJson, RECENT_SUBPROJECTS } from '@buildos/shared-types';
 import type {
 	AgenticChatTurnClaimResultV1,
 	ChatToolDefinition,
@@ -532,6 +533,297 @@ async function runReviewedWrite(
 	);
 	return { client, reviewer, closing, liveVision };
 }
+
+describe('parent project chat destinations', () => {
+	const parent = 'a1000000-0000-4000-8000-000000000001';
+	const child = 'b1000000-0000-4000-8000-000000000002';
+	const task = 'c1000000-0000-4000-8000-000000000003';
+	const title = 'Contact Rod Chamberlin about the video';
+
+	function followUp(writable: boolean | 'detached', scope = 'project') {
+		const input = executionInput('Create a task to contact Rod tomorrow.');
+		const focus = {
+			type: scope,
+			projectId: parent,
+			entityId: scope === 'ontology' ? task : parent
+		};
+		input.requestPayload.context = focus;
+		const previous = {
+			data: {
+				project_family: {
+					project_id: parent,
+					children: [{ id: child, name: 'Beyond Exit Planning', can_write: true }]
+				}
+			}
+		};
+		const recall = recentSubprojectsFromTurn(
+			focus,
+			{ contextPayload: previous, promptSections: [] },
+			[
+				{
+					toolCall: {
+						id: 'read-child',
+						type: 'function',
+						function: {
+							name: 'get_project_overview',
+							arguments: JSON.stringify({ query: 'Beyond Exit Planning' })
+						}
+					},
+					result: {
+						tool_call_id: 'read-child',
+						result: {
+							match: { status: 'resolved', project_id: child },
+							project: { id: child }
+						},
+						success: true
+					}
+				}
+			]
+		);
+		expect(recall).toEqual({ parent_id: parent, ids: [child] });
+		input.artifact.prepared.promptSections = [{ id: RECENT_SUBPROJECTS, ...recall! }];
+		input.artifact.prepared.contextPayload = {
+			data: {
+				project_family: {
+					project_id: parent,
+					children:
+						writable === 'detached'
+							? []
+							: [{ id: child, name: 'Beyond Exit Planning', can_write: writable }]
+				}
+			}
+		};
+		input.artifact.history.push({
+			sourceMessageId: null,
+			role: 'user',
+			content: 'What is happening in Beyond Exit Planning?',
+			attachments: [],
+			toolCalls: [],
+			toolCallId: null
+		});
+		return input;
+	}
+
+	it('preserves the child through a clarification and gives a confirmed placement priority over supporting reads', () => {
+		const input = followUp('detached');
+		const recall = (executions: FastToolExecution[]) =>
+			recentSubprojectsFromTurn(
+				input.requestPayload.context,
+				input.artifact.prepared,
+				executions
+			);
+		const call = (name: string, project_id: string, success = true): FastToolExecution => ({
+			toolCall: {
+				id: name,
+				type: 'function',
+				function: { name, arguments: JSON.stringify({ project_id }) }
+			},
+			result: {
+				tool_call_id: name,
+				success,
+				result:
+					name === 'get_project_overview'
+						? { match: { status: 'resolved', project_id }, project: { id: project_id } }
+						: {}
+			}
+		});
+		const previous = { parent_id: parent, ids: [child] };
+		expect(recall([])).toEqual(previous);
+		expect(recall([call('get_project_overview', parent)])).toEqual(previous);
+		expect(
+			recall([call('create_onto_task', child, false), call('get_project_overview', parent)])
+		).toEqual(previous);
+		expect(
+			recall([call('get_project_overview', child), call('create_onto_task', parent)])
+		).toBeNull();
+		expect(
+			recall([call('create_onto_task', parent), call('get_project_overview', child)])
+		).toBeNull();
+	});
+
+	it.each(['saved', 'access revoked'] as const)(
+		'continues the previous child read through approval and handles the %s outcome',
+		async (outcome) => {
+			const call = {
+				id: 'create-rod',
+				name: 'create_onto_task',
+				args: { project_id: child, title, due_at: '2026-12-02' }
+			};
+			const digest = mutationBatchSha256(
+				buildMutationBatch([
+					{ ...call, canonicalProviderArguments: canonicalizeAgenticChatJson(call.args) }
+				])
+			);
+			const request_expectation = {
+				outcomes: [
+					{
+						action: 'create',
+						entity_kind: 'task',
+						minimum_successful_effects: 1,
+						required_fields: ['title']
+					}
+				]
+			};
+			const review = {
+				reason: 'The task belongs with the video',
+				batch_sha256: digest,
+				receipt_only: true,
+				reference_candidates: [],
+				request_expectation
+			};
+			const reviewer = clientWithRounds([
+				toolRound([{ id: 'approve', name: 'approve_mutation_batch_review', args: review }])
+			]);
+			const client = clientWithRounds([
+				toolRound([call]),
+				synthesisRound('The subproject is unavailable.')
+			]);
+			const invocation = await prepare(
+				batchLaneProvider(client, { reviewer }),
+				followUp(true)
+			);
+			const held = await collect(invocation.stream());
+			expect(client.stream.mock.calls[0]![0].messages.at(-1)?.role).toBe('user');
+			expect(JSON.stringify(reviewer.stream.mock.calls[0]![0].messages)).toContain(
+				'recently_addressed'
+			);
+			expect(mutatingSteps(held)).toHaveLength(0);
+			const approval = held.find(
+				(step): step is ReadStep =>
+					step.type === 'read_tool' && step.toolName === 'approve_mutation_batch_review'
+			);
+			expect(approval).toBeDefined();
+			const dispatched = await collect(
+				invocation.continueWithToolResults!({
+					round: 2,
+					results: [
+						readResult(approval!, {
+							status: 'mutation_batch_review_approved',
+							...review
+						})
+					]
+				})
+			);
+			const writes = mutatingSteps(dispatched);
+			expect(writes).toHaveLength(1);
+			expect(writes[0]!.arguments.project_id).toBe(child);
+			if (outcome === 'access revoked') {
+				const closed = await collect(
+					invocation.continueWithToolResults!({
+						round: 3,
+						results: [
+							failed(
+								writes[0]!,
+								'The subproject or its write access changed. Nothing was saved.'
+							)
+						]
+					})
+				);
+				expect(mutatingSteps(closed)).toHaveLength(0);
+				expect(client.stream).toHaveBeenCalledTimes(1);
+				expect(closed.at(-1)).toMatchObject({
+					type: 'finish',
+					finishedReason: 'mutation_unfulfilled'
+				});
+				expect(
+					closed
+						.filter((s) => s.type === 'text_delta')
+						.map((s) => s.text)
+						.join('')
+				).toContain(
+					'The create in Beyond Exit Planning failed. The subproject or its write access changed.'
+				);
+				return;
+			}
+			const closed = await collect(
+				invocation.continueWithToolResults!({
+					round: 3,
+					results: [
+						succeeded(writes[0]!, {
+							task: {
+								id: task,
+								project_id: child,
+								project_name: 'Beyond Exit Planning',
+								title,
+								due_at: '2026-12-03T04:59:59Z',
+								due_date_display: 'December 2, 2026'
+							}
+						})
+					]
+				})
+			);
+			const receipt = closed
+				.filter((s) => s.type === 'text_delta')
+				.map((s) => s.text)
+				.join('');
+			expect(receipt).toContain('Beyond Exit Planning');
+			expect(receipt).toContain('December 2, 2026');
+			expect(receipt).toContain(`/projects/${child}/tasks/${task}`);
+		}
+	);
+
+	it.each([false, 'detached'] as const)(
+		'ends the proposal without writing elsewhere when the child is %s',
+		async (writable) => {
+			const client = clientWithRounds([
+				toolRound([
+					{ id: 'create', name: 'create_onto_task', args: { project_id: child, title } }
+				]),
+				synthesisRound('The selected subproject is unavailable.')
+			]);
+			const reviewer = clientWithRounds([]);
+			const invocation = await prepare(
+				batchLaneProvider(client, { reviewer }),
+				followUp(writable)
+			);
+			const result = await collect(invocation.stream());
+			expect(mutatingSteps(result)).toHaveLength(0);
+			expect(client.stream.mock.calls.at(-1)![0].tools).toHaveLength(0);
+			expect(reviewer.stream).not.toHaveBeenCalled();
+		}
+	);
+
+	it.each(['project', 'ontology'])(
+		'reviews a proposed parent fallback after the last child detaches in %s context',
+		async (scope) => {
+			const client = clientWithRounds([
+				toolRound([
+					{
+						id: 'try-parent',
+						name: 'create_onto_task',
+						args: { project_id: parent, title }
+					}
+				])
+			]);
+			const reviewer = clientWithRounds([
+				toolRound([
+					{
+						id: 'choose',
+						name: 'request_turn_clarification',
+						args: {
+							reason: 'Previous destination unavailable',
+							question: 'Which project should receive the task?'
+						}
+					}
+				])
+			]);
+			const invocation = await prepare(
+				batchLaneProvider(client, { reviewer }),
+				followUp('detached', scope)
+			);
+			const held = await collect(invocation.stream());
+			const messages = reviewer.stream.mock.calls[0]![0].messages;
+			expect(
+				messages.some(
+					(m) =>
+						typeof m.content === 'string' &&
+						m.content.includes('"previous_subproject_unavailable":true')
+				)
+			).toBe(true);
+			expect(mutatingSteps(held)).toHaveLength(0);
+		}
+	);
+});
 
 describe('reviewed write receipt text', () => {
 	it('reviews the three directed dependencies against the five saved Cedar task receipts', async () => {

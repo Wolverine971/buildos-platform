@@ -41,6 +41,7 @@ BEGIN
   positions AS (
     SELECT fn,
       nullif(least(
+        coalesce(nullif(regexp_instr(src, 'private\.lock_chat_subproject_for_create\s*\('), 0), 2147483647),
         coalesce(nullif(regexp_instr(src, 'onto_lock_projects?_for_write\s*\('), 0), 2147483647),
         coalesce(nullif(regexp_instr(src, 'from\s+(public\.)?onto_projects\M[^;]*\mfor\s+update\M'), 0), 2147483647),
         coalesce(nullif(regexp_instr(src, '\mupdate\s+(public\.)?onto_projects\M'), 0), 2147483647),

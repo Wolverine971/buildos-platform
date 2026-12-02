@@ -219,11 +219,13 @@
 </script>
 
 <!-- One chip in the dashboard Today row; the brief itself opens in the brief modal. -->
-{#if isLoading}
-	<span
-		class="inline-flex h-11 [@media(pointer:fine)]:h-8 w-36 shrink-0 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"
-		aria-hidden="true"
-	></span>
+{#if isLoading && !brief}
+	<TodayChip
+		icon={Sun}
+		label="Today's brief"
+		ariaLabel="Loading today's brief"
+		class="[&>span]:rounded [&>span]:bg-muted [&>span]:text-transparent motion-safe:[&>span]:animate-pulse"
+	/>
 {:else if isGenerating}
 	<TodayChip
 		icon={LoaderCircle}

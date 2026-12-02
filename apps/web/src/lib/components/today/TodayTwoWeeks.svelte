@@ -1,14 +1,19 @@
 <!-- apps/web/src/lib/components/today/TodayTwoWeeks.svelte -->
 <!-- The calendar at a glance: this week and the next, Sunday to Saturday, with a short chip
      per event. A day opens under the grid with full titles, times and links. In a narrow
-     column (phones, or beside an open task) chips become dots and the day list does the
-     reading. With nothing in the two weeks it is one quiet line instead of an empty grid, plus
+     column, counts by calendar or project take the place of individual chips.
+     With nothing in the two weeks it is one quiet line instead of an empty grid, plus
      a way to connect Google Calendar for people who haven't. While Google is still being read
      (or the read failed) it keeps the grid, since "Nothing booked" would be a guess. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ArrowUpRight, ExternalLink } from '$lib/icons/lucide';
-	import { WEEKDAY_LABELS, type TwoWeekDay } from './today-two-weeks';
+	import { ArrowUpRight, CalendarDays, CheckSquare, ExternalLink } from '$lib/icons/lucide';
+	import {
+		WEEKDAY_LABELS,
+		groupDayBySource,
+		type SourceGroup,
+		type TwoWeekDay
+	} from './today-two-weeks';
 
 	let {
 		days,
@@ -21,7 +26,7 @@
 	}: {
 		/** Fourteen days starting on a Sunday. */
 		days: TwoWeekDay[];
-		/** Narrow screens open on the next day that has something, since dots carry no titles. */
+		/** Narrow screens open on the next day that has something scheduled. */
 		compact?: boolean;
 		projectNameOf: (projectId: string | null) => string | null;
 		onOpenTask: (taskId: string, projectId: string | null) => void;
@@ -36,6 +41,7 @@
 
 	const weeks = $derived([days.slice(0, 7), days.slice(7, 14)]);
 	const isEmpty = $derived(days.every((day) => day.events.length === 0));
+	const pendingBookings = $derived(isEmpty && readState === 'loading');
 	const known = $derived(readState === 'ready');
 	const upcomingCount = $derived(
 		days.reduce((count, day) => (day.isPast ? count : count + day.events.length), 0)
@@ -51,6 +57,7 @@
 				: null
 	);
 	const selected = $derived(days.find((day) => day.date === selectedDate) ?? null);
+	const detailId = $props.id();
 
 	function toggle(date: string) {
 		picked = selectedDate === date ? null : date;
@@ -86,11 +93,14 @@
 		return event ? (revealDelays.get(`${day.date}:${event.id}`) ?? 0) : 0;
 	}
 
-	function dayAria(day: TwoWeekDay): string {
-		const count = day.events.length;
+	function groupCount(group: SourceGroup): string {
+		return `${group.count} ${group.kind}${group.count === 1 ? '' : 's'}`;
+	}
+
+	function dayAria(day: TwoWeekDay, groups: SourceGroup[]): string {
 		const label = `${day.label}${day.isToday ? ', today' : ''}`;
-		if (count === 0) return known ? `${label}: nothing booked` : label;
-		return `${label}: ${count === 1 ? '1 event' : `${count} events`}`;
+		if (!groups.length) return known ? `${label}: nothing booked` : label;
+		return `${label}: ${groups.map((group) => `${groupCount(group)} from ${group.source}`).join(', ')}`;
 	}
 </script>
 
@@ -115,7 +125,9 @@
 		<div class="mb-2 flex items-center gap-2">
 			<h2 class="text-sm font-medium text-foreground">Calendar</h2>
 			<span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-				{#if readState === 'failed' && upcomingCount === 0}
+				{#if readState === 'loading'}
+					Loading calendar…
+				{:else if readState === 'failed' && upcomingCount === 0}
 					Couldn't load Google Calendar
 				{:else if known && upcomingCount === 0}
 					Nothing booked through next week
@@ -142,6 +154,10 @@
 				<div class="week">
 					{#each week as day (day.date)}
 						{@const shown = visibleCount(day.events.length)}
+						{@const groups = groupDayBySource(day, projectNameOf)}
+						{@const overflow = groups
+							.slice(2)
+							.reduce((total, group) => total + group.count, 0)}
 						<button
 							type="button"
 							class={[
@@ -152,15 +168,22 @@
 									selected: selectedDate === day.date
 								}
 							]}
-							aria-pressed={selectedDate === day.date}
-							aria-label={dayAria(day)}
+							aria-expanded={selectedDate === day.date}
+							aria-controls={selectedDate === day.date ? detailId : undefined}
+							aria-label={dayAria(day, groups)}
 							onclick={() => toggle(day.date)}
 						>
 							<span class="date">
-								{#if day.month}<span class="month">{day.month}</span>{/if}
 								<span class="num">{day.dayOfMonth}</span>
+								{#if day.month}<span class="month">{day.month}</span>{/if}
 							</span>
-							<span class="chips">
+							<span class={['chips', { pending: pendingBookings }]}>
+								{#if pendingBookings}
+									<span
+										class="booking-placeholder rounded bg-muted motion-safe:animate-pulse"
+										aria-hidden="true"
+									></span>
+								{/if}
 								{#each day.events.slice(0, shown) as event, index (event.id)}
 									<span
 										class="chip"
@@ -181,22 +204,28 @@
 									>
 								{/if}
 							</span>
-							<span class="dots">
-								{#each day.events.slice(0, 3) as event, index (event.id)}
-									<span
-										class="dot"
-										style:--chip={event.color}
-										style:--reveal-delay="{revealMs(day, index)}ms"
-									></span>
-								{/each}
-								{#if day.events.length > 3}
-									<span
-										class="more reveal-more"
-										style:--reveal-delay="{revealMs(day, 2) + REVEAL_STEP_MS}ms"
-										>+{day.events.length - 3}</span
-									>
-								{/if}
-							</span>
+							{#if groups.length}
+								<span class="summaries" aria-hidden="true">
+									{#each groups.slice(0, 2) as group (group.key)}
+										<span
+											class="summary"
+											style:--chip={group.color}
+											title="{groupCount(group)} from {group.source}"
+										>
+											<span class="summary-count">
+												{#if group.kind === 'task'}
+													<CheckSquare size={11} />
+												{:else}
+													<CalendarDays size={11} />
+												{/if}
+												{group.count}
+											</span>
+											<span class="summary-source">{group.shortName}</span>
+										</span>
+									{/each}
+									{#if overflow}<span class="summary-more">+{overflow}</span>{/if}
+								</span>
+							{/if}
 						</button>
 					{/each}
 				</div>
@@ -204,60 +233,65 @@
 		</div>
 
 		{#if selected}
-			<div class="detail" aria-live="polite">
+			<div class="detail" id={detailId} aria-live="polite">
 				<p class="text-xs font-medium text-foreground">
 					{selected.label}{selected.isToday ? ' · Today' : ''}
 				</p>
 				{#if selected.events.length === 0}
-					<p class="mt-1 text-xs text-muted-foreground">Nothing booked</p>
+					<p class="mt-1 text-xs text-muted-foreground">
+						{readState === 'loading'
+							? 'Loading calendar…'
+							: readState === 'failed'
+								? "Couldn't load Google Calendar"
+								: 'Nothing booked'}
+					</p>
 				{:else}
 					<ul class="mt-1">
 						{#each selected.events as event (event.id)}
 							{@const projectName = projectNameOf(event.projectId)}
-							<li>
-								<span class="dot" style:--chip={event.color} aria-hidden="true"
-								></span>
+							<li style:--chip={event.color}>
 								<span class="when">{event.when}</span>
 								<span class="what">
 									<span class="text-foreground [overflow-wrap:anywhere]"
 										>{event.title}</span
 									>
-									{#if event.source || projectName}
-										<span class="where">
-											{#if projectName && event.projectId}
-												<a
-													href={resolve('/projects/[id]', {
-														id: event.projectId
-													})}
-													class="underline decoration-border-strong underline-offset-2 hover:text-foreground"
-													>{projectName}</a
-												>
-											{:else if event.source}
-												{event.source}
-											{/if}
-										</span>
+									<span class="where">
+										{#if projectName && event.projectId}
+											<a
+												href={resolve('/projects/[id]', {
+													id: event.projectId
+												})}
+												class="underline decoration-border-strong underline-offset-2 hover:text-foreground"
+												>{projectName}</a
+											>
+										{:else}
+											{event.source}
+										{/if}
+									</span>
+								</span>
+								<span class="actions">
+									{#if event.taskId && canOpenTask(event.taskId, event.projectId)}
+										<button
+											type="button"
+											class="act"
+											onclick={() =>
+												onOpenTask(event.taskId!, event.projectId)}
+											>Open task</button
+										>
+									{/if}
+									{#if event.href}
+										<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the event's page in Google Calendar, not a route in this app -->
+										<a
+											class="act"
+											href={event.href}
+											target="_blank"
+											rel="noopener noreferrer"
+											aria-label="Open {event.title} in Google Calendar"
+										>
+											<ExternalLink class="h-3 w-3" aria-hidden="true" />
+										</a>
 									{/if}
 								</span>
-								{#if event.taskId && canOpenTask(event.taskId, event.projectId)}
-									<button
-										type="button"
-										class="act"
-										onclick={() => onOpenTask(event.taskId!, event.projectId)}
-										>Open task</button
-									>
-								{/if}
-								{#if event.href}
-									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the event's page in Google Calendar, not a route in this app -->
-									<a
-										class="act"
-										href={event.href}
-										target="_blank"
-										rel="noopener noreferrer"
-										aria-label="Open {event.title} in Google Calendar"
-									>
-										<ExternalLink class="h-3 w-3" aria-hidden="true" />
-									</a>
-								{/if}
 							</li>
 						{/each}
 					</ul>
@@ -316,7 +350,6 @@
 		outline-offset: -2px;
 	}
 	.day.past .chips,
-	.day.past .dots,
 	.day.past .date {
 		opacity: 0.5;
 	}
@@ -328,6 +361,9 @@
 		font-size: 11px;
 		font-variant-numeric: tabular-nums;
 		color: hsl(var(--muted-foreground));
+	}
+	.month {
+		order: -1;
 	}
 	.num {
 		display: inline-flex;
@@ -348,6 +384,9 @@
 		min-width: 0;
 		flex-direction: column;
 		gap: 2px;
+	}
+	.booking-placeholder {
+		height: 18px;
 	}
 	.chip {
 		--chip: hsl(var(--accent));
@@ -379,24 +418,8 @@
 		line-height: 16px;
 		color: hsl(var(--muted-foreground));
 	}
-	.dots {
+	.summaries {
 		display: none;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 3px;
-		padding: 0 2px;
-	}
-	.dot {
-		--chip: hsl(var(--accent));
-		width: 6px;
-		height: 6px;
-		flex: none;
-		border-radius: 999px;
-		background: var(--chip);
-	}
-	.dots .more {
-		padding: 0;
-		font-size: 10px;
 	}
 
 	/* Today's own column is about 580px: the title matters more than the hour there, and
@@ -407,32 +430,89 @@
 		}
 	}
 
-	/* Narrow column: titles don't fit a 45px cell, so days show dots and the list reads. */
 	@container (max-width: 519px) {
+		.weekdays span {
+			padding: 4px;
+		}
 		.day {
-			min-height: 52px;
-			align-items: center;
-			padding: 4px 2px;
+			min-height: 58px;
+			align-items: stretch;
+			gap: 3px;
+			padding: 4px 3px 5px;
+		}
+		.day.selected {
+			box-shadow: inset 0 2px hsl(var(--accent));
 		}
 		.date {
-			flex-direction: column;
-			gap: 0;
+			gap: 2px;
+			min-height: 20px;
 			padding: 0;
+			font-size: 12px;
+			color: hsl(var(--foreground));
+		}
+		.num {
+			min-width: 0;
+			font-weight: 600;
+		}
+		.day.today .num {
+			min-width: 18px;
+			height: 18px;
+			padding: 0 2px;
+		}
+		.day.past .date {
+			opacity: 1;
+			color: hsl(var(--muted-foreground));
 		}
 		.month {
-			font-size: 9px;
-			line-height: 10px;
+			order: 0;
+			font-size: 10px;
+			color: hsl(var(--muted-foreground));
 		}
 		.chips {
 			display: none;
 		}
-		.dots {
+		.chips.pending {
 			display: flex;
-			justify-content: center;
 		}
-		.weekdays span {
-			padding: 4px 0;
-			text-align: center;
+		.booking-placeholder {
+			height: 27px;
+		}
+		.summaries {
+			display: grid;
+			gap: 3px;
+		}
+		.summary {
+			--chip: hsl(var(--accent));
+			display: grid;
+			min-width: 0;
+			border-left: 2px solid var(--chip);
+			border-radius: 3px;
+			background: color-mix(in srgb, var(--chip) 9%, transparent);
+			padding: 1px 2px 2px;
+			font-size: 10px;
+			line-height: 12px;
+		}
+		.summary-count {
+			display: flex;
+			align-items: center;
+			gap: 3px;
+			font-size: 11px;
+			font-weight: 600;
+			font-variant-numeric: tabular-nums;
+			color: hsl(var(--foreground));
+		}
+		.summary-source,
+		.summary-more {
+			color: hsl(var(--muted-foreground));
+		}
+		.summary-source {
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		.summary-more {
+			font-size: 10px;
+			line-height: 12px;
 		}
 	}
 
@@ -444,40 +524,47 @@
 		padding: 8px 12px;
 	}
 	.detail li {
-		display: flex;
+		--chip: hsl(var(--accent));
+		display: grid;
+		grid-template-columns: 3px 9.5rem minmax(0, 1fr) auto;
+		grid-template-areas: 'marker when what actions';
 		min-width: 0;
-		align-items: baseline;
-		gap: 8px;
-		padding: 4px 0;
+		align-items: start;
+		column-gap: 8px;
+		padding: 8px 0;
 		font-size: 13px;
+	}
+	.detail li::before {
+		content: '';
+		grid-area: marker;
+		align-self: stretch;
+		margin: 2px 0;
+		border-radius: 2px;
+		background: var(--chip);
 	}
 	.detail li + li {
 		border-top: 1px solid hsl(var(--border) / 0.7);
 	}
-	.detail .dot {
-		align-self: center;
-	}
 	.when {
-		flex: none;
+		grid-area: when;
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
 		color: hsl(var(--muted-foreground));
 	}
 	.what {
-		display: flex;
+		grid-area: what;
+		display: grid;
 		min-width: 0;
-		flex: 1;
-		flex-wrap: wrap;
-		align-items: baseline;
-		column-gap: 8px;
 	}
 	.where {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 		font-size: 12px;
 		color: hsl(var(--muted-foreground));
+	}
+	.actions {
+		grid-area: actions;
+		display: flex;
+		align-items: center;
 	}
 	.act {
 		display: inline-flex;
@@ -489,6 +576,26 @@
 		padding: 0 6px;
 		font-size: 12px;
 		color: hsl(var(--muted-foreground));
+	}
+	@container (max-width: 519px) {
+		.detail li {
+			grid-template-columns: 3px minmax(0, 1fr) auto;
+			grid-template-areas:
+				'marker when actions'
+				'marker what actions';
+			row-gap: 1px;
+		}
+		.what {
+			gap: 2px;
+		}
+		.actions {
+			align-self: center;
+		}
+		.act {
+			min-width: 32px;
+			min-height: 40px;
+			justify-content: center;
+		}
 	}
 	.act:hover {
 		background: hsl(var(--muted));
@@ -503,12 +610,6 @@
 	.reveal-more {
 		animation: chip-unfold 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms) both;
 	}
-	.dot {
-		animation: dot-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--reveal-delay, 0ms) both;
-	}
-	.detail .dot {
-		animation: none;
-	}
 	@keyframes chip-unfold {
 		from {
 			opacity: 0;
@@ -521,24 +622,12 @@
 			transform: none;
 		}
 	}
-	@keyframes dot-pop {
-		from {
-			opacity: 0;
-			transform: scale(0);
-		}
-		to {
-			opacity: 1;
-			transform: none;
-		}
-	}
-
 	@media (prefers-reduced-motion: reduce) {
 		.day {
 			transition: none;
 		}
 		.chip,
-		.reveal-more,
-		.dot {
+		.reveal-more {
 			animation: none;
 		}
 	}

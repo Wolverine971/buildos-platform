@@ -81,6 +81,91 @@ function adapter(options: Record<string, unknown> = {}) {
 	return new AgenticChatTableMutationAdapter({} as never, options as never);
 }
 
+describe('writes from the parent project chat', () => {
+	const parent = '11111111-1111-4111-8111-111111111111';
+	const child = '22222222-2222-4222-8222-222222222222';
+	const id = '33333333-3333-4333-8333-333333333333';
+	const examples = [
+		['create_onto_task', 'onto.task.create', 'task'],
+		['create_onto_document', 'onto.document.create', 'document']
+	] as const;
+
+	function fromParent(
+		toolName: string,
+		operationName: string,
+		writable?: boolean,
+		familyId = parent
+	) {
+		const value = mutationInput({
+			toolName,
+			operationName,
+			projectContext: parent,
+			downstreamIdempotencySupported: toolName === 'create_onto_task',
+			args: {
+				project_id: child,
+				title: 'Video follow-up',
+				description: 'Review the video with Rod.'
+			}
+		}) as unknown as { executionInput: { artifact: { prepared: Record<string, unknown> } } };
+		value.executionInput.artifact.prepared.contextPayload = {
+			data: {
+				project_family: {
+					project_id: familyId,
+					children: [{ id: child, name: 'Beyond Exit Planning', can_write: writable }]
+				}
+			}
+		};
+		return value as never;
+	}
+
+	it.each(examples)(
+		'runs %s against only the selected child with the guard and effect key',
+		async (tool, op, kind) => {
+			const runGateway = vi.fn(async () => ({
+				ok: true,
+				data: {
+					[kind]: {
+						id,
+						project_id: child,
+						project_name: 'Beyond Exit Planning',
+						title: 'Video follow-up'
+					}
+				}
+			}));
+			const result = await adapter({
+				runGateway,
+				taskSync: { syncTaskEvents: vi.fn() }
+			}).execute(fromParent(tool, op, true));
+			expect(runGateway).toHaveBeenCalledWith(
+				expect.objectContaining({
+					parentChatProjectId: parent,
+					downstreamIdempotencyKey: `chat-effect:${EFFECT_ID}`,
+					scope: expect.objectContaining({
+						project_ids: [child],
+						write_project_ids: [child]
+					})
+				})
+			);
+			expect(result).toMatchObject({
+				[kind]: { project_id: child, project_name: 'Beyond Exit Planning' }
+			});
+		}
+	);
+	it.each([
+		[false, parent],
+		[undefined, parent],
+		[true, child]
+	] as const)('rejects an unadmitted family capability (%s, %s)', async (writable, family) => {
+		const runGateway = vi.fn();
+		await expect(
+			adapter({ runGateway }).execute(
+				fromParent('create_onto_task', 'onto.task.create', writable, family)
+			)
+		).rejects.toMatchObject({ failureCode: 'mutation_project_scope_mismatch' });
+		expect(runGateway).not.toHaveBeenCalled();
+	});
+});
+
 // ---------------------------------------------------------------------------
 // create_onto_task (ported from agenticChatCreateOntoTaskMutationAdapter)
 // ---------------------------------------------------------------------------

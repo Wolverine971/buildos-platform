@@ -16,6 +16,8 @@ export type AgenticChatMutationExecutionContextV1 = {
 	args: Record<string, unknown>;
 	/** The resolved project fence, or null for an unfenced write. */
 	projectId: string | null;
+	/** Only set for an admitted parent-to-child create; the database rechecks it at commit. */
+	parentChatProjectId?: string;
 	/**
 	 * Values a normalizer resolved that a receipt builder must prove the
 	 * downstream commit against (the canonical edge, a parent title, ...).

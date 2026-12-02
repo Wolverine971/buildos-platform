@@ -1,6 +1,6 @@
 // packages/shared-agent-ops/src/gateway/op-execution-gateway.documents.ts
 import { buildFieldChanges } from './field-changes';
-import { insertGatewayEntity } from './op-execution-gateway.create-idempotency';
+import { gatewayCreateId, insertGatewayEntity } from './op-execution-gateway.create-idempotency';
 import { isValidUUID } from '@buildos/shared-types';
 import { logCreateAsync, logUpdateAsync } from '../ops/async-activity-logger';
 import { escapeLikePattern } from '../utils/search-filter';
@@ -17,6 +17,9 @@ import {
 } from '../ontology/document-write.service';
 import {
 	addDocumentToTree,
+	buildChangedDocumentChildren,
+	documentTreeWithInsertion,
+	findNodeById,
 	getDocTree,
 	getNodePath,
 	moveDocument,
@@ -275,6 +278,69 @@ async function resolveExternalDocumentContentWithStrategy(params: {
 	return newContent;
 }
 
+/** Commit the document and its exact tree placement while the child membership is locked. */
+async function insertSubprojectDocument(
+	context: ToolExecutionContext,
+	parentProjectId: string,
+	payload: Record<string, unknown>,
+	folderId: string | null,
+	position: number | undefined
+) {
+	const projectId = String(payload.project_id);
+	const id = context.downstreamIdempotencyKey
+		? gatewayCreateId(context.userId, 'onto_documents', context.downstreamIdempotencyKey)
+		: crypto.randomUUID();
+	// Concurrent inserts may have advanced the tree. A version conflict rolls the
+	// entire command back, so rebuilding the placement once cannot duplicate a row.
+	for (let attempt = 0; ; attempt++) {
+		const { structure } = await getDocTree(context.admin, projectId, {
+			includeDocuments: false
+		});
+		const existing = findNodeById(structure.root, id);
+		if (!existing && folderId && !findNodeById(structure.root, folderId)) {
+			throw new ExternalToolGatewayError(
+				'VALIDATION_ERROR',
+				'The requested folder is unavailable in the subproject. Nothing was saved.'
+			);
+		}
+		const next = existing
+			? structure
+			: documentTreeWithInsertion(structure, id, {
+					parentId: folderId,
+					position,
+					title: String(payload.title),
+					description:
+						typeof payload.description === 'string' ? payload.description : null
+				});
+		const { data, error } = await context.admin.rpc('onto_chat_create_subproject_document', {
+			p_parent_project_id: parentProjectId,
+			p_document: { ...payload, id },
+			p_folder_id: folderId,
+			p_expected_version: structure.version,
+			p_next_structure: { ...next, version: structure.version + 1 },
+			p_children_updates: buildChangedDocumentChildren(structure, next)
+		});
+		if (error?.message === 'doc_structure_version_conflict') {
+			if (attempt === 0) continue;
+			throw new ExternalToolGatewayError(
+				'VALIDATION_ERROR',
+				'The subproject folder tree changed. Nothing was saved.'
+			);
+		}
+		if (error?.message === 'chat_subproject_access_changed')
+			throw new ExternalToolGatewayError(
+				'FORBIDDEN',
+				'The subproject or its write access changed. Nothing was saved. Choose a destination before trying again.'
+			);
+		if (error?.message === 'chat_subproject_folder_unavailable')
+			throw new ExternalToolGatewayError(
+				'VALIDATION_ERROR',
+				'The requested folder is unavailable in the subproject. Nothing was saved.'
+			);
+		return { data: data?.document, error, replayed: data?.replayed === true };
+	}
+}
+
 export async function createDocument(context: ToolExecutionContext, args: Record<string, unknown>) {
 	const visible = await loadVisibleProjects(context);
 	const project = assertAccessibleProject(visible.projectMap, args.project_id);
@@ -358,12 +424,15 @@ export async function createDocument(context: ToolExecutionContext, args: Record
 		created_by: actorId
 	};
 
-	const { data, error, replayed } = await insertGatewayEntity(
-		context,
-		'onto_documents',
-		insertPayload,
-		ONTO_DOCUMENT_SELECT
-	);
+	const { data, error, replayed } = context.parentChatProjectId
+		? await insertSubprojectDocument(
+				context,
+				context.parentChatProjectId,
+				insertPayload,
+				parentDocumentId,
+				position
+			)
+		: await insertGatewayEntity(context, 'onto_documents', insertPayload, ONTO_DOCUMENT_SELECT);
 
 	if (error || !data) {
 		throw new ExternalToolGatewayError(
@@ -373,47 +442,51 @@ export async function createDocument(context: ToolExecutionContext, args: Record
 	}
 
 	let versionWarning: string | null = null;
-	try {
-		await createOrMergeDocumentVersion({
-			supabase: context.admin,
-			documentId: data.id,
-			actorId,
-			snapshot: toDocumentSnapshot(data),
-			changeSource: 'api'
-		});
-	} catch (versionError) {
-		console.warn(
-			'[External Tool Gateway] Failed to record initial document version:',
-			versionError
-		);
-		versionWarning = DOCUMENT_VERSION_WRITE_WARNING;
+	if (!context.parentChatProjectId || !replayed) {
+		try {
+			await createOrMergeDocumentVersion({
+				supabase: context.admin,
+				documentId: data.id,
+				actorId,
+				snapshot: toDocumentSnapshot(data),
+				changeSource: 'api'
+			});
+		} catch (versionError) {
+			console.warn(
+				'[External Tool Gateway] Failed to record initial document version:',
+				versionError
+			);
+			versionWarning = DOCUMENT_VERSION_WRITE_WARNING;
+		}
 	}
 
 	let structure: Record<string, unknown> | null = null;
 	let structureError: string | null = null;
-	try {
-		const existingTree = replayed
-			? await getDocTree(context.admin, project.id, { includeContent: false })
-			: null;
-		structure =
-			existingTree && getNodePath(existingTree.structure.root, String(data.id)).length > 0
-				? (existingTree.structure as unknown as Record<string, unknown>)
-				: ((await addDocumentToTree(
-						context.admin,
-						project.id,
-						String(data.id),
-						{
-							parentId: parentDocumentId,
-							position,
-							title: typeof data.title === 'string' ? data.title : null,
-							description:
-								typeof data.description === 'string' ? data.description : null
-						},
-						actorId
-					)) as unknown as Record<string, unknown>);
-	} catch (treeError) {
-		structureError = treeError instanceof Error ? treeError.message : String(treeError);
-		console.warn('[External Tool Gateway] Failed to place document in tree:', treeError);
+	if (!context.parentChatProjectId) {
+		try {
+			const existingTree = replayed
+				? await getDocTree(context.admin, project.id, { includeContent: false })
+				: null;
+			structure =
+				existingTree && getNodePath(existingTree.structure.root, String(data.id)).length > 0
+					? (existingTree.structure as unknown as Record<string, unknown>)
+					: ((await addDocumentToTree(
+							context.admin,
+							project.id,
+							String(data.id),
+							{
+								parentId: parentDocumentId,
+								position,
+								title: typeof data.title === 'string' ? data.title : null,
+								description:
+									typeof data.description === 'string' ? data.description : null
+							},
+							actorId
+						)) as unknown as Record<string, unknown>);
+		} catch (treeError) {
+			structureError = treeError instanceof Error ? treeError.message : String(treeError);
+			console.warn('[External Tool Gateway] Failed to place document in tree:', treeError);
+		}
 	}
 
 	if (!replayed) {

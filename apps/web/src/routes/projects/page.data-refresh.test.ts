@@ -161,6 +161,30 @@ describe('/projects: a new data object with the same loads', () => {
 
 		expect(autoFiles()).toBe(1);
 	});
+	it.each([0, 1])(
+		'keeps search and the workspace layout in place as projects load (count %i)',
+		async (projectCount) => {
+			let answer!: (projects: ReturnType<typeof tileProject>[]) => void;
+			const projects = new Promise<ReturnType<typeof tileProject>[]>((resolve) => {
+				answer = resolve;
+			});
+			const { container } = render(ProjectsPage, {
+				props: { data: { ...pageData(), projects, projectCount } as never }
+			});
+
+			const search = screen.getByRole('searchbox');
+			const shelf = screen.getByRole('complementary', { name: 'Your Workspace' });
+			const loading = screen.getByRole('status', { name: 'Loading projects' });
+			expect(loading.children).toHaveLength(projectCount || 6);
+			expect(screen.queryByText('No projects yet')).toBeNull();
+			answer([tileProject()]);
+			await screen.findByRole('link', { name: /Launch event/ });
+			expect(screen.getByRole('searchbox')).toBe(search);
+			expect(container.contains(shelf)).toBe(true);
+			expect(container.contains(loading)).toBe(false);
+		}
+	);
+
 	it('keeps the Workspace column up while it loads and drops it only once it is known empty', async () => {
 		let answer!: (home: ReturnType<typeof workspaceHome>) => void;
 		const workspace = new Promise<ReturnType<typeof workspaceHome>>((resolve) => {

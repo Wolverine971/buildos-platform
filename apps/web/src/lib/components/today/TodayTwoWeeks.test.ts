@@ -88,7 +88,7 @@ describe('TodayTwoWeeks', () => {
 
 	it('fits two chips and a count in a busy day, then lists every event when the day is opened', async () => {
 		const { onOpenTask } = renderStrip(monday);
-		const day = screen.getByRole('button', { name: 'Monday, November 23: 4 events' });
+		const day = screen.getByRole('button', { name: /^Monday, November 23:/ });
 
 		expect(within(day).getByText('+2 more')).toBeInTheDocument();
 		expect(within(day).queryByText('Investor call')).toBeNull();
@@ -102,8 +102,8 @@ describe('TodayTwoWeeks', () => {
 		).toEqual([
 			'9:00 AM Weekly planning Work',
 			'1:00 PM Demo video review Launch Project Open task',
-			'3:00 PM Investor call',
-			'5:30 PM Gym'
+			'3:00 PM Investor call Google Calendar',
+			'5:30 PM Gym Google Calendar'
 		]);
 		expect(
 			within(list).getByRole('link', { name: 'Open Weekly planning in Google Calendar' })
@@ -154,7 +154,14 @@ describe('TodayTwoWeeks', () => {
 		const days = screen.getAllByRole('button', { name: /, November \d+/ });
 		expect(days).toHaveLength(14);
 		expect(days[0]).toHaveAccessibleName('Sunday, November 15');
-		expect(screen.getByText('This week and next')).toBeInTheDocument();
+		expect(screen.getByText('Loading calendar…')).toBeInTheDocument();
+		expect(days.every((day) => day.querySelector('.booking-placeholder'))).toBe(true);
+	});
+
+	it('keeps known bookings visible while connected calendars are loading', () => {
+		renderStrip(monday, false, true, 'loading');
+		expect(screen.getByText('Weekly planning')).toBeInTheDocument();
+		expect(document.querySelector('.booking-placeholder')).toBeNull();
 	});
 
 	it('never claims "Nothing booked" when the Google read failed', () => {
@@ -168,5 +175,42 @@ describe('TodayTwoWeeks', () => {
 		renderStrip(monday, true);
 		expect(screen.getByText('Monday, November 23')).toBeInTheDocument();
 		expect(screen.getAllByRole('listitem')).toHaveLength(4);
+	});
+
+	it('counts scheduled items by kind and source, including entries beyond the chip limit', async () => {
+		const work = {
+			calendar_source_label: 'Work · owner@example.com',
+			calendar_connection_label: 'owner@example.com'
+		};
+		renderStrip(
+			[
+				{ ...monday[0]!, ...work },
+				...monday.slice(1),
+				event('e', 'Evening review', '2026-11-23T23:00:00Z', work)
+			],
+			true
+		);
+		const busyDay = screen.getByRole('button', {
+			name: 'Monday, November 23: 2 events from Work · owner@example.com, 1 task from Launch Project, 2 events from Google Calendar'
+		});
+		const summary = within(busyDay).getByTitle('2 events from Work · owner@example.com');
+		expect(within(summary).getByText('Work')).toBeInTheDocument();
+		expect(within(summary).getByText('2')).toBeInTheDocument();
+		expect(within(busyDay).getByTitle('1 task from Launch Project')).toHaveTextContent(
+			'Launch Project'
+		);
+		expect(within(busyDay).getByText('+2')).toBeInTheDocument();
+		const emptyDay = screen.getByRole('button', {
+			name: 'Tuesday, November 24: nothing booked'
+		});
+		await fireEvent.click(emptyDay);
+		expect(busyDay).toHaveAttribute('aria-expanded', 'false');
+		expect(emptyDay).toHaveAttribute('aria-expanded', 'true');
+		expect(screen.getByText('Nothing booked')).toBeInTheDocument();
+		await fireEvent.click(summary);
+		expect(screen.getAllByRole('listitem')).toHaveLength(5);
+		expect(
+			within(screen.getByRole('list')).getAllByText('Work · owner@example.com')
+		).toHaveLength(2);
 	});
 });

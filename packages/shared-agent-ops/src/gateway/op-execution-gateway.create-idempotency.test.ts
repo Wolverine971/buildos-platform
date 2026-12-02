@@ -1,5 +1,7 @@
 // packages/shared-agent-ops/src/gateway/op-execution-gateway.create-idempotency.test.ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createOrMergeDocumentVersion } from '../ontology/versioning.service';
+import { getDocTree } from '../ontology/doc-structure.service';
 import { createDocument, createTaskDocument } from './op-execution-gateway.documents';
 import {
 	createGoal,
@@ -46,7 +48,8 @@ vi.mock('../ontology/versioning.service', () => ({
 	createOrMergeDocumentVersion: vi.fn(),
 	toDocumentSnapshot: vi.fn((x) => x)
 }));
-vi.mock('../ontology/doc-structure.service', () => ({
+vi.mock('../ontology/doc-structure.service', async (importOriginal) => ({
+	...(await importOriginal<object>()),
 	addDocumentToTree: vi.fn(),
 	getDocTree: vi.fn(async () => ({ structure: { root: [] } })),
 	getNodePath: vi.fn(() => [])
@@ -139,4 +142,66 @@ describe('downstream create idempotency', () => {
 			expect(db.rows.size).toBe(2);
 		}
 	);
+});
+
+describe('guarded child document placement', () => {
+	const folder = '22222222-2222-4222-8222-222222222222';
+	const parent = '33333333-3333-4333-8333-333333333333';
+	const snapshot = (version: number) => ({
+		structure: { version, root: [{ id: folder, order: 0 }] },
+		documents: {}
+	});
+	it('rebuilds a conflicted tree and replays the same document without recording an extra version', async () => {
+		vi.mocked(getDocTree)
+			.mockResolvedValueOnce(snapshot(1) as never)
+			.mockResolvedValue(snapshot(2) as never);
+		const rpc = vi.fn(async (_name: string, args: Record<string, any>) => ({
+			data: { document: args.p_document, replayed: false },
+			error: null
+		}));
+		rpc.mockResolvedValueOnce({
+			data: null,
+			error: { message: 'doc_structure_version_conflict' }
+		} as never);
+		const context = {
+			admin: { rpc },
+			userId: 'user',
+			scope: { mode: 'read_write' },
+			parentChatProjectId: parent,
+			downstreamIdempotencyKey: 'chat-effect:doc1'
+		} as never;
+		const args = { project_id: project.id, title: 'Video notes', parent_document_id: folder };
+		const first = await createDocument(context, args);
+		const id = first.document.id;
+		expect(rpc.mock.calls).toHaveLength(2);
+		expect(rpc).toHaveBeenLastCalledWith(
+			'onto_chat_create_subproject_document',
+			expect.objectContaining({
+				p_parent_project_id: parent,
+				p_folder_id: folder,
+				p_expected_version: 2,
+				p_next_structure: expect.objectContaining({
+					version: 3,
+					root: [
+						expect.objectContaining({
+							id: folder,
+							children: [expect.objectContaining({ id })]
+						})
+					]
+				})
+			})
+		);
+		expect(rpc.mock.calls[0]![1].p_document.id).toBe(id);
+		rpc.mockImplementationOnce(async (_, a) => ({
+			data: { document: { ...a.p_document, title: 'Edited later' }, replayed: true },
+			error: null
+		}));
+		const replay = await createDocument(context, args);
+		expect(replay.document).toMatchObject({
+			id,
+			title: 'Edited later',
+			project_id: project.id
+		});
+		expect(createOrMergeDocumentVersion).toHaveBeenCalledTimes(1);
+	});
 });

@@ -65,6 +65,7 @@ describe('parseProjectFamilyV1', () => {
 				state_key: 'active',
 				next_step_short: null,
 				updated_at: '',
+				can_write: false,
 				can_detach: true
 			}
 		]);

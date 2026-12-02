@@ -221,14 +221,14 @@
 		<h2 class="section-title">
 			Unsorted <span class="section-count">{loading && !home ? '…' : items.length}</span>
 		</h2>
-		{#if items.length && !selecting}
+		{#if (items.length || (loading && !home)) && !selecting}
 			<div class="filters" role="group" aria-label="Show">
 				{#each FILTERS as { value, label } (value)}
 					<button
 						type="button"
 						class:on={filter === value}
 						aria-pressed={filter === value}
-						disabled={value !== 'all' && counts[value] === 0}
+						disabled={(loading && !home) || (value !== 'all' && counts[value] === 0)}
 						onclick={() => (filter = value)}
 					>
 						{label}{#if value !== 'all' && counts[value]}<span class="n"
@@ -327,11 +327,24 @@
 	</header>
 
 	{#if loading && !home}
-		<div class="list-cards" aria-busy="true" aria-label="Loading unsorted items">
-			{#each [0, 1, 2] as index (index)}
-				<div
-					class="h-16 animate-pulse rounded-xl bg-muted motion-reduce:animate-none"
-				></div>
+		<div class="list-cards" role="status" aria-busy="true" aria-label="Loading unsorted items">
+			{#each ['w-2/3', 'w-5/6', 'w-1/2'] as titleWidth (titleWidth)}
+				<div class="wt-paper rounded-[10px]" aria-hidden="true">
+					<div class="grid gap-0.5 px-2.5 py-2 motion-safe:animate-pulse">
+						<div class="flex h-4 items-center gap-1">
+							<span class="size-3 rounded-sm bg-muted"></span>
+							<span class="h-2.5 w-16 rounded bg-muted"></span>
+						</div>
+						<div class="flex h-5 items-center">
+							<span class="h-3 rounded bg-muted {titleWidth}"></span>
+						</div>
+					</div>
+					<div
+						class="flex h-8 items-center justify-end px-3 [@media(pointer:fine)]:hidden"
+					>
+						<span class="h-2.5 w-7 rounded bg-muted motion-safe:animate-pulse"></span>
+					</div>
+				</div>
 			{/each}
 		</div>
 	{:else if !items.length}

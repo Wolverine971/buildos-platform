@@ -75,9 +75,11 @@ import {
 } from './tool-catalog';
 import { gatewayMemoForTurn } from './gateway-turn-memo';
 import {
-	WORKSPACE_CREATE_TOOL_NAMES,
+	CROSS_PROJECT_CREATE_TOOLS,
+	projectChatChildren,
+	projectCreateDestination,
 	workspaceProjectIdFromContextPayload
-} from '../shared/workspace-context';
+} from '../shared/project-create-destination';
 import {
 	type SharedDocumentPreviewRunner,
 	isSharedDocumentEditCard,
@@ -182,7 +184,7 @@ export class AgenticChatTableMutationAdapter implements AgenticChatMutatingToolP
 			toolName: input.toolName,
 			input,
 			args: { ...input.arguments },
-			projectId: resolveProjectFence(input, execution.scope),
+			...resolveProjectFence(input, execution.scope),
 			expected: {}
 		};
 
@@ -306,7 +308,10 @@ export class AgenticChatTableMutationAdapter implements AgenticChatMutatingToolP
 				chatSessionId: input.executionInput.claim.sessionId,
 				memo: gatewayMemoForTurn(input.executionInput.claim),
 				...(execution.taskSync ? { taskSync: this.taskSync() } : {}),
-				...(execution.forwardIdempotencyKey
+				...(context.parentChatProjectId
+					? { parentChatProjectId: context.parentChatProjectId }
+					: {}),
+				...(execution.forwardIdempotencyKey || context.parentChatProjectId
 					? { downstreamIdempotencyKey: input.downstreamIdempotencyKey }
 					: {}),
 				...(input.writeSignal ? { signal: input.writeSignal } : {})
@@ -470,8 +475,8 @@ export class AgenticChatTableMutationAdapter implements AgenticChatMutatingToolP
 function resolveProjectFence(
 	input: MutationInput,
 	scope: AgenticChatMutationScopeSpecV1
-): string | null {
-	if (scope.mode === 'unscoped') return null;
+): Pick<AgenticChatMutationExecutionContextV1, 'projectId' | 'parentChatProjectId'> {
+	if (scope.mode === 'unscoped') return { projectId: null };
 	const contextProjectId = requestProjectId(input);
 	if (scope.mode === 'context_project') {
 		if (scope.required && contextProjectId === null) {
@@ -480,7 +485,7 @@ function resolveProjectFence(
 				`${input.toolName} requires an admitted project context`
 			);
 		}
-		return contextProjectId;
+		return { projectId: contextProjectId };
 	}
 	const argumentProjectId = scope.required
 		? requiredUuid(input.arguments[scope.argument], scope.argument)
@@ -490,24 +495,30 @@ function resolveProjectFence(
 		argumentProjectId !== null &&
 		contextProjectId !== argumentProjectId
 	) {
-		// A project chat may send a new task or document to the user's own
-		// Workspace. The id comes from the admitted context the server loaded for
-		// this user, never from the model; the gateway still checks write access.
-		if (
-			WORKSPACE_CREATE_TOOL_NAMES.has(input.toolName) &&
-			argumentProjectId.toLowerCase() ===
-				workspaceProjectIdFromContextPayload(
-					input.executionInput.artifact?.prepared?.contextPayload
-				)
-		) {
-			return argumentProjectId;
+		if (CROSS_PROJECT_CREATE_TOOLS.has(input.toolName)) {
+			const payload = input.executionInput.artifact.prepared.contextPayload;
+			const context = input.executionInput.requestPayload.context;
+			const children = projectChatChildren(
+				isRecord(context) ? context.type : null,
+				contextProjectId,
+				payload
+			);
+			const destination = projectCreateDestination(
+				contextProjectId,
+				workspaceProjectIdFromContextPayload(payload),
+				children,
+				argumentProjectId
+			);
+			if (destination === 'workspace') return { projectId: argumentProjectId };
+			if (destination === 'child')
+				return { projectId: argumentProjectId, parentChatProjectId: contextProjectId };
 		}
 		throw knownFailure(
 			'mutation_project_scope_mismatch',
 			`${input.toolName} ${scope.argument} is outside the admitted turn context`
 		);
 	}
-	return contextProjectId ?? argumentProjectId;
+	return { projectId: contextProjectId ?? argumentProjectId };
 }
 
 /**
@@ -557,6 +568,9 @@ function buildEntityReceipt(
 	for (const field of receiptSpec.strippedFields) delete entity[field];
 	for (const postProcessorId of execution.receiptPostProcessors ?? []) {
 		entity = AGENTIC_CHAT_MUTATION_RECEIPT_POST_PROCESSORS_V1[postProcessorId](entity, context);
+	}
+	if (context.parentChatProjectId && typeof candidate.project_name === 'string') {
+		entity.project_name = candidate.project_name;
 	}
 	const canonicalEntity = canonicalMutationReceipt(entity, toolName);
 	const display = resolveReceiptDisplay(receiptSpec, canonicalEntity, expectedId);

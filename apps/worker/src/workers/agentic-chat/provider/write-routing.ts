@@ -4,7 +4,7 @@ import {
 	reviewedAgenticChatMutationSpecV1
 } from '../mutations/tool-catalog';
 import type { CompletedProviderToolCall } from './stream-tool-calls';
-import { WORKSPACE_CREATE_TOOL_NAMES } from '../shared/workspace-context';
+import { CROSS_PROJECT_CREATE_TOOLS } from '../shared/project-create-destination';
 
 export const MAX_DIRECT_SIMPLE_MUTATIONS_PER_TURN = 3;
 
@@ -12,6 +12,7 @@ export type DirectWriteRouteContext = {
 	contextType: string;
 	entityId: string | null;
 	projectId: string | null;
+	commissionedWriteToolNames?: readonly string[];
 	/** The current user message; a full UUID it literally names was typed by the user. */
 	userMessage?: string | null;
 	/**
@@ -56,6 +57,7 @@ export type DirectWriteRouteContext = {
 	 * fits no project belongs (docs/specs/WORKSPACE_ARCHITECTURE_2026-10-23.md).
 	 */
 	workspaceProjectId?: string | null;
+	hasSubprojects?: boolean;
 };
 
 /**
@@ -172,6 +174,10 @@ export function assessDirectWriteBatch(
 		};
 	}
 	if (
+		// The goal may be the only executable call until its ID comes back.
+		// Have review record the requested milestones before executing that stage.
+		(context?.commissionedWriteToolNames?.includes('create_onto_milestone') &&
+			mutationCalls.some((call) => call.name === 'create_onto_goal')) ||
 		mutationCalls.some(
 			(call) =>
 				call.scheduling && (call.scheduling.callRef || call.scheduling.after.length > 0)
@@ -205,6 +211,9 @@ export function assessDirectWriteBatch(
 				return typeof target !== 'string' || target !== focusedProjectId;
 			}
 			if (spec.directWriteSelectionPolicy !== 'new_entity') return true;
+			// Several plausible homes: the reviewer checks the conversation, including
+			// follow-ups. A fallback to the open parent needs the same scrutiny.
+			if (context?.hasSubprojects && CROSS_PROJECT_CREATE_TOOLS.has(call.name)) return true;
 			if (
 				Object.hasOwn(call.arguments, 'project_id') &&
 				(typeof call.arguments.project_id !== 'string' ||
@@ -247,7 +256,7 @@ function isWorkspaceTarget(
 	return (
 		typeof projectId === 'string' &&
 		Boolean(workspaceId) &&
-		WORKSPACE_CREATE_TOOL_NAMES.has(call.name) &&
+		CROSS_PROJECT_CREATE_TOOLS.has(call.name) &&
 		normalizeId(projectId) === normalizeId(workspaceId ?? null)
 	);
 }

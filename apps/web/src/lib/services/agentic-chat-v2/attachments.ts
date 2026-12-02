@@ -154,10 +154,9 @@ export function evaluateChatAttachmentUploadQuota(params: {
 
 export function truncateAttachmentText(value: unknown, maxChars: number): string | null {
 	if (typeof value !== 'string') return null;
-	const normalized = normalizeWhitespace(value);
-	if (!normalized) return null;
-	if (normalized.length <= maxChars) return normalized;
-	return `${normalized.slice(0, Math.max(0, maxChars - 3))}...`;
+	if (!value.trim()) return null;
+	if (value.length <= maxChars) return value;
+	return `${value.slice(0, Math.max(0, maxChars - 3))}...`;
 }
 
 export function normalizeChatAttachmentRefs(value: unknown): NormalizeChatAttachmentRefsResult {
@@ -308,7 +307,10 @@ export function createChatAttachmentRefFromAsset(
 		height: asset.height,
 		checksum_sha256: asset.checksum_sha256,
 		ocr_status: asset.ocr_status,
-		extraction_summary: truncateAttachmentText(asset.extraction_summary, 700),
+		extraction_summary: truncateAttachmentText(
+			normalizeWhitespace(asset.extraction_summary ?? ''),
+			700
+		),
 		extracted_text_preview: truncateAttachmentText(asset.extracted_text, maxExtractedTextChars),
 		role: source?.role ?? 'attachment',
 		display_order: source?.display_order,

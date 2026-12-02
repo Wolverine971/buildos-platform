@@ -352,7 +352,11 @@ describe('asset OCR worker', () => {
 	it('completes an image with no readable text instead of retrying the paid call', async () => {
 		const { updatePayloads } = wireAssetTable({ ...BASE_ASSET });
 		wireSignedUrlSuccess();
-		const fetchMock = stubOcrResponse({ extracted_text: '', summary: 'A photo of a sunset' });
+		const fetchMock = stubOcrResponse({
+			extracted_text: '',
+			has_readable_text: false,
+			summary: 'A photo of a sunset'
+		});
 
 		const { processAssetOcrJob } = await importWorker();
 		const result = await processAssetOcrJob(OCR_JOB);
@@ -365,6 +369,42 @@ describe('asset OCR worker', () => {
 			extraction_summary: 'A photo of a sunset'
 		});
 	});
+
+	it('preserves headers, empty cells and dates from a table screenshot', async () => {
+		const { updatePayloads } = wireAssetTable({ ...BASE_ASSET });
+		wireSignedUrlSuccess();
+		stubOcrResponse({
+			has_readable_text: true,
+			extracted_text: [
+				['Checkpoint', 'Owner', 'Date'],
+				['Outage', '', '22/3/2027']
+			],
+			summary: 'A schedule'
+		});
+		const { processAssetOcrJob } = await importWorker();
+		await processAssetOcrJob(OCR_JOB);
+		expect(updatePayloads.at(-1)).toMatchObject({
+			ocr_status: 'complete',
+			extracted_text: 'Checkpoint\tOwner\tDate\nOutage\t\t22/3/2027'
+		});
+	});
+
+	it.each([true, undefined])(
+		'holds a summary-only read until a user requests a re-read (%s)',
+		async (hasReadableText) => {
+			const { updatePayloads } = wireAssetTable({ ...BASE_ASSET });
+			wireSignedUrlSuccess();
+			const fetchMock = stubOcrResponse({
+				has_readable_text: hasReadableText,
+				extracted_text: '',
+				summary: 'A schedule'
+			});
+			const { processAssetOcrJob } = await importWorker();
+			await expect(processAssetOcrJob(OCR_JOB)).rejects.toThrow('no transcript');
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			expect(updatePayloads.at(-1)?.ocr_status).toBe('failed');
+		}
+	);
 
 	it('fails the job when the completion write fails instead of reporting success', async () => {
 		const { updatePayloads } = wireAssetTable(

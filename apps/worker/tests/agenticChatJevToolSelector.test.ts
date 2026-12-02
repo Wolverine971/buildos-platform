@@ -391,6 +391,26 @@ describe('JevToolSelector', () => {
 		).toEqual(['create_onto_project', 'create_onto_goal', 'create_onto_task']);
 	});
 
+	it('keeps goal lookup and creation available when a milestone schedule needs a parent', () => {
+		const surface = [
+			'create_onto_milestone',
+			'list_onto_goals',
+			'create_onto_goal',
+			'web_search'
+		].map(tool);
+		const selected = selectJevToolDefinitions(surface, {
+			create_onto_milestone: 0.9,
+			list_onto_goals: 0.1,
+			create_onto_goal: 0.1,
+			web_search: 0.01
+		});
+		expect(selected.map((entry) => entry.function.name)).toEqual([
+			'create_onto_milestone',
+			'list_onto_goals',
+			'create_onto_goal'
+		]);
+	});
+
 	it('skips gate passes without calling Jev', async () => {
 		const fetchImpl = vi.fn();
 		const { instance, receipts } = selector(fetchImpl as unknown as typeof fetch);

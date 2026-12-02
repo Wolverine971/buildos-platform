@@ -124,7 +124,11 @@ const SUPPORTING_TOOLS: Readonly<Record<string, readonly string[]>> = {
 	update_onto_goal: planningReads('goal'),
 	create_onto_plan: planningReads('plan'),
 	update_onto_plan: planningReads('plan'),
-	create_onto_milestone: [...planningReads('milestone'), ...planningReads('goal')],
+	create_onto_milestone: [
+		...planningReads('milestone'),
+		...planningReads('goal'),
+		'create_onto_goal'
+	],
 	update_onto_milestone: planningReads('milestone'),
 	create_onto_risk: planningReads('risk'),
 	update_onto_risk: planningReads('risk'),

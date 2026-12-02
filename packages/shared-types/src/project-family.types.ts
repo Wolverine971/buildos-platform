@@ -5,6 +5,30 @@
 // Everything is already filtered to what the viewer can read: `parent` is null
 // when the viewer can't open the parent, and `shelf` then is empty.
 
+import { isValidUUID } from './validation';
+
+export const RECENT_SUBPROJECTS = 'recent_subprojects';
+
+/** Only project contexts may use their focused entity as the containing project. */
+export function projectChatParentId(
+	type: unknown,
+	projectId: unknown,
+	entityId: unknown
+): string | null {
+	if (type !== 'project' && type !== 'ontology') return null;
+	const parent = projectId ?? (type === 'project' ? entityId : null);
+	return typeof parent === 'string' ? parent : null;
+}
+
+/** Recall from the previous turn in this parent. IDs are hints, never write authority. */
+export function recentSubprojectIds(value: unknown, parentId: string | null): string[] {
+	const data = record(value);
+	if (!parentId || data?.parent_id !== parentId || !Array.isArray(data.ids)) return [];
+	return data.ids
+		.filter((id): id is string => typeof id === 'string' && isValidUUID(id) && id !== parentId)
+		.slice(0, 12);
+}
+
 export type ProjectFamilyParentV1 = {
 	id: string;
 	name: string;
@@ -38,6 +62,8 @@ export type ProjectFamilyChildV1 = {
 	state_key: string | null;
 	next_step_short: string | null;
 	updated_at: string;
+	/** Older cached families omit this field and authorize reads only. */
+	can_write?: boolean;
 	/** Whether the viewer may detach this child (admin on this project or on the child). */
 	can_detach: boolean;
 };
@@ -120,6 +146,7 @@ export function parseProjectFamilyV1(raw: unknown): ProjectFamilyV1 | null {
 				state_key: str(child.state_key),
 				next_step_short: str(child.next_step_short),
 				updated_at: str(child.updated_at) ?? '',
+				can_write: child.can_write === true,
 				can_detach: child.can_detach === true
 			}
 		];

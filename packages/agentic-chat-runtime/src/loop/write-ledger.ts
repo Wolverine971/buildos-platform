@@ -35,6 +35,9 @@ export type WriteLedgerEntry = {
 	title?: string;
 	/** The project a saved record lives in (the Workspace is one), when the call named it. */
 	projectId?: string;
+	/** Destination name attested by a scoped create receipt. */
+	createdInProject?: string;
+	dueDateDisplay?: string;
 	stateKey?: string;
 	typeKey?: string;
 	parentId?: string;
@@ -532,7 +535,19 @@ function buildEntryFromExecution(execution: FastToolExecution): WriteLedgerEntry
 			readString(project?.name);
 		if (title) entry.title = title;
 		// Where it landed, so a receipt can say "in <project>" (a project is its own home).
-		const projectId = entityKind === 'project' ? undefined : readString(args.project_id);
+		const saved =
+			action === 'create' && (entityKind === 'task' || entityKind === 'document')
+				? extractResultObject(result?.[entityKind])
+				: null;
+		const projectId =
+			entityKind === 'project'
+				? undefined
+				: (readString(saved?.project_id) ?? readString(args.project_id));
+		if (saved && readString(saved.project_id) && readString(saved.project_name)) {
+			entry.createdInProject = readString(saved.project_name);
+			if (readString(saved.due_date_display))
+				entry.dueDateDisplay = readString(saved.due_date_display);
+		}
 		if (projectId) entry.projectId = projectId;
 		const typeKey =
 			extractTypeKey(result) ?? readString(args.type_key) ?? readString(project?.type_key);

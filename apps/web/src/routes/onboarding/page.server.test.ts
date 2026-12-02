@@ -20,17 +20,16 @@ describe('onboarding entry and resume', () => {
 		projects.mockReset().mockResolvedValue([]);
 		workspaceItems.mockReset().mockResolvedValue(false);
 	});
-	const resume = async (user: Record<string, unknown>) =>
-		(
-			(await load({
-				locals: {
-					supabase: {},
-					safeGetSession: async () => ({ user: { id: 'user-1', ...user } })
-				},
-				depends: vi.fn(),
-				url: new URL('https://example.test/onboarding')
-			} as any)) as { savedStep: number }
-		).savedStep;
+	const loadSetup = async (user: Record<string, unknown>) =>
+		(await load({
+			locals: {
+				supabase: {},
+				safeGetSession: async () => ({ user: { id: 'user-1', ...user } })
+			},
+			depends: vi.fn(),
+			url: new URL('https://example.test/onboarding')
+		} as any)) as { savedStep: number; savedProjectId: string | null };
+	const resume = async (user: Record<string, unknown>) => (await loadSetup(user)).savedStep;
 	const project = { id: 'project-1', name: 'Launch', kind: 'project', state_key: 'active' };
 
 	it('opens a new account on the project box, before any questions', async () => {
@@ -58,12 +57,35 @@ describe('onboarding entry and resume', () => {
 	it('moves past the questions once they are answered', async () => {
 		projects.mockResolvedValue([project]);
 		expect(
-			await resume({
+			await loadSetup({
 				onboarding_step: 1,
 				onboarding_intent: 'plan',
 				onboarding_stakes: 'low'
 			})
-		).toBe(2);
+		).toMatchObject({ savedStep: 2, savedProjectId: project.id });
+	});
+	it('keeps an explorer’s skipped project optional on resume', async () => {
+		projects.mockResolvedValue([project]);
+		expect(
+			await loadSetup({ onboarding_intent: 'explore', onboarding_stakes: 'low' })
+		).toMatchObject({ savedStep: 2, savedProjectId: null });
+	});
+	it('returns to project review when several fit and the user never selected one', async () => {
+		projects.mockResolvedValue([project, { ...project, id: 'project-2' }]);
+		expect(
+			await loadSetup({ onboarding_intent: 'plan', onboarding_stakes: 'high' })
+		).toMatchObject({ savedStep: 0, savedProjectId: null });
+	});
+	it('preserves a Workspace start when a project was added later', async () => {
+		projects.mockResolvedValue([project]);
+		workspaceItems.mockResolvedValue(true);
+		expect(
+			await loadSetup({
+				onboarding_step: 3,
+				onboarding_intent: 'plan',
+				onboarding_stakes: 'low'
+			})
+		).toMatchObject({ savedStep: 3, savedProjectId: null });
 	});
 	it('restores server milestones and preserves an OAuth return without duplicate profile queries', async () => {
 		const supabase = { from: vi.fn() };

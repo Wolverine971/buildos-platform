@@ -1,4 +1,5 @@
 // packages/shared-agent-ops/src/gateway/op-execution-gateway.tasks.ts
+import { isValidIanaTimezone, resolveUserCivilTimezone } from '../dates/civil-date';
 import { buildFieldChanges } from './field-changes';
 import { reconcileLegacyTaskEstimate } from './task-estimate';
 import {
@@ -68,6 +69,7 @@ type AtomicTaskUpdateResult = {
 
 type AtomicTaskCreateResult = AtomicTaskUpdateResult & {
 	idempotent_replay?: boolean;
+	table_row_linked?: boolean;
 };
 
 const ALLOWED_TASK_PARENT_KINDS = new Set(Object.keys(ENTITY_TABLES));
@@ -541,8 +543,16 @@ export async function createTask(context: ToolExecutionContext, args: Record<str
 	}
 
 	const { data: atomicResult, error: atomicError } = await context.admin.rpc(
-		'onto_task_create_with_relationships_atomic',
+		context.parentChatProjectId
+			? 'onto_chat_create_subproject_task'
+			: 'onto_task_create_with_relationships_atomic',
 		{
+			...(context.parentChatProjectId
+				? {
+						p_parent_project_id: context.parentChatProjectId,
+						...(tableRowAnchor ? { p_table_row: tableRowAnchor } : {})
+					}
+				: {}),
 			p_task: insertPayload as Json,
 			p_relationship_plan: relationshipPlan as Json,
 			p_sync_assignees: assignees.hasInput,
@@ -552,6 +562,16 @@ export async function createTask(context: ToolExecutionContext, args: Record<str
 			p_idempotency_key: context.downstreamIdempotencyKey ?? null
 		}
 	);
+	if (atomicError?.message === 'chat_subproject_table_row_unavailable')
+		throw new ExternalToolGatewayError(
+			'VALIDATION_ERROR',
+			'The selected table row is unavailable in the subproject. Nothing was saved.'
+		);
+	if (atomicError?.message === 'chat_subproject_access_changed')
+		throw new ExternalToolGatewayError(
+			'FORBIDDEN',
+			'The subproject or its write access changed. Nothing was saved. Choose a destination before trying again.'
+		);
 	if (atomicError || !atomicResult) atomicTaskCreateError(atomicError);
 	const atomic = atomicResult as AtomicTaskCreateResult;
 	if (!atomic.task) atomicTaskCreateError(null);
@@ -565,13 +585,15 @@ export async function createTask(context: ToolExecutionContext, args: Record<str
 
 	// A replayed create already linked its row the first time.
 	const tableRowLinked = tableRowAnchor
-		? atomic.idempotent_replay ||
-			(await linkTaskToTableRow(context, {
-				projectId: project.id,
-				taskId: String(task.id),
-				actorId,
-				anchor: tableRowAnchor
-			}))
+		? context.parentChatProjectId
+			? atomic.table_row_linked === true
+			: atomic.idempotent_replay ||
+				(await linkTaskToTableRow(context, {
+					projectId: project.id,
+					taskId: String(task.id),
+					actorId,
+					anchor: tableRowAnchor
+				}))
 		: null;
 
 	let calendarReceipt: GatewayCalendarSyncReceipt = { calendar_sync: 'unchanged' };
@@ -615,9 +637,29 @@ export async function createTask(context: ToolExecutionContext, args: Record<str
 		}
 	}
 
+	// The saved instant may be on the next UTC day. Report the destination
+	// user's calendar date, including when replay returns an edited task.
+	let subprojectDueDate: string | undefined;
+	if (context.parentChatProjectId && typeof task.due_at === 'string') {
+		const savedDue = new Date(task.due_at);
+		if (Number.isFinite(savedDue.valueOf())) {
+			const zone =
+				civilTimezone ??
+				context.timezone ??
+				(await resolveUserCivilTimezone(context.admin, context.userId));
+			subprojectDueDate = new Intl.DateTimeFormat('en-US', {
+				year: 'numeric',
+				month: 'long',
+				day: 'numeric',
+				timeZone: isValidIanaTimezone(zone) ? zone : 'UTC'
+			}).format(savedDue);
+		}
+	}
+
 	return {
 		task: {
 			...responseTask,
+			...(subprojectDueDate ? { due_date_display: subprojectDueDate } : {}),
 			project_name: project.name
 		},
 		...(tableRowAnchor

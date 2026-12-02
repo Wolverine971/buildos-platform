@@ -2,6 +2,7 @@
 // The two-week calendar on Today: this week (Sunday to Saturday) and the next, with each
 // event placed on the days it covers in the person's timezone. Pure rules, no requests.
 import { formatInTimeZone } from 'date-fns-tz';
+import { isConnectedGoogleCalendarItem } from '$lib/services/dashboard-calendar-items';
 import type { CalendarItem } from '$lib/types/calendar-items';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -32,7 +33,9 @@ export interface TwoWeekEvent {
 	/** The connected calendar's colour, when it has one. */
 	color: string | null;
 	/** Where the event lives ("Work · you@example.com", "BuildOS"). */
-	source: string | null;
+	source: string;
+	/** Calendar label without the repeated account suffix, for narrow day cells. */
+	sourceName: string;
 	/** Opens the event where it lives (Google Calendar). */
 	href: string | null;
 	taskId: string | null;
@@ -51,6 +54,43 @@ export interface TwoWeekDay {
 	isToday: boolean;
 	isPast: boolean;
 	events: TwoWeekEvent[];
+}
+
+export interface SourceGroup {
+	key: string;
+	source: string;
+	shortName: string;
+	kind: 'task' | 'event';
+	count: number;
+	color: string | null;
+}
+
+export function groupDayBySource(
+	day: TwoWeekDay,
+	projectNameOf: (id: string | null) => string | null
+): SourceGroup[] {
+	const groups = new Map<string, SourceGroup>();
+	for (const event of day.events) {
+		const kind = event.taskId ? 'task' : 'event';
+		const projectName = projectNameOf(event.projectId);
+		const key = projectName
+			? `${kind}:project:${event.projectId}`
+			: `${kind}:calendar:${event.source}`;
+		const group = groups.get(key);
+		if (group) {
+			group.count += 1;
+		} else {
+			groups.set(key, {
+				key,
+				kind,
+				count: 1,
+				color: event.color,
+				source: projectName ?? event.source,
+				shortName: projectName ?? event.sourceName
+			});
+		}
+	}
+	return Array.from(groups.values());
 }
 
 function utcMidnightDate(value: string): string | null {
@@ -164,6 +204,10 @@ export function buildTwoWeeks({
 
 		const allDay = Boolean(item.all_day) || DATE_ONLY.test(item.start_at);
 		const startMs = Date.parse(item.start_at);
+		const source =
+			item.calendar_source_label ||
+			(isConnectedGoogleCalendarItem(item) ? 'Google Calendar' : 'BuildOS');
+		const accountSuffix = ` · ${item.calendar_connection_label}`;
 		const base = {
 			id: item.calendar_item_id,
 			title: item.title?.trim() || 'Untitled event',
@@ -173,7 +217,11 @@ export function buildTwoWeeks({
 				item.calendar_source_color && HEX_COLOR.test(item.calendar_source_color)
 					? item.calendar_source_color
 					: null,
-			source: item.calendar_source_label ?? null,
+			source,
+			sourceName:
+				item.calendar_connection_label && source.endsWith(accountSuffix)
+					? source.slice(0, -accountSuffix.length)
+					: source,
 			href: externalLink(item),
 			taskId: item.task_id,
 			projectId: item.project_id

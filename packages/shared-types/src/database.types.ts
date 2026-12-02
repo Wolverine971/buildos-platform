@@ -31024,6 +31024,31 @@ export type Database = {
         Args: { p_plan: Json; p_project_id: string; p_task_id: string }
         Returns: Json
       }
+      onto_chat_create_subproject_document: {
+        Args: {
+          p_children_updates: Json
+          p_document: Json
+          p_expected_version: number
+          p_folder_id: string
+          p_next_structure: Json
+          p_parent_project_id: string
+        }
+        Returns: Json
+      }
+      onto_chat_create_subproject_task: {
+        Args: {
+          p_assigned_by_actor_id: string
+          p_assignee_actor_ids: string[]
+          p_idempotency_key: string
+          p_parent_project_id: string
+          p_relationship_plan: Json
+          p_source: string
+          p_sync_assignees: boolean
+          p_table_row?: Json
+          p_task: Json
+        }
+        Returns: Json
+      }
       onto_check_guard: {
         Args: { p_entity: Json; p_guard: Json }
         Returns: boolean

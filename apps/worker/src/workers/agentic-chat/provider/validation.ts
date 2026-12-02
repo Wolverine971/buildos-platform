@@ -1,13 +1,17 @@
 // apps/worker/src/workers/agentic-chat/provider/validation.ts
 import { createHash } from 'node:crypto';
 import type { ChatToolDefinition, JsonValue } from '@buildos/shared-types';
-import { canonicalizeAgenticChatJson } from '@buildos/shared-types';
+import { canonicalizeAgenticChatJson, projectChatParentId } from '@buildos/shared-types';
 import {
 	type LoadedTaskSchedule,
 	type ToolValidationIssue,
 	type TurnContract,
 	validateToolCalls
 } from '@buildos/agentic-chat-runtime/loop';
+import {
+	CROSS_PROJECT_CREATE_TOOLS,
+	projectCreateDestination
+} from '../shared/project-create-destination';
 import { reviewedAgenticChatMutationSpecV1 } from '../mutations/tool-catalog';
 import type { AgenticChatTurnProviderRequestV1 } from './contracts';
 import { completedProviderCallToChatToolCall } from './feedback';
@@ -21,6 +25,41 @@ export function contractSha256(contract: TurnContract): string {
 	return createHash('sha256')
 		.update(canonicalizeAgenticChatJson(contract as unknown as JsonValue), 'utf8')
 		.digest('hex');
+}
+
+/** Only a well-formed, unavailable destination ends the proposal. Invalid UUIDs
+ * still receive ordinary argument repair, and global chats use their own scope. */
+export function unavailableProjectCreateIssues(
+	calls: readonly CompletedProviderToolCall[],
+	request: AgenticChatTurnProviderRequestV1
+): ToolValidationIssue[] {
+	const focused = projectChatParentId(request.contextType, request.projectId, request.entityId);
+	if (!focused || !CANONICAL_UUID_PATTERN.test(focused)) return [];
+	return calls.flatMap((call) => {
+		const target = call.arguments.project_id;
+		if (
+			!CROSS_PROJECT_CREATE_TOOLS.has(call.name) ||
+			typeof target !== 'string' ||
+			!CANONICAL_UUID_PATTERN.test(target) ||
+			projectCreateDestination(
+				focused,
+				request.workspaceProjectId,
+				request.projectChildren,
+				target
+			) !== 'unavailable'
+		)
+			return [];
+		const name = request.projectChildren?.find((child) => child.id === target)?.name;
+		return [
+			{
+				toolName: call.name,
+				toolCall: completedProviderCallToChatToolCall(call),
+				errors: [
+					`This chat cannot create the item in ${name || 'the requested project'}. Nothing in this proposal was saved. Explain the destination restriction and wait for the user to choose another destination.`
+				]
+			}
+		];
+	});
 }
 
 export function validateCompletedProviderCalls(

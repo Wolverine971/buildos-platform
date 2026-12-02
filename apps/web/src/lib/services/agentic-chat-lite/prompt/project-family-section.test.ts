@@ -65,6 +65,7 @@ function hubFamily(childCount = 3): ProjectFamilyV1 {
 			state_key: index === 2 ? null : 'active',
 			next_step_short: index === 0 ? 'Send the Q4 proposal' : null,
 			updated_at: '2026-09-28T00:00:00Z',
+			can_write: index === 0,
 			can_detach: false
 		})),
 		own_shared_folder_document_id: uuid(999),
@@ -159,7 +160,9 @@ describe('project family prompt section', () => {
 		expect(section.content).toContain(`\n  - Rate card [${uuid(2)}]`);
 		// Consent is the click on the confirm card, never typed text.
 		expect(section.content).toContain('chooses Update shared doc, Copy here, or Cancel');
-		expect(section.content).toContain('Never ask them to type yes, claim it is done, or repeat the edit');
+		expect(section.content).toContain(
+			'Never ask them to type yes, claim it is done, or repeat the edit'
+		);
 		expect(section.content).not.toContain('confirmation_token');
 		// The gateway admits single shelf docs, not the parent's lists or search.
 		expect(section.content).not.toContain('project_id');
@@ -185,15 +188,12 @@ describe('project family prompt section', () => {
 
 	it('shows a hub its sub-projects with state and next step', () => {
 		const section = buildProjectFamilySection('project', { project_family: hubFamily() })!;
-		expect(section.content).toBe(
-			[
-				'Inside this project:',
-				`- Redline (active) — next: Send the Q4 proposal [${uuid(100)}]`,
-				`- Client 2 (active) [${uuid(101)}]`,
-				`- Client 3 [${uuid(102)}]`,
-				"When a question needs one, read it by passing its project_id. Don't write into a sub-project from here."
-			].join('\n')
+		expect(section.content).toContain(
+			`Redline (active) · writable — next: Send the Q4 proposal [${uuid(100)}]`
 		);
+		expect(section.content).toContain(`Client 2 (active) · read-only [${uuid(101)}]`);
+		expect(section.content).toContain('Create tasks and documents in the writable sub-project');
+		expect(section.content).toContain('Keep that destination on retries.');
 	});
 
 	it('caps long shelves and hubs at the line limits and the char budget', () => {

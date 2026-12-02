@@ -8,6 +8,7 @@ import {
 	evaluateChatAttachmentUploadQuota,
 	normalizeChatAttachmentRefs,
 	sanitizeAttachmentRefsForMetadata,
+	truncateAttachmentText,
 	shouldUseLiveVisionForTurn
 } from './attachments';
 import type { ChatAttachmentRef } from '@buildos/shared-types';
@@ -66,6 +67,25 @@ describe('agentic chat attachments', () => {
 		);
 		expect(projectImage).toContain('call update_onto_asset with that asset_id');
 		expect(projectImage).not.toContain('Temporary images are not stored');
+	});
+
+	it('asks for a fresh asset read while OCR runs and preserves finished schedule rows', () => {
+		const waiting = appendAttachmentContextToMessage('Import this', [
+			{
+				...imageAttachment,
+				ocr_status: 'processing',
+				extracted_text_preview: null
+			}
+		]);
+		expect(waiting).toContain('call get_onto_asset');
+		const table = 'Name\tOwner\tDate\nA\t\t2027-01-02';
+		const finished = appendAttachmentContextToMessage('Import this', [
+			{
+				...imageAttachment,
+				extracted_text_preview: truncateAttachmentText(table, 1200)
+			}
+		]);
+		expect(finished).toContain(table);
 	});
 
 	it('enables live vision only for attached-image turns with visual intent', () => {

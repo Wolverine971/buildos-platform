@@ -885,13 +885,18 @@ Useful for showing where a document lives in the hierarchy.`,
 		function: {
 			name: 'get_onto_asset',
 			description:
-				'Get one project file. Image: caption, OCR preview, where it is filed. PDF: outline and a page index marking pages with a chart, picture or scan.',
+				'Get a project file. Image: placement and OCR; continue from next_text_offset. PDF: outline and page index with charts, pictures and scans.',
 			parameters: {
 				type: 'object',
 				properties: {
 					asset_id: {
 						type: 'string',
 						description: 'Image or PDF asset UUID.'
+					},
+					text_offset: {
+						type: 'integer',
+						minimum: 0,
+						description: 'Image OCR continuation offset.'
 					}
 				},
 				required: ['asset_id']

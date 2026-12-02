@@ -356,7 +356,8 @@ Examples: document.knowledge.research, document.spec.technical, document.notes.m
 		type: 'function',
 		function: {
 			name: 'create_onto_milestone',
-			description: 'Create a dated project milestone, usually linked to a goal.',
+			description:
+				'Create one checkpoint under a goal. For a schedule, use the saved goal ID for every requested row.',
 			parameters: {
 				type: 'object',
 				properties: {
@@ -429,7 +430,7 @@ Examples: document.knowledge.research, document.spec.technical, document.notes.m
 						}
 					}
 				},
-				required: ['project_id', 'title']
+				required: ['project_id', 'title', 'goal_id']
 			}
 		}
 	},

@@ -9,7 +9,7 @@ import {
 	PDF_READ_MAX_CHARS_PER_CALL,
 	PDF_READ_MAX_PAGES_PER_CALL,
 	PDF_READ_MAX_PICTURE_READS_PER_CALL,
-	__setPdfReadWaitMsForTests,
+	__setAssetReadWaitMsForTests,
 	getOntoAsset,
 	readOntoAssetPages,
 	searchOntoAssets
@@ -234,7 +234,7 @@ const chartVision = () =>
 	}));
 
 // The tools wait for a PDF the worker is still reading; these tests do not.
-__setPdfReadWaitMsForTests(0);
+__setAssetReadWaitMsForTests(0);
 
 describe('finding a PDF', () => {
 	it('lists PDFs beside images, with page counts and the pages that match', async () => {
@@ -381,7 +381,7 @@ describe('opening a PDF', () => {
 
 describe('a PDF attached a moment ago', () => {
 	it('waits for the worker to finish reading it instead of sending the model away', async () => {
-		__setPdfReadWaitMsForTests(5_000);
+		__setAssetReadWaitMsForTests(5_000);
 		vi.useFakeTimers();
 		try {
 			const data = tables();
@@ -405,7 +405,7 @@ describe('a PDF attached a moment ago', () => {
 			expect(result.pages).toEqual([{ page: 1, text: 'Lease terms.' }]);
 		} finally {
 			vi.useRealTimers();
-			__setPdfReadWaitMsForTests(0);
+			__setAssetReadWaitMsForTests(0);
 		}
 	});
 });

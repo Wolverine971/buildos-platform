@@ -1,6 +1,6 @@
 <!-- apps/web/src/routes/admin/errors/+page.svelte -->
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import type { PageData } from './$types';
 	import type {
 		ErrorLogEntry,
@@ -8,6 +8,13 @@
 		ErrorType,
 		ErrorSummary
 	} from '$lib/types/error-logging';
+	import ErrorLogTable from './ErrorLogTable.svelte';
+	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
+	import {
+		initialErrorSort,
+		type ErrorLogSort,
+		type ErrorSortKey
+	} from '$lib/types/error-log-sort';
 	import Button from '$components/ui/Button.svelte';
 	import Select from '$components/ui/Select.svelte';
 	import TextInput from '$components/ui/TextInput.svelte';
@@ -23,15 +30,11 @@
 		ListFilter,
 		ChevronLeft,
 		ChevronRight,
-		Eye,
 		X,
-		Clock,
 		CircleAlert,
-		CircleCheck,
 		Bug,
-		Zap,
 		Trash2
-	} from 'lucide-svelte';
+	} from '$lib/icons/lucide';
 
 	let { data }: { data: PageData } = $props();
 	const initialData = untrack(() => data);
@@ -43,12 +46,16 @@
 		error_trend: 0
 	};
 
-	let errors = $state<ErrorLogEntry[]>(initialData.errors || []);
+	let errors = $state.raw<ErrorLogEntry[]>(initialData.errors || []);
 	let summary = $state<ErrorSummary>({
 		...EMPTY_SUMMARY,
 		...(initialData.summary || {})
 	});
 	let loading = $state(false);
+	let loadFailed = $state(false);
+	let sort = $state<ErrorLogSort>(initialErrorSort());
+	let currentRequest: AbortController | undefined;
+	onDestroy(() => currentRequest?.abort());
 	let selectedError = $state<ErrorLogEntry | null>(null);
 	let selectedErrorIds = $state<string[]>([]);
 	let bulkProcessing = $state(false);
@@ -91,10 +98,16 @@
 	let itemsPerPage = $state(50);
 	let hasMore = $state(Boolean(initialData.hasMore));
 
-	async function loadErrors() {
+	async function loadErrors(includeSummary = true) {
+		currentRequest?.abort();
+		const request = new AbortController();
+		currentRequest = request;
 		loading = true;
+		loadFailed = false;
+		selectedErrorIds = [];
 		try {
-			const params = new URLSearchParams();
+			const params = new URLSearchParams({ sort: sort.key, direction: sort.direction });
+			if (!includeSummary) params.set('summary', 'false');
 			if (filterSeverity) params.append('severity', filterSeverity);
 			if (filterType) params.append('type', filterType);
 			if (filterResolved !== null) params.append('resolved', filterResolved.toString());
@@ -103,24 +116,33 @@
 			params.append('page', currentPage.toString());
 			params.append('limit', itemsPerPage.toString());
 
-			const response = await fetch(`/api/admin/errors?${params}`);
+			const response = await fetch(`/api/admin/errors?${params}`, { signal: request.signal });
 			const result = await response.json();
+			if (request.signal.aborted) return;
+			if (!response.ok || !result.success) throw new Error('Error list request failed');
 
-			if (result.success) {
-				errors = result.data.errors;
-				summary = {
-					...EMPTY_SUMMARY,
-					...(result.data.summary || {})
-				};
-				hasMore = result.data.pagination?.hasMore || false;
-				// Reset selection when loading new data
-				selectedErrorIds = [];
-			}
+			errors = result.data.errors;
+			if (result.data.summary) summary = { ...EMPTY_SUMMARY, ...result.data.summary };
+			hasMore = Boolean(result.data.pagination?.hasMore);
+			selectedErrorIds = [];
 		} catch (error) {
+			if (request.signal.aborted) return;
 			console.error('Failed to load errors:', error);
+			errors = [];
+			hasMore = false;
+			loadFailed = true;
 		} finally {
-			loading = false;
+			if (!request.signal.aborted) loading = false;
 		}
+	}
+
+	function changeSort(key: ErrorSortKey) {
+		sort =
+			sort.key === key
+				? { key, direction: sort.direction === 'asc' ? 'desc' : 'asc' }
+				: initialErrorSort(key);
+		currentPage = 1;
+		void loadErrors(false);
 	}
 
 	async function reloadFromFilterChange() {
@@ -128,7 +150,7 @@
 		// Select invokes onchange immediately after updating its internal value.
 		// Wait for the parent binding so loadErrors reads the newly selected filter.
 		await tick();
-		await loadErrors();
+		await loadErrors(false);
 	}
 
 	function openResolveModal(errorId: string) {
@@ -291,87 +313,8 @@
 
 	function changePage(newPage: number) {
 		currentPage = newPage;
-		loadErrors();
+		void loadErrors(false);
 	}
-
-	function getSeverityStyles(severity: ErrorSeverity | undefined) {
-		switch (severity) {
-			case 'critical':
-				return {
-					badge: 'bg-destructive/15 text-destructive border border-destructive/30',
-					icon: CircleAlert,
-					dot: 'bg-destructive'
-				};
-			case 'error':
-				return {
-					badge: 'bg-warning/15 text-warning border border-warning/30',
-					icon: Bug,
-					dot: 'bg-warning'
-				};
-			case 'warning':
-				return {
-					badge: 'bg-warning/15 text-warning border border-warning/30',
-					icon: TriangleAlert,
-					dot: 'bg-warning'
-				};
-			case 'info':
-				return {
-					badge: 'bg-info/15 text-info border border-info/30',
-					icon: Zap,
-					dot: 'bg-info'
-				};
-			default:
-				return {
-					badge: 'bg-muted text-muted-foreground border border-border',
-					icon: CircleAlert,
-					dot: 'bg-muted-foreground'
-				};
-		}
-	}
-
-	function formatDate(date: string | undefined) {
-		if (!date) return '-';
-		const dateObj = new Date(date);
-		const now = new Date();
-		const diffMs = now.getTime() - dateObj.getTime();
-		const diffMins = Math.floor(diffMs / 60000);
-		const diffHours = Math.floor(diffMs / 3600000);
-		const diffDays = Math.floor(diffMs / 86400000);
-
-		// Relative time for recent errors
-		if (diffMins < 60) {
-			return `${diffMins}m ago`;
-		} else if (diffHours < 24) {
-			return `${diffHours}h ago`;
-		} else if (diffDays < 7) {
-			return `${diffDays}d ago`;
-		}
-
-		// Absolute date for older errors
-		return dateObj.toLocaleDateString(undefined, {
-			month: 'short',
-			day: 'numeric',
-			hour: 'numeric',
-			minute: '2-digit'
-		});
-	}
-
-	function truncate(str: string | undefined, length: number) {
-		if (!str) return '';
-		if (str.length <= length) return str;
-		return str.substring(0, length) + '...';
-	}
-
-	function getProjectLabel(error: ErrorLogEntry) {
-		return error.project?.name || error.project_id || '';
-	}
-
-	// Load initial data if empty
-	onMount(() => {
-		if (errors.length === 0 && !loading) {
-			loadErrors();
-		}
-	});
 
 	// Handle keyboard shortcuts
 	function handleKeydown(event: KeyboardEvent) {
@@ -439,7 +382,7 @@
 				<span class="hidden sm:inline">Purge noise</span>
 			</Button>
 			<Button
-				onclick={loadErrors}
+				onclick={() => loadErrors()}
 				disabled={loading}
 				variant="outline"
 				size="sm"
@@ -665,199 +608,24 @@
 		</div>
 	{/if}
 
-	<!-- Error Table -->
-	<div
-		class="bg-card border border-border rounded-lg shadow-ink overflow-hidden tx tx-frame tx-weak"
-	>
-		<div class="overflow-x-auto">
-			<table class="w-full text-sm">
-				<thead>
-					<tr class="border-b border-border bg-muted/50">
-						<th class="px-3 py-2 text-left w-10">
-							<div class="relative">
-								<input
-									type="checkbox"
-									checked={selectAll}
-									indeterminate={selectSome}
-									onchange={toggleSelectAll}
-									class="h-4 w-4 rounded-md border-border text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 bg-background cursor-pointer"
-									aria-label="Select all errors"
-								/>
-							</div>
-						</th>
-						<th
-							class="px-3 py-2 text-left text-2xs font-semibold text-muted-foreground uppercase tracking-wider"
-						>
-							Time
-						</th>
-						<th
-							class="px-3 py-2 text-left text-2xs font-semibold text-muted-foreground uppercase tracking-wider"
-						>
-							Severity
-						</th>
-						<th
-							class="px-3 py-2 text-left text-2xs font-semibold text-muted-foreground uppercase tracking-wider hidden sm:table-cell"
-						>
-							Type
-						</th>
-						<th
-							class="px-3 py-2 text-left text-2xs font-semibold text-muted-foreground uppercase tracking-wider"
-						>
-							Message
-						</th>
-						<th
-							class="px-3 py-2 text-left text-2xs font-semibold text-muted-foreground uppercase tracking-wider hidden md:table-cell"
-						>
-							User
-						</th>
-						<th
-							class="px-3 py-2 text-left text-2xs font-semibold text-muted-foreground uppercase tracking-wider hidden lg:table-cell"
-						>
-							Project
-						</th>
-						<th
-							class="px-3 py-2 text-left text-2xs font-semibold text-muted-foreground uppercase tracking-wider w-16"
-						>
-							Status
-						</th>
-						<th
-							class="px-3 py-2 text-right text-2xs font-semibold text-muted-foreground uppercase tracking-wider w-20"
-						>
-							Actions
-						</th>
-					</tr>
-				</thead>
-				<tbody class="divide-y divide-border">
-					{#each errors as error (error.id)}
-						{@const styles = getSeverityStyles(error.severity)}
-						{@const isSelected = error.id && selectedErrorIds.includes(error.id)}
-						<tr
-							class="transition-colors hover:bg-muted/30 {isSelected
-								? 'bg-accent/10'
-								: ''}"
-						>
-							<td class="px-3 py-2">
-								<input
-									type="checkbox"
-									checked={!!isSelected}
-									onchange={() => error.id && toggleErrorSelection(error.id)}
-									class="h-4 w-4 rounded-md border-border text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 bg-background cursor-pointer"
-									aria-label="Select error {error.id}"
-								/>
-							</td>
-							<td class="px-3 py-2 whitespace-nowrap">
-								<div class="flex items-center gap-1.5 text-foreground">
-									<Clock class="w-3 h-3 text-muted-foreground shrink-0" />
-									<span class="text-xs tabular-nums">
-										{formatDate(error.created_at)}
-									</span>
-								</div>
-							</td>
-							<td class="px-3 py-2">
-								<span
-									class="{styles.badge} inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-2xs font-medium"
-								>
-									<span class="w-1.5 h-1.5 rounded-full {styles.dot}"></span>
-									{error.severity}
-								</span>
-							</td>
-							<td class="px-3 py-2 hidden sm:table-cell">
-								<span class="text-xs text-muted-foreground">
-									{error.error_type?.replace(/_/g, ' ')}
-								</span>
-							</td>
-							<td class="px-3 py-2 max-w-[200px] sm:max-w-xs lg:max-w-md">
-								<p
-									class="text-xs text-foreground truncate"
-									title={error.error_message}
-								>
-									{truncate(error.error_message, 80)}
-								</p>
-							</td>
-							<td class="px-3 py-2 hidden md:table-cell">
-								{#if error.user}
-									<div class="text-xs">
-										<p
-											class="text-foreground font-medium truncate max-w-[120px]"
-										>
-											{error.user.email}
-										</p>
-									</div>
-								{:else if error.user_id}
-									<span class="font-mono text-2xs text-muted-foreground">
-										{truncate(error.user_id, 8)}
-									</span>
-								{:else}
-									<span class="text-muted-foreground">-</span>
-								{/if}
-							</td>
-							<td class="px-3 py-2 hidden lg:table-cell">
-								{#if error.project_id}
-									<a
-										href="/projects/{error.project_id}"
-										class="text-xs text-foreground hover:text-accent transition-colors truncate max-w-[140px] inline-block"
-										title={error.project?.name ?? error.project_id}
-									>
-										{truncate(getProjectLabel(error), 32)}
-									</a>
-								{:else}
-									<span class="text-muted-foreground">-</span>
-								{/if}
-							</td>
-							<td class="px-3 py-2">
-								{#if error.resolved}
-									<span
-										class="inline-flex items-center gap-1 text-success text-xs font-medium"
-									>
-										<CircleCheck class="w-3 h-3" />
-										<span class="hidden lg:inline">Done</span>
-									</span>
-								{:else}
-									<span
-										class="inline-flex items-center gap-1 text-destructive text-xs font-medium"
-									>
-										<CircleAlert class="w-3 h-3" />
-										<span class="hidden lg:inline">Open</span>
-									</span>
-								{/if}
-							</td>
-							<td class="px-3 py-2 text-right">
-								<div class="flex items-center justify-end gap-1">
-									<button
-										onclick={() => (selectedError = error)}
-										class="p-2.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-										title="View details"
-									>
-										<Eye class="w-3.5 h-3.5" />
-									</button>
-									{#if !error.resolved && error.id}
-										<button
-											onclick={() => openResolveModal(error.id!)}
-											class="p-2.5 rounded-md text-success hover:bg-success/10 transition-colors pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-											title="Resolve"
-											aria-label="Resolve error"
-										>
-											<Check class="w-3.5 h-3.5" />
-										</button>
-									{/if}
-								</div>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-
-		{#if errors.length === 0}
-			<div class="text-center py-8 px-4">
-				<CircleCheck class="w-8 h-8 text-success mx-auto mb-2" />
-				<p class="text-sm text-muted-foreground">No actionable errors found</p>
-				<p class="text-xs text-muted-foreground mt-1">
-					The visible error log is clear for this filter set.
-				</p>
-			</div>
-		{/if}
-	</div>
+	<ErrorBoundary area="admin-error-log-table">
+		<ErrorLogTable
+			{errors}
+			{sort}
+			{loading}
+			{loadFailed}
+			showStatus={filterResolved === null}
+			selectedIds={selectedErrorIds}
+			{selectAll}
+			{selectSome}
+			onSort={changeSort}
+			onToggleAll={toggleSelectAll}
+			onToggleRow={toggleErrorSelection}
+			onDetails={(error) => (selectedError = error)}
+			onResolve={openResolveModal}
+			onRetry={() => loadErrors()}
+		/>
+	</ErrorBoundary>
 
 	<!-- Pagination -->
 	{#if errors.length > 0 || currentPage > 1}
@@ -916,7 +684,6 @@
 	{/if}
 </div>
 
-<!-- Error Detail Modal -->
 <!-- Error Detail Modal -->
 <ErrorDetailsModal
 	error={selectedError}

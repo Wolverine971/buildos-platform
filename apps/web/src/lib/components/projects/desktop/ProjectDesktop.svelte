@@ -15,11 +15,13 @@
 <script lang="ts">
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { registerWorkspaceChatProject } from '$lib/components/layout/reader-chat-context';
-	import { ChevronRight, Circle, FileText } from '$lib/icons/lucide';
+	import { ArrowUpRight, ChevronDown, ChevronRight, Circle, FileText } from '$lib/icons/lucide';
+	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import { toastService, TOAST_DURATION } from '$lib/stores/toast.store';
 	import { dataMutationEvents, mutationAffectsProject } from '$lib/stores/projectDataMutations';
 	import { setProjectParent } from '$lib/components/project/project-family';
@@ -27,6 +29,7 @@
 	import type { ProjectListSummary } from '../project-list';
 	import './desktop-colors.css';
 	import DesktopTile from './DesktopTile.svelte';
+	import DesktopTaskMix from './DesktopTaskMix.svelte';
 	import DesktopKey from './DesktopKey.svelte';
 	import DesktopHoverCard from './DesktopHoverCard.svelte';
 	import DesktopDock from './DesktopDock.svelte';
@@ -85,6 +88,7 @@
 		visible,
 		completed,
 		searching,
+		loadingCount = null,
 		onPatch,
 		onOpenFull,
 		onDataChanged,
@@ -102,6 +106,8 @@
 		/** Finished projects, shown in a closed group under the desktop. */
 		completed: readonly ProjectListSummary[];
 		searching: boolean;
+		/** Estimated tile count while the first project list is streaming. */
+		loadingCount?: number | null;
 		onPatch: (patches: ProjectPatch[]) => void;
 		/** Leaving for the full project page (skeleton data for an instant open). */
 		onOpenFull: (project: ProjectListSummary) => void;
@@ -176,6 +182,7 @@
 
 	let sort = $state<DesktopSort>('recent');
 	let completedOpen = $state(false);
+	const expandedFolders = new SvelteSet<string>();
 	/** Narrow screens: which side shows. Wide screens show both. */
 	let show = $state<'workspace' | 'projects'>('workspace');
 	function setShow(next: 'workspace' | 'projects') {
@@ -209,18 +216,19 @@
 	}
 
 	const childrenOf = (id: string) => index.children.get(id) ?? [];
+	const visibleIds = $derived(new Set(visible.map((project) => project.id)));
+	const completedIds = $derived(new Set(completed.map((project) => project.id)));
 
 	// A folder stays on the desktop when it or anything inside it passes the
 	// filters. A search lays matches out flat, sub-projects included.
 	const tiles = $derived.by(() => {
 		if (searching) return visible.filter((project) => !isWorkspace(project));
-		const shown = new Set(visible.map((project) => project.id));
 		return projects.filter(
 			(project) =>
 				!isWorkspace(project) &&
 				isOnDesktop(project, index) &&
-				(shown.has(project.id) ||
-					childrenOf(project.id).some((child) => shown.has(child.id)))
+				(visibleIds.has(project.id) ||
+					childrenOf(project.id).some((child) => visibleIds.has(child.id)))
 		);
 	});
 	const groups = $derived(
@@ -323,6 +331,7 @@
 	let openedEl = $state<HTMLElement | null>(null);
 	let root = $state<HTMLElement | null>(null);
 	let restoreFocusTo: string | null = null;
+	let gridOpener: HTMLElement | null = null;
 
 	/**
 	 * The address for what's open: `?open=project:<id>` for a card, `?open=<kind>:<id>` for an
@@ -434,6 +443,7 @@
 	$effect(() => {
 		const id = openId;
 		void tick().then(() => {
+			if (id !== openId) return;
 			if (id && openedEl) {
 				// The glide is asked for here: the page no longer smooth-scrolls by default.
 				openedEl.scrollIntoView({
@@ -443,8 +453,11 @@
 						: 'smooth'
 				});
 				openedEl.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
-			} else if (!id && restoreFocusTo) {
-				const tile = root?.querySelector<HTMLElement>(`[data-tile-id="${restoreFocusTo}"]`);
+			} else if (!id && (gridOpener || restoreFocusTo)) {
+				const tile = gridOpener?.isConnected
+					? gridOpener
+					: root?.querySelector<HTMLElement>(`[data-tile-id="${restoreFocusTo}"]`);
+				gridOpener = null;
 				restoreFocusTo = null;
 				tile?.focus({ preventScroll: false });
 			}
@@ -940,6 +953,7 @@
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
 			return;
 		event.preventDefault();
+		gridOpener = event.currentTarget as HTMLElement;
 		openCard(project.id);
 	}
 
@@ -1108,7 +1122,7 @@
 						aria-pressed={show === 'projects'}
 						onclick={() => setShow('projects')}
 					>
-						Projects<span class="n">{tiles.length}</span>
+						Projects<span class="n">{loadingCount === null ? tiles.length : '…'}</span>
 					</button>
 				</div>
 			{/if}
@@ -1117,13 +1131,13 @@
 			</aside>
 		{/if}
 		<div class="tiles-col">
-			{#if emptyTiles && !tiles.length && !completedTiles.length}
+			{#if loadingCount === null && emptyTiles && !tiles.length && !completedTiles.length}
 				{#if loose}
 					<h2 class="section-title -mb-3">Projects</h2>
 				{/if}
 				{@render emptyTiles()}
 			{:else}
-				{#if searching}
+				{#if searching && loadingCount === null}
 					<p class="text-xs text-muted-foreground">
 						{tiles.length}
 						{tiles.length === 1 ? 'match' : 'matches'} across all states
@@ -1132,7 +1146,9 @@
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 					{#if loose}
 						<h2 class="section-title">
-							Projects <span class="section-count">{tiles.length}</span>
+							Projects <span class="section-count"
+								>{loadingCount === null ? tiles.length : '…'}</span
+							>
 						</h2>
 					{/if}
 					<div
@@ -1156,24 +1172,45 @@
 					</div>
 				</div>
 
-				{#each groups as group (group.key)}
-					<section
-						class="grid gap-2"
-						aria-label={sort === 'activity' ? group.label : 'Projects'}
+				{#if loadingCount !== null}
+					<div
+						class="grid-tiles"
+						role="status"
+						aria-label="Loading projects"
+						aria-busy="true"
 					>
-						{#if sort === 'activity'}
-							<h2 class="section-title">
-								{group.label}
-								<span class="section-count">{group.projects.length}</span>
-							</h2>
-						{/if}
-						<div class="grid-tiles">
-							{#each group.projects as project (project.id)}
-								{@render tile(project)}
-							{/each}
-						</div>
-					</section>
-				{/each}
+						{#each Array(Math.min(loadingCount, 48)) as _, index (index)}
+							<div
+								class="tile-link pointer-events-none motion-safe:animate-pulse"
+								aria-hidden="true"
+							>
+								<span
+									class="size-[62px] rounded-[14px] border border-border bg-muted"
+								></span>
+								<span class="my-0.5 h-3 w-2/3 rounded bg-muted"></span>
+							</div>
+						{/each}
+					</div>
+				{:else}
+					{#each groups as group (group.key)}
+						<section
+							class="grid gap-2"
+							aria-label={sort === 'activity' ? group.label : 'Projects'}
+						>
+							{#if sort === 'activity'}
+								<h2 class="section-title">
+									{group.label}
+									<span class="section-count">{group.projects.length}</span>
+								</h2>
+							{/if}
+							<div class="grid-tiles">
+								{#each group.projects as project (project.id)}
+									{@render tile(project, visibleIds)}
+								{/each}
+							</div>
+						</section>
+					{/each}
+				{/if}
 
 				{#if completedTiles.length}
 					<section class="grid gap-2">
@@ -1193,13 +1230,13 @@
 						{#if completedOpen}
 							<div class="grid-tiles">
 								{#each completedTiles as project (project.id)}
-									{@render tile(project)}
+									{@render tile(project, completedIds)}
 								{/each}
 							</div>
 						{/if}
 					</section>
 				{/if}
-				{#if tiles.length || completedTiles.length}
+				{#if loadingCount || tiles.length || completedTiles.length}
 					<footer class="desk-key">
 						<DesktopKey />
 					</footer>
@@ -1209,29 +1246,126 @@
 	</div>
 </div>
 
-{#snippet tile(project: ProjectListSummary)}
+{#snippet tile(project: ProjectListSummary, matchingIds: ReadonlySet<string>)}
+	{@const inside = childrenOf(project.id)}
+	{#if !searching && inside.length}
+		{@const preview = inside.filter((child) => matchingIds.has(child.id)).slice(0, 4)}
+		{@const expanded = expandedFolders.has(project.id)}
+		{@const shown = expanded ? inside : preview}
+		{@const countLabel = `${inside.length} ${inside.length === 1 ? 'project' : 'projects'}`}
+		{@const pulse = looks.get(project.id)?.pulse}
+		<ErrorBoundary area="project-folder">
+			<section
+				{@attach staggerIn()}
+				class={[
+					'project-folder',
+					dropClass(`project:${project.id}`),
+					{ expanded, lifted: drag.lifted === `project:${project.id}` }
+				]}
+				style:--folder-ink={pulse ? `var(--desk-${pulse})` : 'var(--border-strong)'}
+				aria-label={`Projects inside ${project.name}`}
+				data-drop-kind="project"
+				data-drop-id={project.id}
+			>
+				<div class="folder-header">
+					{@render tileLink(project, 'parent')}
+					<button
+						type="button"
+						class="folder-toggle"
+						aria-expanded={expanded}
+						aria-controls={`folder-children-${project.id}`}
+						onclick={() =>
+							expanded
+								? expandedFolders.delete(project.id)
+								: expandedFolders.add(project.id)}
+					>
+						<ChevronDown
+							class="size-3.5 shrink-0 {expanded ? 'rotate-180' : ''}"
+							aria-hidden="true"
+						/>
+						{#if expanded}
+							Collapse folder
+						{:else if preview.length < inside.length}
+							Show all {countLabel}
+						{:else}
+							Expand {countLabel}
+						{/if}
+					</button>
+				</div>
+				<div class="folder-children" id={`folder-children-${project.id}`}>
+					{#each shown as child (child.id)}
+						{@render tileLink(child, 'child', expanded)}
+					{:else}
+						<p class="col-span-full px-1 text-xs text-muted-foreground">
+							No nested projects match this view.
+						</p>
+					{/each}
+				</div>
+			</section>
+		</ErrorBoundary>
+	{:else}
+		{@render tileLink(project, 'single')}
+	{/if}
+{/snippet}
+
+{#snippet tileLink(
+	project: ProjectListSummary,
+	placement: 'single' | 'parent' | 'child',
+	detailed = false
+)}
 	{@const inside = childrenOf(project.id)}
 	{@const parent = searching ? parentOf(project) : null}
+	{@const look = looks.get(project.id)}
 	<a
-		{@attach staggerIn()}
+		{@attach placement === 'single' ? staggerIn() : undefined}
 		href={resolve('/projects/[id]', { id: project.id })}
-		class="tile-link {dropClass(`project:${project.id}`)}"
-		class:lifted={drag.lifted === `project:${project.id}`}
+		class={[
+			'tile-link',
+			placement,
+			placement !== 'parent' && dropClass(`project:${project.id}`),
+			{ lifted: placement !== 'parent' && drag.lifted === `project:${project.id}` }
+		]}
 		draggable="false"
 		data-tile-id={project.id}
 		data-drag-kind="project"
 		data-drag-id={project.id}
-		data-drop-kind="project"
-		data-drop-id={project.id}
+		data-drop-kind={placement !== 'parent' ? 'project' : undefined}
+		data-drop-id={placement !== 'parent' ? project.id : undefined}
 		aria-label={tileLabel(project)}
+		aria-describedby={detailed ? `folder-tasks-${project.id}` : undefined}
 		onclick={(event) => tileClick(event, project)}
 		oncontextmenu={(event) => tileMenu(event, project)}
 		onpointerenter={(event) => tileEnter(event, project.id)}
 		onpointerleave={tileLeave}
 	>
-		<DesktopTile {project} {inside} />
-		<span class="label">{project.name}</span>
-		{#if inside.length || parent}
+		<DesktopTile
+			{project}
+			inside={placement === 'single' ? inside : []}
+			size={placement === 'parent' ? 'xs' : 'lg'}
+		/>
+		{#if detailed}
+			<span class="child-heading">
+				<span class="label">{project.name}</span>
+				{#if look?.pulse}
+					<span class="text-xs text-muted-foreground">{PULSE_META[look.pulse].label}</span
+					>
+				{/if}
+			</span>
+			<div class="child-tasks" id={`folder-tasks-${project.id}`}>
+				{#if project.signals && look}
+					<DesktopTaskMix mix={look.mix} showBar={false} />
+				{:else}
+					<span class="text-xs text-muted-foreground"
+						>{project.task_count} {project.task_count === 1 ? 'task' : 'tasks'}</span
+					>
+				{/if}
+			</div>
+		{:else}
+			<span class="label">{project.name}</span>
+		{/if}
+		{#if placement === 'parent'}
+			<ArrowUpRight class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+		{:else if placement === 'single' && (inside.length || parent)}
 			<span class="meta">
 				{#if inside.length}<span>{inside.length} nested</span>{/if}
 				{#if parent && !inside.length}<span>in {shortName(parent.name, 24)}</span>{/if}
@@ -1407,10 +1541,82 @@
 		gap: 8px 4px;
 	}
 	@media (max-width: 639px) {
-		.grid-tiles {
+		.grid-tiles:not(:has(.project-folder)) {
 			grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
 			gap: 4px;
 		}
+	}
+	.project-folder {
+		--folder-fill: color-mix(in srgb, hsl(var(--folder-ink)) 9%, hsl(var(--card)));
+		--folder-edge: color-mix(in srgb, hsl(var(--folder-ink)) 44%, hsl(var(--card)));
+		grid-column: span 2;
+		grid-row: span 2;
+		display: flex;
+		flex-direction: column;
+		position: relative;
+		min-width: 0;
+		min-height: 194px;
+		gap: 6px;
+		margin: 12px 2px 4px;
+		padding: 5px 8px 8px;
+		border: 1px solid var(--folder-edge);
+		border-radius: 0 12px 12px 12px;
+		background: var(--folder-fill);
+	}
+	.project-folder::before {
+		content: '';
+		position: absolute;
+		left: -1px;
+		top: -9px;
+		width: 36%;
+		height: 10px;
+		border: 1px solid var(--folder-edge);
+		border-bottom: 0;
+		border-radius: 6px 8px 0 0;
+		background: var(--folder-fill);
+		transform: skewX(15deg);
+		transform-origin: bottom left;
+	}
+	.folder-children {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 5px;
+	}
+	.project-folder.expanded {
+		container: expanded-folder / inline-size;
+		grid-column: 1 / -1;
+		grid-row: auto;
+		min-height: auto;
+		padding: 8px 12px 12px;
+	}
+	.project-folder.expanded::before {
+		max-width: 100px;
+	}
+	.expanded .folder-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0 12px;
+	}
+	.expanded .folder-children {
+		grid-template-columns: repeat(auto-fill, minmax(min(196px, 100%), 1fr));
+		gap: 8px;
+	}
+	.folder-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		min-height: 30px;
+		padding: 2px 4px;
+		border-radius: 5px;
+		color: hsl(var(--muted-foreground));
+		font-size: 12px;
+		font-weight: 500;
+	}
+	.folder-toggle:hover {
+		color: hsl(var(--foreground));
+		text-decoration: underline;
 	}
 	.tile-link {
 		display: flex;
@@ -1433,9 +1639,69 @@
 	.tile-link:hover {
 		background: hsl(var(--foreground) / 0.05);
 	}
-	.tile-link:focus-visible {
+	.tile-link:focus-visible,
+	.folder-toggle:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 1px;
+	}
+	.tile-link.parent {
+		flex-direction: row;
+		gap: 6px;
+		min-height: 44px;
+		padding: 4px;
+		border-radius: 7px;
+	}
+	.tile-link.child {
+		gap: 4px;
+		padding: 4px 2px;
+	}
+	.expanded .tile-link.child {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-content: start;
+		align-items: center;
+		gap: 8px 10px;
+		padding: 10px;
+		border-color: hsl(var(--border));
+		border-radius: 8px;
+		background: hsl(var(--card));
+	}
+	.expanded .tile-link.child:hover {
+		border-color: hsl(var(--border-strong));
+	}
+	.child-heading {
+		display: grid;
+		gap: 3px;
+		min-width: 0;
+	}
+	.child-tasks {
+		grid-column: 1 / -1;
+	}
+	@container expanded-folder (max-width: 408px) {
+		.expanded .folder-children {
+			grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+		}
+		.expanded .tile-link.child {
+			display: flex;
+			align-items: flex-start;
+			gap: 6px;
+			padding: 8px;
+		}
+	}
+	.parent .label,
+	.child-heading .label {
+		text-align: left;
+		font-weight: 500;
+	}
+	.parent .label {
+		flex: 1;
+		font-size: 14px;
+		font-weight: 600;
+	}
+	@media (pointer: coarse) {
+		.folder-toggle {
+			min-height: 44px;
+		}
 	}
 	.label {
 		max-width: 100%;
@@ -1460,13 +1726,17 @@
 		font-variant-numeric: tabular-nums;
 		color: hsl(var(--muted-foreground));
 	}
-	.drop-ok :global(.tile) {
+	.tile-link.drop-ok :global(.tile) {
 		outline: 2px solid hsl(var(--accent));
 		outline-offset: 3px;
 		transform: scale(1.07);
 	}
 	.drop-ok {
 		background: hsl(var(--accent) / 0.08);
+	}
+	.project-folder.drop-ok {
+		outline: 2px solid hsl(var(--accent));
+		outline-offset: 2px;
 	}
 	.drop-no {
 		opacity: 0.45;

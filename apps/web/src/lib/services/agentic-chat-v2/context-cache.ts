@@ -20,7 +20,8 @@ export const FASTCHAT_CONTEXT_CACHE_TTL_MS = 2 * 60 * 1000;
 // 8 (2026-10-23, tasker 146): global snapshots carry `lay_of_the_land` (recent
 // conversations and the Workspace shelf). An older snapshot would open Workspace
 // chat without them until it expired.
-export const FASTCHAT_CONTEXT_CACHE_VERSION = 8;
+// 9: child project entries carry their actor-specific write capability.
+export const FASTCHAT_CONTEXT_CACHE_VERSION = 9;
 
 export type FastChatPromptContextSnapshot = {
 	contextType: ChatContextType;

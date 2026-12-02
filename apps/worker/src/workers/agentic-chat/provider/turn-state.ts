@@ -1,4 +1,5 @@
 // apps/worker/src/workers/agentic-chat/provider/turn-state.ts
+import { CROSS_PROJECT_CREATE_TOOLS } from '../shared/project-create-destination';
 
 import type { ProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
 import { DEFAULT_ORCHESTRATION_TOKEN_BUDGET } from '@buildos/shared-types';
@@ -89,6 +90,7 @@ import {
 	buildProviderPassBudgetSynthesisInstruction,
 	buildValidationRepairExhaustedSynthesisInstruction,
 	buildBuildRequestClosingInstruction,
+	cleanReceiptText,
 	renderDirectWriteReceipt,
 	renderOutputBudgetFailure,
 	renderWriteReceiptFallback
@@ -359,6 +361,7 @@ export class ProviderTurnState implements ToolRoundStreamState {
 	private writeRoute: ClientRequest['writeRoute'];
 	private requestCompletionContinuationUsed = false;
 	private requestExpectation: TurnContract | null = null;
+	private childCreateFailures: string[] = [];
 	private batchRevisionCount = 0;
 	private outputBudgetPressure = false;
 	private outputBudgetRecoveryUsed = false;
@@ -852,10 +855,10 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		const introduction = expectation
 			? 'Some requested work is still unfinished. These changes were saved:'
 			: 'I can confirm the saved changes below, but could not verify that the entire request is complete:';
-		return (
+		const summary =
 			this.renderWriteReceiptFallback(introduction) ??
-			`No saved changes are confirmed. ${remaining.length ? `Still pending: ${remaining.join('; ')}.` : 'The entire request could not be verified.'}`
-		);
+			`No saved changes are confirmed. ${remaining.length ? `Still pending: ${remaining.join('; ')}.` : 'The entire request could not be verified.'}`;
+		return [summary, ...this.childCreateFailures].join('\n\n');
 	}
 
 	validateApprovedMutations(calls: readonly CompletedProviderToolCall[]): ToolValidationIssue[] {
@@ -1203,7 +1206,20 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		const directWriteNeedsClosingAnswer =
 			directSimpleMutationCompleted &&
 			roundExecutions.some(doesToolExecutionRequireUserAction);
+		this.childCreateFailures = completedToolRound.calls.flatMap((call, index) => {
+			const feedback = input.results[index]!;
+			if (!CROSS_PROJECT_CREATE_TOOLS.has(call.name) || !isFailedToolFeedback(feedback))
+				return [];
+			const child = this.baseRequest.projectChildren?.find(
+				(child) => child.id === call.arguments.project_id
+			);
+			if (!child) return [];
+			return [
+				`The create in ${cleanReceiptText(child.name)} failed. ${cleanReceiptText(feedback.failure.error)}`
+			];
+		});
 		const forceNoToolSynthesis =
+			this.childCreateFailures.length > 0 ||
 			directWriteNeedsClosingAnswer ||
 			partialMutationBatch ||
 			ledgerObservation.forceSynthesis;
@@ -1443,8 +1459,12 @@ export class ProviderTurnState implements ToolRoundStreamState {
 	private directWriteContext(value: ClientRequest): DirectWriteRouteContext {
 		return {
 			contextType: value.contextType,
+			hasSubprojects: Boolean(
+				value.projectChildren?.length || value.recentSubprojectIds?.length
+			),
 			entityId: value.entityId,
 			projectId: value.projectId,
+			commissionedWriteToolNames: value.commissionedWriteToolNames,
 			userMessage:
 				typeof this.currentUserMessage === 'string' ? this.currentUserMessage : null,
 			resolvedEntityIds: this.turnResolvedEntityIds,

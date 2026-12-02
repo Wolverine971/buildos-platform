@@ -290,16 +290,26 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
 	throw new Error(`Unexpected fetch ${url}`);
 });
 
-function renderDesktop() {
+function renderDesktop({
+	projects = PROJECTS,
+	visible = projects,
+	completed = [],
+	searching = false
+}: {
+	projects?: ProjectListSummary[];
+	visible?: ProjectListSummary[];
+	completed?: ProjectListSummary[];
+	searching?: boolean;
+} = {}) {
 	const onPatch = vi.fn();
 	const onOpenFull = vi.fn();
 	const onDataChanged = vi.fn();
 	render(ProjectDesktop, {
 		props: {
-			projects: PROJECTS,
-			visible: PROJECTS,
-			completed: [],
-			searching: false,
+			projects,
+			visible,
+			completed,
+			searching,
 			onPatch,
 			onOpenFull,
 			onDataChanged
@@ -342,7 +352,7 @@ describe('ProjectDesktop', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('shows top-level projects as tiles and sub-projects inside their folder', () => {
+	it('opens a nested project directly from its folder on the grid', async () => {
 		renderDesktop();
 
 		expect(
@@ -350,7 +360,12 @@ describe('ProjectDesktop', () => {
 				name: 'Wayne Strategies, Moving, holds 1 project, 10 open tasks, 3 docs'
 			})
 		).toBeTruthy();
-		expect(screen.getByText('1 nested')).toBeTruthy();
+		const folder = screen.getByRole('region', { name: 'Projects inside Wayne Strategies' });
+		const child = within(folder).getByRole('link', {
+			name: /^Redline, inside Wayne Strategies/
+		});
+		expect(child.getAttribute('href')).toBe('/projects/redline');
+		expect(child.closest('[data-drop-id]')?.getAttribute('data-drop-id')).toBe('redline');
 		const nine = screen.getByRole('link', {
 			name: '9takes, Being shaped · 11 overdue, 34 open tasks, 0 docs'
 		});
@@ -363,7 +378,100 @@ describe('ProjectDesktop', () => {
 		expect(
 			lastTile.compareDocumentPosition(key) & Node.DOCUMENT_POSITION_FOLLOWING
 		).toBeTruthy();
-		expect(screen.queryByRole('link', { name: /^Redline/ })).toBeNull();
+		expect(screen.getAllByRole('link', { name: /^Redline/ })).toHaveLength(1);
+		await fireEvent.click(child);
+		expect(page.state.desktopCard).toBe('redline');
+		expect(await screen.findByRole('heading', { name: 'Redline' })).toBeTruthy();
+		page.state = {};
+		await waitFor(() => expect(document.activeElement).toBe(child));
+	});
+
+	it('expands all nine children with their own activity and task counts, then restores the filtered preview', async () => {
+		const parent = PROJECTS[0]!;
+		const kids = Array.from({ length: 9 }, (_, i) =>
+			project(`child-${i}`, `Child ${i}`, {
+				parent_project_id: parent.id,
+				updated_at: ago(i),
+				signals: {
+					last_touch_at: ago(i),
+					done_recent: i,
+					overdue: i,
+					in_progress: 2,
+					scheduled: 1,
+					backlog: 3
+				}
+			})
+		);
+		const other = project('other', 'Other parent');
+		const otherChild = project('other-child', 'Other child', { parent_project_id: other.id });
+		renderDesktop({
+			projects: [parent, ...kids, other, otherChild],
+			visible: [...kids.slice(1), other, otherChild]
+		});
+		const folder = within(
+			screen.getByRole('region', { name: 'Projects inside Wayne Strategies' })
+		);
+		expect(
+			folder.getAllByRole('link', { name: /^Child/ }).map((link) => link.getAttribute('href'))
+		).toEqual([
+			'/projects/child-1',
+			'/projects/child-2',
+			'/projects/child-3',
+			'/projects/child-4'
+		]);
+
+		const previewChild = folder.getByRole('link', { name: /^Child 1,/ });
+		expect(previewChild.querySelector('.pulse-moving .seg.overdue')).toBeTruthy();
+		const toggle = folder.getByRole('button', { name: 'Show all 9 projects' });
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(toggle);
+		expect(page.state.desktopCard).toBeUndefined();
+		expect(pushState).not.toHaveBeenCalled();
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		expect(folder.getAllByRole('link', { name: /^Child/ })).toHaveLength(9);
+		expect(
+			screen.getByRole('button', { name: 'Expand 1 project' }).getAttribute('aria-expanded')
+		).toBe('false');
+		expect(
+			folder.getByRole('link', { name: /^Child 0,/ }).querySelector('.pulse-shaping')
+		).toBeTruthy();
+		const last = folder.getByRole('link', { name: /^Child 8,/ });
+		for (const bucket of ['overdue', 'in_progress', 'scheduled', 'backlog']) {
+			expect(last.querySelector(`.track .seg.${bucket}`)).toBeTruthy();
+		}
+		const counts = document.getElementById(last.getAttribute('aria-describedby')!)!;
+		expect(counts.textContent?.replace(/\s+/g, ' ')).toContain('8 overdue');
+		expect(counts.textContent?.replace(/\s+/g, ' ')).toContain('2 in progress');
+		await fireEvent.click(last);
+		expect(page.state.desktopCard).toBe('child-8');
+		page.state = {};
+		await waitFor(() => expect(document.activeElement).toBe(last));
+		await fireEvent.click(folder.getByRole('button', { name: 'Collapse folder' }));
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		expect(folder.getAllByRole('link', { name: /^Child/ })).toHaveLength(4);
+		expect(folder.queryByRole('link', { name: /^Child 0,/ })).toBeNull();
+		expect(folder.getByRole('link', { name: /^Child 1,/ })).toBe(previewChild);
+	});
+
+	it('shows search matches as individual tiles and keeps the parent name on matching children', () => {
+		renderDesktop({ visible: PROJECTS.slice(0, 2), searching: true });
+		expect(
+			screen.queryByRole('region', { name: 'Projects inside Wayne Strategies' })
+		).toBeNull();
+		expect(screen.getByRole('link', { name: /^Redline/ }).textContent).toContain(
+			'in Wayne Strategies'
+		);
+		expect(screen.getAllByRole('link', { name: /^Redline/ })).toHaveLength(1);
+	});
+
+	it('previews completed children under a folder in the Completed group', async () => {
+		const family = PROJECTS.slice(0, 2).map((p) => ({ ...p, state_key: 'completed' as const }));
+		renderDesktop({ projects: family, visible: [], completed: family });
+		await fireEvent.click(screen.getByRole('button', { name: /Completed/ }));
+		const folder = within(
+			screen.getByRole('region', { name: 'Projects inside Wayne Strategies' })
+		);
+		expect(folder.getByRole('link', { name: /^Redline/ })).toBeTruthy();
 	});
 
 	it('nests a project from the keyboard: M, pick, confirm, then Undo', async () => {

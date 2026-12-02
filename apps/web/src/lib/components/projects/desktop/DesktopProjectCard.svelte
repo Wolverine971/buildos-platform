@@ -51,6 +51,7 @@
 	import { formatProjectResumeCue, type ProjectListSummary } from '../project-list';
 	import './desktop-colors.css';
 	import DesktopTile from './DesktopTile.svelte';
+	import DesktopKey from './DesktopKey.svelte';
 	import DesktopTaskMix from './DesktopTaskMix.svelte';
 	import { getDesktopLook } from './desktop-context';
 	import { relativeDay, shortName } from './desktop-model';
@@ -590,7 +591,7 @@
 							data-drop-id={child.id}
 						>
 							<GripVertical class="grip h-3.5 w-3.5" />
-							<DesktopTile project={child} size="sm" />
+							<DesktopTile project={child} />
 							<button
 								type="button"
 								class="min-w-0 text-left"
@@ -614,6 +615,9 @@
 							</button>
 						</div>
 					{/each}
+					{#if inside.length}
+						<div class="border-t border-border px-2 pt-3"><DesktopKey /></div>
+					{/if}
 					{#if !inside.length || lifted?.startsWith('project:')}
 						<div class="empty-drop">
 							Drag a project from the dock here to nest it in {shortName(
