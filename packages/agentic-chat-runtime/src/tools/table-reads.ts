@@ -17,6 +17,7 @@ import {
 	computeColumnTotals,
 	describeTableSchemaForModel,
 	formatTableForModelDetailed,
+	isTableImportSource,
 	isTableTypeKey,
 	loadTable,
 	queryTable,
@@ -234,6 +235,10 @@ export async function getOntoTableDetails(
 		table: {
 			row_count: rowCount,
 			column_count: table.schema.columns.length,
+			...(isTableImportSource(table.schema.source) && {
+				imported_at: table.schema.source?.created_at ?? table.document.created_at,
+				source_url: table.schema.source?.url
+			}),
 			revision: table.schema.revision
 		},
 		columns: describeTableSchemaForModel(table.schema),

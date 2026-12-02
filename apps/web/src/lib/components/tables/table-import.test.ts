@@ -94,7 +94,8 @@ describe('create payloads', () => {
 			preview,
 			columns,
 			sourceKind: 'csv',
-			filename: 'jobs.csv'
+			filename: 'jobs.csv',
+			sourceUrl: 'example.org/jobs#current'
 		});
 		expect(payload.csv).toBeUndefined();
 		expect(payload.columns?.[3]?.type).toBe('text');
@@ -107,7 +108,7 @@ describe('create payloads', () => {
 		});
 		expect(payload).toMatchObject({
 			parent_id: 'doc-parent',
-			source: { kind: 'csv', filename: 'jobs.csv' }
+			source: { kind: 'csv', filename: 'jobs.csv', url: 'https://example.org/jobs#current' }
 		});
 	});
 

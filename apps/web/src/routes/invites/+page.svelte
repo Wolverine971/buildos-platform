@@ -80,9 +80,12 @@
 				toastService.success(projectArrivalMessage(result.project_name, 'already_member'));
 			}
 			void invalidate('app:invites');
-			await goto(projectArrivalHref(resolvedProjectId, result?.status), {
-				invalidateAll: true
-			});
+			await goto(
+				projectArrivalHref(resolvedProjectId, result?.status, result?.agent_access),
+				{
+					invalidateAll: true
+				}
+			);
 		} catch (err) {
 			void logOntologyClientError(err, {
 				endpoint: `/api/onto/invites/${inviteId}/accept`,

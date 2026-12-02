@@ -431,6 +431,20 @@ export class TableController {
 		});
 	}
 
+	async updateSourceUrl(url: string | null, expectedRevision: number): Promise<boolean> {
+		let saved = false;
+		await this.#runWrite(new Set(), async () => {
+			const response = await this.#client.patchTable(this.documentId, {
+				source_url: url,
+				expected_revision: expectedRevision
+			});
+			this.#setServer(response.table, false);
+			this.#pushReceipt(response.receipt);
+			saved = true;
+		});
+		return saved;
+	}
+
 	// -------------------------------------------------------------------------
 	// Undo
 	// -------------------------------------------------------------------------

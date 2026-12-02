@@ -60,6 +60,7 @@ export interface CreateTableInput {
 export interface PatchTableInput {
 	title?: string;
 	description?: string | null;
+	source_url?: string | null;
 	column_changes?: TableColumnChange[];
 	views?: TableView[];
 	primary_column_id?: string;

@@ -1,13 +1,15 @@
 ---
 name: buildos-context
-description: Work with the user's connected BuildOS workspace when they ask what needs attention, refer to a BuildOS project or saved knowledge, or want to save or update a BuildOS record.
+description: Use BuildOS when the user asks about a project, saved knowledge, their agent's project access, or creating or editing a BuildOS record.
 ---
 
 # Working with BuildOS
 
 Use the BuildOS tools and argument schemas offered by the current connection. Tool names below omit the client's prefix.
 
-**If the only tools are `search` and `fetch`**, use `search` with a topic or record title. Pass the selected result's complete `id` (including its type prefix) to `fetch`. Cite the returned title and URL. This connection is read-only. If the user asks for an edit, explain that it requires an action-capable BuildOS connection.
+**When asked whether you can write to a shared project**, use the connection the user named. Discover its tools, then call its `check_project_access` with the project UUID and `intent: write`. Confirm the project name, `status: ready`, `can_write: true`, and the requested operation on that same connection (for example, `create_onto_task` to add a task). Identify the server and operation in the answer. If a check is unavailable, say which one. A capability check never requires changing a record or sending an access request.
+
+**For a connection offering only `search` and `fetch`**, search by topic or record title and pass the result's complete `id` to `fetch`. For a project link, fetch `project:<UUID>` using the ID from the link. Cite the returned title and URL. If the user needs a write and has another BuildOS server in this session, check that server's project access and tools together.
 
 ## Find context
 

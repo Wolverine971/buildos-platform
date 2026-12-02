@@ -83,7 +83,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			projects: projects.map((project) => ({
 				id: project.id,
 				name: project.name,
-				description: project.description ?? null
+				description: project.description ?? null,
+				is_shared: project.is_shared
 			})),
 			userEmail: user.email ?? null
 		};

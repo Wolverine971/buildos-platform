@@ -67,6 +67,7 @@
 	let text = $state(initialText);
 	let filename = $state<string | null>(null);
 	let fileText = $state('');
+	let sourceUrl = $state('');
 	let overrides = $state<Record<number, TableColumnType>>({});
 	let blankColumns = $state<TableColumnInput[]>([
 		{ name: 'Name', type: 'text' },
@@ -100,6 +101,7 @@
 	}
 
 	function setTab(next: Tab) {
+		if (next !== tab) sourceUrl = '';
 		tab = next;
 		overrides = {};
 		error = null;
@@ -112,6 +114,7 @@
 			return;
 		}
 		fileText = await file.text();
+		sourceUrl = '';
 		filename = file.name;
 		overrides = {};
 		if (!title.trim()) title = titleFromFilename(file.name);
@@ -149,7 +152,8 @@
 							preview: preview!,
 							columns,
 							sourceKind: tab === 'upload' ? 'csv' : 'paste',
-							filename: filename ?? undefined
+							filename: tab === 'upload' ? (filename ?? undefined) : undefined,
+							sourceUrl
 						});
 			const { table, warnings } = await client.createTable(payload);
 			onCreated(table);
@@ -329,6 +333,15 @@
 		{/if}
 
 		{#if tab !== 'blank' && preview}
+			<label class="grid gap-1">
+				<span class="micro-label text-muted-foreground">Source link (optional)</span>
+				<input
+					bind:value={sourceUrl}
+					inputmode="url"
+					placeholder="https://…"
+					class="{inputClass} min-h-11 sm:min-h-10"
+				/>
+			</label>
 			{#each preview.warnings as warning (warning)}
 				<p
 					class="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground"

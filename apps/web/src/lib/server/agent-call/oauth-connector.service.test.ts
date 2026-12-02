@@ -1,9 +1,12 @@
 // apps/web/src/lib/server/agent-call/oauth-connector.service.test.ts
 import { createHash } from 'crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { FakeDb } from './cross-user-isolation.test-helpers';
 import {
 	authenticateOAuthMcpRequest,
-	BUILDOS_MCP_CHALLENGE_SCOPE,
+	approveOAuthAuthorization,
+	resolveOAuthClient,
+	loadOAuthAuthorizationRequest,
 	BUILDOS_MCP_RESOURCE_SCOPES,
 	BUILDOS_OAUTH_READ_WRITE_OPS,
 	buildOAuthRedirect,
@@ -28,7 +31,6 @@ describe('OAuth connector helpers', () => {
 			'buildos.write',
 			'offline_access'
 		]);
-		expect(BUILDOS_MCP_CHALLENGE_SCOPE).toBe('buildos.read buildos.write offline_access');
 	});
 
 	it('defaults OAuth requests to read-only access with refresh support', () => {
@@ -107,13 +109,154 @@ describe('OAuth connector helpers', () => {
 		expect((inserted?.metadata as Record<string, unknown>).application_type).toBe('native');
 	});
 
-	it('accepts the read-only ChatGPT profile resource and binds it to the canonical audience', () => {
+	it('accepts Codex terminal consent for writes with its published identity and a runtime callback port', async () => {
+		const resource = 'https://build-os.com/mcp/buildos';
+		const clientId = 'https://chatgpt.com/oauth/codex/client.json';
+		const redirectUri = 'http://127.0.0.1:56321/callback';
+		const url = new URL('/oauth/authorize', resource);
+		url.search = new URLSearchParams({
+			client_id: clientId,
+			resource,
+			redirect_uri: redirectUri,
+			response_type: 'code',
+			scope: 'buildos.read buildos.write offline_access',
+			code_challenge: createHash('sha256').update('test-verifier').digest('base64url'),
+			code_challenge_method: 'S256'
+		}).toString();
+		const request = await loadOAuthAuthorizationRequest(new FakeDb(), url, async () =>
+			Response.json({
+				client_id: clientId,
+				client_name: 'Codex',
+				application_type: 'native',
+				redirect_uris: ['http://127.0.0.1/callback', 'http://localhost/callback'],
+				token_endpoint_auth_method: 'none'
+			})
+		);
+		expect(request).toMatchObject({
+			clientId,
+			redirectUri,
+			resource,
+			scopes: ['buildos.read', 'buildos.write', 'offline_access']
+		});
+	});
+
+	it('connects the published ChatGPT identity without letting search consent replace an action grant', async () => {
+		const admin = new FakeDb();
+		const origin = 'https://build-os.com';
+		const base = origin + '/mcp/buildos';
+		const dataUrl = base + '?profile=chatgpt_data_app';
+		const clientId = 'https://chatgpt.com/oauth/client.json';
+		const callback = 'https://chatgpt.com/connector_platform_oauth_redirect';
+		const getIdentity = vi.fn(async () =>
+			Response.json({
+				client_id: clientId,
+				client_name: 'ChatGPT',
+				redirect_uris: [callback],
+				token_endpoint_auth_method: 'private_key_jwt',
+				token_endpoint_auth_methods_supported: ['none', 'private_key_jwt']
+			})
+		);
+		const authorize = async (resource: string) => {
+			const url = new URL('/oauth/authorize', origin);
+			url.search = new URLSearchParams({
+				resource,
+				scope: 'buildos.read buildos.write offline_access',
+				client_id: clientId,
+				redirect_uri: callback,
+				response_type: 'code',
+				code_challenge: 'test',
+				code_challenge_method: 'S256'
+			}).toString();
+			const authorizationRequest = await loadOAuthAuthorizationRequest(
+				admin,
+				url,
+				getIdentity
+			);
+			return approveOAuthAuthorization({
+				admin,
+				userId: 'test-member',
+				authorizationRequest,
+				scopeMode: 'read_write'
+			});
+		};
+		const actions = await authorize(base);
+		const reads = await authorize(dataUrl);
+		expect(getIdentity).toHaveBeenCalledTimes(1);
+		expect(reads.grant).toMatchObject({
+			resource: dataUrl,
+			scope: 'buildos.read offline_access',
+			scope_mode: 'read_only'
+		});
+		expect(reads.caller.id).not.toBe(actions.caller.id);
+		expect(admin.table('agent_oauth_grants')).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					id: actions.grant.id,
+					resource: base,
+					scope_mode: 'read_write'
+				}),
+				expect.objectContaining({
+					id: reads.grant.id,
+					resource: dataUrl,
+					scope_mode: 'read_only'
+				})
+			])
+		);
+	});
+
+	it.each([
+		[
+			'https://chatgpt.com/oauth/cb_123/client.json',
+			'https://chatgpt.com/connector/oauth/cb_123'
+		],
+		[
+			'https://claude.ai/oauth/mcp-oauth-client-metadata',
+			'https://claude.ai/api/mcp/auth_callback'
+		]
+	])(
+		'accepts the published public identity %s and its registered callback',
+		async (clientId, callback) => {
+			const client = await resolveOAuthClient(new FakeDb(), clientId, async () =>
+				Response.json({
+					client_id: clientId,
+					redirect_uris: [callback],
+					token_endpoint_auth_method: 'none'
+				})
+			);
+			expect(client).toMatchObject({
+				client_id: clientId,
+				redirect_uris: [callback],
+				client_type: 'public'
+			});
+		}
+	);
+
+	it('requires a matching published public-client identity before registration', async () => {
+		const clientId = 'https://chatgpt.com/oauth/client.json';
+		const db = new FakeDb();
+		for (const doc of [
+			{ client_id: 'different', token_endpoint_auth_method: 'none' },
+			{ client_id: clientId, token_endpoint_auth_method: 'private_key_jwt' }
+		]) {
+			expect(
+				await resolveOAuthClient(db, clientId, async () => Response.json(doc))
+			).toBeNull();
+		}
+		const fetchIdentity = vi.fn();
+		expect(
+			await resolveOAuthClient(db, 'https://chatgpt.com/plugins', fetchIdentity)
+		).toBeNull();
+		expect(fetchIdentity).not.toHaveBeenCalled();
+		expect(db.table('agent_oauth_clients')).toHaveLength(0);
+	});
+
+	it('keeps the read-only ChatGPT audience distinct from the action-enabled resource', () => {
 		expect(
 			normalizeOAuthResource(
 				'https://build-os.com/mcp/buildos?profile=chatgpt_data_app',
 				'https://build-os.com'
 			)
-		).toBe('https://build-os.com/mcp/buildos');
+		).toBe('https://build-os.com/mcp/buildos?profile=chatgpt_data_app');
 	});
 
 	it('rejects unrecognized MCP resource profiles', () => {
@@ -248,6 +391,18 @@ function requestWithToken(): Request {
 }
 
 describe('authenticateOAuthMcpRequest scope binding', () => {
+	it('allows existing base-audience tokens on search and keeps new data tokens on that surface', async () => {
+		const search = RESOURCE + '?profile=chatgpt_data_app';
+		const rows = baseRows({ tokenScope: 'buildos.read' });
+		const admin = fakeOAuthAdmin(rows);
+		const read = (resource: string) =>
+			authenticateOAuthMcpRequest({ admin, request: requestWithToken(), resource });
+		await expect(read(search)).resolves.toBeDefined();
+		rows.token.resource = search;
+		await expect(read(search)).resolves.toBeDefined();
+		await expect(read(RESOURCE)).rejects.toMatchObject({ status: 401 });
+	});
+
 	it('derives scope from the grant, ignoring a broader caller policy', async () => {
 		// Caller policy says read_write/unscoped (as after a later re-consent);
 		// the grant this token belongs to is read-only on one project.

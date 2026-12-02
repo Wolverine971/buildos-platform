@@ -199,10 +199,11 @@ function sheetRows(
 	sheetXml: string,
 	sharedStrings: string[],
 	dateStyles: boolean[],
-	date1904: boolean
+	date1904: boolean,
+	omissions: Set<string>
 ): string[][] {
 	const rows: string[][] = [];
-	for (const rowMatch of sheetXml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+	for (const rowMatch of sheetXml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
 		const rowNumber = Number(attribute(rowMatch[1] ?? '', 'r'));
 		const rowIndex = Number.isInteger(rowNumber) && rowNumber > 0 ? rowNumber - 1 : rows.length;
 		const cells: string[] = [];
@@ -213,7 +214,11 @@ function sheetRows(
 			const reference = /^([A-Z]+)\d+$/.exec(attribute(attributes, 'r') ?? '');
 			const column = reference ? columnIndex(reference[1] ?? 'A') : nextColumn;
 			nextColumn = column + 1;
-			if (column >= MAX_COLUMNS) continue;
+			if (column >= MAX_COLUMNS) {
+				if (/<(?:v|t)\b[^>]*>[^<]/.test(body))
+					omissions.add(`first ${MAX_COLUMNS} columns only`);
+				continue;
+			}
 			const type = attribute(attributes, 't');
 			const raw = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(body)?.[1];
 			let value = '';
@@ -235,8 +240,11 @@ function sheetRows(
 	return rows;
 }
 
-/** Reads every visible worksheet of an .xlsx workbook as rows of text. */
-export function readXlsxSheets(bytes: Uint8Array): Array<{ name: string; rows: string[][] }> {
+/** Reads visible worksheets, collecting preview limits for the attachment label. */
+export function readXlsxSheets(
+	bytes: Uint8Array,
+	omissions = new Set<string>()
+): Array<{ name: string; rows: string[][] }> {
 	const entries = unzipEntries(
 		bytes,
 		(name) =>
@@ -267,14 +275,18 @@ export function readXlsxSheets(bytes: Uint8Array): Array<{ name: string; rows: s
 
 	const sheets: Array<{ name: string; rows: string[][] }> = [];
 	for (const sheet of workbook.matchAll(/<sheet\b([^>]*)\/?>/g)) {
-		if (sheets.length >= MAX_SHEETS) break;
 		const tag = sheet[1] ?? '';
 		const state = attribute(tag, 'state');
 		if (state === 'hidden' || state === 'veryHidden') continue;
 		const path = targets.get(attribute(tag, 'r:id') ?? '');
-		const xml = path ? entryText(entries, path) : '';
+		if (!path?.startsWith('xl/worksheets/')) continue;
+		if (sheets.length >= MAX_SHEETS) {
+			omissions.add(`first ${MAX_SHEETS} worksheets only`);
+			break;
+		}
+		const xml = entryText(entries, path);
 		if (!xml) continue;
-		const rows = sheetRows(xml, sharedStrings, dateStyles, date1904);
+		const rows = sheetRows(xml, sharedStrings, dateStyles, date1904, omissions);
 		if (rows.length) sheets.push({ name: attribute(tag, 'name') ?? 'Sheet', rows });
 	}
 	return sheets;
@@ -311,18 +323,26 @@ function rowsToCsv(rows: string[][]): string[] {
 	return rows.map((row) => row.map(csvField).join(','));
 }
 
-/** Keeps whole lines up to the budget. Returns the kept lines and how many were dropped. */
-function takeLines(lines: string[], budget: number): { kept: string[]; dropped: number } {
+/** Keep whole records when possible. Disclose a partial first record if it alone exceeds the budget. */
+function previewLines(lines: string[], budget: number, unit: 'row' | 'line') {
 	const kept: string[] = [];
 	let used = 0;
 	for (const line of lines) {
-		if (used + line.length + 1 > budget) break;
+		const cost = line.length + (kept.length ? 1 : 0);
+		if (used + cost > budget) break;
 		kept.push(line);
-		used += line.length + 1;
+		used += cost;
 	}
-	// One very long first line still has to carry something.
-	if (!kept.length && lines.length) kept.push((lines[0] ?? '').slice(0, budget));
-	return { kept, dropped: lines.length - kept.length };
+	if (!kept.length && lines.length)
+		return {
+			text: `${lines[0]!.slice(0, budget)}\n(first ${unit} is partial, ${plural(lines.length, unit)} total)`,
+			truncated: true
+		};
+	const truncated = kept.length < lines.length;
+	const note = truncated
+		? `\n(first ${plural(kept.length, unit)} of ${lines.length.toLocaleString('en-US')})`
+		: '';
+	return { text: kept.join('\n') + note, truncated };
 }
 
 function plural(count: number, noun: string): string {
@@ -331,27 +351,24 @@ function plural(count: number, noun: string): string {
 
 function spreadsheetDocument(
 	fileName: string,
-	sheets: Array<{ name: string; rows: string[][] }>
+	sheets: Array<{ name: string; rows: string[][] }>,
+	omissions: Set<string>
 ): ChatDocument {
 	if (!sheets.length) throw new Error('empty spreadsheet');
 	const parts: string[] = [];
 	const summaries: string[] = [];
 	let remaining = CHAT_DOCUMENT_MAX_CHARS;
-	let truncated = false;
+	let truncated = omissions.size > 0;
 	for (const sheet of sheets) {
 		if (remaining <= 200) {
 			truncated = true;
 			break;
 		}
 		const lines = rowsToCsv(sheet.rows);
-		const { kept, dropped } = takeLines(lines, remaining - 80);
-		if (dropped > 0) truncated = true;
 		const heading = sheets.length > 1 ? `# Sheet: ${sheet.name}\n` : '';
-		const note =
-			dropped > 0
-				? `\n(first ${plural(kept.length, 'row')} of ${lines.length.toLocaleString('en-US')})`
-				: '';
-		const part = `${heading}${kept.join('\n')}${note}`;
+		const preview = previewLines(lines, remaining - heading.length - 80, 'row');
+		if (preview.truncated) truncated = true;
+		const part = heading + preview.text;
 		parts.push(part);
 		remaining -= part.length + 2;
 		summaries.push(`sheet "${sheet.name}", ${plural(lines.length, 'row')}`);
@@ -360,28 +377,53 @@ function spreadsheetDocument(
 		fileName,
 		kind: 'xlsx',
 		text: parts.join('\n\n'),
-		summary: summaries.join('; '),
+		summary: [...summaries, ...omissions].join('; '),
 		truncated
 	};
 }
 
+/** Preserve the original field spelling and delimiters, including newlines inside quoted fields. */
+function delimitedRecords(text: string, kind: 'csv' | 'tsv'): string[] {
+	if (!text.includes('"')) return text.split('\n');
+	const records: string[] = [];
+	let start = 0;
+	let quoted = false;
+	let fieldStart = true;
+	for (let i = 0; i < text.length; i++) {
+		const char = text[i];
+		if (quoted) {
+			if (char === '"') {
+				if (text[i + 1] === '"') i++;
+				else quoted = false;
+			}
+		} else if (char === '\n') {
+			records.push(text.slice(start, i));
+			start = i + 1;
+			fieldStart = true;
+		} else {
+			if (fieldStart && char === '"') quoted = true;
+			fieldStart = kind === 'tsv' ? char === '\t' : char === ',' || char === ';';
+		}
+	}
+	records.push(text.slice(start));
+	return records;
+}
+
 function textDocument(fileName: string, kind: ChatDocumentKind, raw: string): ChatDocument {
-	// Drop the byte-order mark some exports start with (character 0xFEFF).
-	const unmarked = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-	const normalized = unmarked.replace(/\r\n?/g, '\n').trim();
-	if (!normalized) throw new Error('empty file');
-	const lines = normalized.split('\n');
-	const { kept, dropped } = takeLines(lines, CHAT_DOCUMENT_MAX_CHARS);
-	const unit = kind === 'csv' || kind === 'tsv' ? 'row' : 'line';
+	const normalized = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+	if (!normalized.trim()) throw new Error('empty file');
+	const tabular = kind === 'csv' || kind === 'tsv';
+	const lines = tabular
+		? delimitedRecords(normalized.replace(/\n+$/, ''), kind)
+		: normalized.trim().split('\n');
+	const unit = tabular ? 'row' : 'line';
+	const preview = previewLines(lines, CHAT_DOCUMENT_MAX_CHARS, unit);
 	return {
 		fileName,
 		kind,
-		text:
-			dropped > 0
-				? `${kept.join('\n')}\n(first ${plural(kept.length, unit)} of ${lines.length.toLocaleString('en-US')})`
-				: kept.join('\n'),
+		text: preview.text,
 		summary: plural(lines.length, unit),
-		truncated: dropped > 0
+		truncated: preview.truncated
 	};
 }
 
@@ -402,10 +444,9 @@ export async function readChatDocument(file: File): Promise<ChatDocument> {
 	}
 	try {
 		if (kind === 'xlsx') {
-			return spreadsheetDocument(
-				fileName,
-				readXlsxSheets(new Uint8Array(await file.arrayBuffer()))
-			);
+			const omissions = new Set<string>();
+			const sheets = readXlsxSheets(new Uint8Array(await file.arrayBuffer()), omissions);
+			return spreadsheetDocument(fileName, sheets, omissions);
 		}
 		if (kind === 'docx') {
 			return textDocument(
@@ -414,7 +455,12 @@ export async function readChatDocument(file: File): Promise<ChatDocument> {
 				readDocxText(new Uint8Array(await file.arrayBuffer()))
 			);
 		}
-		return textDocument(fileName, kind, await file.text());
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		// Excel's Unicode Text export writes UTF-16 with a byte-order mark.
+		let encoding = 'utf-8';
+		if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le';
+		if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be';
+		return textDocument(fileName, kind, new TextDecoder(encoding).decode(bytes));
 	} catch {
 		throw new Error(
 			`${fileName} couldn't be read. Check that it opens on your computer, or paste its contents instead.`

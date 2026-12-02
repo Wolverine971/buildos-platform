@@ -53,11 +53,12 @@ export const BUILDOS_MCP_RESOURCE_SCOPES = [
 	'buildos.write',
 	'offline_access'
 ] as const satisfies readonly BuildosAgentOAuthScope[];
-export const BUILDOS_MCP_CHALLENGE_SCOPE = BUILDOS_MCP_RESOURCE_SCOPES.join(' ');
+export const BUILDOS_MCP_READ_SCOPES = ['buildos.read', 'offline_access'] as const;
 
 const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
 const AUTHORIZATION_CODE_TTL_SECONDS = 5 * 60;
-const DEFAULT_SCOPES: BuildosAgentOAuthScope[] = ['buildos.read', 'offline_access'];
+const DEFAULT_SCOPES = BUILDOS_MCP_READ_SCOPES;
+const READ_PROFILE_QUERY = '?profile=chatgpt_data_app';
 export const BUILDOS_OAUTH_READ_WRITE_OPS = [
 	...BUILDOS_AGENT_READ_OPS,
 	...OPENCLAW_DEFAULT_WRITE_OPS,
@@ -344,6 +345,17 @@ export function protectedResourceMetadataUrl(origin: string): string {
 	return `${origin}/.well-known/oauth-protected-resource/mcp/buildos`;
 }
 
+/** Discovery must describe the URL the client connected to, including its read-only profile. */
+export function mcpOAuthDiscovery(url: URL) {
+	const readOnly = url.searchParams.get('profile') === 'chatgpt_data_app';
+	const suffix = readOnly ? READ_PROFILE_QUERY : '';
+	return {
+		resource: mcpResourceUrl(url.origin) + suffix,
+		metadataUrl: protectedResourceMetadataUrl(url.origin) + suffix,
+		scopes: readOnly ? BUILDOS_MCP_READ_SCOPES : BUILDOS_MCP_RESOURCE_SCOPES
+	};
+}
+
 export function normalizeOAuthResource(value: string | null, origin: string): string {
 	const expected = mcpResourceUrl(origin);
 	if (!value?.trim()) {
@@ -375,7 +387,7 @@ export function normalizeOAuthResource(value: string | null, origin: string): st
 		throw new OAuthConnectorError('Unsupported OAuth resource', 400, 'invalid_target');
 	}
 
-	return expected;
+	return queryEntries.length ? expected + READ_PROFILE_QUERY : expected;
 }
 
 function mapClientRecord(record: Record<string, unknown>): AgentOAuthClientRecord {
@@ -415,13 +427,12 @@ function inferOAuthClientProvider(client: AgentOAuthClientRecord): string {
 	return 'remote_mcp';
 }
 
-function callerKeyForOAuthClient(client: AgentOAuthClientRecord): string {
-	return `oauth:${client.client_id}`.slice(0, 255);
-}
-
 function isAllowedClientMetadataHost(url: URL): boolean {
+	if (url.username || url.password || url.port || url.hash || url.search) return false;
 	const hostname = url.hostname.toLowerCase();
 	return (
+		(hostname === 'chatgpt.com' &&
+			/^\/oauth\/(?:[A-Za-z0-9._~-]+\/)?client\.json$/.test(url.pathname)) ||
 		hostname === 'claude.ai' ||
 		hostname.endsWith('.claude.ai') ||
 		hostname === 'anthropic.com' ||
@@ -458,7 +469,13 @@ async function fetchClientIdMetadataDocument(
 		const text = await response.text();
 		if (text.length > 64_000) return null;
 		const metadata = JSON.parse(text) as unknown;
-		return isRecord(metadata) ? metadata : null;
+		if (!isRecord(metadata) || metadata.client_id !== clientId) return null;
+		const methods = metadata.token_endpoint_auth_methods_supported;
+		const supportsPublicClient =
+			methods === undefined
+				? metadata.token_endpoint_auth_method === 'none'
+				: Array.isArray(methods) && methods.includes('none');
+		return supportsPublicClient ? metadata : null;
 	} catch {
 		return null;
 	} finally {
@@ -543,6 +560,15 @@ async function insertOAuthClient(
 		.select('*')
 		.single();
 
+	// Two members can discover a shared published identity at the same time.
+	if (params.registrationSource === 'cimd' && error?.code === '23505') {
+		const { data: existing, error: readError } = await admin
+			.from('agent_oauth_clients')
+			.select('*')
+			.eq('client_id', params.clientId)
+			.maybeSingle();
+		if (!readError && existing?.status === 'active') return mapClientRecord(existing);
+	}
 	if (error || !data) {
 		throw new OAuthConnectorError('Failed to register OAuth client', 500, 'server_error');
 	}
@@ -642,8 +668,18 @@ export async function loadOAuthAuthorizationRequest(
 		);
 	}
 
-	const scopes = parseOAuthScopes(url.searchParams.get('scope'), client.allowed_scopes);
 	const resource = normalizeOAuthResource(url.searchParams.get('resource'), url.origin);
+	const requested = parseOAuthScopes(url.searchParams.get('scope'), client.allowed_scopes);
+	// A lookup plugin and an action plugin can use the same published client ID.
+	const supported = mcpOAuthDiscovery(new URL(resource)).scopes;
+	const scopes = requested.filter((scope) => supported.some((value) => value === scope));
+	if (!scopes.includes('buildos.read') && !scopes.includes('buildos.write')) {
+		throw new OAuthConnectorError(
+			'Request buildos.read for this connector',
+			400,
+			'invalid_scope'
+		);
+	}
 
 	return {
 		client,
@@ -679,20 +715,25 @@ export function buildOAuthRedirect(params: {
 async function createOrUpdateOAuthCaller(params: {
 	admin: any;
 	userId: string;
+	resource: string;
 	client: AgentOAuthClientRecord;
 	scope: AgentCallScope;
 	scopes: BuildosAgentOAuthScope[];
 	projectScopeMode: BuildosAgentProjectScopeMode;
 }): Promise<ExternalAgentCallerRecord> {
 	const provider = inferOAuthClientProvider(params.client);
-	const callerKey = callerKeyForOAuthClient(params.client);
+	const readProfile = params.resource.endsWith(READ_PROFILE_QUERY);
+	const callerKey = readProfile
+		? 'oauth:search:' + hashSecret(params.client.client_id)
+		: ('oauth:' + params.client.client_id).slice(0, 255);
+	const name = params.client.client_name || BUILDOS_CONNECTOR_PUBLIC_NAME;
 	const metadata = {
 		auth_scheme: 'oauth',
 		client_id: params.client.client_id,
 		client_name: params.client.client_name,
 		client_profile_id: BUILDOS_MCP_CLIENT_PROFILE_ID,
 		connector_name: BUILDOS_CONNECTOR_PUBLIC_NAME,
-		installation_name: params.client.client_name || BUILDOS_CONNECTOR_PUBLIC_NAME,
+		installation_name: readProfile ? name + ' (search only)' : name,
 		oauth_scopes: params.scopes
 	};
 
@@ -878,6 +919,7 @@ export async function approveOAuthAuthorization(params: {
 	};
 	const caller = await createOrUpdateOAuthCaller({
 		admin: params.admin,
+		resource: params.authorizationRequest.resource,
 		userId: params.userId,
 		client: params.authorizationRequest.client,
 		scope,
@@ -1299,8 +1341,14 @@ export async function authenticateOAuthMcpRequest(params: {
 	if (!accessData) throw new OAuthConnectorError('Unknown bearer token', 401, 'invalid_token');
 
 	const accessToken = accessData as AgentOAuthAccessTokenRecord;
+	// Before profile-specific discovery, search connections used the base audience.
+	// Keep those tokens usable on the search surface; data tokens are search-only.
+	const audienceMatches =
+		accessToken.resource === params.resource ||
+		(params.resource.endsWith(READ_PROFILE_QUERY) &&
+			accessToken.resource === params.resource.slice(0, -READ_PROFILE_QUERY.length));
 	if (
-		accessToken.resource !== params.resource ||
+		!audienceMatches ||
 		accessToken.revoked_at ||
 		new Date(accessToken.expires_at).getTime() <= Date.now()
 	) {

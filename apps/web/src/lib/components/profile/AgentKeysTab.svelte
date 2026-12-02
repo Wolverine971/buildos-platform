@@ -15,7 +15,6 @@
 		Copy,
 		ExternalLink,
 		Key,
-		Plus,
 		RefreshCw,
 		ShieldCheck,
 		Trash2
@@ -735,18 +734,6 @@
 		return `${buildosBaseUrl()}/api/agent-call/buildos`;
 	}
 
-	function claudeCodeAuthSnippet(): string {
-		return buildMcpQuickConnect('claude-code', '<BUILDOS_AGENT_TOKEN>').value;
-	}
-
-	function openClawAuthSnippet(token = '<BUILDOS_AGENT_TOKEN>', callerKey?: string): string {
-		return buildOpenClawQuickConnect({
-			token,
-			calleeHandle: buildosAgent?.handle ?? '<BUILDOS_CALLEE_HANDLE>',
-			callerKey: callerKey ?? 'openclaw:workspace:<installation-name>'
-		}).value;
-	}
-
 	function requestedScopeForCaller(caller: BuildosAgentCallerSummary): Record<string, unknown> {
 		const scope: Record<string, unknown> = {
 			mode: caller.scope_mode
@@ -1359,8 +1346,7 @@
 		<div class="min-w-0 flex-[1_1_12rem]">
 			<h3 class="text-sm font-medium text-foreground sm:text-base">Agents</h3>
 			<p class="mt-1 text-xs text-muted-foreground">
-				Your connections, what each one reaches, and what it can do there. One key per tool;
-				rotate or revoke any time.
+				Connect an app, check its access, or generate a key for a script or custom client.
 			</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
@@ -1373,194 +1359,16 @@
 			>
 				Refresh
 			</Button>
-			<Button variant="primary" size="sm" icon={Plus} onclick={openGenerateModal}>
-				Connect an agent
-			</Button>
+			<Button variant="outline" size="sm" icon={Key} onclick={openGenerateModal}
+				>Generate a key</Button
+			>
+			<a
+				href="/integrations"
+				class="inline-flex min-h-9 items-center gap-1 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-foreground hover:bg-accent/90"
+				>Connect an agent</a
+			>
 		</div>
 	</div>
-
-	{#snippet setupGuide()}
-		<div class="overflow-hidden rounded-xl border border-border bg-card">
-			<div
-				class="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5"
-			>
-				<div class="space-y-1">
-					<h3 class="text-sm font-medium text-foreground">Connect an agent to BuildOS</h3>
-					<p class="max-w-3xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
-						Generate a BuildOS agent key, store it in the client config, then
-						authenticate with
-						<code class="rounded bg-muted px-1 py-0.5 text-xs text-foreground"
-							>Authorization: Bearer &lt;BUILDOS_AGENT_TOKEN&gt;</code
-						>. Use one key per tool so you can rotate or revoke access without touching
-						other agents.
-					</p>
-				</div>
-				<a
-					href="/docs/connect-agents"
-					class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-				>
-					Full setup docs
-					<ExternalLink class="h-3.5 w-3.5" />
-				</a>
-			</div>
-
-			<div
-				class="grid divide-y divide-border text-xs text-muted-foreground lg:grid-cols-3 lg:divide-x lg:divide-y-0"
-			>
-				<div class="space-y-2 px-4 py-4 sm:px-5">
-					<div class="text-sm font-medium text-foreground">Claude Code</div>
-					<p class="leading-relaxed">
-						Add BuildOS as an HTTP MCP server. After generating a key, the confirmation
-						modal can copy this command with the key filled in.
-					</p>
-					<pre
-						class="overflow-x-auto rounded-lg border border-border bg-muted/30 p-3 text-xs text-foreground whitespace-pre-wrap"><code
-							>{claudeCodeAuthSnippet()}</code
-						></pre>
-					<div class="flex justify-end">
-						<Button
-							variant="ghost"
-							size="sm"
-							icon={copiedId === 'setup-claude-code' ? CircleCheck : Copy}
-							onclick={() =>
-								copyToClipboard(
-									'setup-claude-code',
-									claudeCodeAuthSnippet(),
-									'Claude Code command copied'
-								)}
-						>
-							{copiedId === 'setup-claude-code' ? 'Copied' : 'Copy'}
-						</Button>
-					</div>
-				</div>
-
-				<div class="space-y-2 px-4 py-4 sm:px-5">
-					<div class="text-sm font-medium text-foreground">OpenClaw</div>
-					<p class="leading-relaxed">
-						Store the BuildOS values in OpenClaw env, SecretRef, or plugin config. The
-						connector uses the token against the MCP endpoint or JSON-RPC gateway.
-					</p>
-					<pre
-						class="overflow-x-auto rounded-lg border border-border bg-muted/30 p-3 text-xs text-foreground whitespace-pre-wrap"><code
-							>{openClawAuthSnippet()}</code
-						></pre>
-					<div class="flex justify-end">
-						<Button
-							variant="ghost"
-							size="sm"
-							icon={copiedId === 'setup-openclaw' ? CircleCheck : Copy}
-							onclick={() =>
-								copyToClipboard(
-									'setup-openclaw',
-									openClawAuthSnippet(),
-									'OpenClaw env block copied'
-								)}
-						>
-							{copiedId === 'setup-openclaw' ? 'Copied' : 'Copy'}
-						</Button>
-					</div>
-				</div>
-
-				<div class="space-y-2 px-4 py-4 sm:px-5">
-					<div class="text-sm font-medium text-foreground">Browser or remote clients</div>
-					<p class="leading-relaxed">
-						Use OAuth for Claude.ai, ChatGPT MCP, or other cloud-hosted clients. Add the
-						remote connector URL and approve BuildOS in the browser instead of pasting a
-						bearer token into chat.
-					</p>
-					<pre
-						class="overflow-x-auto rounded-lg border border-border bg-muted/30 p-3 text-xs text-foreground whitespace-pre-wrap"><code
-							>{mcpEndpointUrl()}</code
-						></pre>
-					<div class="flex justify-end">
-						<Button
-							variant="ghost"
-							size="sm"
-							icon={copiedId === 'setup-remote-mcp' ? CircleCheck : Copy}
-							onclick={() =>
-								copyToClipboard(
-									'setup-remote-mcp',
-									mcpEndpointUrl(),
-									'Remote MCP URL copied'
-								)}
-						>
-							{copiedId === 'setup-remote-mcp' ? 'Copied' : 'Copy'}
-						</Button>
-					</div>
-				</div>
-			</div>
-
-			<div class="border-t border-border px-4 py-3 text-xs text-muted-foreground sm:px-5">
-				<span class="font-medium text-foreground">Connection check:</span>
-				Ask the agent to connect to BuildOS, list your projects, and call
-				<code class="rounded bg-muted px-1 py-0.5 text-xs text-foreground"
-					>get_onto_project_status</code
-				>
-				before changing an existing project.
-			</div>
-		</div>
-
-		<!-- What is this? -->
-		<details class="group overflow-hidden rounded-xl border border-border bg-card">
-			<summary
-				class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 sm:px-5 py-3 text-sm font-medium text-foreground hover:bg-muted/50"
-			>
-				<span>What is this?</span>
-				<ChevronDown
-					class="h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open:rotate-180"
-				/>
-			</summary>
-			<div
-				class="grid gap-3 border-t border-border px-4 sm:px-5 py-4 sm:grid-cols-2 text-xs sm:text-sm text-muted-foreground"
-			>
-				<div>
-					<div class="font-medium text-foreground">What</div>
-					<p class="mt-1 leading-relaxed">
-						A scoped read/write connection between BuildOS and any AI tool that can call
-						HTTP.
-					</p>
-				</div>
-				<div>
-					<div class="font-medium text-foreground">Why</div>
-					<p class="mt-1 leading-relaxed">
-						Your projects live in BuildOS. Your AI tools should read off the same sheet
-						of paper instead of starting from zero each session.
-					</p>
-				</div>
-				<div>
-					<div class="font-medium text-foreground">How</div>
-					<p class="mt-1 leading-relaxed">
-						Generate a key, paste it into your tool's config, then tell the agent
-						"connect to BuildOS, list my projects."
-					</p>
-				</div>
-				<div>
-					<div class="font-medium text-foreground">Safety</div>
-					<p class="mt-1 leading-relaxed">
-						Per-project scope. Per-op write whitelist. Audit log. Rotate or revoke any
-						time. BuildOS stores only a hash; the full key is shown once on generate.
-					</p>
-				</div>
-			</div>
-		</details>
-	{/snippet}
-	{#if callers.length > 0}
-		<details class="group rounded-xl border border-border bg-card">
-			<summary
-				class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-foreground hover:bg-muted/50 sm:px-5"
-			>
-				How to connect another agent
-				<ChevronDown
-					class="h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open:rotate-180"
-				/>
-			</summary>
-			<div class="space-y-4 border-t border-border p-3 sm:p-4">
-				{@render setupGuide()}
-			</div>
-		</details>
-	{:else}
-		{@render setupGuide()}
-	{/if}
 
 	<!-- Agent Handle -->
 	{#if buildosAgent}
@@ -1596,7 +1404,7 @@
 	>
 		{#snippet actions()}
 			<span class="font-mono text-xs tabular-nums text-muted-foreground">
-				{callers.length} key{callers.length === 1 ? '' : 's'}
+				{callers.length} connection{callers.length === 1 ? '' : 's'}
 			</span>
 		{/snippet}
 		<div
@@ -1620,14 +1428,8 @@
 			<div class="rounded-xl border border-dashed border-border bg-muted/20 p-8 text-center">
 				<Key class="mx-auto mb-3 h-5 w-5 text-muted-foreground" aria-hidden="true" />
 				<p class="mx-auto max-w-md text-sm text-muted-foreground">
-					No agents connected yet. Generate a key for the AI tool you use most — Claude
-					Code, Codex, ChatGPT, OpenClaw, Cursor, or anything that can call HTTP.
+					Your connected agents and their project permissions will appear here.
 				</p>
-				<div class="mt-4">
-					<Button variant="primary" size="sm" icon={Plus} onclick={openGenerateModal}>
-						Generate your first key
-					</Button>
-				</div>
 			</div>
 		{:else}
 			{#snippet callerRow(caller: BuildosAgentCallerSummary)}

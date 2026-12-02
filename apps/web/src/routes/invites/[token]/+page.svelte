@@ -15,6 +15,7 @@
 	} from '$lib/icons/lucide';
 	import {
 		inviteeAgentSentence,
+		projectAgentSetupPath,
 		inviteeRoleSentence,
 		roleWithArticle,
 		shortDate
@@ -116,7 +117,9 @@
 				);
 			}
 			void invalidate('app:invites');
-			await goto(projectArrivalHref(projectId, result?.status), { invalidateAll: true });
+			await goto(projectArrivalHref(projectId, result?.status, result?.agent_access), {
+				invalidateAll: true
+			});
 		} catch (err) {
 			void logOntologyClientError(err, {
 				endpoint: `/api/onto/invites/${invite.invite_id}/accept`,
@@ -243,6 +246,18 @@
 						<p class="text-sm text-muted-foreground">
 							{inviteeAgentSentence(invite?.agent_access)}
 						</p>
+						{#if invite?.project_id && (invite?.agent_access === 'read' || invite?.agent_access === 'write')}
+							<a
+								href={projectAgentSetupPath(
+									invite?.project_id,
+									invite?.agent_access
+								)}
+								target="_blank"
+								rel="noreferrer"
+								class="text-sm text-accent underline underline-offset-4"
+								>Agent setup guide for after you join</a
+							>
+						{/if}
 						{#if expiresLabel && isPending && !alreadyMember}
 							<p class="text-xs text-muted-foreground">
 								This invite works until {expiresLabel}.

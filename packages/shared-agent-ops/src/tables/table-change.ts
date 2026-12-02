@@ -74,7 +74,8 @@ function schemaShapeChanged(previous: TableSchema, next: TableSchema): boolean {
 		JSON.stringify({
 			columns: schema.columns,
 			views: schema.views ?? null,
-			primary: schema.primary_column_id ?? null
+			primary: schema.primary_column_id ?? null,
+			source_url: schema.source?.url ?? null
 		});
 	return shape(previous) !== shape(next);
 }

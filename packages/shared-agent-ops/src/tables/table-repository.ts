@@ -51,7 +51,7 @@ export interface TableDataClient {
 export type TableListItem = TableDocumentSummary & { row_count: number; columns: string[] };
 
 const DOCUMENT_SUMMARY_COLUMNS =
-	'id, project_id, title, description, type_key, state_key, props, updated_at, archived_at, deleted_at';
+	'id, project_id, title, description, type_key, state_key, props, created_at, updated_at, archived_at, deleted_at';
 const DOCUMENT_FULL_COLUMNS =
 	'id, project_id, title, description, type_key, state_key, content, props, children, created_by, created_at, updated_at, archived_at, deleted_at';
 const ROW_COLUMNS =
@@ -109,6 +109,7 @@ function toSummary(raw: Record<string, unknown>): TableDocumentSummary {
 		description: typeof raw.description === 'string' ? raw.description : null,
 		type_key: typeof raw.type_key === 'string' ? raw.type_key : TABLE_DOCUMENT_TYPE_KEY,
 		state_key: typeof raw.state_key === 'string' ? raw.state_key : null,
+		created_at: typeof raw.created_at === 'string' ? raw.created_at : undefined,
 		updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : new Date().toISOString(),
 		archived_at: typeof raw.archived_at === 'string' ? raw.archived_at : null
 	};
@@ -195,7 +196,11 @@ export async function loadTable(
 	}
 	const props = isRecord(document.props) ? document.props : {};
 	const rows = await loadTableRows(client, String(document.id), opts.includeDeleted === true);
-	return { document: toSummary(document), schema: normalizeTableSchema(props.table), rows };
+	return {
+		document: toSummary(document),
+		schema: normalizeTableSchema(props.table, document.created_at),
+		rows
+	};
 }
 
 /** Live (not archived, not deleted) tables of a project, newest first. */
@@ -420,7 +425,7 @@ export async function createTableDocument(
 	return {
 		table: {
 			document: toSummary(document),
-			schema: normalizeTableSchema(props.table ?? schema),
+			schema: normalizeTableSchema(props.table ?? schema, document.created_at),
 			rows
 		},
 		apply,

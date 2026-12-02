@@ -14,6 +14,8 @@
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
 	let scopeMode = $state<'read_only' | 'read_write'>('read_only');
+	let supportsWrite = $derived(data.authorization.scope.split(' ').includes('buildos.write'));
+	let selectedProjects = $state<string[]>([]);
 	let projectScope = $state<'all_unrestricted' | 'selected'>('all_unrestricted');
 
 	const hiddenFields = $derived([
@@ -175,7 +177,7 @@
 				<header class="mb-4">
 					<h2 class="text-base font-semibold text-foreground">Permission level</h2>
 					<p class="mt-1 text-sm text-muted-foreground">
-						Choose what {data.authorization.client_name} can do in BuildOS.
+						Choose what you want {data.authorization.client_name} to do.
 					</p>
 				</header>
 
@@ -199,48 +201,55 @@
 							<span class="flex items-center gap-2">
 								<Lock class="h-4 w-4 text-muted-foreground" />
 								<span class="font-medium text-foreground">Read only</span>
-								<span
-									class="ml-auto rounded-full bg-muted px-2 py-0.5 text-2xs font-medium uppercase tracking-wider text-muted-foreground"
-								>
-									Recommended
-								</span>
 							</span>
 							<span
 								class="mt-1.5 block text-sm leading-relaxed text-muted-foreground"
 							>
-								Read your selected projects, tasks, documents, and context. Nothing
-								is changed.
+								Find project information and get summaries.
 							</span>
 						</span>
 					</label>
 
-					<label
-						class="group relative flex cursor-pointer gap-3 rounded-lg border p-4 transition-colors"
-						class:border-accent={scopeMode === 'read_write'}
-						class:bg-muted={scopeMode === 'read_write'}
-						class:border-border={scopeMode !== 'read_write'}
-						class:bg-background={scopeMode !== 'read_write'}
-					>
-						<input
-							type="radio"
-							name="scope_mode"
-							value="read_write"
-							bind:group={scopeMode}
-							class="mt-1 h-4 w-4 shrink-0 accent-foreground"
-						/>
-						<span class="min-w-0 flex-1">
-							<span class="flex items-center gap-2">
-								<Pencil class="h-4 w-4 text-muted-foreground" />
-								<span class="font-medium text-foreground">Read and write</span>
+					{#if supportsWrite}
+						<label
+							class="group relative flex cursor-pointer gap-3 rounded-lg border p-4 transition-colors"
+							class:border-accent={scopeMode === 'read_write'}
+							class:bg-muted={scopeMode === 'read_write'}
+							class:border-border={scopeMode !== 'read_write'}
+							class:bg-background={scopeMode !== 'read_write'}
+						>
+							<input
+								type="radio"
+								name="scope_mode"
+								value="read_write"
+								bind:group={scopeMode}
+								class="mt-1 h-4 w-4 shrink-0 accent-foreground"
+							/>
+							<span class="min-w-0 flex-1">
+								<span class="flex items-center gap-2">
+									<Pencil class="h-4 w-4 text-muted-foreground" />
+									<span class="font-medium text-foreground">Read and write</span>
+								</span>
+								<span
+									class="mt-1.5 block text-sm leading-relaxed text-muted-foreground"
+								>
+									Also create and update projects, tasks, and documents —
+									including new projects, even when scoped to selected projects
+									below.
+								</span>
 							</span>
-							<span
-								class="mt-1.5 block text-sm leading-relaxed text-muted-foreground"
+						</label>
+					{:else}
+						<p class="text-sm text-muted-foreground">
+							This client requested read-only access. To save work, start from a
+							connection that offers write tools. <a
+								href="/integrations"
+								target="_blank"
+								rel="noreferrer"
+								class="underline">Agent setup guides</a
 							>
-								Also create and update projects, tasks, and documents — including
-								new projects, even when scoped to selected projects below.
-							</span>
-						</span>
-					</label>
+						</p>
+					{/if}
 				</div>
 			</section>
 
@@ -249,7 +258,9 @@
 				<header class="mb-4">
 					<h2 class="text-base font-semibold text-foreground">Project access</h2>
 					<p class="mt-1 text-sm text-muted-foreground">
-						Pick which projects this connector can see.
+						For a shared project, choose Only selected projects and check its name. When
+						reconnecting, check every project this connection should keep. Your approval
+						replaces its previous selection.
 					</p>
 				</header>
 
@@ -309,15 +320,21 @@
 							<span
 								class="mt-1.5 block text-sm leading-relaxed text-muted-foreground"
 							>
-								Limit this connector to the projects checked below. Projects you
-								create later won't be visible to it unless you share them. With
-								write access, new projects it creates are added automatically.
+								Choose individual projects, including projects shared with you.
+								Projects you create later won't be visible to it unless you share
+								them. With write access, new projects it creates are added
+								automatically.
 							</span>
 						</span>
 					</label>
 				</div>
 
 				{#if projectScope === 'selected'}
+					<p class="mt-3 text-sm font-medium">
+						{selectedProjects.length} selected. {selectedProjects.length === 0
+							? 'Select a project to give this connection access to existing work.'
+							: ''}
+					</p>
 					<div
 						class="mt-4 max-h-72 overflow-y-auto rounded-lg border border-border bg-background p-2"
 					>
@@ -339,14 +356,16 @@
 												type="checkbox"
 												name="project_ids"
 												value={project.id}
-												checked
+												bind:group={selectedProjects}
 												class="mt-0.5 h-4 w-4 shrink-0 accent-foreground"
 											/>
 											<span class="min-w-0 flex-1">
 												<span
 													class="block truncate text-sm font-medium text-foreground"
 												>
-													{project.name}
+													{project.name}{project.is_shared
+														? ' · Shared with you'
+														: ''}
 												</span>
 												{#if project.description}
 													<span
@@ -364,6 +383,18 @@
 					</div>
 				{/if}
 			</section>
+
+			<p class="text-sm text-muted-foreground">
+				If you previously enabled <strong>Projects shared with me</strong> for this
+				connection, it also includes eligible shared projects. You can review that setting
+				in
+				<a
+					class="underline"
+					href="/profile?tab=people#agents"
+					target="_blank"
+					rel="noreferrer">People &amp; agents</a
+				>.
+			</p>
 
 			<!-- Security callout -->
 			<section
@@ -407,7 +438,9 @@
 					value="approve"
 					class="rounded-lg bg-foreground px-5 py-3 text-sm font-semibold text-background shadow-ink transition-opacity hover:opacity-90"
 				>
-					Approve connection
+					{scopeMode === 'read_write' && supportsWrite
+						? 'Approve read and write'
+						: 'Approve read-only access'}
 				</button>
 			</div>
 		</form>

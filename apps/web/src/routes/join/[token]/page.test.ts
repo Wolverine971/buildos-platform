@@ -79,7 +79,12 @@ describe('/join/[token] page', () => {
 			status: 200,
 			json: async () => ({
 				success: true,
-				data: { status: 'joined', project_id: 'project-1', project_name: '9takes' }
+				data: {
+					status: 'joined',
+					project_id: 'project-1',
+					project_name: '9takes',
+					agent_access: 'write'
+				}
 			})
 		});
 		vi.stubGlobal('fetch', fetchMock);
@@ -90,7 +95,7 @@ describe('/join/[token] page', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /Join 9takes/ }));
 
 		await waitFor(() =>
-			expect(gotoMock).toHaveBeenCalledWith('/projects/project-1?joined=1', {
+			expect(gotoMock).toHaveBeenCalledWith('/projects/project-1?joined=1&agentSetup=write', {
 				invalidateAll: true
 			})
 		);

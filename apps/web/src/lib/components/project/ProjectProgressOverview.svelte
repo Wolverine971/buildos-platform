@@ -299,6 +299,8 @@
 				{/if}
 			</span>
 			<h2 id="project-progress-title" class="text-base font-medium">Progress</h2>
+			<!-- The counts sit beside the title so the whole status reads as one line. -->
+			<span class="progress-summary">{summaryText}</span>
 		</div>
 		<button
 			type="button"
@@ -326,11 +328,9 @@
 		{/each}
 	</div>
 
-	<p class="progress-line">
-		<span class="text-foreground">{summaryText}</span>
-		{#if milestoneMode === 'inline' && nextMilestone}
-			{@const gauge = freshness?.gaugeFor('milestone', nextMilestone.id) ?? null}
-			<span aria-hidden="true"> · </span>
+	{#if milestoneMode === 'inline' && nextMilestone}
+		{@const gauge = freshness?.gaugeFor('milestone', nextMilestone.id) ?? null}
+		<p class="progress-line">
 			<button
 				type="button"
 				class={['next-milestone', nextMilestoneLate && 'text-destructive']}
@@ -341,8 +341,8 @@
 					? ` · ${formatDate(nextMilestone.due_at)}`
 					: ''}
 			</button>
-		{/if}
-	</p>
+		</p>
+	{/if}
 
 	{#if milestoneMode === 'timeline'}
 		<div class="timeline-section">
@@ -451,8 +451,19 @@
 	.trajectory-status {
 		display: flex;
 		min-width: 0;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem;
+		column-gap: 0.5rem;
+		row-gap: 0.125rem;
+	}
+
+	.progress-summary {
+		min-width: 0;
+		font-size: 0.8125rem;
+		line-height: 1.5;
+		color: hsl(var(--muted-foreground));
+		font-variant-numeric: tabular-nums;
+		overflow-wrap: anywhere;
 	}
 
 	.open-tasks {

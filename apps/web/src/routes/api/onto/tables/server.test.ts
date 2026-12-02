@@ -40,12 +40,17 @@ const tables = vi.hoisted(() => {
 	};
 });
 
-vi.mock('@buildos/shared-agent-ops/tables', () => {
+vi.mock('@buildos/shared-agent-ops/tables', async (importOriginal) => {
+	const { isTableImportSource, parseTableSourceUrl, withTableSourceUrl } =
+		await importOriginal<typeof import('@buildos/shared-agent-ops/tables')>();
 	const resolveColumn = (schema: any, ref: string) =>
 		schema.columns.find((c: any) => c.id === ref) ??
 		schema.columns.find((c: any) => c.name.toLowerCase() === String(ref).toLowerCase()) ??
 		null;
 	return {
+		isTableImportSource,
+		parseTableSourceUrl,
+		withTableSourceUrl,
 		TABLE_LIMITS: { maxRows: 10_000, maxColumns: 50, maxOpsPerApply: 1_000 },
 		TABLE_COLUMN_TYPES: [
 			'text',
@@ -399,6 +404,7 @@ describe('POST /api/onto/tables', () => {
 					project_id: PROJECT_ID,
 					title: 'Job applications',
 					csv: 'Company,Salary\nAcme,$150k\nGlobex,120000',
+					source: { url: 'https://example.org/jobs', created_at: '2000-01-01T00:00:00Z' },
 					parent_id: null
 				}
 			})
@@ -419,7 +425,7 @@ describe('POST /api/onto/tables', () => {
 					{ name: 'Salary', type: 'number' }
 				],
 				rows: undefined,
-				source: { kind: 'csv' }
+				source: { kind: 'csv', url: 'https://example.org/jobs' }
 			})
 		);
 		expect(tables.importRowsToOps).toHaveBeenCalledWith(
@@ -675,11 +681,44 @@ describe('PATCH /api/onto/tables/[id]', () => {
 			actorId: 'actor-1'
 		});
 		expect(tables.buildTableChangeReceipt).toHaveBeenCalledWith(
-			expect.objectContaining({ table: before, previousSchema: before.schema })
+			expect.objectContaining({
+				table: { document: before.document, schema: nextSchema },
+				previousSchema: before.schema
+			})
 		);
 		const payload = await readJson(response);
 		expect(payload.data.receipt.kind).toBe('table_change');
 		expect(payload.data.warnings).toEqual(['1 cell could not be converted']);
+	});
+
+	it('updates only the source link and refuses invalid links before applying a change', async () => {
+		const { PATCH } = await import('./[id]/+server');
+		const { supabase } = createSupabase();
+		const source = { kind: 'csv', filename: 'classes.csv', created_at: '2026-10-04T00:00:00Z' };
+		const before = { ...loadedTableFixture(), schema: schemaFixture({ source }) };
+		tables.loadTable.mockResolvedValue(before);
+		const patch = (source_url: string) =>
+			PATCH(
+				makeEvent({
+					method: 'PATCH',
+					url: `/api/onto/tables/${TABLE_ID}`,
+					params: { id: TABLE_ID },
+					supabase,
+					body: { source_url, expected_revision: 7 }
+				})
+			);
+		expect((await patch('javascript:alert(1)')).status).toBe(400);
+		expect(tables.applyTableChanges).not.toHaveBeenCalled();
+		const url = 'https://example.org/classes#fall';
+		expect((await patch(url)).status).toBe(200);
+		expect(tables.applyTableChanges).toHaveBeenCalledWith(
+			supabase,
+			expect.objectContaining({
+				schema: { ...before.schema, source: { ...source, url } },
+				ops: [],
+				expectedRevision: 7
+			})
+		);
 	});
 
 	it('answers 409 TABLE_CONFLICT when expected_revision is stale', async () => {

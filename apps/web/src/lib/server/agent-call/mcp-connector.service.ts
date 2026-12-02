@@ -30,12 +30,11 @@ import {
 } from '$lib/server/security-event-logger';
 import {
 	authenticateOAuthMcpRequest,
-	BUILDOS_MCP_CHALLENGE_SCOPE,
+	mcpOAuthDiscovery,
 	BUILDOS_CONNECTOR_PUBLIC_NAME,
 	BUILDOS_MCP_SERVER_NAME,
 	createMcpCallSession,
 	loadVisibleProjectsForOAuth,
-	mcpResourceUrl,
 	OAuthConnectorError,
 	protectedResourceMetadataUrl
 } from './oauth-connector.service';
@@ -176,25 +175,28 @@ function mcpCorsHeaders(originHeader: string | null, serverOrigin: string): Reco
 }
 
 function mcpAuthChallengeHeaders(
-	serverOrigin: string,
+	url: URL,
 	cors: Record<string, string>,
 	authError?: OAuthConnectorError
 ): Record<string, string> {
+	const { metadataUrl, scopes } = mcpOAuthDiscovery(url);
 	return {
 		'WWW-Authenticate': authError?.recognizedCredential
-			? `Bearer error="invalid_token", resource_metadata="${protectedResourceMetadataUrl(serverOrigin)}"`
-			: `Bearer resource_metadata="${protectedResourceMetadataUrl(serverOrigin)}", scope="${BUILDOS_MCP_CHALLENGE_SCOPE}"`,
+			? `Bearer error="invalid_token", resource_metadata="${metadataUrl}"`
+			: `Bearer resource_metadata="${metadataUrl}", scope="${scopes.join(' ')}"`,
 		'Cache-Control': 'no-store',
 		...cors
 	};
 }
 
 function mcpInsufficientScopeChallengeHeaders(
-	serverOrigin: string,
+	url: URL,
 	cors: Record<string, string>
 ): Record<string, string> {
+	const { metadataUrl, scopes } = mcpOAuthDiscovery(url);
+	const required = scopes.filter((scope) => scope !== 'offline_access').join(' ');
 	return {
-		'WWW-Authenticate': `Bearer error="insufficient_scope", scope="buildos.read buildos.write", resource_metadata="${protectedResourceMetadataUrl(serverOrigin)}"`,
+		'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${required}", resource_metadata="${metadataUrl}"`,
 		'Cache-Control': 'no-store',
 		...cors
 	};
@@ -409,7 +411,7 @@ async function authenticateBuildosMcpRequest(params: {
 		const oauth = await authenticateOAuthMcpRequest({
 			admin: params.admin,
 			request: params.request,
-			resource: mcpResourceUrl(params.url.origin),
+			resource: mcpOAuthDiscovery(params.url).resource,
 			securityEventOptions: params.securityEventOptions
 		});
 		return {
@@ -507,7 +509,7 @@ function parseMcpProfile(url: URL): McpToolProfile {
 
 function mcpServerInstructions(url: URL): string {
 	if (parseMcpProfile(url) === 'chatgpt_data_app') {
-		return 'Search records in connected BuildOS projects with search. Pass the full returned id, including its type prefix, to fetch. Cite the returned title and URL. This connection is read-only. Edits require an action-capable BuildOS connection.';
+		return 'Search records in connected BuildOS projects with search. Pass the full returned id to fetch. For a project link, fetch project:<UUID> using the ID from /projects/<UUID>. Cite the returned title and URL. This connection is read-only. Edits require an action-capable BuildOS connection.';
 	}
 	return [
 		'Use the tools offered by this connection. For a project briefing, call get_onto_project_status with project_id or a project name in query when available.',
@@ -559,7 +561,7 @@ const MCP_SEARCH_FETCH_TOOLS = [
 		name: 'fetch',
 		title: 'Fetch',
 		description:
-			'Read a BuildOS record using the full id returned by search, including its type prefix.',
+			'Read a BuildOS record by its typed ID. Use the ID from search, or project:<UUID> from a BuildOS project link.',
 		inputSchema: {
 			type: 'object',
 			additionalProperties: false,
@@ -567,7 +569,8 @@ const MCP_SEARCH_FETCH_TOOLS = [
 			properties: {
 				id: {
 					type: 'string',
-					description: 'Record id from search results, formatted as "<type>:<uuid>".'
+					description:
+						'A record ID formatted as "<type>:<uuid>". For a project link, use "project:<uuid>".'
 				}
 			}
 		},
@@ -788,6 +791,10 @@ async function runMcpFetch(params: {
 			project_id: entity.project_id ?? null,
 			type_key: entity.type_key ?? null,
 			state_key: entity.state_key ?? null,
+			...(type === 'table' &&
+				typeof entity.imported_at === 'string' && { imported_at: entity.imported_at }),
+			...(type === 'table' &&
+				typeof entity.source_url === 'string' && { source_url: entity.source_url }),
 			...(entity.content_truncated === true ? { content_truncated: true } : {}),
 			updated_at: entity.updated_at ?? null
 		}
@@ -1312,7 +1319,7 @@ async function handleBuildosModernMcpPost(params: {
 			return new Response(JSON.stringify(jsonRpcError(id, -32001, error.description)), {
 				status: 401,
 				headers: {
-					...mcpAuthChallengeHeaders(params.url.origin, params.cors, error),
+					...mcpAuthChallengeHeaders(params.url, params.cors, error),
 					'Content-Type': 'application/json'
 				}
 			});
@@ -1326,7 +1333,7 @@ async function handleBuildosModernMcpPost(params: {
 			return new Response(JSON.stringify(jsonRpcError(id, -32003, error.description)), {
 				status: 403,
 				headers: {
-					...mcpInsufficientScopeChallengeHeaders(params.url.origin, params.cors),
+					...mcpInsufficientScopeChallengeHeaders(params.url, params.cors),
 					'Content-Type': 'application/json'
 				}
 			});
@@ -1368,7 +1375,7 @@ async function handleBuildosModernMcpPost(params: {
 	if (scopeChallenge)
 		headers.set(
 			'WWW-Authenticate',
-			mcpInsufficientScopeChallengeHeaders(params.url.origin, {})['WWW-Authenticate']!
+			mcpInsufficientScopeChallengeHeaders(params.url, {})['WWW-Authenticate']!
 		);
 	for (const [name, value] of Object.entries(params.cors)) {
 		headers.set(name, value);
@@ -1536,7 +1543,7 @@ export async function handleBuildosMcpPost(params: {
 			return new Response(JSON.stringify(jsonRpcError(id, -32001, error.description)), {
 				status: 401,
 				headers: {
-					...mcpAuthChallengeHeaders(serverOrigin, cors, error),
+					...mcpAuthChallengeHeaders(params.url, cors, error),
 					'Content-Type': 'application/json'
 				}
 			});
@@ -1550,7 +1557,7 @@ export async function handleBuildosMcpPost(params: {
 			return new Response(JSON.stringify(jsonRpcError(id, -32003, error.description)), {
 				status: 403,
 				headers: {
-					...mcpInsufficientScopeChallengeHeaders(serverOrigin, cors),
+					...mcpInsufficientScopeChallengeHeaders(params.url, cors),
 					'Content-Type': 'application/json'
 				}
 			});
@@ -1616,18 +1623,19 @@ export async function handleBuildosMcpGet(params: {
 		});
 	}
 
+	const discovery = mcpOAuthDiscovery(params.url);
 	const unauthenticatedChallenge = (authError?: OAuthConnectorError): Response =>
 		new Response(
 			JSON.stringify({
 				name: BUILDOS_CONNECTOR_PUBLIC_NAME,
 				server: BUILDOS_MCP_SERVER_NAME,
-				resource: mcpResourceUrl(serverOrigin),
-				authorization: protectedResourceMetadataUrl(serverOrigin)
+				resource: discovery.resource,
+				authorization: discovery.metadataUrl
 			}),
 			{
 				status: 401,
 				headers: {
-					...mcpAuthChallengeHeaders(serverOrigin, cors, authError),
+					...mcpAuthChallengeHeaders(params.url, cors, authError),
 					'Content-Type': 'application/json'
 				}
 			}
@@ -1652,7 +1660,7 @@ export async function handleBuildosMcpGet(params: {
 			return new Response(JSON.stringify(jsonRpcError(null, -32003, error.description)), {
 				status: 403,
 				headers: {
-					...mcpInsufficientScopeChallengeHeaders(serverOrigin, cors),
+					...mcpInsufficientScopeChallengeHeaders(params.url, cors),
 					'Content-Type': 'application/json'
 				}
 			});

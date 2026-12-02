@@ -28,6 +28,10 @@ Plain words in UI copy: "table", "column", "row". Never "database", "schema", "p
   entity kind for edges stays `document`.
 - Schema at `onto_documents.props.table` (`TableSchema`). Rows in `public.onto_document_rows`
   (`TableRow`), keyed cells by column id, `row_number` = agent handle `r12`.
+- An imported table keeps its original timestamp in `source.created_at` and an optional web
+  link in `source.url`. Web imports accept `source.url`. Agent imports and subsequent source
+  edits accept `source_url`, and a table detail read returns `imported_at` and the saved link.
+  Editing or removing the link preserves the import timestamp.
 - **All row writes go through `rpc('onto_document_table_apply', {p_document_id, p_ops, p_table,
 p_expected_revision, p_actor_id})`** → `TableApplyResult`. It is SECURITY INVOKER: call it with
   the user's Supabase client from the web (RLS decides), or the admin client from the gateway

@@ -286,7 +286,35 @@ function normalizeViews(raw: unknown): TableView[] | undefined {
 	return views;
 }
 
-function normalizeSource(raw: unknown): TableSchema['source'] | undefined {
+export function isTableImportSource(source: TableSchema['source']): boolean {
+	return source?.kind === 'csv' || source?.kind === 'paste' || source?.kind === 'markdown';
+}
+
+/** On writes a bad link must be reported, so the caller can correct the import. */
+export function parseTableSourceUrl(value: unknown): string {
+	const url = typeof value === 'string' && value.length <= 4096 ? normalizeUrlText(value) : null;
+	if (!url)
+		throw new TableServiceError(
+			'VALIDATION_ERROR',
+			'Enter a valid HTTP or HTTPS source link (up to 4096 characters).'
+		);
+	return url;
+}
+
+export function withTableSourceUrl(schema: TableSchema, value: unknown): TableSchema {
+	if (!schema.source || !isTableImportSource(schema.source)) {
+		throw new TableServiceError(
+			'VALIDATION_ERROR',
+			'A source link belongs to an imported table.'
+		);
+	}
+	const source = { ...schema.source };
+	if (value === null) delete source.url;
+	else source.url = parseTableSourceUrl(value);
+	return { ...schema, source };
+}
+
+function normalizeSource(raw: unknown, fallbackDate?: unknown): TableSchema['source'] | undefined {
 	if (!isRecord(raw) || !SOURCE_KINDS.includes(raw.kind as TableSourceKind)) return undefined;
 	const source: NonNullable<TableSchema['source']> = { kind: raw.kind as TableSourceKind };
 	if (typeof raw.filename === 'string' && raw.filename.trim()) {
@@ -300,7 +328,15 @@ function normalizeSource(raw: unknown): TableSchema['source'] | undefined {
 	) {
 		source.origin_entity = { kind: raw.origin_entity.kind, id: raw.origin_entity.id };
 	}
-	source.created_at = typeof raw.created_at === 'string' ? raw.created_at : nowIso();
+	if (typeof raw.url === 'string' && raw.url.length <= 4096 && isTableImportSource(source)) {
+		const url = normalizeUrlText(raw.url);
+		if (url) source.url = url;
+	}
+	const date =
+		typeof raw.created_at === 'string' && Number.isFinite(Date.parse(raw.created_at))
+			? raw.created_at
+			: fallbackDate;
+	if (typeof date === 'string' && Number.isFinite(Date.parse(date))) source.created_at = date;
 	return source;
 }
 
@@ -347,7 +383,7 @@ function columnFromInput(
  * ids are minted, duplicate names suffixed, unknown types become text. Never
  * throws; never drops a column that has an id (cells are keyed by it).
  */
-export function normalizeTableSchema(raw: unknown): TableSchema {
+export function normalizeTableSchema(raw: unknown, documentCreatedAt?: unknown): TableSchema {
 	const record = isRecord(raw) ? raw : {};
 	const ids = new Set<string>();
 	const names = new Set<string>();
@@ -391,7 +427,7 @@ export function normalizeTableSchema(raw: unknown): TableSchema {
 	) {
 		schema.primary_column_id = record.primary_column_id;
 	}
-	const source = normalizeSource(record.source);
+	const source = normalizeSource(record.source, documentCreatedAt);
 	if (source) schema.source = source;
 	return schema;
 }
@@ -424,7 +460,7 @@ export function buildTableSchema(
 		revision: 0,
 		row_count: 0
 	};
-	const source = normalizeSource(opts.source);
+	const source = normalizeSource(opts.source, nowIso());
 	if (source) schema.source = source;
 	return schema;
 }

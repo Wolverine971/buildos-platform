@@ -221,6 +221,8 @@ export interface TableSchema {
 	source?: {
 		kind: TableSourceKind;
 		filename?: string;
+		/** Original spreadsheet or dataset for a one-time import. */
+		url?: string;
 		/** e.g. the chat session or document the table came from */
 		origin_entity?: { kind: string; id: string } | null;
 		created_at?: string;
@@ -423,6 +425,7 @@ export interface TableDocumentSummary {
 	description: string | null;
 	type_key: string;
 	state_key: string | null;
+	created_at?: string;
 	updated_at: string;
 	archived_at?: string | null;
 }

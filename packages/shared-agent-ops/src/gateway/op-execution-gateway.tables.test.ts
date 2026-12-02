@@ -403,6 +403,7 @@ describe('onto.table.create', () => {
 		await EXTERNAL_OP_HANDLERS['onto.table.create'](context(), {
 			project_id: mocks.project.id,
 			title: 'From paste',
+			source_url: 'https://example.org/source#tab',
 			csv: 'Company\tSalary\tZip\nAcme\t$150k\t02134\nBeta\t$90k\t10001\n',
 			columns: [{ name: 'zip', type: 'text', description: 'Postal code' }]
 		});
@@ -417,6 +418,7 @@ describe('onto.table.create', () => {
 			{ Company: 'Beta', Salary: '$90k', Zip: '10001' }
 		]);
 		expect(call.source.kind).toBe('csv');
+		expect(call.source.url).toBe('https://example.org/source#tab');
 		await expect(
 			EXTERNAL_OP_HANDLERS['onto.table.create'](context(), {
 				project_id: mocks.project.id,
@@ -615,6 +617,27 @@ describe('onto.table.rows.update', () => {
 });
 
 describe('onto.table.update', () => {
+	it('adds and removes an import link while keeping the original timestamp', async () => {
+		const original = loaded();
+		const created_at = '2026-10-04T00:00:00Z';
+		const sourceUrl = 'https://example.org/classes#fall';
+		original.schema = { ...original.schema, source: { kind: 'csv', created_at } };
+		mocks.loadTable.mockResolvedValue(original);
+		mocks.applyTableChanges.mockResolvedValue(applyResult([]));
+		for (const source_url of [sourceUrl, null]) {
+			const result = (await EXTERNAL_OP_HANDLERS['onto.table.update'](context(), {
+				table_id: TABLE_ID,
+				source_url
+			})) as any;
+			expect(result.table.imported_at).toBe(created_at);
+			expect(result.table.source_url).toBe(source_url ?? undefined);
+			expect(result.table_change.inverse_schema).toMatchObject({
+				source: original.schema.source
+			});
+			original.schema = mocks.applyTableChanges.mock.lastCall![1].schema;
+		}
+	});
+
 	it('applies column changes with the new schema under a revision guard and syncs the title', async () => {
 		mocks.applyTableChanges.mockResolvedValue(applyResult([]));
 		mocks.writeDocumentHeadAndVersion.mockResolvedValue({

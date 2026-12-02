@@ -54,6 +54,20 @@ describe('createColumnId', () => {
 });
 
 describe('buildTableSchema + normalizeTableSchema', () => {
+	it('keeps the original import date and link across reads, including old imports without timestamps', () => {
+		const url = 'https://docs.google.com/spreadsheets/d/original/edit#gid=7';
+		const created = buildTableSchema([], { source: { kind: 'csv', url } });
+		expect(created.source?.created_at).toBeTruthy();
+		expect(normalizeTableSchema(created).source).toEqual(created.source);
+		const legacy = { source: { kind: 'paste', url: 'javascript:alert(1)' } };
+		expect(normalizeTableSchema(legacy).source).toEqual({ kind: 'paste' });
+		const date = '2026-08-26T18:30:00Z';
+		expect(normalizeTableSchema(legacy, date).source).toEqual({
+			kind: 'paste',
+			created_at: date
+		});
+	});
+
 	it('builds typed columns with unique names, primary column, and choices', () => {
 		const schema = buildTableSchema(
 			[

@@ -30,9 +30,12 @@ import {
 	createTableDocument,
 	importRowsToOps,
 	inferColumns,
+	isTableImportSource,
 	loadTable,
 	parseDelimitedText,
 	parseMarkdownTable,
+	parseTableSourceUrl,
+	TableServiceError,
 	type TableColumnInput,
 	type TableSchema,
 	type TableSourceKind
@@ -134,6 +137,15 @@ function parseSourceMeta(
 	}
 	if (typeof raw.filename === 'string' && raw.filename.trim()) {
 		source.filename = raw.filename.trim().slice(0, 200);
+	}
+	if (raw.url !== undefined) {
+		if (!isTableImportSource(source)) {
+			throw new TableServiceError(
+				'VALIDATION_ERROR',
+				'A source link belongs to an imported table.'
+			);
+		}
+		source.url = parseTableSourceUrl(raw.url);
 	}
 	const origin = raw.origin_entity;
 	if (

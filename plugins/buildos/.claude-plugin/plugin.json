@@ -1,6 +1,6 @@
 {
 	"name": "buildos",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Connect Claude Code to persistent BuildOS project context: search and update your projects, tasks, documents, goals, plans, milestones, risks, and calendar.",
 	"author": {
 		"name": "BuildOS",

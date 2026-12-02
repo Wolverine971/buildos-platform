@@ -1,11 +1,12 @@
 <!-- apps/web/src/lib/components/people/ProjectJoinArrival.svelte -->
 <script lang="ts">
-	import { afterNavigate, replaceState } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Bell } from '$lib/icons/lucide';
 	import { browserPushService } from '$lib/services/browser-push.service';
-	import { toastService } from '$lib/stores/toast.store';
+	import { TOAST_DURATION, toastService } from '$lib/stores/toast.store';
 	import { logOntologyClientError } from '$lib/utils/ontology-client-logger';
+	import { projectAgentSetupPath } from './people-copy';
 	import { projectArrivalMessage } from './project-arrival';
 
 	let {
@@ -32,10 +33,20 @@
 			url.searchParams.get('joined') !== '1'
 		)
 			return;
-		// Consume only this marker, preserving the current reader, filters and history state.
+		// Consume the arrival hints, preserving the current reader, filters and history state.
+		const intent = url.searchParams.get('agentSetup');
 		url.searchParams.delete('joined');
+		url.searchParams.delete('agentSetup');
 		replaceState(url, page.state);
-		toastService.success(projectArrivalMessage(projectName));
+		if (intent === 'read' || intent === 'write') {
+			const setupPath = projectAgentSetupPath(projectId, intent);
+			toastService.success(projectArrivalMessage(projectName), {
+				duration: TOAST_DURATION.EXTENDED,
+				action: { label: 'Agent setup', onClick: () => void goto(setupPath) }
+			});
+		} else {
+			toastService.success(projectArrivalMessage(projectName));
+		}
 		showPushOffer = browserPushService.isSupported();
 	});
 

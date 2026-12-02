@@ -118,6 +118,10 @@ export const TABLE_EXTERNAL_WRITE_OP_SCHEMAS: Partial<
 				description:
 					'Optional CSV or tab-separated text with a header row, copied verbatim. Column types are inferred from the values. Do not combine with rows.'
 			},
+			source_url: {
+				type: 'string',
+				description: 'Original spreadsheet or dataset link for imported csv or rows.'
+			},
 			parent_id: {
 				type: ['string', 'null'],
 				format: 'uuid',
@@ -132,6 +136,10 @@ export const TABLE_EXTERNAL_WRITE_OP_SCHEMAS: Partial<
 		properties: {
 			table_id: TABLE_ID,
 			title: { type: 'string', description: 'Optional new title.' },
+			source_url: {
+				type: ['string', 'null'],
+				description: 'Original link for this imported table. null removes the link.'
+			},
 			description: {
 				type: ['string', 'null'],
 				description: 'Optional new description; null clears it.'

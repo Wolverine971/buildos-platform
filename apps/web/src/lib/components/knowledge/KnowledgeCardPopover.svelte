@@ -43,6 +43,11 @@
 		onRemoved?: (id: string) => void;
 		/** The card renamed or combined entries: the host's highlights may have changed. */
 		onChanged?: () => void;
+		/**
+		 * Render in the host's layout (a side pane) instead of floating by `anchor`. Find more and
+		 * Merge then leave the card open behind their dialogs.
+		 */
+		inline?: boolean;
 	}
 
 	let {
@@ -53,14 +58,15 @@
 		context = null,
 		footer,
 		onRemoved,
-		onChanged
+		onChanged,
+		inline = false
 	}: Props = $props();
 
 	// "Merge…" (or a rename onto a name another card has): the dialog outlives the popover, like
 	// Find more's, so it isn't stacked under it.
 	let mergeIds = $state<string[] | null>(null);
 	function openMerge(entity: { id: string; with?: string[] }) {
-		onClose();
+		if (!inline) onClose();
 		mergeIds = [entity.id, ...(entity.with ?? [])];
 	}
 	function onMerged(result: {
@@ -84,7 +90,7 @@
 	let enrichEntries = $state<EnrichEntry[] | null>(null);
 	function findMore(entry: EnrichEntry) {
 		watchKnowledgeResearch(); // loads today's research allowance for the dialog
-		onClose();
+		if (!inline) onClose();
 		enrichEntries = [entry];
 	}
 	function onEnrichStarted(result: EnrichStarted) {
@@ -103,46 +109,58 @@
 	}
 </script>
 
-{#if anchor && top}
+{#snippet body(top: string)}
+	{#if context?.quote && stack.length === 1}
+		<div
+			class="mx-4 mt-3 flex min-w-0 items-start gap-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground"
+		>
+			<p class="min-w-0 flex-1">
+				<span class="font-medium text-foreground">{context.label}:</span>
+				<span class="line-clamp-2">“{context.quote}”</span>
+			</p>
+			{#if context.mapUrl}
+				<a
+					href={context.mapUrl}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="inline-flex shrink-0 items-center gap-1 rounded font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					><MapPin class="h-3 w-3" aria-hidden="true" /> Map</a
+				>
+			{/if}
+		</div>
+	{/if}
+	<ErrorBoundary area="knowledge card">
+		{#key top}
+			<KnowledgeEntityCard
+				entityId={top}
+				onOpen={(id) => (stack = [...stack, id])}
+				onBack={stack.length > 1 ? () => (stack = stack.slice(0, -1)) : undefined}
+				onClose={inline ? undefined : onClose}
+				research={knowledgeResearch.byEntity.get(top) ?? null}
+				onFindMore={findMore}
+				{onChanged}
+				onMerge={openMerge}
+				onRemoved={(id) => {
+					onRemoved?.(id);
+					if (!inline) onClose();
+				}}
+			/>
+		{/key}
+	</ErrorBoundary>
+	{@render footer?.({ depth: stack.length })}
+{/snippet}
+
+{#if inline && top}
+	<div
+		class="rounded-lg border border-border bg-card shadow-ink tx tx-frame tx-weak"
+		aria-label={label}
+		role="region"
+	>
+		{@render body(top)}
+	</div>
+{:else if anchor && top}
 	<TablePopover {anchor} {label} width="w-96" {onClose}>
-		{#if context?.quote && stack.length === 1}
-			<div
-				class="mx-4 mt-3 flex min-w-0 items-start gap-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground"
-			>
-				<p class="min-w-0 flex-1">
-					<span class="font-medium text-foreground">{context.label}:</span>
-					<span class="line-clamp-2">“{context.quote}”</span>
-				</p>
-				{#if context.mapUrl}
-					<a
-						href={context.mapUrl}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="inline-flex shrink-0 items-center gap-1 rounded font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-						><MapPin class="h-3 w-3" aria-hidden="true" /> Map</a
-					>
-				{/if}
-			</div>
-		{/if}
-		<ErrorBoundary area="knowledge card">
-			{#key top}
-				<KnowledgeEntityCard
-					entityId={top}
-					onOpen={(id) => (stack = [...stack, id])}
-					onBack={stack.length > 1 ? () => (stack = stack.slice(0, -1)) : undefined}
-					{onClose}
-					research={knowledgeResearch.byEntity.get(top) ?? null}
-					onFindMore={findMore}
-					{onChanged}
-					onMerge={openMerge}
-					onRemoved={(id) => {
-						onRemoved?.(id);
-						onClose();
-					}}
-				/>
-			{/key}
-		</ErrorBoundary>
-		{@render footer?.({ depth: stack.length })}
+		{@render body(top)}
 	</TablePopover>
 {/if}
 

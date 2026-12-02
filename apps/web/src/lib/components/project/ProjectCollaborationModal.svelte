@@ -15,6 +15,7 @@
 	import {
 		agentAccessAllowed,
 		agentAccessDescription,
+		projectAgentSetupPath,
 		agentAccessLabel,
 		DEFAULT_AGENT_ACCESS,
 		fitAgentAccessToRole,
@@ -167,6 +168,7 @@
 		label: string;
 		url: string | null;
 		emailSent: boolean;
+		agentAccess: AgentAccess;
 	} | null>(null);
 	/** Invite links seen in this window (create and resend return them once; never stored). */
 	let inviteUrls = $state<Record<string, string>>({});
@@ -185,7 +187,7 @@
 		epoch: number;
 	};
 
-	async function copyInviteUrl(url: string) {
+	async function copyUrl(url: string) {
 		const ok = await copyTextToClipboard(url);
 		if (!ok) {
 			toastService.error('Couldn’t copy. Try again.');
@@ -929,7 +931,12 @@
 				typeof payload?.data?.inviteId === 'string' ? payload.data.inviteId : null;
 			const emailSent = payload?.data?.email_sent !== false;
 			if (inviteUrl && inviteId) inviteUrls = { ...inviteUrls, [inviteId]: inviteUrl };
-			lastSentInvite = { label: requestedLabel, url: inviteUrl, emailSent };
+			lastSentInvite = {
+				label: requestedLabel,
+				url: inviteUrl,
+				emailSent,
+				agentAccess: requestedAgentAccess
+			};
 			if (emailSent) {
 				toastService.success(`Invite sent to ${requestedLabel}`);
 			} else {
@@ -1749,6 +1756,20 @@
 	</button>
 {/snippet}
 
+{#snippet setupLinkFor(access: AgentAccess, person: string)}
+	{#if access !== 'off'}
+		{@const path = projectAgentSetupPath(projectId, access)}
+		<button
+			type="button"
+			aria-label={'Copy setup guide for ' + person}
+			class="min-h-9 text-xs font-medium text-accent underline underline-offset-4 hover:text-foreground"
+			onclick={() => copyUrl(new URL(path, window.location.origin).href)}
+		>
+			{copiedUrl?.endsWith(path) ? 'Setup guide copied' : 'Copy setup guide'}
+		</button>
+	{/if}
+{/snippet}
+
 {#snippet avatar(member: MemberRow)}
 	<span
 		class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-xs font-medium text-foreground"
@@ -1771,6 +1792,10 @@
 				<h3 id="invite-person-heading" class="text-sm font-medium text-foreground">
 					Add people
 				</h3>
+				<p class="text-xs text-muted-foreground">
+					Choose the person’s role and what their agents may do. For a person-only invite,
+					choose Agents: Off. They connect their own agent after joining.
+				</p>
 				<form class="space-y-2" onsubmit={handleInvite}>
 					<div class="flex flex-col gap-2 sm:flex-row sm:items-start">
 						<div class="min-w-0 flex-1">
@@ -1858,6 +1883,7 @@
 								Copy the link and send it to {lastSentInvite.label} yourself.
 							{/if}
 						</p>
+						{@render setupLinkFor(lastSentInvite.agentAccess, lastSentInvite.label)}
 						{#if lastSentInvite.url}
 							{@const sentUrl = lastSentInvite.url}
 							<div class="flex flex-wrap items-center gap-2">
@@ -1865,7 +1891,7 @@
 									variant="outline"
 									size="sm"
 									icon={copiedUrl === sentUrl ? Check : Copy}
-									onclick={() => copyInviteUrl(sentUrl)}
+									onclick={() => copyUrl(sentUrl)}
 								>
 									{copiedUrl === sentUrl ? 'Copied' : 'Copy invite link'}
 								</Button>
@@ -2343,6 +2369,12 @@
 								<div
 									class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 sm:pl-10"
 								>
+									{@render setupLinkFor(
+										liftedByEditorsSetting(member)
+											? 'write'
+											: memberAgentAccess(member),
+										memberLabel
+									)}
 									{#if liftedByEditorsSetting(member)}
 										<p
 											id="agents-lifted-{member.id}"
@@ -2582,7 +2614,7 @@
 											variant="ghost"
 											size="sm"
 											icon={copiedUrl === knownUrl ? Check : Link2}
-											onclick={() => copyInviteUrl(knownUrl)}
+											onclick={() => copyUrl(knownUrl)}
 										>
 											{copiedUrl === knownUrl ? 'Copied' : 'Copy link'}
 										</Button>
@@ -2730,6 +2762,13 @@
 				<Users class="h-4 w-4 text-muted-foreground" />
 				{canManageMembers ? 'Everyone across your projects' : 'Your sharing settings'}
 			</a>
+			{#if ownAgentAccess !== 'off'}
+				<a
+					href={projectAgentSetupPath(projectId, ownAgentAccess ?? undefined)}
+					class="text-sm font-medium text-accent underline underline-offset-4"
+					>Connect my agent</a
+				>
+			{/if}
 			<Button variant="outline" size="sm" onclick={handleClose}>Done</Button>
 		</div>
 	{/snippet}

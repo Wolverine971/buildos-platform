@@ -252,6 +252,10 @@ export const TABLE_TOOL_DEFINITIONS: ChatToolDefinition[] = [
 						type: 'string',
 						description: 'CSV or tab-separated text with a header row, stored verbatim.'
 					},
+					source_url: {
+						type: 'string',
+						description: 'Original link for imported CSV or rows.'
+					},
 					parent_id: {
 						type: ['string', 'null'],
 						description: 'Parent document UUID from a read, for tree placement.'
@@ -273,6 +277,10 @@ export const TABLE_TOOL_DEFINITIONS: ChatToolDefinition[] = [
 				properties: {
 					table_id: TABLE_ID,
 					title: { type: 'string' },
+					source_url: {
+						type: ['string', 'null'],
+						description: 'Original import link. null removes it.'
+					},
 					description: { type: 'string' },
 					column_changes: {
 						type: 'array',

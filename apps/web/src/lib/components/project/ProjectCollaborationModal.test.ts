@@ -546,11 +546,24 @@ describe('ProjectCollaborationModal owner sharing', () => {
 		await fireEvent.input(await screen.findByLabelText('Email or @handle'), {
 			target: { value: 'lee@example.com' }
 		});
+		const invite = within(screen.getByRole('region', { name: 'Add people' }));
+		await fireEvent.change(invite.getByLabelText('They join as'), {
+			target: { value: 'editor' }
+		});
+		await fireEvent.change(invite.getByLabelText('Their agents'), {
+			target: { value: 'write' }
+		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
 
 		expect(await screen.findByText('Invite sent to lee@example.com.')).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: /Copy invite link/ }));
 		expect(copyTextMock).toHaveBeenCalledWith('https://build-os.com/invites/abc123');
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Copy setup guide for lee@example.com' })
+		);
+		expect(copyTextMock).toHaveBeenCalledWith(
+			window.location.origin + '/integrations#project=' + PROJECT_A_ID + '&intent=write'
+		);
 	});
 
 	it('marks people who joined by link and removes with an inline confirmation', async () => {

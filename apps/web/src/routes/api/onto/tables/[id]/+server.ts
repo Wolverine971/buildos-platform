@@ -34,6 +34,7 @@ import {
 	buildTableChangeReceipt,
 	computeColumnTotals,
 	loadTable,
+	withTableSourceUrl,
 	type TableChangeReceipt,
 	type TableColumnChange,
 	type TableRowOp,
@@ -169,7 +170,8 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 		return ApiResponse.badRequest('primary_column_id must be a column id');
 	}
 
-	const schemaTouched = columnChanges.length > 0 || views !== null || hasPrimary;
+	const hasSourceUrl = body.source_url !== undefined;
+	const schemaTouched = columnChanges.length > 0 || views !== null || hasPrimary || hasSourceUrl;
 	if (!schemaTouched && !hasTitle && !hasDescription) {
 		return ApiResponse.badRequest('Nothing to change');
 	}
@@ -212,6 +214,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 				warnings.push(...changed.warnings);
 			}
 			if (views !== null) nextSchema = { ...nextSchema, views };
+			if (hasSourceUrl) nextSchema = withTableSourceUrl(nextSchema, body.source_url);
 			if (hasPrimary) {
 				const primaryId = body.primary_column_id as string | null;
 				if (primaryId && !nextSchema.columns.some((column) => column.id === primaryId)) {
@@ -241,7 +244,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 				actorId
 			});
 			receipt = buildTableChangeReceipt({
-				table: before,
+				table: { document: before.document, schema: nextSchema },
 				apply,
 				previousSchema: before.schema
 			});

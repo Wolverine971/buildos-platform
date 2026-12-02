@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 		state: { desktopCard: 'project' }
 	},
 	afterNavigate: vi.fn(),
+	goto: vi.fn(),
 	replaceState: vi.fn(),
 	isSupported: vi.fn(() => true),
 	requestPermission: vi.fn(async () => true),
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('$app/navigation', () => ({
 	afterNavigate: mocks.afterNavigate,
+	goto: mocks.goto,
 	replaceState: mocks.replaceState
 }));
 vi.mock('$app/state', () => ({ page: mocks.page }));
@@ -27,7 +29,10 @@ vi.mock('$lib/services/browser-push.service', () => ({
 		subscribe: mocks.subscribe
 	}
 }));
-vi.mock('$lib/stores/toast.store', () => ({ toastService: { success: mocks.success } }));
+vi.mock('$lib/stores/toast.store', () => ({
+	TOAST_DURATION: { EXTENDED: 10000 },
+	toastService: { success: mocks.success }
+}));
 vi.mock('$lib/utils/ontology-client-logger', () => ({ logOntologyClientError: vi.fn() }));
 
 import ProjectJoinArrival from './ProjectJoinArrival.svelte';
@@ -39,7 +44,11 @@ function arrive(props = { projectId: 'project-1', projectName: '9takes', isAuthe
 }
 
 beforeEach(() => {
-	window.history.replaceState({}, '', '/projects/project-1?joined=1&tab=tasks#task-list');
+	window.history.replaceState(
+		{},
+		'',
+		'/projects/project-1?joined=1&agentSetup=write&tab=tasks#task-list'
+	);
 	mocks.page.url = new URL(window.location.href);
 	mocks.replaceState.mockImplementation((url, state) => {
 		// Like SvelteKit's shallow replaceState, update history without changing page.url.
@@ -59,7 +68,12 @@ afterEach(() => {
 describe('project arrival', () => {
 	it('shows one named toast from destination data and consumes only the arrival marker', async () => {
 		arrive();
-		expect(mocks.success).toHaveBeenCalledExactlyOnceWith('You joined 9takes');
+		expect(mocks.success).toHaveBeenCalledExactlyOnceWith(
+			'You joined 9takes',
+			expect.objectContaining({ action: expect.objectContaining({ label: 'Agent setup' }) })
+		);
+		mocks.success.mock.calls[0]![1].action.onClick();
+		expect(mocks.goto).toHaveBeenCalledWith('/integrations#project=project-1&intent=write');
 		expect(mocks.replaceState).toHaveBeenCalledWith(
 			new URL('/projects/project-1?tab=tasks#task-list', window.location.origin),
 			{ desktopCard: 'project' }
@@ -83,9 +97,18 @@ describe('project arrival', () => {
 
 		// Back restores the consumed address, but route data retains SvelteKit's original URL.
 		arrive();
-		expect(mocks.success).toHaveBeenCalledExactlyOnceWith('You joined 9takes');
+		expect(mocks.success).toHaveBeenCalledExactlyOnceWith(
+			'You joined 9takes',
+			expect.objectContaining({ action: expect.objectContaining({ label: 'Agent setup' }) })
+		);
 		expect(mocks.replaceState).toHaveBeenCalledTimes(1);
 		expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+	});
+
+	it('welcomes a person-only invite without offering to connect an agent', () => {
+		window.history.replaceState({}, '', '/projects/project-1?joined=1');
+		arrive();
+		expect(mocks.success).toHaveBeenCalledExactlyOnceWith('You joined 9takes');
 	});
 
 	it('dismisses without changing any notification preference', async () => {
@@ -141,7 +164,7 @@ describe('project arrival', () => {
 	it('skips the push offer in unsupported browsers while retaining the arrival message', () => {
 		mocks.isSupported.mockReturnValue(false);
 		arrive();
-		expect(mocks.success).toHaveBeenCalledWith('You joined 9takes');
+		expect(mocks.success).toHaveBeenCalledWith('You joined 9takes', expect.any(Object));
 		expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
 	});
 

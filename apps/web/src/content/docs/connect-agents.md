@@ -8,15 +8,21 @@ seoDescription: Connect Claude Code, ChatGPT, Codex, OpenClaw, and custom MCP or
 seoKeywords: BuildOS agents, MCP connector, Claude Code MCP, ChatGPT Actions, ChatGPT remote MCP, Codex MCP, OpenClaw, agent keys, OAuth remote MCP
 icon: Plug
 order: 9
-lastUpdated: 2026-11-18
+lastUpdated: 2026-12-02
 path: apps/web/src/content/docs/connect-agents.md
 ---
 
-Your messy thinking lives in BuildOS. Your AI tools — Claude Code, OpenClaw, Codex, ChatGPT Actions, custom HTTP clients, and browser-based remote connectors — can read off the same sheet of paper instead of starting from zero each session.
+Start with the setup guide for the place you use your agent.
 
-Generate a key, or approve an OAuth grant from a remote MCP client. Choose where you are installing it. BuildOS gives you the right storage instructions for that client. Local tools usually use an MCP config, env var, or local stdio bridge. Private ChatGPT Actions use the Action authentication secret. Browser/cloud clients should use remote MCP with OAuth.
+- [ChatGPT](/integrations/chatgpt)
+- [Claude Code in a terminal or IDE](/integrations/claude-code)
+- [Claude Code on the web](/integrations/claude-code-web)
+- [Claude.ai chat and Cowork](/integrations/claude-web)
+- [Codex](/integrations/codex)
 
-Per-project scope. Per-op write whitelist. Audit log. Rotate or revoke any time. No retraining your agents on your context every session.
+If someone invited you, accept the invitation first. In the project’s Share window, **Connect my agent** opens a guide with that project’s access check. Owners can use **Copy setup guide** to send the same check to a collaborator. The owner chooses a role and agent access for the person. The person approves their own connection.
+
+The reference below covers custom clients, manually generated keys, and the operations available to each connection.
 
 ## What agents should do first
 
@@ -35,11 +41,11 @@ Same BuildOS auth core. Different save location.
 | Client profile                       | Best storage path                                              | Status                                                   |
 | ------------------------------------ | -------------------------------------------------------------- | -------------------------------------------------------- |
 | **OpenClaw**                         | OpenClaw env, SecretRef, or plugin config                      | BuildOS side ready; OpenClaw connector in progress       |
-| **Claude Code**                      | `claude mcp add` with a bearer header or OAuth                 | Remote HTTP MCP ready at `/mcp/buildos`                  |
+| **Claude Code**                      | BuildOS plugin and personal OAuth sign-in                      | Remote HTTP MCP with project-specific access             |
 | **Claude Desktop / local MCP hosts** | Local stdio bridge env vars, or direct remote MCP if supported | Bridge exists in repo; package is not published to npm   |
 | **ChatGPT Actions**                  | GPT Action API key secret                                      | Ready for private GPTs; use OAuth before sharing broadly |
 | **ChatGPT MCP / Apps**               | Remote MCP OAuth connector                                     | OAuth remote MCP ready at `/mcp/buildos`                 |
-| **Codex CLI / IDE**                  | `~/.codex/config.toml` with `bearer_token_env_var`             | Remote MCP config ready; local bridge available          |
+| **Codex CLI / IDE**                  | BuildOS app for lookup, direct OAuth MCP server for writes     | The terminal guide covers both paths                     |
 | **Custom HTTP / scripts**            | Your env file or secret manager                                | Ready                                                    |
 
 BuildOS speaks the Model Context Protocol at **`/mcp/buildos`**. Local clients can authenticate with the agent key in an `Authorization: Bearer` header or an env-backed MCP config; browser/cloud clients (Claude.ai, ChatGPT) authenticate with OAuth — no pasted token. The older JSON-RPC gateway at `POST /api/agent-call/buildos` (the `call.dial → tools/list → tools/call → call.hangup` flow) still works for any HTTP-capable tool and is the fallback when a client can't speak MCP.
@@ -54,8 +60,8 @@ The MCP endpoint supports three profiles:
 
 ## Generate an agent key
 
-1. Go to [Profile → People & agents](/profile?tab=people#agents) and choose **Connect an agent**.
-2. Click **Generate**.
+1. Go to [Profile → People & agents](/profile?tab=people#agents) and choose **Generate a key**.
+2. Enter a name for this installation.
 3. Choose the **Client Profile** for the place this key will be installed.
 4. Pick a **scope**:
     - `read_only` — reads only, no writes.
@@ -67,46 +73,26 @@ The MCP endpoint supports three profiles:
 7. Copy the profile-specific setup block. The one-time secret shows only once; BuildOS stores a prefix for identification and never the full key.
 8. Save it in the profile's config, secret store, Action auth field, or connector backend.
 
-[`/integrations`](/integrations) has the same flow plus the public landing page.
+Use the [agent setup guides](/integrations) for app and plugin connections.
 
 ## Install as a plugin (Claude Code and Codex)
 
-Claude Code and Codex both install the `buildos-context` skill from this repository's plugin marketplace. Claude Code connects to the remote MCP server directly. Codex uses the BuildOS app. In ChatGPT, connect the app to receive instructions from its MCP server.
+Choose the guide for the terminal where you will do the work. Each guide includes installation, sign-in and a project check you can run without making a change.
 
-```bash
-# Claude Code
-claude plugin marketplace add Wolverine971/buildos-platform
-claude plugin install buildos@buildos
-# then /mcp → buildos → approve the BuildOS consent screen
+- [Claude Code terminal setup](/integrations/claude-code#intent=write) installs the BuildOS plugin and connects its MCP server.
+- [Codex terminal setup](/integrations/codex) connects the plugin's linked app for lookups. [Choose Create and edit work](/integrations/codex#intent=write) to authorize a direct MCP server for shared project work.
 
-# Codex
-codex plugin marketplace add /absolute/path/to/buildos-platform
-codex plugin add buildos@buildos
-```
-
-The plugin connects over remote MCP with OAuth, so no key is pasted anywhere. Consent grants a refresh token, so the connection survives past the one-hour access-token lifetime without re-approval.
+When an owner sends a setup link from **Share**, open that link to keep the project ID in the check. To verify you can add a task, the same server must return `ready`, report `can_write: true` and offer `create_onto_task`.
 
 ## Setting it up in Claude Code
 
-Choose the **Claude Code** client profile when generating the key, then add BuildOS as an MCP server. The Agents section shows this exact command (with your key filled in):
-
-```bash
-claude mcp add --transport http buildos https://build-os.com/mcp/buildos --header "Authorization: Bearer boca_your_one_time_secret"
-```
-
-Restart Claude Code and BuildOS tools appear. Then prompt:
-
-> "Connect to BuildOS and list my projects."
-
-When you pick a project, ask it to call `get_onto_project_status` before deeper reads or writes — it's a compact, git-status-style snapshot of the project.
-
-**Prefer not to paste a key?** Run the same command without `--header`:
+The plugin handles the server setup. For a **manual OAuth connection** without the plugin, run:
 
 ```bash
 claude mcp add --transport http buildos https://build-os.com/mcp/buildos
 ```
 
-Then run `/mcp` inside Claude Code and follow the browser login flow. Claude Code discovers BuildOS's OAuth metadata, and you approve scope and projects — no token stored locally.
+Open `/mcp` in Claude Code, select that server, and sign in with the BuildOS account that joined the project. A manually configured server for the same endpoint can take precedence over the plugin. Run the project check on the active server.
 
 **Working from a checkout of this repository?** Keep the key in the macOS Keychain and let the stdio bridge launcher read it, so nothing secret lands in `~/.claude.json`:
 
@@ -173,11 +159,11 @@ There are two different paths:
 - **Claude Desktop / local MCP hosts** can use direct remote HTTP MCP if supported, or the local stdio bridge in `packages/buildos-mcp-server` when the client expects a local process.
 - **Claude browser or cloud-brokered remote connectors** authenticate with OAuth, not a pasted token. Browser chat is not a secret store, and Claude's cloud cannot read your local env.
 
-For browser/cloud clients, add **`https://build-os.com/mcp/buildos`** as a custom/remote MCP connector. BuildOS publishes OAuth metadata, so the client takes you through a consent screen where you pick scope and projects, then issues its own token behind the scenes. Nothing to copy or paste.
+For step-by-step browser setup, open the [Claude chat guide](/integrations/claude-web) or the [Claude Code cloud guide](/integrations/claude-code-web). Add **`https://build-os.com/mcp/buildos`** as a custom/remote MCP connector. BuildOS publishes OAuth metadata, so the client takes you through a consent screen where you pick scope and projects, then issues its own token behind the scenes. Nothing to copy or paste.
 
 ## Setting it up in Codex
 
-Choose **Codex CLI / IDE** when generating the key. Add BuildOS to `~/.codex/config.toml` and keep the secret in your environment:
+For OAuth, follow the [Codex terminal guide](/integrations/codex). If you administer a **manual agent key** instead, choose **Codex CLI / IDE** when generating it. Add BuildOS to `~/.codex/config.toml` and keep the secret in your environment:
 
 ```toml
 [mcp_servers.buildos]
@@ -204,9 +190,9 @@ The Custom GPT can then run `call.dial → tools/list → tools/call → call.ha
 
 For shared GPTs or workspace-wide installs, use OAuth instead of a single bearer token.
 
-## Setting it up in ChatGPT Developer Mode
+## Setting up a custom MCP connection in ChatGPT
 
-Choose **ChatGPT Developer Mode** only when you are building a remote MCP connector. Developer Mode is the right path for MCP tools in ChatGPT, but it should be backed by remote MCP and OAuth, not a pasted BuildOS bearer token.
+For a custom MCP connection, use the setup supported by your ChatGPT workspace and choose OAuth. [OpenAI’s current custom MCP instructions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 Use `https://build-os.com/mcp/buildos?profile=chatgpt_data_app` when ChatGPT should only search and fetch BuildOS context. Use `https://build-os.com/mcp/buildos` only for trusted full-tool connectors where the OAuth grant and BuildOS scope allow the requested writes.
 

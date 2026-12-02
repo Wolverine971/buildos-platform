@@ -24,7 +24,13 @@ import { FakeDb, type FakeRow } from './cross-user-isolation.test-helpers';
 
 const calendarExecutorCalls = vi.hoisted(() => [] as Array<{ method: string; args: unknown }>);
 const docTreeCalls = vi.hoisted(() => [] as Array<unknown[]>);
+const sendEmail = vi.hoisted(() => vi.fn(async () => ({ success: true })));
 
+vi.mock('$lib/services/email-service', () => ({
+	EmailService: class {
+		sendEmail = sendEmail;
+	}
+}));
 vi.mock('@buildos/shared-agent-ops/ops/async-activity-logger', () => ({
 	logCreateAsync: vi.fn(async () => undefined),
 	logUpdateAsync: vi.fn(async () => undefined)
@@ -736,6 +742,7 @@ function failed(result: Record<string, unknown>): boolean {
 
 beforeEach(async () => {
 	db = seed();
+	sendEmail.mockClear();
 	calendarExecutorCalls.length = 0;
 	docTreeCalls.length = 0;
 	scope = (await resolveEffectiveAgentProjectScope({
@@ -1759,6 +1766,46 @@ describe('asking the owner and checking back (tasker 140)', () => {
 		}
 	});
 
+	it.each([
+		{ mode: 'read_write', project: 'W', status: 'ready', offersCreate: true },
+		{ mode: 'read_write', project: 'S', status: 'needs_owner', offersCreate: true },
+		{ mode: 'read_only', project: 'W', status: 'needs_you', offersCreate: false }
+	] as const)(
+		'checks a shared project from a $mode connection ($project → $status) without changing it',
+		async ({ mode, project, status, offersCreate }) => {
+			await rescope(mode);
+			const tools = getBuildosAgentGatewayTools(scope).map((tool) => tool.name);
+			expect(tools).toContain('check_project_access');
+			expect(tools.includes('create_onto_task')).toBe(offersCreate);
+			const result = await people('check_project_access', {
+				project_id: PROJECT[project].id,
+				intent: 'write'
+			});
+			expect(result.result).toMatchObject({ project_id: PROJECT[project].id, status });
+			if (status === 'ready') expect(result.result).toMatchObject({ can_write: true });
+			expect(
+				db.writes.filter(({ table }) =>
+					['onto_tasks', 'onto_documents', 'people_requests'].includes(table)
+				)
+			).toEqual([]);
+			expect(db.rpcCalls.map(({ name }) => name)).not.toContain(
+				'create_project_upgrade_request'
+			);
+		}
+	);
+
+	it('distinguishes project write access from permission to create a task', async () => {
+		scope = { ...scope, allowed_ops: ['onto.document.create'] };
+		const result = await people('check_project_access', {
+			project_id: PROJECT.W.id,
+			intent: 'write'
+		});
+		expect(result.result).toMatchObject({ status: 'ready', can_write: true });
+		const tools = getBuildosAgentGatewayTools(scope).map(({ name }) => name);
+		expect(tools).toContain('create_onto_document');
+		expect(tools).not.toContain('create_onto_task');
+	});
+
 	it('request_project_access asks as this person and connection; check then says waiting', async () => {
 		db.rpcs.create_project_upgrade_request = (args) => {
 			db.table('people_requests').push({
@@ -1782,6 +1829,10 @@ describe('asking the owner and checking back (tasker 140)', () => {
 			note: 'Need to update the launch task'
 		});
 		expect(sent.result).toMatchObject({ status: 'sent' });
+		expect(sendEmail).toHaveBeenCalledTimes(1);
+		expect(sendEmail).toHaveBeenCalledWith(
+			expect.objectContaining({ to: 'dj-secret@example.com', userId: USER.dj })
+		);
 		const rpc = db.rpcCalls.find((entry) => entry.name === 'create_project_upgrade_request');
 		expect(rpc?.args).toMatchObject({
 			p_project_ids: [PROJECT.O.id],

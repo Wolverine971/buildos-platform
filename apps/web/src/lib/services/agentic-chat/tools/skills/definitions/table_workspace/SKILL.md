@@ -96,6 +96,7 @@ After a table read or write, report:
 ### Create a table
 
 - `create_onto_table({ project_id, title: "Job applications", columns: [{ name: "Company", type: "text" }, { name: "Status", type: "select", options: { choices: ["Applied", "Interview", "Offer", "Rejected"] } }], rows: [{ "Company": "Stripe", "Status": "Applied" }] })`, or pass csv for pasted data.
+- When importing a spreadsheet with a known original link, pass it in `source_url`. BuildOS records the import time and shows the link on the table.
 
 ## Provenance
 

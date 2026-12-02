@@ -132,7 +132,7 @@ export const PEOPLE_TOOLS: BuildosAgentToolDefinition[] = [
 	{
 		name: 'check_project_access',
 		description:
-			'Where this connection stands in one project right now, without trying a change: ready (go ahead), needs_you (show your person the link), needs_owner (ask your person, then request_project_access), waiting_on_owner (a request is waiting; pick the task back up once they answer), owner_said_no, or not_found. Call it instead of retrying a refused change, and to resume after asking.',
+			'Check this connection’s access to one project without changing anything. To verify a write, use intent write and also check that this same server offers the requested tool. For needs_you, show the supplied next step. For needs_owner, ask your person before sending a request. For waiting_on_owner, check again after the owner answers. Respect owner_said_no and report not_found as returned.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -173,7 +173,10 @@ function readHandle(args: Record<string, unknown>): string | null {
 /** A handle, or a pasted page link (build-os.com/@handle, its .json, with ?query or #hash). */
 function readProfileHandle(args: Record<string, unknown>): string | null {
 	if (typeof args.handle !== 'string') return null;
-	const path = args.handle.trim().replace(/[?#].*$/, '').replace(/\/+$/, '');
+	const path = args.handle
+		.trim()
+		.replace(/[?#].*$/, '')
+		.replace(/\/+$/, '');
 	const last = path.slice(path.lastIndexOf('/') + 1).replace(/\.json$/i, '');
 	return readHandle({ handle: last });
 }
@@ -662,7 +665,10 @@ async function checkProjectAccess(params: {
 						lane: 'Someone else owns this project: add tasks and documents, and change only the ones your person created or is assigned to.'
 					}
 				: {}),
-			next_step: intent === 'write' ? 'Go ahead and make the change.' : 'Go ahead.'
+			next_step:
+				intent === 'write'
+					? 'Project access is ready. Check that this connection offers the tool for the requested change.'
+					: 'Go ahead.'
 		});
 	}
 

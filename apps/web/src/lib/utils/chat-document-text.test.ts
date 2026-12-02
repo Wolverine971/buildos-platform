@@ -1,6 +1,6 @@
 // apps/web/src/lib/utils/chat-document-text.test.ts
 import { describe, expect, it } from 'vitest';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import {
 	CHAT_DOCUMENT_MAX_CHARS,
 	chatDocumentKind,
@@ -170,5 +170,80 @@ describe('readChatDocument', () => {
 		await expect(readChatDocument(new File(['  \n '], 'empty.txt'))).rejects.toThrow(
 			"empty.txt couldn't be read."
 		);
+	});
+});
+
+describe('spreadsheet import fidelity', () => {
+	it.each([true, false])(
+		'decodes Unicode TSV and keeps empty edge cells (little endian %s)',
+		async (littleEndian) => {
+			const source = '\tDue\r\nRevisión\t\r\n';
+			const bytes = new Uint8Array(2 + source.length * 2);
+			bytes.set(littleEndian ? [0xff, 0xfe] : [0xfe, 0xff]);
+			const view = new DataView(bytes.buffer);
+			for (let index = 0; index < source.length; index++)
+				view.setUint16(2 + index * 2, source.charCodeAt(index), littleEndian);
+			const doc = await readChatDocument(new File([bytes], 'Plan.tsv'));
+			expect(doc.text).toBe('\tDue\nRevisión\t');
+			expect(doc.summary).toBe('2 rows');
+		}
+	);
+
+	it('keeps a quoted multiline CSV record whole when the next record will not fit', async () => {
+		const first = 'Task,Notes\nPlan,"First line\nsecond line"';
+		const doc = await readChatDocument(
+			new File(
+				[first + '\nReview,"starts\n' + 'x'.repeat(CHAT_DOCUMENT_MAX_CHARS) + '"'],
+				'Plan.csv'
+			)
+		);
+		expect(doc.text).toBe(first + '\n(first 2 rows of 3)');
+		expect(doc.summary).toBe('3 rows');
+	});
+
+	it('marks a single oversized first row as partial', async () => {
+		const doc = await readChatDocument(
+			new File(['x'.repeat(CHAT_DOCUMENT_MAX_CHARS + 20)], 'Plan.csv')
+		);
+		expect(doc.truncated).toBe(true);
+		expect(formatChatDocumentBlock(doc)).toContain('shortened to fit');
+		expect(doc.text).toContain('first row is partial');
+	});
+
+	it('keeps row positions after a self-closing empty Excel row', () => {
+		const base = unzipSync(workbook());
+		base['xl/worksheets/sheet1.xml'] = strToU8(
+			'<worksheet><sheetData><row r="1"/><row r="2"><c r="A2" t="inlineStr"><is><t>Review</t></is></c></row></sheetData></worksheet>'
+		);
+		expect(readXlsxSheets(zipSync(base))[0]?.rows).toEqual([[], ['Review']]);
+	});
+
+	it('discloses excluded visible worksheets and populated columns in the attachment', async () => {
+		const entries = unzipSync(workbook());
+		const sheetIds = Array.from({ length: 9 }, (_, i) => i + 1);
+		entries['xl/workbook.xml'] = strToU8(
+			'<workbook><sheets>' +
+				sheetIds
+					.map((id) => `<sheet name="Schedule ${id}" sheetId="${id}" r:id="rId${id}"/>`)
+					.join('') +
+				'</sheets></workbook>'
+		);
+		entries['xl/_rels/workbook.xml.rels'] = strToU8(
+			'<Relationships>' +
+				sheetIds
+					.map((id) => `<Relationship Id="rId${id}" Target="worksheets/sheet${id}.xml"/>`)
+					.join('') +
+				'</Relationships>'
+		);
+		for (const id of sheetIds)
+			entries[`xl/worksheets/sheet${id}.xml`] = strToU8(
+				'<worksheet><sheetData><row r="1"><c r="A1"><v>7</v></c><c r="BI1"><v>8</v></c></row></sheetData></worksheet>'
+			);
+		const doc = await readChatDocument(
+			new File([new Uint8Array(zipSync(entries))], 'Plan.xlsx')
+		);
+		expect(doc.truncated).toBe(true);
+		expect(doc.summary).toContain('first 8 worksheets');
+		expect(doc.summary).toContain('first 60 columns');
 	});
 });

@@ -2338,7 +2338,7 @@
 							tabindex="0"
 						>
 							<h2 class="sr-only">People in this project</h2>
-							<div class="mx-auto max-w-3xl py-2">
+							<div class="mx-auto max-w-5xl py-2">
 								<ProjectPeopleTab
 									projectId={project.id}
 									projectName={project.name}

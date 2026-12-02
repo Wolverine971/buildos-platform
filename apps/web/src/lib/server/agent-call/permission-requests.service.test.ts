@@ -149,6 +149,9 @@ describe('get_buildos_permissions workspace', () => {
 			'Never create a project to hold a single item'
 		);
 		// Edit requests are off: the status still answers, with no capabilities.
+		expect(result.edit_review_enabled).toBe(false);
+		expect(result.direct_access).toMatchObject({ mode: 'read_write' });
+		expect(result.next_step).toContain('direct tools');
 		expect(result.scoped_grants).toEqual([]);
 		expect(result.capabilities).toEqual([]);
 	});
@@ -184,5 +187,7 @@ describe('get_buildos_permissions workspace', () => {
 	it('says nothing about the Workspace to a read-only connection', async () => {
 		const result = await status({ mode: 'read_only', project_ids: [WS] }, 'all_unrestricted');
 		expect(result).not.toHaveProperty('workspace');
+		expect(result.direct_access).toEqual({ mode: 'read_only', can_create_project: false });
+		expect(result.next_step).toContain('check_project_access');
 	});
 });

@@ -70,7 +70,7 @@ export function tableErrorResponse(error: unknown): Response | null {
 }
 
 export const TABLE_DOCUMENT_HEAD_COLUMNS =
-	'id, project_id, type_key, title, description, state_key, updated_at, archived_at, props';
+	'id, project_id, type_key, title, description, state_key, created_at, updated_at, archived_at, props';
 
 type DocumentHeadRow = {
 	id: string;
@@ -79,6 +79,7 @@ type DocumentHeadRow = {
 	title: string | null;
 	description: string | null;
 	state_key: string | null;
+	created_at?: string;
 	updated_at: string;
 	archived_at?: string | null;
 	props?: unknown;
@@ -92,17 +93,18 @@ export function toTableDocumentSummary(row: DocumentHeadRow): TableDocumentSumma
 		description: row.description ?? null,
 		type_key: row.type_key ?? 'document.table',
 		state_key: row.state_key ?? null,
+		created_at: row.created_at,
 		updated_at: row.updated_at,
 		archived_at: row.archived_at ?? null
 	};
 }
 
-function readSchemaFromProps(props: unknown): TableSchema {
+function readSchemaFromProps(props: unknown, documentCreatedAt?: string): TableSchema {
 	const table =
 		props && typeof props === 'object' && !Array.isArray(props)
 			? (props as Record<string, unknown>).table
 			: undefined;
-	return normalizeTableSchema(table);
+	return normalizeTableSchema(table, documentCreatedAt);
 }
 
 export type TableHeadAccess = {
@@ -216,7 +218,7 @@ export async function requireTableHeadAccess(
 		actorId: actorResult.actor.actorId,
 		projectId: row.project_id,
 		document: toTableDocumentSummary(row),
-		schema: readSchemaFromProps(row.props)
+		schema: readSchemaFromProps(row.props, row.created_at)
 	};
 }
 

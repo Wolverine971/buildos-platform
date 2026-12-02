@@ -27,6 +27,7 @@
 	import { goto } from '$app/navigation';
 	import {
 		coerceCellValue,
+		isTableImportSource,
 		type LoadedTable,
 		type TableCellValue,
 		type TableColumn,
@@ -56,6 +57,7 @@
 	import TableRecordCards from './TableRecordCards.svelte';
 	import TableRowDetail from './TableRowDetail.svelte';
 	import TableToolbar from './TableToolbar.svelte';
+	import TableImportSource from './TableImportSource.svelte';
 	import TablePopover from './TablePopover.svelte';
 	import TableColumnMenu from './TableColumnMenu.svelte';
 	import TableAddColumn from './TableAddColumn.svelte';
@@ -626,6 +628,17 @@
 					<p class="px-1 text-sm text-muted-foreground">{table.document.description}</p>
 				{/if}
 			</header>
+		{/if}
+
+		{#if schema.source && isTableImportSource(schema.source)}
+			{#key documentId}
+				<TableImportSource
+					source={schema.source}
+					revision={schema.revision}
+					{readonly}
+					onSave={(url, revision) => controller.updateSourceUrl(url, revision)}
+				/>
+			{/key}
 		{/if}
 
 		<TableToolbar

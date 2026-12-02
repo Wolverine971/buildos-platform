@@ -90,6 +90,14 @@ export function inviteeAgentSentence(access: string | null | undefined): string 
 	}
 }
 
+/** A guide for this project. The fragment supplies context only; it grants no access. */
+export function projectAgentSetupPath(projectId: string | null, intent?: 'read' | 'write'): string {
+	const fragment = new URLSearchParams();
+	if (projectId) fragment.set('project', projectId);
+	if (intent) fragment.set('intent', intent);
+	return fragment.size ? '/integrations#' + fragment.toString() : '/integrations';
+}
+
 /** How long an invite link lasts, as the owner picks it. */
 export const INVITE_LINK_DAY_CHOICES = [1, 7, 30] as const;
 export const DEFAULT_INVITE_LINK_DAYS = 7;

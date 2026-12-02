@@ -9,6 +9,7 @@
 	import {
 		inviteLinkProblem,
 		inviteeAgentSentence,
+		projectAgentSetupPath,
 		inviteeRoleSentence,
 		roleWithArticle,
 		shortDate
@@ -102,9 +103,12 @@
 				if (result.status === 'already_member') {
 					toastService.success(projectArrivalMessage(name, result.status));
 				}
-				await goto(projectArrivalHref(result.project_id, result.status), {
-					invalidateAll: true
-				});
+				await goto(
+					projectArrivalHref(result.project_id, result.status, result.agent_access),
+					{
+						invalidateAll: true
+					}
+				);
 				return;
 			}
 			if (result.status === 'rejoin_requested' || result.status === 'rejoin_pending') {
@@ -206,6 +210,15 @@
 						<p class="text-sm text-muted-foreground">
 							{inviteeAgentSentence(active.agent_access)}
 						</p>
+						{#if active.agent_access === 'read' || active.agent_access === 'write'}
+							<a
+								href={projectAgentSetupPath(active.project_id, active.agent_access)}
+								target="_blank"
+								rel="noreferrer"
+								class="text-sm text-accent underline underline-offset-4"
+								>Agent setup guide for after you join</a
+							>
+						{/if}
 						{#if until && !active.already_member}
 							<p class="text-xs text-muted-foreground">
 								This link works until {until}.

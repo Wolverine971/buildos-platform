@@ -1160,6 +1160,7 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 			'columns',
 			'rows',
 			'csv',
+			'source_url',
 			'parent_id'
 		]
 	},
@@ -1185,6 +1186,7 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 			'title',
 			'description',
 			'column_changes',
+			'source_url',
 			'fill_ai_columns',
 			'archived'
 		]

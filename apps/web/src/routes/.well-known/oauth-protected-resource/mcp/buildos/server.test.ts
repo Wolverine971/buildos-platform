@@ -9,9 +9,9 @@ import { GET } from './+server';
  * path. Clients reject the connector if it drifts.
  */
 describe('GET /.well-known/oauth-protected-resource/mcp/buildos', () => {
-	async function fetchMetadata(origin: string) {
+	async function fetchMetadata(origin: string, suffix = '') {
 		const response = await GET({
-			url: new URL(`${origin}/.well-known/oauth-protected-resource/mcp/buildos`)
+			url: new URL(`${origin}/.well-known/oauth-protected-resource/mcp/buildos${suffix}`)
 		} as unknown as RequestEvent);
 		return { response, body: await response.json() };
 	}
@@ -26,6 +26,13 @@ describe('GET /.well-known/oauth-protected-resource/mcp/buildos', () => {
 		const { body } = await fetchMetadata('https://build-os.com');
 		expect(body.scopes_supported).toEqual(['buildos.read', 'buildos.write', 'offline_access']);
 		expect(body.bearer_methods_supported).toEqual(['header']);
+	});
+
+	it('advertises the exact lookup URL and its read-only OAuth scopes', async () => {
+		const query = '?profile=chatgpt_data_app';
+		const { body } = await fetchMetadata('https://build-os.com', query);
+		expect(body.resource).toBe('https://build-os.com/mcp/buildos' + query);
+		expect(body.scopes_supported).toEqual(['buildos.read', 'offline_access']);
 	});
 
 	it('derives the resource from the request origin', async () => {

@@ -4,9 +4,14 @@ export type ProjectArrivalStatus = 'joined' | 'rejoined' | 'already_member';
 
 export function projectArrivalHref(
 	projectId: string,
-	status: ProjectArrivalStatus = 'joined'
+	status: ProjectArrivalStatus = 'joined',
+	agentAccess?: string | null
 ): string {
-	return `/projects/${encodeURIComponent(projectId)}${status === 'already_member' ? '' : '?joined=1'}`;
+	const project = '/projects/' + encodeURIComponent(projectId);
+	if (status === 'already_member') return project;
+	const arrival = new URLSearchParams({ joined: '1' });
+	if (agentAccess === 'read' || agentAccess === 'write') arrival.set('agentSetup', agentAccess);
+	return project + '?' + arrival;
 }
 
 export function projectArrivalMessage(

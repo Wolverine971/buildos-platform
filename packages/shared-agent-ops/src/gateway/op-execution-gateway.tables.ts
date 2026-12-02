@@ -27,9 +27,12 @@ import {
 	buildTableSchema,
 	coerceRowInput,
 	isRecord,
+	isTableImportSource,
 	normalizeUrlText,
+	parseTableSourceUrl,
 	resolveColumn,
-	withNewChoices
+	withNewChoices,
+	withTableSourceUrl
 } from '../tables/table-schema';
 import { computeColumnTotals, queryTable } from '../tables/table-query';
 import { inferColumns, parseDelimitedText, tableToCsv } from '../tables/table-csv';
@@ -217,6 +220,10 @@ function tableSummary(
 		type_key: document.type_key,
 		state_key: document.state_key,
 		updated_at: document.updated_at,
+		...(isTableImportSource(schema.source) && {
+			imported_at: schema.source?.created_at ?? document.created_at,
+			source_url: schema.source?.url
+		}),
 		archived:
 			overrides.archived ??
 			(Boolean(document.archived_at) || document.state_key === 'archived'),
@@ -567,6 +574,9 @@ export async function createTable(context: ToolExecutionContext, args: Record<st
 	if (errors.length > 0) {
 		throw validationError('Some values do not fit their columns; nothing was created.', errors);
 	}
+	if (args.source_url !== undefined && !csvText && !rows.length) {
+		throw validationError('Pass the imported csv or rows with source_url.');
+	}
 
 	if (parentId) {
 		const { data: parent, error: parentError } = await context.admin
@@ -601,7 +611,8 @@ export async function createTable(context: ToolExecutionContext, args: Record<st
 			rows: rows as Record<string, unknown>[],
 			parentId,
 			source: {
-				kind: csvText ? 'csv' : 'agent',
+				kind: csvText ? 'csv' : args.source_url !== undefined ? 'paste' : 'agent',
+				...(args.source_url !== undefined && { url: parseTableSourceUrl(args.source_url) }),
 				created_at: new Date().toISOString(),
 				origin_entity: context.chatSessionId
 					? { kind: 'chat_session', id: context.chatSessionId }
@@ -728,8 +739,11 @@ async function resumeColumnRows(
 		const remainingIds = new Set(
 			columnPlan.rowOps.slice(appliedOps).flatMap((op) => ('row_id' in op ? [op.row_id] : []))
 		);
+		// The first batch already installed the planned source along with its column changes.
 		const remaining = applyColumnChanges(
-			original.schema,
+			columnPlan.schema.source
+				? { ...original.schema, source: columnPlan.schema.source }
+				: original.schema,
 			fresh.table.rows.filter((row) => remainingIds.has(row.id)),
 			changes
 		);
@@ -802,20 +816,27 @@ export async function updateTable(context: ToolExecutionContext, args: Record<st
 	if (
 		title === undefined &&
 		description === undefined &&
+		args.source_url === undefined &&
 		!hasColumnChanges &&
 		fillColumns.length === 0 &&
 		archived === undefined
 	) {
 		throw new ExternalToolGatewayError(
 			'VALIDATION_ERROR',
-			'Pass at least one change: title, description, column_changes, fill_ai_columns, or archived.'
+			'Pass at least one change: title, description, source_url, column_changes, fill_ai_columns, or archived.'
 		);
 	}
 
 	const plan = (table: LoadedTable) => {
-		if (!hasColumnChanges) return null;
+		if (!hasColumnChanges && args.source_url === undefined) return null;
 		try {
-			return applyColumnChanges(table.schema, table.rows, columnChanges!);
+			const schema =
+				args.source_url === undefined
+					? table.schema
+					: withTableSourceUrl(table.schema, args.source_url);
+			return hasColumnChanges
+				? applyColumnChanges(schema, table.rows, columnChanges!)
+				: { schema, rowOps: [], warnings: [] };
 		} catch (error) {
 			throw tableErrorToGatewayError(error);
 		}
@@ -1023,6 +1044,7 @@ export async function updateTable(context: ToolExecutionContext, args: Record<st
 	const changed: string[] = [];
 	if (title !== undefined) changed.push('title');
 	if (description !== undefined) changed.push('description');
+	if (args.source_url !== undefined) changed.push('source link');
 	if (receipt && receipt.columns_changed.length > 0) {
 		changed.push(`columns (${receipt.columns_changed.join(', ')})`);
 	}

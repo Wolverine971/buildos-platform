@@ -5,6 +5,7 @@
 // build the create / append payloads. Structured parsing only.
 import {
 	inferColumns,
+	normalizeUrlText,
 	parseDelimitedText,
 	TABLE_LIMITS,
 	type TableCellValue,
@@ -12,7 +13,7 @@ import {
 	type TableColumnType,
 	type TableSchema
 } from '@buildos/shared-agent-ops/tables';
-import type { CreateTableInput } from './table-client';
+import { TableClientError, type CreateTableInput } from './table-client';
 import type { CoerceCell } from './table-grid-model';
 import { isEditableColumn } from './table-cell-format';
 import { findColumn, orderedVisibleColumns } from './table-view-model';
@@ -152,11 +153,17 @@ export function buildCreatePayload(args: {
 	columns: TableColumnInput[];
 	sourceKind: 'paste' | 'csv';
 	filename?: string;
+	sourceUrl?: string;
 }): CreateTableInput {
 	const overridden = args.columns.some(
 		(column, index) => column.type !== args.preview.columns[index]?.type
 	);
 	const truncated = args.preview.warnings.length > 0;
+	const rawUrl = args.sourceUrl?.trim();
+	const url = rawUrl ? normalizeUrlText(rawUrl) : null;
+	if (rawUrl && !url) {
+		throw new TableClientError('Enter a valid web address for the source link.', 400, null);
+	}
 	const base: CreateTableInput = {
 		project_id: args.projectId,
 		title: args.title.trim() || 'Untitled table',
@@ -164,6 +171,7 @@ export function buildCreatePayload(args: {
 		parent_id: args.parentId ?? undefined,
 		source: {
 			kind: args.sourceKind,
+			...(url ? { url } : {}),
 			...(args.filename ? { filename: args.filename } : {})
 		}
 	};

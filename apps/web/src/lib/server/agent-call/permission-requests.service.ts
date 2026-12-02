@@ -38,7 +38,7 @@ export const PERMISSION_CONTROL_TOOLS: BuildosAgentToolDefinition[] = [
 	{
 		name: 'get_buildos_permissions',
 		description:
-			"Get current connection permission status and request capabilities, and the user's Workspace (workspace.project_id): where a note, doc, or task goes when no project fits.",
+			"Get the current connection scope for direct actions, separate edit-review capabilities, and the user's Workspace (workspace.project_id): where a note, doc, or task goes when no project fits.",
 		inputSchema: emptySchema
 	},
 	{
@@ -446,15 +446,27 @@ export class PermissionRequestService {
 			}),
 			this.workspace()
 		]);
+		const directOps = this.scope.allowed_ops ?? defaultAllowedOpsForMode(this.scope.mode);
+		const canCreateProject =
+			this.scope.mode === 'read_write' && directOps.includes('onto.project.create');
+		let nextStep =
+			'This connection has read-only base access. For a change in an existing project, call check_project_access with its ID and intent write.';
+		if (this.scope.mode === 'read_write') {
+			nextStep =
+				'Use the direct tools this connection offers. For work in an existing project, call check_project_access with its ID and intent write.';
+		} else if (grants?.length) {
+			nextStep = 'Use the approved scoped update tools with a stable idempotency_key.';
+		} else if (grants) {
+			nextStep +=
+				' For a supported one-time edit, submit the exact change with request_buildos_permission.';
+		}
 		return {
 			legacy_scope: this.scope,
+			direct_access: { mode: this.scope.mode, can_create_project: canCreateProject },
+			edit_review_enabled: grants !== null,
 			scoped_grants: grants ?? [],
 			capabilities: grants ? ['document.edit.v1', 'task.edit.v1'] : [],
-			next_step: !grants
-				? 'Edit requests are not enabled for this BuildOS deployment.'
-				: grants.length
-					? 'Use the scoped update tools with a stable idempotency_key.'
-					: 'Submit a specific edit with request_buildos_permission.',
+			next_step: nextStep,
 			identity_boundary: 'Ongoing access is shared by chats using this connection.',
 			...(workspace ? { workspace } : {})
 		};

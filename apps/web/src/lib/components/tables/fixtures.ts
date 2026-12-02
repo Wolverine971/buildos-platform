@@ -546,6 +546,10 @@ export function createMemoryTableClient(
 			}
 			if (input.title !== undefined) table.document.title = input.title;
 			if (input.description !== undefined) table.document.description = input.description;
+			if (input.source_url !== undefined && table.schema.source) {
+				if (input.source_url === null) delete table.schema.source.url;
+				else table.schema.source.url = input.source_url;
+			}
 			if (input.views !== undefined) table.schema.views = input.views;
 			if (input.primary_column_id !== undefined)
 				table.schema.primary_column_id = input.primary_column_id;

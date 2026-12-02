@@ -232,6 +232,31 @@ describe('BuildOS MCP connector endpoint helpers', () => {
 			expect(response.headers.get('WWW-Authenticate')).toContain('offline_access');
 		});
 
+		it('points the ChatGPT lookup client to matching read-only discovery on GET and POST', async () => {
+			const profile = 'chatgpt_data_app';
+			const url = new URL(MCP_URL.href + '?profile=' + profile);
+			const get = await handleBuildosMcpGet({
+				admin: missAdmin(),
+				request: new Request(url),
+				url
+			});
+			const post = await mcpPostProfile(
+				missAdmin(),
+				{ jsonrpc: '2.0', id: 1, method: 'tools/list' },
+				profile
+			);
+			for (const response of [get, post]) {
+				expect(response.status).toBe(401);
+				expect(response.headers.get('WWW-Authenticate')).toContain(
+					'scope="buildos.read offline_access"'
+				);
+				expect(response.headers.get('WWW-Authenticate')).toContain(
+					'oauth-protected-resource/mcp/buildos?profile=chatgpt_data_app"'
+				);
+			}
+			expect((await get.json()).resource).toBe(url.href);
+		});
+
 		it('returns 405 for an authenticated GET because v1 offers no SSE stream', async () => {
 			const response = await mcpGet(
 				staticKeyAdmin({ scope_mode: 'read_only' }),
@@ -866,6 +891,36 @@ describe('BuildOS MCP connector endpoint helpers', () => {
 				gatewayMocks.executeBuildosAgentGatewayTool.mock.calls[0]
 			)[0];
 			expect(callArgs.arguments).toEqual({ task_id: 't1' });
+		});
+
+		it('verifies a project link through fetch even when the project has no searchable records', async () => {
+			const id = '10000000-0000-4000-8000-000000000001';
+			gatewayMocks.executeBuildosAgentGatewayTool.mockResolvedValue({
+				op: 'onto.project.get',
+				ok: true,
+				result: { project: { id, name: 'Empty project' } }
+			});
+			const response = await mcpPostProfile(
+				staticKeyAdmin({ scope_mode: 'read_only' }),
+				{
+					jsonrpc: '2.0',
+					id: 44,
+					method: 'tools/call',
+					params: { name: 'fetch', arguments: { id: 'project:' + id } }
+				},
+				'chatgpt_data_app',
+				STATIC_KEY_HEADER
+			);
+			expect((await response.json()).result.structuredContent).toMatchObject({
+				title: 'Empty project',
+				url: 'https://build-os.com/projects/' + id
+			});
+			expect(gatewayMocks.executeBuildosAgentGatewayTool).toHaveBeenCalledExactlyOnceWith(
+				expect.objectContaining({
+					arguments: { project_id: id },
+					scope: expect.objectContaining({ mode: 'read_only' })
+				})
+			);
 		});
 
 		it('rejects a malformed fetch id without calling the gateway', async () => {

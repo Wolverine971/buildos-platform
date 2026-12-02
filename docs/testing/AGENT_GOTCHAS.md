@@ -14,6 +14,9 @@
 
 ## Local dev touches production
 
+- Web tests can send transactional email through the configured Gmail account even with an
+  in-memory database. Mock `EmailService` or inject a fake mailer before exercising a send.
+  The cross-user isolation test previously sent to `dj-secret@example.com` and bounced back to DJ.
 - Local web and worker dev read and write the **production** database. `supabase db query
 --linked` is production too.
 - A local worker (`pnpm --filter @buildos/worker dev`) reads the prod queue: a local capture can
