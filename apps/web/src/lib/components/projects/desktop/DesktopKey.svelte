@@ -1,8 +1,7 @@
 <!-- apps/web/src/lib/components/projects/desktop/DesktopKey.svelte -->
 <!--
-	What the tile colors and the bar mean, in one quiet strip above the desktop. Each
-	item's tooltip gives the rule behind it. Unslop pass: the D bar and the red count left
-	the tiles, so they leave the key too.
+	What the tile colors and the bar mean, in one quiet strip under the tiles: reference,
+	not the first thing you read. Each item's tooltip gives the rule behind it.
 -->
 <script lang="ts">
 	import './desktop-colors.css';

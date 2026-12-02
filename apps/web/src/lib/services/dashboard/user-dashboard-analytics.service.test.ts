@@ -155,3 +155,77 @@ describe('dashboard recent items', () => {
 		}
 	});
 });
+
+describe('dashboard recent chats', () => {
+	it('adds the first user message to untitled chats with no summary, and only those', async () => {
+		const at = '2026-09-30T12:00:00.000Z';
+		const reads: Record<string, unknown>[] = [];
+		const messages: Record<string, string> = { 'chat-1': '  Plan the launch week  ' };
+		const from = vi.fn((table: string) => {
+			const filters: Record<string, unknown> = { table };
+			reads.push(filters);
+			const query: any = {
+				select: () => query,
+				eq: (column: string, value: unknown) => {
+					filters[column] = value;
+					return query;
+				},
+				order: () => query,
+				limit: () => query,
+				maybeSingle: async () => ({
+					data: messages[filters.session_id as string]
+						? { content: messages[filters.session_id as string] }
+						: null,
+					error: null
+				})
+			};
+			return query;
+		});
+		const chat = (id: string, extra: Record<string, unknown> = {}) => ({
+			id,
+			title: 'Untitled chat session',
+			summary: null,
+			context_type: 'global',
+			context_label: 'Chat session in global context',
+			last_activity_at: at,
+			...extra
+		});
+		const supabase = {
+			from,
+			rpc: vi.fn(async () => ({
+				data: {
+					snapshot: {},
+					attention: {},
+					recent: {
+						chatSessions: [
+							chat('chat-1'),
+							chat('chat-2', { title: 'Pricing ideas' }),
+							chat('chat-3', { summary: 'Sorted the inbox' }),
+							chat('chat-4')
+						]
+					}
+				},
+				error: null
+			}))
+		};
+
+		const { recent } = await getUserDashboardAnalytics(
+			supabase as never,
+			'user-1',
+			undefined,
+			'actor-1',
+			{ projectParents: false }
+		);
+
+		expect(reads).toEqual([
+			{ table: 'chat_messages', session_id: 'chat-1', role: 'user' },
+			{ table: 'chat_messages', session_id: 'chat-4', role: 'user' }
+		]);
+		expect(recent.chatSessions.map((session) => session.first_message)).toEqual([
+			'Plan the launch week',
+			undefined,
+			undefined,
+			undefined
+		]);
+	});
+});

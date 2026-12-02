@@ -35,6 +35,7 @@ The work crosses several owners and time zones. This brief deliberately contains
 
 Success means the team can see the current objective, understand the sequence of commitments, and recover the reasoning behind important changes without scheduling another status meeting.`;
 const CONTEXT_DOCUMENT_ID = '33333333-3333-4333-8333-333333333333';
+const THINKING_LOG_ID = '55555555-5555-4555-8555-555555555555';
 
 function apiResponse(data: Record<string, unknown>) {
 	return new Response(JSON.stringify({ success: true, data }), {
@@ -460,18 +461,21 @@ describe('ProjectWorkspace edge states', () => {
 		render(ProjectWorkspace, {
 			props: {
 				data: projectData({
+					// Not empty: an empty project shows its first-step screen instead of Start Here.
+					goals: goals(1),
 					context_document: contextDocument(),
 					documents: [projectDocument()]
 				}) as any
 			}
 		});
-		expect(await screen.findByText(/Snapshot out of date/)).toBeInTheDocument();
-		expect(screen.getByText('At last refresh:')).toBeInTheDocument();
+		expect(await screen.findByText(/Out of date · last refreshed/)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Update it' })).toBeInTheDocument();
+		expect(screen.getByText('Ship the launch email.')).toBeInTheDocument();
 		const refreshed = {
 			...contextDocument(),
 			content: contextDocument()
 				.content.replace('2026-07-22T12:00:00.000Z', '2026-08-15T12:00:00.000Z')
-				.replace('4 open tasks', '5 open tasks')
+				.replace('Ship the launch email.', 'Send the launch email to the waitlist.')
 		};
 		const documentReads = () =>
 			vi
@@ -494,9 +498,9 @@ describe('ProjectWorkspace edge states', () => {
 			vi.mocked(fetch).mockResolvedValueOnce(apiResponse({ document: refreshed }));
 			await fireEvent.focus(window);
 			await waitFor(() =>
-				expect(screen.queryByText(/Snapshot out of date/)).not.toBeInTheDocument()
+				expect(screen.queryByText(/Out of date · last refreshed/)).not.toBeInTheDocument()
 			);
-			expect(screen.getByText(/5 open tasks/)).toBeInTheDocument();
+			expect(screen.getByText('Send the launch email to the waitlist.')).toBeInTheDocument();
 		} finally {
 			clock.mockRestore();
 		}
@@ -646,12 +650,13 @@ describe('ProjectWorkspace edge states', () => {
 			name: 'Project workspace views'
 		});
 
-		const briefButton = screen.getByRole('button', {
-			name: 'Open Brief / Start Here'
-		});
-		expect(briefButton).toBeInTheDocument();
-		expect(screen.getByTitle('Open project graph')).toBeInTheDocument();
+		// Brief and Graph live in the options menu; the header keeps Share and the menu.
+		expect(
+			screen.queryByRole('button', { name: 'Open Brief / Start Here' })
+		).not.toBeInTheDocument();
+		expect(screen.queryByTitle('Open project graph')).not.toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Project options' })).toBeInTheDocument();
+		expect(screen.getByTitle('Share this project')).toBeInTheDocument();
 		const tabs = within(navigation).getAllByRole('tab');
 		expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
 			'Overview',
@@ -672,7 +677,8 @@ describe('ProjectWorkspace edge states', () => {
 		).not.toBeInTheDocument();
 		expect(container.querySelector('header .rounded-full')).not.toBeInTheDocument();
 
-		await fireEvent.click(briefButton);
+		await fireEvent.click(screen.getByRole('button', { name: 'Project options' }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: 'Brief / Start Here' }));
 		await waitFor(() => {
 			expect(screen.getByRole('dialog', { name: 'Brief / Start Here' })).toBeInTheDocument();
 		});
@@ -712,16 +718,21 @@ describe('ProjectWorkspace edge states', () => {
 	it('surfaces the live Start Here snapshot and deep-links to its canonical document', async () => {
 		render(ProjectWorkspace, {
 			props: {
-				data: projectData({ context_document: contextDocument() }) as any
+				data: projectData({ goals: goals(1), context_document: contextDocument() }) as any
 			}
 		});
 
 		const memory = await screen.findByRole('region', { name: 'Project memory' });
-		expect(within(memory).getByText('4 open tasks · 1 overdue')).toBeInTheDocument();
+		// One line: the next step. The "now" line and the doc's opening stay in the doc.
+		expect(within(memory).getByText('Next:')).toBeInTheDocument();
 		expect(within(memory).getByText('Ship the launch email.')).toBeInTheDocument();
+		expect(within(memory).queryByText('4 open tasks · 1 overdue')).not.toBeInTheDocument();
 		expect(
-			within(memory).getByText('This is the canonical project brief.')
-		).toBeInTheDocument();
+			within(memory).queryByText('This is the canonical project brief.')
+		).not.toBeInTheDocument();
+		// Not stale, so no freshness warning and a single button.
+		expect(within(memory).queryByText(/Out of date/)).not.toBeInTheDocument();
+		expect(within(memory).getAllByRole('button')).toHaveLength(1);
 		await waitFor(() => {
 			expect(mocks.trackLoopEvent).toHaveBeenCalledWith(
 				'memory_snapshot_shown',
@@ -750,11 +761,13 @@ describe('ProjectWorkspace edge states', () => {
 
 	it('recovers a missing Start Here document from the Overview', async () => {
 		render(ProjectWorkspace, {
-			props: { data: projectData() as any }
+			props: { data: projectData({ goals: goals(1) }) as any }
 		});
 
 		const memory = await screen.findByRole('region', { name: 'Project memory' });
-		expect(within(memory).getByText('Project memory is missing.')).toBeInTheDocument();
+		expect(
+			within(memory).getByText('This project has no Start Here doc yet.')
+		).toBeInTheDocument();
 		await fireEvent.click(within(memory).getByRole('button', { name: 'Create Start Here' }));
 
 		await waitFor(() => {
@@ -769,7 +782,7 @@ describe('ProjectWorkspace edge states', () => {
 			method: 'POST'
 		});
 		await waitFor(() => {
-			expect(within(memory).getByText('4 open tasks · 1 overdue')).toBeInTheDocument();
+			expect(within(memory).getByText('Ship the launch email.')).toBeInTheDocument();
 		});
 		expect(fetch).toHaveBeenCalledWith(`/api/onto/documents/${CONTEXT_DOCUMENT_ID}`, undefined);
 		expect(mocks.trackLoopEvent).toHaveBeenCalledWith(
@@ -815,10 +828,26 @@ describe('ProjectWorkspace edge states', () => {
 		expect(document.querySelector('[data-project-options-dismiss-layer]')?.parentElement).toBe(
 			document.body
 		);
+		expect(screen.getByRole('menuitem', { name: 'Brief / Start Here' })).toBeInTheDocument();
+		expect(screen.getByRole('menuitem', { name: 'Project graph' })).toBeInTheDocument();
 		expect(screen.getByRole('menuitem', { name: 'Share…' })).toBeInTheDocument();
 		expect(screen.getByRole('menuitem', { name: 'Edit project' })).toBeInTheDocument();
 		expect(screen.getByRole('menuitem', { name: 'Calendar settings' })).toBeInTheDocument();
 		expect(screen.getByRole('menuitem', { name: 'Delete project' })).toBeInTheDocument();
+		// The project memory chat stays reachable when the Start Here doc isn't stale.
+		expect(menu).toHaveClass('overflow-y-auto');
+		await waitFor(() => {
+			expect(screen.getByRole('menuitem', { name: 'Turn notifications off' })).toBeEnabled();
+		});
+		await fireEvent.click(screen.getByRole('menuitem', { name: 'Update project memory' }));
+		expect(mocks.trackLoopEvent).toHaveBeenCalledWith(
+			'memory_update_started',
+			'project',
+			expect.objectContaining({ project_id: PROJECT_ID })
+		);
+		expect(screen.queryByRole('menu', { name: 'Project options' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Project options' }));
+		await screen.findByRole('menu', { name: 'Project options' });
 		await waitFor(() => {
 			expect(screen.getByRole('menuitem', { name: 'Turn notifications off' })).toBeEnabled();
 		});
@@ -832,7 +861,8 @@ describe('ProjectWorkspace edge states', () => {
 						...projectData().project,
 						name: LONG_NAME,
 						description: LONG_BRIEF
-					}
+					},
+					goals: goals(1)
 				}) as any
 			}
 		});
@@ -854,8 +884,9 @@ describe('ProjectWorkspace edge states', () => {
 		expect(within(overview).queryByText('STATUS')).not.toBeInTheDocument();
 		expect(within(overview).queryByText('TARGET')).not.toBeInTheDocument();
 		expect(within(overview).getByRole('heading', { name: 'Progress' })).toBeInTheDocument();
-		expect(within(overview).getByText('Task completion')).toBeInTheDocument();
-		expect(within(overview).getByText('Milestone timeline')).toBeInTheDocument();
+		expect(within(overview).getByText(/^No tasks yet · Target Feb 28/)).toBeInTheDocument();
+		// No milestones: no timeline with only "Today" on it.
+		expect(within(overview).queryByText('Milestone timeline')).not.toBeInTheDocument();
 	});
 
 	it('keeps dense direction lists curated until the user asks for all items', async () => {
@@ -890,7 +921,7 @@ describe('ProjectWorkspace edge states', () => {
 		);
 	});
 
-	it('keeps an empty Overview compact and free of Brief or Activity content', async () => {
+	it('asks for the first task instead of showing a dashboard of zeros', async () => {
 		render(ProjectWorkspace, {
 			props: {
 				data: projectData({
@@ -907,22 +938,348 @@ describe('ProjectWorkspace edge states', () => {
 			}
 		});
 
-		await waitFor(() => {
-			expect(screen.getByText('No direction set yet')).toBeInTheDocument();
-		});
-
+		expect(
+			await screen.findByLabelText("What's the first thing you need to do?")
+		).toBeInTheDocument();
 		const overview = screen.getByRole('tabpanel', { name: 'Overview' });
-		expect(overview.querySelectorAll('.section-empty-state')).toHaveLength(3);
-		expect(overview.querySelector('.empty-row')).not.toBeInTheDocument();
+		expect(
+			within(overview).queryByRole('heading', { name: 'Progress' })
+		).not.toBeInTheDocument();
+		expect(within(overview).queryByText('Direction')).not.toBeInTheDocument();
+		expect(within(overview).queryByText('Milestones')).not.toBeInTheDocument();
+		expect(within(overview).queryByText('Risks')).not.toBeInTheDocument();
+		for (const name of ['Add goal', 'Add plan', 'Add milestone', 'Add risk']) {
+			expect(within(overview).queryByRole('button', { name })).not.toBeInTheDocument();
+		}
+		expect(
+			screen.queryByRole('button', { name: 'Add to this project' })
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByPlaceholderText('Search goals, plans, milestones')
+		).not.toBeInTheDocument();
 		expect(within(overview).queryByText('Coming up')).not.toBeInTheDocument();
 		expect(within(overview).queryByText('Launch review')).not.toBeInTheDocument();
-		expect(within(overview).queryByText('START HERE - Project')).not.toBeInTheDocument();
+		expect(
+			within(overview).getByRole('button', { name: 'Talk it through instead' })
+		).toBeInTheDocument();
+		// Without the toolbar, the other things an editor can add sit under the question.
+		expect(
+			within(overview)
+				.getAllByRole('button', { name: /^(goal|milestone|plan|risk)$/ })
+				.map((button) => button.textContent?.trim())
+		).toEqual(['goal', 'milestone', 'plan', 'risk']);
+		expect(mocks.trackLoopEvent).toHaveBeenCalledWith(
+			'empty_project_shown',
+			'project',
+			expect.objectContaining({ project_id: PROJECT_ID, can_edit: true })
+		);
 
 		await fireEvent.click(screen.getByRole('tab', { name: 'Docs' }));
 		await waitFor(() => {
 			expect(screen.getByRole('tabpanel', { name: 'Docs' })).toBeInTheDocument();
 		});
 		expect(screen.queryByText('RECENTLY UPDATED')).not.toBeInTheDocument();
+	});
+
+	it('quotes the user, lists what was made, and turns the first answer into a real task', async () => {
+		const thinkingLog = {
+			id: THINKING_LOG_ID,
+			project_id: PROJECT_ID,
+			title: 'Thinking log — Clients',
+			type_key: 'document.context.thinking_log',
+			state_key: 'active',
+			props: {},
+			created_at: '2026-08-01T12:00:00.000Z',
+			updated_at: '2026-08-01T12:00:00.000Z',
+			deleted_at: null
+		};
+		const created = {
+			id: 'task-first',
+			project_id: PROJECT_ID,
+			title: 'Email three past clients',
+			state_key: 'todo',
+			props: {},
+			deleted_at: null,
+			start_at: null,
+			due_at: null,
+			priority: 3,
+			created_at: '2026-08-27T12:00:00.000Z',
+			updated_at: '2026-08-27T12:00:00.000Z'
+		};
+		const baseFetch = vi.mocked(fetch).getMockImplementation()!;
+		vi.mocked(fetch).mockImplementation(async (input, init) => {
+			const url = String(input);
+			if (url.endsWith(`/api/onto/documents/${THINKING_LOG_ID}`)) {
+				return apiResponse({
+					document: {
+						...thinkingLog,
+						content: [
+							'# Thinking log — Clients',
+							'',
+							'_Your own words from project chats, newest first._',
+							'',
+							'## 2026-08-02 · Pricing',
+							'',
+							'_From a project chat_',
+							'',
+							'Later thought about pricing.',
+							'',
+							'## 2026-08-01 · Getting clients',
+							'',
+							'_From chat "New project" · 9:14 AM_',
+							'',
+							"I'm working on getting clients for my business"
+						].join('\n')
+					}
+				});
+			}
+			if (url === '/api/onto/tasks/create') {
+				expect(init?.method).toBe('POST');
+				expect(JSON.parse(String(init?.body))).toEqual({
+					project_id: PROJECT_ID,
+					title: 'Email three past clients',
+					state_key: 'todo'
+				});
+				return apiResponse({ task: created });
+			}
+			if (url === `/api/onto/tasks/${created.id}`) return apiResponse({ task: created });
+			return baseFetch(input, init);
+		});
+
+		render(ProjectWorkspace, {
+			props: {
+				data: projectData({ documents: [thinkingLog, projectDocument()] }) as any
+			}
+		});
+
+		expect(
+			await screen.findByText("“I'm working on getting clients for my business”")
+		).toBeInTheDocument();
+		expect(screen.getByText('You said')).toBeInTheDocument();
+		expect(screen.getByText('BuildOS made 2 docs')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Launch research' })).toBeInTheDocument();
+
+		const input = screen.getByLabelText("What's the first thing you need to do?");
+		await fireEvent.input(input, { target: { value: '  Email three past clients ' } });
+		await fireEvent.submit(input.closest('form')!);
+
+		// The task now exists, so the regular overview takes over.
+		expect(await screen.findByRole('heading', { name: 'Progress' })).toBeInTheDocument();
+		expect(screen.getByText(/^0 of 1 done · Target Feb 28/)).toBeInTheDocument();
+		expect(
+			screen.queryByLabelText("What's the first thing you need to do?")
+		).not.toBeInTheDocument();
+		expect(mocks.trackLoopEvent).toHaveBeenCalledWith(
+			'first_task_added',
+			'project',
+			expect.objectContaining({ project_id: PROJECT_ID, task_id: created.id })
+		);
+	});
+
+	it('puts the first task on the page even when the refresh after saving fails', async () => {
+		const created = {
+			id: 'task-first',
+			project_id: PROJECT_ID,
+			title: 'Call Dana',
+			state_key: 'todo',
+			props: {},
+			deleted_at: null,
+			start_at: null,
+			due_at: null,
+			priority: 3,
+			created_at: '2026-08-27T12:00:00.000Z',
+			updated_at: '2026-08-27T12:00:00.000Z'
+		};
+		const failure = () =>
+			new Response(JSON.stringify({ success: false, error: 'Server hiccup' }), {
+				status: 500,
+				headers: { 'Content-Type': 'application/json' }
+			});
+		const baseFetch = vi.mocked(fetch).getMockImplementation()!;
+		const createCalls = vi.fn();
+		vi.mocked(fetch).mockImplementation(async (input, init) => {
+			const url = String(input);
+			if (url === '/api/onto/tasks/create') {
+				createCalls();
+				return apiResponse({ task: created });
+			}
+			// Every read the refresh makes fails.
+			if (
+				url.includes('/api/onto/tasks/') ||
+				url.includes(`/api/onto/projects/${PROJECT_ID}`)
+			)
+				return failure();
+			return baseFetch(input, init);
+		});
+		render(ProjectWorkspace, { props: { data: projectData() as any } });
+
+		const input = await screen.findByLabelText("What's the first thing you need to do?");
+		await fireEvent.input(input, { target: { value: 'Call Dana' } });
+		await fireEvent.submit(input.closest('form')!);
+
+		// The empty screen gives way, so nobody types the task in a second time.
+		expect(await screen.findByRole('heading', { name: 'Progress' })).toBeInTheDocument();
+		expect(screen.getByText(/^0 of 1 done/)).toBeInTheDocument();
+		expect(
+			screen.queryByLabelText("What's the first thing you need to do?")
+		).not.toBeInTheDocument();
+		expect(createCalls).toHaveBeenCalledOnce();
+	});
+
+	it('labels the quote "Where this started" for a collaborator, not "You said"', async () => {
+		const thinkingLog = {
+			id: THINKING_LOG_ID,
+			project_id: PROJECT_ID,
+			title: 'Thinking log — Clients',
+			type_key: 'document.context.thinking_log',
+			state_key: 'active',
+			props: {},
+			created_at: '2026-08-01T12:00:00.000Z',
+			updated_at: '2026-08-01T12:00:00.000Z',
+			deleted_at: null
+		};
+		const baseFetch = vi.mocked(fetch).getMockImplementation()!;
+		vi.mocked(fetch).mockImplementation(async (input, init) => {
+			if (String(input).endsWith(`/api/onto/documents/${THINKING_LOG_ID}`)) {
+				return apiResponse({
+					document: {
+						...thinkingLog,
+						content: [
+							'# Thinking log — Clients',
+							'',
+							'## 2026-08-01 · Getting clients',
+							'',
+							'_From a project chat_',
+							'',
+							'We need more clients this quarter'
+						].join('\n')
+					}
+				});
+			}
+			return baseFetch(input, init);
+		});
+		const documents = Array.from({ length: 7 }, (_, index) => ({
+			...projectDocument(),
+			id: `doc-${index}`,
+			title: `Doc ${index + 1}`
+		}));
+		render(ProjectWorkspace, {
+			props: {
+				data: projectData({
+					documents: [thinkingLog, ...documents],
+					access: { ...projectData().access, isOwner: false, canAdmin: false }
+				}) as any
+			}
+		});
+
+		expect(await screen.findByText('“We need more clients this quarter”')).toBeInTheDocument();
+		expect(screen.getByText('Where this started')).toBeInTheDocument();
+		expect(screen.queryByText('You said')).not.toBeInTheDocument();
+		// Eight docs: five listed, the rest one click away in Docs.
+		expect(screen.getByText('BuildOS made 8 docs')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Doc 4' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Doc 5' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: '+3 more' }));
+		await waitFor(() => {
+			expect(screen.getByRole('tabpanel', { name: 'Docs' })).toBeInTheDocument();
+		});
+	});
+
+	it('keeps the question on screen with an inline error when the task does not save', async () => {
+		const baseFetch = vi.mocked(fetch).getMockImplementation()!;
+		vi.mocked(fetch).mockImplementation(async (input, init) => {
+			if (String(input) === '/api/onto/tasks/create') {
+				return new Response(
+					JSON.stringify({ success: false, error: 'You can only view this project.' }),
+					{ status: 403, headers: { 'Content-Type': 'application/json' } }
+				);
+			}
+			return baseFetch(input, init);
+		});
+		render(ProjectWorkspace, { props: { data: projectData() as any } });
+
+		const input = await screen.findByLabelText("What's the first thing you need to do?");
+		await fireEvent.input(input, { target: { value: 'Call Dana' } });
+		await fireEvent.submit(input.closest('form')!);
+
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'You can only view this project.'
+		);
+		expect(input).toHaveValue('Call Dana');
+		expect(screen.queryByRole('heading', { name: 'Progress' })).not.toBeInTheDocument();
+	});
+
+	it('shows read-only viewers what was made without the question', async () => {
+		render(ProjectWorkspace, {
+			props: {
+				data: projectData({
+					documents: [projectDocument()],
+					access: { ...projectData().access, canEdit: false, canAdmin: false }
+				}) as any
+			}
+		});
+
+		expect(await screen.findByText('BuildOS made a doc')).toBeInTheDocument();
+		expect(
+			screen.queryByLabelText("What's the first thing you need to do?")
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole('button', { name: 'Talk it through instead' })
+		).not.toBeInTheDocument();
+	});
+
+	it('hides empty cards and gathers adding into one menu', async () => {
+		const task = {
+			id: 'task-1',
+			project_id: PROJECT_ID,
+			title: 'Draft the outline',
+			state_key: 'todo',
+			props: {},
+			deleted_at: null,
+			start_at: null,
+			due_at: null,
+			priority: 3
+		};
+		render(ProjectWorkspace, {
+			props: {
+				data: projectData({
+					tasks: [task],
+					tasks_coverage: createCompleteProjectTasksCoverage([task] as any),
+					goals: goals(1)
+				}) as any
+			}
+		});
+
+		const overview = await screen.findByRole('tabpanel', { name: 'Overview' });
+		expect(await within(overview).findByText('Goal 1')).toBeInTheDocument();
+		expect(within(overview).getByText('Direction')).toBeInTheDocument();
+		// Plans, milestones and risks are empty, so their cards are gone.
+		expect(
+			[...overview.querySelectorAll('.sub-label')].map((el) => el.textContent?.trim())
+		).toEqual(['Goals 1']);
+		expect(within(overview).queryByText('Milestones')).not.toBeInTheDocument();
+		expect(within(overview).queryByText('Risks')).not.toBeInTheDocument();
+		expect(
+			within(overview).queryByRole('button', { name: 'Add plan' })
+		).not.toBeInTheDocument();
+		expect(
+			within(overview).queryByRole('button', { name: 'Add milestone' })
+		).not.toBeInTheDocument();
+		expect(
+			within(overview).queryByRole('button', { name: 'Add risk' })
+		).not.toBeInTheDocument();
+		// The card that has items keeps its own Add, reachable by keyboard.
+		expect(within(overview).getByRole('button', { name: 'Add goal' })).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Add to this project' }));
+		const menu = await screen.findByRole('menu', { name: 'Add to this project' });
+		expect(
+			within(menu)
+				.getAllByRole('menuitem')
+				.map((item) => item.textContent?.trim())
+		).toEqual(['Task', 'Goal', 'Plan', 'Milestone', 'Risk']);
+		await fireEvent.keyDown(menu, { key: 'Escape' });
+		expect(screen.queryByRole('menu', { name: 'Add to this project' })).not.toBeInTheDocument();
 	});
 
 	it('waits for a Project memory refresh after a chat changes the project, never after an edit made on the page', async () => {

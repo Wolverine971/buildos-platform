@@ -3,22 +3,31 @@
 	/**
 	 * Notification Stack
 	 *
-	 * Floating tiles for minimized notifications in the bottom-right corner.
-	 * - One tile shows as-is from sm up, so running progress stays visible.
-	 * - COLLAPSE_AT+ tiles fold into a deck: the newest tile in front, the rest peeking
-	 *   out above it. A toggle under the deck opens every tile in a scrollable column
-	 *   (scrollbar hidden; edge fades show when more tiles are out of view).
-	 * - Phones only get the toggle while collapsed — even one tile covers the page there.
-	 * - The stack spans the screen width on phones but only its tiles and toggle take
-	 *   taps, so the empty strip beside the toggle never blocks the page under it.
-	 * - The toggle stays below the column so it sits under the pointer/thumb as the
-	 *   column opens upward; DOM order matches visual order for keyboard users.
+	 * Background work (a brief being written, an agent updating a doc) collects behind one
+	 * small pill in the bottom-right corner: "3 updates". It never opens on its own, so no
+	 * card floats over the page; the person opens the column by clicking the pill.
+	 * - The pill's icon says how things stand: spinning while something runs, a warning
+	 *   when something failed or needs a look, a check when everything finished. A failure
+	 *   also shows in the label ("1 failed"), so errors stay findable while collapsed.
+	 * - Open, every tile shows in a scrollable column (scrollbar hidden; edge fades show
+	 *   when more tiles are out of view). Clicking a tile opens its full view as before.
+	 * - The stack spans the screen width on phones but only its tiles and pill take taps,
+	 *   so the empty strip beside the pill never blocks the page under it.
+	 * - The pill stays below the column so it sits under the pointer/thumb as the column
+	 *   opens upward; DOM order matches visual order for keyboard users.
 	 */
 
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Notification } from '$lib/types/notification.types';
-	import { Bell, ChevronDown, ChevronUp } from '$lib/icons/lucide';
+	import {
+		AlertCircle,
+		Bell,
+		ChevronDown,
+		ChevronUp,
+		CircleCheck,
+		LoaderCircle
+	} from '$lib/icons/lucide';
 	import MinimizedNotification from './MinimizedNotification.svelte';
 
 	let {
@@ -31,9 +40,6 @@
 		expandedId: string | null;
 	} = $props();
 
-	const COLLAPSE_AT = 2;
-	const MAX_PEEKS = 2;
-	const PEEK_OFFSET = 8;
 	const LIST_ID = 'notification-stack-list';
 
 	let open = $state(false);
@@ -49,17 +55,34 @@
 			.filter((notification): notification is Notification => Boolean(notification))
 	);
 	let count = $derived(tiles.length);
-	let collapsible = $derived(count >= COLLAPSE_AT);
-	let front = $derived(tiles.at(-1));
-	let peekCount = $derived(Math.min(count - 1, MAX_PEEKS));
 	let countLabel = $derived(`${count} ${count === 1 ? 'update' : 'updates'}`);
+	let failedCount = $derived(tiles.filter((tile) => tile.status === 'error').length);
+	let needsLook = $derived(failedCount > 0 || tiles.some((tile) => tile.status === 'warning'));
+	let running = $derived(
+		tiles.some((tile) => tile.status === 'processing' || tile.status === 'idle')
+	);
+	let allDone = $derived(count > 0 && tiles.every((tile) => tile.status === 'success'));
+	// The icon is decorative, so the pill's name carries the same news: "3 updates · 1 running".
+	let pillName = $derived.by(() => {
+		const runningCount = tiles.filter(
+			(tile) => tile.status === 'processing' || tile.status === 'idle'
+		).length;
+		const warningCount = tiles.filter((tile) => tile.status === 'warning').length;
+		const parts = [countLabel];
+		if (failedCount > 0) parts.push(`${failedCount} failed`);
+		if (warningCount > 0)
+			parts.push(`${warningCount} ${warningCount === 1 ? 'needs' : 'need'} a look`);
+		if (runningCount > 0) parts.push(`${runningCount} running`);
+		if (allDone) parts.push('all done');
+		return parts.join(' · ');
+	});
 
 	// An emptied stack resets, so the next pile-up starts collapsed again.
 	$effect(() => {
 		if (count === 0) open = false;
 	});
 
-	// Opening (or a new tile arriving while open) lands on the newest tiles, right above the toggle.
+	// Opening (or a new tile arriving while open) lands on the newest tiles, right above the pill.
 	$effect(() => {
 		void count;
 		if (!open || !scroller) return;
@@ -93,7 +116,7 @@
 		role="region"
 		aria-label="Notification stack"
 	>
-		<!-- Open column (or a lone tile from sm up). -->
+		<!-- The column, only once the person opens it. -->
 		<div
 			bind:this={scroller}
 			id={LIST_ID}
@@ -101,9 +124,9 @@
 			style={fadeMask}
 			class="pointer-events-auto -m-1.5 max-h-[min(70dvh,calc(100dvh-6rem-var(--app-bottom-dock,0px)))] flex-col gap-2 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden {open
 				? 'flex'
-				: 'hidden'} {collapsible ? '' : 'sm:flex'}"
+				: 'hidden'}"
 		>
-			{#if open || !collapsible}
+			{#if open}
 				{#each tiles as notification (notification.id)}
 					<div class="shrink-0" transition:fly={stackMotion()}>
 						<MinimizedNotification {notification} />
@@ -112,44 +135,37 @@
 			{/if}
 		</div>
 
-		<!-- Collapsed deck (sm+): newest tile in front, older ones peeking out above it. -->
-		{#if collapsible && !open && front}
-			<div
-				class="pointer-events-auto relative hidden sm:block"
-				style="margin-top: {peekCount * PEEK_OFFSET}px"
-			>
-				{#each Array.from({ length: peekCount }, (_, index) => index + 1) as depth (depth)}
-					<div
-						class="absolute inset-0 rounded-lg border border-foreground/15 bg-muted shadow-ink"
-						style="transform-origin: top center; transform: translateY(-{depth *
-							PEEK_OFFSET}px) scale({1 - depth * 0.05}); z-index: {MAX_PEEKS -
-							depth}; opacity: {1 - depth * 0.3};"
-						aria-hidden="true"
-					></div>
-				{/each}
-				<div class="relative" style="z-index: {MAX_PEEKS + 1}">
-					<MinimizedNotification notification={front} />
-				</div>
-			</div>
-		{/if}
-
-		<!-- Phones always get the toggle; from sm up only a collapsible stack needs it. -->
 		<button
 			type="button"
-			class="pointer-events-auto inline-flex items-center gap-1.5 self-end rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-ink-strong pressable transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background {collapsible
-				? ''
-				: 'sm:hidden'}"
+			class="pointer-events-auto inline-flex items-center gap-1.5 self-end rounded-full border bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-ink-strong pressable transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background {needsLook &&
+			!open
+				? 'border-destructive/40'
+				: 'border-border'}"
 			aria-expanded={open}
 			aria-controls={LIST_ID}
+			aria-label={open ? undefined : pillName}
 			onclick={() => (open = !open)}
 		>
 			{#if open}
-				<ChevronDown class="h-3.5 w-3.5" />
+				<ChevronDown class="h-3.5 w-3.5" aria-hidden="true" />
 				Show less
 			{:else}
-				<Bell class="h-3.5 w-3.5 text-accent" />
-				{countLabel}
-				<ChevronUp class="h-3.5 w-3.5 text-muted-foreground" />
+				{#if needsLook}
+					<AlertCircle class="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
+				{:else if running}
+					<LoaderCircle
+						class="h-3.5 w-3.5 animate-spin text-accent motion-reduce:animate-none"
+						aria-hidden="true"
+					/>
+				{:else if allDone}
+					<CircleCheck class="h-3.5 w-3.5 text-success" aria-hidden="true" />
+				{:else}
+					<Bell class="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+				{/if}
+				{countLabel}{#if failedCount > 0}<span class="font-normal text-destructive"
+						>&nbsp;· {failedCount} failed</span
+					>{/if}
+				<ChevronUp class="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
 			{/if}
 		</button>
 	</div>

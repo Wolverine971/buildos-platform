@@ -60,7 +60,6 @@
 	} from '$lib/components/projects/desktop/ProjectDesktop.svelte';
 	import type { DesktopItem } from '$lib/components/projects/desktop/desktop-rules';
 	import { undoContentMove } from '$lib/components/projects/desktop/desktop-moves';
-	import WorkspaceCapture from '$lib/components/workspace/WorkspaceCapture.svelte';
 	import WorkspaceShelf from '$lib/components/workspace/WorkspaceShelf.svelte';
 	import GraduateDialog from '$lib/components/workspace/GraduateDialog.svelte';
 	import FindResults from '$lib/components/workspace/FindResults.svelte';
@@ -71,8 +70,6 @@
 	import {
 		AUTO_FILE_CONFIDENCE,
 		type AutoFiled,
-		type CaptureSortResult,
-		type CaptureUndoResult,
 		type LooseItem,
 		type WorkspaceHome,
 		type WorkspaceSuggestion
@@ -422,7 +419,6 @@
 	});
 
 	let freshIds = $state<Set<string>>(new Set());
-	let sortingIds = $state<Set<string>>(new Set());
 	let busyIds = $state<Set<string>>(new Set());
 	let refreshingSuggestions = $state(false);
 	let graduate = $state<{
@@ -512,33 +508,6 @@
 			for (const id of ids) next.delete(id);
 			freshIds = next;
 		}, 6000);
-	}
-
-	function handleCaptured(item: LooseItem) {
-		addLoose([item]);
-		sortingIds = new Set([...sortingIds, item.id]);
-	}
-
-	// Sorting may turn the note into tasks, file it into a project or mark a project task
-	// done: swap the card for what it became and refresh project tiles when they changed.
-	function handleSorted(documentId: string, result: CaptureSortResult) {
-		const next = new Set(sortingIds);
-		next.delete(documentId);
-		sortingIds = next;
-		removeLoose(result.removed_ids);
-		addLoose(result.added);
-		if (
-			result.outcome === 'sorted' ||
-			result.outcome === 'moved' ||
-			result.outcome === 'partial'
-		)
-			void refreshProjects();
-	}
-
-	function handleSortUndone(result: CaptureUndoResult) {
-		removeLoose(result.removed_ids);
-		if (result.restored) addLoose([result.restored]);
-		void refreshProjects();
 	}
 
 	function looseTitle(item: DesktopItem): string | null {
@@ -799,7 +768,7 @@
 			toastService.add({
 				type: 'info',
 				message:
-					'Looking over your loose items. Suggestions show up here in a minute or two.'
+					'Looking over your unsorted items. Suggestions show up here in a minute or two.'
 			});
 			refreshTimers.forEach(clearTimeout);
 			refreshTimers = [45_000, 100_000].map((delay, index, all) =>
@@ -963,6 +932,19 @@
 	});
 
 	const isSearching = $derived(searchQuery.trim().length > 0);
+	// The Workspace column shows only when it has something in it (or holds search results),
+	// so an empty one doesn't take a third of the page from Projects. It stays up while the
+	// Workspace is still loading so it never pops in afterward (and on phones never flips the
+	// view after the page has settled); it hides only once it's known to be empty.
+	const showLooseColumn = $derived(
+		isSearching ||
+			find.active ||
+			workspaceLoading ||
+			Boolean(
+				workspaceHome &&
+					(workspaceHome.items.length > 0 || workspaceHome.suggestions.length > 0)
+			)
+	);
 	// A desktop card takes the page; search and filters come back when it closes.
 	const desktopCardOpen = $derived(Boolean(page.state.desktopCard));
 
@@ -1240,7 +1222,6 @@
 							}}
 							overdueTasks={dashboard?.attention.overdueTasks ?? null}
 							pendingInvites={data.pendingInvites ?? []}
-							showAgentConnectionCta={!data.hasConnectedAgents}
 							onrefresh={refreshToday}
 							bind:modalOpen={todayModalOpen}
 							class="col-span-full lg:col-span-1 lg:col-start-2 lg:row-start-1"
@@ -1259,20 +1240,6 @@
 				</Button>
 			{/if}
 		</header>
-
-		{#if activeTab === 'overview'}
-			<!-- Capture first: a thought lands in the Workspace instantly, no project to pick.
-			     Hidden, not removed, while a project card is open: a note someone was halfway
-			     through typing is still there when the card closes. -->
-			<div hidden={desktopCardOpen}>
-				<WorkspaceCapture
-					onCaptured={handleCaptured}
-					onSorted={handleSorted}
-					onUndone={handleSortUndone}
-					autofocus={page.url.searchParams.get('capture') === '1'}
-				/>
-			</div>
-		{/if}
 
 		{#if activeTab === 'overview'}
 			<section class="space-y-4">
@@ -1298,7 +1265,7 @@
 						</div>
 					</div>
 				{:else}
-					<!-- Hidden, not removed, under an open card, like the capture box above. -->
+					<!-- Hidden, not removed, under an open card: search and filters come back as they were. -->
 					<div class="space-y-2" hidden={desktopCardOpen}>
 						<div class="flex min-w-0 items-stretch gap-2">
 							<div class="relative min-w-0 flex-1">
@@ -1565,7 +1532,7 @@
 					completed={showCompletedDisclosure ? completedProjects : []}
 					searching={isSearching}
 					{workspaceId}
-					loose={looseShelf}
+					loose={showLooseColumn ? looseShelf : undefined}
 					emptyTiles={tilesEmpty}
 					looseCount={workspaceHome ? workspaceHome.items.length : null}
 					titleFor={looseTitle}
@@ -1744,7 +1711,6 @@
 		{projectsById}
 		query={searchQuery}
 		{freshIds}
-		{sortingIds}
 		lifted={api.lifted}
 		{busyIds}
 		refreshing={refreshingSuggestions}

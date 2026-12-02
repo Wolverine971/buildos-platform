@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/briefs/+page.svelte -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount, onDestroy, type Component } from 'svelte';
 	import { page } from '$app/state';
 	import { browser } from '$app/environment';
@@ -1188,6 +1189,7 @@
 					<div class="space-y-3 sm:space-y-4">
 						{#each filteredBriefs as brief (brief.id)}
 							<div
+								{@attach staggerIn()}
 								class="bg-card rounded-lg shadow-ink hover:shadow-ink-strong transition-all duration-200 border border-border"
 							>
 								<div class="p-3 sm:p-4">

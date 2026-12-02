@@ -68,6 +68,8 @@ let metaInitialized = false;
 let metaEnabled = false;
 let lastMetaPageView: string | null = null;
 let currentRouteId: string | null = null;
+type RecordingContext = import('./posthog').RecordingContext;
+let lastRecordingContext: RecordingContext = { routeId: null, signedIn: true };
 
 function getMetaPixel(): MetaPixelFunction {
 	const metaWindow = window as MetaWindow;
@@ -134,6 +136,7 @@ async function enableProductAnalytics(): Promise<void> {
 	visitorModulePromise ??= import('./visitor.service');
 
 	const [posthog, visitor] = await Promise.all([postHogModulePromise, visitorModulePromise]);
+	posthog.setRecordingContext(lastRecordingContext);
 	posthog.initPostHog();
 	await visitor.visitorService.initialize();
 }
@@ -190,6 +193,24 @@ export function trackMetaPageView(routeId?: string | null): void {
 	if (lastMetaPageView === pageKey) return;
 	lastMetaPageView = pageKey;
 	(window as MetaWindow).fbq?.('track', 'PageView');
+}
+
+/**
+ * Tell analytics which page is showing and whether someone is signed in. Session recording
+ * runs only for signed-out visitors on public pages (see `isRecordingAllowed` in posthog.ts).
+ */
+export function trackAnalyticsRoute(context: RecordingContext): void {
+	lastRecordingContext = context;
+	if (!browser || !postHogModulePromise) return;
+	void postHogModulePromise.then(({ setRecordingContext }) => setRecordingContext(context));
+}
+
+/** Call before a navigation renders, so a page that can't be recorded never is. */
+export function pauseRecordingBeforeNavigate(context: RecordingContext): void {
+	if (!browser || !postHogModulePromise) return;
+	void postHogModulePromise.then(({ pauseRecordingIfLeavingAllowed }) =>
+		pauseRecordingIfLeavingAllowed(context)
+	);
 }
 
 export type { TrackingPreferences };

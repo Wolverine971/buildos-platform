@@ -35,6 +35,7 @@
 	);
 
 	let replayOpen = $state(false);
+	const replayProject = $derived(selected ?? hailMary);
 	let viewport = $state<ViewportMode>('desktop');
 	const narrowScreen = new MediaQuery('(max-width: 639px)');
 	const effectiveViewport = $derived(narrowScreen.current ? 'mobile' : viewport);
@@ -79,14 +80,15 @@
 		}
 	}
 
-	async function openProject(project: PublicProjectSummary, moveFocus = true) {
+	async function openProject(project: PublicProjectSummary, playOnOpen = true) {
 		detailRequest?.abort();
 		const request = new AbortController();
 		detailRequest = request;
+		replayOpen = false;
 		selected = project;
 		fullData = null;
 		projectError = false;
-		if (moveFocus) {
+		if (playOnOpen) {
 			await tick();
 			document.getElementById(id + '-back')?.focus();
 		}
@@ -97,11 +99,17 @@
 			);
 			const payload = await response.json();
 			if (!response.ok || !payload.success) throw new Error('Failed to load example project');
-			if (!request.signal.aborted)
-				fullData = {
-					project: { ...payload.data.project, emoji: project.emoji },
-					source: payload.data.source
-				};
+			if (request.signal.aborted) return;
+			fullData = {
+				project: { ...payload.data.project, emoji: project.emoji },
+				source: payload.data.source
+			};
+			if (playOnOpen) {
+				await tick();
+				if (request.signal.aborted) return;
+				document.getElementById(id + '-chat')?.focus({ preventScroll: true });
+				replayOpen = true;
+			}
 		} catch (error) {
 			if (request.signal.aborted) return;
 			console.error('[PublicProjectView] Failed to load project:', error);
@@ -112,6 +120,7 @@
 	async function backToWorkspace() {
 		const previous = selected;
 		detailRequest?.abort();
+		replayOpen = false;
 		selected = null;
 		fullData = null;
 		projectError = false;
@@ -185,13 +194,15 @@
 				</h3>
 			{/if}
 			<div class="flex items-center gap-2">
-				{#if hailMary && (!selected || selected.id === hailMary.id)}
+				{#if replayProject}
 					<button
 						type="button"
+						id={id + '-chat'}
+						disabled={!!selected && !fullData}
 						aria-haspopup="dialog"
 						aria-label={(selected ? 'Project chat' : 'Workspace chat') +
 							' · Play Brainbolt chat replay'}
-						title="Play a Project Hail Mary chat replay"
+						title={'Play the Brainbolt replay for ' + replayProject.name}
 						onclick={() => (replayOpen = true)}
 						class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-sm font-medium shadow-ink tx tx-grain tx-weak hover:bg-muted focus-visible:outline-ring"
 					>
@@ -289,12 +300,18 @@
 	</section>
 {/if}
 
-{#if replayOpen && hailMary}
+{#if replayOpen && replayProject}
 	{#await import('./BrainboltReplay.svelte')}
 		<p role="status" class="px-4 pb-3 text-xs text-muted-foreground">Opening chat replay…</p>
 	{:then module}
 		<ErrorBoundary area="public-chat-replay">
-			<module.default project={hailMary} onClose={() => (replayOpen = false)} />
+			{#key replayProject.id}
+				<module.default
+					project={replayProject}
+					documents={fullData?.source.documents}
+					onClose={() => (replayOpen = false)}
+				/>
+			{/key}
 		</ErrorBoundary>
 	{:catch}
 		{@render failed('The chat replay couldn’t load.', async () => {

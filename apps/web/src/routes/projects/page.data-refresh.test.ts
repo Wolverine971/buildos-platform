@@ -161,6 +161,31 @@ describe('/projects: a new data object with the same loads', () => {
 
 		expect(autoFiles()).toBe(1);
 	});
+	it('keeps the Workspace column up while it loads and drops it only once it is known empty', async () => {
+		let answer!: (home: ReturnType<typeof workspaceHome>) => void;
+		const workspace = new Promise<ReturnType<typeof workspaceHome>>((resolve) => {
+			answer = resolve;
+		});
+		render(ProjectsPage, {
+			props: {
+				data: {
+					...pageData(),
+					projects: Promise.resolve([tileProject()]),
+					projectCount: 1,
+					workspace
+				} as never
+			}
+		});
+
+		// Loading: the column is already there, so it never pops in (or flips a phone's view).
+		await screen.findByText('Launch event');
+		expect(document.querySelector('.home.split')).not.toBeNull();
+
+		answer({ ...workspaceHome(), items: [], suggestions: [] });
+		await waitFor(() => expect(document.querySelector('.home.split')).toBeNull());
+		expect(screen.getByText('Launch event')).toBeInTheDocument();
+	});
+
 	it('re-reads only the tiles after a note is filed, without re-running the page load', async () => {
 		// The server files the note this time, so the page refreshes its tiles.
 		vi.mocked(fetch).mockImplementation(async (input) => {

@@ -1,13 +1,6 @@
 <!-- apps/web/src/lib/components/project/ProjectProgressOverview.svelte -->
 <script lang="ts">
-	import {
-		CalendarRange,
-		CheckCircle2,
-		ChevronRight,
-		CircleAlert,
-		Flag,
-		TrendingUp
-	} from '$lib/icons/lucide';
+	import { CalendarRange, CheckCircle2, CircleAlert, Flag, TrendingUp } from '$lib/icons/lucide';
 	import type { OntoMilestone, OntoProject, OntoRisk } from '$lib/types/onto-api';
 	import OnTrackGauge from '$lib/components/project/freshness/OnTrackGauge.svelte';
 	import { getProjectFreshnessContext } from '$lib/components/project/freshness/freshness-context.svelte';
@@ -29,14 +22,17 @@
 		milestoneId?: string;
 	};
 
+	type ProgressMilestone = Pick<
+		OntoMilestone,
+		'id' | 'title' | 'state_key' | 'due_at' | 'deleted_at'
+	> & {
+		effective_state_key?: string | null;
+	};
+
 	interface Props {
 		project: Pick<OntoProject, 'state_key' | 'start_at' | 'end_at'> & { updated_at?: string };
 		tasksCoverage: ProjectTasksCoverage;
-		milestones: Array<
-			Pick<OntoMilestone, 'id' | 'title' | 'state_key' | 'due_at' | 'deleted_at'> & {
-				effective_state_key?: string | null;
-			}
-		>;
+		milestones: ProgressMilestone[];
 		risks: Pick<OntoRisk, 'state_key' | 'deleted_at' | 'impact'>[];
 		onOpenTasks: () => void;
 		onOpenMilestone: (milestoneId: string) => void;
@@ -44,6 +40,9 @@
 
 	let { project, tasksCoverage, milestones, risks, onOpenTasks, onOpenMilestone }: Props =
 		$props();
+
+	/** The full timeline earns its space only with this many milestones; fewer fold into the line. */
+	const TIMELINE_MIN_MILESTONES = 3;
 
 	// Freshness radar (Tasker 88): on-track gauge per milestone, when one was scored.
 	const freshness = getProjectFreshnessContext();
@@ -63,19 +62,16 @@
 
 	const taskTotal = $derived(tasksCoverage.total);
 	const doneCount = $derived(tasksCoverage.buckets.done.total);
-	const completionPercent = $derived(
-		taskTotal > 0 ? Math.round((doneCount / taskTotal) * 100) : 0
-	);
-	const attentionTaskCount = $derived(
-		tasksCoverage.buckets.overdue.total + tasksCoverage.buckets.blocked.total
-	);
+	const overdueCount = $derived(tasksCoverage.buckets.overdue.total);
+	const blockedCount = $derived(tasksCoverage.buckets.blocked.total);
 
+	// Done first, so the bar fills from the left like any progress bar.
 	const taskSegments = $derived.by<TaskSegment[]>(() => [
 		{
-			key: 'not_started',
-			label: 'Not started',
-			count: tasksCoverage.buckets.backlog.total + tasksCoverage.buckets.scheduled.total,
-			colorClass: 'bg-muted-foreground/35'
+			key: 'done',
+			label: 'Done',
+			count: doneCount,
+			colorClass: 'bg-success'
 		},
 		{
 			key: 'in_progress',
@@ -86,17 +82,18 @@
 		{
 			key: 'attention',
 			label: 'Needs attention',
-			count: tasksCoverage.buckets.overdue.total + tasksCoverage.buckets.blocked.total,
+			count: overdueCount + blockedCount,
 			colorClass: 'bg-warning'
 		},
 		{
-			key: 'done',
-			label: 'Done',
-			count: tasksCoverage.buckets.done.total,
-			colorClass: 'bg-success'
+			key: 'not_started',
+			label: 'Not started',
+			count: tasksCoverage.buckets.backlog.total + tasksCoverage.buckets.scheduled.total,
+			colorClass: 'bg-muted-foreground/35'
 		}
 	]);
 	const visibleTaskSegments = $derived(taskSegments.filter((segment) => segment.count > 0));
+
 	const openRisks = $derived(
 		risks.filter(
 			(risk) => !risk.deleted_at && !['mitigated', 'closed'].includes(risk.state_key ?? '')
@@ -105,64 +102,89 @@
 	const highRiskCount = $derived(
 		openRisks.filter((risk) => ['high', 'critical'].includes(risk.impact ?? '')).length
 	);
+
+	const liveMilestones = $derived(milestones.filter((milestone) => !milestone.deleted_at));
+	// The timeline can only draw milestones with a date, so only those count toward it;
+	// otherwise it would be a line with just "Today" on it and no "Next:" either.
+	const datedMilestoneCount = $derived(
+		liveMilestones.filter((milestone) => Number.isFinite(milestoneDueMs(milestone))).length
+	);
+	const milestoneMode = $derived<'timeline' | 'inline' | 'none'>(
+		datedMilestoneCount >= TIMELINE_MIN_MILESTONES
+			? 'timeline'
+			: liveMilestones.length > 0
+				? 'inline'
+				: 'none'
+	);
+
+	function milestoneState(milestone: ProgressMilestone): string | null {
+		return milestone.effective_state_key ?? milestone.state_key ?? null;
+	}
+
+	function milestoneDueMs(milestone: ProgressMilestone): number {
+		const dueMs = milestone.due_at ? Date.parse(milestone.due_at) : Number.NaN;
+		return Number.isFinite(dueMs) ? dueMs : Number.POSITIVE_INFINITY;
+	}
+
 	const missedMilestoneCount = $derived(
-		milestones.filter((milestone) => {
-			if (milestone.deleted_at) return false;
-			const state = milestone.effective_state_key ?? milestone.state_key;
+		liveMilestones.filter((milestone) => {
+			const state = milestoneState(milestone);
 			if (state === 'missed') return true;
-			if (state === 'completed' || !milestone.due_at) return false;
-			const dueMs = Date.parse(milestone.due_at);
+			if (state === 'completed') return false;
+			const dueMs = milestoneDueMs(milestone);
 			return Number.isFinite(dueMs) && dueMs < snapshotMs;
 		}).length
 	);
 
-	const trajectory = $derived.by(() => {
-		if (project.state_key === 'completed' || (taskTotal > 0 && doneCount === taskTotal)) {
-			return {
-				label: 'Completed',
-				detail: 'All tracked tasks are complete',
-				tone: 'success' as const
-			};
-		}
-
-		const signalCount = attentionTaskCount + highRiskCount + missedMilestoneCount;
-		if (signalCount > 0) {
-			const details = [
-				tasksCoverage.buckets.overdue.total > 0
-					? `${tasksCoverage.buckets.overdue.total} overdue`
-					: null,
-				tasksCoverage.buckets.blocked.total > 0
-					? `${tasksCoverage.buckets.blocked.total} blocked`
-					: null,
-				highRiskCount > 0
-					? `${highRiskCount} high-impact ${highRiskCount === 1 ? 'risk' : 'risks'}`
-					: null,
-				missedMilestoneCount > 0
-					? `${missedMilestoneCount} late ${missedMilestoneCount === 1 ? 'milestone' : 'milestones'}`
-					: null
-			].filter((detail): detail is string => Boolean(detail));
-
-			return {
-				label: 'Needs attention',
-				detail: details.join(' · '),
-				tone: 'attention' as const
-			};
-		}
-
-		if (taskTotal === 0) {
-			return {
-				label: 'Planning',
-				detail: 'No tasks tracked yet',
-				tone: 'neutral' as const
-			};
-		}
-
-		return {
-			label: 'No blockers flagged',
-			detail: `${tasksCoverage.buckets.in_progress.total} in progress · ${openRisks.length} open ${openRisks.length === 1 ? 'risk' : 'risks'}`,
-			tone: 'clear' as const
-		};
+	/** The soonest milestone still open: what the line points at when there is no timeline. */
+	const nextMilestone = $derived.by(() => {
+		const open = liveMilestones.filter(
+			(milestone) => milestoneState(milestone) !== 'completed'
+		);
+		if (open.length === 0) return null;
+		return open.slice().sort((a, b) => milestoneDueMs(a) - milestoneDueMs(b))[0] ?? null;
 	});
+	const nextMilestoneLate = $derived(
+		nextMilestone
+			? milestoneState(nextMilestone) === 'missed' ||
+					milestoneDueMs(nextMilestone) < snapshotMs
+			: false
+	);
+
+	const tone = $derived.by<'success' | 'attention' | 'neutral'>(() => {
+		if (project.state_key === 'completed' || (taskTotal > 0 && doneCount === taskTotal)) {
+			return 'success';
+		}
+		if (overdueCount + blockedCount + highRiskCount + missedMilestoneCount > 0) {
+			return 'attention';
+		}
+		return 'neutral';
+	});
+
+	/** One line instead of a ring, a mix chart and a legend that all said the same thing. */
+	const summaryParts = $derived.by(() => {
+		const parts: string[] = [];
+		if (taskTotal === 0) parts.push('No tasks yet');
+		else if (doneCount === taskTotal) parts.push(`All ${taskTotal} done`);
+		else parts.push(`${doneCount} of ${taskTotal} done`);
+		if (overdueCount > 0) parts.push(`${overdueCount} overdue`);
+		if (blockedCount > 0) parts.push(`${blockedCount} blocked`);
+		if (highRiskCount > 0) {
+			parts.push(`${highRiskCount} high-impact ${highRiskCount === 1 ? 'risk' : 'risks'}`);
+		}
+		// With the timeline hidden, the "Next" milestone below says whether it is late.
+		if (milestoneMode === 'timeline' && missedMilestoneCount > 0) {
+			parts.push(
+				`${missedMilestoneCount} late ${missedMilestoneCount === 1 ? 'milestone' : 'milestones'}`
+			);
+		}
+		if (milestoneMode !== 'timeline' && project.end_at) {
+			const target = formatDate(project.end_at);
+			if (target !== 'Not set') parts.push(`Target ${target}`);
+		}
+		return parts;
+	});
+	const summaryText = $derived(summaryParts.join(' · '));
 
 	const timelinePoints = $derived.by<TimelinePoint[]>(() => {
 		const points: TimelinePoint[] = [];
@@ -188,8 +210,8 @@
 		});
 		addProjectPoint(project.end_at, 'project-target', 'Project target');
 
-		for (const milestone of milestones) {
-			if (milestone.deleted_at || !milestone.due_at) continue;
+		for (const milestone of liveMilestones) {
+			if (!milestone.due_at) continue;
 			const date = new Date(milestone.due_at);
 			if (!Number.isFinite(date.getTime())) continue;
 			points.push({
@@ -197,7 +219,7 @@
 				kind: 'milestone',
 				label: milestone.title,
 				date,
-				state: milestone.effective_state_key ?? milestone.state_key ?? null,
+				state: milestoneState(milestone),
 				milestoneId: milestone.id
 			});
 		}
@@ -248,178 +270,166 @@
 		if (point.state === 'in_progress') return 'In progress';
 		return 'Upcoming';
 	}
+
+	function milestoneStateLabel(milestone: ProgressMilestone): string {
+		const state = milestoneState(milestone);
+		if (state === 'missed' || milestoneDueMs(milestone) < snapshotMs) return 'Late';
+		if (state === 'in_progress') return 'In progress';
+		return 'Upcoming';
+	}
 </script>
 
 <section class="trajectory-surface" aria-labelledby="project-progress-title">
 	<header class="trajectory-header">
 		<div class="trajectory-status">
-			<span class="trajectory-icon" aria-hidden="true">
-				{#if trajectory.tone === 'success'}
+			<span
+				class={[
+					'trajectory-icon',
+					tone === 'attention' && 'tone-attention',
+					tone === 'success' && 'tone-success'
+				]}
+				aria-hidden="true"
+			>
+				{#if tone === 'success'}
 					<CheckCircle2 class="h-4 w-4" />
-				{:else if trajectory.tone === 'attention'}
+				{:else if tone === 'attention'}
 					<CircleAlert class="h-4 w-4" />
 				{:else}
 					<TrendingUp class="h-4 w-4" />
 				{/if}
 			</span>
-			<div class="min-w-0">
-				<h2 id="project-progress-title" class="text-base font-medium">Progress</h2>
-				<p class="trajectory-detail">
-					<span class="font-medium text-foreground">{trajectory.label}</span>
-					<span aria-hidden="true"> · </span>
-					{trajectory.detail}
-				</p>
-			</div>
+			<h2 id="project-progress-title" class="text-base font-medium">Progress</h2>
 		</div>
-	</header>
-
-	<div class="trajectory-grid">
 		<button
 			type="button"
-			class="completion-summary pressable"
-			aria-label={`Open tasks. ${completionPercent}% complete, ${doneCount} of ${taskTotal} tasks.`}
+			class="open-tasks pressable"
+			aria-label={`Open tasks. ${summaryText}`}
 			onclick={onOpenTasks}
 		>
-			<div
-				class="completion-dial"
-				style:--completion-angle={`${completionPercent * 3.6}deg`}
-				aria-hidden="true"
-			>
-				<div class="completion-dial-center">
-					<strong>{completionPercent}%</strong>
-					<span>complete</span>
-				</div>
-			</div>
-			<div class="min-w-0 text-left">
-				<p class="text-sm font-medium">Task completion</p>
-				<p class="mt-1 text-xs text-muted-foreground">
-					{doneCount} of {taskTotal} tracked tasks are done
-				</p>
-				<span
-					class="mt-2 inline-flex items-center gap-1 text-xs font-medium text-foreground"
-				>
-					Open tasks
-					<ChevronRight class="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-				</span>
-			</div>
+			Open tasks
 		</button>
+	</header>
 
-		<div class="task-mix" aria-label="Task distribution">
-			<div class="flex items-baseline justify-between gap-3">
-				<p class="text-sm font-medium">Task mix</p>
-				<span class="font-mono text-xs tabular-nums text-muted-foreground">{taskTotal}</span
-				>
-			</div>
-
+	<div
+		class="progress-bar"
+		role="img"
+		aria-label={taskTotal === 0
+			? 'No tasks yet'
+			: visibleTaskSegments.map((segment) => `${segment.label}: ${segment.count}`).join(', ')}
+	>
+		{#each visibleTaskSegments as segment (segment.key)}
 			<div
-				class="task-mix-bar"
-				role="img"
-				aria-label={taskSegments
-					.map((segment) => `${segment.label}: ${segment.count}`)
-					.join(', ')}
+				class={['progress-segment', segment.colorClass]}
+				style:flex-grow={segment.count}
+				title={`${segment.label}: ${segment.count}`}
+			></div>
+		{/each}
+	</div>
+
+	<p class="progress-line">
+		<span class="text-foreground">{summaryText}</span>
+		{#if milestoneMode === 'inline' && nextMilestone}
+			{@const gauge = freshness?.gaugeFor('milestone', nextMilestone.id) ?? null}
+			<span aria-hidden="true"> · </span>
+			<button
+				type="button"
+				class={['next-milestone', nextMilestoneLate && 'text-destructive']}
+				aria-label={`Open milestone ${nextMilestone.title}, ${milestoneStateLabel(nextMilestone)}${nextMilestone.due_at ? `, ${formatDate(nextMilestone.due_at)}` : ''}${gauge ? `, ${GAUGE_WORDS[gauge.gauge]} (model estimate)` : ''}`}
+				onclick={() => onOpenMilestone(nextMilestone.id)}
 			>
-				{#if taskTotal === 0}
-					<div class="h-full w-full bg-muted"></div>
-				{:else}
-					{#each visibleTaskSegments as segment (segment.key)}
-						<div
-							class={['task-segment', segment.colorClass]}
-							style:flex-grow={segment.count}
-							title={`${segment.label}: ${segment.count}`}
-						></div>
-					{/each}
+				{nextMilestoneLate ? 'Late' : 'Next'}: {nextMilestone.title}{nextMilestone.due_at
+					? ` · ${formatDate(nextMilestone.due_at)}`
+					: ''}
+			</button>
+		{/if}
+	</p>
+
+	{#if milestoneMode === 'timeline'}
+		<div class="timeline-section">
+			<div class="flex flex-wrap items-end justify-between gap-2 px-1">
+				<div class="flex min-w-0 items-center gap-2">
+					<CalendarRange class="h-4 w-4 shrink-0 text-muted-foreground" />
+					<h3 class="text-sm font-medium">Milestone timeline</h3>
+				</div>
+				{#if project.start_at || project.end_at}
+					<p class="text-xs tabular-nums text-muted-foreground">
+						{#if project.start_at && project.end_at}
+							{formatDate(project.start_at)} → {formatDate(project.end_at)}
+						{:else if project.start_at}
+							Starts {formatDate(project.start_at)}
+						{:else}
+							Target {formatDate(project.end_at)}
+						{/if}
+					</p>
 				{/if}
 			</div>
 
-			<div class="task-legend">
-				{#each visibleTaskSegments as segment (segment.key)}
-					<div class="flex min-w-0 items-center gap-2">
-						<span class={['h-2 w-2 shrink-0 rounded-full', segment.colorClass]}></span>
-						<span class="truncate text-xs text-muted-foreground">{segment.label}</span>
-						<span class="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
-							{segment.count}
-						</span>
-					</div>
-				{:else}
-					<p class="col-span-full text-xs text-muted-foreground">No tasks yet</p>
-				{/each}
-			</div>
-		</div>
-	</div>
-
-	<div class="timeline-section">
-		<div class="flex flex-wrap items-end justify-between gap-2 px-1">
-			<div class="flex min-w-0 items-center gap-2">
-				<CalendarRange class="h-4 w-4 shrink-0 text-muted-foreground" />
-				<h3 class="text-sm font-medium">Milestone timeline</h3>
-			</div>
-			{#if project.start_at || project.end_at}
-				<p class="text-xs tabular-nums text-muted-foreground">
-					{#if project.start_at && project.end_at}
-						{formatDate(project.start_at)} → {formatDate(project.end_at)}
-					{:else if project.start_at}
-						Starts {formatDate(project.start_at)}
-					{:else}
-						Target {formatDate(project.end_at)}
-					{/if}
-				</p>
-			{/if}
-		</div>
-
-		<div class="timeline-scroller" aria-label="Project milestone timeline">
-			<div class="timeline-track">
-				<div class="timeline-line" aria-hidden="true"></div>
-				{#each timelinePoints as point (point.key)}
-					{#if point.kind === 'milestone' && point.milestoneId}
-						{@const gauge = freshness?.gaugeFor('milestone', point.milestoneId) ?? null}
-						<button
-							type="button"
-							class="timeline-point timeline-button pressable"
-							aria-label={`Open milestone ${point.label}, ${timelineState(point)}, ${formatDate(point.date)}${gauge ? `, ${GAUGE_WORDS[gauge.gauge]} (model estimate)` : ''}`}
-							onclick={() => onOpenMilestone(point.milestoneId!)}
-						>
-							<span class={['timeline-dot', timelineDotClass(point)]}>
-								<Flag class="h-3 w-3" />
-							</span>
-							<span class="line-clamp-2 text-xs font-medium text-foreground">
-								{point.label}
-							</span>
-							<span
-								class={[
-									'text-2xs tabular-nums',
-									isLate(point) ? 'text-destructive' : 'text-muted-foreground'
-								]}
+			<div class="timeline-scroller" aria-label="Project milestone timeline">
+				<div class="timeline-track">
+					<div class="timeline-line" aria-hidden="true"></div>
+					{#each timelinePoints as point (point.key)}
+						{#if point.kind === 'milestone' && point.milestoneId}
+							{@const gauge =
+								freshness?.gaugeFor('milestone', point.milestoneId) ?? null}
+							<button
+								type="button"
+								class="timeline-point timeline-button pressable"
+								aria-label={`Open milestone ${point.label}, ${timelineState(point)}, ${formatDate(point.date)}${gauge ? `, ${GAUGE_WORDS[gauge.gauge]} (model estimate)` : ''}`}
+								onclick={() => onOpenMilestone(point.milestoneId!)}
 							>
-								{timelineState(point)} · {formatDate(point.date)}
-							</span>
-							{#if gauge}
-								<OnTrackGauge gauge={gauge.gauge} size="xs" subject={point.label} />
-							{/if}
-						</button>
-					{:else}
-						<div class="timeline-point">
-							<span class={['timeline-dot', timelineDotClass(point)]}></span>
-							<span class="line-clamp-2 text-xs font-medium text-foreground">
-								{point.label}
-							</span>
-							<span class="text-2xs tabular-nums text-muted-foreground">
-								{timelineState(point)} · {formatDate(point.date)}
-							</span>
-						</div>
-					{/if}
-				{/each}
+								<span class={['timeline-dot', timelineDotClass(point)]}>
+									<Flag class="h-3 w-3" />
+								</span>
+								<span class="line-clamp-2 text-xs font-medium text-foreground">
+									{point.label}
+								</span>
+								<span
+									class={[
+										'text-2xs tabular-nums',
+										isLate(point) ? 'text-destructive' : 'text-muted-foreground'
+									]}
+								>
+									{timelineState(point)} · {formatDate(point.date)}
+								</span>
+								{#if gauge}
+									<OnTrackGauge
+										gauge={gauge.gauge}
+										size="xs"
+										subject={point.label}
+									/>
+								{/if}
+							</button>
+						{:else}
+							<div class="timeline-point">
+								<span class={['timeline-dot', timelineDotClass(point)]}></span>
+								<span class="line-clamp-2 text-xs font-medium text-foreground">
+									{point.label}
+								</span>
+								<span class="text-2xs tabular-nums text-muted-foreground">
+									{timelineState(point)} · {formatDate(point.date)}
+								</span>
+							</div>
+						{/if}
+					{/each}
+				</div>
 			</div>
 		</div>
-	</div>
+	{/if}
 </section>
 
 <style>
 	.trajectory-icon {
 		display: flex;
 		flex-shrink: 0;
-		align-self: flex-start;
-		margin-top: 0.25rem;
 		color: hsl(var(--muted-foreground));
+	}
+
+	.trajectory-icon.tone-attention {
+		color: hsl(var(--warning));
+	}
+
+	.trajectory-icon.tone-success {
+		color: hsl(var(--success));
 	}
 
 	.trajectory-surface {
@@ -430,8 +440,12 @@
 	}
 
 	.trajectory-header {
+		display: flex;
 		min-width: 0;
-		padding: 0 0.25rem 0.75rem;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0 0.25rem 0.5rem;
 	}
 
 	.trajectory-status {
@@ -441,108 +455,76 @@
 		gap: 0.5rem;
 	}
 
-	.trajectory-detail {
-		margin-top: 0.25rem;
-		max-width: 48rem;
-		font-size: 0.75rem;
-		line-height: 1.4;
-		color: hsl(var(--muted-foreground));
-		overflow-wrap: anywhere;
-	}
-
-	.trajectory-grid {
-		display: grid;
-		min-width: 0;
-		gap: 0.75rem;
-		padding-top: 0.75rem;
-	}
-
-	.completion-summary,
-	.task-mix {
-		min-width: 0;
-		border-top: 1px solid hsl(var(--border) / 0.75);
-		padding: 1rem 0.25rem 0;
-	}
-
-	.completion-summary {
-		display: flex;
-		min-height: 9rem;
+	.open-tasks {
+		display: inline-flex;
+		min-height: 44px;
+		flex-shrink: 0;
 		align-items: center;
-		gap: 1rem;
-		border-radius: 0.75rem;
-		text-align: left;
+		border-radius: 0.5rem;
+		padding: 0 0.75rem;
+		font-size: 0.75rem;
+		font-weight: 500;
+		color: hsl(var(--foreground));
+		transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
-	.completion-summary:hover {
+	.open-tasks:hover {
 		background: hsl(var(--muted) / 0.5);
 	}
 
-	.completion-summary:focus-visible,
-	.timeline-button:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 2px;
-	}
-
-	.completion-dial {
-		display: grid;
-		height: 6rem;
-		width: 6rem;
-		flex-shrink: 0;
-		place-items: center;
-		border-radius: 9999px;
-		background: conic-gradient(
-			hsl(var(--success)) var(--completion-angle),
-			hsl(var(--muted)) 0
-		);
-	}
-
-	.completion-dial-center {
+	.progress-bar {
 		display: flex;
-		height: 5rem;
-		width: 5rem;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		border-radius: 9999px;
-		background: hsl(var(--background));
-	}
-
-	.completion-dial-center strong {
-		font-size: 1.25rem;
-		font-weight: 500;
-		line-height: 1.4;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.completion-dial-center span {
-		font-size: 0.6875rem;
-		color: hsl(var(--muted-foreground));
-	}
-
-	.task-mix-bar {
-		display: flex;
-		height: 0.5rem;
+		height: 0.375rem;
 		overflow: hidden;
 		border-radius: 9999px;
 		background: hsl(var(--muted));
-		margin-top: 1rem;
+		margin: 0 0.25rem;
 	}
 
-	.task-segment {
+	.progress-segment {
 		min-width: 4px;
 		flex-basis: 0;
 		border-right: 1px solid hsl(var(--background) / 0.75);
 	}
 
-	.task-segment:last-child {
+	.progress-segment:last-child {
 		border-right: 0;
 	}
 
-	.task-legend {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.5rem 0.75rem;
-		margin-top: 1rem;
+	.progress-line {
+		margin-top: 0.5rem;
+		padding: 0 0.25rem;
+		font-size: 0.8125rem;
+		line-height: 1.5;
+		color: hsl(var(--muted-foreground));
+		font-variant-numeric: tabular-nums;
+		overflow-wrap: anywhere;
+	}
+
+	.next-milestone {
+		display: inline;
+		border-radius: 0.25rem;
+		font: inherit;
+		color: hsl(var(--foreground));
+		text-align: left;
+		text-decoration: underline;
+		text-decoration-color: hsl(var(--border-strong));
+		text-underline-offset: 3px;
+	}
+
+	.next-milestone.text-destructive {
+		color: hsl(var(--destructive));
+	}
+
+	.next-milestone:hover {
+		text-decoration-color: currentColor;
+	}
+
+	.open-tasks:focus-visible,
+	.next-milestone:focus-visible,
+	.timeline-button:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 2px;
 	}
 
 	.timeline-section {
@@ -632,24 +614,8 @@
 		color: hsl(var(--destructive));
 	}
 
-	@container (min-width: 640px) {
-		.trajectory-grid {
-			grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr);
-			gap: 1.5rem;
-		}
-
-		.completion-summary,
-		.task-mix {
-			padding-inline: 0.75rem;
-		}
-
-		.task-legend {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
-	}
-
 	@media (prefers-reduced-motion: reduce) {
-		.completion-summary,
+		.open-tasks,
 		.timeline-button {
 			transition: none;
 		}

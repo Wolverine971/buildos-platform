@@ -15,6 +15,7 @@
 -->
 
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { goto, invalidate, replaceState } from '$app/navigation';
@@ -687,6 +688,7 @@
 						{@const canSummarize = canQueueChatSummary(item, classifyStatus)}
 						{@const dot = getStatusDot(displayStatus)}
 						<div
+							{@attach staggerIn()}
 							class={`group relative flex h-full flex-col rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-foreground/20 focus-within:border-foreground/20 tx tx-frame tx-weak pressable sm:p-4 ${
 								openingBraindumpId === item.id || deletingBraindumpId === item.id
 									? 'pointer-events-none opacity-70'

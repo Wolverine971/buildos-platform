@@ -122,4 +122,31 @@ describe('TodayPickCard', () => {
 		expect(handlers.onAskStatus).toHaveBeenCalledWith(askPick, 'dismissed');
 		expect(handlers.onTaskState).not.toHaveBeenCalled();
 	});
+
+	it('renders nothing when there is no pick and nothing was passed on or just done', () => {
+		const handlers = {
+			onOpen: vi.fn(),
+			onTaskState: vi.fn(),
+			onAskStatus: vi.fn(),
+			onSkip: vi.fn(),
+			onShowSkipped: vi.fn()
+		};
+		render(TodayPickCard, { props: { picks: [], time: 'afternoon', ...handlers } });
+		expect(screen.queryByRole('region', { name: 'What to work on' })).toBeNull();
+		cleanup();
+
+		render(TodayPickCard, {
+			props: { picks: [], time: 'afternoon', skippedCount: 2, ...handlers }
+		});
+		expect(screen.getByRole('region', { name: 'What to work on' })).toBeInTheDocument();
+		expect(
+			screen.getByRole('button', { name: 'Show the suggestions again' })
+		).toBeInTheDocument();
+		cleanup();
+
+		render(TodayPickCard, {
+			props: { picks: [], time: 'afternoon', lastDone: 'Write launch plan', ...handlers }
+		});
+		expect(screen.getByText(/Marked done: Write launch plan/)).toBeInTheDocument();
+	});
 });

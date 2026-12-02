@@ -248,7 +248,7 @@ function normalizeRecentChatSessions(raw: unknown): DashboardChatSessionActivity
 		return [
 			{
 				id,
-				title: toTrimmedString(entry.title) ?? 'Untitled chat session',
+				title: toTrimmedString(entry.title) ?? UNTITLED_CHAT,
 				summary: toNullableString(entry.summary),
 				status: toTrimmedString(entry.status) ?? 'active',
 				context_type: toNullableString(entry.context_type),
@@ -368,12 +368,54 @@ function normalizeTimestamp(...timestamps: Array<string | null | undefined>): st
 	return new Date(0).toISOString();
 }
 
+const UNTITLED_CHAT = 'Untitled chat session';
+/** The recent-chats panel shows four; a few spare cover rows it drops. */
+const FIRST_MESSAGE_LOOKUPS = 6;
+
+/**
+ * Untitled chats with no summary get their first user message, so the recent-chats panel can
+ * name them by what was asked instead of a generic label. One indexed limit-1 read per chat,
+ * through the viewer's own client (RLS), and best-effort: a failed read just leaves it out.
+ */
+async function withFirstMessages(
+	client: TypedSupabaseClient,
+	sessions: DashboardChatSessionActivity[]
+): Promise<DashboardChatSessionActivity[]> {
+	const unnamed = sessions
+		.filter((session) => session.title === UNTITLED_CHAT && !session.summary?.trim())
+		.slice(0, FIRST_MESSAGE_LOOKUPS);
+	if (unnamed.length === 0) return sessions;
+	const found = new Map<string, string>();
+	await Promise.all(
+		unnamed.map(async (session) => {
+			try {
+				const { data } = await client
+					.from('chat_messages')
+					.select('content')
+					.eq('session_id', session.id)
+					.eq('role', 'user')
+					.order('created_at', { ascending: true })
+					.limit(1)
+					.maybeSingle();
+				const content = typeof data?.content === 'string' ? data.content.trim() : '';
+				if (content) found.set(session.id, content.slice(0, 400));
+			} catch {
+				// Best-effort: the panel falls back to "Workspace chat" and a time.
+			}
+		})
+	);
+	if (found.size === 0) return sessions;
+	return sessions.map((session) =>
+		found.has(session.id) ? { ...session, first_message: found.get(session.id) } : session
+	);
+}
+
 function resolveChatTitle(session: ChatSession): string {
 	const title = session.title?.trim();
 	if (title) return title;
 	const autoTitle = session.auto_title?.trim();
 	if (autoTitle) return autoTitle;
-	return 'Untitled chat session';
+	return UNTITLED_CHAT;
 }
 
 function toContextLabel(
@@ -615,6 +657,10 @@ export async function getUserDashboardAnalytics(
 
 		if (!rpcError && rpcPayload) {
 			const analytics = normalizeDashboardAnalyticsPayload(rpcPayload);
+			analytics.recent.chatSessions = await withFirstMessages(
+				client,
+				analytics.recent.chatSessions
+			);
 			analytics.recent.projects = withParentLabels(
 				analytics.recent.projects,
 				await parentLabels
@@ -855,7 +901,10 @@ export async function getUserDashboardAnalytics(
 			};
 		});
 
-		payload.recent.chatSessions = toChatActivity(recentChatSessions, projectById);
+		payload.recent.chatSessions = await withFirstMessages(
+			client,
+			toChatActivity(recentChatSessions, projectById)
+		);
 		payload.recent.projects = withParentLabels(payload.recent.projects, await parentLabels);
 
 		return payload;

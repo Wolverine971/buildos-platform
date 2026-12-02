@@ -325,6 +325,23 @@ export async function recoverProjectStartHere(
 	};
 }
 
+/** Creates a plain to-do task in a project (no model call): the same endpoint as the task form. */
+export async function createProjectTask(options: {
+	projectId: string;
+	title: string;
+}): Promise<Task> {
+	const data = await requestApiDataRecord('/api/onto/tasks/create', 'Failed to create task', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({
+			project_id: options.projectId,
+			title: options.title,
+			state_key: 'todo'
+		})
+	});
+	return requireRecord(data.task, 'Invalid task response') as Task;
+}
+
 export async function fetchProjectTask(taskId: string): Promise<Task> {
 	const data = await requestApiDataRecord(`/api/onto/tasks/${taskId}`, 'Failed to load task');
 	const task = requireRecord(data.task, 'Invalid task response');

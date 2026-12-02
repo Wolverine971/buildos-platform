@@ -15,6 +15,7 @@
 	<EntityActivityLog entityType="task" entityId={taskId} />
 -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { untrack } from 'svelte';
 	import { Plus, Pencil, Trash2, LoaderCircle, History, Clock, ChevronDown } from 'lucide-svelte';
 	import Card from '$lib/components/ui/Card.svelte';
@@ -274,7 +275,7 @@
 					{@const sourceBadge = getSourceBadge(log.change_source)}
 					{@const summary = buildActivityLogSummary(log)}
 					{@const actor = actorLabel(log)}
-					<div>
+					<div {@attach staggerIn()}>
 						<button
 							type="button"
 							class="w-full px-3 py-2 hover:bg-muted/30 transition-colors text-left pressable"

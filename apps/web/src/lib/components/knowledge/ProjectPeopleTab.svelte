@@ -6,6 +6,7 @@
 	them and opens "From Alice's People" in place (with Ask). Loads when the tab opens.
 -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import {
 		Building,
 		ChevronDown,
@@ -122,7 +123,7 @@
 		{#each rows as row (row.key)}
 			{@const Icon = iconFor(row.kind)}
 			{@const expanded = open === row.key}
-			<li class="min-w-0">
+			<li {@attach staggerIn()} class="min-w-0">
 				<div class="flex min-w-0 items-center gap-1">
 					{#if row.mineId}
 						<a href="/knowledge?kind={row.kind}&e={row.mineId}" class={rowClass}>

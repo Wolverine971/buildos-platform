@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import {
@@ -1862,6 +1863,7 @@
 									).slice(0, 2)}
 									{@const changes = changeCount(item)}
 									<div
+										{@attach staggerIn()}
 										class="inbox-spotlight-item min-w-0 rounded-xl border border-border bg-card p-3 lg:rounded-none lg:border-0 lg:bg-transparent"
 									>
 										{#if item.source_type === 'project_cleanup' && project}

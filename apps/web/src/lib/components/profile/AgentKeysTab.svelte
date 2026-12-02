@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/profile/AgentKeysTab.svelte -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onDestroy, onMount } from 'svelte';
 	import { browser } from '$app/environment';
 	import { goto, invalidate } from '$app/navigation';
@@ -1631,6 +1632,7 @@
 		{:else}
 			{#snippet callerRow(caller: BuildosAgentCallerSummary)}
 				<details
+					{@attach staggerIn()}
 					class="group min-w-0 overflow-hidden rounded-xl border border-border bg-muted/30"
 				>
 					<summary class="list-none cursor-pointer p-3 sm:p-4">

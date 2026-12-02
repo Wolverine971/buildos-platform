@@ -1,9 +1,11 @@
 <!-- apps/web/src/lib/components/dashboard/TodayRow.svelte -->
 <!--
   The Today row: one line of chips for what needs you today (brief, overdue,
-  AI inbox, invites, connect other AI surfaces). Each chip opens its modal in
-  place; chips with nothing to show stay hidden. Moved off the old dashboard
-  onto the top of Projects.
+  invites). Each chip opens its modal in place; chips with nothing to show stay
+  hidden. Moved off the old dashboard onto the top of Projects. Pending reviews
+  and "connect other AI surfaces" aren't here: the top bar's AI Inbox button
+  carries that count and opens the same window, and the account menu has the
+  connect link.
 
   The root is `display: contents`, so the chips and the invites tray land
   directly in the parent's grid: the chips take whatever cell `class` gives
@@ -14,15 +16,7 @@
 	import { goto, invalidate, preloadCode } from '$app/navigation';
 	import { invalidateKeepingState } from '$lib/utils/invalidate-keeping-state';
 	import { onMount } from 'svelte';
-	import {
-		AlertTriangle,
-		ArrowRight,
-		CheckCircle2,
-		Inbox,
-		Plug,
-		UserPlus,
-		XCircle
-	} from '$lib/icons/lucide';
+	import { CheckCircle2, Clock, UserPlus, XCircle } from '$lib/icons/lucide';
 	import DashboardBriefWidget from './DashboardBriefWidget.svelte';
 	import TodayChip from './TodayChip.svelte';
 	import type { DailyBrief } from '$lib/types/daily-brief';
@@ -30,12 +24,6 @@
 	import { briefChatSessionStore } from '$lib/stores/briefChatSession.store';
 	import { toastService } from '$lib/stores/toast.store';
 	import { createDashboardPerformanceTracker } from '$lib/utils/dashboard-performance';
-	import { aiInboxPerformance } from '$lib/utils/ai-inbox-performance';
-	import {
-		aiInboxCountStore,
-		loadAiInboxCount,
-		setAiInboxRemainingCount
-	} from '$lib/stores/aiInboxCount.store';
 
 	type ProjectInviteRow = {
 		invite_id: string;
@@ -63,7 +51,6 @@
 		/** Null while the page's analytics are still streaming in. */
 		overdueTasks: number | null;
 		pendingInvites?: ProjectInviteRow[];
-		showAgentConnectionCta?: boolean;
 		/** Reload page data after a modal changed something. */
 		onrefresh?: () => Promise<void> | void;
 		/** True while any of the row's modals is open (the page pauses pull-to-refresh). */
@@ -76,16 +63,13 @@
 		user,
 		overdueTasks,
 		pendingInvites = [],
-		showAgentConnectionCta = false,
 		onrefresh,
 		modalOpen = $bindable(false),
 		class: className = ''
 	}: Props = $props();
 
-	const AGENT_CONNECTION_HREF = '/profile?tab=people#agents';
 	const performance = createDashboardPerformanceTracker({ enabled: browser });
 
-	let pendingNavigationHref = $state<string | null>(null);
 	let inviteRows = $derived<ProjectInviteRow[]>(
 		Array.isArray(pendingInvites) ? [...pendingInvites] : []
 	);
@@ -96,35 +80,17 @@
 	let DailyBriefModal = $state<any>(null);
 	let BriefChatModal = $state<any>(null);
 	let OverdueTaskTriageModal = $state<any>(null);
-	let DashboardInboxModal = $state<any>(null);
 	let showBriefModal = $state(false);
 	let selectedBrief = $state<DailyBrief | null>(null);
 	let showBriefChatModal = $state(false);
 	let briefChatBrief = $state<DailyBrief | null>(null);
 	let briefChatSessionId = $state<string | null>(null);
 	let showOverdueModal = $state(false);
-	let showInboxModal = $state(false);
 	let isOpeningOverdue = $state(false);
-	let isOpeningInbox = $state(false);
 	let modalPreloadStarted = false;
 
 	$effect(() => {
-		modalOpen = showBriefModal || showBriefChatModal || showOverdueModal || showInboxModal;
-	});
-
-	const inboxCount = $derived($aiInboxCountStore.total);
-	const inboxProjectCount = $derived($aiInboxCountStore.projectCount);
-	const inboxAccountCount = $derived($aiInboxCountStore.account);
-	const inboxSummary = $derived.by(() => {
-		const itemLabel = `${inboxCount} pending review item${inboxCount === 1 ? '' : 's'}`;
-		const projectLabel =
-			inboxProjectCount === 1 ? '1 project' : `${inboxProjectCount} projects`;
-		if (inboxProjectCount > 0 && inboxAccountCount > 0) {
-			return `${itemLabel} across ${projectLabel} and account`;
-		}
-		if (inboxProjectCount > 0) return `${itemLabel} across ${projectLabel}`;
-		if (inboxAccountCount > 0) return `${itemLabel} in account`;
-		return itemLabel;
+		modalOpen = showBriefModal || showBriefChatModal || showOverdueModal;
 	});
 
 	const actionableInvites = $derived(
@@ -141,10 +107,6 @@
 		if (pending > 0 && declined > 0) return `${pendingLabel} · ${declined} recoverable`;
 		if (pending > 0) return pendingLabel;
 		return `${declined} recoverable`;
-	});
-
-	$effect(() => {
-		void loadAiInboxCount();
 	});
 
 	onMount(() => {
@@ -176,13 +138,6 @@
 		return OverdueTaskTriageModal;
 	}
 
-	async function loadInboxModal() {
-		if (!DashboardInboxModal) {
-			DashboardInboxModal = (await import('./DashboardInboxModal.svelte')).default;
-		}
-		return DashboardInboxModal;
-	}
-
 	function preloadBriefModals() {
 		void Promise.allSettled([loadDailyBriefModal(), loadBriefChatModal()]);
 	}
@@ -193,18 +148,11 @@
 		});
 	}
 
-	function preloadInboxModal() {
-		void loadInboxModal().catch((error) => {
-			console.warn('[TodayRow] Failed to preload inbox modal:', error);
-		});
-	}
-
 	function preloadAllModals() {
 		if (modalPreloadStarted) return;
 		modalPreloadStarted = true;
 		preloadBriefModals();
 		preloadOverdueModal();
-		preloadInboxModal();
 		void preloadCode('/dashboard/calendar').catch(() => undefined);
 	}
 
@@ -293,40 +241,6 @@
 		if (summary?.hasChanges) void refresh();
 	}
 
-	// ---------- AI inbox ----------
-
-	async function openInbox() {
-		if (isOpeningInbox) return;
-		isOpeningInbox = true;
-		aiInboxPerformance.begin('dashboard');
-		try {
-			await performance.trackAction('modal.dashboard_inbox.open', async () => {
-				await loadInboxModal();
-				showInboxModal = true;
-			});
-		} catch (err) {
-			aiInboxPerformance.cancel();
-			console.error('Failed to load DashboardInboxModal:', err);
-			toastService.error('Failed to open inbox');
-		} finally {
-			isOpeningInbox = false;
-		}
-	}
-
-	function handleInboxClose(summary?: {
-		hasChanges: boolean;
-		changedCount: number;
-		remainingCount: number;
-	}) {
-		showInboxModal = false;
-		if (summary) setAiInboxRemainingCount(summary.remainingCount);
-		if (summary?.hasChanges) {
-			void refresh().finally(() => {
-				if (browser) void loadAiInboxCount({ force: true });
-			});
-		}
-	}
-
 	// ---------- Invites ----------
 
 	function formatInviteRole(roleKey: string | null | undefined): string {
@@ -338,26 +252,6 @@
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return 'soon';
 		return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-	}
-
-	function handleAnchorClick(event: MouseEvent, href: string) {
-		if (
-			event.button !== 0 ||
-			event.metaKey ||
-			event.ctrlKey ||
-			event.shiftKey ||
-			event.altKey ||
-			event.defaultPrevented
-		) {
-			return;
-		}
-		pendingNavigationHref = href;
-	}
-
-	function pendingClass(href: string): string {
-		return pendingNavigationHref === href
-			? 'ring-1 ring-accent/50 animate-pulse motion-reduce:animate-none'
-			: '';
 	}
 
 	async function acceptInvite(invite: ProjectInviteRow) {
@@ -381,12 +275,7 @@
 				? `/projects/${projectId}?message=${encodeURIComponent('Invite accepted')}`
 				: `/projects?message=${encodeURIComponent('Invite accepted')}`;
 			void invalidate('app:invites');
-			pendingNavigationHref = targetHref;
-			try {
-				await goto(targetHref);
-			} finally {
-				pendingNavigationHref = null;
-			}
+			await goto(targetHref);
 		} catch (error) {
 			console.error('[TodayRow] Failed to accept invite:', error);
 			inviteActionError = error instanceof Error ? error.message : 'Failed to accept invite';
@@ -447,33 +336,14 @@
 		/>
 
 		{#if overdueTasks && overdueTasks > 0}
+			<!-- A plain count, not an alarm: the red icon made it the loudest thing on the page. -->
 			<TodayChip
-				icon={AlertTriangle}
-				tone="warning"
+				icon={Clock}
 				label="{overdueTasks} overdue"
 				title="{overdueTasks} overdue {overdueTasks === 1 ? 'task' : 'tasks'}"
 				onclick={openOverdueTriage}
 				onpreload={preloadOverdueModal}
 				loading={isOpeningOverdue}
-			/>
-		{/if}
-
-		{#if $aiInboxCountStore.error}
-			<TodayChip
-				icon={Inbox}
-				label="Inbox unavailable"
-				detail="Retry"
-				onclick={() => loadAiInboxCount({ force: true })}
-				loading={$aiInboxCountStore.loading}
-			/>
-		{:else if inboxCount > 0}
-			<TodayChip
-				icon={Inbox}
-				label="{inboxCount} to review"
-				title="AI Inbox: {inboxSummary}"
-				onclick={openInbox}
-				onpreload={preloadInboxModal}
-				loading={isOpeningInbox}
 			/>
 		{/if}
 
@@ -489,20 +359,6 @@
 				controls="today-invites-tray"
 			/>
 		{/if}
-
-		{#if showAgentConnectionCta}
-			<TodayChip
-				icon={Plug}
-				tone="quiet"
-				label="Connect other AI surfaces"
-				trailingIcon={ArrowRight}
-				title="Let ChatGPT, Claude Code, Codex, and OpenClaw read your BuildOS context"
-				href={AGENT_CONNECTION_HREF}
-				onclick={(event) => handleAnchorClick(event, AGENT_CONNECTION_HREF)}
-				busy={pendingNavigationHref === AGENT_CONNECTION_HREF}
-				class={pendingClass(AGENT_CONNECTION_HREF)}
-			/>
-		{/if}
 	</div>
 
 	{#if invitesOpen && actionableInvites.length > 0}
@@ -516,7 +372,6 @@
 				</p>
 				<a
 					href="/invites"
-					onclick={(event) => handleAnchorClick(event, '/invites')}
 					class="shrink-0 rounded-sm text-xs font-semibold text-accent underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 				>
 					Review all &rarr;
@@ -615,8 +470,4 @@
 		initialProjectId={null}
 		onClose={handleOverdueClose}
 	/>
-{/if}
-
-{#if DashboardInboxModal && showInboxModal}
-	<DashboardInboxModal isOpen={showInboxModal} onClose={handleInboxClose} />
 {/if}

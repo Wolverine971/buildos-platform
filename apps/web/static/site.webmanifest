@@ -74,19 +74,6 @@
 	],
 	"shortcuts": [
 		{
-			"name": "Capture",
-			"short_name": "Capture",
-			"description": "Jot a note or task into your Workspace",
-			"url": "/projects?capture=1",
-			"icons": [
-				{
-					"src": "/AppImages/android/android-launchericon-96-96.png?v=20261005",
-					"sizes": "96x96",
-					"type": "image/png"
-				}
-			]
-		},
-		{
 			"name": "Workspace",
 			"short_name": "Workspace",
 			"description": "Your projects and loose notes",

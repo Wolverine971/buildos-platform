@@ -5,7 +5,7 @@
 import { browser, dev } from '$app/environment';
 import { PUBLIC_POSTHOG_HOST, PUBLIC_POSTHOG_KEY } from '$env/static/public';
 import type { CaptureResult } from 'posthog-js';
-import { hasAnalyticsConsent } from './tracking-consent';
+import { hasAnalyticsConsent, hasRecordingConsent } from './tracking-consent';
 import {
 	AGENTIC_CHAT_ADMISSION_COMPLETED_EVENT,
 	isPostHogCaptureReceiptEvent,
@@ -59,6 +59,9 @@ export interface FirstTouchAttribution {
 let initialized = false;
 let initPromise: Promise<any | null> | null = null;
 let posthogClient: any = null;
+// Off until the first navigation reports a page that can be recorded.
+let recordingRouteAllowed = false;
+let recorderLoadPromise: Promise<boolean> | null = null;
 let pendingIdentify: {
 	userId: string;
 	properties?: Record<string, unknown>;
@@ -176,11 +179,17 @@ function isPathProperty(key: string): boolean {
 	return name.endsWith('pathname') || name === 'landing_page';
 }
 
-// A `/share/<token>` link is a bearer credential: anyone holding it can read the chat.
+// `/share/<token>` (read a chat) and `/join/<token>` (join a project) links are bearer
+// credentials: anyone holding one gets in.
 const SHARE_TOKEN_PATH = /\/share\/[A-Za-z0-9]{16,}(?=$|[/?#])/g;
+const JOIN_TOKEN_PATH = /\/join\/[A-Za-z0-9_-]{16,}(?=$|[/?#])/g;
 
 function maskShareTokens(value: unknown): unknown {
-	return typeof value === 'string' ? value.replace(SHARE_TOKEN_PATH, '/share/[token]') : value;
+	return typeof value === 'string'
+		? value
+				.replace(SHARE_TOKEN_PATH, '/share/[token]')
+				.replace(JOIN_TOKEN_PATH, '/join/[token]')
+		: value;
 }
 
 function scrubProperties(properties: EventProperties | undefined): EventProperties | undefined {
@@ -206,12 +215,142 @@ function scrubProperties(properties: EventProperties | undefined): EventProperti
  */
 export function scrubPostHogEvent(event: CaptureResult | null): CaptureResult | null {
 	if (!event) return event;
+	const properties = scrubProperties(event.properties) ?? {};
+	if (event.event === '$snapshot') scrubSnapshotUrls(properties);
 	return {
 		...event,
-		properties: scrubProperties(event.properties) ?? {},
+		properties,
 		...(event.$set ? { $set: scrubProperties(event.$set) } : {}),
 		...(event.$set_once ? { $set_once: scrubProperties(event.$set_once) } : {})
 	};
+}
+
+// rrweb event type 4 ("Meta") carries the page's full href. Same rule as other URLs:
+// keep origin + path, drop query and hash, mask share tokens.
+const RRWEB_META_EVENT = 4;
+
+function scrubSnapshotUrls(properties: Record<string, unknown>): void {
+	const data = properties.$snapshot_data;
+	if (!Array.isArray(data)) return;
+	properties.$snapshot_data = data.map((entry) => {
+		if (!entry || typeof entry !== 'object') return entry;
+		const rrwebEvent = entry as { type?: unknown; data?: unknown };
+		if (rrwebEvent.type !== RRWEB_META_EVENT) return entry;
+		if (!rrwebEvent.data || typeof rrwebEvent.data !== 'object') return entry;
+		const meta = rrwebEvent.data as Record<string, unknown>;
+		if (typeof meta.href !== 'string') return entry;
+		return {
+			...rrwebEvent,
+			data: { ...meta, href: maskShareTokens(stripQueryAndHash(meta.href)) }
+		};
+	});
+}
+
+/**
+ * Session recordings cover only signed-out visitors on public pages: the marketing site,
+ * blog and docs, and sign-in / sign-up. A recording keeps attribute values (tooltips, labels,
+ * links, image addresses) that masking cannot hide, so pages that can show a person's own
+ * data are never recorded.
+ */
+const RECORDABLE_ROUTE_IDS = new Set([
+	'/',
+	'/about',
+	'/pricing',
+	'/contact',
+	'/beta',
+	'/investors',
+	'/road-map',
+	'/help',
+	'/privacy',
+	'/terms',
+	'/auth/login',
+	'/auth/register'
+]);
+const RECORDABLE_ROUTE_PREFIXES = [
+	'/blogs',
+	'/docs',
+	'/agent-skills',
+	'/skills',
+	'/(public)/integrations'
+];
+
+export type RecordingContext = {
+	routeId: string | null | undefined;
+	signedIn: boolean;
+	/** The page's query string; sign-in pages that carry a `redirect` (invite links) are skipped. */
+	search?: string;
+};
+
+export function isRecordingAllowed({ routeId, signedIn, search = '' }: RecordingContext): boolean {
+	if (signedIn || !routeId) return false;
+	const listed =
+		RECORDABLE_ROUTE_IDS.has(routeId) ||
+		RECORDABLE_ROUTE_PREFIXES.some(
+			(prefix) => routeId === prefix || routeId.startsWith(`${prefix}/`)
+		);
+	if (!listed) return false;
+	// An invite sends people to sign-up with `?redirect=/join/<token>`, and the page repeats
+	// that redirect in its links.
+	if (routeId.startsWith('/auth/') && new URLSearchParams(search).has('redirect')) return false;
+	return true;
+}
+
+/**
+ * Network entries never go into a recording. The same hook also masks the page address
+ * PostHog stores with each recording (called with only `{ name }`): scrub that like any URL.
+ */
+export function maskRecordedNetworkRequest<T extends { name?: string }>(entry: T): T | null {
+	const keys = Object.keys(entry);
+	if (keys.length === 1 && keys[0] === 'name' && typeof entry.name === 'string') {
+		return { ...entry, name: maskShareTokens(stripQueryAndHash(entry.name)) as string };
+	}
+	return null;
+}
+
+function loadRecorder(): Promise<boolean> {
+	// `disable_external_dependency_loading` stops PostHog from fetching its recorder from a
+	// CDN, so ship the bundled one. It is only downloaded for visitors who allowed recordings.
+	recorderLoadPromise ??= import('posthog-js/dist/posthog-recorder')
+		.then(() => true)
+		.catch((error) => {
+			recorderLoadPromise = null;
+			console.error('[posthog] failed to load the session recorder:', error);
+			return false;
+		});
+	return recorderLoadPromise;
+}
+
+/**
+ * Start or stop the session recording to match the visitor's consent ("Accept all" or the
+ * Session recordings choice) and the current route.
+ */
+export async function syncSessionRecording(): Promise<void> {
+	if (!initialized || !posthogClient) return;
+	const shouldRecord = isEnabled() && hasRecordingConsent() && recordingRouteAllowed;
+
+	if (!shouldRecord) {
+		// Always stop, not only when already running: a start that is still waiting for
+		// PostHog's settings would otherwise begin recording when they arrive.
+		posthogClient.stopSessionRecording?.();
+		return;
+	}
+
+	if (!(await loadRecorder())) return;
+	// Re-check: consent or route may have changed while the recorder downloaded.
+	if (!isEnabled() || !hasRecordingConsent() || !recordingRouteAllowed) return;
+	if (!posthogClient.sessionRecordingStarted?.()) posthogClient.startSessionRecording();
+}
+
+export function setRecordingContext(context: RecordingContext): void {
+	recordingRouteAllowed = isRecordingAllowed(context);
+	void syncSessionRecording();
+}
+
+/** Before a navigation renders: stop if the next page can't be recorded. Never starts. */
+export function pauseRecordingIfLeavingAllowed(context: RecordingContext): void {
+	if (isRecordingAllowed(context)) return;
+	recordingRouteAllowed = false;
+	if (initialized && posthogClient) posthogClient.stopSessionRecording?.();
 }
 
 function ensurePostHogInitialized(): Promise<any | null> {
@@ -237,6 +376,13 @@ function ensurePostHogInitialized(): Promise<any | null> {
 						disable_external_dependency_loading: true,
 						capture_performance: false,
 						capture_dead_clicks: false,
+						// Recording stays off until syncSessionRecording() starts it for visitors
+						// who allowed it. Console logs could carry user data, so they stay out.
+						enable_recording_console_log: false,
+						session_recording: {
+							maskAllInputs: true,
+							maskCapturedNetworkRequestFn: maskRecordedNetworkRequest
+						},
 						persistence: 'localStorage',
 						opt_out_capturing_by_default: true,
 						opt_out_persistence_by_default: true,
@@ -248,6 +394,7 @@ function ensurePostHogInitialized(): Promise<any | null> {
 				}
 
 				applyPendingIdentify();
+				void syncSessionRecording();
 				return posthogClient;
 			})
 			.catch((error) => {
@@ -273,6 +420,7 @@ export function initPostHog(): void {
 	if (initialized && posthogClient) {
 		posthogClient.opt_in_capturing({ captureEventName: false });
 		applyPendingIdentify();
+		void syncSessionRecording();
 		return;
 	}
 
@@ -320,6 +468,7 @@ export function resetPostHogUser(): void {
 export function disablePostHog(): void {
 	pendingIdentify = null;
 	if (initialized && posthogClient) {
+		posthogClient.stopSessionRecording?.();
 		posthogClient.opt_out_capturing();
 	}
 

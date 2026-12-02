@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/scheduling/CalendarView.svelte -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { untrack, type Snippet } from 'svelte';
 	import { format } from 'date-fns';
 	import {
@@ -948,6 +949,7 @@
 							{#each allDayEvents as event (getEventIdentity(event))}
 								{@const markerKind = getTaskMarkerKind(event)}
 								<button
+									{@attach staggerIn()}
 									onclick={() => handleEventClick(event)}
 									{...intentHandlers(event)}
 									class="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left transition-[filter] hover:brightness-[0.97] motion-reduce:transition-none pressable {event.color} {getContinuationClass(
@@ -999,6 +1001,7 @@
 						{#each timedEvents as event (getEventIdentity(event))}
 							{@const markerKind = getTaskMarkerKind(event)}
 							<button
+								{@attach staggerIn()}
 								onclick={() => handleEventClick(event)}
 								{...intentHandlers(event)}
 								class="flex w-full items-stretch gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted/60 motion-reduce:transition-none pressable"
@@ -1173,6 +1176,7 @@
 								{@const event = layout.event}
 								{@const markerKind = getTaskMarkerKind(event)}
 								<button
+									{@attach staggerIn()}
 									onclick={() => handleEventClick(event)}
 									{...intentHandlers(event)}
 									class="absolute overflow-hidden rounded-md bg-card px-1.5 py-1 text-left text-2xs leading-tight transition-[filter] hover:z-10 hover:brightness-95 motion-reduce:transition-none pressable"
@@ -1220,6 +1224,7 @@
 								{#each dayEvents as event (getEventIdentity(event))}
 									{@const markerKind = getTaskMarkerKind(event)}
 									<button
+										{@attach staggerIn()}
 										onclick={() => handleEventClick(event)}
 										{...intentHandlers(event)}
 										class="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-muted motion-reduce:transition-none pressable"
@@ -1328,6 +1333,7 @@
 										{#each timedEvents.slice(0, 2) as event (getEventIdentity(event))}
 											{@const markerKind = getTaskMarkerKind(event)}
 											<button
+												{@attach staggerIn()}
 												onclick={() => handleEventClick(event)}
 												{...intentHandlers(event)}
 												class="flex h-5 w-full items-center gap-1.5 overflow-hidden rounded px-1 text-left text-2xs leading-none transition-colors hover:bg-muted motion-reduce:transition-none pressable"
@@ -1412,6 +1418,7 @@
 								{#each dayEvents.slice(0, 3) as event (getEventIdentity(event))}
 									{@const markerKind = getTaskMarkerKind(event)}
 									<button
+										{@attach staggerIn()}
 										onclick={() => handleEventClick(event)}
 										{...intentHandlers(event)}
 										class="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-xs transition-colors hover:bg-muted motion-reduce:transition-none pressable"

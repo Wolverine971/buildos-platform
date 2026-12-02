@@ -5,7 +5,7 @@
 	and deep-links back to the document or a project-scoped agent conversation.
 -->
 <script lang="ts">
-	import { BookOpen, Compass, LoaderCircle, MessageSquare, Sparkles } from '$lib/icons/lucide';
+	import { BookOpen, Compass, LoaderCircle, Sparkles, TriangleAlert } from '$lib/icons/lucide';
 	import {
 		extractStartHereOrientation,
 		parseStartHereStatusRegion
@@ -52,13 +52,15 @@
 	);
 	const nextStep = $derived(status?.nextStep ?? nextStepShort ?? null);
 	const rendered = $derived(status?.rendered === true);
-	const stale = $derived(
-		Boolean(
-			sourceUpdatedAt &&
-				status?.refreshedAt &&
-				Date.parse(sourceUpdatedAt) > Date.parse(status.refreshedAt)
-		)
-	);
+	// A change queues an automatic refresh, so give it a few minutes before calling the doc
+	// out of date. Otherwise adding a first task shows "Out of date · refreshed just now".
+	const STALE_GRACE_MS = 10 * 60_000;
+	const stale = $derived.by(() => {
+		if (!sourceUpdatedAt || !status?.refreshedAt) return false;
+		const changedMs = Date.parse(sourceUpdatedAt);
+		if (!(changedMs > Date.parse(status.refreshedAt))) return false;
+		return Date.now() - changedMs > STALE_GRACE_MS;
+	});
 
 	// A meaningful edit after the snapshot is fresher than machine refresh noise.
 	// The one-minute buffer avoids classifying the same refresh transaction as an
@@ -81,17 +83,16 @@
 		}
 	);
 
-	const freshnessLabel = $derived.by(() => {
-		if (!document) return 'Missing';
-		if (stale)
-			return `Snapshot out of date · refreshed ${formatRelativeTime(status?.refreshedAt)}`;
-		if (freshness.kind === 'authored') {
-			return `Memory updated ${formatRelativeTime(freshness.at)}`;
-		}
-		if (freshness.kind === 'refreshed') {
-			return `Auto-refreshed ${formatRelativeTime(freshness.at)}`;
-		}
-		return 'Not refreshed yet';
+	/**
+	 * One line: the next step when there is one, else the live "now" line, else the
+	 * opening of the doc. The whole text stays in the tooltip when the line is clipped.
+	 */
+	const line = $derived.by((): { label: string | null; text: string } | null => {
+		if (nextStep) return { label: 'Next:', text: nextStep };
+		if (rendered && status?.now)
+			return { label: stale ? 'At last refresh:' : 'Now:', text: status.now };
+		if (orientation) return { label: null, text: orientation };
+		return null;
 	});
 
 	let shownForDocumentId: string | null = null;
@@ -110,108 +111,78 @@
 	class="overflow-hidden rounded-xl border border-border bg-card shadow-ink tx tx-frame tx-weak"
 	aria-label="Project memory"
 >
-	<div class="flex items-start justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
-		<div class="flex min-h-11 min-w-0 items-center gap-2">
-			<Compass class="h-4 w-4 shrink-0 text-muted-foreground" />
-			<div class="min-w-0">
-				<div class="flex flex-wrap items-baseline gap-2">
-					<h2 class="text-xs font-medium text-foreground sm:text-sm">Start here</h2>
-					<p class="text-2xs text-muted-foreground sm:text-xs">{freshnessLabel}</p>
-				</div>
-			</div>
-		</div>
-
-		<div class="flex shrink-0 items-center gap-1 sm:gap-2">
-			{#if !document && canEdit && onCreateStartHere}
-				<button
-					type="button"
-					aria-label="Create Start Here"
-					disabled={creating}
-					onclick={onCreateStartHere}
-					class="pressable flex min-h-11 items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-2 text-2xs font-medium text-accent transition-colors hover:bg-accent/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:px-3 sm:text-xs"
-				>
-					{#if creating}
-						<LoaderCircle class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-						<span>Creating…</span>
-					{:else}
-						<Sparkles class="h-3.5 w-3.5" />
-						<span>Create Start Here</span>
+	<div class="flex items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4">
+		<Compass class="h-4 w-4 shrink-0 text-muted-foreground" />
+		<h2 class="sr-only">Start here</h2>
+		<div class="min-w-0 flex-1 py-1">
+			{#if !document}
+				<p class="truncate text-sm text-foreground">
+					{canEdit && onCreateStartHere
+						? 'This project has no Start Here doc yet.'
+						: 'No Start Here doc yet.'}
+				</p>
+			{:else if content === null && contentLoading}
+				<div
+					class="h-3 w-3/4 animate-status-pulse rounded bg-muted/40 motion-reduce:animate-none"
+					aria-hidden="true"
+				></div>
+			{:else if line}
+				<p class="truncate text-sm text-foreground" title={line.text}>
+					{#if line.label}<span class="text-muted-foreground">{line.label}</span
+						>{' '}{/if}{line.text}
+				</p>
+			{:else if content !== null}
+				<p class="truncate text-sm text-muted-foreground">
+					Start here fills in as the project changes.
+				</p>
+			{/if}
+			{#if document && stale}
+				<p class="mt-0.5 text-2xs text-muted-foreground sm:text-xs">
+					<TriangleAlert
+						class="inline h-3 w-3 align-[-2px] text-warning"
+						aria-hidden="true"
+					/>
+					Out of date · last refreshed {formatRelativeTime(status?.refreshedAt)}
+					{#if canEdit && onUpdateProject}
+						<span aria-hidden="true"> · </span>
+						<button
+							type="button"
+							class="rounded font-medium text-foreground underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center [@media(pointer:coarse)]:px-1"
+							onclick={onUpdateProject}
+						>
+							Update it
+						</button>
 					{/if}
-				</button>
-			{/if}
-			{#if document && canEdit && onUpdateProject}
-				<button
-					type="button"
-					aria-label="Update project memory"
-					onclick={onUpdateProject}
-					class="pressable flex min-h-11 items-center gap-2 rounded-lg px-2 text-2xs font-medium text-accent transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:px-3 sm:text-xs"
-				>
-					<MessageSquare class="h-3.5 w-3.5" />
-					<span class="hidden sm:inline">Update project</span>
-					<span class="sm:hidden">Update</span>
-				</button>
-			{/if}
-			{#if document}
-				<button
-					type="button"
-					aria-label="Open doc (Start Here)"
-					onclick={() => onOpenStartHere(document.id)}
-					class="pressable flex min-h-11 items-center gap-2 rounded-lg border border-border px-2 text-2xs font-medium text-foreground transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:px-3 sm:text-xs"
-				>
-					<BookOpen class="h-3.5 w-3.5 text-muted-foreground" />
-					<span class="hidden sm:inline">Open doc</span>
-					<span class="sm:hidden">Open</span>
-				</button>
+				</p>
 			{/if}
 		</div>
-	</div>
 
-	{#if !document}
-		<div class="px-3 pb-3 sm:px-4">
-			<p class="text-xs text-foreground sm:text-sm">Project memory is missing.</p>
-			<p class="mt-1 text-2xs text-muted-foreground sm:text-xs">
-				{canEdit && onCreateStartHere
-					? 'Create the project index so people and agents have one reliable place to begin.'
-					: 'This project does not have a Start Here index yet.'}
-			</p>
-		</div>
-	{:else if content === null && contentLoading}
-		<div class="space-y-2 px-3 pb-3 sm:px-4">
-			<div
-				class="h-3 w-3/4 animate-status-pulse rounded bg-muted/40 motion-reduce:animate-none"
-			></div>
-			<div
-				class="h-3 w-1/2 animate-status-pulse rounded bg-muted/40 motion-reduce:animate-none"
-			></div>
-		</div>
-	{:else if content !== null}
-		<div class="space-y-1 px-3 pb-3 sm:px-4">
-			{#if rendered && status?.now}
-				<p class="text-xs text-foreground sm:text-sm">
-					<span class="text-muted-foreground">{stale ? 'At last refresh:' : 'Now:'}</span>
-					{status.now}
-				</p>
-			{/if}
-			{#if nextStep}
-				<p class="text-xs text-foreground sm:text-sm">
-					<span class="text-muted-foreground">Next step:</span>
-					{nextStep}
-				</p>
-			{/if}
-			{#if orientation}
-				<p
-					class="line-clamp-2 text-2xs text-muted-foreground sm:text-xs"
-					title={orientation}
-				>
-					{orientation}
-				</p>
-			{/if}
-			{#if !rendered && !nextStep && !orientation}
-				<p class="text-2xs text-muted-foreground sm:text-xs">
-					This project's memory has not been refreshed yet. It fills in as the project
-					changes.
-				</p>
-			{/if}
-		</div>
-	{/if}
+		{#if !document && canEdit && onCreateStartHere}
+			<button
+				type="button"
+				aria-label="Create Start Here"
+				disabled={creating}
+				onclick={onCreateStartHere}
+				class="pressable flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-2 text-2xs font-medium text-accent transition-colors hover:bg-accent/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:px-3 sm:text-xs"
+			>
+				{#if creating}
+					<LoaderCircle class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+					<span>Creating…</span>
+				{:else}
+					<Sparkles class="h-3.5 w-3.5" />
+					<span>Create Start Here</span>
+				{/if}
+			</button>
+		{:else if document}
+			<button
+				type="button"
+				aria-label="Open doc (Start Here)"
+				onclick={() => onOpenStartHere(document.id)}
+				class="pressable flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-border px-2 text-2xs font-medium text-foreground transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:px-3 sm:text-xs"
+			>
+				<BookOpen class="h-3.5 w-3.5 text-muted-foreground" />
+				<span>Open</span>
+			</button>
+		{/if}
+	</div>
 </section>

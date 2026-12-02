@@ -1,3 +1,4 @@
+<!-- apps/web/src/lib/components/landing/public-project-preview/BrainboltReplay.svelte -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -11,9 +12,18 @@
 	import type { AgentChatPanelTab } from '$lib/components/agent/agent-chat.types';
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import type { PublicProjectSummary } from './lib/public-project-types';
-	import { replayMessages, replayRecords, turns } from './lib/hail-mary-replay';
+	import { createProjectReplay, replayMessages, type ReplayDocument } from './lib/project-replay';
 
-	let { project, onClose }: { project: PublicProjectSummary; onClose: () => void } = $props();
+	let {
+		project,
+		documents,
+		onClose
+	}: {
+		project: PublicProjectSummary;
+		documents?: ReplayDocument[];
+		onClose: () => void;
+	} = $props();
+	const replay = $derived(createProjectReplay(project, documents));
 	const replayId = $props.id();
 	const folded = new SvelteSet<string>();
 	const start = Date.now();
@@ -21,10 +31,10 @@
 	let beat = $state(0);
 	let tab = $state<AgentChatPanelTab>('chat');
 	let recordHref = $state<string | null>(null);
-	const record = $derived(recordHref ? replayRecords.get(recordHref) : null);
-	const turn = $derived(turns[index]!);
+	const record = $derived(recordHref ? replay.replayRecords.get(recordHref) : null);
+	const turn = $derived(replay.turns[index]!);
 	const complete = $derived(beat >= turn.steps.length);
-	const messages = $derived(replayMessages(index, beat, folded, start));
+	const messages = $derived(replayMessages(replay.turns, index, beat, folded, start));
 	const timeline = $derived(timelineItemsFromMessages(replayId, messages));
 	const focus = $derived({
 		focusType: 'project-wide' as const,
@@ -137,7 +147,8 @@
 			class="flex items-center justify-between gap-2 border-t border-border bg-card px-3 py-2.5 sm:px-4"
 		>
 			<span class="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground"
-				><Play class="h-3.5 w-3.5 text-accent" /> Scripted replay · {index + 1} of {turns.length}</span
+				><Play class="h-3.5 w-3.5 text-accent" /> Scripted replay · {index + 1} of {replay
+					.turns.length}</span
 			>
 			{#if !complete}
 				<button
@@ -149,13 +160,13 @@
 			{:else}
 				<button
 					type="button"
-					onclick={() => play((index + 1) % turns.length)}
+					onclick={() => play((index + 1) % replay.turns.length)}
 					class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-semibold text-foreground shadow-ink hover:border-accent focus-visible:outline-ring"
 				>
 					{turn.next}
-					{#if index === turns.length - 1}<RotateCcw class="h-4 w-4" />{:else}<ArrowRight
+					{#if index === replay.turns.length - 1}<RotateCcw
 							class="h-4 w-4"
-						/>{/if}
+						/>{:else}<ArrowRight class="h-4 w-4" />{/if}
 				</button>
 			{/if}
 		</div>

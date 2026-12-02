@@ -44,7 +44,7 @@
 		type="button"
 		class="dock-item slot {dropClass('desktop')}"
 		data-drop-kind="desktop"
-		title="Workspace: drop a doc or task here to make it loose, or a sub-project to take it out to the top level"
+		title="Workspace: drop a doc or task here to unsort it, or a sub-project to take it out to the top level"
 		onclick={onDesktop}
 	>
 		<span class="slot-tile"><LayoutGrid class="h-4 w-4" /></span>

@@ -17,12 +17,15 @@
 	import {
 		Bell,
 		BellOff,
+		BookOpen,
 		Calendar,
 		FolderUp,
 		Columns2,
 		Layers,
 		MoreHorizontal,
+		Network,
 		Pencil,
+		Sparkles,
 		Trash2,
 		Users
 	} from '$lib/icons/lucide';
@@ -36,7 +39,10 @@
 		canDeleteProject,
 		onProjectSaved,
 		family = null,
-		onFamilyChanged
+		onFamilyChanged,
+		onOpenBrief,
+		onOpenGraph,
+		onUpdateMemory
 	}: {
 		project: Project;
 		contextDocument: Document | null;
@@ -48,10 +54,16 @@
 		/** This project's place in the hierarchy; null when the page has none. */
 		family?: ProjectFamilyV1 | null;
 		onFamilyChanged?: () => void | Promise<void>;
+		/** Opens the Brief / Start Here window; the header no longer has its own button. */
+		onOpenBrief?: () => void;
+		/** Opens the project graph; the header no longer has its own button. */
+		onOpenGraph?: () => void;
+		/** Opens a project chat that updates the Start Here doc (editors only). */
+		onUpdateMemory?: () => void;
 	} = $props();
 
 	let showMenu = $state(false);
-	let menuPosition = $state({ top: 0, right: 8 });
+	let menuPosition = $state({ top: 0, right: 8, maxHeight: 0 });
 	let menuRef = $state<HTMLDivElement | null>(null);
 	let menuTrigger = $state<HTMLButtonElement | null>(null);
 	let showProjectEditModal = $state(false);
@@ -109,14 +121,17 @@
 	function openMenu(event: MouseEvent) {
 		const trigger = event.currentTarget as HTMLButtonElement;
 		const rect = trigger.getBoundingClientRect();
-		const estimatedMenuHeight = 380;
+		// Up to ~11 rows of 44px plus dividers; on short screens the menu scrolls instead.
+		const estimatedMenuHeight = 520;
 		menuTrigger = trigger;
+		const top = Math.max(
+			8,
+			Math.min(rect.bottom + 4, window.innerHeight - estimatedMenuHeight - 8)
+		);
 		menuPosition = {
-			top: Math.max(
-				8,
-				Math.min(rect.bottom + 4, window.innerHeight - estimatedMenuHeight - 8)
-			),
-			right: Math.max(8, window.innerWidth - rect.right)
+			top,
+			right: Math.max(8, window.innerWidth - rect.right),
+			maxHeight: Math.max(120, window.innerHeight - top - 8)
 		};
 		showMenu = true;
 		if (canOpenCollaboration) void ensureNotificationSettingsLoaded();
@@ -286,9 +301,42 @@
 		aria-label="Project options"
 		tabindex="-1"
 		onkeydown={handleMenuKeydown}
-		class="fixed z-[9999] w-60 rounded-lg border border-border bg-card py-1 shadow-ink-strong"
-		style="top: {menuPosition.top}px; right: {menuPosition.right}px;"
+		class="fixed z-[9999] w-60 overflow-y-auto overscroll-contain rounded-lg border border-border bg-card py-1 shadow-ink-strong"
+		style="top: {menuPosition.top}px; right: {menuPosition.right}px; max-height: {menuPosition.maxHeight}px;"
 	>
+		{#if onOpenBrief}
+			<button
+				type="button"
+				role="menuitem"
+				tabindex="-1"
+				onclick={() => {
+					closeMenu(false);
+					onOpenBrief();
+				}}
+				class="menu-item"
+			>
+				<BookOpen class="h-4 w-4 text-muted-foreground" />
+				Brief / Start Here
+			</button>
+		{/if}
+		{#if onOpenGraph}
+			<button
+				type="button"
+				role="menuitem"
+				tabindex="-1"
+				onclick={() => {
+					closeMenu(false);
+					onOpenGraph();
+				}}
+				class="menu-item"
+			>
+				<Network class="h-4 w-4 text-muted-foreground" />
+				Project graph
+			</button>
+		{/if}
+		{#if (onOpenBrief || onOpenGraph) && (canOpenCollaboration || canEdit || canMoveUnder || canDetachFromParent || canDeleteProject)}
+			<hr class="my-1 border-border" />
+		{/if}
 		{#if canOpenCollaboration}
 			<button
 				type="button"
@@ -342,6 +390,21 @@
 				<Pencil class="h-4 w-4 text-muted-foreground" />
 				Edit project
 			</button>
+			{#if onUpdateMemory}
+				<button
+					type="button"
+					role="menuitem"
+					tabindex="-1"
+					onclick={() => {
+						closeMenu(false);
+						onUpdateMemory();
+					}}
+					class="menu-item"
+				>
+					<Sparkles class="h-4 w-4 text-muted-foreground" />
+					Update project memory
+				</button>
+			{/if}
 			<button
 				type="button"
 				role="menuitem"

@@ -3,6 +3,7 @@
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { getSupabaseContext } from '$lib/supabase/context';
 	import ActivationReceipt from '$lib/components/onboarding-v3/ActivationReceipt.svelte';
@@ -25,6 +26,7 @@
 	import WhatChangedSection from '$lib/components/today/WhatChangedSection.svelte';
 	import TodayPickCard from '$lib/components/today/TodayPickCard.svelte';
 	import TodayTwoWeeks from '$lib/components/today/TodayTwoWeeks.svelte';
+	import TodayPlanButton, { type PlanOption } from '$lib/components/today/TodayPlanButton.svelte';
 	import { buildTwoWeeks } from '$lib/components/today/today-two-weeks';
 	import {
 		decorateDashboardCalendarItems,
@@ -65,16 +67,12 @@
 		AlertCircle,
 		ArrowUpRight,
 		Calendar,
-		Inbox,
-		LayoutGrid,
-		MessageCircle,
 		RefreshCcw,
 		Send,
 		Sparkles,
 		StickyNote
 	} from '$lib/icons/lucide';
 	import { requireApiData } from '$lib/utils/api-client-helpers';
-	import { aiInboxPerformance } from '$lib/utils/ai-inbox-performance';
 	import { getDateOnlyCalendarDate, type DateOnlyBoundary } from '$lib/utils/date-only-semantics';
 	import { isActiveFacing } from '$lib/config/project-states';
 	import { trackLoopEvent } from '$lib/services/loop-telemetry';
@@ -99,7 +97,6 @@
 	// svelte-ignore state_referenced_locally
 	let attention = $state<TodayAttention | null>(data.attention ?? null);
 	let refreshing = $state(false);
-	let inboxCount = $state(0);
 	let changesFeed = $state<WhatChangedFeed | null>(null);
 	let changesSince = $state<string | null>(null);
 
@@ -290,8 +287,6 @@
 		}
 	}
 
-	let InboxModalComponent = $state<any>(null);
-	let inboxOpen = $state(false);
 	let OverdueModalComponent = $state<any>(null);
 	let overdueOpen = $state(false);
 
@@ -468,6 +463,9 @@
 		new Map(calendarSources.map((source) => [source.id, source] as const))
 	);
 	let googleEvents = $state.raw<ConnectedGoogleCalendarEvent[]>([]);
+	/** Where the Google read stands, so the calendar never says "Nothing booked" before
+	 *  (or instead of) actually hearing back from Google. */
+	let googleRead = $state<'pending' | 'done' | 'failed'>('pending');
 	/** Bumped by the Refresh button so the Google read runs again for the same two weeks. */
 	let calendarReadTick = $state(0);
 	const twoWeeksStartAt = $derived(feed?.twoWeeks?.startAt ?? null);
@@ -480,11 +478,14 @@
 		let stale = false;
 		fetchConnectedGoogleCalendarEvents({ start, end, maxResults: 500 })
 			.then((payload) => {
-				if (!stale) googleEvents = payload.events ?? [];
+				if (stale) return;
+				googleEvents = payload.events ?? [];
+				googleRead = 'done';
 			})
 			.catch((error) => {
 				// BuildOS events still show; the strip just lacks the Google ones.
 				console.warn('[Today] Could not read connected calendars:', error);
+				if (!stale) googleRead = 'failed';
 			});
 		return () => {
 			stale = true;
@@ -506,6 +507,13 @@
 		});
 	});
 	const twoWeeksHaveEvents = $derived(twoWeekDays.some((day) => day.events.length > 0));
+	const calendarReadState = $derived<'ready' | 'loading' | 'failed'>(
+		calendarSources.length === 0 || googleRead === 'done'
+			? 'ready'
+			: googleRead === 'pending'
+				? 'loading'
+				: 'failed'
+	);
 	// Counts what the calendar shows for today, Google included, so the header and the
 	// strip never disagree.
 	const eventCount = $derived(
@@ -619,6 +627,38 @@
 	let seenYou = $state<number | null>(null);
 	let seenAgents = $state<string[]>([]);
 	let layoutOpen = $state(false);
+	/** Projects with a next move, for "Lay it out". */
+	const nextMoveProjects = $derived(
+		(feed?.projects ?? []).filter(
+			(project) =>
+				project.kind !== 'workspace' &&
+				isActiveFacing(project.state_key) &&
+				project.next_step_short
+		)
+	);
+	// The other ways into the day, tucked under "Plan my day" so the screen has one button.
+	const planOptions = $derived.by(() => {
+		if (!feed || !hasProjects || activationProject) return [];
+		const options: PlanOption[] = [];
+		if (nextMoveProjects.length > 0) {
+			options.push({
+				key: 'layout',
+				label: 'Lay it out',
+				note: "Every project's next move",
+				pressed: layoutOpen,
+				onSelect: () => (layoutOpen = !layoutOpen)
+			});
+		}
+		if (dayPart !== 'morning' && !closeOpen) {
+			options.push({
+				key: 'close-out',
+				label: 'Close out the day',
+				note: 'Say what happened, about 30 seconds',
+				onSelect: () => void openCloseOut()
+			});
+		}
+		return options;
+	});
 	onMount(() => {
 		closeHidden = readDayFlag('closeout-hidden');
 	});
@@ -986,17 +1026,6 @@
 		}
 	}
 
-	async function loadInboxCount() {
-		try {
-			const response = await fetch('/api/inbox/count?status=pending');
-			if (!response.ok) return;
-			const result = await requireApiData<{ total: number }>(response);
-			inboxCount = result.total ?? 0;
-		} catch {
-			// Chip is best-effort; leave the last known count in place.
-		}
-	}
-
 	// "Since you were here": anchored to the previous visit (localStorage), held
 	// steady across reloads within a browser session (sessionStorage) so the list
 	// doesn't vanish on refresh. Clamped server-side to a 7-day window.
@@ -1050,7 +1079,6 @@
 
 	onMount(() => {
 		void ensureTodaysBrief({ user: briefUser, supabaseClient: supabase });
-		loadInboxCount();
 		changesSince = resolveChangesSince();
 		try {
 			localStorage.setItem(LAST_VISIT_KEY, new Date().toISOString());
@@ -1474,7 +1502,6 @@
 		chatOpen = false;
 		chatConfig = {};
 		refresh();
-		loadInboxCount();
 		loadChanges();
 	}
 
@@ -1515,32 +1542,6 @@
 		void loadActivationReceipt();
 		void refresh();
 		void loadChanges();
-	}
-
-	async function openInbox() {
-		aiInboxPerformance.begin('today');
-		try {
-			if (!InboxModalComponent) {
-				InboxModalComponent = (
-					await import('$lib/components/dashboard/DashboardInboxModal.svelte')
-				).default;
-			}
-			inboxOpen = true;
-			trackLoopEvent('loop_surface_opened', 'today', {
-				source_type: 'ai_inbox',
-				pending_count: inboxCount
-			});
-		} catch (error) {
-			aiInboxPerformance.cancel();
-			throw error;
-		}
-	}
-
-	function handleInboxClose() {
-		inboxOpen = false;
-		loadInboxCount();
-		refresh();
-		loadChanges();
 	}
 
 	async function openOverdue() {
@@ -1594,15 +1595,11 @@
 						</p>
 					{/if}
 				</div>
-				<Button
-					onclick={openDayChat}
-					variant={activationProject || !hasProjects ? 'ghost' : 'outline'}
-					size="sm"
-					icon={MessageCircle}
-					class="shrink-0 text-xs [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1.5"
-				>
-					Plan my day
-				</Button>
+				<TodayPlanButton
+					onPlan={openDayChat}
+					options={planOptions}
+					quiet={Boolean(activationProject) || !hasProjects}
+				/>
 			</div>
 			{#if nextEntry}
 				<p class="mt-1 flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground">
@@ -1612,70 +1609,87 @@
 				</p>
 			{/if}
 
-			<div class="mt-2 flex flex-wrap items-center border-b border-border/70 pb-1">
-				{#if hasProjects}
-					<div class="mr-2 flex">
-						<ErrorBoundary area="today-brief-widget">
-							<DashboardBriefWidget
-								user={briefUser}
-								onviewbrief={openBrief}
-								onpreloadbrief={preloadBriefModals}
-							/>
-						</ErrorBoundary>
-					</div>
-				{/if}
-				{#if inboxCount > 0}
+			<!-- Only what isn't one click away elsewhere: the AI Inbox (with its count) and the
+			     Workspace live in the top bar, so the row keeps today's brief, overdue (when there
+			     is any) and a refresh that also re-reads Google Calendar. A first visit has none,
+			     unless a calendar is connected: then Refresh stays so Google can be re-read. -->
+			{#if hasProjects || (feed?.overdueCount ?? 0) > 0 || calendarSources.length > 0}
+				<div class="mt-2 flex flex-wrap items-center border-b border-border/70 pb-1">
+					{#if hasProjects}
+						<div class="mr-2 flex">
+							<ErrorBoundary area="today-brief-widget">
+								<DashboardBriefWidget
+									user={briefUser}
+									onviewbrief={openBrief}
+									onpreloadbrief={preloadBriefModals}
+								/>
+							</ErrorBoundary>
+						</div>
+					{/if}
+					{#if feed && feed.overdueCount > 0}
+						<Button
+							onclick={openOverdue}
+							variant="ghost"
+							size="sm"
+							class="gap-2 px-1 text-xs font-medium sm:px-2 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1"
+						>
+							<AlertCircle class="h-4 w-4 shrink-0 text-destructive" />
+							{feed.overdueCount} overdue
+						</Button>
+					{/if}
 					<Button
-						onclick={openInbox}
+						onclick={() => {
+							// Only the button re-reads Google; the many background refreshes don't.
+							calendarReadTick += 1;
+							void refresh();
+						}}
+						disabled={refreshing}
 						variant="ghost"
 						size="sm"
-						class="gap-2 px-1 text-xs font-medium sm:px-2 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1"
+						class="ml-auto px-2 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:min-w-8 [@media(pointer:fine)]:py-1"
+						title="Refresh"
+						aria-label="Refresh today's agenda"
 					>
-						<Inbox class="h-4 w-4 shrink-0 text-muted-foreground" />
-						{inboxCount} to review
+						<RefreshCcw
+							class="h-4 w-4 {refreshing
+								? 'animate-spin motion-reduce:animate-none'
+								: ''}"
+						/>
 					</Button>
-				{/if}
-				{#if feed && feed.overdueCount > 0}
-					<Button
-						onclick={openOverdue}
-						variant="ghost"
-						size="sm"
-						class="gap-2 px-1 text-xs font-medium sm:px-2 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1"
-					>
-						<AlertCircle class="h-4 w-4 shrink-0 text-destructive" />
-						{feed.overdueCount} overdue
-					</Button>
-				{/if}
-				<a
-					href="/projects"
-					class="ml-auto inline-flex min-h-11 min-w-11 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:min-w-8 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-					title="Open your Workspace"
-					aria-label="Open your Workspace"
-				>
-					<span class="hidden sm:inline">Workspace</span>
-					<ArrowUpRight class="h-4 w-4 shrink-0" />
-				</a>
-				<Button
-					onclick={() => {
-						// Only the button re-reads Google; the many background refreshes don't.
-						calendarReadTick += 1;
-						void refresh();
-					}}
-					disabled={refreshing}
-					variant="ghost"
-					size="sm"
-					class="px-2 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:min-w-8 [@media(pointer:fine)]:py-1"
-					title="Refresh"
-					aria-label="Refresh today's agenda"
-				>
-					<RefreshCcw
-						class="h-4 w-4 {refreshing
-							? 'animate-spin motion-reduce:animate-none'
-							: ''}"
-					/>
-				</Button>
-			</div>
+				</div>
+			{/if}
 		</header>
+
+		{#if layoutOpen && nextMoveProjects.length > 0 && !readingWide}
+			<section class="mt-3" aria-label="Every project's next move">
+				<div class="flex items-center justify-between gap-2">
+					<h2 class="text-xs font-medium text-muted-foreground">
+						Every project's next move
+					</h2>
+					<Button variant="ghost" size="sm" onclick={() => (layoutOpen = false)}
+						>Hide</Button
+					>
+				</div>
+				<ul class="mt-1 rounded-xl border border-border bg-card">
+					{#each nextMoveProjects as project (project.id)}
+						<li class="border-t border-border/70 first:border-t-0">
+							<a
+								href={resolve('/projects/[id]', { id: project.id })}
+								class="block min-h-11 px-3 py-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							>
+								<span class="block text-sm font-medium text-foreground"
+									>{project.name}</span
+								>
+								<span
+									class="block text-xs text-muted-foreground [overflow-wrap:anywhere]"
+									>{project.next_step_short}</span
+								>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 
 		{#if !readingWide}
 			{#if creationSessionId}
@@ -1940,6 +1954,8 @@
 										projectNameOf={projectNameFor}
 										onOpenTask={openTaskById}
 										canOpenTask={canOpenTaskById}
+										calendarConnected={data.calendarConnected ?? true}
+										readState={calendarReadState}
 									/>
 								</ErrorBoundary>
 							{/if}
@@ -2157,16 +2173,6 @@
 													</li>
 												{/each}
 											</ul>
-											<div class="mt-3">
-												<Button
-													onclick={openDayChat}
-													variant="outline"
-													size="sm"
-													icon={MessageCircle}
-												>
-													Plan my day
-												</Button>
-											</div>
 										</div>
 									</section>
 								{:else}
@@ -2188,22 +2194,15 @@
 												class="mt-1 text-sm leading-relaxed text-muted-foreground"
 											>
 												{#if (feed?.overdueCount ?? 0) > 0}
-													Nothing scheduled today. You have {feed?.overdueCount}
-													overdue — triage them or plan the day with a chat.
+													Nothing scheduled today. {feed?.overdueCount} overdue
+													{feed?.overdueCount === 1
+														? 'task is'
+														: 'tasks are'} waiting on a new date.
 												{:else}
-													Nothing scheduled and no tasks due. Capture
-													what's on your mind or plan the day with a chat.
+													Nothing scheduled and no tasks due.
 												{/if}
 											</p>
 										</div>
-										<Button
-											onclick={openDayChat}
-											variant="outline"
-											size="sm"
-											icon={MessageCircle}
-										>
-											Plan my day
-										</Button>
 									</div>
 								{/if}
 							{/if}
@@ -2218,51 +2217,6 @@
 			</ErrorBoundary>
 		{/if}
 		{#if feed && hasProjects && !readingWide && !activationProject}
-			<nav
-				class="mt-6 flex flex-wrap items-center gap-2 border-t border-border/70 pt-4"
-				aria-label="More ways in"
-			>
-				<Button
-					variant="outline"
-					size="sm"
-					icon={LayoutGrid}
-					aria-pressed={layoutOpen}
-					onclick={() => (layoutOpen = !layoutOpen)}>Lay it out</Button
-				>
-				<Button variant="outline" size="sm" icon={MessageCircle} onclick={openDayChat}
-					>Talk it through</Button
-				>
-				{#if dayPart !== 'morning' && !closeOpen}
-					<Button variant="outline" size="sm" onclick={openCloseOut}
-						>Close out the day</Button
-					>
-				{/if}
-			</nav>
-			{#if layoutOpen}
-				<section class="mt-3" aria-label="Every project's next move">
-					<h2 class="text-xs font-medium text-muted-foreground">
-						Every project's next move
-					</h2>
-					<ul class="mt-2 rounded-xl border border-border bg-card">
-						{#each (feed?.projects ?? []).filter((project) => project.kind !== 'workspace' && isActiveFacing(project.state_key) && project.next_step_short) as project (project.id)}
-							<li class="border-t border-border/70 first:border-t-0">
-								<a
-									href={`/projects/${project.id}`}
-									class="block min-h-11 px-3 py-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-								>
-									<span class="block text-sm font-medium text-foreground"
-										>{project.name}</span
-									>
-									<span
-										class="block text-xs text-muted-foreground [overflow-wrap:anywhere]"
-										>{project.next_step_short}</span
-									>
-								</a>
-							</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
 			<ErrorBoundary area="today-repeated">
 				<TodayRepeatedSuggestions
 					items={repeated}
@@ -2308,10 +2262,6 @@
 		initialChatSessionId={briefChatSessionId}
 		onClose={handleBriefChatClose}
 	/>
-{/if}
-
-{#if InboxModalComponent}
-	<InboxModalComponent isOpen={inboxOpen} onClose={handleInboxClose} />
 {/if}
 
 {#if OverdueModalComponent}

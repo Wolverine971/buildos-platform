@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/today/WhatChangedSection.svelte -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import {
 		Bot,
 		ChevronDown,
@@ -143,7 +144,10 @@
 						? group.entries
 						: group.entries.slice(0, VISIBLE_PER_PROJECT)}
 					<div class="py-2">
-						<div class="flex min-w-0 items-center justify-between gap-2">
+						<div
+							{@attach staggerIn()}
+							class="flex min-w-0 items-center justify-between gap-2"
+						>
 							<a
 								href={`/projects/${group.projectId}`}
 								class="flex min-h-11 min-w-0 items-center rounded-lg text-xs font-medium [@media(pointer:fine)]:min-h-7 text-foreground underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -155,6 +159,7 @@
 							{#each visible as entry (entry.id)}
 								{@const href = entityHref(entry)}
 								<li
+									{@attach staggerIn()}
 									class="flex min-h-11 min-w-0 items-center gap-2 [@media(pointer:fine)]:min-h-7"
 								>
 									<div class="flex w-3.5 shrink-0 items-center">

@@ -90,6 +90,8 @@ export interface DashboardChatSessionActivity {
 	project_name: string | null;
 	message_count: number;
 	last_activity_at: string;
+	/** The first thing the person asked, filled in only for chats with no title or summary. */
+	first_message?: string | null;
 }
 
 export interface UserDashboardAnalytics {

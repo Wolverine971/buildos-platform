@@ -3,12 +3,21 @@
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import '../app.css';
 	import '$lib/styles/pwa.css';
+	// Loaded at boot so list fade-ins skip only what the first paint already showed.
+	import '$lib/attachments/stagger-in';
 	import { ModeWatcher } from 'mode-watcher';
 	import { setContext, onMount, onDestroy, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { browser } from '$app/environment';
 	import { syncBrowserTimezone } from '$lib/utils/browser-timezone-sync';
-	import { goto, onNavigate, afterNavigate, invalidate, invalidateAll } from '$app/navigation';
+	import {
+		goto,
+		onNavigate,
+		afterNavigate,
+		beforeNavigate,
+		invalidate,
+		invalidateAll
+	} from '$app/navigation';
 	import { invalidateKeepingState } from '$lib/utils/invalidate-keeping-state';
 	import { navigationStore } from '$lib/stores/navigation.store';
 	import Navigation from '$lib/components/layout/Navigation.svelte';
@@ -36,7 +45,12 @@
 	// Static import: TrialBanner must be in the SSR pass to prevent layout shift
 	import TrialBannerStatic from '$lib/components/trial/TrialBanner.svelte';
 	import TrackingPreferences from '$lib/components/privacy/TrackingPreferences.svelte';
-	import { initializeBrowserAnalytics, trackMetaPageView } from '$lib/services/browser-analytics';
+	import {
+		initializeBrowserAnalytics,
+		pauseRecordingBeforeNavigate,
+		trackAnalyticsRoute,
+		trackMetaPageView
+	} from '$lib/services/browser-analytics';
 	import { identifyUser, resetPostHogUser } from '$lib/services/posthog';
 	import {
 		TRACKING_PREFERENCES_CHANGED_EVENT,
@@ -1031,7 +1045,36 @@
 	});
 
 	afterNavigate((navigation) => {
-		trackMetaPageView(navigation.to?.route.id ?? null);
+		// On the first load (`enter`) the navigation can arrive without a route id; the page has it.
+		const routeId = navigation.to?.route.id ?? page.route?.id ?? null;
+		trackMetaPageView(routeId);
+		trackAnalyticsRoute({
+			routeId,
+			signedIn: Boolean(data.user),
+			search: navigation.to?.url.search ?? page.url.search
+		});
+	});
+
+	// Session recording stops before a page that can't be recorded renders.
+	beforeNavigate((navigation) => {
+		if (!navigation.to) return;
+		pauseRecordingBeforeNavigate({
+			routeId: navigation.to.route.id,
+			signedIn: Boolean(data.user),
+			search: navigation.to.url.search
+		});
+	});
+
+	// Signing in or out can change data.user without a navigation.
+	$effect(() => {
+		const signedIn = Boolean(data.user);
+		untrack(() =>
+			trackAnalyticsRoute({
+				routeId: page.route?.id ?? null,
+				signedIn,
+				search: page.url.search
+			})
+		);
 	});
 
 	// PERFORMANCE: Memoize component props to prevent unnecessary re-renders - converted to $derived.by()

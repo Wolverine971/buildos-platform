@@ -17,6 +17,7 @@
 	`?entity=…&entity_id=…`, so Back closes it and links still land on the item.
 -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { preloadEntityModal } from '$lib/attachments/preload-entity-modal';
 	import {
@@ -84,6 +85,7 @@
 	import { handleRovingTabKeydown } from '$lib/components/project/v2/board-a11y';
 	import {
 		archiveProjectDocument,
+		createProjectTask,
 		fetchProjectDocument,
 		fetchProjectFullData,
 		fetchProjectTaskBucket,
@@ -93,6 +95,9 @@
 		type ProjectFullData
 	} from '$lib/components/project/project-page-data-controller';
 	import { parseStartHereStatusRegion } from '@buildos/shared-agent-ops/ontology/start-here';
+	import { THINKING_LOG_TYPE_KEY } from '@buildos/shared-agent-ops/ontology/thinking-log';
+	import ProjectEmptyStart from '$lib/components/project/ProjectEmptyStart.svelte';
+	import { firstThinkingLogWords, isEmptyProject } from '$lib/components/project/empty-project';
 	import { collectDocIds, parseDocStructure } from '$lib/services/ontology/doc-structure.service';
 	import { createCompleteProjectTasksCoverage } from '$lib/utils/project-task-board';
 	import { toastService } from '$lib/stores/toast.store';
@@ -108,26 +113,24 @@
 	import {
 		Activity,
 		AlertTriangle,
-		BookOpen,
 		ChevronRight,
 		FileText,
 		Flag,
 		LayoutDashboard,
 		ListChecks,
 		LoaderCircle,
-		Network,
 		Pencil,
 		Plus,
 		Target,
 		UserPlus,
-		Users,
-		Workflow
+		Users
 	} from '$lib/icons/lucide';
 	import type { PageData } from './$types';
 	import ProjectProgressOverview from '$lib/components/project/ProjectProgressOverview.svelte';
 	import ProjectRecentChats from './ProjectRecentChats.svelte';
 	import ProjectWorkspaceEntityModals from './ProjectWorkspaceEntityModals.svelte';
 	import ProjectWorkspaceOptionsMenu from './ProjectWorkspaceOptionsMenu.svelte';
+	import ProjectOverviewAddMenu from './ProjectOverviewAddMenu.svelte';
 
 	type WorkspaceTab = 'work' | 'overview' | 'docs' | 'activity' | 'people';
 	type WorkspaceCreateKind = 'goal' | 'plan' | 'milestone' | 'risk' | 'event';
@@ -495,6 +498,121 @@
 		showAllMilestones ? upcomingMilestones : upcomingMilestones.slice(0, 5)
 	);
 	const visibleRisks = $derived(showAllRisks ? openRisks : openRisks.slice(0, 5));
+
+	// A section shows up only when it has something to say: empty cards are hidden and
+	// one "+ Add" menu replaces the per-card Add buttons.
+	const showDirection = $derived(activeGoals.length > 0 || activePlans.length > 0);
+	const showMilestonesCard = $derived(upcomingMilestones.length > 0);
+	const showRisksCard = $derived(openRisks.length > 0);
+	const showOverviewAside = $derived(showMilestonesCard || showRisksCard);
+
+	// Nothing to track yet: Overview asks for the first task instead of showing zeros.
+	const emptyProject = $derived(
+		isEmptyProject({
+			taskTotal: tasksCoverage.total,
+			taskCount: tasks.length,
+			goals,
+			plans,
+			milestones,
+			risks,
+			childProjectCount: family?.child_count ?? 0
+		})
+	);
+	const emptyProjectDocuments = $derived.by(() => {
+		// `documents` can list a doc twice (tree and unlinked), so keep the first of each.
+		const seen = new Set<string>();
+		const list: Array<{ id: string; title: string | null }> = [];
+		for (const document of documents) {
+			if (document.deleted_at || document.state_key === 'archived') continue;
+			if (seen.has(document.id)) continue;
+			seen.add(document.id);
+			list.push({ id: document.id, title: document.title });
+		}
+		return list;
+	});
+
+	// The user's own words come from the project's thinking log, which keeps what they
+	// said in project chats close to verbatim. The page loads documents without their
+	// text, so the log is read once (a plain document read, no model call) and only
+	// while the empty screen is showing.
+	const thinkingLogDocumentId = $derived(
+		documents.find(
+			(document) => document.type_key === THINKING_LOG_TYPE_KEY && !document.deleted_at
+		)?.id ?? null
+	);
+	let firstWords = $state<{ documentId: string; text: string | null } | null>(null);
+	let firstWordsLoadingId = $state<string | null>(null);
+	const emptyProjectQuote = $derived(
+		firstWords && firstWords.documentId === thinkingLogDocumentId ? firstWords.text : null
+	);
+	$effect(() => {
+		const documentId = thinkingLogDocumentId;
+		if (!emptyProject || !documentId || !workspaceReady) return;
+		untrack(() => {
+			if (firstWords?.documentId === documentId || firstWordsLoadingId === documentId) return;
+			void loadFirstWords(documentId);
+		});
+	});
+
+	async function loadFirstWords(documentId: string) {
+		firstWordsLoadingId = documentId;
+		try {
+			const log = await fetchProjectDocument(documentId);
+			if (!workspaceActive) return;
+			firstWords = { documentId, text: firstThinkingLogWords(log.content) };
+		} catch (error) {
+			console.warn('[Project workspace] Failed to read the thinking log', error);
+			if (workspaceActive) firstWords = { documentId, text: null };
+		} finally {
+			if (firstWordsLoadingId === documentId) firstWordsLoadingId = null;
+		}
+	}
+
+	/** The empty screen's one question: its answer becomes a real task in this project. */
+	async function createFirstTask(title: string) {
+		const task = await createProjectTask({ projectId: project.id, title });
+		trackLoopEvent('first_task_added', 'project', {
+			project_id: project.id,
+			task_id: task.id,
+			source: 'empty_project'
+		});
+		refreshEntity('task', task.id, 'create');
+		// Hold the form until the task is on the page, so the screen swaps in one step.
+		await refreshQueue.whenIdle();
+		// A failed refresh still settles the queue. The task is saved, so put it on the page
+		// ourselves; otherwise the empty screen stays and invites typing it in again.
+		if (!workspaceActive || tasksCoverage.total > 0 || tasks.some(({ id }) => id === task.id))
+			return;
+		const withFirst = [task, ...tasks];
+		tasks = withFirst;
+		tasksCoverage = createCompleteProjectTasksCoverage(withFirst);
+	}
+
+	function openProjectChat() {
+		trackLoopEvent('loop_chat_opened', 'project', {
+			project_id: project.id,
+			source: 'empty_project'
+		});
+		readerChatScope = 'project';
+		readerChatOpen = true;
+	}
+
+	let emptyProjectShownFor: string | null = null;
+	$effect(() => {
+		if (activeTab !== 'overview' || !emptyProject || !workspaceReady) return;
+		if (emptyProjectShownFor === project.id) return;
+		emptyProjectShownFor = project.id;
+		trackLoopEvent('empty_project_shown', 'project', {
+			project_id: project.id,
+			document_count: emptyProjectDocuments.length,
+			can_edit: canEdit
+		});
+	});
+
+	function addFromOverview(kind: 'task' | WorkspaceCreateKind) {
+		if (kind === 'task') showTaskCreateModal = true;
+		else createWorkspaceEntity(kind);
+	}
 	const memorySourceUpdatedAt = $derived.by(() => {
 		const times = [
 			project,
@@ -1307,29 +1425,6 @@
 				</div>
 
 				<div class="flex shrink-0 items-center gap-1" aria-label="Project actions">
-					<Button
-						variant="ghost"
-						size="sm"
-						icon={BookOpen}
-						class="rounded-lg"
-						aria-label="Open Brief / Start Here"
-						title="Open Brief / Start Here"
-						onclick={openProjectBrief}
-					>
-						<span class="hidden sm:inline">Brief</span>
-						<span class="sr-only sm:hidden">Open Brief / Start Here</span>
-					</Button>
-					<Button
-						variant="ghost"
-						size="sm"
-						icon={Network}
-						class="rounded-lg"
-						title="Open project graph"
-						onclick={() => (showGraphModal = true)}
-					>
-						<span class="hidden lg:inline">Graph</span>
-						<span class="sr-only lg:hidden">Open project graph</span>
-					</Button>
 					{#if access.canViewLogs}
 						<!-- Owners invite from here; other members see who is in the project. -->
 						<Button
@@ -1363,6 +1458,9 @@
 						onProjectSaved={refreshProject}
 						{family}
 						onFamilyChanged={refreshFamily}
+						onOpenBrief={openProjectBrief}
+						onOpenGraph={() => (showGraphModal = true)}
+						onUpdateMemory={openMemoryUpdateChat}
 					/>
 				</div>
 			</div>
@@ -1502,7 +1600,7 @@
 			</div>
 		{/if}
 
-		{#if (activeTab === 'overview' || activeTab === 'docs') && !hydrationError && !readingWide}
+		{#if (activeTab === 'docs' || (activeTab === 'overview' && !(workspaceReady && emptyProject))) && !hydrationError && !readingWide}
 			<div class="workspace-toolbar mb-3">
 				{#if isHydrating}
 					<div
@@ -1523,6 +1621,9 @@
 					</div>
 				{/if}
 				{#if canEdit && activeTab === 'overview'}
+					{#if !isHydrating}
+						<ProjectOverviewAddMenu onAdd={addFromOverview} />
+					{/if}
 					<Button
 						variant="outline"
 						size="sm"
@@ -1677,516 +1778,498 @@
 								</div>
 							{:else if workspaceReady}
 								<div class="space-y-5">
-									<ProjectMemoryCard
-										document={contextDocument}
-										contentLoading={isContextDocumentContentLoading}
-										creating={isCreatingStartHere}
-										sourceUpdatedAt={memorySourceUpdatedAt}
-										nextStepShort={project.next_step_short ?? null}
-										{canEdit}
-										onOpenStartHere={openStartHereFromMemory}
-										onUpdateProject={openMemoryUpdateChat}
-										onCreateStartHere={['planning', 'active'].includes(
-											project.state_key
-										)
-											? createStartHere
-											: undefined}
-										onShown={handleMemorySnapshotShown}
-									/>
+									<!-- On an empty project the "here's what I caught" screen does this job. -->
+									{#if !emptyProject}
+										<ProjectMemoryCard
+											document={contextDocument}
+											contentLoading={isContextDocumentContentLoading}
+											creating={isCreatingStartHere}
+											sourceUpdatedAt={memorySourceUpdatedAt}
+											nextStepShort={project.next_step_short ?? null}
+											{canEdit}
+											onOpenStartHere={openStartHereFromMemory}
+											onUpdateProject={openMemoryUpdateChat}
+											onCreateStartHere={['planning', 'active'].includes(
+												project.state_key
+											)
+												? createStartHere
+												: undefined}
+											onShown={handleMemorySnapshotShown}
+										/>
+									{/if}
 
-									<ProjectChildrenSection
-										projectId={project.id}
-										projectName={project.name || 'this project'}
-										{canEdit}
-										subProjects={family?.children ?? []}
-										totalCount={family?.child_count ?? 0}
-										onFamilyChanged={refreshFamily}
-									/>
+									{#if emptyProject}
+										<ProjectEmptyStart
+											quote={emptyProjectQuote}
+											quoteLoading={Boolean(thinkingLogDocumentId) &&
+												firstWords?.documentId !== thinkingLogDocumentId}
+											documents={emptyProjectDocuments}
+											{canEdit}
+											viewerIsOwner={access.isOwner}
+											onOpenDocument={(documentId) =>
+												openEntity('document', documentId)}
+											onOpenAllDocuments={() => selectTab('docs')}
+											onCreateTask={createFirstTask}
+											onAddOther={addFromOverview}
+											onTalk={canEdit ? openProjectChat : undefined}
+										/>
+									{:else}
+										<ProjectChildrenSection
+											projectId={project.id}
+											projectName={project.name || 'this project'}
+											{canEdit}
+											subProjects={family?.children ?? []}
+											totalCount={family?.child_count ?? 0}
+											onFamilyChanged={refreshFamily}
+										/>
 
-									<ProjectProgressOverview
-										{project}
-										{tasksCoverage}
-										{milestones}
-										{risks}
-										onOpenTasks={() => selectTab('work')}
-										onOpenMilestone={(milestoneId) =>
-											openEntity('milestone', milestoneId)}
-									/>
+										<ProjectProgressOverview
+											{project}
+											{tasksCoverage}
+											{milestones}
+											{risks}
+											onOpenTasks={() => selectTab('work')}
+											onOpenMilestone={(milestoneId) =>
+												openEntity('milestone', milestoneId)}
+										/>
 
-									<div
-										class="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,0.8fr)]"
-									>
-										<div class="min-w-0 space-y-5">
-											<section
-												class="overview-section"
-												aria-labelledby="overview-direction-title"
+										{#if showDirection || showOverviewAside}
+											<div
+												class={[
+													'grid gap-x-8 gap-y-5',
+													showDirection &&
+														showOverviewAside &&
+														'lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,0.8fr)]'
+												]}
 											>
-												<header class="overview-section-header">
-													<div class="flex min-w-0 items-center gap-2">
-														<Target
-															class="h-4 w-4 shrink-0 text-muted-foreground"
-														/>
-														<h2
-															id="overview-direction-title"
-															class="text-sm font-medium"
+												{#if showDirection}
+													<div class="min-w-0 space-y-5">
+														<section
+															class="overview-section"
+															aria-labelledby="overview-direction-title"
 														>
-															Direction
-														</h2>
-													</div>
-												</header>
-												{#if activeGoals.length === 0 && activePlans.length === 0}
-													<div class="section-empty-state">
-														<Target
-															class="h-5 w-5 shrink-0 text-muted-foreground"
-														/>
-														<div class="min-w-0 flex-1">
-															<p class="text-sm font-medium">
-																No direction set yet
-															</p>
-															<p
-																class="text-xs text-muted-foreground"
-															>
-																Add a goal or plan when the path
-																becomes clear
-															</p>
-														</div>
-														{#if canEdit}
+															<header class="overview-section-header">
+																<div
+																	class="flex min-w-0 items-center gap-2"
+																>
+																	<Target
+																		class="h-4 w-4 shrink-0 text-muted-foreground"
+																	/>
+																	<h2
+																		id="overview-direction-title"
+																		class="text-sm font-medium"
+																	>
+																		Direction
+																	</h2>
+																</div>
+															</header>
 															<div
-																class="flex shrink-0 flex-wrap justify-end gap-1"
+																class={[
+																	'grid gap-0 divide-y divide-border',
+																	activeGoals.length > 0 &&
+																		activePlans.length > 0 &&
+																		'sm:grid-cols-2 sm:divide-x sm:divide-y-0'
+																]}
 															>
-																<button
-																	type="button"
-																	class="section-empty-action"
-																	onclick={() =>
-																		createWorkspaceEntity(
-																			'goal'
-																		)}
-																>
-																	Add goal
-																</button>
-																<button
-																	type="button"
-																	class="section-empty-action"
-																	onclick={() =>
-																		createWorkspaceEntity(
-																			'plan'
-																		)}
-																>
-																	Add plan
-																</button>
-															</div>
-														{/if}
-													</div>
-												{:else}
-													<div
-														class="grid gap-0 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0"
-													>
-														<div class="p-3 sm:p-4">
-															<p class="sub-label">
-																Goals <span class="count"
-																	>{activeGoals.length}</span
-																>
-															</p>
-															<div class="space-y-2">
-																{#each visibleGoals as goal (goal.id)}
-																	{@const goalMilestones =
-																		milestones.filter(
-																			(milestone) =>
-																				milestone.goal_id ===
-																				goal.id
-																		)}
-																	{@const goalGauge =
-																		freshness.gaugeFor(
-																			'goal',
-																			goal.id
-																		)}
-																	<button
-																		type="button"
-																		class="entity-row"
-																		onclick={() =>
-																			openEntity(
-																				'goal',
-																				goal.id
-																			)}
-																		{@attach preloadEntityModal(
-																			'goal'
-																		)}
-																	>
-																		<div class="min-w-0 flex-1">
-																			<p
-																				class="truncate text-sm font-medium"
+																{#if activeGoals.length > 0}
+																	<div class="p-3 sm:p-4">
+																		<p class="sub-label">
+																			Goals <span
+																				class="count"
+																				>{activeGoals.length}</span
 																			>
-																				{goal.name}
-																			</p>
-																			<p
-																				class="truncate text-xs text-muted-foreground"
-																			>
-																				{goalMilestones.length}
-																				milestone{goalMilestones.length ===
-																				1
-																					? ''
-																					: 's'}
-																				{goal.target_date
-																					? ` · target ${formatDate(goal.target_date)}`
-																					: ''}
-																			</p>
+																		</p>
+																		<div class="space-y-2">
+																			{#each visibleGoals as goal (goal.id)}
+																				{@const goalMilestones =
+																					milestones.filter(
+																						(
+																							milestone
+																						) =>
+																							milestone.goal_id ===
+																							goal.id
+																					)}
+																				{@const goalGauge =
+																					freshness.gaugeFor(
+																						'goal',
+																						goal.id
+																					)}
+																				<button
+																					{@attach staggerIn()}
+																					type="button"
+																					class="entity-row"
+																					onclick={() =>
+																						openEntity(
+																							'goal',
+																							goal.id
+																						)}
+																					{@attach preloadEntityModal(
+																						'goal'
+																					)}
+																				>
+																					<div
+																						class="min-w-0 flex-1"
+																					>
+																						<p
+																							class="truncate text-sm font-medium"
+																						>
+																							{goal.name}
+																						</p>
+																						<p
+																							class="truncate text-xs text-muted-foreground"
+																						>
+																							{goalMilestones.length}
+																							milestone{goalMilestones.length ===
+																							1
+																								? ''
+																								: 's'}
+																							{goal.target_date
+																								? ` · target ${formatDate(goal.target_date)}`
+																								: ''}
+																						</p>
+																					</div>
+																					{#if goalGauge}
+																						<OnTrackGauge
+																							gauge={goalGauge.gauge}
+																							size="xs"
+																						/>
+																					{/if}
+																					<ChevronRight
+																						class="h-4 w-4 shrink-0 text-muted-foreground"
+																					/>
+																				</button>
+																			{/each}
+																			{#if activeGoals.length > 5}
+																				<button
+																					type="button"
+																					class="view-all-row"
+																					aria-expanded={showAllGoals}
+																					onclick={() =>
+																						(showAllGoals =
+																							!showAllGoals)}
+																				>
+																					{showAllGoals
+																						? 'Show fewer goals'
+																						: `Show all ${activeGoals.length} goals`}
+																				</button>
+																			{/if}
+																			{#if canEdit}
+																				<button
+																					type="button"
+																					class="entity-create-row"
+																					onclick={() =>
+																						createWorkspaceEntity(
+																							'goal'
+																						)}
+																				>
+																					<Plus
+																						class="h-4 w-4"
+																					/>
+																					Add goal
+																				</button>
+																			{/if}
 																		</div>
-																		{#if goalGauge}
-																			<OnTrackGauge
-																				gauge={goalGauge.gauge}
-																				size="xs"
-																			/>
-																		{/if}
-																		<ChevronRight
-																			class="h-4 w-4 shrink-0 text-muted-foreground"
-																		/>
-																	</button>
-																{:else}
-																	<div class="empty-row">
-																		<Target class="h-5 w-5" />
-																		<p>No active goals yet</p>
 																	</div>
-																{/each}
-																{#if activeGoals.length > 5}
-																	<button
-																		type="button"
-																		class="view-all-row"
-																		aria-expanded={showAllGoals}
-																		onclick={() =>
-																			(showAllGoals =
-																				!showAllGoals)}
-																	>
-																		{showAllGoals
-																			? 'Show fewer goals'
-																			: `Show all ${activeGoals.length} goals`}
-																	</button>
 																{/if}
-																{#if canEdit}
-																	<button
-																		type="button"
-																		class="entity-create-row"
-																		onclick={() =>
-																			createWorkspaceEntity(
-																				'goal'
-																			)}
-																	>
-																		<Plus class="h-4 w-4" />
-																		Add goal
-																	</button>
-																{/if}
-															</div>
-														</div>
-														<div class="p-3 sm:p-4">
-															<p class="sub-label">
-																Plans <span class="count"
-																	>{activePlans.length}</span
-																>
-															</p>
-															<div class="space-y-2">
-																{#each visiblePlans as plan (plan.id)}
-																	<button
-																		type="button"
-																		class="entity-row"
-																		onclick={() =>
-																			openEntity(
-																				'plan',
-																				plan.id
-																			)}
-																	>
-																		<div class="min-w-0 flex-1">
-																			<p
-																				class="truncate text-sm font-medium"
+																{#if activePlans.length > 0}
+																	<div class="p-3 sm:p-4">
+																		<p class="sub-label">
+																			Plans <span
+																				class="count"
+																				>{activePlans.length}</span
 																			>
-																				{plan.name}
-																			</p>
-																			<p
-																				class="truncate text-xs text-muted-foreground"
-																			>
-																				{humanize(
-																					plan.state_key
-																				)}
-																				{plan.description
-																					? ` · ${plan.description}`
-																					: ''}
-																			</p>
+																		</p>
+																		<div class="space-y-2">
+																			{#each visiblePlans as plan (plan.id)}
+																				<button
+																					{@attach staggerIn()}
+																					type="button"
+																					class="entity-row"
+																					onclick={() =>
+																						openEntity(
+																							'plan',
+																							plan.id
+																						)}
+																				>
+																					<div
+																						class="min-w-0 flex-1"
+																					>
+																						<p
+																							class="truncate text-sm font-medium"
+																						>
+																							{plan.name}
+																						</p>
+																						<p
+																							class="truncate text-xs text-muted-foreground"
+																						>
+																							{humanize(
+																								plan.state_key
+																							)}
+																							{plan.description
+																								? ` · ${plan.description}`
+																								: ''}
+																						</p>
+																					</div>
+																					<ChevronRight
+																						class="h-4 w-4 shrink-0 text-muted-foreground"
+																					/>
+																				</button>
+																			{/each}
+																			{#if activePlans.length > 5}
+																				<button
+																					type="button"
+																					class="view-all-row"
+																					aria-expanded={showAllPlans}
+																					onclick={() =>
+																						(showAllPlans =
+																							!showAllPlans)}
+																				>
+																					{showAllPlans
+																						? 'Show fewer plans'
+																						: `Show all ${activePlans.length} plans`}
+																				</button>
+																			{/if}
+																			{#if canEdit}
+																				<button
+																					type="button"
+																					class="entity-create-row"
+																					onclick={() =>
+																						createWorkspaceEntity(
+																							'plan'
+																						)}
+																				>
+																					<Plus
+																						class="h-4 w-4"
+																					/>
+																					Add plan
+																				</button>
+																			{/if}
 																		</div>
-																		<ChevronRight
-																			class="h-4 w-4 shrink-0 text-muted-foreground"
-																		/>
-																	</button>
-																{:else}
-																	<div class="empty-row">
-																		<Workflow class="h-5 w-5" />
-																		<p>No active plans yet</p>
 																	</div>
-																{/each}
-																{#if activePlans.length > 5}
-																	<button
-																		type="button"
-																		class="view-all-row"
-																		aria-expanded={showAllPlans}
-																		onclick={() =>
-																			(showAllPlans =
-																				!showAllPlans)}
-																	>
-																		{showAllPlans
-																			? 'Show fewer plans'
-																			: `Show all ${activePlans.length} plans`}
-																	</button>
-																{/if}
-																{#if canEdit}
-																	<button
-																		type="button"
-																		class="entity-create-row"
-																		onclick={() =>
-																			createWorkspaceEntity(
-																				'plan'
-																			)}
-																	>
-																		<Plus class="h-4 w-4" />
-																		Add plan
-																	</button>
 																{/if}
 															</div>
-														</div>
+														</section>
 													</div>
 												{/if}
-											</section>
-										</div>
 
-										<aside class="min-w-0 space-y-5">
-											<section
-												class="overview-section"
-												aria-labelledby="overview-milestones-title"
-											>
-												<header class="overview-section-header">
-													<div class="flex min-w-0 items-center gap-2">
-														<Flag
-															class="h-4 w-4 shrink-0 text-muted-foreground"
-														/>
-														<h2
-															id="overview-milestones-title"
-															class="text-sm font-medium"
-														>
-															Milestones
-														</h2>
-													</div>
-													{#if upcomingMilestones.length > 0}
-														<span
-															class="text-xs tabular-nums text-muted-foreground"
-														>
-															{upcomingMilestones.length} upcoming
-														</span>
-													{/if}
-												</header>
-												<div class="pt-2">
-													{#if visibleMilestones.length > 0}
-														{#each visibleMilestones as milestone (milestone.id)}
-															<button
-																type="button"
-																class="entity-row"
-																onclick={() =>
-																	openEntity(
-																		'milestone',
-																		milestone.id
-																	)}
+												{#if showOverviewAside}
+													<aside class="min-w-0 space-y-5">
+														{#if showMilestonesCard}
+															<section
+																class="overview-section"
+																aria-labelledby="overview-milestones-title"
 															>
-																<Flag
-																	class="h-4 w-4 shrink-0 text-muted-foreground"
-																/>
-																<div class="min-w-0 flex-1">
-																	<p
-																		class="truncate text-sm font-medium"
+																<header
+																	class="overview-section-header"
+																>
+																	<div
+																		class="flex min-w-0 items-center gap-2"
 																	>
-																		{milestone.title}
-																	</p>
-																	<p
-																		class="truncate text-xs text-muted-foreground"
-																	>
-																		{milestone.due_at
-																			? formatDate(
-																					milestone.due_at,
-																					true
-																				)
-																			: 'No target date'}
-																	</p>
+																		<Flag
+																			class="h-4 w-4 shrink-0 text-muted-foreground"
+																		/>
+																		<h2
+																			id="overview-milestones-title"
+																			class="text-sm font-medium"
+																		>
+																			Milestones
+																		</h2>
+																	</div>
+																	{#if upcomingMilestones.length > 0}
+																		<span
+																			class="text-xs tabular-nums text-muted-foreground"
+																		>
+																			{upcomingMilestones.length}
+																			upcoming
+																		</span>
+																	{/if}
+																</header>
+																<div class="pt-2">
+																	{#if visibleMilestones.length > 0}
+																		{#each visibleMilestones as milestone (milestone.id)}
+																			<button
+																				{@attach staggerIn()}
+																				type="button"
+																				class="entity-row"
+																				onclick={() =>
+																					openEntity(
+																						'milestone',
+																						milestone.id
+																					)}
+																			>
+																				<Flag
+																					class="h-4 w-4 shrink-0 text-muted-foreground"
+																				/>
+																				<div
+																					class="min-w-0 flex-1"
+																				>
+																					<p
+																						class="truncate text-sm font-medium"
+																					>
+																						{milestone.title}
+																					</p>
+																					<p
+																						class="truncate text-xs text-muted-foreground"
+																					>
+																						{milestone.due_at
+																							? formatDate(
+																									milestone.due_at,
+																									true
+																								)
+																							: 'No target date'}
+																					</p>
+																				</div>
+																			</button>
+																		{/each}
+																		{#if upcomingMilestones.length > 5}
+																			<button
+																				type="button"
+																				class="view-all-row"
+																				aria-expanded={showAllMilestones}
+																				onclick={() =>
+																					(showAllMilestones =
+																						!showAllMilestones)}
+																			>
+																				{showAllMilestones
+																					? 'Show fewer milestones'
+																					: `Show all ${upcomingMilestones.length} milestones`}
+																			</button>
+																		{/if}
+																		{#if canEdit}
+																			<button
+																				type="button"
+																				class="entity-create-row"
+																				onclick={() =>
+																					createWorkspaceEntity(
+																						'milestone'
+																					)}
+																			>
+																				<Plus
+																					class="h-4 w-4"
+																				/>
+																				Add milestone
+																			</button>
+																		{/if}
+																	{/if}
 																</div>
-															</button>
-														{/each}
-														{#if upcomingMilestones.length > 5}
-															<button
-																type="button"
-																class="view-all-row"
-																aria-expanded={showAllMilestones}
-																onclick={() =>
-																	(showAllMilestones =
-																		!showAllMilestones)}
-															>
-																{showAllMilestones
-																	? 'Show fewer milestones'
-																	: `Show all ${upcomingMilestones.length} milestones`}
-															</button>
+															</section>
 														{/if}
-														{#if canEdit}
-															<button
-																type="button"
-																class="entity-create-row"
-																onclick={() =>
-																	createWorkspaceEntity(
-																		'milestone'
-																	)}
-															>
-																<Plus class="h-4 w-4" />
-																Add milestone
-															</button>
-														{/if}
-													{:else}
-														<div class="section-empty-state">
-															<Flag
-																class="h-5 w-5 shrink-0 text-muted-foreground"
-															/>
-															<div class="min-w-0 flex-1">
-																<p class="text-sm font-medium">
-																	No milestones yet
-																</p>
-																<p
-																	class="text-xs text-muted-foreground"
-																>
-																	Add key commitments when dates
-																	matter
-																</p>
-															</div>
-															{#if canEdit}
-																<button
-																	type="button"
-																	class="section-empty-action shrink-0"
-																	onclick={() =>
-																		createWorkspaceEntity(
-																			'milestone'
-																		)}
-																>
-																	Add milestone
-																</button>
-															{/if}
-														</div>
-													{/if}
-												</div>
-											</section>
 
-											<section
-												class="overview-section"
-												aria-labelledby="overview-risks-title"
-											>
-												<header class="overview-section-header">
-													<div class="flex min-w-0 items-center gap-2">
-														<AlertTriangle
-															class="h-4 w-4 shrink-0 text-muted-foreground"
-														/>
-														<h2
-															id="overview-risks-title"
-															class="text-sm font-medium"
-														>
-															Risks
-														</h2>
-													</div>
-													{#if openRisks.length > 0}
-														<span
-															class="text-xs tabular-nums text-muted-foreground"
-														>
-															{openRisks.length} open
-														</span>
-													{/if}
-												</header>
-												<div class="pt-2">
-													{#if visibleRisks.length > 0}
-														{#each visibleRisks as risk (risk.id)}
-															<button
-																type="button"
-																class="entity-row"
-																onclick={() =>
-																	openEntity('risk', risk.id)}
+														{#if showRisksCard}
+															<section
+																class="overview-section"
+																aria-labelledby="overview-risks-title"
 															>
-																<div class="min-w-0 flex-1">
-																	<p
-																		class="truncate text-sm font-medium"
+																<header
+																	class="overview-section-header"
+																>
+																	<div
+																		class="flex min-w-0 items-center gap-2"
 																	>
-																		{risk.title}
-																	</p>
-																	<p
-																		class="truncate text-xs text-muted-foreground"
-																	>
-																		{humanize(risk.impact)} impact
-																		{risk.probability !==
-																			null &&
-																		risk.probability !==
-																			undefined
-																			? ` · ${Math.round(risk.probability * 100)}% likelihood`
-																			: ''}
-																	</p>
+																		<AlertTriangle
+																			class="h-4 w-4 shrink-0 text-muted-foreground"
+																		/>
+																		<h2
+																			id="overview-risks-title"
+																			class="text-sm font-medium"
+																		>
+																			Risks
+																		</h2>
+																	</div>
+																	{#if openRisks.length > 0}
+																		<span
+																			class="text-xs tabular-nums text-muted-foreground"
+																		>
+																			{openRisks.length} open
+																		</span>
+																	{/if}
+																</header>
+																<div class="pt-2">
+																	{#if visibleRisks.length > 0}
+																		{#each visibleRisks as risk (risk.id)}
+																			<button
+																				{@attach staggerIn()}
+																				type="button"
+																				class="entity-row"
+																				onclick={() =>
+																					openEntity(
+																						'risk',
+																						risk.id
+																					)}
+																			>
+																				<div
+																					class="min-w-0 flex-1"
+																				>
+																					<p
+																						class="truncate text-sm font-medium"
+																					>
+																						{risk.title}
+																					</p>
+																					<p
+																						class="truncate text-xs text-muted-foreground"
+																					>
+																						{humanize(
+																							risk.impact
+																						)} impact
+																						{risk.probability !==
+																							null &&
+																						risk.probability !==
+																							undefined
+																							? ` · ${Math.round(risk.probability * 100)}% likelihood`
+																							: ''}
+																					</p>
+																				</div>
+																				<span
+																					class="inline-flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
+																				>
+																					<span
+																						class="h-1.5 w-1.5 rounded-full bg-destructive"
+																						aria-hidden="true"
+																					></span>
+																					{humanize(
+																						risk.state_key
+																					)}
+																				</span>
+																			</button>
+																		{/each}
+																		{#if openRisks.length > 5}
+																			<button
+																				type="button"
+																				class="view-all-row"
+																				aria-expanded={showAllRisks}
+																				onclick={() =>
+																					(showAllRisks =
+																						!showAllRisks)}
+																			>
+																				{showAllRisks
+																					? 'Show fewer risks'
+																					: `Show all ${openRisks.length} risks`}
+																			</button>
+																		{/if}
+																		{#if canEdit}
+																			<button
+																				type="button"
+																				class="entity-create-row"
+																				onclick={() =>
+																					createWorkspaceEntity(
+																						'risk'
+																					)}
+																			>
+																				<Plus
+																					class="h-4 w-4"
+																				/>
+																				Add risk
+																			</button>
+																		{/if}
+																	{/if}
 																</div>
-																<span
-																	class="inline-flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
-																>
-																	<span
-																		class="h-1.5 w-1.5 rounded-full bg-destructive"
-																		aria-hidden="true"
-																	></span>
-																	{humanize(risk.state_key)}
-																</span>
-															</button>
-														{/each}
-														{#if openRisks.length > 5}
-															<button
-																type="button"
-																class="view-all-row"
-																aria-expanded={showAllRisks}
-																onclick={() =>
-																	(showAllRisks = !showAllRisks)}
-															>
-																{showAllRisks
-																	? 'Show fewer risks'
-																	: `Show all ${openRisks.length} risks`}
-															</button>
+															</section>
 														{/if}
-														{#if canEdit}
-															<button
-																type="button"
-																class="entity-create-row"
-																onclick={() =>
-																	createWorkspaceEntity('risk')}
-															>
-																<Plus class="h-4 w-4" />
-																Add risk
-															</button>
-														{/if}
-													{:else}
-														<div class="section-empty-state">
-															<AlertTriangle
-																class="h-5 w-5 shrink-0 text-muted-foreground"
-															/>
-															<p
-																class="min-w-0 flex-1 text-sm text-muted-foreground"
-															>
-																No open risks
-															</p>
-															{#if canEdit}
-																<button
-																	type="button"
-																	class="section-empty-action shrink-0"
-																	onclick={() =>
-																		createWorkspaceEntity(
-																			'risk'
-																		)}
-																>
-																	Add risk
-																</button>
-															{/if}
-														</div>
-													{/if}
-												</div>
-											</section>
-										</aside>
-									</div>
+													</aside>
+												{/if}
+											</div>
+										{/if}
+									{/if}
 								</div>
 							{/if}
 						</div>
@@ -2618,46 +2701,22 @@
 		outline-offset: -2px;
 	}
 
-	.empty-row {
-		display: flex;
-		min-height: 44px;
-		align-items: center;
-		gap: 12px;
-		padding: 8px 12px;
-		color: hsl(var(--muted-foreground));
-		font-size: 0.75rem;
-	}
+	/* Per-card Add rows: on a mouse they wait for hover or focus so a full card reads
+	   clean; they keep their space and stay in the tab order, so keyboard focus shows
+	   them. Touch screens (no hover) always show them. */
+	@media (hover: hover) and (pointer: fine) {
+		.overview-section .entity-create-row {
+			opacity: 0;
+			transition:
+				opacity 120ms cubic-bezier(0.22, 1, 0.36, 1),
+				background-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
+				color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+		}
 
-	.section-empty-state {
-		display: flex;
-		min-width: 0;
-		min-height: 52px;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 12px;
-		padding: 8px 12px;
-	}
-
-	.section-empty-action {
-		display: inline-flex;
-		min-height: 44px;
-		align-items: center;
-		justify-content: center;
-		border-radius: 8px;
-		padding: 0 12px;
-		color: hsl(var(--foreground));
-		font-size: 0.75rem;
-		font-weight: 500;
-		transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-
-	.section-empty-action:hover {
-		background: hsl(var(--muted) / 0.5);
-	}
-
-	.section-empty-action:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: -2px;
+		.overview-section:hover .entity-create-row,
+		.overview-section:focus-within .entity-create-row {
+			opacity: 1;
+		}
 	}
 
 	.workspace-panel {
@@ -2746,7 +2805,7 @@
 		.entity-row,
 		.view-all-row,
 		.entity-create-row,
-		.section-empty-action {
+		.overview-section .entity-create-row {
 			transition: none;
 		}
 	}

@@ -43,6 +43,7 @@
 	column lazy-loads them from /api/onto/projects/[id]/tasks/archived.
 -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { preloadEntityModal } from '$lib/attachments/preload-entity-modal';
 	import { onMount, type Snippet } from 'svelte';
 	import { dataMutationEvents, mutationAffectsProject } from '$lib/stores/projectDataMutations';
@@ -966,7 +967,7 @@
 						{@const justCompleted = recentlyCompletedIds.has(task.id)}
 						{@const freshFlag = freshness?.flagFor('task', task.id) ?? null}
 						{@const canDeleteArchived = isArchivedCard && canEdit}
-						<div class="relative">
+						<div {@attach staggerIn()} class="relative">
 							<button
 								type="button"
 								draggable={canEdit}

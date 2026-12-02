@@ -11,7 +11,8 @@ vi.mock('$lib/server/today-attention.service', () => ({
 	getTodayAttention: vi.fn().mockResolvedValue({ waiting: [], repeated: [] })
 }));
 vi.mock('$lib/server/today-calendar-sources', () => ({
-	loadTodayCalendarSources: vi.fn().mockResolvedValue([])
+	loadTodayCalendarSources: vi.fn().mockResolvedValue([]),
+	hasGoogleCalendarConnection: vi.fn().mockResolvedValue(false)
 }));
 import { _CHAT_LAUNCH_GRACE_COOKIE, load } from './+page.server';
 

@@ -13,6 +13,7 @@
 	sends it back there.
 -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -247,12 +248,19 @@
 		const inside = childrenOf(project.id).length;
 		const parent = parentOf(project);
 		const look = looks.get(project.id);
+		// The tile color's meaning lives here and in the hover card, not in a legend:
+		// "Moving · 3 overdue".
+		const status = [
+			look?.pulse ? PULSE_META[look.pulse].label : '',
+			look?.mix.overdue ? `${look.mix.overdue} overdue` : ''
+		]
+			.filter(Boolean)
+			.join(' · ');
 		return [
 			project.name,
+			status,
 			inside ? `holds ${inside} ${inside === 1 ? 'project' : 'projects'}` : '',
 			parent ? `inside ${parent.name}` : '',
-			look?.pulse ? PULSE_META[look.pulse].label.toLowerCase() : '',
-			look?.mix.overdue ? `${look.mix.overdue} overdue` : '',
 			look ? `${look.open} open ${look.open === 1 ? 'task' : 'tasks'}` : '',
 			`${project.document_count} ${project.document_count === 1 ? 'doc' : 'docs'}`
 		]
@@ -710,7 +718,7 @@
 		if (item.kind === 'project' && index.byId.get(item.id)?.parent_project_id)
 			consider({ kind: 'desktop' }, { key: 'desktop', label: 'Workspace (top level)' });
 		if (item.kind !== 'project')
-			consider({ kind: 'desktop' }, { key: 'desktop', label: 'Workspace (loose items)' });
+			consider({ kind: 'desktop' }, { key: 'desktop', label: 'Workspace (unsorted)' });
 		const top = sortRecent(
 			projects.filter((project) => !isWorkspace(project) && isOnDesktop(project, index)),
 			index
@@ -1121,13 +1129,12 @@
 						{tiles.length === 1 ? 'match' : 'matches'} across all states
 					</p>
 				{/if}
-				<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 					{#if loose}
-						<h2 class="section-title self-center">
+						<h2 class="section-title">
 							Projects <span class="section-count">{tiles.length}</span>
 						</h2>
 					{/if}
-					<DesktopKey />
 					<div
 						class="inline-flex rounded-lg bg-muted p-0.5 text-xs font-medium"
 						role="group"
@@ -1192,6 +1199,11 @@
 						{/if}
 					</section>
 				{/if}
+				{#if tiles.length || completedTiles.length}
+					<footer class="desk-key">
+						<DesktopKey />
+					</footer>
+				{/if}
 			{/if}
 		</div>
 	</div>
@@ -1201,6 +1213,7 @@
 	{@const inside = childrenOf(project.id)}
 	{@const parent = searching ? parentOf(project) : null}
 	<a
+		{@attach staggerIn()}
 		href={resolve('/projects/[id]', { id: project.id })}
 		class="tile-link {dropClass(`project:${project.id}`)}"
 		class:lifted={drag.lifted === `project:${project.id}`}
@@ -1301,6 +1314,11 @@
 	.home[hidden] {
 		display: none;
 	}
+	/* The color legend: reference, so it sits last and quiet. */
+	.desk-key {
+		padding-top: 12px;
+		border-top: 1px solid hsl(var(--border));
+	}
 	.pane {
 		display: grid;
 		gap: 12px;
@@ -1355,7 +1373,7 @@
 	}
 	@media (min-width: 1024px) {
 		.home.split {
-			grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+			grid-template-columns: minmax(300px, 376px) minmax(0, 1fr);
 			align-items: start;
 			gap: 28px;
 		}

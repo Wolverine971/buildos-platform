@@ -17,6 +17,7 @@ describe('tracking consent', () => {
 			version: 1,
 			analytics: true,
 			marketing: false,
+			recordings: false,
 			updatedAt: '2026-07-10T00:00:00.000Z'
 		});
 
@@ -26,6 +27,17 @@ describe('tracking consent', () => {
 				JSON.stringify({ version: 2, analytics: true, marketing: true, updatedAt: 'now' })
 			)
 		).toBeNull();
+	});
+
+	it('reads session-recording consent, off for older saved choices and without analytics', () => {
+		const parse = (value: Record<string, unknown>) =>
+			parseTrackingPreferences(
+				JSON.stringify({ version: 1, updatedAt: '2026-12-01T00:00:00.000Z', ...value })
+			)?.recordings;
+
+		expect(parse({ analytics: true, marketing: true, recordings: true })).toBe(true);
+		expect(parse({ analytics: true, marketing: true })).toBe(false);
+		expect(parse({ analytics: false, marketing: true, recordings: true })).toBe(false);
 	});
 
 	it('prioritizes Global Privacy Control and recognizes Do Not Track', () => {

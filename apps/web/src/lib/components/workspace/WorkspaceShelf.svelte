@@ -7,7 +7,15 @@
 	Select mode makes the same thing possible from any items the person picks.
 -->
 <script lang="ts">
-	import { FolderInput, Layers, X } from '$lib/icons/lucide';
+	import { staggerIn } from '$lib/attachments/stagger-in';
+	import {
+		FolderInput,
+		Layers,
+		LoaderCircle,
+		MoreHorizontal,
+		CheckSquare,
+		X
+	} from '$lib/icons/lucide';
 	import Button from '$lib/components/ui/Button.svelte';
 	import type { ProjectListSummary } from '$lib/components/projects/project-list';
 	import LooseCard from './LooseCard.svelte';
@@ -76,6 +84,28 @@
 	let filter = $state<LooseFilter>('all');
 	let showAll = $state(false);
 	let selecting = $state(false);
+	let menuOpen = $state(false);
+	let menuWrap = $state<HTMLElement | null>(null);
+	let menuButton = $state<HTMLButtonElement | null>(null);
+
+	// A click anywhere else closes the ⋯ menu.
+	$effect(() => {
+		if (!menuOpen) return;
+		const away = (event: PointerEvent) => {
+			if (menuWrap && event.target instanceof Node && !menuWrap.contains(event.target))
+				menuOpen = false;
+		};
+		document.addEventListener('pointerdown', away, true);
+		return () => document.removeEventListener('pointerdown', away, true);
+	});
+
+	function menuKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !menuOpen) return;
+		event.stopPropagation();
+		event.preventDefault();
+		menuOpen = false;
+		menuButton?.focus();
+	}
 	let selected = $state<Set<string>>(new Set());
 
 	const items = $derived(home?.items ?? []);
@@ -138,13 +168,13 @@
 	}
 </script>
 
-<section class="shelf" aria-label="Loose items in your Workspace">
+<section class="shelf" aria-label="Unsorted items in your Workspace">
 	{#if groupings.length && !selecting && !needle}
 		<div class="groupings" aria-label="Suggested projects">
 			{#each groupings as suggestion (suggestion.id)}
 				{@const members = liveSuggestionItems(suggestion, byRef)}
 				{@const busy = busyIds.has(suggestion.id)}
-				<article class="grouping wt-paper">
+				<article {@attach staggerIn()} class="grouping wt-paper">
 					<p class="eyebrow">
 						<Layers class="h-3.5 w-3.5" /> Looks like a project
 					</p>
@@ -189,7 +219,7 @@
 
 	<header class="head">
 		<h2 class="section-title">
-			Loose <span class="section-count">{loading && !home ? '…' : items.length}</span>
+			Unsorted <span class="section-count">{loading && !home ? '…' : items.length}</span>
 		</h2>
 		{#if items.length && !selecting}
 			<div class="filters" role="group" aria-label="Show">
@@ -229,29 +259,75 @@
 					<X class="h-4 w-4" />
 				</button>
 			{:else if items.length >= 2}
-				{#if items.length >= 3}
+				{#if refreshing}
+					<span class="sr-only" role="status">Looking for where these go…</span>
+				{/if}
+				<!-- Rare actions live behind ⋯ so the header stays one row. -->
+				<div
+					class="menu-wrap"
+					bind:this={menuWrap}
+					onkeydown={menuKeydown}
+					role="presentation"
+				>
 					<button
 						type="button"
-						class="tool text"
-						disabled={refreshing}
-						onclick={onRefreshSuggestions}
-						title="Ask BuildOS to look for groupings and homes"
+						class="tool icon"
+						bind:this={menuButton}
+						aria-haspopup="menu"
+						aria-expanded={menuOpen}
+						aria-label="More actions for unsorted items"
+						title={refreshing ? 'Looking for where these go…' : 'More'}
+						onclick={() => (menuOpen = !menuOpen)}
 					>
-						<FolderInput class="h-3.5 w-3.5" />
-						<span class="hidden sm:inline"
-							>{refreshing ? 'Looking…' : 'Suggest homes'}</span
-						>
+						{#if refreshing}
+							<LoaderCircle class="h-4 w-4 animate-spin motion-reduce:animate-none" />
+						{:else}
+							<MoreHorizontal class="h-4 w-4" />
+						{/if}
 					</button>
-				{/if}
-				<button type="button" class="tool text" onclick={() => (selecting = true)}>
-					Select
-				</button>
+					{#if menuOpen}
+						<div class="menu" role="menu" aria-label="Unsorted items">
+							{#if items.length >= 3}
+								<button
+									type="button"
+									role="menuitem"
+									disabled={refreshing}
+									onclick={() => {
+										menuOpen = false;
+										onRefreshSuggestions();
+									}}
+								>
+									<FolderInput class="h-4 w-4 shrink-0 text-muted-foreground" />
+									<span class="grid">
+										<span>Suggest where these go</span>
+										<span class="hint">BuildOS looks for projects that fit</span
+										>
+									</span>
+								</button>
+							{/if}
+							<button
+								type="button"
+								role="menuitem"
+								onclick={() => {
+									menuOpen = false;
+									selecting = true;
+								}}
+							>
+								<CheckSquare class="h-4 w-4 shrink-0 text-muted-foreground" />
+								<span class="grid">
+									<span>Select items</span>
+									<span class="hint">Pick a few to start a project</span>
+								</span>
+							</button>
+						</div>
+					{/if}
+				</div>
 			{/if}
 		</div>
 	</header>
 
 	{#if loading && !home}
-		<div class="list-cards" aria-busy="true" aria-label="Loading loose items">
+		<div class="list-cards" aria-busy="true" aria-label="Loading unsorted items">
 			{#each [0, 1, 2] as index (index)}
 				<div
 					class="h-16 animate-pulse rounded-xl bg-muted motion-reduce:animate-none"
@@ -260,10 +336,11 @@
 		</div>
 	{:else if !items.length}
 		<p class="empty">
-			Nothing loose. Jot a thought above; it waits here until it belongs somewhere.
+			Nothing unsorted. Notes and tasks that aren't in a project wait here until they belong
+			somewhere.
 		</p>
 	{:else if !shown.length}
-		<p class="empty">No loose items match.</p>
+		<p class="empty">Nothing here matches.</p>
 	{:else}
 		<div class="list-cards">
 			{#each visible as item (itemRef(item))}
@@ -302,11 +379,12 @@
 		display: grid;
 		gap: 12px;
 	}
+	/* One row in the side pane: title, filters, ⋯ (sized to fit its ~356px). */
 	.head {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px 12px;
+		gap: 8px;
 	}
 	.section-title {
 		font-size: 14px;
@@ -345,6 +423,66 @@
 		.tool {
 			min-height: 28px;
 		}
+		.tool.icon {
+			min-width: 28px;
+			padding: 0;
+		}
+	}
+	.menu-wrap {
+		position: relative;
+	}
+	.menu {
+		position: absolute;
+		top: calc(100% + 4px);
+		right: 0;
+		z-index: 30;
+		display: grid;
+		gap: 2px;
+		min-width: 240px;
+		max-width: min(300px, calc(100vw - 48px));
+		border-radius: 12px;
+		border: 1px solid hsl(var(--border-strong));
+		background: hsl(var(--card));
+		padding: 4px;
+		box-shadow: 0 8px 24px hsl(0 0% 0% / 0.12);
+		animation: menu-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	.menu button {
+		display: flex;
+		width: 100%;
+		min-height: 40px;
+		align-items: center;
+		gap: 10px;
+		border-radius: 8px;
+		padding: 6px 8px;
+		text-align: left;
+		font-size: 14px;
+		line-height: 18px;
+		color: hsl(var(--foreground));
+	}
+	.menu button:hover:not(:disabled),
+	.menu button:focus-visible {
+		background: hsl(var(--muted));
+		outline: none;
+	}
+	.menu button:disabled {
+		opacity: 0.5;
+	}
+	.menu .hint {
+		font-size: 12px;
+		line-height: 16px;
+		color: hsl(var(--muted-foreground));
+	}
+	@keyframes menu-in {
+		from {
+			opacity: 0;
+			transform: translateY(-4px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.menu {
+			animation: none;
+		}
 	}
 	.tool:hover:not(:disabled) {
 		background: hsl(var(--muted));
@@ -368,7 +506,7 @@
 		align-items: center;
 		gap: 4px;
 		min-height: 36px;
-		padding: 0 10px;
+		padding: 0 8px;
 		border-radius: 6px;
 		font-size: 12px;
 		font-weight: 500;

@@ -15,6 +15,7 @@
 	Rows stay dense and clickable so the page reads like a familiar activity feed.
 -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import {
 		Calendar,
 		Clock,
@@ -471,13 +472,14 @@
 			{:else}
 				{#each upcomingItems as item, index (`${item.kind}:${item.id}`)}
 					{#if mode === 'workspace' && (index === 0 || item.isOverdue !== upcomingItems[index - 1]!.isOverdue)}
-						<h3 class="activity-group-label">
+						<h3 {@attach staggerIn()} class="activity-group-label">
 							{item.isOverdue ? 'Overdue' : 'Upcoming'}
 						</h3>
 					{/if}
 					{@const Icon = entityIcon(item.kind)}
 					{@const future = relativeFuture(item.date)}
 					<button
+						{@attach staggerIn()}
 						type="button"
 						onclick={() => onOpenEntity(item.kind, item.id)}
 						class={mode === 'workspace'
@@ -565,10 +567,13 @@
 			{:else}
 				{#each recentTiles as tile, index (tile.key)}
 					{#if mode === 'workspace' && (index === 0 || historyDay(tile.when) !== historyDay(recentTiles[index - 1]!.when))}
-						<h3 class="activity-group-label">{historyDateLabel(tile.when)}</h3>
+						<h3 {@attach staggerIn()} class="activity-group-label">
+							{historyDateLabel(tile.when)}
+						</h3>
 					{/if}
 					{@const Icon = entityIcon(tile.entityType)}
 					<button
+						{@attach staggerIn()}
 						type="button"
 						onclick={() => onOpenEntity(tile.entityType, tile.entityId)}
 						class={mode === 'workspace'
@@ -682,10 +687,13 @@
 			{:else}
 				{#each recentTiles as tile, index (tile.key)}
 					{#if mode === 'workspace' && (index === 0 || historyDay(tile.when) !== historyDay(recentTiles[index - 1]!.when))}
-						<h3 class="activity-group-label">{historyDateLabel(tile.when)}</h3>
+						<h3 {@attach staggerIn()} class="activity-group-label">
+							{historyDateLabel(tile.when)}
+						</h3>
 					{/if}
 					{@const Icon = entityIcon(tile.entityType)}
 					<button
+						{@attach staggerIn()}
 						type="button"
 						onclick={() => onOpenEntity(tile.entityType, tile.entityId)}
 						class={mode === 'workspace'
@@ -780,13 +788,14 @@
 			{:else}
 				{#each upcomingItems as item, index (`${item.kind}:${item.id}`)}
 					{#if mode === 'workspace' && (index === 0 || item.isOverdue !== upcomingItems[index - 1]!.isOverdue)}
-						<h3 class="activity-group-label">
+						<h3 {@attach staggerIn()} class="activity-group-label">
 							{item.isOverdue ? 'Overdue' : 'Upcoming'}
 						</h3>
 					{/if}
 					{@const Icon = entityIcon(item.kind)}
 					{@const future = relativeFuture(item.date)}
 					<button
+						{@attach staggerIn()}
 						type="button"
 						onclick={() => onOpenEntity(item.kind, item.id)}
 						class={mode === 'workspace'

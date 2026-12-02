@@ -412,7 +412,18 @@
 							you use. A page view carries the page's address but never its title or your
 							search text. The only link parameters it keeps are marketing campaign tags,
 							such as utm_source. We identify you to PostHog by an internal id, not your
-							email. Autocapture and session recording are off.
+							email. It also notes how far down a page you scroll. Autocapture is off.
+						</li>
+						<li>
+							<strong class="text-foreground">Session recordings (optional):</strong> only
+							if you choose "Accept all" or turn on Session recordings in Privacy choices,
+							PostHog records mouse movement, clicks, scrolling, and page layout on our
+							public pages (the homepage, pricing, blog, docs, sign-in, and sign-up) so
+							we can see where they confuse people. Nothing is recorded while you are signed
+							in, so your projects, tasks, and notes never appear in a recording. Anything
+							you type into a field is never recorded. Sign-up links from an invitation,
+							network requests, and console logs are not recorded, and each page's address
+							is saved without its query string.
 						</li>
 						<li>
 							<strong class="text-foreground">Operational events:</strong> BuildOS records
@@ -548,19 +559,18 @@
 					<p>
 						Your builder page at build-os.com/@handle stays private until you publish
 						it. Once published, anyone (and any agent) can see what you put on it: your
-						name, handle, photo, headline, location, bio, links, the projects you
-						chose (each with only the details you chose), and the public pages you
-						picked for Writing. It also shows a grid of the
-						days you worked, as counts only, never task titles or times of day. Links
-						and projects marked "people I work with" show only to people who share a
-						project with you. Publishing also lets people find you by your handle. For
-						your page's own stats we count views and link taps per day. So one visitor
-						counts once a day, we keep a one-way code made from their network address
-						that changes every day and is deleted after two days; we never store the
-						address itself. Taking the page down hides it at once. A
-						photo or cover image you upload is stored at its own unlisted web address so
-						your page can show it; removing it, or deleting your account, deletes the
-						file.
+						name, handle, photo, headline, location, bio, links, the projects you chose
+						(each with only the details you chose), and the public pages you picked for
+						Writing. It also shows a grid of the days you worked, as counts only, never
+						task titles or times of day. Links and projects marked "people I work with"
+						show only to people who share a project with you. Publishing also lets
+						people find you by your handle. For your page's own stats we count views and
+						link taps per day. So one visitor counts once a day, we keep a one-way code
+						made from their network address that changes every day and is deleted after
+						two days; we never store the address itself. Taking the page down hides it
+						at once. A photo or cover image you upload is stored at its own unlisted web
+						address so your page can show it; removing it, or deleting your account,
+						deletes the file.
 					</p>
 					<p>
 						Our emails can include open and click measurement. Optional emails have an
@@ -763,7 +773,7 @@
 			<div class="border-t border-border pt-6 flex items-center gap-2">
 				<Clock class="w-4 h-4 text-muted-foreground" />
 				<p class="text-sm text-muted-foreground">
-					Effective and last updated: October 23, 2026 (version 2026-10-23)
+					Effective and last updated: December 1, 2026 (version 2026-12-01)
 				</p>
 			</div>
 		</div>

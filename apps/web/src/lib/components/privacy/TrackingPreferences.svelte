@@ -21,6 +21,7 @@
 	let showDetails = $state(false);
 	let analytics = $state(false);
 	let marketing = $state(false);
+	let recordings = $state(false);
 	let privacySignal = $state<BrowserPrivacySignal>(null);
 	let panel = $state<HTMLElement | null>(null);
 	let barHeight = $state(0);
@@ -45,6 +46,7 @@
 		privacySignal = getBrowserPrivacySignal();
 		analytics = stored?.analytics ?? false;
 		marketing = stored?.marketing ?? false;
+		recordings = stored?.recordings ?? false;
 	}
 
 	async function openPreferences(event?: Event): Promise<void> {
@@ -65,7 +67,11 @@
 		panel?.focus();
 	}
 
-	function persistPreferences(nextAnalytics: boolean, nextMarketing: boolean): void {
+	function persistPreferences(
+		nextAnalytics: boolean,
+		nextMarketing: boolean,
+		nextRecordings = false
+	): void {
 		if (privacySignal) {
 			isOpen = false;
 			return;
@@ -73,10 +79,12 @@
 
 		const saved = saveTrackingPreferences({
 			analytics: nextAnalytics,
-			marketing: nextMarketing
+			marketing: nextMarketing,
+			recordings: nextRecordings
 		});
 		analytics = saved.analytics;
 		marketing = saved.marketing;
+		recordings = saved.recordings;
 		isOpen = false;
 	}
 
@@ -114,7 +122,8 @@
 			<!-- A small corner card on wider screens, so it never covers the page's main content. -->
 			<div class="flex flex-col gap-2">
 				<p class="text-sm leading-snug text-muted-foreground">
-					Optional analytics and ad measurement stay off until you choose.
+					Optional analytics, session recordings, and ad measurement stay off until you
+					choose.
 					<a
 						href="/privacy"
 						class="whitespace-nowrap font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -134,7 +143,7 @@
 					<Button
 						variant="outline"
 						size="sm"
-						onclick={() => persistPreferences(true, true)}
+						onclick={() => persistPreferences(true, true, true)}
 					>
 						Accept all
 					</Button>
@@ -167,13 +176,17 @@
 						</p>
 					</div>
 				{:else}
-					<div class="grid gap-2 sm:grid-cols-2">
+					<div class="grid gap-2 sm:grid-cols-3">
 						<label
 							class="flex min-h-[72px] cursor-pointer items-start gap-3 rounded-md border border-border-strong bg-background p-3"
 						>
 							<input
 								type="checkbox"
 								bind:checked={analytics}
+								onchange={() => {
+									// Recordings need analytics; clear the box so it never looks on.
+									if (!analytics) recordings = false;
+								}}
 								class="mt-1 h-5 w-5 shrink-0 accent-[hsl(var(--accent))]"
 							/>
 							<span class="min-w-0">
@@ -181,7 +194,8 @@
 									>Product analytics</span
 								>
 								<span class="mt-0.5 block text-xs text-muted-foreground">
-									PostHog funnel events and one first-party daily visitor count.
+									PostHog funnel events, how far you scroll, and one first-party
+									daily visitor count.
 								</span>
 							</span>
 						</label>
@@ -201,6 +215,29 @@
 								<span class="mt-0.5 block text-xs text-muted-foreground">
 									Meta Pixel page views for ad attribution and campaign
 									measurement.
+								</span>
+							</span>
+						</label>
+
+						<label
+							class="flex min-h-[72px] items-start gap-3 rounded-md border border-border-strong bg-background p-3 {analytics
+								? 'cursor-pointer'
+								: 'cursor-not-allowed opacity-60'}"
+						>
+							<input
+								type="checkbox"
+								bind:checked={recordings}
+								disabled={!analytics}
+								class="mt-1 h-5 w-5 shrink-0 accent-[hsl(var(--accent))]"
+							/>
+							<span class="min-w-0">
+								<span class="block text-sm font-semibold text-foreground"
+									>Session recordings</span
+								>
+								<span class="mt-0.5 block text-xs text-muted-foreground">
+									Clicks and scrolling on our public pages, like the homepage and
+									sign-up, so we can see what confuses people. Never once you're
+									signed in, and never what you type.
 								</span>
 							</span>
 						</label>
@@ -233,14 +270,15 @@
 							<Button
 								variant="outline"
 								size="sm"
-								onclick={() => persistPreferences(analytics, marketing)}
+								onclick={() => persistPreferences(analytics, marketing, recordings)}
 							>
 								Save choices
 							</Button>
 							<Button
 								variant="outline"
 								size="sm"
-								onclick={() => persistPreferences(true, true)}>Accept all</Button
+								onclick={() => persistPreferences(true, true, true)}
+								>Accept all</Button
 							>
 						{/if}
 					</div>

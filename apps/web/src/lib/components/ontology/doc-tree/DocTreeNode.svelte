@@ -17,6 +17,7 @@
 	- Texture classes for states
 -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onDestroy } from 'svelte';
 	import {
 		ChevronRight,
@@ -279,6 +280,7 @@
 </script>
 
 <div
+	{@attach staggerIn()}
 	class="doc-tree-node"
 	class:doc-tree-node--dragging={isDragging}
 	class:doc-tree-node--drop-target={isValidDropTarget}
@@ -409,7 +411,8 @@
 				datetime={node.updated_at}
 				class="stamp ml-2 hidden shrink-0 whitespace-nowrap text-xs text-muted-foreground sm:inline"
 			>
-				<span class="sr-only">Updated </span> {formatRelativeTime(node.updated_at)}
+				<span class="sr-only">Updated </span>
+				{formatRelativeTime(node.updated_at)}
 			</time>
 
 			<!-- Converting indicator -->

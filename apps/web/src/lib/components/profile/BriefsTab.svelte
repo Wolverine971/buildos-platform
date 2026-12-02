@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/profile/BriefsTab.svelte -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount, untrack } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { slideMotion } from '$lib/components/project/v2/board-a11y';
@@ -677,6 +678,7 @@
 				{#each upcomingJobs as job (job.id)}
 					{@const statusInfo = formatJobStatus(job.status)}
 					<div
+						{@attach staggerIn()}
 						class="flex items-center justify-between gap-3 p-3 bg-card border border-border rounded-lg"
 						transition:slide={slideMotion()}
 					>
@@ -722,6 +724,7 @@
 				{#each recentJobs as job (job.id)}
 					{@const statusInfo = formatJobStatus(job.status)}
 					<div
+						{@attach staggerIn()}
 						class="flex items-center justify-between gap-3 p-3 bg-muted/50 border border-border rounded-lg"
 						transition:slide={slideMotion()}
 					>

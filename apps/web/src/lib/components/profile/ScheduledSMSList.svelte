@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/profile/ScheduledSMSList.svelte -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { MessageSquare, Calendar, Clock, X, RefreshCw, AlertCircle } from '$lib/icons/lucide';
@@ -254,6 +255,7 @@
 		<div class="space-y-3">
 			{#each filteredMessages as message (message.id)}
 				<div
+					{@attach staggerIn()}
 					class="bg-card border border-border rounded-lg p-4"
 					transition:slide={slideMotion()}
 				>

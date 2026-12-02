@@ -120,3 +120,71 @@ it('keeps the scripted Brainbolt conversation in the public workspace without a 
 	expect(screen.queryByRole('dialog', { name: 'Brainbolt chat replay' })).toBeNull();
 	expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it('starts a fresh replay for each opened tile and resolves sources from that project’s public graph', async () => {
+	vi.stubGlobal('scrollTo', vi.fn());
+	const apollo = { id: '22222222-2222-2222-2222-222222222222', name: 'Project Apollo' };
+	const next = { id: 'new-example', name: 'Oral History' };
+	const earthrise = {
+		id: '22222222-0005-0001-0001-000000000001',
+		title: 'Earthrise (Apollo 8)',
+		project_id: apollo.id
+	};
+	const marble = {
+		id: '22222222-0013-0001-0002-000000000001',
+		title: 'Blue Marble Photograph',
+		project_id: apollo.id
+	};
+	const interview = {
+		id: 'interview',
+		title: 'First interview',
+		description: 'An interview with the town archivist.',
+		project_id: next.id
+	};
+	const detail = (project: typeof apollo, documents: (typeof earthrise)[]) =>
+		Response.json({
+			success: true,
+			data: {
+				project,
+				source: { documents, tasks: [], plans: [], milestones: [], goals: [], edges: [] }
+			}
+		});
+	const fetch = vi
+		.fn<typeof globalThis.fetch>()
+		.mockResolvedValueOnce(Response.json({ success: true, data: { projects: [apollo, next] } }))
+		.mockResolvedValueOnce(detail(apollo, [earthrise, marble]))
+		.mockResolvedValueOnce(detail(next, [earthrise, interview]));
+	vi.stubGlobal('fetch', fetch);
+	render(PublicProjectView, { embedded: true });
+
+	await fireEvent.click(await screen.findByRole('button', { name: apollo.name }));
+	const chat = async () =>
+		within(await screen.findByRole('dialog', { name: 'Brainbolt chat replay' }));
+	const first = await chat();
+	expect(first.getByTestId('agent-chat-user-message')).toHaveTextContent(
+		'how Apollo astronauts saw Earth'
+	);
+	await fireEvent.click(first.getByRole('button', { name: 'Skip to reply' }));
+	expect(first.getByTestId('turn-ledger')).toHaveTextContent(earthrise.title);
+	expect(first.getByTestId('turn-ledger')).toHaveTextContent(marble.title);
+	await fireEvent.click(
+		within(first.getByTestId('turn-ledger')).getByRole('button', {
+			name: /Earthrise \(Apollo 8\)/
+		})
+	);
+	const excerpt = within(screen.getByRole('dialog', { name: earthrise.title }));
+	expect(excerpt.getByText(/lunar horizon in 1968/)).toBeInTheDocument();
+	await fireEvent.click(excerpt.getByRole('button', { name: 'Close dialog' }));
+	await fireEvent.click(first.getByRole('button', { name: 'Close modal' }));
+	await fireEvent.click(screen.getByRole('button', { name: /Project chat/ }));
+	expect((await chat()).getAllByTestId('agent-chat-user-message')).toHaveLength(1);
+	await fireEvent.click((await chat()).getByRole('button', { name: 'Close modal' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Back to workspace' }));
+	await fireEvent.click(screen.getByRole('button', { name: next.name }));
+	const second = await chat();
+	expect(second.getByTestId('agent-chat-user-message')).toHaveTextContent(next.name);
+	await fireEvent.click(second.getByRole('button', { name: 'Skip to reply' }));
+	expect(second.getByTestId('turn-ledger')).toHaveTextContent(interview.title);
+	expect(second.getByTestId('turn-ledger')).not.toHaveTextContent(earthrise.title);
+	expect(fetch).toHaveBeenCalledTimes(3);
+});

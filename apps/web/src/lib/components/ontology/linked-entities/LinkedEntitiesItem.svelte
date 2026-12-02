@@ -5,6 +5,7 @@
 	Documentation: /apps/web/docs/features/ontology/LINKED_ENTITIES_COMPONENT.md
 -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { X } from 'lucide-svelte';
 	import type { LinkedEntity, EntityKind } from './linked-entities.types';
 	import { getEntityDisplayName, formatRelationshipLabel } from './linked-entities.types';
@@ -48,6 +49,7 @@
 </script>
 
 <div
+	{@attach staggerIn()}
 	class="group flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 sm:py-2 hover:bg-muted transition-colors"
 >
 	<button

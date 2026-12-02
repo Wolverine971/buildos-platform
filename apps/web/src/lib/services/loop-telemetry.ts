@@ -34,7 +34,10 @@ export type LoopEventName =
 	| 'start_here_opened'
 	| 'memory_update_started'
 	| 'start_here_recovery_started'
-	| 'start_here_recovery_completed';
+	| 'start_here_recovery_completed'
+	// First-visit empty project: the screen that asks for the first task, and its answer.
+	| 'empty_project_shown'
+	| 'first_task_added';
 
 /** Flat values only — nested objects invite content leaking into analytics. */
 export type LoopEventProperties = Record<string, string | number | boolean | null>;

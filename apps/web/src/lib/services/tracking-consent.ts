@@ -12,6 +12,11 @@ export type TrackingPreferences = {
 	version: typeof TRACKING_PREFERENCES_VERSION;
 	analytics: boolean;
 	marketing: boolean;
+	/**
+	 * Session recordings (PostHog replay). Added after v1 shipped, so older saved choices
+	 * have no value and read as off. "Accept all" turns it on; it also needs `analytics`.
+	 */
+	recordings: boolean;
 	updatedAt: string;
 };
 
@@ -39,6 +44,7 @@ export function parseTrackingPreferences(raw: string | null): TrackingPreference
 			version: TRACKING_PREFERENCES_VERSION,
 			analytics: parsed.analytics,
 			marketing: parsed.marketing,
+			recordings: parsed.analytics && parsed.recordings === true,
 			updatedAt: parsed.updatedAt
 		};
 	} catch {
@@ -81,6 +87,7 @@ export function getEffectiveTrackingPreferences(): TrackingPreferences | null {
 		version: TRACKING_PREFERENCES_VERSION,
 		analytics: false,
 		marketing: false,
+		recordings: false,
 		updatedAt: stored?.updatedAt ?? new Date(0).toISOString()
 	};
 }
@@ -93,13 +100,20 @@ export function hasMarketingConsent(): boolean {
 	return getEffectiveTrackingPreferences()?.marketing === true;
 }
 
+export function hasRecordingConsent(): boolean {
+	const preferences = getEffectiveTrackingPreferences();
+	return preferences?.analytics === true && preferences.recordings === true;
+}
+
 export function saveTrackingPreferences(
-	preferences: Pick<TrackingPreferences, 'analytics' | 'marketing'>
+	preferences: Pick<TrackingPreferences, 'analytics' | 'marketing'> &
+		Partial<Pick<TrackingPreferences, 'recordings'>>
 ): TrackingPreferences {
 	const saved: TrackingPreferences = {
 		version: TRACKING_PREFERENCES_VERSION,
 		analytics: preferences.analytics,
 		marketing: preferences.marketing,
+		recordings: preferences.analytics && preferences.recordings === true,
 		updatedAt: new Date().toISOString()
 	};
 	runtimePreferences = saved;

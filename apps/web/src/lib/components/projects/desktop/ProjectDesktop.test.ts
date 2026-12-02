@@ -347,17 +347,22 @@ describe('ProjectDesktop', () => {
 
 		expect(
 			screen.getByRole('link', {
-				name: 'Wayne Strategies, holds 1 project, moving, 10 open tasks, 3 docs'
+				name: 'Wayne Strategies, Moving, holds 1 project, 10 open tasks, 3 docs'
 			})
 		).toBeTruthy();
 		expect(screen.getByText('1 nested')).toBeTruthy();
 		const nine = screen.getByRole('link', {
-			name: '9takes, being shaped, 11 overdue, 34 open tasks, 0 docs'
+			name: '9takes, Being shaped · 11 overdue, 34 open tasks, 0 docs'
 		});
 		// Overdue lives in the tile's task bar and its label, not a red count bubble.
 		expect(nine.querySelector('.badge')).toBeNull();
 		expect(nine.querySelector('.seg.overdue')).toBeTruthy();
-		expect(screen.getByRole('group', { name: 'What the colors mean' })).toBeTruthy();
+		// The color legend sits under the tiles, after the last project.
+		const key = screen.getByRole('group', { name: 'What the colors mean' });
+		const lastTile = screen.getAllByRole('link').at(-1)!;
+		expect(
+			lastTile.compareDocumentPosition(key) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
 		expect(screen.queryByRole('link', { name: /^Redline/ })).toBeNull();
 	});
 
@@ -454,7 +459,7 @@ describe('ProjectDesktop', () => {
 		expect(home).toHaveAttribute('data-context', 'global');
 		await minimize(home);
 		page.state = { desktopCard: 'loose' };
-		await screen.findByRole('heading', { name: 'Loose items' });
+		await screen.findByRole('heading', { name: 'Unsorted' });
 		expect(await open('Workspace')).toBe(home);
 	});
 
@@ -651,7 +656,7 @@ describe('ProjectDesktop', () => {
 			}
 		});
 
-		await screen.findByRole('heading', { name: 'Loose items' });
+		await screen.findByRole('heading', { name: 'Unsorted' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Open Workspace chat' }));
 		// Workspace chat itself: the selector-free global context, no project focus.
 		const chat = await screen.findByRole('dialog', { name: 'Workspace chat' });

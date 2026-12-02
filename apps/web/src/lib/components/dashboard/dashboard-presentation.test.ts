@@ -56,8 +56,23 @@ describe('dashboard chat previews', () => {
 				...session,
 				title: '',
 				project_name: null,
-				context_label: 'General chat'
+				context_label: 'Chat session in global context',
+				context_type: 'global'
 			}).title
-		).toBe('General chat');
+		).toBe('Workspace chat');
+	});
+	it('names an untitled chat by its first message and never shows the internal context label', () => {
+		const result = getDashboardChatPresentation({
+			...session,
+			project_name: null,
+			context_label: 'Chat session in global context',
+			context_type: 'global',
+			first_message:
+				'Help me figure out the pricing page copy for the launch next week, and what to cut from it'
+		});
+		expect(result.title).toBe('Help me figure out the pricing page copy for the launch…');
+		expect(result.title.length).toBeLessThanOrEqual(61);
+		expect(result.subtitle).toContain('Workspace');
+		expect(JSON.stringify(result)).not.toContain('global context');
 	});
 });

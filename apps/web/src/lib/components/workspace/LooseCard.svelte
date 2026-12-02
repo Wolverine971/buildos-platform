@@ -71,6 +71,13 @@
 		return when === 'today' ? 'Today' : when === 'yesterday' ? 'Yesterday' : when;
 	});
 
+	// What the foot holds: a visible line (sorting, a filing chip), hover-only actions, or
+	// nothing. In the Workspace list the hover actions float over the row instead of taking
+	// a column, so titles use the full width.
+	const footMode = $derived(
+		sorting || (!selecting && filing && filingName) ? 'line' : selecting ? 'empty' : 'actions'
+	);
+
 	function activate() {
 		if (selecting) onToggleSelect(item);
 		else onOpen(item);
@@ -133,7 +140,7 @@
 		{/if}
 	</button>
 
-	<div class="foot">
+	<div class="foot" class:overlay={footMode === 'actions'} class:empty={footMode === 'empty'}>
 		{#if sorting}
 			<span class="sorting-label" role="status">Sorting…</span>
 		{:else if !selecting}
@@ -414,17 +421,18 @@
 			transition: none;
 		}
 	}
-	/* The Workspace pane's list: one row per item, actions at the right. */
+	/* The Workspace pane's list: one full-width row per item. A filing chip or "Sorting…"
+	   sits on a line under the text; hover actions float at the top right, so no empty
+	   column is reserved for them. */
 	.card.compact {
-		grid-template-columns: minmax(0, 1fr) auto;
 		grid-template-rows: auto;
 		min-height: 0;
 		border-radius: 10px;
 	}
 	.card.compact .main {
 		gap: 2px;
-		padding: 8px 4px 8px 10px;
-		border-radius: 10px 0 0 10px;
+		padding: 8px 10px;
+		border-radius: 10px;
 	}
 	.card.compact .excerpt {
 		-webkit-line-clamp: 1;
@@ -434,12 +442,30 @@
 		display: none;
 	}
 	.card.compact .foot {
-		align-self: center;
 		min-height: 0;
-		padding: 0 4px 0 0;
+		padding: 0 4px 4px 2px;
+		margin-top: -4px;
 	}
-	.card.compact .actions {
-		flex-direction: column;
-		gap: 0;
+	.card.compact .foot.empty {
+		display: none;
+	}
+	@media (pointer: fine) {
+		.card.compact .foot.overlay {
+			position: absolute;
+			top: 4px;
+			right: 4px;
+			margin: 0;
+			padding: 0;
+			pointer-events: none;
+		}
+		.card.compact .foot.overlay .actions {
+			pointer-events: auto;
+			border-radius: 8px;
+			background: hsl(var(--card));
+			box-shadow: -12px 0 12px -4px hsl(var(--card));
+		}
+		.card:not(:hover):not(:focus-within) .foot.overlay .actions {
+			pointer-events: none;
+		}
 	}
 </style>

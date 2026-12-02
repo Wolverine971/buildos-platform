@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/project/ProjectCollaborationModal.svelte -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { tick, untrack } from 'svelte';
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import TextInput from '$lib/components/ui/TextInput.svelte';
@@ -2263,7 +2264,7 @@
 						{@const memberLabel = getMemberLabel(member)}
 						{@const memberDetail = getMemberDetail(member, false)}
 						{@const manageable = canManageMembers && member.role_key !== 'owner'}
-						<li class="py-3">
+						<li {@attach staggerIn()} class="py-3">
 							<div class="flex flex-wrap items-center gap-x-2 gap-y-2">
 								<div class="flex min-w-0 flex-1 basis-48 items-center gap-2">
 									{@render avatar(member)}

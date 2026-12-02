@@ -9,6 +9,7 @@
 	secondary links inside it.
 -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import {
 		Activity,
 		AlertCircle,
@@ -473,7 +474,7 @@
 						{@const isOpen = expanded.has(entry.id)}
 						{@const actor = actorLabel(entry)}
 						{@const project = projectHref(entry)}
-						<li class="relative pb-2 pl-11">
+						<li {@attach staggerIn()} class="relative pb-2 pl-11">
 							<!-- Dot -->
 							<span
 								class="absolute left-[11px] top-[19px] h-2 w-2 rounded-full ring-4 ring-background {statusDot(

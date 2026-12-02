@@ -2,7 +2,9 @@
 <!-- The calendar at a glance: this week and the next, Sunday to Saturday, with a short chip
      per event. A day opens under the grid with full titles, times and links. In a narrow
      column (phones, or beside an open task) chips become dots and the day list does the
-     reading. -->
+     reading. With nothing in the two weeks it is one quiet line instead of an empty grid, plus
+     a way to connect Google Calendar for people who haven't. While Google is still being read
+     (or the read failed) it keeps the grid, since "Nothing booked" would be a guess. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ArrowUpRight, ExternalLink } from '$lib/icons/lucide';
@@ -13,7 +15,9 @@
 		compact = false,
 		projectNameOf,
 		onOpenTask,
-		canOpenTask = (_taskId, projectId) => projectId !== null
+		canOpenTask = (_taskId, projectId) => projectId !== null,
+		calendarConnected = true,
+		readState = 'ready'
 	}: {
 		/** Fourteen days starting on a Sunday. */
 		days: TwoWeekDay[];
@@ -23,9 +27,16 @@
 		onOpenTask: (taskId: string, projectId: string | null) => void;
 		/** Whether onOpenTask can open this task; "Open task" shows only when it can. */
 		canOpenTask?: (taskId: string, projectId: string | null) => boolean;
+		/** False offers "Connect Google Calendar" when nothing is booked. */
+		calendarConnected?: boolean;
+		/** 'loading' while connected calendars are still being read, 'failed' when that read
+		 *  didn't come back; either way an empty fortnight isn't called "Nothing booked". */
+		readState?: 'ready' | 'loading' | 'failed';
 	} = $props();
 
 	const weeks = $derived([days.slice(0, 7), days.slice(7, 14)]);
+	const isEmpty = $derived(days.every((day) => day.events.length === 0));
+	const known = $derived(readState === 'ready');
 	const upcomingCount = $derived(
 		days.reduce((count, day) => (day.isPast ? count : count + day.events.length), 0)
 	);
@@ -50,146 +61,211 @@
 		return total <= 3 ? total : 2;
 	}
 
+	/* Events fill the grid one by one in calendar order (Sunday first, earliest first within a
+	   day). Each event keeps the delay it got when it first appeared, so Google events that land
+	   a beat after BuildOS's own play in as their own short run and nothing on screen replays.
+	   The run is spread over at most ~1.1s whatever the count, so a busy fortnight isn't slow. */
+	const REVEAL_STEP_MS = 55;
+	const REVEAL_SPREAD_MS = 1100;
+	const revealed = new Map<string, number>();
+	const revealDelays = $derived.by(() => {
+		const fresh: string[] = [];
+		for (const day of days) {
+			for (const event of day.events.slice(0, 3)) {
+				const key = `${day.date}:${event.id}`;
+				if (!revealed.has(key)) fresh.push(key);
+			}
+		}
+		const step = Math.min(REVEAL_STEP_MS, REVEAL_SPREAD_MS / Math.max(fresh.length, 1));
+		fresh.forEach((key, index) => revealed.set(key, Math.round(index * step)));
+		return new Map(revealed);
+	});
+
+	function revealMs(day: TwoWeekDay, index: number): number {
+		const event = day.events[index];
+		return event ? (revealDelays.get(`${day.date}:${event.id}`) ?? 0) : 0;
+	}
+
 	function dayAria(day: TwoWeekDay): string {
 		const count = day.events.length;
-		const what = count === 0 ? 'nothing booked' : count === 1 ? '1 event' : `${count} events`;
-		return `${day.label}${day.isToday ? ', today' : ''}: ${what}`;
+		const label = `${day.label}${day.isToday ? ', today' : ''}`;
+		if (count === 0) return known ? `${label}: nothing booked` : label;
+		return `${label}: ${count === 1 ? '1 event' : `${count} events`}`;
 	}
 </script>
 
-<section class="two-weeks mt-5" aria-label="Calendar, this week and next">
-	<div class="mb-2 flex items-center gap-2">
-		<h2 class="text-sm font-medium text-foreground">Calendar</h2>
-		<span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-			{upcomingCount === 0 ? 'Nothing booked through next week' : 'This week and next'}
-		</span>
-		<a
-			href={resolve('/dashboard/calendar')}
-			data-sveltekit-preload-code="hover"
-			class="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-lg text-xs text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-		>
-			Full calendar <ArrowUpRight class="h-3 w-3" aria-hidden="true" />
-		</a>
-	</div>
-
-	<div class="grid-wrap">
-		<div class="weekdays" aria-hidden="true">
-			{#each WEEKDAY_LABELS as weekday (weekday)}
-				<span>{weekday}</span>
-			{/each}
+{#if isEmpty && known}
+	<p class="mt-5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+		<span><span class="font-medium text-foreground">Calendar</span> · Nothing booked.</span>
+		{#if !calendarConnected}
+			<a
+				href={resolve('/profile?tab=calendar')}
+				class="inline-flex min-h-6 items-center gap-1 rounded-lg underline decoration-border-strong underline-offset-2 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+			>
+				Connect Google Calendar <ArrowUpRight class="h-3 w-3" aria-hidden="true" />
+			</a>
+		{/if}
+	</p>
+{:else}
+	<section
+		class="two-weeks mt-5"
+		aria-label="Calendar, this week and next"
+		aria-busy={readState === 'loading'}
+	>
+		<div class="mb-2 flex items-center gap-2">
+			<h2 class="text-sm font-medium text-foreground">Calendar</h2>
+			<span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+				{#if readState === 'failed' && upcomingCount === 0}
+					Couldn't load Google Calendar
+				{:else if known && upcomingCount === 0}
+					Nothing booked through next week
+				{:else}
+					This week and next
+				{/if}
+			</span>
+			<a
+				href={resolve('/dashboard/calendar')}
+				data-sveltekit-preload-code="hover"
+				class="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-lg text-xs text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+			>
+				Full calendar <ArrowUpRight class="h-3 w-3" aria-hidden="true" />
+			</a>
 		</div>
-		{#each weeks as week, weekIndex (weekIndex)}
-			<div class="week">
-				{#each week as day (day.date)}
-					{@const shown = visibleCount(day.events.length)}
-					<button
-						type="button"
-						class={[
-							'day',
-							{
-								today: day.isToday,
-								past: day.isPast,
-								selected: selectedDate === day.date
-							}
-						]}
-						aria-pressed={selectedDate === day.date}
-						aria-label={dayAria(day)}
-						onclick={() => toggle(day.date)}
-					>
-						<span class="date">
-							{#if day.month}<span class="month">{day.month}</span>{/if}
-							<span class="num">{day.dayOfMonth}</span>
-						</span>
-						<span class="chips">
-							{#each day.events.slice(0, shown) as event (event.id)}
-								<span
-									class="chip"
-									style:--chip={event.color}
-									title="{event.when} · {event.title}"
-								>
-									{#if event.time}<span class="time">{event.time}</span>{/if}
-									<span class="name">{event.title}</span>
-								</span>
-							{/each}
-							{#if day.events.length > shown}
-								<span class="more">+{day.events.length - shown} more</span>
-							{/if}
-						</span>
-						<span class="dots">
-							{#each day.events.slice(0, 3) as event (event.id)}
-								<span class="dot" style:--chip={event.color}></span>
-							{/each}
-							{#if day.events.length > 3}
-								<span class="more">+{day.events.length - 3}</span>
-							{/if}
-						</span>
-					</button>
+
+		<div class="grid-wrap">
+			<div class="weekdays" aria-hidden="true">
+				{#each WEEKDAY_LABELS as weekday (weekday)}
+					<span>{weekday}</span>
 				{/each}
 			</div>
-		{/each}
-	</div>
-
-	{#if selected}
-		<div class="detail" aria-live="polite">
-			<p class="text-xs font-medium text-foreground">
-				{selected.label}{selected.isToday ? ' · Today' : ''}
-			</p>
-			{#if selected.events.length === 0}
-				<p class="mt-1 text-xs text-muted-foreground">Nothing booked</p>
-			{:else}
-				<ul class="mt-1">
-					{#each selected.events as event (event.id)}
-						{@const projectName = projectNameOf(event.projectId)}
-						<li>
-							<span class="dot" style:--chip={event.color} aria-hidden="true"></span>
-							<span class="when">{event.when}</span>
-							<span class="what">
-								<span class="text-foreground [overflow-wrap:anywhere]"
-									>{event.title}</span
-								>
-								{#if event.source || projectName}
-									<span class="where">
-										{#if projectName && event.projectId}
-											<a
-												href={resolve('/projects/[id]', {
-													id: event.projectId
-												})}
-												class="underline decoration-border-strong underline-offset-2 hover:text-foreground"
-												>{projectName}</a
-											>
-										{:else if event.source}
-											{event.source}
-										{/if}
+			{#each weeks as week, weekIndex (weekIndex)}
+				<div class="week">
+					{#each week as day (day.date)}
+						{@const shown = visibleCount(day.events.length)}
+						<button
+							type="button"
+							class={[
+								'day',
+								{
+									today: day.isToday,
+									past: day.isPast,
+									selected: selectedDate === day.date
+								}
+							]}
+							aria-pressed={selectedDate === day.date}
+							aria-label={dayAria(day)}
+							onclick={() => toggle(day.date)}
+						>
+							<span class="date">
+								{#if day.month}<span class="month">{day.month}</span>{/if}
+								<span class="num">{day.dayOfMonth}</span>
+							</span>
+							<span class="chips">
+								{#each day.events.slice(0, shown) as event, index (event.id)}
+									<span
+										class="chip"
+										style:--chip={event.color}
+										style:--reveal-delay="{revealMs(day, index)}ms"
+										title="{event.when} · {event.title}"
+									>
+										{#if event.time}<span class="time">{event.time}</span>{/if}
+										<span class="name">{event.title}</span>
 									</span>
+								{/each}
+								{#if day.events.length > shown}
+									<span
+										class="more reveal-more"
+										style:--reveal-delay="{revealMs(day, shown - 1) +
+											REVEAL_STEP_MS}ms"
+										>+{day.events.length - shown} more</span
+									>
 								{/if}
 							</span>
-							{#if event.taskId && canOpenTask(event.taskId, event.projectId)}
-								<button
-									type="button"
-									class="act"
-									onclick={() => onOpenTask(event.taskId!, event.projectId)}
-									>Open task</button
-								>
-							{/if}
-							{#if event.href}
-								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the event's page in Google Calendar, not a route in this app -->
-								<a
-									class="act"
-									href={event.href}
-									target="_blank"
-									rel="noopener noreferrer"
-									aria-label="Open {event.title} in Google Calendar"
-								>
-									<ExternalLink class="h-3 w-3" aria-hidden="true" />
-								</a>
-							{/if}
-						</li>
+							<span class="dots">
+								{#each day.events.slice(0, 3) as event, index (event.id)}
+									<span
+										class="dot"
+										style:--chip={event.color}
+										style:--reveal-delay="{revealMs(day, index)}ms"
+									></span>
+								{/each}
+								{#if day.events.length > 3}
+									<span
+										class="more reveal-more"
+										style:--reveal-delay="{revealMs(day, 2) + REVEAL_STEP_MS}ms"
+										>+{day.events.length - 3}</span
+									>
+								{/if}
+							</span>
+						</button>
 					{/each}
-				</ul>
-			{/if}
+				</div>
+			{/each}
 		</div>
-	{/if}
-</section>
+
+		{#if selected}
+			<div class="detail" aria-live="polite">
+				<p class="text-xs font-medium text-foreground">
+					{selected.label}{selected.isToday ? ' · Today' : ''}
+				</p>
+				{#if selected.events.length === 0}
+					<p class="mt-1 text-xs text-muted-foreground">Nothing booked</p>
+				{:else}
+					<ul class="mt-1">
+						{#each selected.events as event (event.id)}
+							{@const projectName = projectNameOf(event.projectId)}
+							<li>
+								<span class="dot" style:--chip={event.color} aria-hidden="true"
+								></span>
+								<span class="when">{event.when}</span>
+								<span class="what">
+									<span class="text-foreground [overflow-wrap:anywhere]"
+										>{event.title}</span
+									>
+									{#if event.source || projectName}
+										<span class="where">
+											{#if projectName && event.projectId}
+												<a
+													href={resolve('/projects/[id]', {
+														id: event.projectId
+													})}
+													class="underline decoration-border-strong underline-offset-2 hover:text-foreground"
+													>{projectName}</a
+												>
+											{:else if event.source}
+												{event.source}
+											{/if}
+										</span>
+									{/if}
+								</span>
+								{#if event.taskId && canOpenTask(event.taskId, event.projectId)}
+									<button
+										type="button"
+										class="act"
+										onclick={() => onOpenTask(event.taskId!, event.projectId)}
+										>Open task</button
+									>
+								{/if}
+								{#if event.href}
+									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the event's page in Google Calendar, not a route in this app -->
+									<a
+										class="act"
+										href={event.href}
+										target="_blank"
+										rel="noopener noreferrer"
+										aria-label="Open {event.title} in Google Calendar"
+									>
+										<ExternalLink class="h-3 w-3" aria-hidden="true" />
+									</a>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
+	</section>
+{/if}
 
 <style>
 	.two-weeks {
@@ -422,9 +498,48 @@
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 1px;
 	}
+	/* Each event unfolds downward into its slot, in calendar order (see revealDelays). */
+	.chip,
+	.reveal-more {
+		animation: chip-unfold 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms) both;
+	}
+	.dot {
+		animation: dot-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--reveal-delay, 0ms) both;
+	}
+	.detail .dot {
+		animation: none;
+	}
+	@keyframes chip-unfold {
+		from {
+			opacity: 0;
+			clip-path: inset(0 0 100% 0 round 4px);
+			transform: translateY(-4px);
+		}
+		to {
+			opacity: 1;
+			clip-path: inset(0 0 0 0 round 4px);
+			transform: none;
+		}
+	}
+	@keyframes dot-pop {
+		from {
+			opacity: 0;
+			transform: scale(0);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.day {
 			transition: none;
+		}
+		.chip,
+		.reveal-more,
+		.dot {
+			animation: none;
 		}
 	}
 </style>

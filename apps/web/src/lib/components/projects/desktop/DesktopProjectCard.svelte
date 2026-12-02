@@ -17,6 +17,7 @@
 </script>
 
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import ProjectPeopleTab from '$lib/components/knowledge/ProjectPeopleTab.svelte';
 	import {
 		ArrowUpRight,
@@ -426,7 +427,7 @@
 				</button>
 				<span aria-hidden="true">/</span>
 			{/if}
-			<span class="truncate">{workspace ? 'Loose items' : shortName(project.name)}</span>
+			<span class="truncate">{workspace ? 'Unsorted' : shortName(project.name)}</span>
 		</nav>
 		<div class="head">
 			<div class="head-tile">
@@ -436,7 +437,7 @@
 				tabindex="-1"
 				class="head-title text-xl font-medium outline-none leading-tight text-foreground text-balance"
 			>
-				{workspace ? 'Loose items' : project.name}
+				{workspace ? 'Unsorted' : project.name}
 			</h2>
 			<div
 				class="head-meta flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
@@ -580,6 +581,7 @@
 							formatProjectResumeCue(child.next_step_short) ||
 							formatProjectResumeCue(child.description)}
 						<div
+							{@attach staggerIn()}
 							class="row {dropClass(`project:${child.id}`)}"
 							class:lifted={lifted === `project:${child.id}`}
 							data-drag-kind="project"
@@ -822,6 +824,7 @@
 		{@const movable = canWrite && !pinned}
 		{@const selected = reader?.kind === 'document' && reader.id === node.id}
 		<div
+			{@attach staggerIn()}
 			class="row"
 			class:sel={selected}
 			data-row-id={node.id}
@@ -895,7 +898,7 @@
 {#snippet chatRow(chat: CardChat)}
 	{@const selected = chatOpen && chatSession?.id === chat.id}
 	{@const note = chatNote(chat)}
-	<div class="row talk" class:sel={selected} data-row-id={chat.id}>
+	<div {@attach staggerIn()} class="row talk" class:sel={selected} data-row-id={chat.id}>
 		<span></span>
 		<span class="glyph"><MessageSquare class="h-4 w-4" /></span>
 		<button
@@ -923,6 +926,7 @@
 	{@const bucket = taskBucket(task, now)}
 	{@const selected = reader?.kind === 'task' && reader.id === task.id}
 	<div
+		{@attach staggerIn()}
 		class="row"
 		class:sel={selected}
 		data-row-id={task.id}

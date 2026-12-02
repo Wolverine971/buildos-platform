@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/projects/[id]/ProjectRecentChats.svelte -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount } from 'svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { AlertCircle, ArrowUpRight, MessageSquare } from '$lib/icons/lucide';
@@ -110,6 +111,7 @@
 		>
 			{#each visibleChats as chat (chat.id)}
 				<button
+					{@attach staggerIn()}
 					type="button"
 					class="recent-chat-row group pressable"
 					aria-label={`Reopen chat: ${chat.title}`}

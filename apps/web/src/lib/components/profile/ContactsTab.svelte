@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/profile/ContactsTab.svelte -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount } from 'svelte';
 	import {
 		Users,
@@ -617,6 +618,7 @@
 			<div class="space-y-2">
 				{#each contacts as contact (contact.id)}
 					<div
+						{@attach staggerIn()}
 						class="border border-border rounded-lg p-3 hover:bg-muted/50 transition-colors"
 					>
 						<div class="flex flex-wrap items-start justify-between gap-3">

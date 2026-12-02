@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/dashboard/OverdueTaskTriageModal.svelte -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { browser } from '$app/environment';
 	import { flip } from 'svelte/animate';
 	import { cubicOut } from 'svelte/easing';
@@ -924,6 +925,7 @@
 					<div class="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
 						{#each batches as batch (batch.project_id)}
 							<button
+								{@attach staggerIn()}
 								type="button"
 								onclick={() => setActiveProject(batch.project_id)}
 								animate:flip={{ duration: 180 }}
@@ -1137,6 +1139,7 @@
 						>
 							{#each activeTasks as task (task.id)}
 								<div
+									{@attach staggerIn()}
 									class="px-3 py-3"
 									animate:flip={{ duration: 180 }}
 									out:fly={{ x: '100%', duration: 180, easing: cubicOut }}

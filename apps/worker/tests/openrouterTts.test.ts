@@ -22,12 +22,12 @@ function clearOpenRouterEnv(): void {
 	}
 }
 
-async function importOpenRouterTts() {
+function importOpenRouterTts() {
 	vi.resetModules();
-	return await import('../src/lib/tts/openrouter');
+	return import('../src/lib/tts/openrouter');
 }
 
-function buildStreamResponse(events: unknown[], init?: ResponseInit): Response {
+function buildStreamResponse(events: unknown[], init?: globalThis.ResponseInit): Response {
 	const encoder = new TextEncoder();
 	return new Response(
 		new ReadableStream({
@@ -90,10 +90,12 @@ describe('OpenRouter brief audio TTS', () => {
 		vi.stubGlobal('fetch', fetchMock);
 
 		const { synthesizeBriefAudioWithOpenRouter } = await importOpenRouterTts();
-		const result = await synthesizeBriefAudioWithOpenRouter('Read this brief clearly.');
+		const brief =
+			'Start with the task “Who can approve the proof?” The printer needs it by noon.';
+		const result = await synthesizeBriefAudioWithOpenRouter(brief);
 
 		expect(fetchMock).toHaveBeenCalledTimes(1);
-		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		const [url, init] = fetchMock.mock.calls[0] as [string, globalThis.RequestInit];
 		expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
 		expect(init.method).toBe('POST');
 		expect(init.headers).toMatchObject({
@@ -104,7 +106,10 @@ describe('OpenRouter brief audio TTS', () => {
 		});
 		expect(JSON.parse(String(init.body))).toEqual({
 			model: 'openai/gpt-audio-mini',
-			messages: [{ role: 'user', content: 'Read this brief clearly.' }],
+			messages: [
+				{ role: 'system', content: expect.stringContaining('BuildOS Daily Brief') },
+				{ role: 'user', content: brief }
+			],
 			provider: { data_collection: 'deny' },
 			modalities: ['text', 'audio'],
 			audio: {
@@ -157,7 +162,7 @@ describe('OpenRouter brief audio TTS', () => {
 
 		expect(hasOpenRouterTtsCredentials()).toBe(true);
 		await synthesizeBriefAudioWithOpenRouter('hello');
-		const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		const [, init] = fetchMock.mock.calls[0] as [string, globalThis.RequestInit];
 		expect(JSON.parse(String(init.body)).model).toBe('openai/gpt-audio-mini');
 	});
 

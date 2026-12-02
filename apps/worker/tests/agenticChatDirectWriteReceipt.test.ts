@@ -945,7 +945,7 @@ describe('the project interview', () => {
 	async function answer(
 		prior: ProjectFollowUp,
 		message: string,
-		decision: string,
+		decision: string | string[],
 		projectId = PROJECT_ID,
 		draft = 'The next move is clear.'
 	) {
@@ -953,7 +953,8 @@ describe('the project interview', () => {
 		input.artifact.prepared.promptSections = [
 			{ id: 'project_follow_up', state: { ...prior, projectId } }
 		];
-		const client = clientWithRounds([synthesisRound(draft), synthesisRound(decision)]);
+		const decisions = Array.isArray(decision) ? decision : [decision];
+		const client = clientWithRounds([synthesisRound(draft), ...decisions.map(synthesisRound)]);
 		const invocation = await prepare(batchLaneProvider(client), input);
 		const steps = await collect(invocation.stream());
 		return {
@@ -1002,6 +1003,81 @@ describe('the project interview', () => {
 				settledInputs: ['reader_group']
 			}
 		});
+	});
+
+	it('delivers the station-count question from the live booth conversation with annotated settled keys', async () => {
+		const question = 'How many recording stations (mic setups) will you have — one, or two?';
+		const result = await answer(
+			{
+				projectId: PROJECT_ID,
+				questions: [
+					{
+						topic: 'timing',
+						question: 'How many hours is the booth open, and on how many days?'
+					}
+				],
+				settledTopics: ['outcome']
+			},
+			'It’s one Saturday. The booth is open from noon to 4 p.m.',
+			JSON.stringify({
+				decision: 'ask',
+				keep: [0],
+				decisionKey: 'advertised_slot_count',
+				inputKey: 'station_count',
+				answerKind: 'fact',
+				topic: 'resources',
+				question,
+				settledInputs: [
+					'booth_days: one Saturday',
+					'booth_hours: noon to 4 p.m. (240 minutes)'
+				]
+			}),
+			PROJECT_ID,
+			'That gives us four hours. Tell me the station count and interview length.'
+		);
+		expect(result.text).toBe('That gives us four hours.\n\n' + question);
+		expect(result.client.stream).toHaveBeenCalledTimes(2);
+		expect(result.steps.at(-1)).toMatchObject({
+			projectFollowUp: {
+				settledInputs: ['booth_days', 'booth_hours'],
+				questions: [{ topic: 'timing' }, { inputKey: 'station_count', question }]
+			}
+		});
+	});
+
+	it('corrects a proposal for an already answered fact without counting it as a question', async () => {
+		const proposal = {
+			decision: 'ask',
+			keep: [],
+			decisionKey: 'advertised_slot_count',
+			answerKind: 'fact',
+			topic: 'resources',
+			settledInputs: ['booth_hours: 12:00 to 16:00']
+		};
+		const result = await answer(
+			{ projectId: PROJECT_ID, questions: [first], settledTopics: [] },
+			'We have four hours.',
+			[
+				JSON.stringify({
+					...proposal,
+					inputKey: 'booth_hours',
+					question: 'How long is the booth open?'
+				}),
+				JSON.stringify({
+					...proposal,
+					inputKey: 'station_count',
+					question: 'How many stations can run at once?'
+				})
+			]
+		);
+		expect(result.text).toBe('How many stations can run at once?');
+		expect(result.steps.at(-1)).toMatchObject({
+			projectFollowUp: {
+				questions: [first, { inputKey: 'station_count' }],
+				settledInputs: ['booth_hours']
+			}
+		});
+		expect(result.client.stream).toHaveBeenCalledTimes(3);
 	});
 
 	it('uses the session length to help set an invite count, then stops at the third delivered question', async () => {

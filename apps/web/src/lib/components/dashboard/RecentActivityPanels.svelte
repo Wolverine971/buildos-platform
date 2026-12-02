@@ -5,8 +5,8 @@
   analytics are still on their way, which shows skeleton rows of the same height.
 -->
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { ArrowRight, FileText, ListChecks, MessageSquare, Target } from '$lib/icons/lucide';
-	import { getTaskStateBadgeClass } from '$lib/utils/ontology-badge-styles';
 	import { buildProjectEntityOpenHref } from '$lib/components/project/project-page-interactions';
 	import { preloadProjectEntityModal } from '$lib/components/project/project-entity-modal-loader';
 	import { formatActivityDay, getDashboardChatPresentation } from './dashboard-presentation';
@@ -123,6 +123,28 @@
 		return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
 
+	function isOverdue(item: ActivityItem): boolean {
+		if (item.kind !== 'task' || !item.due_at) return false;
+		if (item.state_key === 'done' || item.state_key === 'completed') return false;
+		const due = Date.parse(item.due_at);
+		return !Number.isNaN(due) && due < Date.now();
+	}
+
+	/** Only the two states that need a look get color; everything else stays quiet gray. */
+	function taskPill(item: ActivityItem): { label: string; tone: string } {
+		if (item.state_key === 'blocked')
+			return { label: 'Blocked', tone: 'bg-warning/15 text-warning border-warning/30' };
+		if (isOverdue(item))
+			return {
+				label: 'Overdue',
+				tone: 'bg-destructive/15 text-destructive border-destructive/30'
+			};
+		return {
+			label: formatStateLabel(item.state_key),
+			tone: 'border-border text-muted-foreground'
+		};
+	}
+
 	function formatStateLabel(state: string): string {
 		return state
 			.split('_')
@@ -206,11 +228,15 @@
 				{#each feed as item, index (item.kind + '-' + item.id)}
 					{@const dayLabel = formatActivityDay(item.updated_at)}
 					{#if index === 0 || dayLabel !== formatActivityDay(feed[index - 1]!.updated_at)}
-						<h3 class="bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground">
+						<h3
+							{@attach staggerIn()}
+							class="bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground"
+						>
 							{dayLabel}
 						</h3>
 					{/if}
 					<a
+						{@attach staggerIn()}
 						href={item.href}
 						onpointerenter={() => preloadDestination(item.kind)}
 						onfocus={() => preloadDestination(item.kind)}
@@ -238,22 +264,16 @@
 									{item.title}
 								</p>
 								{#if item.kind === 'task' && item.action_label !== 'Completed'}
+									{@const pill = taskPill(item)}
 									<span
-										class="inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-2xs font-medium {getTaskStateBadgeClass(
-											item.state_key
-										)}"
+										class="inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-2xs font-medium {pill.tone}"
 									>
-										{formatStateLabel(item.state_key)}
+										{pill.label}
 									</span>
 								{/if}
 							</div>
 							<div class="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden">
-								<span
-									class="text-2xs font-medium {item.action_label === 'Created'
-										? 'text-success'
-										: item.action_label === 'Completed'
-											? 'text-info'
-											: 'text-muted-foreground'}"
+								<span class="text-2xs font-medium text-muted-foreground"
 									>{item.action_label} {item.kind}</span
 								>
 								<span class="text-2xs text-muted-foreground">·</span>
@@ -329,6 +349,7 @@
 					{@const chat = getDashboardChatPresentation(session)}
 					{@const chatHref = `/history?type=chats&id=${session.id}&itemType=chat_session`}
 					<a
+						{@attach staggerIn()}
 						href={chatHref}
 						onclick={(event) => handleAnchorClick(event, chatHref)}
 						aria-busy={pendingNavigationHref === chatHref}

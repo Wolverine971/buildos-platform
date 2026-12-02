@@ -26,6 +26,7 @@
 </script>
 
 <script lang="ts">
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { Reply, Edit3, Trash2, LoaderCircle } from 'lucide-svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import CommentTextareaWithVoice from '$lib/components/ui/CommentTextareaWithVoice.svelte';
@@ -101,7 +102,7 @@
 	}
 </script>
 
-<div class="space-y-2">
+<div {@attach staggerIn()} class="space-y-2">
 	<div class="rounded-lg border border-border bg-card p-2.5 shadow-ink tx tx-thread tx-weak">
 		<div class="flex items-center justify-between text-xs text-muted-foreground">
 			<div class="flex items-center gap-1.5">

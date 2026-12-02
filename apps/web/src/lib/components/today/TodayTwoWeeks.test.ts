@@ -49,7 +49,12 @@ const monday = [
 	event('d', 'Gym', '2026-11-23T22:30:00Z')
 ];
 
-function renderStrip(items: CalendarItem[], compact = false) {
+function renderStrip(
+	items: CalendarItem[],
+	compact = false,
+	calendarConnected = true,
+	readState: 'ready' | 'loading' | 'failed' = 'ready'
+) {
 	const onOpenTask = vi.fn();
 	render(TodayTwoWeeks, {
 		props: {
@@ -60,6 +65,8 @@ function renderStrip(items: CalendarItem[], compact = false) {
 				items
 			}),
 			compact,
+			calendarConnected,
+			readState,
 			projectNameOf: (id: string | null) => (id ? 'Launch Project' : null),
 			onOpenTask
 		}
@@ -123,11 +130,41 @@ describe('TodayTwoWeeks', () => {
 		).toBeNull();
 	});
 
-	it('says so when nothing is booked, and opens the next busy day by default on a phone', () => {
+	it('is one quiet line when nothing is booked, offering Google Calendar only when unconnected', () => {
 		renderStrip([]);
-		expect(screen.getByText('Nothing booked through next week')).toBeInTheDocument();
+		expect(screen.getByText(/Nothing booked\./)).toBeInTheDocument();
+		expect(screen.queryAllByRole('button')).toHaveLength(0);
+		expect(screen.queryByRole('link', { name: /Connect Google Calendar/ })).toBeNull();
 		cleanup();
 
+		renderStrip([], false, false);
+		expect(screen.getByRole('link', { name: /Connect Google Calendar/ })).toHaveAttribute(
+			'href',
+			'/profile?tab=calendar'
+		);
+	});
+
+	it('keeps the grid instead of "Nothing booked" while Google is still being read', () => {
+		renderStrip([], false, true, 'loading');
+		expect(screen.queryByText(/Nothing booked/)).toBeNull();
+		expect(screen.getByRole('region', { name: /Calendar/ })).toHaveAttribute(
+			'aria-busy',
+			'true'
+		);
+		const days = screen.getAllByRole('button', { name: /, November \d+/ });
+		expect(days).toHaveLength(14);
+		expect(days[0]).toHaveAccessibleName('Sunday, November 15');
+		expect(screen.getByText('This week and next')).toBeInTheDocument();
+	});
+
+	it('never claims "Nothing booked" when the Google read failed', () => {
+		renderStrip([], false, true, 'failed');
+		expect(screen.queryByText(/Nothing booked/)).toBeNull();
+		expect(screen.getByText("Couldn't load Google Calendar")).toBeInTheDocument();
+		expect(screen.getAllByRole('button', { name: /, November \d+/ })).toHaveLength(14);
+	});
+
+	it('opens the next busy day by default on a phone', () => {
 		renderStrip(monday, true);
 		expect(screen.getByText('Monday, November 23')).toBeInTheDocument();
 		expect(screen.getAllByRole('listitem')).toHaveLength(4);
