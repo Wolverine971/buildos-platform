@@ -282,7 +282,13 @@ describe('ProjectWorkspace edge states', () => {
 		vi.mocked(fetch).mockResolvedValueOnce(apiResponse(projectData({ goals: goals(1) })));
 		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 		expect(await screen.findByText('Goal 1')).toBeInTheDocument();
-		expect(fetch).toHaveBeenCalledTimes(2);
+		// Project-data fetches only: the Overview's Team section loads on its own.
+		const projectDataCalls = vi
+			.mocked(fetch)
+			.mock.calls.filter(([url]) =>
+				String(url).includes(`/api/onto/projects/${PROJECT_ID}/full`)
+			);
+		expect(projectDataCalls).toHaveLength(2);
 	});
 
 	it('holds chat mutation refreshes behind a pending hydration retry', async () => {

@@ -1,0 +1,194 @@
+// apps/web/scripts/project-team-e2e.mjs
+//
+// Two-account walk-through of the project overview's Team section against a running web
+// server and the database it points at. Free: no model calls; background work the task
+// insert queues is dropped before a worker picks it up.
+//
+//   node apps/web/scripts/project-team-e2e.mjs [--base http://localhost:5173] [--keep]
+//     [--screenshot /abs/path/prefix]
+//
+// The owner is the test account, the teammate is the second test account
+// (docs/testing/TEST_ACCOUNTS.md). The teammate opens the project, time passes, the owner
+// adds a task and posts an update to the team. Then the teammate sees: both members, the
+// owner's task line marked new, "since you last looked" counting it, the update unread, an
+// in-app notification for it, and no owner's idle agents. The owner sees when the teammate
+// last opened the project. With --screenshot, both views are captured in headless Chromium.
+// Cleans up unless --keep.
+
+import {
+	createAdmin,
+	dropQueuedJobs,
+	readWebEnv,
+	signInTestAccount
+} from './lib/test-accounts.mjs';
+
+const env = readWebEnv();
+const args = process.argv.slice(2);
+const base = args.includes('--base') ? args[args.indexOf('--base') + 1] : 'http://localhost:5173';
+const keep = args.includes('--keep');
+const shotPrefix = args.includes('--screenshot') ? args[args.indexOf('--screenshot') + 1] : null;
+const admin = createAdmin(env);
+
+let failures = 0;
+function check(label, ok, detail) {
+	console.log(
+		`${ok ? '✓' : '✗'} ${label}${ok || detail === undefined ? '' : ` (${JSON.stringify(detail).slice(0, 400)})`}`
+	);
+	if (!ok) failures++;
+}
+
+const startedAt = new Date().toISOString();
+const owner = await signInTestAccount({ which: 'main', base, env, admin });
+const mate = await signInTestAccount({ which: 'second', base, env, admin });
+console.log('accounts ready');
+
+// Sweep fixtures an earlier crashed run left behind.
+await admin
+	.from('onto_projects')
+	.delete()
+	.like('name', 'PTEAM · %')
+	.eq('created_by', owner.actorId);
+
+const stamp = new Date().toISOString().slice(0, 16);
+const { data: project, error: projectError } = await admin
+	.from('onto_projects')
+	.insert({
+		name: `PTEAM · Launch plan ${stamp}`,
+		type_key: 'project.base',
+		created_by: owner.actorId
+	})
+	.select('id')
+	.single();
+if (projectError) throw new Error(`project: ${projectError.message}`);
+await admin.from('onto_project_members').upsert(
+	[
+		{ project_id: project.id, actor_id: owner.actorId, role_key: 'owner', access: 'admin' },
+		{ project_id: project.id, actor_id: mate.actorId, role_key: 'editor', access: 'write' }
+	],
+	{ onConflict: 'project_id,actor_id' }
+);
+
+const team = async (who) => {
+	const response = await who.call('GET', `/api/onto/projects/${project.id}/team`);
+	return response?.data?.team ?? { error: response?.error, status: response?.status };
+};
+
+try {
+	// 1. The teammate opens the project, then that visit is pushed two hours back.
+	const first = await team(mate);
+	check('teammate loads the team', Boolean(first?.members), first);
+	check('first visit has no "since" yet', first?.since === null, first?.since);
+	await admin
+		.from('onto_project_member_visits')
+		.update({ last_opened_at: new Date(Date.now() - 2 * 3600_000).toISOString() })
+		.eq('project_id', project.id)
+		.eq('actor_id', mate.actorId);
+
+	// 2. The owner adds a task and posts an update.
+	const created = await owner.call('POST', '/api/onto/tasks/create', {
+		project_id: project.id,
+		title: 'Book the venue for the launch'
+	});
+	check('owner adds a task', created?.status < 300, created);
+	const posted = await owner.call('POST', '/api/onto/comments', {
+		project_id: project.id,
+		entity_type: 'project',
+		entity_id: project.id,
+		body: 'Venue is booked for Friday. Can you send the invite list?'
+	});
+	check('owner posts an update to the team', posted?.status < 300, posted);
+	await dropQueuedJobs(admin, owner.userId, startedAt);
+
+	// 3. The teammate comes back.
+	const back = await team(mate);
+	check('two members', back?.members?.length === 2, back?.members);
+	const ownerRow = back?.members?.find((m) => !m.isMe);
+	check('owner’s idle agents stay private', ownerRow?.idleAgentCount === 0, ownerRow);
+	const taskLine = back?.activity?.find((a) => a.entityType === 'task');
+	check('owner’s task shows in the feed as new', taskLine?.isNew === true, back?.activity);
+	check(
+		'since you last looked counts the task and the update',
+		back?.since?.byType?.task === 1 && back?.since?.newComments === 1,
+		back?.since
+	);
+	const update = back?.comments?.find((c) => c.entityType === 'project');
+	check(
+		'update shows unread with its text',
+		update?.unread === true && /Venue/.test(update?.body ?? ''),
+		back?.comments
+	);
+
+	const { data: notes } = await admin
+		.from('user_notifications')
+		.select('id, title, event_type')
+		.eq('user_id', mate.userId)
+		.eq('event_type', 'project.update.posted')
+		.gte('created_at', startedAt);
+	check('teammate got an in-app notification', (notes ?? []).length === 1, notes);
+	const { data: ownerNotes } = await admin
+		.from('user_notifications')
+		.select('id')
+		.eq('user_id', owner.userId)
+		.eq('event_type', 'project.update.posted')
+		.gte('created_at', startedAt);
+	check(
+		'author is not notified of their own update',
+		(ownerNotes ?? []).length === 0,
+		ownerNotes
+	);
+
+	// 4. The owner sees when the teammate last opened it.
+	const ownerView = await team(owner);
+	const mateRow = ownerView?.members?.find((m) => !m.isMe);
+	check('owner sees the teammate’s last open', Boolean(mateRow?.lastOpenedAt), mateRow);
+
+	if (shotPrefix) {
+		const { chromium } = await import('@playwright/test');
+		const browser = await chromium.launch();
+		for (const [who, label] of [
+			[mate, 'teammate'],
+			[owner, 'owner']
+		]) {
+			for (const [width, name] of [
+				[1280, 'wide'],
+				[390, 'phone']
+			]) {
+				const context = await browser.newContext({ viewport: { width, height: 1100 } });
+				await context.addCookies(
+					who.cookie.split('; ').map((pair) => {
+						const at = pair.indexOf('=');
+						return { name: pair.slice(0, at), value: pair.slice(at + 1), url: base };
+					})
+				);
+				const page = await context.newPage();
+				await page.goto(`${base}/projects/${project.id}?view=overview`, {
+					waitUntil: 'domcontentloaded',
+					timeout: 60000
+				});
+				await page
+					.getByRole('heading', { name: 'Team', exact: true })
+					.waitFor({ timeout: 20000 });
+				await page.waitForTimeout(1500);
+				const section = page.locator('section[aria-labelledby="team-title"]');
+				await section.screenshot({ path: `${shotPrefix}-${label}-${name}.png` });
+				console.log(`saved ${shotPrefix}-${label}-${name}.png`);
+				await context.close();
+			}
+		}
+		await browser.close();
+	}
+} finally {
+	if (!keep) {
+		await admin
+			.from('user_notifications')
+			.delete()
+			.eq('user_id', mate.userId)
+			.gte('created_at', startedAt);
+		await admin.from('onto_projects').delete().eq('id', project.id);
+		await dropQueuedJobs(admin, owner.userId, startedAt);
+		console.log('cleaned up');
+	}
+}
+
+console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
+process.exit(failures === 0 ? 0 : 1);

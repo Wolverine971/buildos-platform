@@ -26,6 +26,7 @@
 		watchKnowledgeResearch
 	} from './research-session.svelte';
 	import type { EnrichEntry, EnrichStarted } from './research-tray';
+	import type { KnowledgeKind } from './knowledge-client';
 
 	interface Props {
 		/** The name it hangs from; null while closed. */
@@ -37,8 +38,12 @@
 		onClose: () => void;
 		/** What the host's text said about it, shown above the card on the first card. */
 		context?: { label: string; quote: string | null; mapUrl?: string | null } | null;
+		/** Host content under the first card's name and actions (a project's "In this project"). */
+		lead?: Snippet;
 		/** Host actions under the first card (e.g. "Hide here" on a task). */
 		footer?: Snippet<[{ depth: number }]>;
+		/** "Ask in chat" on the card; without it the card has no chat button. */
+		onAskChat?: (entity: { id: string; name: string; kind: KnowledgeKind }) => void;
 		/** The entry was hidden or deleted from inside the card. */
 		onRemoved?: (id: string) => void;
 		/** The card renamed or combined entries: the host's highlights may have changed. */
@@ -56,7 +61,9 @@
 		label,
 		onClose,
 		context = null,
+		lead,
 		footer,
+		onAskChat,
 		onRemoved,
 		onChanged,
 		inline = false
@@ -138,6 +145,9 @@
 				onClose={inline ? undefined : onClose}
 				research={knowledgeResearch.byEntity.get(top) ?? null}
 				onFindMore={findMore}
+				{onAskChat}
+				lead={stack.length === 1 ? lead : undefined}
+				focusOnLoad={!inline || stack.length > 1}
 				{onChanged}
 				onMerge={openMerge}
 				onRemoved={(id) => {

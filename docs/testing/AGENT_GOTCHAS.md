@@ -110,9 +110,18 @@
 
 ## Database and migrations
 
+- If `supabase db query --linked` reports `failed to parse environment file: .env`, run it
+  from a temporary directory with the repo's `project-ref`, `linked-project.json`, and
+  `pooler-url` copied into its `supabase/.temp/`. Pass the SQL file by absolute path. For
+  ledger repair, also copy the applied file into the temporary `supabase/migrations/`.
 - The Supabase CLI can load the repo's `.env.local` token ahead of a saved `--profile`.
   If the migration profile still reports `database_write` missing, run the CLI from outside
   the repo with `--workdir /absolute/path/to/buildos-platform` and an absolute SQL file path.
+- `LegacyDbConfigLoadError: failed to parse environment file: .env` from any `supabase` command
+  means a line in the repo-root `.env` has no `KEY=` (2026-12-02: a bare `sbp_` token). `--workdir`
+  pointing at the repo still reads it. Work around it from a scratch folder holding only
+  `supabase/.temp/*` (and `supabase/migrations/<file>` for `migration repair`), with
+  `--workdir <scratch>`; tell DJ the line needs a name.
 - Never modify a committed migration file, even an unapplied one:
   `scripts/database/check-migration-ledger.mjs` fails the push. If an edit already shipped, leave
   it; reverting is another modification and fails again. Add a new file instead.

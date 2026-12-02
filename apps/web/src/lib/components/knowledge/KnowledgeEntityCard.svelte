@@ -11,6 +11,7 @@
 	so the next research skips it.
 -->
 <script lang="ts">
+	import { untrack, type Snippet } from 'svelte';
 	import {
 		ArrowLeft,
 		Check,
@@ -74,6 +75,13 @@
 		/** Something changed that the list should reflect. */
 		onChanged?: () => void;
 		onAskChat?: (entity: { id: string; name: string; kind: KnowledgeKind }) => void;
+		/** Host content under the card's name and actions (a project's "In this project"). */
+		lead?: Snippet;
+		/**
+		 * Move focus to the name once loaded (default). Off in a side pane, where focus belongs to
+		 * the list you're browsing or the search you're typing in.
+		 */
+		focusOnLoad?: boolean;
 		/** This entry's latest research from the page's research queue, if any. */
 		research?: ResearchTarget | null;
 		/** Open the "What should we look for?" dialog for this entry. */
@@ -109,6 +117,8 @@
 		onClose,
 		onChanged,
 		onAskChat,
+		lead,
+		focusOnLoad = true,
 		research = null,
 		onFindMore,
 		onBrowseKind,
@@ -204,10 +214,13 @@
 	}
 
 	// The parent keys this card by entity id, so each entry gets a fresh card: load it once and
-	// move focus to its name.
+	// move focus to its name (unless the host keeps focus).
 	$effect(() => {
+		const focus = untrack(() => focusOnLoad);
 		// preventScroll: the card may sit off-screen beside a long list or inside a task's popover.
-		void load(entityId).then(() => heading?.focus({ preventScroll: true }));
+		void load(entityId).then(() => {
+			if (focus) heading?.focus({ preventScroll: true });
+		});
 	});
 
 	// When this entry's research finishes (the page's queue sees it), reload to show what it
@@ -732,6 +745,8 @@
 				</button>
 			</p>
 		{/if}
+
+		{@render lead?.()}
 
 		{#if companyQuestion}
 			<section class="min-w-0 rounded-md border border-accent/30 bg-accent/5 p-3">

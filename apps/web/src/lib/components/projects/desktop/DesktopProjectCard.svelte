@@ -626,7 +626,11 @@
 						</div>
 					{/if}
 				{:else if tab === 'people'}
-					<ProjectPeopleTab projectId={project.id} projectName={project.name} />
+					<ProjectPeopleTab
+						projectId={project.id}
+						projectName={project.name}
+						onOpenRecord={openItem}
+					/>
 				{:else if tab === 'chats'}
 					{#if chats.status === 'error'}
 						<div class="empty-drop grid justify-items-center gap-2" role="alert">

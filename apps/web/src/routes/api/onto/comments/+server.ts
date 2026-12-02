@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { ApiResponse } from '$lib/utils/api-response';
 import { logOntologyApiError } from '../shared/error-logging';
 import { handleCommentMentions } from './comment-mentions';
+import { notifyProjectUpdatePosted } from './project-update-notify';
+import { parseEntityReferences } from '$lib/utils/entity-reference-parser';
 import { canAccessPublicComments } from '$lib/server/comment-public-access';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
 import { parseJsonRequest } from '$lib/utils/request-validation';
@@ -506,6 +508,22 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				name: comment.author?.name || 'Someone'
 			}
 		});
+
+		// A top-level comment on the project itself is an update to the team.
+		if (entityType === 'project' && !parentId) {
+			await notifyProjectUpdatePosted({
+				projectId,
+				commentId: comment.id,
+				body: bodyText,
+				authorUserId: session.user.id,
+				authorActorId: actorId,
+				authorName: comment.author?.name || 'Someone',
+				// Mentioned members already got a mention notification.
+				skipUserIds: parseEntityReferences(bodyText)
+					.entities.filter((entity) => entity.type === 'user')
+					.map((entity) => entity.id)
+			});
+		}
 
 		return ApiResponse.created({ comment });
 	} catch (error) {

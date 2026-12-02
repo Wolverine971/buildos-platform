@@ -19587,6 +19587,43 @@ export type Database = {
           },
         ]
       }
+      onto_project_member_visits: {
+        Row: {
+          actor_id: string
+          last_opened_at: string
+          prior_opened_at: string | null
+          project_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          last_opened_at?: string
+          prior_opened_at?: string | null
+          project_id: string
+        }
+        Update: {
+          actor_id?: string
+          last_opened_at?: string
+          prior_opened_at?: string | null
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onto_project_member_visits_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "onto_actors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onto_project_member_visits_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "onto_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       onto_project_members: {
         Row: {
           access: string
@@ -27162,6 +27199,76 @@ export type Database = {
       }
     }
     Views: {
+      admin_error_log_list: {
+        Row: {
+          app_version: string | null
+          brain_dump_id: string | null
+          browser_info: Json | null
+          completion_tokens: number | null
+          created_at: string | null
+          endpoint: string | null
+          environment: string | null
+          error_code: string | null
+          error_message: string | null
+          error_stack: string | null
+          error_type: string | null
+          http_method: string | null
+          id: string | null
+          ip_address: unknown
+          is_resolved: boolean | null
+          llm_max_tokens: number | null
+          llm_model: string | null
+          llm_provider: string | null
+          llm_temperature: number | null
+          metadata: Json | null
+          operation_payload: Json | null
+          operation_type: string | null
+          project: Json | null
+          project_id: string | null
+          project_sort: string | null
+          prompt_tokens: number | null
+          record_id: string | null
+          request_id: string | null
+          resolution_notes: string | null
+          resolved: boolean | null
+          resolved_at: string | null
+          resolved_by: string | null
+          response_time_ms: number | null
+          severity: string | null
+          severity_rank: number | null
+          table_name: string | null
+          total_tokens: number | null
+          updated_at: string | null
+          user: Json | null
+          user_agent: string | null
+          user_id: string | null
+          user_sort: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "error_logs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "onto_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "error_logs_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "user_migration_stats"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "error_logs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_migration_stats"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       admin_llm_cost_analytics: {
         Row: {
           avg_response_time: number | null
@@ -31974,6 +32081,7 @@ export type Database = {
         Args: { p_row_id: string; p_source_table: string; p_sqlstate: string }
         Returns: undefined
       }
+      record_project_open: { Args: { p_project_id: string }; Returns: string }
       record_sms_metric: {
         Args: {
           p_metadata?: Json

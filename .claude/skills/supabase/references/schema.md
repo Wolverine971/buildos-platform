@@ -1,6 +1,6 @@
 # BuildOS Database Schema Reference
 
-Complete column listing for all 327 tables, grouped by domain.
+Complete column listing for all 328 tables, grouped by domain.
 
 **Source:** `packages/shared-types/src/database.schema.ts`
 
@@ -14,7 +14,7 @@ For enum values, constraints, and RLS, check migrations in `supabase/migrations/
 
 - [Users & Auth](#users--auth) (6 tables)
 - [People & Contacts](#people--contacts) (7 tables)
-- [Ontology System](#ontology-system) (48 tables)
+- [Ontology System](#ontology-system) (49 tables)
 - [Projects & Tasks (Legacy)](#projects--tasks-legacy) (23 tables)
 - [Chat & Agents](#chat--agents) (47 tables)
 - [Calendar](#calendar) (14 tables)
@@ -224,6 +224,10 @@ accepted_at `string?` · accepted_by_actor_id `string?` · access `string` · ag
 ### onto_project_logs
 
 action `string` · after_data `Json?` · agent_call_session_id `string?` · before_data `Json?` · change_source `string?` · changed_by `string` · changed_by_actor_id `string?` · chat_session_id `string?` · created_at `string` · entity_id `string` · entity_type `string` · external_agent_caller_id `string?` · id `string` · project_id `string`
+
+### onto_project_member_visits
+
+actor_id `string` · last_opened_at `string` · prior_opened_at `string?` · project_id `string`
 
 ### onto_project_members
 

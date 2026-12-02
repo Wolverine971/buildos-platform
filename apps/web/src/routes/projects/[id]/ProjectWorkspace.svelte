@@ -127,6 +127,8 @@
 	} from '$lib/icons/lucide';
 	import type { PageData } from './$types';
 	import ProjectProgressOverview from '$lib/components/project/ProjectProgressOverview.svelte';
+	import ProjectTeamSection from '$lib/components/project/ProjectTeamSection.svelte';
+	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import ProjectRecentChats from './ProjectRecentChats.svelte';
 	import ProjectWorkspaceEntityModals from './ProjectWorkspaceEntityModals.svelte';
 	import ProjectWorkspaceOptionsMenu from './ProjectWorkspaceOptionsMenu.svelte';
@@ -1814,6 +1816,21 @@
 											onTalk={canEdit ? openProjectChat : undefined}
 										/>
 									{:else}
+										<!-- People before tasks: who's here, what their agents did, comments. -->
+										<ErrorBoundary
+											area="project-team"
+											context={{ projectId: project.id }}
+										>
+											<ProjectTeamSection
+												projectId={project.id}
+												canPost={canEdit}
+												canInvite={access.canInvite && access.canViewLogs}
+												onInvite={() => optionsMenu?.openCollaboration()}
+												onOpenEntity={(type, id) => openEntity(type, id)}
+												onSeeAllActivity={() => selectTab('activity')}
+											/>
+										</ErrorBoundary>
+
 										<ProjectChildrenSection
 											projectId={project.id}
 											projectName={project.name || 'this project'}
@@ -2342,6 +2359,7 @@
 								<ProjectPeopleTab
 									projectId={project.id}
 									projectName={project.name}
+									onOpenRecord={(kind, id) => openEntity(kind, id)}
 								/>
 							</div>
 						</div>

@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-02T02:26:09.094Z
+// Generated on: 2026-12-02T22:16:17.988Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -3727,6 +3727,12 @@ export type DatabaseSchema = {
 		id: string;
 		project_id: string;
 	};
+	onto_project_member_visits: {
+		actor_id: string;
+		last_opened_at: string;
+		prior_opened_at: string | null;
+		project_id: string;
+	};
 	onto_project_members: {
 		access: string;
 		actor_id: string;
@@ -5757,6 +5763,7 @@ export const tableNames = [
 	'onto_project_invite_links',
 	'onto_project_invites',
 	'onto_project_logs',
+	'onto_project_member_visits',
 	'onto_project_members',
 	'onto_project_structure_history',
 	'onto_projects',

@@ -252,6 +252,21 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, request
 	// Parent, shared-docs shelf and sub-projects; runs alongside the skeleton RPC so it
 	// adds no round trip. Null when the viewer can't read it or the RPC is unavailable.
 	const familyPromise = measure('db.project_family_v1', () => tryGetProjectFamily(supabase, id));
+	// "When did each member last open this project" for the overview's Team section.
+	// Members only (the RPC checks); never blocks or fails the page.
+	void (async () => {
+		try {
+			const result = await (supabase as any).rpc('record_project_open', { p_project_id: id });
+			if (result?.error) {
+				console.warn(
+					'[Project Page] record_project_open failed:',
+					sanitizeLogData(result.error)
+				);
+			}
+		} catch {
+			// Visit times are a nicety; the page never waits on or fails for them.
+		}
+	})();
 	// A project combined into another forwards there (tasker 122). Runs alongside the
 	// skeleton RPC; null on any failure, so it never blocks the page.
 	const mergedDestinationPromise = measure('db.project_route_redirect', () =>
