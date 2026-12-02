@@ -1,37 +1,30 @@
 // apps/web/src/lib/server/asset-ocr-queue.service.ts
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
-import { addQueueJobWithPublicId } from '$lib/server/queue-job-id';
 
 export async function queueAssetOcrExtraction(params: {
 	assetId: string;
 	projectId: string;
 	userId: string;
 	forceOverwrite?: boolean;
-	priority?: number;
-	dedupKey?: string;
+	ocrVersion: number;
+	reprocess?: boolean;
 }): Promise<{ queued: boolean; jobId?: string; reason?: string }> {
 	try {
 		const supabase = createAdminSupabaseClient();
-		const dedupKey = params.dedupKey ?? `asset-ocr-${params.assetId}`;
-		const { queueJobId } = await addQueueJobWithPublicId(supabase, {
+		const { data, error } = await supabase.rpc('enqueue_asset_ocr_read', {
+			p_asset_id: params.assetId,
+			p_project_id: params.projectId,
 			p_user_id: params.userId,
-			p_job_type: 'extract_onto_asset_ocr',
-			p_metadata: {
-				assetId: params.assetId,
-				projectId: params.projectId,
-				userId: params.userId,
-				forceOverwrite: Boolean(params.forceOverwrite)
-			},
-			p_priority: params.priority ?? 8,
-			p_scheduled_for: new Date().toISOString(),
-			p_dedup_key: dedupKey
+			p_expected_version: params.ocrVersion,
+			p_reprocess: params.reprocess ?? false,
+			p_force_overwrite: params.forceOverwrite ?? false
 		});
-
-		return { queued: true, jobId: queueJobId };
+		if (error) throw new Error(error.message);
+		return data ? { queued: true, jobId: data } : { queued: false };
 	} catch (error) {
 		return {
 			queued: false,
-			reason: error instanceof Error ? error.message : 'Failed to queue OCR extraction'
+			reason: (error instanceof Error && error.message) || 'Failed to queue OCR extraction'
 		};
 	}
 }

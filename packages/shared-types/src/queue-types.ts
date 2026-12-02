@@ -262,6 +262,8 @@ export interface ProjectActivityBatchFlushJobMetadata {
 }
 
 export interface AssetOcrJobMetadata {
+	/** Absent on jobs created before versioned OCR requests. */
+	ocrVersion?: number;
 	assetId: string;
 	projectId: string;
 	userId: string;

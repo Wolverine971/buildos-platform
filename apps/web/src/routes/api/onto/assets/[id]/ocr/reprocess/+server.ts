@@ -1,6 +1,5 @@
 // apps/web/src/routes/api/onto/assets/[id]/ocr/reprocess/+server.ts
 import type { RequestHandler } from './$types';
-import { buildAssetOcrFailedUpdate, buildAssetOcrPendingUpdate } from '@buildos/shared-types';
 import { ApiResponse } from '$lib/utils/api-response';
 import { ensureAssetAccess } from '../../../shared';
 import { queueAssetOcrExtraction } from '$lib/server/asset-ocr-queue.service';
@@ -21,7 +20,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	}
 
 	const body = (await request.json().catch(() => ({}))) as ReprocessRequest;
-	const forceOverwrite = Boolean(body?.force_overwrite);
+	if (body?.force_overwrite !== undefined && typeof body.force_overwrite !== 'boolean') {
+		return ApiResponse.badRequest('force_overwrite must be a boolean');
+	}
+	const forceOverwrite = body?.force_overwrite === true;
 
 	const accessResult = await ensureAssetAccess(
 		locals.supabase,
@@ -34,37 +36,21 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	}
 
 	const { asset } = accessResult;
-	const { error: pendingError } = await (locals.supabase as any)
-		.from('onto_assets')
-		.update(buildAssetOcrPendingUpdate())
-		.eq('id', assetId);
-
-	if (pendingError) {
-		return ApiResponse.databaseError(pendingError);
-	}
-
 	const queueResult = await queueAssetOcrExtraction({
 		assetId,
 		projectId: String(asset.project_id),
 		userId: session.user.id,
 		forceOverwrite,
-		dedupKey: `asset-ocr-${assetId}-${Date.now()}`
+		ocrVersion: asset.ocr_version,
+		reprocess: true
 	});
 
-	if (!queueResult.queued) {
-		await (locals.supabase as any)
-			.from('onto_assets')
-			.update(
-				buildAssetOcrFailedUpdate(queueResult.reason || 'Failed to queue OCR reprocess')
-			)
-			.eq('id', assetId);
-		return ApiResponse.internalError(
-			new Error(queueResult.reason || 'Failed to queue OCR reprocess')
-		);
+	if (queueResult.reason) {
+		return ApiResponse.internalError(new Error(queueResult.reason));
 	}
 
 	return ApiResponse.success({
-		queued: true,
+		queued: queueResult.queued,
 		jobId: queueResult.jobId
 	});
 };

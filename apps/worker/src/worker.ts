@@ -275,8 +275,7 @@ async function processBriefAudio(job: ProcessingJob<GenerateBriefAudioJobMetadat
 async function processAssetOcr(job: ProcessingJob<AssetOcrJobMetadata>) {
 	await job.log('Ontology asset OCR job received');
 	try {
-		const legacyJob = createLegacyJob<AssetOcrJobMetadata>(job);
-		const result = await processAssetOcrJob(legacyJob);
+		const result = await processAssetOcrJob(job);
 		await job.log('Ontology asset OCR job completed');
 		return result;
 	} catch (error) {

@@ -1,6 +1,5 @@
 // apps/web/src/routes/api/onto/assets/[id]/complete/+server.ts
 import type { RequestHandler } from './$types';
-import { buildAssetOcrFailedUpdate, buildAssetOcrPendingUpdate } from '@buildos/shared-types';
 import { ApiResponse } from '$lib/utils/api-response';
 import { ensureAssetAccess } from '../../shared';
 import { queueAssetOcrExtraction } from '$lib/server/asset-ocr-queue.service';
@@ -50,40 +49,20 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 		return ApiResponse.badRequest('Uploaded file not found in storage');
 	}
 
-	const { data: updatedAsset, error: updateError } = await (locals.supabase as any)
-		.from('onto_assets')
-		.update(buildAssetOcrPendingUpdate())
-		.eq('id', assetId)
-		.select('*')
-		.single();
-
-	if (updateError) {
-		return ApiResponse.databaseError(updateError);
-	}
-
 	const queueResult = await queueAssetOcrExtraction({
 		assetId,
 		projectId: String(asset.project_id),
 		userId: session.user.id,
-		dedupKey: `asset-ocr-${assetId}`
+		ocrVersion: asset.ocr_version
 	});
 
-	if (!queueResult.queued) {
-		await (locals.supabase as any)
-			.from('onto_assets')
-			.update(
-				buildAssetOcrFailedUpdate(queueResult.reason || 'Failed to queue OCR extraction')
-			)
-			.eq('id', assetId);
-
-		return ApiResponse.internalError(
-			new Error(queueResult.reason || 'Failed to queue OCR extraction')
-		);
+	if (queueResult.reason) {
+		return ApiResponse.internalError(new Error(queueResult.reason));
 	}
 
 	return ApiResponse.success({
-		asset: updatedAsset,
-		queued: true,
+		asset,
+		queued: queueResult.queued,
 		jobId: queueResult.jobId
 	});
 };

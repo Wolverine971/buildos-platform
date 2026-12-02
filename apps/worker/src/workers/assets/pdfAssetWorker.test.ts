@@ -58,6 +58,8 @@ function fakeDb(options: { savedPages?: Row[]; uploadError?: string } = {}) {
 			const filters: Array<(row: Row) => boolean> = [];
 			const query: Row = {
 				select: () => query,
+				maybeSingle: async () => ({ data: { id: ASSET.id }, error: null }),
+				is: (column: string, value: unknown) => query.eq(column, value),
 				eq: (column: string, value: unknown) => (
 					filters.push((row) => row[column] === value),
 					query

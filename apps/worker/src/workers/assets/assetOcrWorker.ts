@@ -1,6 +1,8 @@
 // apps/worker/src/workers/assets/assetOcrWorker.ts
 import {
+	type AssetOcrJobMetadata,
 	type Database,
+	isValidUUID,
 	buildAssetOcrCompleteUpdate,
 	buildAssetOcrFailedUpdate,
 	buildAssetOcrManualPreservedUpdate,
@@ -9,24 +11,19 @@ import {
 	shouldPreserveManualExtractedText
 } from '@buildos/shared-types';
 import { OPENROUTER_PRIVATE_PROVIDER } from '@buildos/smart-llm';
-import { isPlainStorageObjectPath } from '@buildos/supabase-client';
+import { isCanonicalAssetStorageLocation } from '@buildos/supabase-client';
 import { logWorkerError } from '../../lib/errorLogger';
 import { PermanentQueueError } from '../../lib/queueErrors';
 import { supabase } from '../../lib/supabase';
-import type { LegacyJob } from '../shared/jobAdapter';
+import type { ProcessingJob } from '../../lib/supabaseQueue';
+import { userHasProjectAccess } from '../../lib/projectAccess';
 import { processPdfAsset } from './pdfAssetWorker';
-
-type AssetOcrJobMetadata = {
-	assetId: string;
-	projectId: string;
-	userId: string;
-	forceOverwrite?: boolean;
-};
 
 type AssetRecord = Pick<
 	Database['public']['Tables']['onto_assets']['Row'],
 	| 'id'
 	| 'project_id'
+	| 'storage_project_id'
 	| 'storage_bucket'
 	| 'storage_path'
 	| 'original_filename'
@@ -61,16 +58,17 @@ function trimToLimit(text: string, maxLength: number): string {
 	return text.slice(0, maxLength);
 }
 
-async function extractOcrFromImageUrl(imageUrl: string): Promise<OcrOutput> {
-	if (!OPENROUTER_API_KEY) {
-		throw new PermanentQueueError(
-			'asset_ocr_missing_api_key',
-			'Missing PRIVATE_OPENROUTER_API_KEY for asset OCR'
-		);
+class OcrProviderLimit extends Error {
+	constructor(readonly status: 402 | 429) {
+		super(`OCR provider rejected the request (HTTP ${status}).`);
 	}
+}
 
+async function extractOcrFromImageUrl(imageUrl: string, signal: AbortSignal): Promise<OcrOutput> {
 	const response = await fetch(CHAT_COMPLETIONS_URL, {
 		method: 'POST',
+		redirect: 'error',
+		signal,
 		headers: {
 			Authorization: `Bearer ${OPENROUTER_API_KEY}`,
 			'Content-Type': 'application/json'
@@ -79,7 +77,7 @@ async function extractOcrFromImageUrl(imageUrl: string): Promise<OcrOutput> {
 			model: OCR_MODEL,
 			temperature: 0.1,
 			response_format: { type: 'json_object' },
-			provider: OPENROUTER_PRIVATE_PROVIDER,
+			provider: { ...OPENROUTER_PRIVATE_PROVIDER, allow_fallbacks: false },
 			messages: [
 				{
 					role: 'system',
@@ -105,12 +103,10 @@ async function extractOcrFromImageUrl(imageUrl: string): Promise<OcrOutput> {
 		})
 	});
 
-	const payload = await response.json().catch(() => ({}));
-	if (!response.ok) {
-		const message = payload?.error?.message || `OCR request failed (${response.status})`;
-		throw new Error(message);
-	}
-
+	if (response.status === 402 || response.status === 429)
+		throw new OcrProviderLimit(response.status);
+	if (!response.ok) throw new Error(`OCR provider returned HTTP ${response.status}.`);
+	const payload = await response.json();
 	const content = payload?.choices?.[0]?.message?.content;
 	if (typeof content !== 'string' || !content.trim()) {
 		throw new Error('OCR model returned empty content');
@@ -124,8 +120,9 @@ async function extractOcrFromImageUrl(imageUrl: string): Promise<OcrOutput> {
 	}
 
 	const output = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
-	const extractedText =
-		typeof output.extracted_text === 'string' ? output.extracted_text.trim() : '';
+	if (typeof output.extracted_text !== 'string')
+		throw new Error('OCR model omitted extracted text');
+	const extractedText = output.extracted_text.trim();
 	const summary = typeof output.summary === 'string' ? output.summary.trim() : '';
 
 	// An image with no readable text is a valid result, not a failure: retrying
@@ -142,174 +139,219 @@ async function extractOcrFromImageUrl(imageUrl: string): Promise<OcrOutput> {
 	};
 }
 
-async function markFailed(params: { assetId: string; message: string }): Promise<void> {
-	const { error } = await supabase
+function updateAsset(
+	asset: AssetRecord,
+	payload: Database['public']['Tables']['onto_assets']['Update']
+) {
+	return supabase
 		.from('onto_assets')
-		.update(buildAssetOcrFailedUpdate(params.message))
-		.eq('id', params.assetId);
-	if (error) {
-		console.error(`[AssetOCR] Failed to mark asset ${params.assetId} failed: ${error.message}`);
-	}
+		.update(payload)
+		.eq('id', asset.id)
+		.eq('project_id', asset.project_id)
+		.eq('ocr_version', asset.ocr_version)
+		.is('deleted_at', null);
 }
 
-async function updateAsset(
-	assetId: string,
-	payload: Database['public']['Tables']['onto_assets']['Update'],
-	action: string
-): Promise<void> {
-	const { error } = await supabase.from('onto_assets').update(payload).eq('id', assetId);
-	if (error) {
-		throw new Error(`Failed to ${action} for asset ${assetId}: ${error.message}`);
+export async function processAssetOcrJob(job: ProcessingJob<AssetOcrJobMetadata>) {
+	const { assetId, projectId, userId, ocrVersion, forceOverwrite = false } = job.data ?? {};
+	if (
+		typeof assetId !== 'string' ||
+		!isValidUUID(assetId) ||
+		typeof projectId !== 'string' ||
+		!isValidUUID(projectId) ||
+		typeof userId !== 'string' ||
+		!isValidUUID(userId) ||
+		userId !== job.userId ||
+		typeof forceOverwrite !== 'boolean' ||
+		(ocrVersion !== undefined && (!Number.isSafeInteger(ocrVersion) || ocrVersion < 1))
+	) {
+		throw new PermanentQueueError('invalid_metadata', 'Invalid asset OCR job');
 	}
-}
-
-export async function processAssetOcrJob(job: LegacyJob<AssetOcrJobMetadata>) {
-	const { assetId, userId, forceOverwrite = false } = job.data;
 	let asset: AssetRecord | null = null;
-	let stage: 'fetch' | 'signed_url' | 'ocr' | 'persist' | 'pdf' | 'unknown' = 'fetch';
-	let startedAt: number | null = Date.now();
+	let dispatchTime: string | null = null;
+	let stage: 'fetch' | 'prepare' | 'claim' | 'ocr' | 'persist' | 'pdf' = 'fetch';
+	const startedAt = Date.now();
+	const skipped = (reason: string) => ({ success: true, assetId, skipped: true, reason });
 
 	try {
-		const { data: fetched, error: fetchError } = await supabase
+		job.signal.throwIfAborted();
+		if (!(await userHasProjectAccess(supabase, job.userId, projectId, 'write'))) {
+			throw new PermanentQueueError(
+				'asset_ocr_access_denied',
+				'Project write access is required'
+			);
+		}
+		const { data: fetched, error } = await supabase
 			.from('onto_assets')
 			.select(
-				'id, project_id, storage_bucket, storage_path, original_filename, content_type, ocr_status, ocr_version, extracted_text, extracted_text_source, extraction_summary, extraction_metadata, deleted_at'
+				'id, project_id, storage_project_id, storage_bucket, storage_path, original_filename, content_type, ocr_status, ocr_version, extracted_text, extracted_text_source, extraction_summary, extraction_metadata, deleted_at'
 			)
 			.eq('id', assetId)
+			.eq('project_id', projectId)
 			.maybeSingle();
-
-		if (fetchError) {
-			throw new Error(fetchError.message);
-		}
-		if (!fetched) {
-			throw new PermanentQueueError('asset_not_found', 'Asset not found');
-		}
-
+		if (error) throw new Error(error.message);
+		if (!fetched) throw new PermanentQueueError('asset_not_found', 'Asset not found');
 		asset = fetched;
+		if (asset.deleted_at) return skipped('deleted');
+		if (ocrVersion !== undefined && ocrVersion !== asset.ocr_version)
+			return skipped('superseded');
+		if (asset.ocr_status === 'complete' || asset.ocr_status === 'skipped')
+			return skipped(asset.ocr_status);
+		const isImage = asset.content_type.startsWith('image/');
+		if (isImage && asset.ocr_status === 'processing') return skipped('already_attempted');
+		if (isImage && asset.ocr_status === 'failed')
+			throw new PermanentQueueError(
+				'asset_ocr_dispatch_held',
+				'The previous OCR attempt failed. Choose re-read to start a new request.'
+			);
 
-		if (asset.deleted_at) {
-			return { success: true, assetId, skipped: true, reason: 'deleted' };
+		stage = 'prepare';
+		if (!isCanonicalAssetStorageLocation(asset)) {
+			throw new PermanentQueueError(
+				'invalid_asset_location',
+				'Asset storage location is not valid'
+			);
+		}
+		job.signal.throwIfAborted();
+		if (shouldPreserveManualExtractedText(asset, forceOverwrite)) {
+			const saved = await updateAsset(asset, buildAssetOcrManualPreservedUpdate()).eq(
+				'ocr_status',
+				asset.ocr_status
+			);
+			if (saved.error) throw new Error(saved.error.message);
+			return skipped('manual_preserved');
 		}
 
-		// A PDF kept as a project file is read page by page, with no model call.
 		if (asset.content_type === 'application/pdf') {
 			stage = 'pdf';
-			await updateAsset(
-				assetId,
-				buildAssetOcrProcessingUpdate(new Date().toISOString()),
-				'mark PDF reading'
-			);
-			const pdf = await processPdfAsset({
-				db: supabase,
+			const processing = await updateAsset(asset, buildAssetOcrProcessingUpdate())
+				.eq('ocr_status', asset.ocr_status)
+				.select('id')
+				.maybeSingle();
+			if (processing.error) throw new Error(processing.error.message);
+			if (!processing.data) return skipped('superseded');
+			asset = { ...asset, ocr_status: 'processing' };
+			const pdf = await processPdfAsset({ db: supabase, asset, startedAt });
+			if (pdf.superseded) return skipped('superseded');
+			return { success: true, assetId, projectId, ocrStatus: 'complete', ...pdf };
+		}
+		if (!isImage) {
+			const saved = await updateAsset(
 				asset,
-				startedAt: startedAt ?? undefined
-			});
-			return {
-				success: true,
-				assetId,
-				projectId: asset.project_id,
-				ocrStatus: 'complete',
-				...pdf
-			};
+				buildAssetOcrSkippedUpdate('Non-image asset')
+			).eq('ocr_status', asset.ocr_status);
+			if (saved.error) throw new Error(saved.error.message);
+			return skipped('non_image');
 		}
-
-		if (!String(asset.content_type || '').startsWith('image/')) {
-			await updateAsset(
-				assetId,
-				buildAssetOcrSkippedUpdate('Non-image asset'),
-				'mark skipped'
+		if (!OPENROUTER_API_KEY)
+			throw new PermanentQueueError(
+				'asset_ocr_missing_api_key',
+				'Missing PRIVATE_OPENROUTER_API_KEY for asset OCR'
 			);
-			return { success: true, assetId, skipped: true, reason: 'non_image' };
-		}
-
-		if (shouldPreserveManualExtractedText(asset, forceOverwrite)) {
-			await updateAsset(
-				assetId,
-				buildAssetOcrManualPreservedUpdate(),
-				'preserve manual text'
+		if (!job.queueRowId || !job.processingToken)
+			throw new PermanentQueueError(
+				'missing_queue_claim',
+				'Image OCR requires a claimed queue job'
 			);
-			return { success: true, assetId, skipped: true, reason: 'manual_preserved' };
-		}
 
-		const processingAt = new Date().toISOString();
-		await updateAsset(
-			assetId,
-			buildAssetOcrProcessingUpdate(processingAt),
-			'mark OCR processing'
-		);
-
-		stage = 'signed_url';
-		if (!isPlainStorageObjectPath(asset.storage_path)) {
-			throw new Error('Asset storage path is not a plain object path');
-		}
-		const { data: signedData, error: signedError } = await supabase.storage
+		const signed = await supabase.storage
 			.from(asset.storage_bucket)
 			.createSignedUrl(asset.storage_path, 60 * 15);
-
-		if (signedError || !signedData?.signedUrl) {
-			throw new Error(signedError?.message || 'Failed to create signed URL');
-		}
+		if (signed.error || !signed.data?.signedUrl)
+			throw new Error('Failed to create signed URL for OCR');
+		stage = 'claim';
+		job.signal.throwIfAborted();
+		const claim = await supabase.rpc('claim_asset_image_ocr', {
+			p_queue_row_id: job.queueRowId,
+			p_processing_token: job.processingToken,
+			p_asset_id: assetId,
+			p_project_id: projectId,
+			p_ocr_version: asset.ocr_version
+		});
+		if (claim.error) throw new Error(claim.error.message);
+		dispatchTime = claim.data;
+		if (!dispatchTime) return skipped('dispatch_not_granted');
 
 		stage = 'ocr';
-		const ocr = await extractOcrFromImageUrl(signedData.signedUrl);
-
+		job.signal.throwIfAborted();
+		const ocr = await extractOcrFromImageUrl(signed.data.signedUrl, job.signal);
 		stage = 'persist';
-		const now = new Date().toISOString();
-		// Fenced on ocr_version: a manual text save during the OCR call bumps it,
-		// and the user's text must win over this machine result.
-		const { data: persisted, error: persistError } = await supabase
-			.from('onto_assets')
-			.update(
-				buildAssetOcrCompleteUpdate({
-					asset,
-					model: OCR_MODEL,
-					extractedText: ocr.extracted_text,
-					summary: ocr.summary,
-					confidence: ocr.confidence,
-					language: ocr.language,
-					latencyMs: startedAt ? Date.now() - startedAt : null,
-					nowIso: now
-				})
-			)
-			.eq('id', assetId)
-			.eq('ocr_version', asset.ocr_version)
-			.select('id')
-			.maybeSingle();
-		if (persistError) {
-			throw new Error(`Failed to persist OCR result: ${persistError.message}`);
+		if (!(await userHasProjectAccess(supabase, job.userId, projectId, 'write')))
+			return skipped('access_removed');
+		const complete = buildAssetOcrCompleteUpdate({
+			asset,
+			model: OCR_MODEL,
+			extractedText: ocr.extracted_text,
+			summary: ocr.summary,
+			confidence: ocr.confidence,
+			language: ocr.language,
+			latencyMs: Date.now() - startedAt,
+			nowIso: new Date().toISOString()
+		});
+		// Repeat the conditional save with the result in memory. A lost reply
+		// after commit makes the next write match zero rows.
+		for (let attempt = 0; ; attempt++) {
+			const saved = await updateAsset(asset, complete)
+				.eq('ocr_started_at', dispatchTime)
+				.in('ocr_status', ['processing', 'failed'])
+				.select('id')
+				.maybeSingle();
+			if (!saved.error) {
+				if (!saved.data) return skipped('already_saved_or_superseded');
+				return {
+					success: true,
+					assetId,
+					projectId,
+					ocrStatus: 'complete',
+					transcriptLength: ocr.extracted_text.length
+				};
+			}
+			if (attempt === 1)
+				throw new Error(`Failed to persist OCR result: ${saved.error.message}`);
 		}
-		if (!persisted) {
-			return { success: true, assetId, skipped: true, reason: 'superseded_by_manual_edit' };
-		}
-
-		return {
-			success: true,
-			assetId,
-			projectId: asset.project_id,
-			ocrStatus: 'complete',
-			transcriptLength: ocr.extracted_text.length
-		};
 	} catch (error) {
 		const message = error instanceof Error ? error.message : 'Asset OCR failed';
-		await markFailed({ assetId, message });
+		const exhausted = job.maxAttempts !== undefined && job.attempts + 1 >= job.maxAttempts;
+		if (
+			error instanceof OcrProviderLimit &&
+			dispatchTime &&
+			job.queueRowId &&
+			job.processingToken
+		) {
+			const released = await supabase.rpc('release_rejected_asset_image_ocr', {
+				p_queue_row_id: job.queueRowId,
+				p_processing_token: job.processingToken,
+				p_started_at: dispatchTime,
+				p_retry: !exhausted,
+				p_http_status: error.status
+			});
+			if (released.error) throw new Error(released.error.message);
+		} else if (
+			asset &&
+			stage !== 'claim' &&
+			stage !== 'fetch' &&
+			(dispatchTime || stage === 'pdf' || exhausted || error instanceof PermanentQueueError)
+		) {
+			const failure = updateAsset(asset, buildAssetOcrFailedUpdate(message));
+			const saved = dispatchTime
+				? await failure.eq('ocr_started_at', dispatchTime).eq('ocr_status', 'processing')
+				: await failure.eq('ocr_status', asset.ocr_status);
+			if (saved.error)
+				console.error('[AssetOCR] Failed to record OCR failure:', saved.error.message);
+		}
 		await logWorkerError(error, {
-			userId,
+			userId: job.userId,
 			tableName: 'onto_assets',
 			recordId: assetId,
 			operationType: 'extract_onto_asset_ocr',
-			// Reading a PDF calls no model.
-			llmProvider: stage === 'pdf' ? undefined : 'openai',
-			llmModel: stage === 'pdf' ? undefined : OCR_MODEL,
-			responseTimeMs: startedAt ? Date.now() - startedAt : undefined,
-			errorType: stage === 'pdf' ? 'unknown' : 'llm_error',
-			metadata: {
-				stage,
-				queue_job_id: job.id,
-				project_id: asset?.project_id,
-				storage_bucket: asset?.storage_bucket,
-				storage_path: asset?.storage_path
-			}
+			llmProvider: stage === 'ocr' ? 'openrouter' : undefined,
+			llmModel: stage === 'ocr' ? OCR_MODEL : undefined,
+			responseTimeMs: Date.now() - startedAt,
+			errorType: stage === 'ocr' ? 'llm_error' : 'unknown',
+			metadata: { stage, queue_job_id: job.id, project_id: projectId }
 		});
+		if (dispatchTime && !(error instanceof OcrProviderLimit))
+			throw new PermanentQueueError('asset_ocr_dispatch_held', message);
 		throw error;
 	}
 }

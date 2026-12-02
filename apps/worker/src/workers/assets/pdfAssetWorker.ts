@@ -13,7 +13,7 @@
 // Running it again (the "re-read" action) keeps any picture reading already paid for.
 
 import { type Database, type Json, buildAssetOcrCompleteUpdate } from '@buildos/shared-types';
-import { isPlainStorageObjectPath } from '@buildos/supabase-client';
+import { isCanonicalAssetStorageLocation } from '@buildos/supabase-client';
 import { PermanentQueueError } from '../../lib/queueErrors';
 import {
 	PdfUnreadableError,
@@ -50,6 +50,7 @@ export type PdfAssetDb = {
 };
 
 export type PdfAssetResult = {
+	superseded?: boolean;
 	pageCount: number;
 	pagesRead: number;
 	picturePages: number;
@@ -110,11 +111,8 @@ export async function processPdfAsset(input: {
 	const renderPdfPages = input.renderPdfPages ?? defaultRenderPdfPages;
 	const startedAt = input.startedAt ?? Date.now();
 
-	if (!isPlainStorageObjectPath(asset.storage_path)) {
-		throw new PermanentQueueError(
-			'asset_pdf_bad_path',
-			'Asset storage path is not a plain object path'
-		);
+	if (!isCanonicalAssetStorageLocation(asset)) {
+		throw new PermanentQueueError('asset_pdf_bad_path', 'Asset storage location is not valid');
 	}
 	const bucket = db.storage.from(asset.storage_bucket);
 	const { data: file, error: downloadError } = await bucket.download(asset.storage_path);
@@ -197,7 +195,7 @@ export async function processPdfAsset(input: {
 		latencyMs: Date.now() - startedAt,
 		nowIso
 	});
-	const { error: assetError } = await db
+	const { data: saved, error: assetError } = await db
 		.from('onto_assets')
 		.update({
 			...complete,
@@ -216,10 +214,17 @@ export async function processPdfAsset(input: {
 				}
 			} as Json
 		})
-		.eq('id', asset.id);
+		.eq('id', asset.id)
+		.eq('project_id', asset.project_id)
+		.eq('ocr_version', asset.ocr_version)
+		.eq('ocr_status', 'processing')
+		.is('deleted_at', null)
+		.select('id')
+		.maybeSingle();
 	if (assetError) throw new Error(`Could not save the PDF's text: ${assetError.message}`);
 
 	return {
+		...(!saved ? { superseded: true } : {}),
 		pageCount: read.pageCount,
 		pagesRead: read.pages.length,
 		picturePages,

@@ -27596,6 +27596,16 @@ export type Database = {
         }
         Returns: Json
       }
+      claim_asset_image_ocr: {
+        Args: {
+          p_asset_id: string
+          p_ocr_version: number
+          p_processing_token: string
+          p_project_id: string
+          p_queue_row_id: string
+        }
+        Returns: string
+      }
       claim_cycle_run: {
         Args: {
           p_cycle_run_id: string
@@ -28795,6 +28805,17 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      enqueue_asset_ocr_read: {
+        Args: {
+          p_asset_id: string
+          p_expected_version: number
+          p_force_overwrite: boolean
+          p_project_id: string
+          p_reprocess: boolean
+          p_user_id: string
+        }
+        Returns: string
       }
       ensure_actor_for_user: { Args: { p_user_id: string }; Returns: string }
       ensure_workspace_project: { Args: never; Returns: string }
@@ -31286,6 +31307,16 @@ export type Database = {
       }
       release_organize_calendar_sync: {
         Args: { p_task_id: string; p_token: string }
+        Returns: undefined
+      }
+      release_rejected_asset_image_ocr: {
+        Args: {
+          p_http_status: number
+          p_processing_token: string
+          p_queue_row_id: string
+          p_retry: boolean
+          p_started_at: string
+        }
         Returns: undefined
       }
       release_rejected_voice_note_transcription: {
