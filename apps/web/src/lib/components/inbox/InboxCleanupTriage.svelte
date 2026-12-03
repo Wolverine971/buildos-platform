@@ -30,7 +30,8 @@
 		CLEANUP_SECTION_LABEL,
 		CLEANUP_SOURCE_LABEL,
 		cleanupItemCautions,
-		cleanupSeenLine
+		cleanupSeenLine,
+		type CleanupDecision
 	} from './project-cleanup-presentation';
 	import {
 		TRIAGE_KEYS,
@@ -39,6 +40,8 @@
 		chunkQueuedEntries,
 		expandBatchStep,
 		groupQueuedByProject,
+		triageChoiceDecisions,
+		triageChoicesFor,
 		triageDecisionsFor,
 		triageItemCount,
 		triageVerdictsFor,
@@ -144,6 +147,8 @@
 	const verdicts = $derived(
 		current?.kind === 'item' ? triageVerdictsFor(current.item) : ([] as TriageVerdict[])
 	);
+	// A decision card's own answers (keys 1-N), "Keep as is" among them.
+	const choices = $derived(current?.kind === 'item' ? triageChoicesFor(current.item) : []);
 	const batchItems = $derived(
 		current?.kind === 'batch'
 			? current.items.filter((item) => !unpicked.has(item.id))
@@ -242,9 +247,12 @@
 		tally: Tally,
 		items: ProjectCleanupItem[],
 		verdict?: TriageVerdict,
-		skippedExtra = 0
+		skippedExtra = 0,
+		explicitDecisions?: CleanupDecision[]
 	) {
-		const decisions = verdict ? items.flatMap((item) => triageDecisionsFor(item, verdict)) : [];
+		const decisions =
+			explicitDecisions ??
+			(verdict ? items.flatMap((item) => triageDecisionsFor(item, verdict)) : []);
 		if (decisions.length) {
 			queue = [
 				...queue,
@@ -281,6 +289,17 @@
 		const tally: Tally =
 			verdict === 'apply' ? 'applied' : verdict === 'done' ? 'done' : 'not_needed';
 		record(step, tally, [step.item], verdict);
+	}
+
+	/** Pick one answer on a decision card. */
+	function choose(choiceId: string) {
+		const step = current;
+		if (!step || step.kind !== 'item') return;
+		const choice = choices.find((option) => option.id === choiceId);
+		if (!choice) return;
+		const decisions = triageChoiceDecisions(step.item, choiceId);
+		if (!decisions.length) return;
+		record(step, choice.keep ? 'not_needed' : 'applied', [step.item], undefined, 0, decisions);
 	}
 
 	function applyBatch() {
@@ -440,6 +459,13 @@
 		if (event.key === 'ArrowRight') {
 			event.preventDefault();
 			decide('skip');
+			return;
+		}
+		const choiceIndex = /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
+		const choice = choiceIndex >= 0 ? choices[choiceIndex] : undefined;
+		if (choice) {
+			event.preventDefault();
+			choose(choice.id);
 			return;
 		}
 		const verdict = verdicts.find((option) => TRIAGE_KEYS[option] === key);
@@ -665,6 +691,42 @@
 							<p class="mt-1 break-words text-xs text-muted-foreground">
 								{item.why_now}
 							</p>
+						{/if}
+						{#if choices.length}
+							<div
+								class="mt-3 grid gap-2 sm:grid-cols-2"
+								role="group"
+								aria-label="Answers"
+							>
+								{#each choices as choice, choiceIndex (choice.id)}
+									{@const recommended =
+										choice.id === item.decision?.recommended_choice_id}
+									<button
+										type="button"
+										onclick={() => choose(choice.id)}
+										class="flex min-h-11 min-w-0 flex-col items-start gap-0.5 rounded-md border bg-card px-3 py-2.5 text-left transition-colors hover:border-info hover:bg-info/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background motion-reduce:transition-none {recommended
+											? 'border-info/50'
+											: 'border-border-strong'}"
+									>
+										<span
+											class="flex min-w-0 flex-wrap items-center gap-1.5 break-words text-sm font-semibold text-foreground"
+										>
+											{choice.label}
+											{#if recommended}
+												<span
+													class="rounded border border-info/40 px-1 py-px font-mono text-2xs font-semibold uppercase tracking-wide text-info"
+												>
+													Recommended
+												</span>
+											{/if}
+											<kbd class="triage-kbd">{choiceIndex + 1}</kbd>
+										</span>
+										<span class="break-words text-xs text-muted-foreground">
+											{choice.does}
+										</span>
+									</button>
+								{/each}
+							</div>
 						{/if}
 						{#if cautions.length}
 							<ul class="mt-2 space-y-1" aria-label="Cautions">

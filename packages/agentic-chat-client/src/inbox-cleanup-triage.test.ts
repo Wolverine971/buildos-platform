@@ -7,6 +7,8 @@ import {
 	chunkQueuedEntries,
 	expandBatchStep,
 	groupQueuedByProject,
+	triageChoiceDecisions,
+	triageChoicesFor,
 	triageDecisionsFor,
 	triageItemCount,
 	triageVerdictsFor,
@@ -187,5 +189,50 @@ describe('saving', () => {
 		expect(
 			chunkDecisions(Array.from({ length: 85 }, (_, index) => index)).map((c) => c.length)
 		).toEqual([40, 40, 5]);
+	});
+});
+
+describe('decision cards in the walk-through', () => {
+	const decision = () =>
+		item({
+			id: 'd',
+			source: 'audit',
+			kind: 'audit_recommendation',
+			section: 'needs_call',
+			executable: false,
+			rows: [row('s-d', null)],
+			decision: {
+				question: 'Drop the goal?',
+				context: null,
+				recommended_choice_id: 'c1',
+				choices: [
+					{
+						id: 'c1',
+						label: 'Drop the goal',
+						description: null,
+						does: 'Marks the goal abandoned.'
+					},
+					{
+						id: 'keep',
+						label: 'Keep as is',
+						description: null,
+						does: 'Nothing changes.',
+						keep: true
+					}
+				]
+			}
+		});
+
+	it('answers a decision with its own choices, keeping only Discuss and Skip as verdicts', () => {
+		expect(triageChoicesFor(decision()).map((choice) => choice.id)).toEqual(['c1', 'keep']);
+		expect(triageVerdictsFor(decision())).toEqual(['note', 'skip']);
+		expect(triageChoicesFor(call('x'))).toEqual([]);
+	});
+
+	it('queues the pick, and nothing for a choice the card does not have', () => {
+		expect(triageChoiceDecisions(decision(), 'keep')).toEqual([
+			{ suggestion_id: 's-d', action: 'choose', choice_id: 'keep' }
+		]);
+		expect(triageChoiceDecisions(decision(), 'c9')).toEqual([]);
 	});
 });

@@ -2,6 +2,7 @@
 <script lang="ts">
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import {
 		afterNavigate,
 		goto,
@@ -91,6 +92,8 @@
 	let isPullRefreshing = $state(false);
 	let todayModalOpen = $state(false);
 	let isOpeningCalendar = $state(false);
+	// Phones get a search hint short enough to read whole beside the Filters button.
+	const narrowScreen = new MediaQuery('max-width: 639px');
 
 	async function handleCreateProject() {
 		// Lazy load the AgentChatModal
@@ -1175,8 +1178,11 @@
 						icon={Plus}
 						onclick={handleCreateProject}
 						class="shrink-0 whitespace-nowrap text-xs [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1.5"
+						aria-label="New project"
 					>
-						New project
+						<span class="sm:hidden">New</span><span class="hidden sm:inline"
+							>New project</span
+						>
 					</Button>
 				</div>
 				{#if data.user}
@@ -1246,7 +1252,9 @@
 									aria-label="Find in your Workspace and projects"
 									autocomplete="off"
 									class="min-h-11 w-full rounded-lg border border-border-strong bg-card py-2 pl-9 pr-10 text-base text-foreground shadow-ink-inner placeholder:text-muted-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm [&::-webkit-search-cancel-button]:appearance-none [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1.5"
-									placeholder="Find anything: notes, tasks, docs, projects"
+									placeholder={narrowScreen.current
+										? 'Find notes, tasks, docs'
+										: 'Find anything: notes, tasks, docs, projects'}
 									bind:value={searchQuery}
 									oninput={() => find.set(searchQuery)}
 									onkeydown={(event) => {
@@ -1277,9 +1285,12 @@
 								onclick={() => (filtersExpanded = !filtersExpanded)}
 								aria-expanded={filtersExpanded}
 								aria-controls="filter-panel-content"
-								class="shrink-0 text-xs [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1.5"
+								class="shrink-0 text-xs max-sm:px-3 [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1.5"
+								aria-label={activeFilterCount > 0
+									? `Filters, ${activeFilterCount} on`
+									: 'Filters'}
 							>
-								Filters
+								<span class="hidden sm:inline">Filters</span>
 								{#if activeFilterCount > 0}
 									<span
 										class="font-mono text-xs font-normal tabular-nums text-muted-foreground"
@@ -1288,7 +1299,7 @@
 									</span>
 								{/if}
 								<ChevronDown
-									class="h-4 w-4 transition-transform motion-reduce:transition-none {filtersExpanded
+									class="hidden h-4 w-4 transition-transform motion-reduce:transition-none sm:block {filtersExpanded
 										? 'rotate-180'
 										: ''}"
 								/>

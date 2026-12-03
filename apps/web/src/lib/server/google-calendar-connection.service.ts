@@ -392,6 +392,7 @@ export class GoogleCalendarConnectionService {
 			.eq('user_id', userId)
 			.maybeSingle();
 		const defaultSourceId = preferenceData?.default_write_calendar_source_id ?? null;
+		const projectBySource = await this.findProjectCalendarOwners(sources);
 
 		return {
 			available: this.isConfigured(),
@@ -411,16 +412,69 @@ export class GoogleCalendarConnectionService {
 						.filter((source) => source.connection_id === connection.id)
 						.map(
 							(source): GoogleCalendarSourceSummary =>
-								this.toSourceSummary(source, defaultSourceId)
+								this.toSourceSummary(
+									source,
+									defaultSourceId,
+									projectBySource.get(source.id) ?? null
+								)
 						)
 				})
 			)
 		};
 	}
 
+	/**
+	 * Which Google calendars are BuildOS project calendars, so the project view can keep
+	 * other projects' dates off by default. Matched by the linked source, or by the Google
+	 * calendar id for older project calendars (and teammates' calendars you subscribe to).
+	 */
+	private async findProjectCalendarOwners(sources: SourceRow[]): Promise<Map<string, string>> {
+		const owners = new Map<string, string>();
+		// Your main calendar stays yours even when a project writes into it.
+		sources = sources.filter((source) => !source.is_primary);
+		if (sources.length === 0) return owners;
+		const sourceIds = sources.map((source) => source.id);
+		const providerIds = [...new Set(sources.map((source) => source.provider_calendar_id))];
+		try {
+			const [bySource, byProvider] = await Promise.all([
+				this.admin
+					.from('project_calendars')
+					.select('project_id, calendar_source_id')
+					.in('calendar_source_id', sourceIds),
+				this.admin
+					.from('project_calendars')
+					.select('project_id, calendar_id')
+					.in('calendar_id', providerIds)
+			]);
+			const projectByProvider = new Map<string, string>();
+			for (const row of (byProvider.data ?? []) as {
+				project_id: string;
+				calendar_id: string;
+			}[]) {
+				projectByProvider.set(row.calendar_id, row.project_id);
+			}
+			for (const source of sources) {
+				const project = projectByProvider.get(source.provider_calendar_id);
+				if (project) owners.set(source.id, project);
+			}
+			for (const row of (bySource.data ?? []) as {
+				project_id: string;
+				calendar_source_id: string | null;
+			}[]) {
+				if (row.calendar_source_id && sourceIds.includes(row.calendar_source_id)) {
+					owners.set(row.calendar_source_id, row.project_id);
+				}
+			}
+		} catch {
+			// Without the tag every calendar just counts as personal, as before.
+		}
+		return owners;
+	}
+
 	private toSourceSummary(
 		source: SourceRow,
-		defaultSourceId: string | null
+		defaultSourceId: string | null,
+		projectId: string | null = null
 	): GoogleCalendarSourceSummary {
 		return {
 			id: source.id,
@@ -441,7 +495,8 @@ export class GoogleCalendarConnectionService {
 			syncEnabled: source.sync_enabled,
 			providerDeletedAt: source.provider_deleted_at,
 			lastSeenAt: source.last_seen_at,
-			isDefaultWriteSource: source.id === defaultSourceId
+			isDefaultWriteSource: source.id === defaultSourceId,
+			projectId
 		};
 	}
 

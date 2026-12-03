@@ -64,6 +64,7 @@ vi.mock('$lib/server/posthog', () => ({
 	captureServerEvent: mocks.captureServerEvent
 }));
 
+import { decisionChoiceStamp } from '@buildos/shared-agent-ops/project-cleanup';
 import {
 	decideProjectSuggestion,
 	isReplayableLoopOperationTool,
@@ -1513,5 +1514,246 @@ describe('decideProjectSuggestion with the fingerprint the user was shown', () =
 			})
 		);
 		expect(mocks.isProjectSuggestionFresh).toHaveBeenCalled();
+	});
+});
+
+describe('decideProjectSuggestion: decision cards (2026-12-03)', () => {
+	const dropGoal = {
+		tool: 'update_onto_goal',
+		args: { project_id: 'project-1', goal_id: 'goal-1', state_key: 'abandoned' }
+	};
+	const decisionRow = (overrides: Record<string, unknown> = {}) =>
+		pendingSuggestion({
+			kind: 'audit_recommendation',
+			title: 'Drop the goal?',
+			operations: [],
+			preview: {
+				owner_must_decide: true,
+				decision: {
+					question: 'Drop the goal?',
+					context: null,
+					recommended_choice_id: 'c1',
+					choices: [
+						{
+							id: 'c1',
+							label: 'Drop the goal',
+							description: null,
+							does: 'Marks the goal abandoned.',
+							operations: [dropGoal],
+							undo_operations: [
+								{
+									tool: 'update_onto_goal',
+									args: {
+										project_id: 'project-1',
+										goal_id: 'goal-1',
+										state_key: 'draft'
+									}
+								}
+							]
+						},
+						{
+							id: 'keep',
+							label: 'Keep as is',
+							description: null,
+							does: 'Nothing changes.',
+							operations: [],
+							undo_operations: [],
+							keep: true
+						}
+					]
+				}
+			},
+			...overrides
+		});
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mocks.createAdminSupabaseClient.mockReturnValue({
+			from: vi.fn(function () {
+				const builder: any = {
+					select: vi.fn(() => builder),
+					eq: vi.fn(() => builder),
+					maybeSingle: vi.fn(async () => ({ data: null, error: null }))
+				};
+				return builder;
+			})
+		});
+		mocks.syncInboxItemForProjectAudit.mockResolvedValue(undefined);
+		mocks.syncInboxItemForProjectSuggestion.mockResolvedValue(undefined);
+		mocks.verifyProjectSuggestionIntegrity.mockResolvedValue({
+			ok: true,
+			summary: {
+				headline: 'Mark the goal abandoned.',
+				operation_count: 1,
+				operations: [],
+				structural_fingerprint: 'structural-fingerprint',
+				verified_at: '2026-12-03T12:00:00.000Z'
+			}
+		});
+		mocks.runGatewayWriteOp.mockResolvedValue({ ok: true, data: { goal: { id: 'goal-1' } } });
+	});
+
+	it('applies only the picked answer, verified fresh, and records it on the row', async () => {
+		mocks.isProjectSuggestionFresh.mockResolvedValue(true);
+		const { supabase, updates } = makeSupabase({
+			project_suggestions: [
+				{ data: decisionRow(), error: null },
+				{ data: decisionRow({ status: 'approved', operations: [dropGoal] }), error: null },
+				{ data: decisionRow({ status: 'applied', operations: [dropGoal] }), error: null }
+			]
+		});
+		const outcome = await decideProjectSuggestion({
+			supabase,
+			userId: 'user-1',
+			projectId: 'project-1',
+			suggestionId: 'suggestion-1',
+			action: 'choose',
+			choiceId: 'c1',
+			expectedChoiceStamp: decisionChoiceStamp(decisionRow().preview.decision.choices[0])
+		});
+
+		expect(outcome.ok).toBe(true);
+		expect(mocks.verifyProjectSuggestionIntegrity).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({ operations: [dropGoal], expectedStructuralFingerprint: null })
+		);
+		// The audit stamped the state of every record any answer touches.
+		expect(mocks.isProjectSuggestionFresh).toHaveBeenCalledWith(supabase, 'project-1', {
+			source_fingerprint: 'fp-1',
+			operations: [dropGoal]
+		});
+		expect(updates[0]!.payload).toMatchObject({
+			status: 'approved',
+			operations: [dropGoal],
+			undo_operations: [{ tool: 'update_onto_goal' }]
+		});
+		expect(mocks.runGatewayWriteOp).toHaveBeenCalledWith(
+			expect.objectContaining({ op: 'onto.goal.update' })
+		);
+		expect(updates[1]!.payload).toMatchObject({
+			status: 'applied',
+			result: { ok: true, chosen_choice_id: 'c1' }
+		});
+	});
+
+	it('refuses an answer that changed after the Inbox showed it', async () => {
+		const { supabase, updates } = makeSupabase({
+			project_suggestions: [{ data: decisionRow(), error: null }]
+		});
+		const outcome = await decideProjectSuggestion({
+			supabase,
+			userId: 'user-1',
+			projectId: 'project-1',
+			suggestionId: 'suggestion-1',
+			action: 'choose',
+			choiceId: 'c1',
+			expectedChoiceStamp: 'stamp-of-an-older-answer'
+		});
+		expect(outcome).toMatchObject({ ok: false, status: 409 });
+		expect(mocks.runGatewayWriteOp).not.toHaveBeenCalled();
+		expect(updates).toEqual([]);
+	});
+
+	it('refuses a pick when a record changed since the audit asked', async () => {
+		mocks.isProjectSuggestionFresh.mockResolvedValue(false);
+		const { supabase, updates } = makeSupabase({
+			project_suggestions: [
+				{ data: decisionRow(), error: null },
+				{ data: decisionRow({ status: 'superseded' }), error: null }
+			]
+		});
+		const outcome = await decideProjectSuggestion({
+			supabase,
+			userId: 'user-1',
+			projectId: 'project-1',
+			suggestionId: 'suggestion-1',
+			action: 'choose',
+			choiceId: 'c1'
+		});
+		expect(outcome).toMatchObject({ ok: true, superseded: true });
+		expect(updates[0]!.payload).toMatchObject({
+			status: 'superseded',
+			freshness_state: 'changed'
+		});
+		expect(mocks.runGatewayWriteOp).not.toHaveBeenCalled();
+	});
+
+	it('records Keep as is as the owner dismissing the card, applying nothing', async () => {
+		const { supabase, updates } = makeSupabase({
+			project_suggestions: [
+				{ data: decisionRow(), error: null },
+				{ data: decisionRow({ status: 'rejected' }), error: null }
+			]
+		});
+		const outcome = await decideProjectSuggestion({
+			supabase,
+			userId: 'user-1',
+			projectId: 'project-1',
+			suggestionId: 'suggestion-1',
+			action: 'choose',
+			choiceId: 'keep'
+		});
+
+		expect(outcome.ok).toBe(true);
+		expect(updates[0]!.payload).toMatchObject({
+			status: 'rejected',
+			user_feedback: { reason: 'intentional', note: 'Kept as is (audit question).' }
+		});
+		expect(mocks.runGatewayWriteOp).not.toHaveBeenCalled();
+	});
+
+	it('refuses an answer the card does not have, and plain Approve on a decision card', async () => {
+		const unknown = makeSupabase({
+			project_suggestions: [{ data: decisionRow(), error: null }]
+		});
+		await expect(
+			decideProjectSuggestion({
+				supabase: unknown.supabase,
+				userId: 'user-1',
+				projectId: 'project-1',
+				suggestionId: 'suggestion-1',
+				action: 'choose',
+				choiceId: 'c9'
+			})
+		).resolves.toMatchObject({ ok: false, status: 400 });
+
+		const approve = makeSupabase({
+			project_suggestions: [{ data: decisionRow(), error: null }]
+		});
+		await expect(
+			decideProjectSuggestion({
+				supabase: approve.supabase,
+				userId: 'user-1',
+				projectId: 'project-1',
+				suggestionId: 'suggestion-1',
+				action: 'approve'
+			})
+		).resolves.toMatchObject({ ok: false, status: 422 });
+		expect(mocks.runGatewayWriteOp).not.toHaveBeenCalled();
+		expect(approve.updates).toEqual([]);
+	});
+});
+
+describe('replayLoopOperations: moving a task to another project', () => {
+	it('refuses a move to the same project before any write', async () => {
+		const result = await replayLoopOperations({
+			supabase: {} as never,
+			userId: 'user-1',
+			chatSessionId: null,
+			operationId: 'test',
+			operations: [
+				{
+					tool: 'move_onto_task_to_project',
+					args: {
+						project_id: '11111111-1111-4111-8111-111111111111',
+						task_id: '33333333-3333-4333-8333-333333333333',
+						destination_project_id: '11111111-1111-4111-8111-111111111111'
+					}
+				}
+			]
+		});
+		expect(result).toMatchObject({ appliedCount: 0, outcomes: [false] });
+		expect(result.errors[0]!.error).toContain('invalid arguments');
+		expect(isReplayableLoopOperationTool('move_onto_task_to_project')).toBe(true);
 	});
 });

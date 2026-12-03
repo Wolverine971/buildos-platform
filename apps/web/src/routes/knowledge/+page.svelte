@@ -134,7 +134,8 @@
 		ListFilter,
 		Network,
 		SlidersHorizontal,
-		Users
+		Users,
+		Workflow
 	} from '$lib/icons/lucide';
 	import { toastService } from '$lib/stores/toast.store';
 	import type { PageData } from './$types';
@@ -1249,6 +1250,13 @@
 				The people you know and everything you've looked into, linked.
 			</p>
 			<div class="ml-auto flex gap-2">
+				<a
+					href="/knowledge/explore"
+					class="inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-sm text-muted-foreground pressable hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					title="Put one thing in the middle and see everything tied to it"
+				>
+					<Workflow class="h-4 w-4" aria-hidden="true" /> Explorer
+				</a>
 				<button
 					type="button"
 					class="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground pressable hover:bg-muted"

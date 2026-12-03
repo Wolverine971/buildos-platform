@@ -14,6 +14,7 @@
 	import DesktopTaskMix from './DesktopTaskMix.svelte';
 	import type { LiveWorkProject } from '$lib/types/live-work';
 	import LiveWorkRows from '$lib/components/live-work/LiveWorkRows.svelte';
+	import { isLiveCard } from '$lib/components/live-work/live-work.svelte';
 
 	let {
 		project,
@@ -85,7 +86,7 @@
 	{#if look?.pulse}
 		<p class="-mt-1 text-xs text-muted-foreground">{look.reason}</p>
 	{/if}
-	{#if live && live.cards.length > 0}
+	{#if live && live.cards.some(isLiveCard)}
 		<div class="border-y border-border py-1">
 			<LiveWorkRows cards={live.cards} {now} passive limit={4} />
 		</div>

@@ -32,6 +32,18 @@ export function agoShort(value: string | null, now: number): string {
 	return `${Math.round(minutes / 60)}h ago`;
 }
 
+/** "in 5m", "in 3h", "in 2d": how soon a scheduled job runs. */
+export function inShort(value: string | null, now: number): string {
+	const at = value ? Date.parse(value) : Number.NaN;
+	if (!Number.isFinite(at)) return '';
+	const minutes = Math.max(0, Math.round((at - now) / 60_000));
+	if (minutes < 1) return 'now';
+	if (minutes < 60) return `in ${minutes}m`;
+	const hours = Math.round(minutes / 60);
+	if (hours < 36) return `in ${hours}h`;
+	return `in ${Math.round(hours / 24)}d`;
+}
+
 export type LiveWorkTotals = { working: number; needsYou: number; people: number };
 
 export function createLiveWork(options: {
@@ -55,6 +67,7 @@ export function createLiveWork(options: {
 		: '/api/live-work';
 
 	const anyLive = () =>
+		(payload?.personal?.length ?? 0) > 0 ||
 		Object.values(payload?.projects ?? {}).some((project) => project.cards.some(isLiveCard));
 
 	async function read(): Promise<void> {

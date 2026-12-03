@@ -17,6 +17,26 @@ export const AGENT_OPERATIVE_ACTIVE_RUN_STATUSES = [
 	'proposal_ready'
 ] as const;
 
+/** Scheduled jobs one person can have switched on at once (editor and chat alike). */
+export const MAX_ENABLED_SCHEDULED_JOBS = 25;
+
+/** How many scheduled jobs a person has switched on, leaving out `exceptId`. */
+export async function countEnabledScheduledJobs(
+	admin: AdminClient,
+	userId: string,
+	exceptId?: string
+): Promise<number> {
+	let query = admin
+		.from('agent_operatives')
+		.select('id', { count: 'exact', head: true })
+		.eq('user_id', userId)
+		.eq('schedule_enabled', true);
+	if (exceptId) query = query.neq('id', exceptId);
+	const { count, error } = await query;
+	if (error) throw new Error(error.message);
+	return count ?? 0;
+}
+
 export interface NormalizedOperativeWrite {
 	label: string;
 	goal: string;
@@ -29,7 +49,7 @@ export interface NormalizedOperativeWrite {
 	review_required: boolean;
 	budgets: Record<string, number>;
 	schedule_enabled: boolean;
-	schedule_frequency: 'daily' | 'weekly' | null;
+	schedule_frequency: 'once' | 'daily' | 'weekly' | null;
 	schedule_time_of_day: string | null;
 	schedule_day_of_week: number | null;
 	schedule_timezone: string;
@@ -104,6 +124,42 @@ function parseTimeOfDay(value: unknown): { time: string | null; error?: string }
 			.toString()
 			.padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`
 	};
+}
+
+/**
+ * The moment a one-time job runs: a calendar day (YYYY-MM-DD) and a time of day,
+ * read in the job's timezone. Null when the day is not a real date.
+ */
+export function calculateOneTimeRunAt(params: {
+	date: string;
+	timeOfDay: string;
+	timezone?: string | null;
+}): Date | null {
+	const match = params.date.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+	if (!match) return null;
+	const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+	const probe = new Date(Date.UTC(year, month - 1, day));
+	if (
+		probe.getUTCFullYear() !== year ||
+		probe.getUTCMonth() !== month - 1 ||
+		probe.getUTCDate() !== day
+	) {
+		return null;
+	}
+	const [hours = '00', minutes = '00', seconds = '00'] = params.timeOfDay.split(':');
+	const local = `${match[1]}-${match[2]}-${match[3]}T${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}:${seconds.padStart(2, '0')}`;
+	const at = fromZonedTime(local, params.timezone || 'UTC');
+	return Number.isFinite(at.getTime()) ? at : null;
+}
+
+/** The calendar day (YYYY-MM-DD) an instant falls on in a timezone. */
+export function calendarDayIn(at: string | Date, timezone: string): string {
+	return new Intl.DateTimeFormat('en-CA', {
+		timeZone: timezone || 'UTC',
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit'
+	}).format(new Date(at));
 }
 
 function isValidTimezone(timezone: string): boolean {
@@ -216,6 +272,11 @@ export function normalizeOperativePayload(
 	let scheduleTimezone = existing?.schedule_timezone ?? 'UTC';
 	let nextRunAt = existing?.next_run_at ?? null;
 	let scheduleError: string | null = null;
+	// A one-time job's day. Kept from the saved run time unless the request names a new day.
+	let scheduleDate: string | null =
+		existing?.schedule_frequency === 'once' && existing.next_run_at
+			? calendarDayIn(existing.next_run_at, existing.schedule_timezone || 'UTC')
+			: null;
 
 	if (payload.schedule !== undefined) {
 		if (payload.schedule === null) {
@@ -228,9 +289,17 @@ export function normalizeOperativePayload(
 			scheduleFrequency =
 				schedule.frequency === undefined
 					? scheduleFrequency
-					: schedule.frequency === 'daily' || schedule.frequency === 'weekly'
+					: schedule.frequency === 'once' ||
+						  schedule.frequency === 'daily' ||
+						  schedule.frequency === 'weekly'
 						? schedule.frequency
 						: null;
+			if (schedule.date !== undefined && schedule.date !== null) {
+				if (typeof schedule.date !== 'string') {
+					return { error: 'schedule.date must be a YYYY-MM-DD day' };
+				}
+				scheduleDate = schedule.date.trim();
+			}
 			const parsedTime = parseTimeOfDay(
 				schedule.time_of_day === undefined ? scheduleTimeOfDay : schedule.time_of_day
 			);
@@ -263,8 +332,12 @@ export function normalizeOperativePayload(
 		scheduleDayOfWeek = null;
 		nextRunAt = null;
 	} else {
-		if (scheduleFrequency !== 'daily' && scheduleFrequency !== 'weekly') {
-			return { error: 'schedule.frequency must be "daily" or "weekly"' };
+		if (
+			scheduleFrequency !== 'once' &&
+			scheduleFrequency !== 'daily' &&
+			scheduleFrequency !== 'weekly'
+		) {
+			return { error: 'schedule.frequency must be "once", "daily" or "weekly"' };
 		}
 		if (!scheduleTimeOfDay) {
 			return { error: 'schedule.time_of_day is required when scheduling is enabled' };
@@ -272,12 +345,55 @@ export function normalizeOperativePayload(
 		if (scheduleFrequency === 'weekly' && scheduleDayOfWeek === null) {
 			return { error: 'schedule.day_of_week is required for weekly schedules' };
 		}
-		nextRunAt = calculateNextOperativeRunAt({
-			frequency: scheduleFrequency,
-			timeOfDay: scheduleTimeOfDay,
-			dayOfWeek: scheduleDayOfWeek,
-			timezone: scheduleTimezone
-		}).toISOString();
+		if (scheduleFrequency === 'once') {
+			if (!scheduleDate) return { error: 'schedule.date is required for a one-time job' };
+			scheduleDayOfWeek = null;
+			// A waiting one-time job whose day, time and timezone did not change keeps its
+			// exact run time. The worker may have pushed it 15 minutes later (even past
+			// midnight) while it waited; rebuilding from day + time would move it a day or
+			// call it past.
+			const waitingAndUnchanged =
+				existing?.schedule_frequency === 'once' &&
+				existing.schedule_enabled &&
+				Boolean(existing.next_run_at) &&
+				existing.schedule_time_of_day === scheduleTimeOfDay &&
+				(existing.schedule_timezone || 'UTC') === scheduleTimezone &&
+				calendarDayIn(existing.next_run_at!, existing.schedule_timezone || 'UTC') ===
+					scheduleDate;
+			if (waitingAndUnchanged) {
+				nextRunAt = existing!.next_run_at;
+			} else {
+				const runAt = calculateOneTimeRunAt({
+					date: scheduleDate,
+					timeOfDay: scheduleTimeOfDay,
+					timezone: scheduleTimezone
+				});
+				if (!runAt) return { error: 'schedule.date must be a real YYYY-MM-DD day' };
+				if (runAt.getTime() <= Date.now()) {
+					return { error: 'A one-time job must be set for a time that has not passed' };
+				}
+				// Saving an editor opened before the job ran must not switch it back on for
+				// the same moment and run it twice.
+				const lastRunAt = existing?.last_run_at ? Date.parse(existing.last_run_at) : NaN;
+				if (
+					existing?.schedule_frequency === 'once' &&
+					Number.isFinite(lastRunAt) &&
+					runAt.getTime() <= lastRunAt
+				) {
+					return {
+						error: 'This one-time job already ran. Pick a later day or time to run it again.'
+					};
+				}
+				nextRunAt = runAt.toISOString();
+			}
+		} else {
+			nextRunAt = calculateNextOperativeRunAt({
+				frequency: scheduleFrequency,
+				timeOfDay: scheduleTimeOfDay,
+				dayOfWeek: scheduleDayOfWeek,
+				timezone: scheduleTimezone
+			}).toISOString();
+		}
 	}
 
 	return {

@@ -68,7 +68,8 @@
 	const uid = $props.id();
 	const questionId = `${uid}-question`;
 	const settles = $derived(items.length > 1 ? items.map((item) => item.title) : []);
-	const columns = $derived(ask.answers.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2');
+	// Four answers (a decision card with "Keep as is") read better as two rows of two.
+	const columns = $derived(ask.answers.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2');
 </script>
 
 <article

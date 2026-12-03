@@ -81,6 +81,7 @@
 	import KnowledgeCompanyQuestion from './KnowledgeCompanyQuestion.svelte';
 	import { companyLocate } from './company-locate.svelte';
 	import type { CompanyQuestionChoice } from './company-locate-client';
+	import { exploreHref } from './explore-types';
 
 	interface Props {
 		entityId: string;
@@ -1519,6 +1520,24 @@
 						</p>
 					{/await}
 				</div>
+				<!-- The map above is the close-up; the explorer is the whole picture, on its own page. -->
+				<p class="border-t border-border px-3 py-2 text-sm">
+					<a
+						href={exploreHref(
+							entity.kind === 'person' ||
+								entity.kind === 'org' ||
+								entity.kind === 'place'
+								? entity.kind
+								: 'other',
+							entity.id
+						)}
+						class="inline-flex items-center gap-1 rounded font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+						onclick={() => (mapOpen = false)}
+					>
+						See everything tied to {entity.name}
+						<ChevronRight class="h-4 w-4 shrink-0" aria-hidden="true" />
+					</a>
+				</p>
 			</Modal>
 		{/if}
 

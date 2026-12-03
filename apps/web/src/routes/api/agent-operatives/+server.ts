@@ -4,7 +4,9 @@ import { ApiResponse, HttpStatus } from '$lib/utils/api-response';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
 import {
 	assertAgentOperativeProjectAccess,
-	normalizeOperativePayload
+	normalizeOperativePayload,
+	countEnabledScheduledJobs,
+	MAX_ENABLED_SCHEDULED_JOBS
 } from '$lib/server/agent-operatives';
 
 export const GET: RequestHandler = async ({ url, locals: { safeGetSession, supabase } }) => {
@@ -46,6 +48,14 @@ export const POST: RequestHandler = async ({ request, locals: { safeGetSession }
 	if (normalized.error || !normalized.value) return ApiResponse.badRequest(normalized.error);
 
 	const admin = createAdminSupabaseClient();
+	if (
+		normalized.value.schedule_enabled &&
+		(await countEnabledScheduledJobs(admin, user.id)) >= MAX_ENABLED_SCHEDULED_JOBS
+	) {
+		return ApiResponse.badRequest(
+			`You already have ${MAX_ENABLED_SCHEDULED_JOBS} scheduled jobs switched on. Turn one off first.`
+		);
+	}
 	const access = await assertAgentOperativeProjectAccess({
 		admin,
 		userId: user.id,

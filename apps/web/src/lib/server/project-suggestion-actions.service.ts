@@ -6,6 +6,7 @@ import {
 	type Json,
 	type LoopOperation,
 	type ProjectSuggestion,
+	type ProjectSuggestionDecisionChoice,
 	type ProjectSuggestionFeedback,
 	type ProjectSuggestionResult
 } from '@buildos/shared-types';
@@ -31,6 +32,7 @@ import { logUpdateAsync } from '$lib/services/async-activity-logger';
 import { archiveTaskCanonical } from '$lib/server/task-archive.service';
 import { buildSuggestionReceipt } from '$lib/server/suggestion-receipt';
 import { isProjectSuggestionFresh } from '$lib/server/project-loop-snapshot.service';
+import { decisionChoiceStamp } from '@buildos/shared-agent-ops/project-cleanup';
 import { finalizeProjectLoopRunIfComplete } from '$lib/server/project-loop-run.service';
 import { captureServerEvent } from '$lib/server/posthog';
 import { runAfterResponse } from '$lib/server/background';
@@ -38,7 +40,43 @@ import { recordFreshnessBundleOutcome } from '$lib/server/freshness-radar.servic
 
 type AnySupabase = any;
 
-export type ProjectSuggestionDecisionAction = 'approve' | 'address' | 'dismiss';
+/** `choose`: pick one answer on a decision card (audit, 2026-12-03); needs `choiceId`. */
+export type ProjectSuggestionDecisionAction = 'approve' | 'address' | 'dismiss' | 'choose';
+
+/** What the owner chose on a decision card, read from the stored decision only. */
+function storedDecisionChoice(
+	preview: unknown,
+	choiceId: string | null | undefined
+): ProjectSuggestionDecisionChoice | null {
+	const decision = isJsonObject(preview) ? preview.decision : null;
+	if (!isJsonObject(decision) || !Array.isArray(decision.choices) || !choiceId) return null;
+	const choice = decision.choices.find(
+		(candidate) => isJsonObject(candidate) && candidate.id === choiceId
+	);
+	if (!isJsonObject(choice)) return null;
+	return {
+		id: choiceId,
+		label: typeof choice.label === 'string' ? choice.label : choiceId,
+		description: typeof choice.description === 'string' ? choice.description : null,
+		does: typeof choice.does === 'string' ? choice.does : '',
+		operations: Array.isArray(choice.operations) ? (choice.operations as LoopOperation[]) : [],
+		undo_operations: Array.isArray(choice.undo_operations)
+			? (choice.undo_operations as LoopOperation[])
+			: [],
+		...(choice.keep === true ? { keep: true } : {})
+	};
+}
+
+/** Every answer's changes on a stored decision card, in order: what the audit stamped. */
+function storedDecisionOperations(preview: unknown): LoopOperation[] {
+	const decision = isJsonObject(preview) ? preview.decision : null;
+	if (!isJsonObject(decision) || !Array.isArray(decision.choices)) return [];
+	return decision.choices.flatMap((choice) =>
+		isJsonObject(choice) && Array.isArray(choice.operations)
+			? (choice.operations as LoopOperation[])
+			: []
+	);
+}
 
 export type ProjectSuggestionDecisionOutcome =
 	| {
@@ -253,10 +291,21 @@ export const REPLAYABLE_ARCHIVE_OPERATION_TOOLS = Object.freeze([
 	'archive_onto_task'
 ] as const satisfies readonly ProjectCleanupOperationTool[]);
 
+/**
+ * Moving a task to another of the owner's projects (audit decision cards, 2026-12-03). No
+ * gateway op: it runs the cross-project Organize mover, which checks edit access to both
+ * projects and records an undoable batch.
+ */
+export const REPLAYABLE_MOVE_TASK_TOOL = 'move_onto_task_to_project' as const;
+
 type GatewayReplayTool = keyof typeof REPLAYABLE_LOOP_OPERATION_OPS;
 type ArchiveReplayTool = (typeof REPLAYABLE_ARCHIVE_OPERATION_TOOLS)[number];
+type MoveTaskReplayTool = typeof REPLAYABLE_MOVE_TASK_TOOL;
 
-export type ReplayableLoopOperationTool = GatewayReplayTool | ArchiveReplayTool;
+export type ReplayableLoopOperationTool =
+	| GatewayReplayTool
+	| ArchiveReplayTool
+	| MoveTaskReplayTool;
 
 function isArchiveReplayTool(tool: unknown): tool is ArchiveReplayTool {
 	return (
@@ -269,7 +318,8 @@ export function isReplayableLoopOperationTool(tool: unknown): tool is Replayable
 	return (
 		typeof tool === 'string' &&
 		(Object.prototype.hasOwnProperty.call(REPLAYABLE_LOOP_OPERATION_OPS, tool) ||
-			isArchiveReplayTool(tool))
+			isArchiveReplayTool(tool) ||
+			tool === REPLAYABLE_MOVE_TASK_TOOL)
 	);
 }
 
@@ -515,6 +565,11 @@ type PreparedLoopOperation =
 			tool: 'archive_onto_task';
 			op: null;
 			args: { task_id: string };
+	  }
+	| {
+			tool: MoveTaskReplayTool;
+			op: null;
+			args: { task_id: string; destination_project_id: string };
 	  };
 
 /** Archive arguments, validated before any write; null refuses the whole batch. */
@@ -603,6 +658,27 @@ function prepareLoopOperations(
 	const droppedArgs: string[] = [];
 	for (const operation of operations) {
 		const tool = operation.tool as ReplayableLoopOperationTool;
+		if (tool === REPLAYABLE_MOVE_TASK_TOOL) {
+			const taskId =
+				typeof operation.args.task_id === 'string' ? operation.args.task_id.trim() : '';
+			const destination =
+				typeof operation.args.destination_project_id === 'string'
+					? operation.args.destination_project_id.trim()
+					: '';
+			if (!isValidUUID(taskId) || !isValidUUID(destination) || destination === fence) {
+				return {
+					ok: false,
+					tool,
+					error: `Operation ${tool} has invalid arguments; nothing was changed.`
+				};
+			}
+			prepared.push({
+				tool,
+				op: null,
+				args: { task_id: taskId, destination_project_id: destination }
+			});
+			continue;
+		}
 		if (isArchiveReplayTool(tool)) {
 			const archive = prepareArchiveOperation(tool, operation.args);
 			if (!archive) {
@@ -717,6 +793,23 @@ export async function replayLoopOperations(params: {
 
 	for (const operation of batch.prepared) {
 		try {
+			if (operation.tool === REPLAYABLE_MOVE_TASK_TOOL) {
+				const moved = await replayMoveTaskOperation({
+					supabase: params.supabase,
+					userId: params.userId,
+					sourceProjectId: batch.projectId,
+					taskId: operation.args.task_id,
+					destinationProjectId: operation.args.destination_project_id
+				});
+				if (moved.ok) {
+					appliedCount += 1;
+					outcomes.push(true);
+				} else {
+					errors.push({ tool: operation.tool, error: moved.error });
+					outcomes.push(false);
+				}
+				continue;
+			}
 			if (operation.op === null) {
 				const archived = await replayArchiveOperation({
 					supabase: params.supabase,
@@ -793,6 +886,39 @@ export async function replayLoopOperations(params: {
 	};
 }
 
+/**
+ * Move one task to another project through the Organize mover (the Workspace's "Move to"),
+ * on the caller's client, so edit access to both projects is checked and the move is one
+ * undoable batch. Loaded lazily: the mover pulls in the Organize and Workspace services.
+ */
+async function replayMoveTaskOperation(params: {
+	supabase: AnySupabase;
+	userId: string;
+	sourceProjectId: string;
+	taskId: string;
+	destinationProjectId: string;
+}): Promise<{ ok: true; batchId: string } | { ok: false; error: string }> {
+	try {
+		const { moveItems } = await import('$lib/server/workspace/workspace.service');
+		const receipt = await moveItems({
+			session: params.supabase,
+			admin: createAdminSupabaseClient(),
+			userId: params.userId,
+			sourceId: params.sourceProjectId,
+			destinationId: params.destinationProjectId,
+			items: [{ entity: 'task', id: params.taskId }]
+		});
+		return receipt.moved > 0
+			? { ok: true, batchId: receipt.batch_id }
+			: { ok: false, error: 'The task could not be moved.' };
+	} catch (error) {
+		return {
+			ok: false,
+			error: error instanceof Error ? error.message : 'The task could not be moved.'
+		};
+	}
+}
+
 // Same change source the gateway records for every other replayed operation.
 const REPLAY_CHANGE_SOURCE = 'agent_call' as const;
 
@@ -812,7 +938,7 @@ async function replayArchiveOperation(params: {
 	userId: string;
 	projectId: string;
 	chatSessionId: string | null;
-	operation: Extract<PreparedLoopOperation, { op: null }>;
+	operation: Extract<PreparedLoopOperation, { tool: ArchiveReplayTool }>;
 	resolveActorId: () => Promise<string | null>;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
 	const { supabase, userId, projectId, operation } = params;
@@ -1003,10 +1129,18 @@ export async function decideProjectSuggestion(params: {
 	 * the whole batch; every per-decision sync would rebuild the same card (tasker 112).
 	 */
 	deferInboxSync?: boolean;
+	/** For `choose`: the id of the answer picked on the decision card. */
+	choiceId?: string | null;
+	/**
+	 * For `choose`: the stamp of the answer the Inbox showed. When it no longer matches the
+	 * stored answer (a later audit rewrote the card), the pick is refused as changed.
+	 */
+	expectedChoiceStamp?: string | null;
 	/** @deprecated Ignored: approval replays through the write gateway, not /api/onto. */
 	fetchFn?: typeof fetch;
 }): Promise<ProjectSuggestionDecisionOutcome> {
-	const { supabase, userId, projectId, suggestionId, action } = params;
+	const { supabase, userId, projectId, suggestionId } = params;
+	let action = params.action;
 	const syncProjectSuggestionInboxItem = params.deferInboxSync
 		? async (_suggestion: Record<string, unknown>): Promise<void> => undefined
 		: syncProjectSuggestionInboxItemNow;
@@ -1030,9 +1164,41 @@ export async function decideProjectSuggestion(params: {
 		await syncProjectSuggestionInboxItem(current);
 		return { ok: true, suggestion: current, alreadyDecided: true };
 	}
-	const proposedOperations: LoopOperation[] = Array.isArray(current.operations)
+	let proposedOperations: LoopOperation[] = Array.isArray(current.operations)
 		? (current.operations as LoopOperation[])
 		: [];
+
+	// A decision card carries no operations of its own: the picked answer's operations are
+	// verified and replayed as if they were the row's, and "Keep as is" is a dismissal the
+	// next audit reads as the owner's answer.
+	let chosen: ProjectSuggestionDecisionChoice | null = null;
+	if (action === 'choose') {
+		chosen = storedDecisionChoice(current.preview, params.choiceId);
+		if (!chosen) {
+			return { ok: false, status: 400, message: 'That answer is not on this card.' };
+		}
+		if (chosen.keep) {
+			action = 'dismiss';
+			params = {
+				...params,
+				feedback: { reason: 'intentional', note: 'Kept as is (audit question).' }
+			};
+		} else if (!chosen.operations.length) {
+			return { ok: false, status: 422, message: 'That answer has nothing to apply.' };
+		} else if (
+			params.expectedChoiceStamp?.trim() &&
+			params.expectedChoiceStamp.trim() !== decisionChoiceStamp(chosen)
+		) {
+			return {
+				ok: false,
+				status: 409,
+				message:
+					'This question changed since you saw it, so nothing was changed. Look again.'
+			};
+		} else {
+			proposedOperations = chosen.operations;
+		}
+	}
 
 	if (action === 'address') {
 		const feedback = sanitizeFeedback(params.feedback);
@@ -1151,12 +1317,15 @@ export async function decideProjectSuggestion(params: {
 			: null;
 	let expectedStructuralFingerprint: string | null;
 	try {
+		// A decision answer is verified fresh here; the row's stored stamp covers no answer.
 		expectedStructuralFingerprint =
 			shownFingerprint ??
-			(await loadVerifiedInboxStructuralFingerprint({
-				supabase: admin,
-				suggestionId
-			}));
+			(chosen
+				? null
+				: await loadVerifiedInboxStructuralFingerprint({
+						supabase: admin,
+						suggestionId
+					}));
 	} catch (error) {
 		return {
 			ok: false,
@@ -1227,10 +1396,22 @@ export async function decideProjectSuggestion(params: {
 	}
 
 	const suggestionBeforeClaim = current as unknown as ProjectSuggestion;
-	if (!expectedStructuralFingerprint && suggestionBeforeClaim.source_fingerprint) {
+	// A decision card is stamped with the state of every record any of its answers touches
+	// (the row's own operations are empty). A record changed since the audit asked, say a task
+	// finished by hand, means the question may no longer fit: the pick is refused as changed.
+	if ((chosen || !expectedStructuralFingerprint) && suggestionBeforeClaim.source_fingerprint) {
 		let fresh: boolean;
 		try {
-			fresh = await isProjectSuggestionFresh(supabase, projectId, suggestionBeforeClaim);
+			fresh = await isProjectSuggestionFresh(
+				supabase,
+				projectId,
+				chosen
+					? {
+							source_fingerprint: suggestionBeforeClaim.source_fingerprint,
+							operations: storedDecisionOperations(current.preview)
+						}
+					: suggestionBeforeClaim
+			);
 		} catch (error) {
 			return {
 				ok: false,
@@ -1291,7 +1472,18 @@ export async function decideProjectSuggestion(params: {
 
 	const { data: claimed, error: claimError } = await supabase
 		.from('project_suggestions')
-		.update({ status: 'approved', decided_at: nowIso })
+		.update({
+			status: 'approved',
+			decided_at: nowIso,
+			// The picked answer becomes the row's change, so the trail, receipt and any undo
+			// read what was actually applied.
+			...(chosen
+				? {
+						operations: chosen.operations as unknown as Json,
+						undo_operations: chosen.undo_operations as unknown as Json
+					}
+				: {})
+		})
 		.eq('id', suggestionId)
 		.eq('project_id', projectId)
 		.eq('status', 'pending')
@@ -1351,7 +1543,8 @@ export async function decideProjectSuggestion(params: {
 		execution_policy: 'prevalidated_sequential',
 		partial_failure: appliedCount > 0 && errors.length > 0,
 		...(errors.length ? { errors } : {}),
-		...(receipt.length ? { receipt } : {})
+		...(receipt.length ? { receipt } : {}),
+		...(chosen ? { chosen_choice_id: chosen.id } : {})
 	};
 
 	const { data: updated, error: updateError } = await supabase

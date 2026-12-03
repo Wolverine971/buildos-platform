@@ -515,7 +515,8 @@ function mcpServerInstructions(url: URL): string {
 	return [
 		'Use the tools offered by this connection. For a project briefing, call get_onto_project_status with project_id or a project name in query when available.',
 		"Save a loose note, document or task in the user's Workspace using workspace.project_id from get_buildos_permissions. Tell the user where it went. If Workspace is unavailable, follow its grant link when supplied or ask for a writable destination. Never create a project just to hold one item.",
-		'On a refusal, show error.details.access_needed.say_to_user. Offer next.open_url when supplied. If next.tool is request_project_access, get the user’s yes before contacting the owner, then check_project_access when resuming.'
+		'On a refusal, show error.details.access_needed.say_to_user. Offer next.open_url when supplied. If next.tool is request_project_access, get the user’s yes before contacting the owner, then check_project_access when resuming.',
+		'While you work on a project outside BuildOS (code, files, the web), call report_agent_status with a one-line status when you start or switch tasks, and with done: true when you finish, so the user can see your work from BuildOS.'
 	].join(' ');
 }
 

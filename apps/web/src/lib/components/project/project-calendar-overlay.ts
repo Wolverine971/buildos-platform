@@ -15,14 +15,22 @@ export type OverlaySource = GoogleCalendarSourceSummary & {
 	connectionId: string;
 	connectionLabel: string;
 	emailAddress: string;
+	/** Another BuildOS project's calendar (off by default), not one of your own. */
+	isProjectCalendar: boolean;
 };
 
-/** Calendars BuildOS reads for you, minus this project's own calendar (it is the project). */
+/**
+ * Calendars BuildOS reads for you, minus this project's own calendar (it is the project).
+ * The project's calendar is matched by its linked source or by the project it belongs to,
+ * since older project calendars have no linked source.
+ */
 export function getOverlaySources(
 	payload: GoogleCalendarConnectionsPayload | null,
-	projectCalendarSourceId: string | null
+	current: { projectId?: string | null; projectCalendarSourceId?: string | null } = {}
 ): OverlaySource[] {
 	if (!payload) return [];
+	const projectId = current.projectId ?? null;
+	const projectCalendarSourceId = current.projectCalendarSourceId ?? null;
 	return payload.connections.flatMap((connection) =>
 		connection.status === 'active'
 			? connection.sources
@@ -30,16 +38,52 @@ export function getOverlaySources(
 						(source) =>
 							source.readEnabled &&
 							!source.providerDeletedAt &&
-							source.id !== projectCalendarSourceId
+							source.id !== projectCalendarSourceId &&
+							!(projectId && source.projectId === projectId)
 					)
 					.map((source) => ({
 						...source,
 						connectionId: connection.id,
 						connectionLabel: connection.accountLabel,
-						emailAddress: connection.emailAddress
+						emailAddress: connection.emailAddress,
+						isProjectCalendar: Boolean(source.projectId)
 					}))
 			: []
 	);
+}
+
+/** This project's own Google calendars: their events are the project's, so never drawn twice. */
+export function getThisProjectSourceIds(
+	payload: GoogleCalendarConnectionsPayload | null,
+	current: { projectId?: string | null; projectCalendarSourceId?: string | null } = {}
+): string[] {
+	const ids = new Set<string>();
+	if (current.projectCalendarSourceId) ids.add(current.projectCalendarSourceId);
+	if (payload && current.projectId) {
+		for (const connection of payload.connections) {
+			for (const source of connection.sources) {
+				if (source.projectId === current.projectId) ids.add(source.id);
+			}
+		}
+	}
+	return [...ids];
+}
+
+/**
+ * Which calendars are hidden right now. Your own calendars show unless you hid them;
+ * other projects' calendars stay hidden unless you turned them on for this project.
+ */
+export function getHiddenOverlaySourceIds(
+	sources: OverlaySource[],
+	choices: { hiddenSourceIds: string[]; shownProjectSourceIds: string[] }
+): string[] {
+	const hidden = new Set(choices.hiddenSourceIds);
+	const shown = new Set(choices.shownProjectSourceIds);
+	return sources
+		.filter((source) =>
+			source.isProjectCalendar ? !shown.has(source.id) : hidden.has(source.id)
+		)
+		.map((source) => source.id);
 }
 
 export function getOverlaySourceName(source: OverlaySource): string {
@@ -61,6 +105,8 @@ export function toOverlayItems(
 	options: {
 		sources: OverlaySource[];
 		projectCalendarSourceId: string | null;
+		/** Every calendar that belongs to this project (see getThisProjectSourceIds). */
+		projectSourceIds?: string[];
 		hiddenSourceIds: string[];
 	}
 ): CalendarItem[] {
@@ -75,13 +121,14 @@ export function toOverlayItems(
 				event.calendarSourceId,
 				...(event.contributingCalendarSourceIds ?? [])
 			];
-			if (
-				options.projectCalendarSourceId &&
-				sourceIds.includes(options.projectCalendarSourceId)
-			) {
-				continue;
-			}
-			if (hidden.has(event.calendarSourceId)) continue;
+			const projectSources = new Set(options.projectSourceIds ?? []);
+			if (options.projectCalendarSourceId)
+				projectSources.add(options.projectCalendarSourceId);
+			if (sourceIds.some((id) => projectSources.has(id))) continue;
+			// An event copied into several calendars shows if any of them is turned on.
+			const known = sourceIds.filter((id) => lookup.has(id));
+			const candidates = known.length > 0 ? known : [event.calendarSourceId];
+			if (candidates.every((id) => hidden.has(id))) continue;
 			const mapped = mapConnectedGoogleEvent(event as ConnectedGoogleCalendarEvent, lookup);
 			if (mapped) items.push(mapped);
 			continue;

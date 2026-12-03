@@ -114,6 +114,68 @@ describe('Saved Operative scheduler', () => {
 		);
 	});
 
+	it('counts only runs in flight toward the limit, not results waiting for review', async () => {
+		const operative = scheduledOperative();
+		const dueScan = query({ data: [operative], error: null });
+		const lockClaim = query({ data: operative, error: null });
+		const activeRunCheck = query({ count: 0, error: null });
+		const runInsert = query({
+			data: { id: '22222222-2222-4222-8222-222222222222' },
+			error: null
+		});
+		const scheduleUpdate = query({ data: null, error: null });
+		schedulerMocks.supabaseFrom
+			.mockReturnValueOnce(dueScan)
+			.mockReturnValueOnce(lockClaim)
+			.mockReturnValueOnce(activeRunCheck)
+			.mockReturnValueOnce(runInsert)
+			.mockReturnValueOnce(scheduleUpdate);
+
+		await checkAndScheduleAgentOperatives(new Date('2026-08-26T10:00:00.000Z'));
+
+		expect(activeRunCheck.in).toHaveBeenCalledWith('status', ['queued', 'running', 'paused']);
+	});
+
+	it('runs a one-time check-back once, turns its schedule off, and reports back to its chat', async () => {
+		const operative = {
+			...scheduledOperative(),
+			schedule_frequency: 'once',
+			source_session_id: '66666666-6666-4666-8666-666666666666'
+		};
+		const dueScan = query({ data: [operative], error: null });
+		const lockClaim = query({ data: operative, error: null });
+		const activeRunCheck = query({ count: 0, error: null });
+		const runInsert = query({
+			data: { id: '22222222-2222-4222-8222-222222222222' },
+			error: null
+		});
+		const scheduleUpdate = query({ data: null, error: null });
+		schedulerMocks.supabaseFrom
+			.mockReturnValueOnce(dueScan)
+			.mockReturnValueOnce(lockClaim)
+			.mockReturnValueOnce(activeRunCheck)
+			.mockReturnValueOnce(runInsert)
+			.mockReturnValueOnce(scheduleUpdate);
+
+		await checkAndScheduleAgentOperatives(new Date('2026-08-26T10:00:00.000Z'));
+
+		expect(runInsert.insert).toHaveBeenCalledWith(
+			expect.objectContaining({
+				trigger: 'scheduled',
+				parent_session_id: '66666666-6666-4666-8666-666666666666'
+			})
+		);
+		expect(schedulerMocks.queueAdd).toHaveBeenCalledOnce();
+		expect(scheduleUpdate.update).toHaveBeenCalledWith(
+			expect.objectContaining({
+				last_run_id: '22222222-2222-4222-8222-222222222222',
+				schedule_enabled: false,
+				next_run_at: null,
+				schedule_error: null
+			})
+		);
+	});
+
 	it('claims an abandoned lock only while its observed timestamp and schedule still match', async () => {
 		const operative = {
 			...scheduledOperative(),
@@ -145,7 +207,7 @@ describe('Saved Operative scheduler', () => {
 			label: 'active-run limit reached',
 			count: 3,
 			error: null,
-			message: '3 active agent runs'
+			message: '3 of your agents are already running'
 		},
 		{
 			label: 'active-run lookup failed',
@@ -166,13 +228,7 @@ describe('Saved Operative scheduler', () => {
 		await checkAndScheduleAgentOperatives(new Date('2026-08-26T10:00:00.000Z'));
 
 		expect(active.eq).toHaveBeenCalledWith('user_id', operative.user_id);
-		expect(active.in).toHaveBeenCalledWith('status', [
-			'queued',
-			'running',
-			'paused',
-			'needs_input',
-			'proposal_ready'
-		]);
+		expect(active.in).toHaveBeenCalledWith('status', ['queued', 'running', 'paused']);
 		expect(defer.update).toHaveBeenCalledWith({
 			next_run_at: expect.any(String),
 			schedule_locked_at: null,

@@ -242,19 +242,21 @@
 			overflow-y: hidden;
 			border-radius: 16px 16px 0 0;
 			border-bottom: 0;
-			padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+			padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
 			box-shadow: var(--shadow-ink-strong);
+			scroll-snap-type: x proximity;
+			scroll-padding-inline: 8px;
 		}
+		/* On a phone the strip is mostly for jumping between projects, and a sideways
+		   "Drop on" read as noise; the drop targets still highlight during a drag. */
 		.dock-label {
-			align-self: center;
-			padding: 0 4px;
-			writing-mode: vertical-rl;
-			transform: rotate(180deg);
+			display: none;
 		}
 		.cell,
 		.slot {
-			width: 72px;
+			width: 76px;
 			flex: none;
+			scroll-snap-align: start;
 		}
 		.child {
 			margin-left: 0;

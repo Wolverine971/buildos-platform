@@ -1,6 +1,9 @@
 // apps/worker/tests/projectLoopAuditSynthesis.test.ts
 import { describe, expect, it, vi } from 'vitest';
-import type { ProjectAuditEvidenceRef } from '@buildos/shared-types';
+import {
+	PROJECT_AUDIT_DECISION_CHANGES,
+	type ProjectAuditEvidenceRef
+} from '@buildos/shared-types';
 import { THINKING_LOG_TYPE_KEY } from '@buildos/shared-agent-ops/ontology/thinking-log';
 
 vi.mock('../src/config/projectLoops', () => ({
@@ -39,13 +42,19 @@ import {
 } from '../src/workers/project-loop/projectLoopWorker';
 import {
 	auditChangeKeys,
-	buildAuditChange,
-	sameAuditChange
+	buildAuditDecision,
+	buildDecisionChange,
+	isAskedByCheckIn,
+	describeChoice,
+	formatDueDate
 } from '../src/workers/project-loop/auditChanges';
+import type { AuditDecisionFacts } from '../src/workers/project-loop/auditDecisionContext';
 import { buildCompleteAuditEvidenceCatalog } from '../src/workers/project-loop/auditEvidence';
-import { readAuditRecommendationChange } from '../src/workers/project-loop/auditSynthesisResult';
+import { sanitizeAuditDecisions } from '../src/workers/project-loop/auditSynthesisResult';
+import { describeAuditDecisionFacts } from '../src/workers/project-loop/completeAuditSynthesis';
 import type { LoopContext } from '../src/workers/project-loop/generators';
 import type { OpenReviewRow } from '../src/workers/project-loop/reviewRollupStore';
+import { declinedDecisionSubjectKey } from '../src/workers/project-loop/reviewDecisions';
 
 function basePacket() {
 	const evidence: ProjectAuditEvidenceRef[] = [
@@ -151,26 +160,66 @@ function openRow(overrides: Partial<OpenReviewRow> = {}): OpenReviewRow {
 	};
 }
 
-function changePacket(recommendations: Array<Record<string, unknown>>) {
+const YOU = 'a0000000-0000-4000-8000-000000000001';
+const PHIL = 'a0000000-0000-4000-8000-000000000002';
+const OTHER_PROJECT = 'b0000000-0000-4000-8000-000000000001';
+
+function facts(overrides: Partial<AuditDecisionFacts> = {}): AuditDecisionFacts {
+	return {
+		members: [
+			{ actor_id: YOU, name: 'Dana Reyes', is_you: true },
+			{ actor_id: PHIL, name: 'Phil', is_you: false }
+		],
+		otherProjects: [{ id: OTHER_PROJECT, name: 'LA Industrial Services' }],
+		goals: [
+			{
+				id: 'goal-1',
+				name: 'Launch on time',
+				state_key: 'draft',
+				updated_at: '2025-12-31T00:00:00.000Z',
+				target_date: null,
+				open_task_count: 0
+			}
+		],
+		assigneesByTaskId: new Map([['task-1', [PHIL]]]),
+		today: '2026-10-06',
+		...overrides
+	};
+}
+
+function decisionPacket(decisions: Array<Record<string, unknown>>) {
 	const packet = basePacket();
-	packet.recommendations = recommendations.map((recommendation) => ({
-		title: 'Archive it',
-		summary: 'The project moved past it.',
-		priority: 'low',
-		dimension: 'documentation_quality',
-		evidence_refs: [packet.evidenceRefs[1]],
-		...recommendation
+	packet.decisions = decisions.map((decision) => ({
+		question: 'Run the launch or drop it?',
+		context: 'Nobody has touched it since June.',
+		subject_type: 'task',
+		subject_id: 'task-1',
+		dimension: 'risk_decision_quality',
+		recommended_choice: 0,
+		choices: [
+			{
+				label: 'Drop the launch task',
+				description: null,
+				changes: [{ change: 'archive_task', target_id: 'task-1' }]
+			}
+		],
+		...decision
 	}));
 	return packet;
 }
 
-function plan(recommendations: Array<Record<string, unknown>>, ctx = loopContext()) {
+function plan(
+	decisions: Array<Record<string, unknown>>,
+	ctx = loopContext(),
+	decisionFacts = facts()
+) {
 	return buildAuditChildSuggestionDrafts({
 		auditId: 'audit-1',
 		runId: 'run-1',
 		projectId: 'project-1',
-		packet: changePacket(recommendations),
-		ctx
+		packet: decisionPacket(decisions),
+		ctx,
+		facts: decisionFacts
 	});
 }
 
@@ -585,21 +634,18 @@ describe('audit recommendations point at one real record (F2)', () => {
 		expect(COMPLETE_AUDIT_SYNTHESIS_SYSTEM_PROMPT).toContain('target_entity_id');
 	});
 
-	it('asks for a change from a fixed list instead of advice', () => {
+	it('asks decisions with answers from a fixed list, and keeps recommendations as report text', () => {
 		const prompt = COMPLETE_AUDIT_SYNTHESIS_SYSTEM_PROMPT;
 		expect(prompt).not.toContain('Do not create mutation operations');
 		expect(prompt).not.toContain('review follow-ups');
-		expect(prompt).toContain(
-			'"change": "archive_document"|"archive_task"|"move_document"|"none"'
-		);
-		expect(prompt).toContain('"owner_must_decide": boolean');
-		expect(prompt).toContain('"move_to_document_id": string|null');
-		expect(prompt).toContain('Leave it out of "recommendations"');
-		expect(prompt).toContain(
-			'Never propose archiving a record the evidence shows is in active use'
-		);
-		// The rules that stay.
-		expect(prompt).toContain('return an empty recommendations array');
+		expect(prompt).not.toContain('"owner_must_decide"');
+		expect(prompt).toContain('"decisions": [{"question": string');
+		expect(prompt).toContain('"recommended_choice": number|null');
+		expect(prompt).toContain('BuildOS always adds a "Keep as is" answer');
+		expect(prompt).toContain('One decision per subject');
+		expect(prompt).toContain('Give at most 3 decisions');
+		expect(prompt).toContain('they never reach the Inbox');
+		expect(prompt).toContain('Never archive a record the evidence shows is in active use');
 		expect(prompt).toContain('previously_reviewed_recommendations');
 		expect(prompt).not.toContain('\u2014');
 	});
@@ -693,53 +739,6 @@ describe('one recommendation per dimension and record (F3)', () => {
 			'Retire the launch page task once the plan ships'
 		]);
 	});
-
-	it('writes one inbox row per dimension and record, storing what it is about', () => {
-		const packet = basePacket();
-		packet.recommendations = [
-			{
-				title: 'Archive the launch page task',
-				summary: 'The launch shipped without it.',
-				priority: 'high',
-				dimension: 'execution_health',
-				target_entity_type: 'task',
-				target_entity_id: 'task-1',
-				change: 'archive_task',
-				owner_must_decide: false,
-				evidence_refs: [packet.evidenceRefs[0]]
-			},
-			{
-				title: 'Retire the launch page task',
-				summary: 'Same change, new words.',
-				priority: 'medium',
-				dimension: 'execution_health',
-				target_entity_type: 'task',
-				target_entity_id: 'task-1',
-				change: 'archive_task',
-				owner_must_decide: false,
-				evidence_refs: [packet.evidenceRefs[0]]
-			}
-		];
-
-		const plan = buildAuditChildSuggestionDrafts({
-			auditId: 'audit-1',
-			runId: 'run-1',
-			projectId: 'project-1',
-			packet,
-			ctx: loopContext()
-		});
-
-		expect(plan.drafts).toHaveLength(1);
-		expect(plan.dropped).toEqual({ duplicate: 1 });
-		expect(plan.drafts[0].key).toBe('execution_health:task-1');
-		expect(plan.drafts[0].row.preview).toMatchObject({
-			audit_recommendation: {
-				dimension: 'execution_health',
-				target_entity_type: 'task',
-				target_entity_id: 'task-1'
-			}
-		});
-	});
 });
 
 describe('evidence handles never reach the user (F4)', () => {
@@ -779,706 +778,708 @@ describe('evidence handles never reach the user (F4)', () => {
 	});
 });
 
-describe('a recommendation carries a change (2026-12-02)', () => {
-	const catalog = basePacket().evidenceRefs as ProjectAuditEvidenceRef[];
+const T1 = 'c0000000-0000-4000-8000-000000000001';
+const T2 = 'c0000000-0000-4000-8000-000000000002';
+const G1 = 'd0000000-0000-4000-8000-000000000001';
 
-	it('reads the change and the owner flag from the structured fields only', () => {
-		expect(readAuditRecommendationChange({ change: 'archive_task' }, catalog)).toEqual({
-			change: 'archive_task',
-			owner_must_decide: true
+describe('the audit asks decisions (2026-12-03)', () => {
+	const catalog: ProjectAuditEvidenceRef[] = [
+		{ entity_type: 'task', entity_id: T1, label: 'Cody 10/19 class', reason: 'Open task' }
+	];
+
+	it('reads a question, its subject and answers from the structured fields only', () => {
+		const [decision, ...rest] = sanitizeAuditDecisions(
+			[
+				{
+					question: 'The Cody 10/19 class has 0 of 12 signups. Run it or cancel it?',
+					context: 'The task is still a draft.',
+					subject_type: 'task',
+					subject_id: T1,
+					dimension: 'risk_decision_quality',
+					recommended_choice: 1,
+					evidence: ['E1'],
+					choices: [
+						{
+							label: 'Decide by Oct 12',
+							description: 'One more week.',
+							changes: [
+								{
+									change: 'set_task_due',
+									target_id: T1,
+									due_date: '2026-10-12',
+									owner_id: YOU,
+									// Fields another change uses are not kept.
+									to_project_id: OTHER_PROJECT,
+									name: 'ignored'
+								}
+							]
+						},
+						{
+							label: 'Cancel the class',
+							description: null,
+							changes: [{ change: 'archive_task', target_id: T1 }]
+						}
+					]
+				}
+			],
+			catalog
+		);
+		expect(rest).toEqual([]);
+		expect(decision).toMatchObject({
+			question: 'The Cody 10/19 class has 0 of 12 signups. Run it or cancel it?',
+			subject_type: 'task',
+			subject_id: T1,
+			recommended_choice: 1,
+			choices: [
+				{
+					label: 'Decide by Oct 12',
+					changes: [
+						{
+							change: 'set_task_due',
+							target_id: T1,
+							due_date: '2026-10-12',
+							owner_id: YOU
+						}
+					]
+				},
+				{ label: 'Cancel the class', changes: [{ change: 'archive_task', target_id: T1 }] }
+			]
 		});
-		expect(
-			readAuditRecommendationChange(
-				{ change: 'archive_document', owner_must_decide: false },
-				catalog
-			)
-		).toEqual({ change: 'archive_document', owner_must_decide: false });
-		// Only the boolean false clears the flag: a malformed answer waits for the owner.
-		expect(
-			readAuditRecommendationChange(
-				{ change: 'archive_document', owner_must_decide: 'false' },
-				catalog
-			)
-		).toEqual({ change: 'archive_document', owner_must_decide: true });
+		expect(decision!.choices[0]!.changes[0]).not.toHaveProperty('to_project_id');
+		expect(decision!.choices[0]!.changes[0]).not.toHaveProperty('name');
 	});
 
-	it('treats "none", a missing change and an unknown change as advice with no change', () => {
-		for (const change of ['none', undefined, null, 'delete_document', 'ARCHIVE_TASK', 7]) {
-			expect(
-				readAuditRecommendationChange({ change, owner_must_decide: false }, catalog)
-			).toEqual({});
-		}
+	it('drops an answer with any malformed change, and a question with no answer left', () => {
+		const decisions = sanitizeAuditDecisions(
+			[
+				{
+					question: 'Keep this task?',
+					subject_type: 'task',
+					subject_id: T1,
+					recommended_choice: 1,
+					choices: [
+						{
+							label: 'Move all 2',
+							changes: [
+								{
+									change: 'move_task_to_project',
+									target_id: T1,
+									to_project_id: OTHER_PROJECT
+								},
+								{ change: 'delete_task', target_id: T2 }
+							]
+						},
+						{ label: 'Drop it', changes: [{ change: 'archive_task', target_id: T1 }] }
+					]
+				},
+				{
+					question: 'Not an id',
+					subject_type: 'task',
+					subject_id: 'task-1',
+					choices: [
+						{ label: 'Drop it', changes: [{ change: 'archive_task', target_id: T1 }] }
+					]
+				},
+				{
+					question: 'Advice only',
+					subject_type: 'goal',
+					subject_id: G1,
+					choices: [{ label: 'Think about it', changes: [] }]
+				}
+			],
+			catalog
+		);
+		expect(decisions).toHaveLength(1);
+		expect(decisions[0]!.choices.map((choice) => choice.label)).toEqual(['Drop it']);
+		// The recommended answer is found again after the one before it was dropped.
+		expect(decisions[0]!.recommended_choice).toBe(0);
 	});
 
-	it('keeps a move destination only when it names a catalog document, by id or handle', () => {
-		expect(
-			readAuditRecommendationChange(
-				{ change: 'move_document', move_to_document_id: 'doc-1' },
-				catalog
-			)
-		).toMatchObject({ change: 'move_document', move_to_document_id: 'doc-1' });
-		expect(
-			readAuditRecommendationChange(
-				{ change: 'move_document', move_to_document_id: 'E2' },
-				catalog
-			)
-		).toMatchObject({ move_to_document_id: 'doc-1' });
-		// A task, an invented id, or nothing: the move has no destination and cannot be built.
-		for (const destination of ['task-1', 'E1', 'doc-made-up', undefined]) {
-			const read = readAuditRecommendationChange(
-				{ change: 'move_document', move_to_document_id: destination },
-				catalog
-			);
-			expect(read.change).toBe('move_document');
-			expect(read.move_to_document_id).toBeUndefined();
-		}
-		// A destination on any other change is ignored.
-		expect(
-			readAuditRecommendationChange(
-				{ change: 'archive_document', move_to_document_id: 'doc-1' },
-				catalog
-			).move_to_document_id
-		).toBeUndefined();
+	it('asks one question per subject and at most three per audit', () => {
+		const ask = (subjectId: string, question: string) => ({
+			question,
+			subject_type: 'task',
+			subject_id: subjectId,
+			choices: [
+				{ label: 'Drop it', changes: [{ change: 'archive_task', target_id: subjectId }] }
+			]
+		});
+		const ids = [
+			T1,
+			T2,
+			'c0000000-0000-4000-8000-000000000003',
+			'c0000000-0000-4000-8000-000000000004'
+		];
+		const decisions = sanitizeAuditDecisions(
+			[
+				ask(T1, 'First'),
+				ask(T1, 'Same task again'),
+				...ids.slice(1).map((id) => ask(id, id))
+			],
+			catalog
+		);
+		expect(decisions.map((decision) => decision.question)).toEqual(['First', T2, ids[2]]);
 	});
 
-	it('carries the change through the synthesis and still drops a recommendation with no target', () => {
+	it('carries decisions through the synthesis', () => {
 		const packet = basePacket();
 		const result = applyCompleteAuditSynthesis(
 			packet,
 			{
-				recommendations: [
+				summary: 'One fork.',
+				decisions: [
 					{
-						title: 'Archive the launch plan',
-						summary: 'A newer plan replaced it.',
-						dimension: 'documentation_quality',
-						target_entity_type: 'document',
-						target_entity_id: 'doc-1',
-						change: 'archive_document',
-						owner_must_decide: true,
-						evidence: ['E2']
-					},
-					{
-						title: 'Archive the launch page task',
-						summary: 'The page shipped another way.',
-						dimension: 'execution_health',
-						target_entity_id: 'task-1',
-						change: 'archive_task',
-						owner_must_decide: false,
-						evidence: ['E1']
-					},
-					{
-						// Names a change but no record it applies to. Its only cited record is
-						// the plan that replaced the draft, which must never become the target.
-						title: 'Archive the old launch draft',
-						summary: 'The launch plan replaced it.',
-						dimension: 'evidence_freshness',
-						change: 'archive_document',
-						owner_must_decide: false,
-						evidence: ['E2']
-					},
-					{
-						// Names a record the audit was never shown.
-						title: 'Archive the kickoff notes',
-						summary: 'The launch plan replaced them.',
-						dimension: 'intent_clarity',
-						target_entity_id: 'doc-made-up',
-						change: 'archive_document',
-						owner_must_decide: false,
-						evidence: ['E2']
-					},
-					{
-						title: 'Create a risk register',
-						summary: 'The project names no risks.',
-						dimension: 'plan_integrity',
-						target_entity_id: 'doc-1',
-						change: 'none',
-						evidence: ['E2']
+						question: 'Drop the launch task?',
+						subject_type: 'task',
+						subject_id: T1,
+						choices: [
+							{
+								label: 'Drop it',
+								changes: [{ change: 'archive_task', target_id: T1 }]
+							}
+						]
 					}
 				]
 			},
 			packet.evidenceRefs
 		);
-
-		const byTitle = new Map(
-			result.recommendations.map((item: { title: string }) => [item.title, item])
-		);
-		expect(byTitle.get('Archive the launch plan')).toMatchObject({
-			change: 'archive_document',
-			owner_must_decide: true
-		});
-		expect(byTitle.get('Archive the launch page task')).toMatchObject({
-			change: 'archive_task',
-			owner_must_decide: false
-		});
-		expect(byTitle.has('Archive the old launch draft')).toBe(false);
-		expect(byTitle.has('Archive the kickoff notes')).toBe(false);
-		// Advice stays in the report data, without a change.
-		expect(byTitle.get('Create a risk register')).toBeDefined();
-		expect(
-			(byTitle.get('Create a risk register') as { change?: string }).change
-		).toBeUndefined();
-		expect(result.changeSummary).toMatchObject({ change_recommendation_count: 2 });
-	});
-
-	it('tells the model whether a document is empty and where it sits', () => {
-		const catalog = buildCompleteAuditEvidenceCatalog({
-			ctx: loopContext(),
-			recentActivity: [],
-			packet: { evidenceRefs: [] }
-		});
-		const reasonOf = (id: string) => catalog.find((ref) => ref.entity_id === id)?.reason;
-		expect(reasonOf('doc-old')).toBe('Document state: draft, empty');
-		expect(reasonOf('doc-child')).toBe(
-			'Document state: draft, 400 characters, under "Research"'
-		);
+		expect(result.decisions).toHaveLength(1);
+		expect(result.changeSummary).toMatchObject({ decision_count: 1 });
 	});
 });
 
-describe('code builds the change, never the model', () => {
-	const ctx = loopContext();
-
-	it('archives a task the audit was shown', () => {
-		const built = buildAuditChange(
-			{ change: 'archive_task', target_entity_id: 'task-1', owner_must_decide: false },
-			ctx
-		);
-		expect(built).toMatchObject({
-			kind: 'built',
-			change: {
-				operations: [
-					{
-						tool: 'archive_onto_task',
-						args: { project_id: 'project-1', task_id: 'task-1' },
-						label: 'Archive task "Ship launch page"'
-					}
-				],
-				undoOperations: [],
-				reversible: true,
-				riskTier: 1,
-				ownerMustDecide: false,
-				preview: { kind: 'outdated_flag', summary: 'Archive task "Ship launch page"' }
-			}
-		});
-	});
-
-	it('archives one document and never the documents under it', () => {
-		const leaf = buildAuditChange(
-			{ change: 'archive_document', target_entity_id: 'doc-old', owner_must_decide: false },
-			ctx
-		);
-		expect(leaf).toMatchObject({
-			kind: 'built',
-			change: {
-				operations: [
-					{
-						tool: 'archive_onto_document',
-						args: {
-							project_id: 'project-1',
-							document_id: 'doc-old',
-							children: 'promote_children'
-						},
-						label: 'Archive "Old launch draft"'
-					}
-				],
-				reversible: true,
-				ownerMustDecide: false
-			}
+describe('code builds every answer, never the model', () => {
+	const ctx = () =>
+		loopContext({
+			sharedFolderDocumentId: 'doc-hub',
+			tasks: [
+				{
+					id: 'task-1',
+					title: 'Ship launch page',
+					description: null,
+					state_key: 'todo',
+					due_at: null,
+					updated_at: '2026-06-01T00:00:00.000Z'
+				},
+				{
+					id: 'task-2',
+					title: 'Order shirts',
+					description: null,
+					state_key: 'todo',
+					updated_at: '2026-06-01T00:00:00.000Z'
+				}
+			]
 		});
 
-		// Something sits under it: it moves up a level and stays, and the owner decides,
-		// whatever the model answered.
-		const hub = buildAuditChange(
-			{ change: 'archive_document', target_entity_id: 'doc-hub', owner_must_decide: false },
-			ctx
+	it('sets a due date at noon UTC and assigns the owner, saying who it replaces', () => {
+		const result = buildDecisionChange(
+			{ change: 'set_task_due', target_id: 'task-1', due_date: '2026-10-12', owner_id: YOU },
+			ctx(),
+			facts()
 		);
-		expect(hub).toMatchObject({
-			kind: 'built',
-			change: {
-				operations: [{ args: { document_id: 'doc-hub', children: 'promote_children' } }],
-				ownerMustDecide: true
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.built.operation).toMatchObject({
+			tool: 'update_onto_task',
+			args: {
+				task_id: 'task-1',
+				due_at: '2026-10-12T12:00:00.000Z',
+				assignee_actor_ids: [YOU]
 			}
 		});
-	});
-
-	it('never archives or moves the folder sub-projects share, however empty it looks', () => {
-		// A 2026-12-03 dry run proposed archiving this 90-character folder in two projects.
-		const shared = { ...ctx, sharedFolderDocumentId: 'doc-old' };
-		expect(
-			buildAuditChange(
-				{
-					change: 'archive_document',
-					target_entity_id: 'doc-old',
-					owner_must_decide: false
-				},
-				shared
-			).kind
-		).toBe('rejected');
-		expect(
-			buildAuditChange(
-				{
-					change: 'move_document',
-					target_entity_id: 'doc-old',
-					move_to_document_id: 'doc-hub',
-					owner_must_decide: false
-				},
-				shared
-			).kind
-		).toBe('rejected');
-		// The same document in a project where it is not the shared folder can still go.
-		expect(
-			buildAuditChange(
-				{
-					change: 'archive_document',
-					target_entity_id: 'doc-old',
-					owner_must_decide: false
-				},
-				ctx
-			).kind
-		).toBe('built');
-	});
-
-	it('treats a missing owner flag as the owner deciding', () => {
-		const built = buildAuditChange({ change: 'archive_task', target_entity_id: 'task-1' }, ctx);
-		expect(built).toMatchObject({ kind: 'built', change: { ownerMustDecide: true } });
-	});
-
-	it('moves a document under another with an exact way back', () => {
-		const built = buildAuditChange(
+		expect(result.built.undo).toEqual([
 			{
-				change: 'move_document',
-				target_entity_id: 'doc-old',
-				move_to_document_id: 'doc-hub',
-				owner_must_decide: false
-			},
-			ctx
-		);
-		expect(built).toMatchObject({
-			kind: 'built',
-			change: {
-				operations: [
-					{
-						tool: 'move_document_in_tree',
-						args: {
-							project_id: 'project-1',
-							document_id: 'doc-old',
-							new_parent_id: 'doc-hub',
-							new_position: 0
-						},
-						label: 'Move "Old launch draft" under "Research"'
-					}
-				],
-				undoOperations: [
-					{
-						tool: 'move_document_in_tree',
-						args: { document_id: 'doc-old', new_parent_id: null }
-					}
-				],
-				reversible: true,
-				riskTier: 2,
-				preview: {
-					kind: 'doc_tree',
-					before: ['"Old launch draft" is at the top level'],
-					after: ['"Old launch draft" is under "Research"']
+				tool: 'update_onto_task',
+				args: {
+					project_id: 'project-1',
+					task_id: 'task-1',
+					due_at: null,
+					assignee_actor_ids: [PHIL]
 				}
 			}
+		]);
+		expect(result.built.line).toBe(
+			'Sets "Ship launch page" due Oct 12 and assigns it to Dana Reyes instead of Phil.'
+		);
+	});
+
+	it('refuses a date in the past, an impossible date, and an owner not on the project', () => {
+		const build = (change: Record<string, unknown>) =>
+			buildDecisionChange({ target_id: 'task-1', ...change } as never, ctx(), facts());
+		expect(build({ change: 'set_task_due', due_date: '2026-10-01' })).toEqual({
+			ok: false,
+			reason: 'date_in_past'
+		});
+		expect(build({ change: 'set_task_due', due_date: '2026-02-31' })).toEqual({
+			ok: false,
+			reason: 'invalid_date'
+		});
+		expect(build({ change: 'assign_task', owner_id: OTHER_PROJECT })).toEqual({
+			ok: false,
+			reason: 'unknown_owner'
+		});
+		expect(build({ change: 'assign_task', owner_id: PHIL })).toEqual({
+			ok: false,
+			reason: 'already_assigned'
 		});
 	});
 
-	it('rejects a change that cannot be made as named, with a fixed reason', () => {
-		const reason = (recommendation: Parameters<typeof buildAuditChange>[0]) => {
-			const built = buildAuditChange(recommendation, ctx);
-			return built.kind === 'rejected' ? built.reason : built.kind;
-		};
-		expect(reason({ change: 'archive_document' })).toBe('no_target');
-		expect(reason({ change: 'archive_document', target_entity_id: 'doc-gone' })).toBe(
-			'unknown_record'
+	it("moves a task only to one of the owner's other projects, with the move back as undo", () => {
+		const moved = buildDecisionChange(
+			{ change: 'move_task_to_project', target_id: 'task-2', to_project_id: OTHER_PROJECT },
+			ctx(),
+			facts()
 		);
-		// The change does not fit the record's type.
-		expect(reason({ change: 'archive_document', target_entity_id: 'task-1' })).toBe(
-			'unknown_record'
-		);
-		expect(reason({ change: 'archive_task', target_entity_id: 'doc-1' })).toBe(
-			'unknown_record'
-		);
-		expect(reason({ change: 'archive_task', target_entity_id: 'goal-1' })).toBe(
-			'unknown_record'
-		);
-		// START HERE and thinking logs are never archived or moved.
-		expect(reason({ change: 'archive_document', target_entity_id: 'doc-start' })).toBe(
-			'protected'
-		);
-		expect(reason({ change: 'archive_document', target_entity_id: 'doc-log' })).toBe(
-			'protected'
-		);
+		expect(moved.ok && moved.built.operation).toMatchObject({
+			tool: 'move_onto_task_to_project',
+			args: {
+				project_id: 'project-1',
+				task_id: 'task-2',
+				destination_project_id: OTHER_PROJECT
+			}
+		});
+		expect(moved.ok && moved.built.undo[0]!.args).toEqual({
+			project_id: OTHER_PROJECT,
+			task_id: 'task-2',
+			destination_project_id: 'project-1'
+		});
 		expect(
-			reason({
-				change: 'move_document',
-				target_entity_id: 'doc-start',
-				move_to_document_id: 'doc-hub'
-			})
-		).toBe('protected');
-		expect(reason({ change: 'move_document', target_entity_id: 'doc-old' })).toBe(
-			'unknown_destination'
-		);
-		expect(
-			reason({
-				change: 'move_document',
-				target_entity_id: 'doc-old',
-				move_to_document_id: 'doc-gone'
-			})
-		).toBe('unknown_destination');
-		expect(
-			reason({
-				change: 'move_document',
-				target_entity_id: 'doc-child',
-				move_to_document_id: 'doc-hub'
-			})
-		).toBe('already_there');
-		expect(
-			reason({
-				change: 'move_document',
-				target_entity_id: 'doc-hub',
-				move_to_document_id: 'doc-hub'
-			})
-		).toBe('moves_into_itself');
-		expect(
-			reason({
-				change: 'move_document',
-				target_entity_id: 'doc-hub',
-				move_to_document_id: 'doc-grandchild'
-			})
-		).toBe('moves_into_itself');
-		// No change at all is advice, not a rejection.
-		expect(reason({ target_entity_id: 'doc-1' })).toBe('none');
+			buildDecisionChange(
+				{ change: 'move_task_to_project', target_id: 'task-2', to_project_id: YOU },
+				ctx(),
+				facts()
+			)
+		).toEqual({ ok: false, reason: 'unknown_project' });
 	});
 
-	it('keys a change by tool and record, and compares changes by their arguments', () => {
-		const archive = {
-			tool: 'archive_onto_document',
-			args: { project_id: 'project-1', document_id: 'doc-old', children: 'promote_children' },
-			label: 'Archive "Old launch draft"'
-		};
-		expect(auditChangeKeys([archive])).toEqual(['archive_onto_document>doc-old']);
+	it('drops, finishes and renames a goal, each with the old value as undo', () => {
+		const dropped = buildDecisionChange(
+			{ change: 'drop_goal', target_id: 'goal-1' },
+			ctx(),
+			facts()
+		);
+		expect(dropped.ok && dropped.built.operation.args).toEqual({
+			project_id: 'project-1',
+			goal_id: 'goal-1',
+			state_key: 'abandoned'
+		});
+		expect(dropped.ok && dropped.built.undo[0]!.args).toEqual({
+			project_id: 'project-1',
+			goal_id: 'goal-1',
+			state_key: 'draft'
+		});
+		expect(dropped.ok && dropped.built.line).toBe('Marks the goal "Launch on time" abandoned.');
+		const renamed = buildDecisionChange(
+			{ change: 'rename_goal', target_id: 'goal-1', name: '  Launch  by spring ' },
+			ctx(),
+			facts()
+		);
+		expect(renamed.ok && renamed.built.operation.args).toEqual({
+			project_id: 'project-1',
+			goal_id: 'goal-1',
+			name: 'Launch by spring'
+		});
+		expect(
+			buildDecisionChange({ change: 'finish_goal', target_id: 'nope' }, ctx(), facts())
+		).toEqual({
+			ok: false,
+			reason: 'unknown_goal'
+		});
+	});
+
+	it('never archives or moves the START HERE, the thinking log or the shared folder', () => {
+		for (const target of ['doc-start', 'doc-log', 'doc-hub']) {
+			const result = buildDecisionChange(
+				{ change: 'archive_document', target_id: target },
+				ctx(),
+				facts()
+			);
+			expect(result.ok).toBe(false);
+		}
+		expect(
+			buildDecisionChange(
+				{ change: 'move_document', target_id: 'doc-hub', to_document_id: 'doc-1' },
+				ctx(),
+				facts()
+			)
+		).toEqual({ ok: false, reason: 'protected' });
+	});
+
+	it('marks a task blocked with its old state as undo', () => {
+		const result = buildDecisionChange(
+			{ change: 'block_task', target_id: 'task-2' },
+			ctx(),
+			facts()
+		);
+		expect(result.ok && result.built.operation.args).toEqual({
+			project_id: 'project-1',
+			task_id: 'task-2',
+			state_key: 'blocked'
+		});
+		expect(result.ok && result.built.undo[0]!.args).toEqual({
+			project_id: 'project-1',
+			task_id: 'task-2',
+			state_key: 'todo'
+		});
+	});
+
+	// The answer check refuses any change that does not name the project it runs in
+	// (OPERATION_PROJECT_MISMATCH). Found live 2026-12-03: date, block and goal answers left it
+	// out and every one of them was dropped before reaching the Inbox.
+	it('every kind of change names the project, so the answer check can accept it', () => {
+		const changes = [
+			{ change: 'archive_task', target_id: 'task-1' },
+			{ change: 'archive_document', target_id: 'doc-1' },
+			{ change: 'move_document', target_id: 'doc-old', to_document_id: 'doc-1' },
+			{ change: 'move_task_to_project', target_id: 'task-1', to_project_id: OTHER_PROJECT },
+			{ change: 'set_task_due', target_id: 'task-1', due_date: '2026-10-12' },
+			{ change: 'assign_task', target_id: 'task-2', owner_id: PHIL },
+			{ change: 'block_task', target_id: 'task-2' },
+			{ change: 'drop_goal', target_id: 'goal-1' },
+			{ change: 'finish_goal', target_id: 'goal-1' },
+			{ change: 'rename_goal', target_id: 'goal-1', name: 'Launch by spring' }
+		];
+		const kinds = new Set(changes.map((change) => change.change));
+		expect([...kinds].sort()).toEqual([...PROJECT_AUDIT_DECISION_CHANGES].sort());
+		for (const change of changes) {
+			const result = buildDecisionChange(change as never, ctx(), facts());
+			expect(result.ok, change.change).toBe(true);
+			if (!result.ok) continue;
+			expect(result.built.operation.args?.project_id, change.change).toBe('project-1');
+			for (const undo of result.built.undo) {
+				// A move's undo runs from the project the task landed in.
+				expect(undo.args?.project_id, `${change.change} undo`).toBe(
+					change.change === 'move_task_to_project' ? OTHER_PROJECT : 'project-1'
+				);
+			}
+		}
+	});
+
+	it('drops an answer whole when any change fails, adds Keep as is, and keeps the pick', () => {
+		const result = buildAuditDecision(
+			{
+				question: 'Ship it or drop it?',
+				context: null,
+				subject_type: 'task',
+				subject_id: 'task-1',
+				recommended_choice: 2,
+				choices: [
+					{
+						label: 'Move both',
+						description: null,
+						changes: [
+							{
+								change: 'move_task_to_project',
+								target_id: 'task-1',
+								to_project_id: OTHER_PROJECT
+							},
+							{
+								change: 'move_task_to_project',
+								target_id: 'task-404',
+								to_project_id: OTHER_PROJECT
+							}
+						]
+					},
+					{
+						label: 'Due Friday',
+						description: null,
+						changes: [
+							{ change: 'set_task_due', target_id: 'task-1', due_date: '2026-10-09' }
+						]
+					},
+					{
+						label: 'Drop it',
+						description: null,
+						changes: [{ change: 'archive_task', target_id: 'task-1' }]
+					}
+				]
+			},
+			ctx(),
+			facts()
+		);
+		expect(result.kind).toBe('built');
+		if (result.kind !== 'built') return;
+		const { decision } = result.built;
+		expect(decision.choices.map((choice) => [choice.id, choice.label])).toEqual([
+			['c1', 'Due Friday'],
+			['c2', 'Drop it'],
+			['keep', 'Keep as is']
+		]);
+		expect(decision.recommended_choice_id).toBe('c2');
+		expect(decision.choices[2]).toMatchObject({ keep: true, operations: [] });
+		expect(result.built.droppedChoices).toEqual(['unknown_task']);
+		expect(result.built.riskTier).toBe(2);
+		expect(result.built.subjectKey).toBe('task:task-1');
+	});
+
+	it('rejects a question about a record the audit was not shown, or with no answer left', () => {
+		const ask = (subjectId: string, target: string) =>
+			buildAuditDecision(
+				{
+					question: 'Drop it?',
+					context: null,
+					subject_type: 'task',
+					subject_id: subjectId,
+					recommended_choice: null,
+					choices: [
+						{
+							label: 'Drop it',
+							description: null,
+							changes: [{ change: 'archive_task', target_id: target }]
+						}
+					]
+				},
+				ctx(),
+				facts()
+			);
+		expect(ask('task-404', 'task-1')).toEqual({ kind: 'rejected', reason: 'unknown_subject' });
+		expect(ask('task-1', 'task-404')).toEqual({ kind: 'rejected', reason: 'unknown_task' });
+	});
+
+	it('says what an answer does in one line, grouping changes of a kind', () => {
+		const moves = ['task-1', 'task-2'].map((id) => {
+			const result = buildDecisionChange(
+				{ change: 'move_task_to_project', target_id: id, to_project_id: OTHER_PROJECT },
+				ctx(),
+				facts()
+			);
+			if (!result.ok) throw new Error(result.reason);
+			return result.built;
+		});
+		expect(describeChoice(moves)).toBe(
+			'Moves 2 tasks to LA Industrial Services ("Ship launch page", "Order shirts").'
+		);
+		expect(describeChoice([moves[0]!])).toBe(
+			'Moves the task "Ship launch page" to LA Industrial Services.'
+		);
+		expect(formatDueDate('2027-01-04', '2026-10-06')).toBe('Jan 4, 2027');
+	});
+
+	it('keys every change by tool and record, goals included', () => {
 		expect(
 			auditChangeKeys([
-				{ tool: 'archive_onto_task', args: { project_id: 'project-1', task_id: 'task-1' } }
+				{ tool: 'update_onto_goal', args: { goal_id: 'goal-1', state_key: 'abandoned' } },
+				{ tool: 'archive_onto_task', args: { task_id: 'task-1' } }
 			])
-		).toEqual(['archive_onto_task>task-1']);
-		expect(auditChangeKeys(null)).toEqual([]);
-		expect(auditChangeKeys({ not: 'a list' } as never)).toEqual([]);
-		// The label is wording; the arguments are the change.
-		expect(sameAuditChange([archive], [{ ...archive, label: 'Retire the old draft' }])).toBe(
-			true
-		);
-		expect(
-			sameAuditChange(
-				[archive],
-				[{ ...archive, args: { ...archive.args, children: 'archive_children' } }]
-			)
-		).toBe(false);
-		expect(sameAuditChange([], [])).toBe(false);
+		).toEqual(['update_onto_goal>goal-1', 'archive_onto_task>task-1']);
 	});
 });
 
-describe('audit rows carry real changes', () => {
-	it('saves a row in the shape the nightly review uses for the same change', () => {
-		const { drafts, adviceOnlyCount, dropped } = plan([
-			{
-				title: 'Archive the old launch draft',
-				summary: 'It is empty and the launch plan replaced it.',
-				target_entity_type: 'document',
-				target_entity_id: 'doc-old',
-				change: 'archive_document',
-				owner_must_decide: false
-			}
-		]);
-
-		expect(adviceOnlyCount).toBe(0);
-		expect(dropped).toEqual({});
-		expect(drafts).toHaveLength(1);
-		expect(drafts[0].changeKeys).toEqual(['archive_onto_document>doc-old']);
-		expect(drafts[0].row).toMatchObject({
+describe('a decision becomes one Inbox card that nothing applies on its own', () => {
+	it('stores the answers on the preview and no operations on the row', () => {
+		const result = plan([{}]);
+		expect(result.drafts).toHaveLength(1);
+		const row = result.drafts[0]!.row;
+		expect(row).toMatchObject({
 			kind: 'audit_recommendation',
-			risk_tier: 1,
-			title: 'Archive the old launch draft',
-			rationale: 'It is empty and the launch plan replaced it.',
-			operations: [
-				{
-					tool: 'archive_onto_document',
-					args: {
-						project_id: 'project-1',
-						document_id: 'doc-old',
-						children: 'promote_children'
-					}
-				}
-			],
-			reversible: true,
+			title: 'Run the launch or drop it?',
+			operations: [],
 			undo_operations: [],
-			status: 'pending',
-			preview: {
-				kind: 'outdated_flag',
-				summary: 'Archive "Old launch draft"',
-				impact: 'It leaves the document tree. It can be restored from the archive.'
-			}
+			status: 'pending'
 		});
-		// A plain tidy-up carries no owner mark, so it can be rated and applied.
-		expect(drafts[0].row.preview).not.toHaveProperty('owner_must_decide');
+		expect(row.preview).toMatchObject({
+			owner_must_decide: true,
+			decision: {
+				question: 'Run the launch or drop it?',
+				recommended_choice_id: 'c1',
+				choices: [
+					{
+						id: 'c1',
+						label: 'Drop the launch task',
+						does: 'Archives the task "Ship launch page".'
+					},
+					{ id: 'keep', keep: true }
+				]
+			},
+			audit_recommendation: { target_entity_type: 'task', target_entity_id: 'task-1' }
+		});
+		expect(result.drafts[0]!.changeKeys).toEqual(['archive_onto_task>task-1']);
+		expect(result.drafts[0]!.role).toBe('decision_point');
 	});
 
-	it('marks an owner decision on the row, which is what the caution is read from', () => {
-		const { drafts } = plan([
+	it('drops and counts a decision that cannot be built, and a second one about the same record', () => {
+		const result = plan([
+			{},
+			{ question: 'Same task, other words' },
 			{
-				// The wording says nothing about whose call it is; only the flag does.
-				title: 'Archive the old launch draft',
-				target_entity_id: 'doc-old',
-				change: 'archive_document',
-				owner_must_decide: true
-			},
-			{
-				title: 'This one is your call: archive the launch page task',
-				dimension: 'execution_health',
-				target_entity_id: 'task-1',
-				change: 'archive_task',
-				owner_must_decide: false
+				question: 'Unknown task',
+				subject_id: 'task-404',
+				choices: [
+					{
+						label: 'Drop',
+						description: null,
+						changes: [{ change: 'archive_task', target_id: 'task-404' }]
+					}
+				]
 			}
 		]);
-
-		expect(drafts).toHaveLength(2);
-		expect(drafts[0].row.preview).toMatchObject({ owner_must_decide: true });
-		expect(drafts[1].row.preview).not.toHaveProperty('owner_must_decide');
+		expect(result.drafts.map((draft) => draft.row.title)).toEqual([
+			'Run the launch or drop it?'
+		]);
+		expect(result.dropped).toEqual({ duplicate: 1, unknown_subject: 1 });
 	});
 
-	it('creates no row for a recommendation with no change', () => {
-		const { drafts, adviceOnlyCount, dropped } = plan([
-			{ title: 'Create a risk register', target_entity_id: 'doc-1' },
-			{ title: 'Assign owners and due dates', target_entity_id: 'task-1' }
-		]);
-
-		expect(drafts).toEqual([]);
-		expect(adviceOnlyCount).toBe(2);
-		expect(dropped).toEqual({});
-	});
-
-	it('drops and counts a change that cannot be built', () => {
-		const { drafts, adviceOnlyCount, dropped } = plan([
-			{
-				title: 'Archive START HERE',
-				target_entity_id: 'doc-start',
-				change: 'archive_document'
-			},
-			{
-				title: 'Archive a missing doc',
-				target_entity_id: 'doc-gone',
-				change: 'archive_document'
-			},
-			{
-				title: 'Move the draft somewhere',
-				target_entity_id: 'doc-old',
-				change: 'move_document'
-			},
-			{ title: 'Update the plan', target_entity_id: 'doc-1' },
-			{
-				title: 'Archive the launch page task',
-				dimension: 'execution_health',
-				target_entity_id: 'task-1',
-				change: 'archive_task',
-				owner_must_decide: false
-			}
-		]);
-
-		expect(drafts.map((draft) => draft.row.title)).toEqual(['Archive the launch page task']);
-		expect(adviceOnlyCount).toBe(1);
-		expect(dropped).toEqual({ protected: 1, unknown_record: 1, unknown_destination: 1 });
+	it('counts recommendations as report text, never as Inbox items', () => {
+		const result = plan([]);
+		expect(result.drafts).toEqual([]);
 		expect(
 			describeAuditChildSuggestions({
-				generatedCount: 1,
-				unresolvedCount: 1,
-				adviceOnlyCount,
-				dropped
+				generatedCount: 0,
+				unresolvedCount: 0,
+				adviceOnlyCount: 2
 			})
-		).toBe(
-			'Audit changes: 1 saved, 1 advice-only left in the report, dropped 1 protected, 1 unknown_record, 1 unknown_destination'
-		);
-	});
-
-	it('keeps one row per change when two dimensions ask for it, and at most eight rows', () => {
-		const twice = plan([
-			{
-				dimension: 'documentation_quality',
-				target_entity_id: 'doc-old',
-				change: 'archive_document'
-			},
-			{
-				dimension: 'evidence_freshness',
-				target_entity_id: 'doc-old',
-				change: 'archive_document'
-			}
-		]);
-		expect(twice.drafts).toHaveLength(1);
-		expect(twice.dropped).toEqual({ duplicate: 1 });
-
-		const documents = Array.from({ length: 10 }, (_, index) => ({
-			id: `doc-${index}`,
-			title: `Draft ${index}`,
-			type_key: 'document.note',
-			state_key: 'draft',
-			description: null,
-			updated_at: null,
-			parent_id: null
-		}));
-		const many = plan(
-			[
-				// Advice ahead of the changes does not use up the limit.
-				...Array.from({ length: 3 }, (_, index) => ({
-					title: `Advice ${index}`,
-					target_entity_id: `doc-${index}`
-				})),
-				...documents.map((doc) => ({
-					title: `Archive ${doc.title}`,
-					dimension: 'evidence_freshness',
-					target_entity_id: doc.id,
-					change: 'archive_document'
-				}))
-			],
-			loopContext({ documents })
-		);
-		expect(many.drafts).toHaveLength(8);
-		expect(many.adviceOnlyCount).toBe(3);
-		expect(many.dropped).toEqual({ over_limit: 2 });
+		).toBe('Audit decisions: 0 saved, 2 recommendations left in the report, none dropped');
 	});
 });
 
 describe('the audit and the nightly review do not both ask', () => {
-	const archiveOld = {
-		tool: 'archive_onto_document',
-		args: { project_id: 'project-1', document_id: 'doc-old', children: 'promote_children' },
-		label: 'Archive "Old launch draft"'
-	};
-	const drafts = () =>
-		plan([
-			{ target_entity_id: 'doc-old', change: 'archive_document', owner_must_decide: false },
-			{
-				dimension: 'execution_health',
-				target_entity_id: 'task-1',
-				change: 'archive_task',
-				owner_must_decide: false
-			}
-		]).drafts;
+	const draft = () => plan([{}]).drafts[0]!;
+	const decisionRow = (overrides: Partial<OpenReviewRow> = {}) =>
+		openRow({
+			id: 'row-audit',
+			kind: 'audit_recommendation',
+			title: 'Older question',
+			preview: {
+				decision: { question: 'Older question', choices: [], recommended_choice_id: null },
+				audit_recommendation: { target_entity_type: 'task', target_entity_id: 'task-1' }
+			},
+			...overrides
+		});
 
-	it('skips a change an open item of another kind already proposes for the same record', () => {
+	it('skips a card when another open item already proposes a change to one of its records', () => {
 		const settled = settleAuditChangeDrafts({
-			drafts: drafts(),
+			drafts: [draft()],
 			openRows: [
 				openRow({
-					id: 'review-row',
-					kind: 'doc_outdated',
-					// The nightly review's own wording and children mode; same tool, same record.
-					operations: [
-						{
-							tool: 'archive_onto_document',
-							args: {
-								project_id: 'project-1',
-								document_id: 'doc-old',
-								children: 'archive_children'
-							},
-							label: 'Archive "Old launch draft"'
-						}
-					]
-				}),
-				// Another tool on the same record is a different change.
-				openRow({
-					id: 'flag-row',
 					kind: 'task_conflict',
-					operations: [
-						{
-							tool: 'update_onto_task',
-							args: { project_id: 'project-1', task_id: 'task-1', props: {} }
-						}
-					]
+					operations: [{ tool: 'archive_onto_task', args: { task_id: 'task-1' } }]
 				})
 			],
 			declinedChangeKeys: new Set()
 		});
-
+		expect(settled.fresh).toEqual([]);
 		expect(settled.dropped).toEqual({ already_proposed: 1 });
-		expect(settled.carry).toEqual([]);
-		expect(settled.fresh.map((draft) => draft.changeKeys[0])).toEqual([
-			'archive_onto_task>task-1'
-		]);
 	});
 
-	it('carries an open audit row forward when it already asks for exactly this change', () => {
+	it('never raises a change the owner already turned down', () => {
 		const settled = settleAuditChangeDrafts({
-			drafts: drafts(),
-			openRows: [
-				openRow({ id: 'audit-row', kind: 'audit_recommendation', operations: [archiveOld] })
-			],
+			drafts: [draft()],
+			openRows: [],
+			declinedChangeKeys: new Set(['archive_onto_task>task-1'])
+		});
+		expect(settled.dropped).toEqual({ declined_before: 1 });
+	});
+
+	it('does not ask again about a record the owner answered "Keep as is" on', () => {
+		const settled = settleAuditChangeDrafts({
+			drafts: [draft()],
+			openRows: [],
+			declinedChangeKeys: new Set(['subject:task:task-1'])
+		});
+		expect(settled.fresh).toEqual([]);
+		expect(settled.dropped).toEqual({ declined_before: 1 });
+		expect(
+			declinedDecisionSubjectKey({
+				decision: { question: 'Drop it?' },
+				audit_recommendation: { target_entity_type: 'task', target_entity_id: 'task-1' }
+			})
+		).toBe('subject:task:task-1');
+		expect(
+			declinedDecisionSubjectKey({
+				audit_recommendation: { target_entity_type: 'task', target_entity_id: 'task-1' }
+			})
+		).toBeNull();
+	});
+
+	it('carries an open decision about the same record forward with the new wording', () => {
+		const settled = settleAuditChangeDrafts({
+			drafts: [draft()],
+			openRows: [decisionRow()],
 			declinedChangeKeys: new Set()
 		});
-
-		expect(settled.dropped).toEqual({});
-		expect(settled.carry.map((entry) => entry.existing.id)).toEqual(['audit-row']);
-		expect(settled.carry[0].draft.row.preview).not.toHaveProperty('owner_must_decide');
-		expect(settled.fresh).toHaveLength(1);
+		expect(settled.fresh).toEqual([]);
+		expect(settled.carry.map((entry) => entry.existing.id)).toEqual(['row-audit']);
 	});
 
-	it("keeps a carried change the owner's call once an audit marked it so", () => {
+	it('does not carry an older audit row that is not a decision, so the card replaces it', () => {
 		const settled = settleAuditChangeDrafts({
-			// This audit answered owner_must_decide: false for the same change.
-			drafts: drafts(),
+			drafts: [draft()],
 			openRows: [
-				openRow({
-					id: 'audit-row',
-					kind: 'audit_recommendation',
-					operations: [archiveOld],
-					preview: { kind: 'outdated_flag', owner_must_decide: true }
-				})
-			],
-			declinedChangeKeys: new Set()
-		});
-
-		expect(settled.carry).toHaveLength(1);
-		expect(settled.carry[0].draft.row.preview).toMatchObject({
-			kind: 'outdated_flag',
-			owner_must_decide: true,
-			audit_recommendation: { target_entity_id: 'doc-old' }
-		});
-	});
-
-	it('does not carry an old advice row, so the new change replaces it', () => {
-		const settled = settleAuditChangeDrafts({
-			drafts: drafts(),
-			openRows: [
-				openRow({
-					id: 'advice-row',
-					kind: 'audit_recommendation',
-					operations: [],
-					reversible: false,
+				decisionRow({
 					preview: {
 						audit_recommendation: {
-							dimension: 'documentation_quality',
-							target_entity_id: 'doc-old'
+							target_entity_type: 'task',
+							target_entity_id: 'task-1'
 						}
 					}
 				})
 			],
 			declinedChangeKeys: new Set()
 		});
-
 		expect(settled.carry).toEqual([]);
-		expect(settled.fresh).toHaveLength(2);
+		expect(settled.fresh).toHaveLength(1);
+	});
+});
+
+describe('the facts the decisions point at', () => {
+	it('lists people with the owner marked, other projects, open tasks and goal ages', () => {
+		const text = describeAuditDecisionFacts(loopContext(), facts()).join('\n');
+		expect(text).toContain('TODAY: 2026-10-06');
+		expect(text).toContain(`- Dana Reyes (you) (id=${YOU})`);
+		expect(text).toContain(`- "LA Industrial Services" (id=${OTHER_PROJECT})`);
+		expect(text).toContain('"Ship launch page" (id=task-1) todo, due none, assigned Phil');
+		expect(text).toContain(
+			'"Launch on time" (id=goal-1) draft, last changed 2025-12-31, 0 open tasks, target none'
+		);
 	});
 
-	it('never raises a change the owner already turned down', () => {
-		const settled = settleAuditChangeDrafts({
-			drafts: drafts(),
-			openRows: [],
-			declinedChangeKeys: new Set(['archive_onto_document>doc-old'])
+	// The Inbox asks about overdue open tasks every day ("Did this happen?"). Seen live
+	// 2026-12-03: the same task showed as a check-in and as an audit question.
+	it('leaves overdue open tasks to the daily check-in: marked for the model, dropped in code', () => {
+		const base = loopContext();
+		const overdue = {
+			...base,
+			tasks: base.tasks.map((task) =>
+				task.id === 'task-1' ? { ...task, due_at: '2026-10-01T12:00:00.000Z' } : task
+			)
+		};
+		const text = describeAuditDecisionFacts(overdue, facts()).join('\n');
+		expect(text).toContain('(id=task-1) todo, due 2026-10-01');
+		expect(text).toContain('OVERDUE: the Inbox already asks about it daily');
+		const question = {
+			question: 'Ship it?',
+			context: null,
+			subject_type: 'task' as const,
+			subject_id: 'task-1',
+			recommended_choice: 0,
+			choices: [
+				{
+					label: 'Block it',
+					description: null,
+					changes: [{ change: 'block_task' as const, target_id: 'task-1' }]
+				}
+			]
+		};
+		expect(buildAuditDecision(question, overdue, facts())).toEqual({
+			kind: 'rejected',
+			reason: 'asked_by_check_in'
 		});
+		// Due today is not overdue yet, and a finished task is never asked about by a check-in.
+		expect(
+			isAskedByCheckIn({ state_key: 'todo', due_at: '2026-10-06T23:00:00Z' }, '2026-10-06')
+		).toBe(false);
+		expect(
+			isAskedByCheckIn({ state_key: 'done', due_at: '2026-10-01T12:00:00Z' }, '2026-10-06')
+		).toBe(false);
+		expect(buildAuditDecision(question, loopContext(), facts()).kind).toBe('built');
+	});
 
-		expect(settled.dropped).toEqual({ declined_before: 1 });
-		expect(settled.fresh.map((draft) => draft.changeKeys[0])).toEqual([
-			'archive_onto_task>task-1'
-		]);
+	it('tells the model when there is nobody to assign and nowhere to move a task', () => {
+		const text = describeAuditDecisionFacts(
+			loopContext(),
+			facts({ members: [], otherProjects: [] })
+		).join('\n');
+		expect(text).toContain('(none: do not propose an owner)');
+		expect(text).toContain('(none: do not propose moving a task to another project)');
 	});
 });

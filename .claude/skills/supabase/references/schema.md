@@ -1,6 +1,6 @@
 # BuildOS Database Schema Reference
 
-Complete column listing for all 328 tables, grouped by domain.
+Complete column listing for all 330 tables, grouped by domain.
 
 **Source:** `packages/shared-types/src/database.schema.ts`
 
@@ -27,7 +27,7 @@ For enum values, constraints, and RLS, check migrations in `supabase/migrations/
 - [Daily Briefs](#daily-briefs) (5 tables)
 - [Monitoring & Analytics](#monitoring--analytics) (11 tables)
 - [Web & Webhooks](#web--webhooks) (4 tables)
-- [Other](#other) (93 tables)
+- [Other](#other) (95 tables)
 
 ---
 
@@ -427,7 +427,7 @@ client_id `string` · created_at `string` · expires_at `string` · external_age
 
 ### agent_operatives
 
-allowed_ops `string[]?` · budgets `NonNullable<Json>` · context_type `string` · created_at `string` · expected_output `string?` · goal `string` · id `string` · instructions `string?` · label `string` · last_run_at `string?` · last_run_id `string?` · next_run_at `string?` · project_id `string?` · review_required `boolean` · schedule_day_of_week `number?` · schedule_enabled `boolean` · schedule_error `string?` · schedule_frequency `string?` · schedule_locked_at `string?` · schedule_time_of_day `string?` · schedule_timezone `string` · scope_mode `string` · updated_at `string` · user_id `string`
+allowed_ops `string[]?` · budgets `NonNullable<Json>` · context_type `string` · created_at `string` · expected_output `string?` · goal `string` · id `string` · instructions `string?` · label `string` · last_run_at `string?` · last_run_id `string?` · next_run_at `string?` · project_id `string?` · review_required `boolean` · schedule_day_of_week `number?` · schedule_enabled `boolean` · schedule_error `string?` · schedule_frequency `string?` · schedule_locked_at `string?` · schedule_time_of_day `string?` · schedule_timezone `string` · scope_mode `string` · source_session_id `string?` · updated_at `string` · user_id `string`
 
 ### agent_permission_feature
 
@@ -1261,6 +1261,10 @@ created_at `string` · entity_a `string` · entity_b `string` · id `string` · 
 
 created_at `string` · id `string` · kept_id `string` · merged_id `string` · original `NonNullable<Json>` · owner_user_id `string`
 
+### knowledge_merge_undo
+
+batch_id `string?` · before `NonNullable<Json>` · created `NonNullable<Json>` · created_at `string` · history_id `string?` · id `string` · kept_id `string` · merged_id `string` · owner_user_id `string` · undone_at `string?`
+
 ### knowledge_name_mentions
 
 candidate_ids `string[]` · id `string` · kind `string` · name `string` · normalized_name `string` · owner_user_id `string` · quote `string?` · record_id `string` · record_kind `string` · resolved_entity_id `string?` · status `string` · updated_at `string`
@@ -1296,6 +1300,10 @@ created_at `string` · decided_at `string?` · duration `string` · entity_id `s
 ### knowledge_sources
 
 captured_at `string` · content_hash `string?` · created_at `string` · id `string` · meta `NonNullable<Json>` · owner_user_id `string?` · published_at `string?` · record_id `string?` · scope `string` · source_type `string` · title `string?` · url `string?`
+
+### knowledge_tidy_batches
+
+actions `NonNullable<Json>` · created_at `string` · entity_id `string?` · id `string` · owner_user_id `string` · undone_at `string?`
 
 ### legacy_entity_mappings
 

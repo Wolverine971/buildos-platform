@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	assembleLiveWork,
+	assemblePersonalWork,
 	presenceHidden,
 	PRESENCE_WINDOW_MS,
 	type LiveWorkRows
@@ -351,6 +352,279 @@ describe('background jobs from the queue', () => {
 		});
 		expect(assembleLiveWork(data, asDj)[SOLO]).toBeUndefined();
 		expect(assembleLiveWork(data, asDj)[SHARED]).toBeUndefined();
+	});
+});
+
+describe('scheduled jobs (2026-12-03)', () => {
+	const job = (
+		over: Partial<NonNullable<LiveWorkRows['scheduled']>[number]>
+	): NonNullable<LiveWorkRows['scheduled']>[number] => ({
+		id: 'job-1',
+		project_id: SHARED,
+		user_id: DJ.user,
+		label: 'Weekly pricing check',
+		frequency: 'weekly',
+		time_of_day: '09:00:00',
+		day_of_week: 1,
+		timezone: 'America/New_York',
+		// Monday 2026-12-07 09:00 New York
+		next_run_at: '2026-12-07T14:00:00.000Z',
+		...over
+	});
+
+	it('shows your next run under Coming up, without counting it as working', () => {
+		const project = assembleLiveWork(rows({ scheduled: [job({})] }), asDj)[SHARED]!;
+		expect(project.working).toBe(0);
+		expect(project.cards).toEqual([
+			expect.objectContaining({
+				id: 'scheduled_job:job-1',
+				kind: 'scheduled_job',
+				who: 'Weekly pricing check',
+				state: 'upcoming',
+				doing: 'Runs Mon, Dec 7, 9:00 AM · every Monday',
+				lastSeenAt: '2026-12-07T14:00:00.000Z',
+				open: { kind: 'scheduled_job', jobId: 'job-1' }
+			})
+		]);
+	});
+
+	it('never shows a teammate your schedule, and skips runs past this week', () => {
+		const data = rows({
+			scheduled: [job({}), job({ id: 'far', next_run_at: '2026-12-20T14:00:00.000Z' })]
+		});
+		expect(assembleLiveWork(data, asPhil)[SHARED]).toBeUndefined();
+		expect(assembleLiveWork(data, asDj)[SHARED]!.cards.map((card) => card.id)).toEqual([
+			'scheduled_job:job-1'
+		]);
+	});
+
+	it('names a running scheduled job as one, for its owner only', () => {
+		const data = rows({ runs: [run({ trigger: 'scheduled' })] });
+		expect(assembleLiveWork(data, asDj)[SHARED]!.cards[0]!.doing).toBe(
+			'Scheduled job · Working'
+		);
+		expect(assembleLiveWork(data, asPhil)[SHARED]!.cards[0]!.doing).toBe(
+			'Working in this project'
+		);
+	});
+});
+
+describe('changes in the last hour (2026-12-03)', () => {
+	const change = (
+		over: Partial<NonNullable<LiveWorkRows['changes']>[number]>
+	): NonNullable<LiveWorkRows['changes']>[number] => ({
+		id: 'log-1',
+		project_id: SHARED,
+		entity_type: 'task',
+		entity_id: 'task-1',
+		verb: 'finished',
+		actor_id: PHIL.actor,
+		agent: null,
+		title: 'Book the venue',
+		at: ago(4 * 60_000),
+		...over
+	});
+
+	it('folds a teammate’s edits into one line per kind of change, newest time kept', () => {
+		const data = rows({
+			changes: [
+				change({ id: 'log-3', entity_id: 'task-3', at: ago(2 * 60_000) }),
+				change({ id: 'log-2', entity_id: 'task-2', at: ago(3 * 60_000) }),
+				change({ id: 'log-1', entity_id: 'task-1' }),
+				change({ id: 'log-4', entity_id: 'task-1', at: ago(5 * 60_000) }),
+				change({
+					id: 'log-5',
+					verb: 'updated',
+					entity_type: 'document',
+					entity_id: 'doc-1',
+					title: 'Pricing'
+				})
+			]
+		});
+		const cards = assembleLiveWork(data, asDj)[SHARED]!.cards;
+		expect(cards.map((card) => [card.who, card.doing, card.state])).toEqual([
+			['Phil Stone', 'Finished 3 tasks', 'done'],
+			['Phil Stone', 'Updated doc “Pricing”', 'done']
+		]);
+		// The group keeps the id of its first change, so it does not jump as more join.
+		expect(cards[0]!.id).toBe('change:log-4');
+		expect(cards[0]!.lastSeenAt).toBe(ago(2 * 60_000));
+		expect(cards[0]!.item).toBeNull();
+		expect(cards[1]!.item).toEqual({ type: 'document', id: 'doc-1', title: 'Pricing' });
+		// Edits are history: they never count as working.
+		expect(assembleLiveWork(data, asDj)[SHARED]!.working).toBe(0);
+	});
+
+	it('leaves out your own edits and your BuildOS assistant’s, but keeps your connected agent’s', () => {
+		const data = rows({
+			changes: [
+				change({ id: 'mine-hand', actor_id: DJ.actor }),
+				change({
+					id: 'mine-assistant',
+					actor_id: DJ.actor,
+					agent: { key: 'buildos', name: 'BuildOS assistant' }
+				}),
+				change({
+					id: 'mine-claude',
+					actor_id: DJ.actor,
+					verb: 'created',
+					entity_type: 'event',
+					title: null,
+					agent: { key: 'caller:c1', name: 'Claude Code' }
+				})
+			]
+		});
+		const cards = assembleLiveWork(data, asDj)[SHARED]!.cards;
+		expect(cards.map((card) => [card.who, card.doing, card.runsOn, card.mine])).toEqual([
+			['Your Claude Code', 'Added an event', 'Claude Code', true]
+		]);
+	});
+
+	it('names a teammate’s agent, and drops old edits and people not on the project', () => {
+		const data = rows({
+			changes: [
+				change({ id: 'a', agent: { key: 'buildos', name: 'BuildOS assistant' } }),
+				change({ id: 'old', entity_id: 'task-9', at: ago(61 * 60_000) }),
+				change({ id: 'stranger', actor_id: 'actor-stranger' }),
+				change({ id: 'edge', entity_type: 'edge' }),
+				change({ id: 'p', verb: 'updated', entity_type: 'project', title: 'Shared' })
+			]
+		});
+		const cards = assembleLiveWork(data, asDj)[SHARED]!.cards;
+		expect(cards.map((card) => [card.who, card.doing])).toEqual([
+			['Phil’s BuildOS assistant', 'Finished task “Book the venue”'],
+			['Phil Stone', 'Updated the project details']
+		]);
+		expect(cards[0]!.item).toEqual({ type: 'task', id: 'task-1', title: 'Book the venue' });
+	});
+
+	it('lists the last hour newest first, whoever did it', () => {
+		const data = rows({
+			runs: [run({ status: 'completed', completed_at: ago(30 * 60_000) })],
+			changes: [change({ at: ago(60_000) })]
+		});
+		expect(assembleLiveWork(data, asDj)[SHARED]!.cards.map((card) => card.kind)).toEqual([
+			'change',
+			'agent_run'
+		]);
+	});
+});
+
+describe('what outside agents say they are doing (2026-12-03)', () => {
+	const status = (
+		over: Partial<NonNullable<LiveWorkRows['statuses']>[number]>
+	): NonNullable<LiveWorkRows['statuses']>[number] => ({
+		caller_id: 'caller-1',
+		caller_name: 'Codex',
+		user_id: DJ.user,
+		project_id: SHARED,
+		at: ago(10 * 60_000),
+		said: 'Writing instructor bios from the interview notes',
+		done: false,
+		...over
+	});
+
+	it('keeps your agent working between calls while its line is fresh, and lets you open it', () => {
+		const data = rows({ statuses: [status({})] });
+		const card = assembleLiveWork(data, asDj)[SHARED]!.cards[0]!;
+		expect(card).toMatchObject({
+			who: 'Your Codex',
+			doing: 'Working outside BuildOS',
+			said: 'Writing instructor bios from the interview notes',
+			state: 'working',
+			open: { kind: 'agent_session', projectId: SHARED, agentId: 'caller-1' }
+		});
+		expect(assembleLiveWork(data, asDj)[SHARED]!.working).toBe(1);
+	});
+
+	it('never shows a teammate the line, the session or anything to open', () => {
+		const data = rows({ statuses: [status({})] });
+		const card = assembleLiveWork(data, asPhil)[SHARED]!.cards[0]!;
+		expect(card).toMatchObject({
+			who: 'DJ’s Codex',
+			doing: 'Working in this project',
+			said: null,
+			open: null
+		});
+	});
+
+	it('uses the newest call for what it touches and still shows the line', () => {
+		const data = rows({
+			statuses: [status({})],
+			touches: [
+				{
+					caller_id: 'caller-1',
+					caller_name: 'Codex',
+					user_id: DJ.user,
+					project_id: SHARED,
+					at: ago(20_000),
+					doing: 'Updating doc “Instructors”',
+					item: null
+				}
+			]
+		});
+		const cards = assembleLiveWork(data, asDj)[SHARED]!.cards;
+		expect(cards).toHaveLength(1);
+		expect(cards[0]).toMatchObject({
+			doing: 'Updating doc “Instructors”',
+			said: 'Writing instructor bios from the interview notes',
+			lastSeenAt: ago(20_000)
+		});
+	});
+
+	it('drops a stale line, and turns a done line into a finished entry for you only', () => {
+		expect(
+			assembleLiveWork(rows({ statuses: [status({ at: ago(31 * 60_000) })] }), asDj)[SHARED]
+		).toBeUndefined();
+		const done = rows({
+			statuses: [status({ done: true, said: 'Tests pass', at: ago(5 * 60_000) })]
+		});
+		expect(assembleLiveWork(done, asDj)[SHARED]!.cards[0]).toMatchObject({
+			state: 'done',
+			doing: 'Finished',
+			said: 'Tests pass'
+		});
+		expect(assembleLiveWork(done, asPhil)[SHARED]).toBeUndefined();
+	});
+});
+
+describe('assemblePersonalWork', () => {
+	it('shows your own running brief and research, never anyone else’s or a leftover', () => {
+		const cards = assemblePersonalWork(
+			[
+				{
+					id: 'a',
+					job_type: 'generate_daily_brief',
+					user_id: DJ.user,
+					started_at: ago(20_000)
+				},
+				{ id: 'b', job_type: 'knowledge_enrich', user_id: DJ.user, started_at: ago(5_000) },
+				{
+					id: 'c',
+					job_type: 'generate_daily_brief',
+					user_id: PHIL.user,
+					started_at: ago(5_000)
+				},
+				{
+					id: 'd',
+					job_type: 'transcribe_voice_note',
+					user_id: DJ.user,
+					started_at: ago(5_000)
+				},
+				{
+					id: 'e',
+					job_type: 'knowledge_locate',
+					user_id: DJ.user,
+					started_at: ago(3 * 3_600_000)
+				}
+			],
+			{ viewerUserId: DJ.user, now: NOW }
+		);
+		expect(cards.map((card) => [card.id, card.who])).toEqual([
+			['personal:b', 'Researching a person or company'],
+			['personal:a', 'Writing your daily brief']
+		]);
+		expect(cards.every((card) => card.mine && card.state === 'working')).toBe(true);
 	});
 });
 

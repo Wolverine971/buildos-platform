@@ -16,16 +16,20 @@
 	import { Activity, Eye, EyeOff } from '$lib/icons/lucide';
 	import { createLiveWork, isLiveCard } from './live-work.svelte';
 	import { startProjectPresence, type PresenceViewing } from './project-presence';
+	import type { LiveWorkItem } from '$lib/types/live-work';
 	import LiveWorkRows from './LiveWorkRows.svelte';
 
 	let {
 		projectId,
-		viewing = null
+		viewing = null,
+		onOpenItem
 	}: {
 		/** Mount under `{#key projectId}`: one instance follows one project. */
 		projectId: string;
 		/** The item the member has open, so teammates can see "looking at …". */
 		viewing?: PresenceViewing;
+		/** Opens an item someone changed in the last hour. */
+		onOpenItem?: (item: LiveWorkItem) => void;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -57,6 +61,12 @@
 	const shared = $derived(live.isShared(projectId));
 	const liveCards = $derived(project.cards.filter(isLiveCard));
 	const busy = $derived(liveCards.length > 0);
+	// Your scheduled jobs here this week: the pill stays reachable for them even in a
+	// solo project with nothing running.
+	const upcoming = $derived(project.cards.some((card) => card.state === 'upcoming'));
+	// Something happened here in the last hour (an edit, a finished job): the pill stays
+	// reachable for that too.
+	const recent = $derived(project.cards.length > 0);
 	const summary = $derived.by(() => {
 		const parts: string[] = [];
 		if (project.working > 0) parts.push(`${project.working} working`);
@@ -139,7 +149,7 @@
 	}
 </script>
 
-{#if busy || shared}
+{#if busy || shared || upcoming || recent}
 	<button
 		bind:this={button}
 		type="button"
@@ -147,7 +157,13 @@
 		class:quiet={!busy}
 		aria-expanded={open}
 		aria-haspopup="dialog"
-		title={busy ? 'See who and what is working here' : 'Nothing running here right now'}
+		title={busy
+			? 'See who and what is working here'
+			: upcoming
+				? 'Nothing running now; see what is coming up'
+				: recent
+					? 'Nothing running now; see the last hour'
+					: 'Nothing running here right now'}
 		onclick={toggle}
 	>
 		{#if busy}
@@ -184,13 +200,18 @@
 		style:right="{place.right}px"
 	>
 		<p class="micro-label text-muted-foreground">Right now</p>
-		{#if project.cards.length > 0}
-			<LiveWorkRows cards={project.cards} now={live.now} onOpened={() => close()} />
-		{/if}
 		{#if !busy}
 			<p class="py-2 text-sm text-muted-foreground">
 				Nothing running, and no one else is here.
 			</p>
+		{/if}
+		{#if project.cards.length > 0}
+			<LiveWorkRows
+				cards={project.cards}
+				now={live.now}
+				{onOpenItem}
+				onOpened={() => close()}
+			/>
 		{/if}
 		{#if shared}
 			<div class="foot">

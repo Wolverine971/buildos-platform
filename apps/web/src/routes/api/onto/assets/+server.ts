@@ -111,11 +111,56 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 		return ApiResponse.databaseError(assetsError);
 	}
 
+	if (url.searchParams.get('ready_only') === '1') {
+		const ready = await withoutUnfinishedUploads(assets || []);
+		return ApiResponse.success({
+			assets: ready,
+			count: Math.max(0, (count || 0) - ((assets || []).length - ready.length))
+		});
+	}
+
 	return ApiResponse.success({
 		assets: assets || [],
 		count: count || 0
 	});
 };
+
+type ListedAsset = {
+	ocr_status?: string | null;
+	storage_bucket?: string | null;
+	storage_path?: string | null;
+};
+
+/**
+ * A photo row is written before its file uploads, so an upload that died part way leaves a
+ * row with nothing behind it. Pickers ask for ready_only so such rows are never offered.
+ * A photo whose text was read certainly has its file; only the others are checked.
+ */
+async function withoutUnfinishedUploads<T extends ListedAsset>(assets: T[]): Promise<T[]> {
+	const unchecked = assets.filter((asset) => asset.ocr_status !== 'complete');
+	if (unchecked.length === 0) return assets;
+	const storage = createAdminSupabaseClient().storage;
+	const missing = new Set<T>();
+	await Promise.all(
+		unchecked.map(async (asset) => {
+			const path = String(asset.storage_path ?? '');
+			const slash = path.lastIndexOf('/');
+			const folder = slash >= 0 ? path.slice(0, slash) : '';
+			const filename = slash >= 0 ? path.slice(slash + 1) : path;
+			if (!asset.storage_bucket || !filename) {
+				missing.add(asset);
+				return;
+			}
+			const { data, error } = await storage
+				.from(asset.storage_bucket)
+				.list(folder, { limit: 1, search: filename });
+			// Storage unreachable: keep the photo rather than hide a good one.
+			if (error) return;
+			if (!(data ?? []).some((entry) => entry.name === filename)) missing.add(asset);
+		})
+	);
+	return assets.filter((asset) => !missing.has(asset));
+}
 
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const session = await locals.safeGetSession();

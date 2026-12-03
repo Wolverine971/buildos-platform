@@ -20,6 +20,12 @@ import {
 	uncertainFailure
 } from './adapter-boundary';
 import { AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 } from './tool-catalog';
+import {
+	type DelegateSchedule,
+	describeDelegateSchedule,
+	formatLocal,
+	parseDelegateSchedule
+} from './delegate-schedule';
 import { WorkerAgenticChatToolAccessAdapter } from '../tools/worker-access-adapter';
 
 const TOOL_NAME = 'delegate_task';
@@ -30,11 +36,91 @@ const MAX_TOOL_CALLS = 40;
 const DEFAULT_MAX_COST_USD = 0.5;
 const MAX_COST_USD = 1;
 
+/** Scheduled jobs one person can have switched on at once (chat or editor). */
+export const MAX_ENABLED_SCHEDULED_JOBS = 25;
+
+/** The saved-agent row a scheduled hand-off writes. */
+export interface ScheduledJobInsert {
+	id: string;
+	user_id: string;
+	label: string;
+	goal: string;
+	instructions: string | null;
+	expected_output: string | null;
+	context_type: 'project';
+	project_id: string;
+	scope_mode: 'read_write';
+	allowed_ops: null;
+	review_required: true;
+	budgets: { max_tool_calls: number; max_cost_usd: number };
+	schedule_enabled: true;
+	schedule_frequency: DelegateSchedule['frequency'];
+	schedule_time_of_day: string;
+	schedule_day_of_week: number | null;
+	schedule_timezone: string;
+	next_run_at: string;
+	source_session_id: string | null;
+}
+
+export interface ScheduledJobStore {
+	userTimezone(userId: string): Promise<string>;
+	enabledScheduleCount(userId: string): Promise<number>;
+	/** Inserts the job; returns false when a row with this id already exists (a retry). */
+	insert(row: ScheduledJobInsert): Promise<boolean>;
+}
+
+function isValidTimezone(timezone: string): boolean {
+	try {
+		new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date());
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function supabaseScheduledJobStore(client: SupabaseClient<Database>): ScheduledJobStore {
+	return {
+		async userTimezone(userId) {
+			const { data } = await client
+				.from('users')
+				.select('timezone')
+				.eq('id', userId)
+				.maybeSingle();
+			const timezone = typeof data?.timezone === 'string' ? data.timezone.trim() : '';
+			return timezone && isValidTimezone(timezone) ? timezone : 'UTC';
+		},
+		async enabledScheduleCount(userId) {
+			const { count, error } = await client
+				.from('agent_operatives')
+				.select('id', { count: 'exact', head: true })
+				.eq('user_id', userId)
+				.eq('schedule_enabled', true);
+			if (error) throw new Error(error.message);
+			return count ?? 0;
+		},
+		async insert(row) {
+			const { error } = await client.from('agent_operatives').insert(row as never);
+			if (!error) return true;
+			if (error.code === '23505') return false;
+			throw Object.assign(new Error(error.message), { code: error.code });
+		}
+	};
+}
+
 type AtomicDispatch = (args: {
 	p_run: Json;
 	p_job_metadata: Json;
 	p_priority: number;
 }) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }>;
+
+type ScheduledJobBrief = {
+	projectId: string;
+	label: string;
+	goal: string;
+	instructions: string | null;
+	expectedOutput: string | null;
+	budgets: { max_tool_calls: number; max_cost_usd: number };
+};
 
 /**
  * Narrow worker bridge for the Phase 4 plan-then-approve path.
@@ -47,14 +133,20 @@ type AtomicDispatch = (args: {
 export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutatingToolPortV1 {
 	private readonly dispatch: AtomicDispatch;
 	private readonly assertProjectWriteAccess: (userId: string, projectId: string) => Promise<void>;
+	private readonly scheduledJobs: ScheduledJobStore;
+	private readonly now: () => Date;
 
 	constructor(
 		private readonly client: SupabaseClient<Database>,
 		options: {
 			dispatch?: AtomicDispatch;
 			assertProjectWriteAccess?: (userId: string, projectId: string) => Promise<void>;
+			scheduledJobs?: ScheduledJobStore;
+			now?: () => Date;
 		} = {}
 	) {
+		this.scheduledJobs = options.scheduledJobs ?? supabaseScheduledJobStore(client);
+		this.now = options.now ?? (() => new Date());
 		this.dispatch =
 			options.dispatch ??
 			(async (args) => {
@@ -114,6 +206,17 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 				'delegate_task_access_denied',
 				error instanceof Error ? error.message : 'Project write access is required'
 			);
+		}
+
+		if (input.arguments.schedule !== undefined && input.arguments.schedule !== null) {
+			return this.saveScheduledJob(input, {
+				projectId,
+				label,
+				goal,
+				instructions,
+				expectedOutput,
+				budgets
+			});
 		}
 
 		const metadata = {
@@ -204,6 +307,112 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 				message:
 					`Dispatched background proposal agent "${label}". It can only stage changes; ` +
 					'nothing will be applied until the user approves the resulting change set.'
+			},
+			TOOL_NAME
+		);
+		assertMutationReceiptSize(receipt, TOOL_NAME);
+		return receipt;
+	}
+
+	/**
+	 * A hand-off with a schedule: save it as a job the worker timer starts at each run
+	 * time, instead of starting it now. Same narrow shape as the immediate path
+	 * (project-scoped, read-write, every run stages changes for review), plus the chat
+	 * it came from so each run reports back there. The job id is the effect id, so even
+	 * if this effect were ever retried it could not save a second job (the executor
+	 * makes one attempt today: delegate_task has no downstream idempotency).
+	 */
+	private async saveScheduledJob(
+		input: MutationInput,
+		brief: ScheduledJobBrief
+	): Promise<JsonObject> {
+		const userId = input.executionInput.claim.userId;
+		let timezone: string;
+		try {
+			timezone = await this.scheduledJobs.userTimezone(userId);
+		} catch {
+			timezone = 'UTC';
+		}
+		const schedule = parseDelegateSchedule(input.arguments.schedule, timezone, this.now());
+		if (!schedule)
+			throw knownFailure('mutation_arguments_not_admitted', 'schedule is required');
+
+		let enabled: number;
+		try {
+			enabled = await this.scheduledJobs.enabledScheduleCount(userId);
+		} catch (error) {
+			throw knownFailure(
+				'delegate_task_schedule_failed',
+				error instanceof Error ? error.message : 'Could not check scheduled jobs'
+			);
+		}
+		if (enabled >= MAX_ENABLED_SCHEDULED_JOBS) {
+			throw knownFailure(
+				'delegate_task_schedule_limit',
+				`The user already has ${enabled} scheduled jobs switched on (the limit is ${MAX_ENABLED_SCHEDULED_JOBS}). Tell them to turn one off in Inbox, Agents before adding another.`
+			);
+		}
+
+		const row: ScheduledJobInsert = {
+			id: input.effectId,
+			user_id: userId,
+			label: brief.label,
+			goal: brief.goal,
+			instructions: brief.instructions,
+			expected_output: brief.expectedOutput,
+			context_type: 'project',
+			project_id: brief.projectId,
+			scope_mode: 'read_write',
+			allowed_ops: null,
+			review_required: true,
+			budgets: brief.budgets,
+			schedule_enabled: true,
+			schedule_frequency: schedule.frequency,
+			schedule_time_of_day: schedule.timeOfDay,
+			schedule_day_of_week: schedule.dayOfWeek,
+			schedule_timezone: schedule.timezone,
+			next_run_at: schedule.nextRunAt.toISOString(),
+			source_session_id: canonicalUuid(input.executionInput.claim.sessionId)
+				? input.executionInput.claim.sessionId
+				: null
+		};
+		try {
+			await this.scheduledJobs.insert(row);
+		} catch (error) {
+			throw uncertainFailure(
+				'delegate_task_schedule_uncertain',
+				error instanceof Error
+					? error.message
+					: 'Saving the scheduled job had an unknown outcome'
+			);
+		}
+
+		const when = describeDelegateSchedule(schedule);
+		const firstRun = formatLocal(schedule.nextRunAt, schedule.timezone);
+		const receipt = canonicalMutationReceipt(
+			{
+				ok: true,
+				scheduled: true,
+				scheduled_job_id: row.id,
+				run_ids: [],
+				label: brief.label,
+				status: 'scheduled',
+				frequency: schedule.frequency,
+				when,
+				next_run_at: row.next_run_at,
+				next_run_local: firstRun,
+				timezone: schedule.timezone,
+				context_type: 'project',
+				project_id: brief.projectId,
+				scope_mode: 'read_write',
+				max_cost_usd: brief.budgets.max_cost_usd,
+				review: true,
+				requires_user_action: false,
+				message:
+					`Saved scheduled job "${brief.label}", ${when} (${schedule.timezone}). ` +
+					`${schedule.frequency === 'once' ? 'It runs' : 'First run'} ${firstRun}. ` +
+					'Each run stages its changes for the user to approve and reports back in this chat. ' +
+					'The user can change or stop it in Inbox, Agents.'
 			},
 			TOOL_NAME
 		);

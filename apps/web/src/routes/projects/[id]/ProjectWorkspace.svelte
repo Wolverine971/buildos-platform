@@ -1434,9 +1434,13 @@
 						/>
 						<div class="min-w-0 flex-1">
 							<ProjectBreadcrumb parent={family?.parent ?? null} />
-							<div class="flex min-w-0 items-center gap-2">
+							<!-- Phones: the name gets the row (up to two lines) and the status pill
+							     sits under it, instead of both fighting for one cut-off line. -->
+							<div
+								class="flex min-w-0 items-center gap-2 max-sm:flex-wrap max-sm:gap-y-1"
+							>
 								<h1
-									class="min-w-0 truncate text-xl font-medium leading-tight text-foreground sm:text-2xl"
+									class="min-w-0 text-xl font-medium leading-tight text-foreground max-sm:line-clamp-2 max-sm:basis-full max-sm:text-lg sm:truncate sm:text-2xl"
 									style:view-transition-name="project-title-{project.id}"
 									style:view-transition-class="project-title"
 								>
@@ -1463,7 +1467,11 @@
 						<!-- Who is here and which agents are working, right now. -->
 						<ErrorBoundary area="project-live-work" context={{ projectId: project.id }}>
 							{#key project.id}
-								<ProjectLiveWork projectId={project.id} viewing={liveViewing} />
+								<ProjectLiveWork
+									projectId={project.id}
+									viewing={liveViewing}
+									onOpenItem={(item) => openEntity(item.type, item.id)}
+								/>
 							{/key}
 						</ErrorBoundary>
 						<ProjectCalendarButton

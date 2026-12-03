@@ -128,7 +128,7 @@
 									aria-label={`Remove ${child.name || 'this project'} from ${projectName}`}
 									onclick={() => askRemove(child)}
 								>
-									<span class="truncate">Remove from {projectName}</span>
+									<span class="truncate">Take out</span>
 								</button>
 							{/if}
 						</div>

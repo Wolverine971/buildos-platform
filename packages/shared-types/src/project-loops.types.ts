@@ -94,6 +94,49 @@ export interface ProjectSuggestionPreview {
 	 * a caution, so the change waits for the owner and is never applied unasked.
 	 */
 	owner_must_decide?: boolean;
+	/**
+	 * A decision card (audit, 2026-12-03): a question with answers that each carry their own
+	 * operations. The row's own `operations` stay empty, so nothing applies it until the owner
+	 * picks an answer; the picked answer's operations are then verified and replayed.
+	 */
+	decision?: ProjectSuggestionDecision;
+}
+
+/** One answer on a decision card. Code wrote every operation and the `does` line. */
+export interface ProjectSuggestionDecisionChoice {
+	/** `c1`..`c3`, or `keep`. */
+	id: string;
+	label: string;
+	description: string | null;
+	/** What picking it does, one line, written by code from the operations. */
+	does: string;
+	operations: LoopOperation[];
+	undo_operations: LoopOperation[];
+	/** "Keep as is": nothing changes; picking it records the owner's decision. */
+	keep?: boolean;
+}
+
+export interface ProjectSuggestionDecision {
+	question: string;
+	context: string | null;
+	choices: ProjectSuggestionDecisionChoice[];
+	recommended_choice_id: string | null;
+}
+
+/** A decision card's answers as the Inbox reads them (no raw operations). */
+export interface ProjectCleanupDecision {
+	question: string;
+	context: string | null;
+	recommended_choice_id: string | null;
+	choices: Array<
+		Pick<ProjectSuggestionDecisionChoice, 'id' | 'label' | 'description' | 'does' | 'keep'> & {
+			/**
+			 * A stamp of exactly this answer. A pick sends it back, so an answer that a later
+			 * audit rewrote under the same id is refused instead of applied unseen.
+			 */
+			stamp: string;
+		}
+	>;
 }
 
 export interface ProjectSuggestionReviewItem {
@@ -213,8 +256,9 @@ export type InboxAskKind = 'path' | 'tidy' | 'stale' | 'offer';
  * - note: hand the answer (question + label + effect) to the note reader, which applies,
  *   sets aside, marks done or starts an agent
  * - chat: open chat on the item, with the assistant speaking first
+ * - choose: pick one answer on a decision card (`choice_id`); only its changes apply
  */
-export type ProjectCleanupAnswerAction = 'apply' | 'dismiss' | 'done' | 'note' | 'chat';
+export type ProjectCleanupAnswerAction = 'apply' | 'dismiss' | 'done' | 'note' | 'chat' | 'choose';
 
 export interface ProjectCleanupAnswer {
 	/** Short button label, e.g. "Strategy practice". */
@@ -223,6 +267,8 @@ export interface ProjectCleanupAnswer {
 	effect: string | null;
 	action: ProjectCleanupAnswerAction;
 	recommended: boolean;
+	/** For `choose`: the decision card answer this button picks. */
+	choice_id?: string;
 }
 
 /**
@@ -378,6 +424,8 @@ export interface ProjectCleanupItem {
 	ask_kind?: InboxAskKind;
 	/** Why it was asked about instead of applied, when the latest pass checked it. */
 	auto_check?: ProjectCleanupAutoCheck | null;
+	/** A decision card: the owner answers by picking one choice (action 'choose'). */
+	decision?: ProjectCleanupDecision | null;
 }
 
 /** One project's living cleanup change set, as the inbox card and chat read it. */
@@ -511,6 +559,8 @@ export interface ProjectSuggestionResult {
 	/** True when an earlier operation applied before a later replay failed. */
 	partial_failure?: boolean;
 	errors?: Array<{ tool: string; error: string }>;
+	/** A decision card: the answer the owner picked (its operations are now the row's). */
+	chosen_choice_id?: string;
 }
 
 export interface ProjectSuggestionFeedback {

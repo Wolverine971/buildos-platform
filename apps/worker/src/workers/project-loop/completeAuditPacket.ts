@@ -1,6 +1,7 @@
 // apps/worker/src/workers/project-loop/completeAuditPacket.ts
 import type {
 	JsonObject,
+	ProjectAuditDecision,
 	ProjectAuditDeliveryConfidence,
 	ProjectAuditDimension,
 	ProjectAuditDimensionKey,
@@ -97,6 +98,8 @@ export function buildCompleteAuditPacket(params: {
 	openQuestions: JsonObject[];
 	evidenceRefs: ReturnType<typeof auditEvidenceRef>[];
 	recommendations: ProjectAuditRecommendation[];
+	/** Questions for the owner, each answer a real change; filled by the synthesis. */
+	decisions?: ProjectAuditDecision[];
 	/** Recommendations the user already decided, so none comes back reworded. */
 	reviewedRecommendations?: Array<{ title: string; key: string | null }>;
 } {
@@ -407,6 +410,7 @@ export function buildCompleteAuditPacket(params: {
 			})),
 		evidenceRefs: [...projectEvidence, ...goalEvidence, ...docEvidence, ...taskEvidence],
 		recommendations,
+		decisions: [],
 		reviewedRecommendations: (params.auditMemory?.priorRecommendationDecisions ?? []).map(
 			(decision) => ({ title: decision.title, key: decision.key ?? null })
 		)

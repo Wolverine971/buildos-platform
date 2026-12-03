@@ -1159,14 +1159,12 @@
 													<p
 														class="mt-1 truncate text-2xs text-muted-foreground"
 													>
-														{attachment.attachment_kind ===
-														'temporary_file'
-															? 'Ready for visual analysis'
-															: attachment.ocr_status === 'complete'
-																? 'OCR ready'
-																: attachment.ocr_status
-																	? `OCR ${attachment.ocr_status}`
-																	: 'OCR queued'}
+														{attachment.attachment_kind !==
+															'temporary_file' &&
+														(attachment.ocr_status === 'pending' ||
+															attachment.ocr_status === 'processing')
+															? 'Photo · reading text'
+															: 'Photo'}
 													</p>
 												</div>
 											</div>

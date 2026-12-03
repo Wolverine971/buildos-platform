@@ -45,6 +45,7 @@ import type {
 import type {
 	TidyApplyInput,
 	TidyApplyResult,
+	TidyProgress,
 	TidyProposal,
 	TidyUndoResult
 } from '@buildos/shared-agent-ops/knowledge';
@@ -54,7 +55,7 @@ export interface KnowledgeTidyGroups {
 	total: number;
 	groups: Array<{ entry_id: string; names: string[]; size: number }>;
 }
-export type { TidyApplyInput, TidyApplyResult, TidyProposal, TidyUndoResult };
+export type { TidyApplyInput, TidyApplyResult, TidyProgress, TidyProposal, TidyUndoResult };
 import { requireApiData } from '$lib/utils/api-client-helpers';
 import type { ResearchTrayPayload } from './research-tray';
 import type { EntityShares } from './sharing-types';
@@ -482,6 +483,48 @@ export const knowledgeApi = {
 			`/api/knowledge/entities/${id}/tidy`,
 			{ method: 'POST', signal }
 		);
+	},
+	/**
+	 * The same PAID read, with each step reported as it happens (`onProgress`), so the wait can
+	 * show what is going on. Resolves with the proposal; rejects with the server's own words.
+	 */
+	async tidyLive(id: string, onProgress: (progress: TidyProgress) => void, signal?: AbortSignal) {
+		const response = await fetch(`/api/knowledge/entities/${id}/tidy?stream=1`, {
+			method: 'POST',
+			signal
+		});
+		const type = response.headers.get('content-type') ?? '';
+		// Refused before the run started (signed out, not your organization): plain JSON.
+		if (!response.ok || !type.includes('event-stream') || !response.body)
+			return requireApiData<{ proposal: TidyProposal; cost_usd: number; runs_left: number }>(
+				response
+			);
+		const reader = response.body.getReader();
+		const decoder = new TextDecoder();
+		let buffered = '';
+		let done: { proposal: TidyProposal; cost_usd: number; runs_left: number } | null = null;
+		const take = (frame: string) => {
+			// One event per frame: a "data: {json}" line. Anything else (a comment, a blank) is skipped.
+			const line = frame.split('\n').find((part) => part.startsWith('data:'));
+			if (!line) return;
+			const event = JSON.parse(line.slice(5)) as { type: string } & Record<string, unknown>;
+			if (event.type === 'progress') onProgress(event as unknown as TidyProgress);
+			else if (event.type === 'done') done = event.data as typeof done;
+			else if (event.type === 'error')
+				throw new Error(
+					String(event.message || 'The read did not finish. Nothing was changed.')
+				);
+		};
+		for (;;) {
+			const chunk = await reader.read();
+			buffered += decoder.decode(chunk.value ?? new Uint8Array(), { stream: !chunk.done });
+			const frames = buffered.split('\n\n');
+			buffered = chunk.done ? '' : (frames.pop() ?? '');
+			for (const frame of frames) take(frame);
+			if (chunk.done) break;
+		}
+		if (!done) throw new Error('The read did not finish. Nothing was changed.');
+		return done as { proposal: TidyProposal; cost_usd: number; runs_left: number };
 	},
 	/** Apply what was ticked on the tidy-up screen, as one batch. */
 	applyTidy(input: TidyApplyInput) {

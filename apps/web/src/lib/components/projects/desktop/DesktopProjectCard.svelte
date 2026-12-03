@@ -424,14 +424,17 @@
 			aria-label="Where this project lives"
 		>
 			<button type="button" class="crumb" onclick={onCollapse}>Workspace</button>
-			<span aria-hidden="true">/</span>
 			{#if parent}
+				<span aria-hidden="true">/</span>
 				<button type="button" class="crumb" onclick={() => onOpenProject(parent.id)}>
 					{shortName(parent.name)}
 				</button>
-				<span aria-hidden="true">/</span>
 			{/if}
-			<span class="truncate">{workspace ? 'Unsorted' : shortName(project.name)}</span>
+			<span class="crumb-here min-w-0 gap-2"
+				><span aria-hidden="true">/</span><span class="truncate"
+					>{workspace ? 'Unsorted' : shortName(project.name)}</span
+				></span
+			>
 		</nav>
 		<div class="head">
 			<div class="head-tile">
@@ -462,7 +465,7 @@
 				{#if !workspace && projectState !== 'active'}
 					<span>· {PROJECT_STATE_META[projectState].label}</span>
 				{/if}
-				{#if parent}<span>· Part of {shortName(parent.name)}</span>{/if}
+				{#if parent}<span class="part-of">· Part of {shortName(parent.name)}</span>{/if}
 			</div>
 			<div class="head-actions flex shrink-0 flex-wrap justify-end gap-2">
 				{#if parent && canTakeOut}
@@ -1058,6 +1061,9 @@
 	.crumb {
 		transition: color 140ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
+	.crumb-here {
+		display: inline-flex;
+	}
 	.crumb:hover {
 		color: hsl(var(--foreground));
 	}
@@ -1118,13 +1124,25 @@
 	.take-out-narrow {
 		display: none;
 	}
+	/* Phones: tile and buttons share the top row and the name gets the card's full width
+	   below them, so a long name reads in two or three lines instead of a tall sliver. The
+	   breadcrumb drops the name it would repeat. */
 	@media (max-width: 639px) {
 		.head {
 			grid-template-areas:
-				'tile title actions'
+				'tile . actions'
+				'title title title'
 				'meta meta meta';
 			align-items: center;
-			row-gap: 10px;
+			row-gap: 8px;
+		}
+		.head-title {
+			font-size: 1.125rem;
+			line-height: 1.4rem;
+		}
+		.crumb-here,
+		.part-of {
+			display: none;
 		}
 		.take-out-wide,
 		.collapse-wide {
@@ -1199,6 +1217,12 @@
 		padding: 4px 8px 8px;
 		font-size: 12px;
 		color: hsl(var(--muted-foreground));
+	}
+	/* Touch screens move things with each row's Move button; the drag tips don't apply. */
+	@media (hover: none), (pointer: coarse) {
+		.hint {
+			display: none;
+		}
 	}
 	.row {
 		display: grid;

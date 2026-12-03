@@ -606,6 +606,35 @@ Use deep only for genuinely difficult analysis.`,
 						description:
 							'Observed LLM-usage ceiling in USD; excludes paid web-tool charges.'
 					},
+					schedule: {
+						type: 'object',
+						description:
+							'Leave out to start now. Set it for later or a repeat: once ("check back Friday"), daily or weekly. User\'s local time; each run reports back here.',
+						properties: {
+							frequency: {
+								type: 'string',
+								enum: ['once', 'daily', 'weekly']
+							},
+							date: {
+								type: 'string',
+								pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+								description: 'For once: YYYY-MM-DD.'
+							},
+							time_of_day: {
+								type: 'string',
+								pattern: '^([01]\\d|2[0-3]):[0-5]\\d$',
+								description: '24-hour HH:MM; 09:00 if none given.'
+							},
+							day_of_week: {
+								type: 'integer',
+								minimum: 0,
+								maximum: 6,
+								description: 'For weekly: 0 Sunday to 6 Saturday.'
+							}
+						},
+						required: ['frequency', 'time_of_day'],
+						additionalProperties: false
+					},
 					review: {
 						type: 'boolean',
 						default: false,

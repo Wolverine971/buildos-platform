@@ -1,7 +1,7 @@
 // apps/worker/scripts/audit-dry-run.ts
 //
-// Dry run of the Complete Project Audit on one real project: what the audit would propose,
-// and which of those proposals BuildOS could actually build and check. READ-ONLY: the
+// Dry run of the Complete Project Audit on one real project: the decision cards it would ask,
+// and which answers BuildOS could actually build and verify against the live project. READ-ONLY: the
 // Supabase client given to the audit throws on every insert, update, upsert, delete or rpc,
 // no audit, run or Inbox row is created, and nothing is applied.
 //
@@ -11,7 +11,8 @@
 //       --project <id> --user <owner user id> --out <dir>
 //
 // Not covered here (they run when the audit saves its rows): skipping a change the owner
-// declined in the last 60 days, and skipping one an open suggestion already proposes.
+// declined in the last 60 days, skipping one an open suggestion already proposes, and
+// carrying an open card about the same record forward.
 //
 // Output holds private project content; keep --out outside the repo (for example a scratchpad).
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -23,7 +24,9 @@ import { loadLoopContext } from '../src/workers/project-loop/reviewContext';
 import { loadAuditMemory, loadAuditRecentActivity } from '../src/workers/project-loop/auditMemory';
 import { buildCompleteAuditPacket } from '../src/workers/project-loop/completeAuditPacket';
 import { synthesizeCompleteAuditPacket } from '../src/workers/project-loop/completeAuditSynthesis';
-import { buildAuditChange } from '../src/workers/project-loop/auditChanges';
+import { verifyProjectSuggestionIntegrity } from '@buildos/shared-agent-ops';
+import { buildAuditDecision } from '../src/workers/project-loop/auditChanges';
+import { loadAuditDecisionFacts } from '../src/workers/project-loop/auditDecisionContext';
 
 dotenv.config();
 
@@ -97,6 +100,8 @@ async function main() {
 		auditMemory
 	} as never);
 
+	const facts = await loadAuditDecisionFacts({ ctx, userId: userId! });
+
 	const usage: Array<{ model?: string; totalCost?: number }> = [];
 	const llm = new SmartLLMService({
 		apiKey: openRouterKey!,
@@ -108,6 +113,7 @@ async function main() {
 	const result = await synthesizeCompleteAuditPacket({
 		llm: llm as never,
 		ctx,
+		facts,
 		recentActivity,
 		packet: scaffold,
 		userId: userId!,
@@ -121,35 +127,50 @@ async function main() {
 	const seconds = ((Date.now() - started) / 1000).toFixed(1);
 
 	const documents = [...ctx.documents, ...(ctx.moreDocuments ?? [])];
-	const titleOf = (id: string | null | undefined) =>
-		documents.find((doc) => doc.id === id)?.title ??
-		ctx.tasks.find((task) => task.id === id)?.title ??
-		null;
-
 	const packet = result.packet;
-	const proposals = (packet.recommendations ?? []).map((recommendation) => {
-		const built = buildAuditChange(recommendation, ctx);
-		return {
-			title: recommendation.title,
-			summary: recommendation.summary,
-			role: recommendation.role ?? null,
-			priority: recommendation.priority ?? null,
-			change: recommendation.change ?? null,
-			owner_must_decide: recommendation.owner_must_decide ?? null,
-			target_type: recommendation.target_entity_type ?? null,
-			target: titleOf(recommendation.target_entity_id),
-			move_to: titleOf(recommendation.move_to_document_id),
-			outcome:
-				built.kind === 'built'
-					? built.change.ownerMustDecide
-						? 'waits for the owner'
-						: 'goes to the safety rating'
-					: built.kind === 'rejected'
-						? `dropped: ${built.reason}`
-						: 'no change, not an Inbox item',
-			operations: built.kind === 'built' ? built.change.operations : []
-		};
-	});
+	const cards = [];
+	for (const decision of packet.decisions ?? []) {
+		const built = buildAuditDecision(decision, ctx, facts);
+		if (built.kind === 'rejected') {
+			cards.push({
+				question: decision.question,
+				outcome: `dropped: ${built.reason}`,
+				answers: []
+			});
+			continue;
+		}
+		const answers = [];
+		for (const choice of built.built.decision.choices) {
+			const check = choice.keep
+				? null
+				: await verifyProjectSuggestionIntegrity(db as never, {
+						projectId: projectId!,
+						operations: choice.operations,
+						title: decision.question,
+						preview: { summary: choice.does }
+					});
+			answers.push({
+				id: choice.id,
+				label: choice.label,
+				does: choice.does,
+				recommended: choice.id === built.built.decision.recommended_choice_id,
+				verified: choice.keep
+					? 'n/a'
+					: check?.ok
+						? 'yes'
+						: `no: ${check && !check.ok ? check.diagnostic.code : '?'}`,
+				operations: choice.operations
+			});
+		}
+		cards.push({
+			question: decision.question,
+			context: decision.context,
+			subject: `${decision.subject_type}:${decision.subject_id}`,
+			outcome: 'Inbox card',
+			dropped_answers: built.built.droppedChoices,
+			answers
+		});
+	}
 
 	const report = {
 		project: ctx.projectName,
@@ -159,11 +180,15 @@ async function main() {
 		documents: documents.length,
 		tasks: ctx.tasks.length,
 		summary: packet.summary ?? null,
-		proposals,
+		people: facts.members.length,
+		other_projects: facts.otherProjects.length,
+		goals: facts.goals.length,
+		cards,
+		recommendations_in_report: (packet.recommendations ?? []).map((item) => item.title),
 		report_only: {
-			top_findings: (packet.top_findings ?? []).map((finding) => finding.title),
+			top_findings: (packet.topFindings ?? []).map((finding) => finding.title),
 			risks: (packet.risks ?? []).map((risk) => risk.title),
-			open_questions: (packet.open_questions ?? []).map((question) => question.question)
+			open_questions: (packet.openQuestions ?? []).map((question) => question.question)
 		}
 	};
 
@@ -176,14 +201,14 @@ async function main() {
 	console.log(
 		`one call, ${seconds}s, $${result.costUsd.toFixed(4)}, ${report.models.join(', ') || 'model not reported'}`
 	);
-	console.log(`${proposals.length} proposal(s):`);
-	for (const proposal of proposals) {
-		console.log(
-			`  [${proposal.change ?? 'none'}${proposal.owner_must_decide === false ? '' : ', your call'}] ${proposal.title}`
-		);
-		console.log(
-			`      on: ${proposal.target ?? '(record not found)'}  ->  ${proposal.outcome}`
-		);
+	console.log(`${cards.length} decision card(s):`);
+	for (const card of cards) {
+		console.log(`  ${card.question}  ->  ${card.outcome}`);
+		for (const answer of card.answers) {
+			console.log(
+				`      ${answer.recommended ? '*' : ' '} ${answer.label} [verified ${answer.verified}]: ${answer.does}`
+			);
+		}
 	}
 	console.log(
 		`report only: ${report.report_only.top_findings.length} findings, ${report.report_only.risks.length} risks, ${report.report_only.open_questions.length} open questions`

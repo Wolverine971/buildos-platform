@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { CalendarItem } from '$lib/types/calendar-items';
 import {
 	formatProjectRangeSummary,
+	getHiddenOverlaySourceIds,
 	getOverlaySources,
+	getThisProjectSourceIds,
 	summarizeProjectRange,
 	toOverlayItems
 } from './project-calendar-overlay';
@@ -83,7 +85,9 @@ const range = { start: new Date(2026, 11, 1), end: new Date(2027, 0, 1) };
 
 describe('project calendar overlay', () => {
 	it('offers only calendars BuildOS reads, never the project’s own calendar', () => {
-		expect(getOverlaySources(payload, 'project-cal').map((s) => s.id)).toEqual(['personal']);
+		expect(
+			getOverlaySources(payload, { projectCalendarSourceId: 'project-cal' }).map((s) => s.id)
+		).toEqual(['personal']);
 	});
 
 	it('drops events from the project calendar and from calendars you hid', () => {
@@ -99,7 +103,7 @@ describe('project calendar overlay', () => {
 			start: { dateTime: '2026-12-15T14:00:00Z' },
 			end: { dateTime: '2026-12-15T15:00:00Z' }
 		});
-		const sources = getOverlaySources(payload, 'project-cal');
+		const sources = getOverlaySources(payload, { projectCalendarSourceId: 'project-cal' });
 		const items = toOverlayItems([event('personal'), event('project-cal'), event('hidden')], {
 			sources,
 			projectCalendarSourceId: 'project-cal',
@@ -107,6 +111,92 @@ describe('project calendar overlay', () => {
 		});
 		expect(items).toHaveLength(1);
 		expect(items[0]?.calendar_source_color).toBe('#7986cb');
+	});
+
+	it('recognizes this project’s calendar by project when no source is linked', () => {
+		const tagged = {
+			...payload,
+			connections: [
+				{
+					...payload.connections[0]!,
+					sources: [
+						source('personal'),
+						source('this-project', { projectId: 'p1' }),
+						source('other-project', { projectId: 'p2' })
+					]
+				}
+			]
+		};
+		const sources = getOverlaySources(tagged, { projectId: 'p1' });
+		expect(sources.map((s) => [s.id, s.isProjectCalendar])).toEqual([
+			['personal', false],
+			['other-project', true]
+		]);
+	});
+
+	it('never draws a second copy of events from this project’s own calendar', () => {
+		const tagged = {
+			...payload,
+			connections: [
+				{
+					...payload.connections[0]!,
+					sources: [source('personal'), source('older-project-cal', { projectId: 'p1' })]
+				}
+			]
+		};
+		const projectSourceIds = getThisProjectSourceIds(tagged, { projectId: 'p1' });
+		expect(projectSourceIds).toEqual(['older-project-cal']);
+		const items = toOverlayItems(
+			[
+				{
+					calendarSourceId: 'older-project-cal',
+					summary: 'Standup',
+					start: { dateTime: '2026-12-15T14:00:00Z' }
+				} as never
+			],
+			{
+				sources: getOverlaySources(tagged, { projectId: 'p1' }),
+				projectCalendarSourceId: null,
+				projectSourceIds,
+				hiddenSourceIds: []
+			}
+		);
+		expect(items).toHaveLength(0);
+	});
+
+	it('shows your own calendars and keeps other projects off until turned on', () => {
+		const sources = [
+			{ ...source('gmail'), isProjectCalendar: false },
+			{ ...source('hidden-gmail'), isProjectCalendar: false },
+			{ ...source('proj-a'), isProjectCalendar: true },
+			{ ...source('proj-b'), isProjectCalendar: true }
+		].map((s) => ({ ...s, connectionId: 'c1', connectionLabel: 'Me', emailAddress: '' }));
+		expect(
+			getHiddenOverlaySourceIds(sources, {
+				hiddenSourceIds: ['hidden-gmail'],
+				shownProjectSourceIds: ['proj-b']
+			})
+		).toEqual(['hidden-gmail', 'proj-a']);
+		expect(
+			getHiddenOverlaySourceIds(sources, { hiddenSourceIds: [], shownProjectSourceIds: [] })
+		).toEqual(['proj-a', 'proj-b']);
+	});
+
+	it('shows an event copied into a hidden calendar when another copy is on', () => {
+		const sources = getOverlaySources(payload, {});
+		const items = toOverlayItems(
+			[
+				{
+					calendarSourceId: 'project-cal',
+					contributingCalendarSourceIds: ['personal'],
+					summary: 'Both',
+					start: { dateTime: '2026-12-15T14:00:00Z' },
+					end: { dateTime: '2026-12-15T15:00:00Z' }
+				} as never
+			],
+			{ sources, projectCalendarSourceId: null, hiddenSourceIds: ['project-cal'] }
+		);
+		expect(items).toHaveLength(1);
 	});
 
 	it('maps plain Google events from the older single-account sign-in', () => {

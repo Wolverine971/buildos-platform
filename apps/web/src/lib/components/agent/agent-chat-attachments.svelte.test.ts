@@ -6,6 +6,7 @@ import type { AgentChatImageAttachment, UIMessage } from './agent-chat.types';
 import {
 	AGENT_CHAT_MAX_IMAGE_ATTACHMENTS,
 	AGENT_CHAT_OCR_POLL_INITIAL_DELAY_MS,
+	AGENT_CHAT_UPLOAD_STALL_MS,
 	createAttachmentController,
 	describeAttachmentOcrStatus,
 	hasDuplicateAttachmentChecksum,
@@ -154,9 +155,10 @@ describe('attachment helpers', () => {
 		expect(shouldPollOcrStatus('processing')).toBe(true);
 		expect(shouldPollOcrStatus('complete')).toBe(false);
 		expect(shouldPollOcrStatus('failed')).toBe(false);
-		expect(describeAttachmentOcrStatus('complete')).toBe('OCR ready');
-		expect(describeAttachmentOcrStatus('processing')).toBe('Extracting text...');
-		expect(describeAttachmentOcrStatus('unknown')).toBe('OCR queued');
+		expect(describeAttachmentOcrStatus('complete')).toBe('Ready');
+		expect(describeAttachmentOcrStatus('failed')).toBe('Ready');
+		expect(describeAttachmentOcrStatus('processing')).toBe('Ready · reading text');
+		expect(describeAttachmentOcrStatus('unknown')).toBe('Ready · reading text');
 	});
 
 	it('detects duplicate checksums excluding the current attachment', () => {
@@ -262,13 +264,13 @@ describe('AttachmentController — draft validation and refs', () => {
 
 	it('attaches existing project images and rejects duplicate assets', () => {
 		const h = createHarness();
-		const attached = h.controller.attachExistingImage(makeAsset({ ocr_status: 'pending' }));
+		const attached = h.controller.attachExistingImage(makeAsset({ ocr_status: 'processing' }));
 		expect(attached).toBe(true);
 		expect(h.controller.imageAttachments[0]).toMatchObject({
 			id: 'attachment-1',
 			assetId: 'asset-1',
 			status: 'ready',
-			statusLabel: 'OCR queued',
+			statusLabel: 'Ready · reading text',
 			previewUrl: '/api/onto/assets/asset-1/render?width=160'
 		});
 
@@ -422,7 +424,7 @@ describe('AttachmentController — upload lifecycle', () => {
 		h.controller.handleFiles([makeFile('project.png')]);
 
 		await vi.waitFor(() => {
-			expect(h.controller.imageAttachments[0]?.statusLabel).toBe('OCR ready');
+			expect(h.controller.imageAttachments[0]?.statusLabel).toBe('Ready');
 		});
 		expect(h.fetchImpl).toHaveBeenNthCalledWith(2, '/api/onto/assets/asset-uploaded/complete', {
 			method: 'POST'
@@ -436,8 +438,9 @@ describe('AttachmentController — upload lifecycle', () => {
 		});
 	});
 
-	it('dedupes against another draft checksum before creating a server attachment', async () => {
-		const h = createHarness();
+	it('drops the same photo attached twice instead of leaving a card that blocks sending', async () => {
+		const toastInfo = vi.fn();
+		const h = createHarness({ toastInfo });
 		h.computeSha256.mockResolvedValue('same-checksum');
 		h.controller.imageAttachments = [
 			makeAttachment({ id: 'existing', checksumSha256: 'same-checksum' })
@@ -446,18 +449,11 @@ describe('AttachmentController — upload lifecycle', () => {
 		h.controller.handleFiles([makeFile('duplicate.png')]);
 
 		await vi.waitFor(() => {
-			expect(
-				h.controller.imageAttachments.find((item) => item.id === 'attachment-1')?.status
-			).toBe('error');
+			expect(h.controller.imageAttachments.map((item) => item.id)).toEqual(['existing']);
 		});
 		expect(h.fetchImpl).not.toHaveBeenCalled();
-		expect(
-			h.controller.imageAttachments.find((item) => item.id === 'attachment-1')
-		).toMatchObject({
-			statusLabel: 'Duplicate image',
-			error: 'This image is already attached to the draft.',
-			checksumSha256: 'same-checksum'
-		});
+		expect(toastInfo).toHaveBeenCalledWith('That photo is already attached.');
+		expect(h.controller.hasPendingOrFailedImageAttachments).toBe(false);
 	});
 
 	it.each([
@@ -565,12 +561,12 @@ describe('AttachmentController — OCR polling', () => {
 			})
 		);
 
-		h.controller.attachExistingImage(makeAsset({ id: 'asset-1', ocr_status: 'pending' }));
+		h.controller.attachExistingImage(makeAsset({ id: 'asset-1', ocr_status: 'processing' }));
 
 		await vi.advanceTimersByTimeAsync(AGENT_CHAT_OCR_POLL_INITIAL_DELAY_MS);
 
 		expect(h.controller.imageAttachments[0]).toMatchObject({
-			statusLabel: 'OCR ready',
+			statusLabel: 'Ready',
 			ocrStatus: 'complete',
 			extractionSummary: 'OCR done',
 			extractedTextPreview: 'OCR done with full text'
@@ -634,7 +630,7 @@ describe('AttachmentController — OCR polling', () => {
 		vi.useFakeTimers();
 		const h = createHarness();
 		h.fetchImpl.mockResolvedValue(jsonResponse({ data: { asset: { id: 'asset-1' } } }));
-		h.controller.attachExistingImage(makeAsset({ id: 'asset-1', ocr_status: 'pending' }));
+		h.controller.attachExistingImage(makeAsset({ id: 'asset-1', ocr_status: 'processing' }));
 		h.controller.handleFiles([makeFile('local.png')]);
 
 		h.controller.cleanup();
@@ -698,5 +694,232 @@ describe('AttachmentController — OCR polling', () => {
 		expect(attachment?.ocr_status).toBe('pending');
 		expect(attachment?.extraction_summary).toBeUndefined();
 		expect(attachment?.extracted_text_preview).toBeUndefined();
+	});
+});
+
+describe('AttachmentController — photos never sent do not stay in the project', () => {
+	function freshUploadResponses(h: ReturnType<typeof createHarness>, assetId = 'asset-fresh') {
+		h.fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
+			if (url === '/api/agent/chat-attachments') {
+				return jsonResponse({
+					data: {
+						asset: {
+							id: assetId,
+							project_id: 'project-1',
+							kind: 'image',
+							storage_bucket: 'onto-assets',
+							storage_path: `projects/project-1/assets/${assetId}/original.png`,
+							ocr_status: 'pending'
+						},
+						deduped: false,
+						upload: { signed_url: 'https://upload.local', path: 'p', token: 't' }
+					}
+				});
+			}
+			if (url.endsWith('/complete')) {
+				return jsonResponse({
+					data: {
+						asset: { id: assetId, project_id: 'project-1', ocr_status: 'complete' }
+					}
+				});
+			}
+			if (init?.method === 'DELETE') return jsonResponse({ data: { deleted: true } });
+			return jsonResponse({ data: { asset: { id: assetId, ocr_status: 'complete' } } });
+		});
+	}
+	const deletes = (h: ReturnType<typeof createHarness>) =>
+		h.fetchImpl.mock.calls
+			.filter(([, init]) => (init as RequestInit | undefined)?.method === 'DELETE')
+			.map(([url]) => url);
+
+	it('deletes a photo uploaded for this draft when it is removed', async () => {
+		const h = createHarness();
+		freshUploadResponses(h);
+		h.controller.handleFiles([makeFile('a.png')]);
+		await vi.waitFor(() => expect(h.controller.imageAttachments[0]?.status).toBe('ready'));
+
+		h.controller.remove('attachment-1');
+
+		expect(deletes(h)).toEqual(['/api/onto/assets/asset-fresh']);
+	});
+
+	it('deletes unsent draft photos when the chat closes, but keeps sent ones', async () => {
+		const h = createHarness();
+		freshUploadResponses(h);
+		h.controller.handleFiles([makeFile('a.png')]);
+		await vi.waitFor(() => expect(h.controller.imageAttachments[0]?.status).toBe('ready'));
+
+		// Sent: the photo now belongs to the project.
+		h.controller.clearDraft();
+		h.controller.cleanup();
+		expect(deletes(h)).toEqual([]);
+
+		const h2 = createHarness();
+		freshUploadResponses(h2, 'asset-unsent');
+		h2.controller.handleFiles([makeFile('b.png')]);
+		await vi.waitFor(() => expect(h2.controller.imageAttachments[0]?.status).toBe('ready'));
+		h2.controller.cleanup();
+		expect(deletes(h2)).toEqual(['/api/onto/assets/asset-unsent']);
+	});
+
+	it('a failed send hands its photos back as draft photos again', async () => {
+		const h = createHarness();
+		freshUploadResponses(h);
+		h.controller.handleFiles([makeFile('a.png')]);
+		await vi.waitFor(() => expect(h.controller.imageAttachments[0]?.status).toBe('ready'));
+		const snapshot = h.controller.imageAttachments;
+
+		h.controller.clearDraft();
+		h.controller.restoreDraft(snapshot);
+		h.controller.remove('attachment-1');
+
+		expect(deletes(h)).toEqual(['/api/onto/assets/asset-fresh']);
+	});
+
+	it('never deletes a photo picked from the project or matched to an earlier upload', async () => {
+		const h = createHarness();
+		h.controller.attachExistingImage(makeAsset());
+		h.controller.remove('attachment-1');
+
+		h.fetchImpl.mockResolvedValueOnce(
+			jsonResponse({
+				data: {
+					asset: {
+						id: 'asset-old',
+						project_id: 'project-1',
+						kind: 'image',
+						ocr_status: 'complete'
+					},
+					deduped: true,
+					upload: null
+				}
+			})
+		);
+		h.controller.handleFiles([makeFile('again.png')]);
+		await vi.waitFor(() => expect(h.controller.imageAttachments[0]?.status).toBe('deduped'));
+		h.controller.remove(h.controller.imageAttachments[0]!.id);
+
+		expect(deletes(h)).toEqual([]);
+	});
+
+	it('removing a photo mid-upload deletes it and never starts reading its text', async () => {
+		const h = createHarness();
+		freshUploadResponses(h);
+		let finishUpload!: () => void;
+		h.uploadFileToSignedStorageUrl.mockImplementationOnce(
+			() => new Promise<void>((resolve) => (finishUpload = resolve))
+		);
+		h.controller.handleFiles([makeFile('a.png')]);
+		await vi.waitFor(() => expect(h.uploadFileToSignedStorageUrl).toHaveBeenCalled());
+
+		h.controller.remove('attachment-1');
+		finishUpload();
+
+		await vi.waitFor(() => expect(deletes(h)).toEqual(['/api/onto/assets/asset-fresh']));
+		expect(h.fetchImpl.mock.calls.some(([url]) => String(url).endsWith('/complete'))).toBe(
+			false
+		);
+	});
+});
+
+describe('AttachmentController — stuck states', () => {
+	it('a stalled upload stops blocking: removing it lets the next photo upload', async () => {
+		const h = createHarness();
+		h.computeSha256.mockImplementation(async (file: File) => `sum-${file.name}`);
+		let n = 0;
+		h.fetchImpl.mockImplementation(async (url: string) => {
+			if (url === '/api/agent/chat-attachments') {
+				n += 1;
+				return jsonResponse({
+					data: {
+						asset: {
+							id: `asset-${n}`,
+							project_id: null,
+							kind: 'temporary_file',
+							ocr_status: 'skipped'
+						},
+						upload: { signed_url: 'https://upload.local', path: 'p', token: 't' }
+					}
+				});
+			}
+			return jsonResponse({ data: {} });
+		});
+		// The first two uploads hang forever (a phone on a dead connection).
+		h.uploadFileToSignedStorageUrl
+			.mockImplementationOnce(() => new Promise<void>(() => {}))
+			.mockImplementationOnce(() => new Promise<void>(() => {}));
+
+		h.controller.handleFiles([makeFile('1.png'), makeFile('2.png'), makeFile('3.png')]);
+		await vi.waitFor(() => expect(h.uploadFileToSignedStorageUrl).toHaveBeenCalledTimes(2));
+		expect(h.controller.imageAttachments[2]?.status).toBe('hashing');
+
+		h.controller.remove('attachment-1');
+
+		await vi.waitFor(() =>
+			expect(h.controller.imageAttachments.find((a) => a.id === 'attachment-3')?.status).toBe(
+				'ready'
+			)
+		);
+	});
+
+	it('a stalled upload turns into a clear failure instead of spinning forever', async () => {
+		vi.useFakeTimers();
+		const h = createHarness({ setTimeoutImpl: setTimeout, clearTimeoutImpl: clearTimeout });
+		h.fetchImpl.mockResolvedValue(
+			jsonResponse({
+				data: {
+					asset: {
+						id: 'asset-t',
+						project_id: null,
+						kind: 'temporary_file',
+						ocr_status: 'skipped'
+					},
+					upload: { signed_url: 'https://upload.local', path: 'p', token: 't' }
+				}
+			})
+		);
+		h.uploadFileToSignedStorageUrl.mockImplementationOnce(() => new Promise<void>(() => {}));
+
+		h.controller.handleFiles([makeFile('slow.png')]);
+		await vi.waitFor(() => expect(h.uploadFileToSignedStorageUrl).toHaveBeenCalled());
+		await vi.advanceTimersByTimeAsync(AGENT_CHAT_UPLOAD_STALL_MS + 10);
+
+		expect(h.controller.imageAttachments[0]).toMatchObject({ status: 'error' });
+		expect(h.controller.imageAttachments[0]?.error).toMatch(/taking too long/);
+	});
+
+	it('an old project photo whose upload never finished shows a clear error, not "ready"', async () => {
+		const h = createHarness();
+		h.fetchImpl.mockResolvedValueOnce(
+			jsonResponse({ error: 'Uploaded file not found in storage' }, false)
+		);
+
+		h.controller.attachExistingImage(makeAsset({ id: 'asset-broken', ocr_status: 'pending' }));
+		expect(h.controller.hasSendableImageAttachments).toBe(false);
+
+		await vi.waitFor(() => expect(h.controller.imageAttachments[0]?.status).toBe('error'));
+		expect(h.fetchImpl).toHaveBeenCalledWith('/api/onto/assets/asset-broken/complete', {
+			method: 'POST'
+		});
+		expect(h.controller.imageAttachments[0]?.error).toMatch(/never finished uploading/);
+	});
+
+	it('an old project photo whose text was never read is checked, then ready', async () => {
+		const h = createHarness();
+		h.fetchImpl
+			.mockResolvedValueOnce(
+				jsonResponse({
+					data: { asset: { id: 'asset-1', ocr_status: 'pending' }, queued: true }
+				})
+			)
+			.mockResolvedValue(
+				jsonResponse({ data: { asset: { id: 'asset-1', ocr_status: 'pending' } } })
+			);
+
+		h.controller.attachExistingImage(makeAsset({ ocr_status: 'pending' }));
+
+		await vi.waitFor(() => expect(h.controller.imageAttachments[0]?.status).toBe('ready'));
+		expect(h.controller.imageAttachments[0]?.statusLabel).toBe('Ready · reading text');
+		expect(h.controller.hasSendableImageAttachments).toBe(true);
 	});
 });

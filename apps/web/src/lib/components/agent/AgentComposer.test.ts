@@ -134,7 +134,7 @@ describe('AgentComposer', () => {
 		});
 
 		expect(screen.getAllByRole('button', { name: 'Attach a file' }).length).toBeGreaterThan(0);
-		expect(screen.queryByRole('button', { name: /attach existing project image/i })).toBeNull();
+		expect(screen.queryByRole('button', { name: /photos in this project/i })).toBeNull();
 	});
 
 	it('shows the project image library action when available', () => {
@@ -146,7 +146,7 @@ describe('AgentComposer', () => {
 		});
 
 		expect(
-			screen.getAllByRole('button', { name: /attach existing project image/i }).length
+			screen.getAllByRole('button', { name: /photos in this project/i }).length
 		).toBeGreaterThan(0);
 	});
 

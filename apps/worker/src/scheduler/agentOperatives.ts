@@ -1,7 +1,6 @@
 // apps/worker/src/scheduler/agentOperatives.ts
 import { randomUUID } from 'node:crypto';
-import { addDays, addMinutes, isBefore, setHours, setMinutes, setSeconds } from 'date-fns';
-import { fromZonedTime, toZonedTime } from 'date-fns-tz';
+import { addMinutes } from 'date-fns';
 
 import type { AgentOperativeRowShape, Json } from '@buildos/shared-types';
 import { validateAgentRunMetadata } from '@buildos/shared-types';
@@ -9,70 +8,11 @@ import { validateAgentRunMetadata } from '@buildos/shared-types';
 import { queue } from '../lib/queue';
 import { supabase } from '../lib/supabase';
 import { checkOperativeProjectAccess } from './operativeProjectAccess';
+import { calculateNextOperativeRunTime } from './operativeScheduleTime';
+
+export { calculateNextOperativeRunTime };
 
 type AgentOperativeRow = AgentOperativeRowShape;
-
-function parseOperativeTimeOfDay(value: string | null): {
-	hours: number;
-	minutes: number;
-	seconds: number;
-} | null {
-	if (!value) return null;
-	const parts = value.split(':');
-	if (parts.length < 2) return null;
-	const hours = Number(parts[0]);
-	const minutes = Number(parts[1]);
-	const seconds = Number(parts[2] ?? '0');
-	if (
-		!Number.isInteger(hours) ||
-		!Number.isInteger(minutes) ||
-		!Number.isInteger(seconds) ||
-		hours < 0 ||
-		hours > 23 ||
-		minutes < 0 ||
-		minutes > 59 ||
-		seconds < 0 ||
-		seconds > 59
-	) {
-		return null;
-	}
-	return { hours, minutes, seconds };
-}
-
-export function calculateNextOperativeRunTime(
-	operative: Pick<
-		AgentOperativeRow,
-		'schedule_frequency' | 'schedule_time_of_day' | 'schedule_day_of_week' | 'schedule_timezone'
-	>,
-	now: Date = new Date()
-): Date | null {
-	const time = parseOperativeTimeOfDay(operative.schedule_time_of_day);
-	if (!time) return null;
-	const frequency = operative.schedule_frequency;
-	if (frequency !== 'daily' && frequency !== 'weekly') return null;
-
-	const timezone = operative.schedule_timezone || 'UTC';
-	const nowInTz = toZonedTime(now, timezone);
-	let targetInTz = setHours(nowInTz, time.hours);
-	targetInTz = setMinutes(targetInTz, time.minutes);
-	targetInTz = setSeconds(targetInTz, time.seconds);
-	targetInTz.setMilliseconds(0);
-
-	if (frequency === 'weekly') {
-		const desiredDay = operative.schedule_day_of_week ?? 1;
-		if (desiredDay < 0 || desiredDay > 6) return null;
-		const currentDay = nowInTz.getDay();
-		let daysUntilTarget = desiredDay - currentDay;
-		if (daysUntilTarget < 0 || (daysUntilTarget === 0 && isBefore(targetInTz, nowInTz))) {
-			daysUntilTarget += 7;
-		}
-		if (daysUntilTarget > 0) targetInTz = addDays(targetInTz, daysUntilTarget);
-		return fromZonedTime(targetInTz, timezone);
-	}
-
-	if (isBefore(targetInTz, nowInTz)) targetInTz = addDays(targetInTz, 1);
-	return fromZonedTime(targetInTz, timezone);
-}
 
 // A worker that crashes between locking an Operative and clearing the lock
 // leaves schedule_locked_at set forever, permanently excluding it from the
@@ -126,10 +66,15 @@ async function disableOperativeSchedule(operativeId: string, message: string) {
  */
 export const DEFAULT_SCHEDULED_AGENT_RUN_COST_USD = 0.5;
 
+/** A one-time job ("check back Friday") runs once, then its schedule turns off. */
+export function isOneTimeOperative(operative: Pick<AgentOperativeRow, 'schedule_frequency'>) {
+	return operative.schedule_frequency === 'once';
+}
+
 async function enqueueScheduledOperativeRun(
 	operative: AgentOperativeRow,
 	scheduledFor: Date,
-	nextRunAt: Date
+	nextRunAt: Date | null
 ): Promise<{ runId?: string; error?: string }> {
 	const savedBudgets =
 		operative.budgets &&
@@ -178,7 +123,10 @@ async function enqueueScheduledOperativeRun(
 			allowed_ops: operative.allowed_ops,
 			review_required: operative.review_required,
 			status: 'queued',
-			budgets
+			budgets,
+			// A job set up in chat reports each run back into that chat
+			// (agentRunJournal posts the result to parent_session_id).
+			parent_session_id: operative.source_session_id ?? null
 		})
 		.select('id')
 		.single();
@@ -211,7 +159,10 @@ async function enqueueScheduledOperativeRun(
 		.update({
 			last_run_at: scheduledFor.toISOString(),
 			last_run_id: run.id,
-			next_run_at: nextRunAt.toISOString(),
+			// A one-time job is done once its run is queued.
+			...(nextRunAt
+				? { next_run_at: nextRunAt.toISOString() }
+				: { next_run_at: null, schedule_enabled: false }),
 			schedule_locked_at: null,
 			schedule_error: null
 		})
@@ -254,11 +205,14 @@ export async function checkAndScheduleAgentOperatives(now: Date = new Date()): P
 			continue;
 		}
 		const scheduledFor = new Date(candidate.next_run_at);
-		const nextRunAt = calculateNextOperativeRunTime(
-			candidate,
-			new Date(Math.max(scheduledFor.getTime(), now.getTime()) + 1000)
-		);
-		if (!nextRunAt) {
+		const oneTime = isOneTimeOperative(candidate);
+		const nextRunAt = oneTime
+			? null
+			: calculateNextOperativeRunTime(
+					candidate,
+					new Date(Math.max(scheduledFor.getTime(), now.getTime()) + 1000)
+				);
+		if (!oneTime && !nextRunAt) {
 			await deferOperativeSchedule(candidate.id, 'Could not calculate next run time');
 			continue;
 		}
@@ -299,11 +253,15 @@ export async function checkAndScheduleAgentOperatives(now: Date = new Date()): P
 			continue;
 		}
 
+		// Only work actually in flight counts. Runs waiting on the person (an answer, or
+		// changes to review) hold no worker, and every scheduled run from chat ends
+		// waiting for review: counting those stalled a daily job after three unreviewed
+		// results, for the 14 days they stay open.
 		const { count: activeCount, error: activeError } = await supabase
 			.from('agent_runs')
 			.select('id', { count: 'exact', head: true })
 			.eq('user_id', candidate.user_id)
-			.in('status', ['queued', 'running', 'paused', 'needs_input', 'proposal_ready']);
+			.in('status', ['queued', 'running', 'paused']);
 		if (activeError) {
 			await deferOperativeSchedule(
 				candidate.id,
@@ -314,7 +272,7 @@ export async function checkAndScheduleAgentOperatives(now: Date = new Date()): P
 		if ((activeCount ?? 0) >= 3) {
 			await deferOperativeSchedule(
 				candidate.id,
-				'Deferred because the user already has 3 active agent runs'
+				'Held back: 3 of your agents are already running'
 			);
 			continue;
 		}

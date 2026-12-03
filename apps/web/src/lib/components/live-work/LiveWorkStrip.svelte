@@ -4,11 +4,14 @@
 	many need you, and who else is around. It names things only while there are few
 	of them (one person, one project that needs you); on a busy day it is counts
 	only, and on a quiet one it is not there at all. The tiles carry the detail.
+	Your own outside agents (Claude Code, Codex) are named while there are one or two,
+	and open their session right here: the first zoom step down from the Projects page.
 -->
 <script lang="ts">
 	import './live-work.css';
 	import { resolve } from '$app/paths';
-	import type { LiveWork } from './live-work.svelte';
+	import { isLiveCard, type LiveWork } from './live-work.svelte';
+	import { openLiveWorkCard } from './open-live-work';
 
 	let {
 		live,
@@ -22,7 +25,20 @@
 	const projects = $derived(Object.entries(live.payload?.projects ?? {}));
 	const needs = $derived(projects.filter(([, project]) => project.needsYou > 0));
 	const withPeople = $derived(projects.filter(([, project]) => project.people.length > 0));
-	const visible = $derived(totals.working + totals.needsYou + totals.people > 0);
+	// Your own work that belongs to no project: "Writing your daily brief".
+	const personal = $derived(live.payload?.personal ?? []);
+	// Your own outside agents working right now, by project.
+	const myAgents = $derived(
+		projects.flatMap(([, project]) =>
+			project.cards.filter(
+				(card) =>
+					card.kind === 'connected_agent' && card.mine && card.open && isLiveCard(card)
+			)
+		)
+	);
+	const visible = $derived(
+		totals.working + totals.needsYou + totals.people + personal.length > 0
+	);
 
 	function firstName(name: string): string {
 		return name.trim().split(/\s+/)[0] || 'Someone';
@@ -47,6 +63,27 @@
 				<i class="live-dot"></i>
 				<strong>{totals.working} {totals.working === 1 ? 'agent' : 'agents'} working</strong
 				>
+			</span>
+		{/if}
+		{#if myAgents.length > 0 && myAgents.length <= 2}
+			<span class="part">
+				{#each myAgents as card, index (card.id)}{#if index > 0}<span class="and">and</span
+						>{/if}<button
+						type="button"
+						class="agent"
+						onclick={() => openLiveWorkCard(card)}
+						>{card.runsOn}{#if projectName(card.projectId)}{' '}<span
+								class="font-normal">in {projectName(card.projectId)}</span
+							>{/if}</button
+					>{/each}
+			</span>
+		{/if}
+		{#if personal.length > 0}
+			<span class="part">
+				<i class="live-dot"></i>
+				{personal.length === 1
+					? personal[0]!.who
+					: `${personal.length} of your own jobs running`}
 			</span>
 		{/if}
 		{#if totals.needsYou > 0}
@@ -102,6 +139,20 @@
 		text-decoration: underline;
 		text-underline-offset: 3px;
 	}
+	.agent {
+		min-height: 28px;
+		padding: 0;
+		font-weight: 600;
+		color: hsl(var(--foreground));
+		text-decoration: underline;
+		text-decoration-color: hsl(var(--border-strong));
+		text-underline-offset: 3px;
+	}
+	.and {
+		margin: 0 6px;
+		color: hsl(var(--muted-foreground));
+	}
+	.agent:focus-visible,
 	.need:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 2px;

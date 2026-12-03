@@ -5,12 +5,15 @@
 	mistake, and show all of it as one list to approve.
 
 	Four steps. Intro says what it does and what it costs (Start is the only paid press, plus
-	"Try again" after a failure). Working can be cancelled. Review is two columns: what is
-	suggested, with a checkbox on each change, and the picture of the entry after Apply. Apply
-	sends one batch; one Undo (in the toast) puts the whole batch back. When some of the batch
-	could not be done the dialog stays open and says which.
+	"Try again" after a failure). Working shows the run as it goes, one row per step (what the
+	free scan found, what the AI picked, the candidates being sorted), and can be cancelled.
+	Review is two columns: what is suggested, with a checkbox on each change, and the picture of
+	the entry after Apply; the run's steps stay behind "How this was found". Apply sends one
+	batch; one Undo (in the toast) puts the whole batch back. When some of the batch could not
+	be done the dialog stays open and says which.
 
-	What is ticked and what it turns into lives in tidy-plan.ts. Mount this only while open (the
+	What is ticked and what it turns into lives in tidy-plan.ts; the words for each step of the
+	run live in tidy-progress.ts. Mount this only while open (the
 	parent wraps it in {#if}). `onDone` runs after an apply and again after an undo, so the
 	parent can reload.
 -->
@@ -20,9 +23,23 @@
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import { staggerIn } from '$lib/attachments/stagger-in';
-	import { AlertTriangle, ListChecks, Loader2, Undo2 } from '$lib/icons/lucide';
+	import {
+		AlertTriangle,
+		Check,
+		ChevronDown,
+		ChevronRight,
+		ListChecks,
+		Loader2,
+		Undo2
+	} from '$lib/icons/lucide';
 	import { toastService } from '$lib/stores/toast.store';
-	import { knowledgeApi, type TidyApplyResult, type TidyProposal } from './knowledge-client';
+	import {
+		knowledgeApi,
+		type TidyApplyResult,
+		type TidyProgress,
+		type TidyProposal
+	} from './knowledge-client';
+	import { tidyProgressRows, tidyProgressSummary, type TidyProgressRow } from './tidy-progress';
 	import {
 		TIDY_NAME_MAX,
 		editTidyRename,
@@ -67,8 +84,10 @@
 		null
 	);
 	let statusLoading = $state(true);
-	/** Which of the two "working" lines shows. */
-	let workingLine = $state(0);
+	/** What the run has reported so far, in order. Kept after it finishes, for the review. */
+	let events = $state.raw<TidyProgress[]>([]);
+	/** "How this was found" is opened up on the review. */
+	let trailOpen = $state(false);
 	let error = $state<string | null>(null);
 	let proposal = $state.raw<TidyProposal | null>(null);
 	let selection = $state.raw<TidySelection | null>(null);
@@ -80,6 +99,9 @@
 	let undoing = $state(false);
 
 	const busy = $derived(step === 'working' || applying || undoing);
+	const liveRows = $derived(tidyProgressRows(events));
+	const doneRows = $derived(tidyProgressRows(events, true));
+	const foundLine = $derived(tidyProgressSummary(events));
 	const noRuns = $derived(status !== null && status.runs_left <= 0);
 	const cost = $derived(status ? formatTidyCost(status.estimate_usd) : null);
 	const plan = $derived(proposal && selection ? tidyPlan(proposal, selection) : null);
@@ -153,7 +175,6 @@
 
 	let runSeq = 0;
 	let running: AbortController | null = null;
-	let lineTimer: ReturnType<typeof setTimeout> | undefined;
 
 	/** The paid press: read around the entry and come back with one list. */
 	async function start() {
@@ -162,14 +183,18 @@
 		const controller = new AbortController();
 		running = controller;
 		error = null;
-		workingLine = 0;
+		events = [];
+		trailOpen = false;
 		step = 'working';
-		clearTimeout(lineTimer);
-		lineTimer = setTimeout(() => {
-			if (seq === runSeq) workingLine = 1;
-		}, 3000);
 		try {
-			const answer = await knowledgeApi.tidy(entity.id, controller.signal);
+			const answer = await knowledgeApi.tidyLive(
+				entity.id,
+				(progress) => {
+					// A cancelled run may still be talking: only the current one is shown.
+					if (seq === runSeq) events = [...events, progress];
+				},
+				controller.signal
+			);
 			if (seq !== runSeq) return;
 			proposal = answer.proposal;
 			selection = initialTidySelection(answer.proposal);
@@ -182,10 +207,7 @@
 			// A failed run may still have used one of today's.
 			void loadStatus();
 		} finally {
-			if (seq === runSeq) {
-				clearTimeout(lineTimer);
-				running = null;
-			}
+			if (seq === runSeq) running = null;
 		}
 	}
 
@@ -193,7 +215,6 @@
 		runSeq += 1;
 		running?.abort();
 		running = null;
-		clearTimeout(lineTimer);
 		step = 'intro';
 		void loadStatus();
 	}
@@ -201,8 +222,18 @@
 	onDestroy(() => {
 		runSeq += 1;
 		running?.abort();
-		clearTimeout(lineTimer);
 	});
+
+	/** "12 s" while the run goes. The timer lives and dies with the element showing it. */
+	const elapsedClock: Attachment<HTMLElement> = (node) => {
+		const started = Date.now();
+		const show = () => {
+			node.textContent = `${Math.floor((Date.now() - started) / 1000)} s`;
+		};
+		show();
+		const timer = setInterval(show, 1000);
+		return () => clearInterval(timer);
+	};
 
 	function change(next: TidySelection) {
 		selection = next;
@@ -375,6 +406,110 @@
 	</ul>
 {/snippet}
 
+<!-- The run, one row per step. `live` while it is still going: new steps are read out, and
+	the candidates being sorted take turns lighting up. -->
+{#snippet trail(rows: TidyProgressRow[], live: boolean)}
+	<ol
+		class="flex flex-col"
+		aria-label={live ? 'What the tidy-up is doing' : 'What the tidy-up did'}
+		aria-live={live ? 'polite' : undefined}
+	>
+		{#each rows as row, index (row.key)}
+			{@const working = row.state === 'active'}
+			{@const last = index === rows.length - 1}
+			<li class="flex gap-2.5" data-state={row.state} {@attach staggerIn()}>
+				<div class="flex w-4 shrink-0 flex-col items-center pt-0.5" aria-hidden="true">
+					{#if working}
+						<Loader2
+							class="h-4 w-4 shrink-0 animate-spin text-accent motion-reduce:animate-none"
+						/>
+					{:else}
+						<Check class="h-4 w-4 shrink-0 text-success" />
+					{/if}
+					{#if !last}
+						<span class="mt-1 w-px flex-1 bg-border"></span>
+					{/if}
+				</div>
+				<div class="min-w-0 flex-1 {last ? '' : 'pb-3'}">
+					<p
+						class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm text-foreground {working
+							? 'font-medium'
+							: ''}"
+					>
+						<span class="sr-only">{working ? 'Working:' : 'Done:'}</span>
+						<span class="min-w-0 break-words">{row.title}</span>
+						{#if row.free}
+							<span
+								class="{pill} bg-muted text-muted-foreground"
+								title="This step uses no AI and costs nothing">free</span
+							>
+						{/if}
+					</p>
+					{#if row.detail}
+						<p class="break-words text-xs text-muted-foreground">{row.detail}</p>
+					{/if}
+					{#if row.chips?.length}
+						{@const cycling = live && working}
+						<!-- While they cycle they are decoration: the row's title already says what
+							is happening, and a screen reader should not hear two dozen names. -->
+						<ul
+							class="mt-1.5 flex flex-wrap gap-1"
+							aria-hidden={cycling ? 'true' : undefined}
+							style:--tidy-chips={row.chips.length}
+						>
+							{#each row.chips as chip, at (at)}
+								<li
+									class={[
+										'max-w-full truncate rounded-full border border-border px-2 py-0.5 text-[0.6875rem] leading-4 text-muted-foreground',
+										{ 'tidy-chip-live': cycling }
+									]}
+									style:--tidy-chip={at}
+								>
+									{chip}
+								</li>
+							{/each}
+							{#if row.more}
+								<li
+									class="px-1 py-0.5 text-[0.6875rem] leading-4 text-muted-foreground"
+								>
+									and {row.more.toLocaleString()} more
+								</li>
+							{/if}
+						</ul>
+					{/if}
+				</div>
+			</li>
+		{/each}
+	</ol>
+{/snippet}
+
+<!-- The finished run in one line, opening to the same rows. Nothing when no steps were heard. -->
+{#snippet howFound(frame: string)}
+	{#if foundLine}
+		<div class={frame}>
+			<button
+				type="button"
+				class="-ml-1 inline-flex min-h-8 max-w-full items-start gap-1 rounded-md px-1 py-1.5 text-left text-xs text-muted-foreground pressable hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				aria-expanded={trailOpen}
+				aria-controls="{uid}-trail"
+				onclick={() => (trailOpen = !trailOpen)}
+			>
+				{#if trailOpen}
+					<ChevronDown class="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+				{:else}
+					<ChevronRight class="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+				{/if}
+				<span class="min-w-0">How this was found: {foundLine}</span>
+			</button>
+			{#if trailOpen}
+				<div id="{uid}-trail" class="max-w-2xl pb-2 pl-1 pt-1.5">
+					{@render trail(doneRows, false)}
+				</div>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet applyBar()}
 	{#if plan}
 		<div
@@ -447,18 +582,17 @@
 				</div>
 			</div>
 		{:else if step === 'working'}
-			<div class="flex flex-col items-center gap-3 px-4 py-10 text-center sm:px-5">
-				<Loader2
-					class="h-6 w-6 animate-spin text-accent motion-reduce:animate-none"
-					aria-hidden="true"
-				/>
-				<p class="text-sm font-medium text-foreground" role="status">
-					{workingLine === 0
-						? 'Reading your organization names…'
-						: 'Sorting what might belong…'}
-				</p>
-				<p class="text-sm text-muted-foreground">This takes about 20 seconds.</p>
-				<button type="button" class={quiet} onclick={cancelRun}>Cancel</button>
+			<div class="flex flex-col gap-3 p-4 sm:p-5">
+				<div class="rounded-lg border border-border bg-card p-3 sm:p-4">
+					{@render trail(liveRows, true)}
+				</div>
+				<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+					<p class="text-xs text-muted-foreground">
+						<span class="stamp text-foreground" {@attach elapsedClock}>0 s</span>
+						· Usually about 20 seconds.
+					</p>
+					<button type="button" class={quiet} onclick={cancelRun}>Cancel</button>
+				</div>
 			</div>
 		{:else if step === 'failed'}
 			<div class="flex flex-col gap-3 p-4 sm:p-5">
@@ -543,6 +677,7 @@
 		{:else if step === 'review' && proposal && nothingFound}
 			<div class="flex flex-col gap-3 p-4 sm:p-5">
 				<p class="text-sm text-foreground">{nothingLine(proposal)}</p>
+				{@render howFound('')}
 				<div class="flex justify-end">
 					<button type="button" class={primary} onclick={onClose}>Close</button>
 				</div>
@@ -550,6 +685,7 @@
 		{:else if step === 'review' && proposal && selection && plan && tree}
 			{@const picks = selection}
 			<ErrorBoundary area="knowledge tidy up" context={{ entity_id: proposal.entity.id }}>
+				{@render howFound('border-b border-border px-4 py-1 sm:px-5')}
 				<p class="border-b border-border px-4 py-2.5 text-sm text-muted-foreground sm:px-5">
 					<span class="stamp text-foreground">{proposal.looked_at.toLocaleString()}</span>
 					{proposal.looked_at === 1 ? 'entry' : 'entries'} looked at ·
@@ -974,5 +1110,34 @@
 	   This opens from that card, so its dialog has to sit above it. */
 	:global(body > .modal-root:has(.knowledge-tidy-modal)) {
 		z-index: 10002;
+	}
+
+	/* The candidates being sorted light up one after another, a full pass every few seconds.
+	   Each chip waits its turn (--tidy-chip of --tidy-chips). CSS only: it stops with the row. */
+	.tidy-chip-live {
+		--tidy-pass: max(calc(var(--tidy-chips, 1) * 320ms), 4s);
+		animation: tidy-chip-turn var(--tidy-pass) ease-in-out infinite backwards;
+		animation-delay: calc(var(--tidy-pass) / var(--tidy-chips, 1) * var(--tidy-chip, 0));
+	}
+
+	@keyframes tidy-chip-turn {
+		0%,
+		16%,
+		100% {
+			border-color: hsl(var(--border));
+			background-color: transparent;
+			color: hsl(var(--muted-foreground));
+		}
+		5% {
+			border-color: hsl(var(--accent));
+			background-color: hsl(var(--accent) / 0.12);
+			color: hsl(var(--foreground));
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tidy-chip-live {
+			animation: none;
+		}
 	}
 </style>

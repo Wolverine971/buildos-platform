@@ -9,7 +9,8 @@
 // As the test account (docs/testing/TEST_ACCOUNTS.md): a throwaway project with dated tasks
 // and one class. Checks the header offers "Create project calendar", the setup flow opens
 // (it never presses Create, so nothing is written to the account's Google Calendar), and the
-// calendar zooms day → week → month → 3 months → 6 months → year, with due dates showing.
+// calendar zooms day → week → month → 3 months → 6 months → year, with due dates showing,
+// and (with Google faked in the browser) only your own calendars show behind it by default.
 // Cleans up unless --keep.
 
 import {
@@ -228,6 +229,166 @@ try {
 	);
 	await shot(linkedPage, 'settings-linked');
 	await linkedContext.close();
+
+	// Which Google calendars show: your Gmail on, this project's calendar never doubled,
+	// other projects' calendars off until you turn them on. Google is faked in the browser.
+	const overlayContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+	await overlayContext.addCookies(
+		owner.cookie.split('; ').map((pair) => {
+			const i = pair.indexOf('=');
+			return { name: pair.slice(0, i), value: pair.slice(i + 1), url: base };
+		})
+	);
+	const overlayPage = await overlayContext.newPage();
+	overlayPage.on('pageerror', (error) => errors.push(error.message));
+	const fakeSource = (id, summary, extra = {}) => ({
+		id,
+		providerCalendarId: `${id}@example.com`,
+		summary,
+		summaryOverride: null,
+		timezone: null,
+		colorId: null,
+		backgroundColor: '#7986cb',
+		foregroundColor: null,
+		accessRole: 'owner',
+		isPrimary: false,
+		isHidden: false,
+		isSelectedInGoogle: true,
+		readEnabled: true,
+		availabilityEnabled: true,
+		analysisEnabled: true,
+		syncEnabled: true,
+		providerDeletedAt: null,
+		lastSeenAt: '',
+		isDefaultWriteSource: false,
+		projectId: null,
+		...extra
+	});
+	await overlayPage.route('**/api/integrations/google-calendar/connections', (route) =>
+		route.fulfill({
+			json: {
+				success: true,
+				data: {
+					available: true,
+					maxConnections: 5,
+					defaultWriteCalendarSourceId: null,
+					connections: [
+						{
+							id: 'fake-connection',
+							emailAddress: 'me@example.com',
+							displayName: null,
+							accountLabel: 'Me',
+							status: 'active',
+							connectedAt: '',
+							lastVerifiedAt: null,
+							lastUsedAt: null,
+							sources: [
+								fakeSource('fake-gmail', 'me@example.com', { isPrimary: true }),
+								fakeSource('fake-family', 'Family'),
+								fakeSource('fake-this', 'This project - Tasks', {
+									projectId: project.id
+								}),
+								fakeSource('fake-other', 'Other project - Tasks', {
+									projectId: '00000000-0000-4000-8000-000000000000'
+								})
+							]
+						}
+					]
+				}
+			}
+		})
+	);
+	const today = new Date();
+	const at = (hour) =>
+		new Date(today.getFullYear(), today.getMonth(), today.getDate(), hour).toISOString();
+	const fakeEvent = (sourceId, summary, hour) => ({
+		id: `${sourceId}-event`,
+		providerEventId: `${sourceId}-event`,
+		calendarSourceId: sourceId,
+		contributingCalendarSourceIds: [],
+		connectionId: 'fake-connection',
+		connectionLabel: 'Me',
+		calendarSummary: sourceId,
+		providerCalendarId: `${sourceId}@example.com`,
+		summary,
+		status: 'confirmed',
+		start: { dateTime: at(hour) },
+		end: { dateTime: at(hour + 1) }
+	});
+	await overlayPage.route('**/api/calendar/events?*', (route) =>
+		route.fulfill({
+			json: {
+				success: true,
+				data: {
+					event_count: 3,
+					time_range: { start: at(0), end: at(23) },
+					events: [
+						fakeEvent('fake-gmail', 'Gmail dentist', 9),
+						fakeEvent('fake-this', 'This project standup', 11),
+						fakeEvent('fake-other', 'Other project review', 14)
+					],
+					partial: false,
+					warnings: []
+				}
+			}
+		})
+	);
+	await overlayPage.addInitScript(() =>
+		localStorage.removeItem('buildos:project-calendar-view:v1')
+	);
+	await overlayPage.goto(`${base}/projects/${project.id}?calendar=open`, {
+		waitUntil: 'domcontentloaded',
+		timeout: 90000
+	});
+	const otherProjects = overlayPage.getByRole('button', { name: /^Other projects/ });
+	await otherProjects.waitFor({ timeout: 30000 });
+	// Week view so every event is written out (a month cell folds extras into "+1 more").
+	await overlayPage.getByRole('button', { name: 'Week', exact: true }).click();
+	await overlayPage.waitForTimeout(1500);
+	const overlayText = await overlayPage.locator('body').innerText();
+	check('your Gmail events show by default', overlayText.includes('Gmail dentist'), '');
+	check('other projects stay off by default', !overlayText.includes('Other project review'), '');
+	check(
+		"this project's own Google calendar is not listed as one of yours",
+		!overlayText.includes('This project - Tasks'),
+		''
+	);
+	check(
+		"this project's own Google events are not drawn a second time",
+		!overlayText.includes('This project standup'),
+		''
+	);
+	await shot(overlayPage, 'overlay-default');
+
+	await otherProjects.click();
+	await overlayPage.getByRole('button', { name: 'Other project - Tasks' }).click();
+	await overlayPage.waitForTimeout(600);
+	check(
+		'turning on another project shows its events',
+		(await overlayPage.locator('body').innerText()).includes('Other project review'),
+		''
+	);
+	await shot(overlayPage, 'overlay-other-on');
+
+	await overlayPage.getByRole('button', { name: 'Hide all' }).click();
+	await overlayPage.waitForTimeout(600);
+	const hiddenText = await overlayPage.locator('body').innerText();
+	check(
+		'Hide all hides every calendar',
+		!hiddenText.includes('Gmail dentist') && !hiddenText.includes('Other project review'),
+		''
+	);
+	await overlayPage.getByRole('button', { name: 'Show all' }).click();
+	await overlayPage.waitForTimeout(600);
+	const shownText = await overlayPage.locator('body').innerText();
+	check(
+		'Show all shows every calendar',
+		shownText.includes('Gmail dentist') && shownText.includes('Other project review'),
+		''
+	);
+	await shot(overlayPage, 'overlay-show-all');
+	check('no page errors while choosing calendars', errors.length === 0, errors.join(' | '));
+	await overlayContext.close();
 
 	// Phone: year view still fits.
 	const phone = await browser.newContext({

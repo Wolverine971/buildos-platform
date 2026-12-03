@@ -15,6 +15,12 @@ const AGENT_CHAT_MAX_CONCURRENT_IMAGE_UPLOADS = 2;
 export const AGENT_CHAT_OCR_POLL_INITIAL_DELAY_MS = 2500;
 export const AGENT_CHAT_OCR_POLL_MAX_DELAY_MS = 10_000;
 export const AGENT_CHAT_OCR_POLL_MAX_ATTEMPTS = 10;
+/** A phone on a weak connection can leave a storage upload hanging forever; give up after this. */
+export const AGENT_CHAT_UPLOAD_STALL_MS = 120_000;
+const STALLED_UPLOAD_MESSAGE =
+	'The photo is taking too long to upload. Check your connection, then remove it and try again.';
+const MISSING_FILE_MESSAGE =
+	'This photo never finished uploading. Remove it, then add it again from your device.';
 
 type TimeoutHandle = ReturnType<typeof setTimeout>;
 
@@ -42,6 +48,8 @@ export interface AttachmentControllerDeps {
 	readImageDimensions?(file: File): Promise<{ width: number; height: number } | null>;
 	setTimeoutImpl?(callback: () => void, delay: number): TimeoutHandle;
 	clearTimeoutImpl?(id: TimeoutHandle): void;
+	/** Plain notice (not an error), e.g. a photo that is already attached. */
+	toastInfo?(message: string): void;
 }
 
 function assetRenderPreviewUrl(assetId: string): string {
@@ -65,20 +73,18 @@ export function shouldPollOcrStatus(status: unknown): boolean {
 	return !isTerminalOcrStatus(status);
 }
 
+/**
+ * The label on a photo that is ready to send. Reading the text in a photo happens in the
+ * background and never blocks sending, so every state reads as ready.
+ */
 export function describeAttachmentOcrStatus(status: unknown): string {
 	switch (status) {
 		case 'complete':
-			return 'OCR ready';
 		case 'failed':
-			return 'OCR failed';
 		case 'skipped':
-			return 'OCR skipped';
-		case 'processing':
-			return 'Extracting text...';
-		case 'pending':
-			return 'OCR queued';
+			return 'Ready';
 		default:
-			return 'OCR queued';
+			return 'Ready · reading text';
 	}
 }
 
@@ -162,8 +168,17 @@ export class AttachmentController {
 
 	#deps: AttachmentControllerDeps;
 	#activePreviewUrls = new Set<string>();
-	#uploadQueue: Array<() => Promise<void>> = [];
+	#uploadQueue: Array<{ attachmentId: string; run: () => Promise<void> }> = [];
 	#activeUploadCount = 0;
+	/** Releases the upload slot of a photo still uploading; a removed photo frees its slot at once. */
+	#activeUploadReleases = new Map<string, () => void>();
+	/**
+	 * Project photos this draft uploaded itself. They are saved to the project only when the
+	 * message is sent: removing one, or closing the chat without sending, deletes it so it
+	 * does not turn up later under "Photos in this project".
+	 */
+	#draftOwnedAssetIds = new Set<string>();
+	#lastSentOwnedAssetIds = new Set<string>();
 	#uploadGeneration = 0;
 	#ocrGeneration = 0;
 	#timers = new Set<TimeoutHandle>();
@@ -248,10 +263,10 @@ export class AttachmentController {
 					fileSizeBytes: file.size,
 					previewUrl,
 					status: 'hashing',
-					statusLabel: 'Preparing image...'
+					statusLabel: 'Preparing...'
 				}
 			];
-			this.#enqueueUpload(async () => {
+			this.#enqueueUpload(attachmentId, async () => {
 				if (uploadGeneration !== this.#uploadGeneration) return;
 				await this.#uploadImageAttachment(attachmentId, file, projectId);
 			});
@@ -280,8 +295,11 @@ export class AttachmentController {
 				contentType: asset.content_type || 'image/jpeg',
 				fileSizeBytes: Number(asset.file_size_bytes ?? 0),
 				previewUrl: assetRenderPreviewUrl(asset.id),
-				status: 'ready',
-				statusLabel: describeAttachmentOcrStatus(asset.ocr_status),
+				status: asset.ocr_status === 'pending' ? 'processing' : 'ready',
+				statusLabel:
+					asset.ocr_status === 'pending'
+						? 'Checking...'
+						: describeAttachmentOcrStatus(asset.ocr_status),
 				attachmentKind: 'onto_asset',
 				assetId: asset.id,
 				projectId: asset.project_id,
@@ -295,7 +313,11 @@ export class AttachmentController {
 				extractedTextPreview: compactAttachmentText(asset.extracted_text)
 			}
 		];
-		this.#scheduleDraftOcrPoll(attachmentId, asset.id, asset.ocr_status ?? 'pending');
+		if (asset.ocr_status === 'pending') {
+			void this.#confirmUnreadAsset(attachmentId, asset.id);
+		} else {
+			this.#scheduleDraftOcrPoll(attachmentId, asset.id, asset.ocr_status ?? 'pending');
+		}
 		return true;
 	}
 
@@ -303,6 +325,10 @@ export class AttachmentController {
 		const attachment = this.imageAttachments.find((item) => item.id === attachmentId);
 		this.#revokePreviewUrl(attachment?.previewUrl);
 		this.imageAttachments = this.imageAttachments.filter((item) => item.id !== attachmentId);
+		// A photo still uploading gives its slot to the next one now rather than when
+		// its (possibly stalled) upload ends.
+		this.#activeUploadReleases.get(attachmentId)?.();
+		if (attachment?.assetId) this.#discardDraftOwnedAsset(attachment.assetId);
 	}
 
 	/**
@@ -311,10 +337,24 @@ export class AttachmentController {
 	 */
 	clearDraft(): void {
 		this.#cancelQueuedUploads();
+		// Sent with the message: these photos now belong to the project. Remember which
+		// were the draft's in case the send fails and hands them back.
+		this.#lastSentOwnedAssetIds.clear();
+		for (const attachment of this.imageAttachments) {
+			if (attachment.assetId && this.#draftOwnedAssetIds.delete(attachment.assetId)) {
+				this.#lastSentOwnedAssetIds.add(attachment.assetId);
+			}
+		}
 		this.imageAttachments = [];
 	}
 
+	/** A send that never landed hands its photos back; they are draft photos again. */
 	restoreDraft(attachments: AgentChatImageAttachment[]): void {
+		for (const attachment of attachments) {
+			if (attachment.assetId && this.#lastSentOwnedAssetIds.delete(attachment.assetId)) {
+				this.#draftOwnedAssetIds.add(attachment.assetId);
+			}
+		}
 		this.imageAttachments = attachments;
 		for (const attachment of attachments) {
 			if (isLocalObjectUrl(attachment.previewUrl)) {
@@ -343,6 +383,10 @@ export class AttachmentController {
 	cleanup(): void {
 		this.#cancelQueuedUploads();
 		this.#ocrGeneration += 1;
+		// Closing the chat without sending: photos uploaded only for this draft go away.
+		for (const attachment of this.imageAttachments) {
+			if (attachment.assetId) this.#discardDraftOwnedAsset(attachment.assetId);
+		}
 		this.imageAttachments = [];
 		this.#clearTimers();
 		this.#revokeAllPreviewUrls();
@@ -415,24 +459,119 @@ export class AttachmentController {
 	}
 
 	#scheduleNextUpload(): void {
-		if (this.#activeUploadCount >= AGENT_CHAT_MAX_CONCURRENT_IMAGE_UPLOADS) return;
-		const nextUpload = this.#uploadQueue.shift();
-		if (!nextUpload) return;
+		while (this.#activeUploadCount < AGENT_CHAT_MAX_CONCURRENT_IMAGE_UPLOADS) {
+			const nextUpload = this.#uploadQueue.shift();
+			if (!nextUpload) return;
+			// Removed before its turn came: nothing to upload.
+			if (!this.#hasAttachment(nextUpload.attachmentId)) continue;
 
-		this.#activeUploadCount += 1;
-		void nextUpload()
-			.catch((error) => {
-				this.#deps.logWarn?.('[AgentChat] Image attachment upload failed:', error);
-			})
-			.finally(() => {
+			this.#activeUploadCount += 1;
+			let released = false;
+			const release = () => {
+				if (released) return;
+				released = true;
+				this.#activeUploadReleases.delete(nextUpload.attachmentId);
 				this.#activeUploadCount = Math.max(0, this.#activeUploadCount - 1);
 				this.#scheduleNextUpload();
-			});
+			};
+			this.#activeUploadReleases.set(nextUpload.attachmentId, release);
+			void nextUpload
+				.run()
+				.catch((error) => {
+					this.#deps.logWarn?.('[AgentChat] Image attachment upload failed:', error);
+				})
+				.finally(release);
+		}
 	}
 
-	#enqueueUpload(task: () => Promise<void>): void {
-		this.#uploadQueue.push(task);
+	#enqueueUpload(attachmentId: string, run: () => Promise<void>): void {
+		this.#uploadQueue.push({ attachmentId, run });
 		this.#scheduleNextUpload();
+	}
+
+	/** Deletes a project photo this draft uploaded and never sent. Best effort. */
+	#discardDraftOwnedAsset(assetId: string): void {
+		if (!this.#draftOwnedAssetIds.delete(assetId)) return;
+		void this.#fetch(`/api/onto/assets/${assetId}`, { method: 'DELETE' }).catch(
+			() => undefined
+		);
+	}
+
+	/**
+	 * A project photo whose text was never read may also be one whose file never landed
+	 * (an upload that died part way). The complete endpoint checks the file is there and
+	 * starts reading its text if nothing is reading it yet.
+	 */
+	async #confirmUnreadAsset(attachmentId: string, assetId: string): Promise<void> {
+		const generation = this.#ocrGeneration;
+		try {
+			const response = await this.#fetch(`/api/onto/assets/${assetId}/complete`, {
+				method: 'POST'
+			});
+			const payload = await response.json().catch(() => null);
+			if (generation !== this.#ocrGeneration) return;
+			const current = this.imageAttachments.find((item) => item.id === attachmentId);
+			if (!current || current.assetId !== assetId) return;
+			// Only a definite "the file is not there" blocks the photo. Any other hiccup lets
+			// it through: the photo itself is checked again when the message is sent.
+			if (!response.ok && (response.status === 400 || response.status === 404)) {
+				this.#updateAttachment(attachmentId, {
+					status: 'error',
+					statusLabel: 'Upload never finished',
+					error: MISSING_FILE_MESSAGE
+				});
+				return;
+			}
+			if (!response.ok) {
+				this.#updateAttachment(attachmentId, {
+					status: current.status === 'deduped' ? 'deduped' : 'ready',
+					statusLabel: describeAttachmentOcrStatus(current.ocrStatus)
+				});
+				return;
+			}
+			const asset = payload?.data?.asset;
+			let ocrStatus = current.ocrStatus ?? 'pending';
+			if (asset?.id === assetId) {
+				this.#applyDraftAssetSnapshot(attachmentId, asset);
+				ocrStatus = asset.ocr_status ?? ocrStatus;
+			} else {
+				this.#updateAttachment(attachmentId, {
+					status: current.status === 'deduped' ? 'deduped' : 'ready',
+					statusLabel: describeAttachmentOcrStatus(ocrStatus)
+				});
+			}
+			this.#scheduleDraftOcrPoll(attachmentId, assetId, ocrStatus, 0, generation);
+		} catch {
+			if (generation !== this.#ocrGeneration) return;
+			const current = this.imageAttachments.find((item) => item.id === attachmentId);
+			if (!current || current.assetId !== assetId) return;
+			// Offline or similar: let it through; the photo itself is checked when sent.
+			this.#updateAttachment(attachmentId, {
+				status: current.status === 'deduped' ? 'deduped' : 'ready',
+				statusLabel: describeAttachmentOcrStatus(current.ocrStatus)
+			});
+		}
+	}
+
+	#withStallTimeout<T>(work: Promise<T>): Promise<T> {
+		return new Promise<T>((resolve, reject) => {
+			const timer = this.#setTrackedTimeout(
+				() => reject(new Error(STALLED_UPLOAD_MESSAGE)),
+				AGENT_CHAT_UPLOAD_STALL_MS
+			);
+			work.then(
+				(value) => {
+					(this.#deps.clearTimeoutImpl ?? clearTimeout)(timer);
+					this.#timers.delete(timer);
+					resolve(value);
+				},
+				(error) => {
+					(this.#deps.clearTimeoutImpl ?? clearTimeout)(timer);
+					this.#timers.delete(timer);
+					reject(error);
+				}
+			);
+		});
 	}
 
 	#setTrackedTimeout(callback: () => void, delay: number): TimeoutHandle {
@@ -516,8 +655,9 @@ export class AttachmentController {
 		if (generation !== this.#ocrGeneration) return;
 		if (!this.#deps.getBrowser() || !assetId || !shouldPollOcrStatus(ocrStatus)) return;
 		if (attempt >= AGENT_CHAT_OCR_POLL_MAX_ATTEMPTS) {
+			// Reading the text is slow or stuck; the photo itself still sends.
 			this.#updateAttachment(attachmentId, {
-				statusLabel: 'OCR still running'
+				statusLabel: 'Ready'
 			});
 			return;
 		}
@@ -630,13 +770,21 @@ export class AttachmentController {
 		file: File,
 		projectId: string | null
 	): Promise<void> {
-		// A project asset row this request created whose bytes never landed.
-		let unfinishedAssetId: string | null = null;
+		// A project photo row this upload created. Until the message is sent it belongs to
+		// the draft: removing the photo (even mid-upload) deletes it.
+		let ownedAssetId: string | null = null;
+		// Set once the file's bytes are in storage.
+		let bytesLanded = false;
+		const removedMidUpload = (): boolean => {
+			if (this.#hasAttachment(attachmentId)) return false;
+			if (ownedAssetId) this.#discardDraftOwnedAsset(ownedAssetId);
+			return true;
+		};
 		try {
 			if (!this.#hasAttachment(attachmentId)) return;
 			this.#updateAttachment(attachmentId, {
 				status: 'hashing',
-				statusLabel: 'Preparing image...'
+				statusLabel: 'Preparing...'
 			});
 
 			const [checksumSha256, dimensions] = await Promise.all([
@@ -648,16 +796,13 @@ export class AttachmentController {
 			if (
 				hasDuplicateAttachmentChecksum(this.imageAttachments, attachmentId, checksumSha256)
 			) {
-				this.#updateAttachment(attachmentId, {
-					status: 'error',
-					statusLabel: 'Duplicate image',
-					error: 'This image is already attached to the draft.',
-					checksumSha256
-				});
+				// The same photo twice: keep the first and drop this one, rather than leave a
+				// failed card that blocks sending until it is removed.
+				this.remove(attachmentId);
+				(this.#deps.toastInfo ?? this.#deps.toastError)('That photo is already attached.');
 				return;
 			}
 
-			if (!this.#hasAttachment(attachmentId)) return;
 			this.#updateAttachment(attachmentId, {
 				status: 'uploading',
 				statusLabel: 'Uploading...',
@@ -700,25 +845,32 @@ export class AttachmentController {
 			if (!asset?.id) {
 				throw new Error('Attachment asset metadata missing from server response');
 			}
+			const isProjectAsset = Boolean(asset.project_id) && asset.kind !== 'temporary_file';
+			// A deduped row is shared with earlier messages, so it is never the draft's to
+			// delete, even when the server asks us to re-upload its missing bytes.
+			if (upload && isProjectAsset && !createData?.deduped) {
+				ownedAssetId = asset.id;
+				this.#draftOwnedAssetIds.add(asset.id);
+			}
+			if (removedMidUpload()) return;
 
 			if (upload) {
-				// A deduped row is shared with earlier attachments, so it is never ours
-				// to clean up even when the server asks us to re-upload its bytes.
-				if (asset.project_id && asset.kind !== 'temporary_file' && !createData?.deduped) {
-					unfinishedAssetId = asset.id;
-				}
-				await this.#uploadToSignedStorageUrl({
-					bucket: asset.storage_bucket ?? 'onto-assets',
-					upload,
-					file,
-					contentType: file.type || 'application/octet-stream'
-				});
-				unfinishedAssetId = null;
+				await this.#withStallTimeout(
+					this.#uploadToSignedStorageUrl({
+						bucket: asset.storage_bucket ?? 'onto-assets',
+						upload,
+						file,
+						contentType: file.type || 'application/octet-stream'
+					})
+				);
+				bytesLanded = true;
+				// Removed while uploading: delete it and skip reading its text.
+				if (removedMidUpload()) return;
 
-				if (!asset.project_id || asset.kind === 'temporary_file') {
+				if (!isProjectAsset) {
 					this.#updateAttachment(attachmentId, {
 						status: 'ready',
-						statusLabel: 'Ready to analyze',
+						statusLabel: 'Ready',
 						attachmentKind: 'temporary_file',
 						assetId: asset.id,
 						projectId: null,
@@ -732,7 +884,7 @@ export class AttachmentController {
 
 				this.#updateAttachment(attachmentId, {
 					status: 'processing',
-					statusLabel: 'Queueing OCR...',
+					statusLabel: 'Saving...',
 					attachmentKind: 'onto_asset',
 					assetId: asset.id,
 					projectId: asset.project_id,
@@ -749,8 +901,11 @@ export class AttachmentController {
 				);
 				const completePayload = await completeResponse.json().catch(() => null);
 				if (!completeResponse.ok) {
-					throw new Error(completePayload?.error ?? 'Failed to queue OCR');
+					throw new Error(
+						completePayload?.error ?? 'The photo uploaded but could not be saved.'
+					);
 				}
+				if (removedMidUpload()) return;
 
 				const completedAsset = completePayload?.data?.asset ?? asset;
 				this.#updateAttachment(attachmentId, {
@@ -777,30 +932,39 @@ export class AttachmentController {
 				return;
 			}
 
+			const dedupedOcrStatus = asset.ocr_status ?? 'pending';
 			this.#updateAttachment(attachmentId, {
-				status: 'deduped',
+				status: dedupedOcrStatus === 'pending' ? 'processing' : 'deduped',
 				statusLabel:
-					asset.ocr_status === 'complete'
-						? 'Existing OCR ready'
-						: describeAttachmentOcrStatus(asset.ocr_status),
+					dedupedOcrStatus === 'pending'
+						? 'Checking...'
+						: describeAttachmentOcrStatus(dedupedOcrStatus),
 				attachmentKind: 'onto_asset',
 				assetId: asset.id,
 				projectId: asset.project_id,
 				storageBucket: asset.storage_bucket ?? null,
 				storagePath: asset.storage_path ?? null,
-				ocrStatus: asset.ocr_status ?? 'pending',
+				ocrStatus: dedupedOcrStatus,
 				extractionSummary: compactAttachmentText(asset.extraction_summary, 700),
 				extractedTextPreview: compactAttachmentText((asset as any).extracted_text)
 			});
-			this.#scheduleDraftOcrPoll(attachmentId, asset.id, asset.ocr_status ?? 'pending');
-		} catch (error) {
-			if (unfinishedAssetId) {
-				// Best effort: drop the empty row so it does not linger in the project.
-				// The server also repairs such rows on the next attach of the same image.
-				void this.#fetch(`/api/onto/assets/${unfinishedAssetId}`, {
-					method: 'DELETE'
-				}).catch(() => undefined);
+			if (dedupedOcrStatus === 'pending') {
+				// An earlier copy whose text was never read: make sure its file is there and
+				// that something is reading it.
+				await this.#confirmUnreadAsset(attachmentId, asset.id);
+				const current = this.imageAttachments.find((item) => item.id === attachmentId);
+				if (current?.status === 'ready')
+					this.#updateAttachment(attachmentId, { status: 'deduped' });
+				return;
 			}
+			this.#scheduleDraftOcrPoll(attachmentId, asset.id, dedupedOcrStatus);
+		} catch (error) {
+			if (ownedAssetId && !bytesLanded) {
+				// Drop the empty row so it does not linger in the project. The server also
+				// repairs such rows on the next attach of the same photo.
+				this.#discardDraftOwnedAsset(ownedAssetId);
+			}
+			if (!this.#hasAttachment(attachmentId)) return;
 			const message =
 				error instanceof Error ? error.message : 'Failed to upload image attachment';
 			this.#updateAttachment(attachmentId, {

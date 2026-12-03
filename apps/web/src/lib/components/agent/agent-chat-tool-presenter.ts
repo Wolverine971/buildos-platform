@@ -1948,7 +1948,7 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 			action: 'Loading BuildOS usage guide'
 		}),
 		delegate_task: (args) => ({
-			action: 'Delegating background agent',
+			action: args?.schedule ? 'Scheduling a background job' : 'Delegating background agent',
 			target: delegatedTaskTarget(args)
 		}),
 		commit_change_set: (args) => ({

@@ -1170,7 +1170,7 @@
 						aria-pressed={show === 'workspace'}
 						onclick={() => setShow('workspace')}
 					>
-						Workspace{#if looseCount !== null}<span class="n">{looseCount}</span>{/if}
+						Unsorted{#if looseCount !== null}<span class="n">{looseCount}</span>{/if}
 					</button>
 					<button
 						type="button"
@@ -1206,7 +1206,7 @@
 				{/if}
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 					{#if loose}
-						<h2 class="section-title">
+						<h2 class="section-title projects-title">
 							Projects <span class="section-count"
 								>{loadingCount === null ? tiles.length : '…'}</span
 							>
@@ -1560,6 +1560,10 @@
 		.home.split[data-show='projects'] .pane {
 			display: none;
 		}
+		/* The switch above already names this side and counts it. */
+		.home.split:not([data-show='both']) .projects-title {
+			display: none;
+		}
 	}
 	@media (min-width: 1024px) {
 		.home.split {
@@ -1601,9 +1605,15 @@
 		grid-auto-flow: row dense;
 		gap: var(--cell-gap);
 	}
+	/* Phones: three across, so a name gets about fifteen characters a line and three lines
+	   before it's cut, instead of a few letters. */
 	@media (max-width: 639px) {
 		.grid-tiles {
-			--cell-min: 76px;
+			--cell-min: 96px;
+		}
+		.tile-link .label {
+			-webkit-line-clamp: 3;
+			line-clamp: 3;
 		}
 	}
 	/* A parent and its nested projects: a tinted box over a run of grid cells (subgrid), so

@@ -41,6 +41,7 @@ function createAdmin(options: {
 	sources?: QueryResult;
 	preferences?: QueryResult;
 	legacy?: QueryResult;
+	projectCalendars?: QueryResult;
 }) {
 	const queries = {
 		user_calendar_connections: createQuery(
@@ -55,7 +56,8 @@ function createAdmin(options: {
 		calendar_access_audit_events: createQuery(),
 		user_calendar_sources: createQuery(options.sources ?? { data: [], error: null }),
 		user_calendar_preferences: createQuery(options.preferences ?? { data: null, error: null }),
-		user_calendar_tokens: createQuery(options.legacy)
+		user_calendar_tokens: createQuery(options.legacy),
+		project_calendars: createQuery(options.projectCalendars ?? { data: [], error: null })
 	};
 	const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
 	return {
@@ -256,6 +258,68 @@ describe('GoogleCalendarConnectionService', () => {
 		await service.listConnections('user-1');
 
 		expect(queries.user_calendar_sources.is).toHaveBeenCalledWith('provider_deleted_at', null);
+	});
+
+	it('tags BuildOS project calendars so a project view can keep them off by default', async () => {
+		const sourceRow = (id: string, providerCalendarId: string) => ({
+			id,
+			connection_id: 'connection-1',
+			provider_calendar_id: providerCalendarId,
+			summary: id,
+			is_primary: id === 'gmail',
+			access_role: 'owner',
+			read_enabled: true
+		});
+		const { admin } = createAdmin({
+			connection: {
+				data: [
+					{
+						id: 'connection-1',
+						user_id: 'user-1',
+						email_address: 'calendar@example.com',
+						account_label: 'Calendar',
+						status: 'active',
+						connected_at: '2026-08-11T16:00:00.000Z'
+					}
+				],
+				error: null
+			},
+			sources: {
+				data: [
+					sourceRow('gmail', 'calendar@example.com'),
+					sourceRow('linked', 'linked@group.calendar.google.com'),
+					sourceRow('older', 'older@group.calendar.google.com')
+				],
+				error: null
+			},
+			// The same rows answer both lookups: by linked source and by Google calendar id.
+			projectCalendars: {
+				data: [
+					{ project_id: 'project-a', calendar_source_id: 'linked', calendar_id: 'x' },
+					{ project_id: 'project-c', calendar_source_id: 'gmail', calendar_id: 'y' },
+					{
+						project_id: 'project-b',
+						calendar_source_id: null,
+						calendar_id: 'older@group.calendar.google.com'
+					}
+				],
+				error: null
+			}
+		});
+		const service = new GoogleCalendarConnectionService(admin, {
+			dedicatedClientId: 'calendar-client',
+			dedicatedClientSecret: 'calendar-secret'
+		});
+
+		const payload = await service.listConnections('user-1');
+
+		expect(
+			payload.connections[0]?.sources.map((source) => [source.id, source.projectId])
+		).toEqual([
+			['gmail', null],
+			['linked', 'project-a'],
+			['older', 'project-b']
+		]);
 	});
 
 	it('refreshes a migrated credential with the shared login client and preserves its client kind', async () => {

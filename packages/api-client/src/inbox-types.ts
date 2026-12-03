@@ -139,7 +139,9 @@ export type InboxChatSessionResponse = {
 
 export type CleanupDecisionRequest = {
 	suggestion_id: string;
-	action: 'approve' | 'dismiss' | 'address';
+	/** `choose`: one answer on a decision card, named by `choice_id`. */
+	action: 'approve' | 'dismiss' | 'address' | 'choose';
+	choice_id?: string;
 	expected_fingerprint?: string | null;
 	reason?: 'not_relevant' | 'wrong_evidence' | 'intentional' | 'too_risky' | 'other';
 	note?: string;

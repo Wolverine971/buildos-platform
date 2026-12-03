@@ -310,11 +310,8 @@ export function withAuditRecommendationTargets(
 			const record = ref.entity_id ? targets.get(ref.entity_id) : undefined;
 			if (record?.entity_id) cited.set(record.entity_id, record);
 		}
-		// A change is made to the record the model named and nothing else: the only cited
-		// record is often the one that replaced it, so it is never guessed as the target.
-		const target =
-			named ??
-			(!recommendation.change && cited.size === 1 ? [...cited.values()][0] : undefined);
+		// The record the model named, or the one record it cited when it named none.
+		const target = named ?? (cited.size === 1 ? [...cited.values()][0] : undefined);
 		if (!target?.entity_id) continue;
 		const evidenceRefs = recommendation.evidence_refs ?? [];
 		targeted.push({

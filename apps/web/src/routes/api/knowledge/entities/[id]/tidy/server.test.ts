@@ -44,7 +44,8 @@ const ORG = '44444444-4444-4444-8444-444444444444';
 
 async function send(handler: any, id: string, user: { id: string } | null = { id: USER }) {
 	const locals = { safeGetSession: async () => ({ user }), supabase: {} };
-	const response = await handler({ params: { id }, locals } as any);
+	const url = new URL(`https://build-os.com/api/knowledge/entities/${id}/tidy`);
+	const response = await handler({ params: { id }, locals, url } as any);
 	return { status: response.status, body: await response.json() };
 }
 
@@ -93,6 +94,58 @@ describe('POST /api/knowledge/entities/:id/tidy', () => {
 		const { status, body } = await send(POST, ORG);
 		expect(status).toBe(500);
 		expect(JSON.stringify(body)).toContain('Nothing was changed');
+	});
+});
+
+describe('POST /api/knowledge/entities/:id/tidy?stream=1', () => {
+	const stream = async (id: string, user: { id: string } | null = { id: USER }) => {
+		const url = new URL(`https://build-os.com/api/knowledge/entities/${id}/tidy?stream=1`);
+		const locals = { safeGetSession: async () => ({ user }), supabase: {} };
+		const response = await POST({ params: { id }, locals, url } as any);
+		const text = await response.text();
+		return {
+			response,
+			lines: text
+				.trim()
+				.split('\n\n')
+				.map((frame) => JSON.parse(frame.replace(/^data: /, '')))
+		};
+	};
+
+	it('sends each step as it happens, then the proposal', async () => {
+		runTidy.mockImplementation(async (input: any) => {
+			input.onProgress({ step: 'scan', organizations: 1145, found: 32 });
+			input.onProgress({ step: 'gather', state: 'start', names: 1145 });
+			return { proposal: { looked_at: 65 }, cost_usd: 0.002, runs_left: 29 };
+		});
+		const { response, lines } = await stream(ORG);
+		expect(response.headers.get('content-type')).toContain('text/event-stream');
+		expect(lines).toEqual([
+			{ type: 'progress', step: 'scan', organizations: 1145, found: 32 },
+			{ type: 'progress', step: 'gather', state: 'start', names: 1145 },
+			{ type: 'done', data: { proposal: { looked_at: 65 }, cost_usd: 0.002, runs_left: 29 } }
+		]);
+	});
+
+	it('ends with the reason in plain words when the run fails or the day is used up', async () => {
+		runTidy.mockRejectedValueOnce(new TidyLimitError("You have used today's 30 tidy-ups."));
+		expect((await stream(ORG)).lines).toEqual([
+			{ type: 'error', status: 429, message: "You have used today's 30 tidy-ups." }
+		]);
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		runTidy.mockRejectedValueOnce(new Error('provider timeout'));
+		const failed = (await stream(ORG)).lines;
+		expect(failed).toHaveLength(1);
+		expect(failed[0]).toMatchObject({ type: 'error', status: 500 });
+		expect(failed[0].message).toContain('Nothing was changed');
+		expect(failed[0].message).not.toContain('provider timeout');
+	});
+
+	it('still refuses before any stream starts', async () => {
+		const url = new URL(`https://build-os.com/api/knowledge/entities/${ORG}/tidy?stream=1`);
+		const locals = { safeGetSession: async () => ({ user: null }), supabase: {} };
+		expect((await POST({ params: { id: ORG }, locals, url } as any)).status).toBe(401);
+		expect(runTidy).not.toHaveBeenCalled();
 	});
 });
 

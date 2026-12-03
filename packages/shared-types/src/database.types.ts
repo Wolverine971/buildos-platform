@@ -4944,6 +4944,7 @@ export type Database = {
           schedule_time_of_day: string | null
           schedule_timezone: string
           scope_mode: string
+          source_session_id: string | null
           updated_at: string
           user_id: string
         }
@@ -4971,6 +4972,7 @@ export type Database = {
           schedule_time_of_day?: string | null
           schedule_timezone?: string
           scope_mode?: string
+          source_session_id?: string | null
           updated_at?: string
           user_id: string
         }
@@ -4997,6 +4999,7 @@ export type Database = {
           schedule_time_of_day?: string | null
           schedule_timezone?: string
           scope_mode?: string
+          source_session_id?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -5013,6 +5016,13 @@ export type Database = {
             columns: ["project_id"]
             isOneToOne: false
             referencedRelation: "onto_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_operatives_source_session_id_fkey"
+            columns: ["source_session_id"]
+            isOneToOne: false
+            referencedRelation: "chat_sessions"
             referencedColumns: ["id"]
           },
           {
@@ -15943,6 +15953,61 @@ export type Database = {
           },
         ]
       }
+      knowledge_merge_undo: {
+        Row: {
+          batch_id: string | null
+          before: NonNullable<Json>
+          created: NonNullable<Json>
+          created_at: string
+          history_id: string | null
+          id: string
+          kept_id: string
+          merged_id: string
+          owner_user_id: string
+          undone_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          batch_id?: string | null
+          before: NonNullable<Json>
+          created: NonNullable<Json>
+          created_at?: string
+          history_id?: string | null
+          id?: string
+          kept_id: string
+          merged_id: string
+          owner_user_id: string
+          undone_at?: string | null
+        }
+        Update: {
+          batch_id?: string | null
+          before?: NonNullable<Json>
+          created?: NonNullable<Json>
+          created_at?: string
+          history_id?: string | null
+          id?: string
+          kept_id?: string
+          merged_id?: string
+          owner_user_id?: string
+          undone_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_merge_undo_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_tidy_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_merge_undo_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       knowledge_name_mentions: {
         Row: {
           candidate_ids: string[]
@@ -16492,6 +16557,42 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "knowledge_sources_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      knowledge_tidy_batches: {
+        Row: {
+          actions: NonNullable<Json>
+          created_at: string
+          entity_id: string | null
+          id: string
+          owner_user_id: string
+          undone_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actions?: NonNullable<Json>
+          created_at?: string
+          entity_id?: string | null
+          id?: string
+          owner_user_id: string
+          undone_at?: string | null
+        }
+        Update: {
+          actions?: NonNullable<Json>
+          created_at?: string
+          entity_id?: string | null
+          id?: string
+          owner_user_id?: string
+          undone_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_tidy_batches_owner_user_id_fkey"
             columns: ["owner_user_id"]
             isOneToOne: false
             referencedRelation: "users"
@@ -30817,6 +30918,33 @@ export type Database = {
         Args: { p_keep: string; p_merge: string; p_viewer?: string }
         Returns: Json
       }
+      knowledge_merge_entities_undoable: {
+        Args: {
+          p_batch?: string
+          p_keep: string
+          p_merge: string
+          p_viewer?: string
+        }
+        Returns: Json
+      }
+      knowledge_merge_rows_diff: {
+        Args: {
+          p_after: Json
+          p_before: Json
+          p_ignore?: string[]
+          p_key: string[]
+        }
+        Returns: Json
+      }
+      knowledge_merge_state: {
+        Args: {
+          p_keep: string
+          p_key_scope?: string[]
+          p_merge: string
+          p_viewer?: string
+        }
+        Returns: Json
+      }
       knowledge_org_people: {
         Args: { p_org_ids: string[]; p_viewer?: string }
         Returns: {
@@ -30940,6 +31068,10 @@ export type Database = {
         Returns: boolean
       }
       knowledge_undo_import: { Args: { p_run_id: string }; Returns: Json }
+      knowledge_undo_merge: {
+        Args: { p_undo: string; p_viewer?: string }
+        Returns: Json
+      }
       knowledge_validate_share_terms: {
         Args: {
           p_duration: string

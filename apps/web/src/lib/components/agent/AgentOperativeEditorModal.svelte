@@ -22,7 +22,7 @@
 
 	type ContextType = 'global' | 'project';
 	type ScopeMode = 'read_only' | 'read_write';
-	type ScheduleFrequency = 'daily' | 'weekly';
+	type ScheduleFrequency = 'once' | 'daily' | 'weekly';
 
 	interface ProjectOption {
 		id: string;
@@ -65,6 +65,8 @@
 	let scheduleEnabled = $state(false);
 	let scheduleFrequency = $state<ScheduleFrequency>('daily');
 	let scheduleTime = $state('09:00');
+	/** The day a one-time job runs, YYYY-MM-DD. */
+	let scheduleDate = $state('');
 	let scheduleDay = $state(1);
 	let scheduleTimezone = $state('UTC');
 	let showAdvanced = $state(false);
@@ -81,6 +83,7 @@
 		Boolean(trimmedGoal) &&
 			(contextType !== 'project' || Boolean(projectId)) &&
 			(!scheduleEnabled || Boolean(scheduleTime.trim())) &&
+			(!scheduleEnabled || scheduleFrequency !== 'once' || Boolean(scheduleDate)) &&
 			!submitting &&
 			(contextType !== 'project' || !projectsLoading)
 	);
@@ -129,10 +132,17 @@
 		scopeMode = row?.scope_mode === 'read_write' ? 'read_write' : 'read_only';
 		review = row?.scope_mode === 'read_write' ? (row.review_required ?? false) : false;
 		scheduleEnabled = row?.schedule_enabled ?? false;
-		scheduleFrequency = row?.schedule_frequency === 'weekly' ? 'weekly' : 'daily';
+		scheduleFrequency =
+			row?.schedule_frequency === 'weekly' || row?.schedule_frequency === 'once'
+				? row.schedule_frequency
+				: 'daily';
 		scheduleTime = (row?.schedule_time_of_day ?? '09:00:00').slice(0, 5);
 		scheduleDay = row?.schedule_day_of_week ?? 1;
 		scheduleTimezone = row?.schedule_timezone ?? localTimezone;
+		scheduleDate =
+			row?.schedule_frequency === 'once' && row.next_run_at
+				? dayIn(row.next_run_at, scheduleTimezone)
+				: dayIn(new Date(Date.now() + 86_400_000), scheduleTimezone);
 		showAdvanced = Boolean(
 			row &&
 				(row.scope_mode === 'read_write' ||
@@ -143,6 +153,20 @@
 		);
 		submitting = false;
 		formError = null;
+	}
+
+	/** The calendar day (YYYY-MM-DD) an instant falls on in a timezone. */
+	function dayIn(at: string | Date, timezone: string): string {
+		try {
+			return new Intl.DateTimeFormat('en-CA', {
+				timeZone: timezone || 'UTC',
+				year: 'numeric',
+				month: '2-digit',
+				day: '2-digit'
+			}).format(new Date(at));
+		} catch {
+			return '';
+		}
 	}
 
 	function segmentClass(active: boolean): string {
@@ -227,6 +251,7 @@
 				frequency: scheduleFrequency,
 				time_of_day: `${scheduleTime}:00`,
 				day_of_week: scheduleFrequency === 'weekly' ? scheduleDay : null,
+				date: scheduleFrequency === 'once' ? scheduleDate : undefined,
 				timezone: scheduleTimezone.trim() || 'UTC'
 			}
 		};
@@ -494,10 +519,29 @@
 							disabled={submitting}
 							class={inputClass()}
 						>
+							<option value="once">Once</option>
 							<option value="daily">Daily</option>
 							<option value="weekly">Weekly</option>
 						</select>
 					</div>
+					{#if scheduleFrequency === 'once'}
+						<div class="space-y-2">
+							<label
+								for={`${formId}-date`}
+								class="text-sm font-medium text-foreground"
+							>
+								Day
+							</label>
+							<input
+								id={`${formId}-date`}
+								type="date"
+								bind:value={scheduleDate}
+								disabled={submitting}
+								required
+								class={inputClass()}
+							/>
+						</div>
+					{/if}
 					<div class="space-y-2">
 						<label for={`${formId}-time`} class="text-sm font-medium text-foreground">
 							Time

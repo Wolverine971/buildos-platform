@@ -6,8 +6,9 @@
 //   -> { view }: the change set, every executable row re-verified against the live project.
 //
 // POST /api/onto/projects/[id]/cleanup
-//   body: { decisions: [{ suggestion_id, action: 'approve' | 'dismiss' | 'address',
-//           expected_fingerprint?, reason?, note? }] }
+//   body: { decisions: [{ suggestion_id, action: 'approve' | 'dismiss' | 'address' | 'choose',
+//           choice_id?, expected_fingerprint?, reason?, note? }] }
+//   'choose' picks one answer on an audit decision card; only that answer's changes apply.
 //   -> { outcomes, view }. Decisions apply one at a time through decideProjectSuggestion, so
 //   each keeps its own verification, result and trail, and one failure never stops the rest.
 //   An approval carries the fingerprint the card showed; a change revised since then comes
@@ -40,14 +41,19 @@ const MAX_CLEANUP_DECISIONS = 40;
 const decisionSchema = z
 	.object({
 		suggestion_id: z.string().trim().min(1).max(128),
-		action: z.enum(['approve', 'dismiss', 'address']),
+		action: z.enum(['approve', 'dismiss', 'address', 'choose']),
+		choice_id: z.string().trim().min(1).max(32).optional(),
 		expected_fingerprint: z.string().trim().max(256).nullable().optional(),
 		reason: z
 			.enum(['not_relevant', 'wrong_evidence', 'intentional', 'too_risky', 'other'])
 			.optional(),
 		note: z.string().max(1000).optional()
 	})
-	.strict();
+	.strict()
+	.refine((decision) => decision.action !== 'choose' || Boolean(decision.choice_id), {
+		message: 'choice_id is required to choose an answer',
+		path: ['choice_id']
+	});
 
 const cleanupDecisionSchema = z
 	.object({
@@ -106,6 +112,7 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 			approve_count: decisions.filter((decision) => decision.action === 'approve').length,
 			dismiss_count: decisions.filter((decision) => decision.action === 'dismiss').length,
 			address_count: decisions.filter((decision) => decision.action === 'address').length,
+			choose_count: decisions.filter((decision) => decision.action === 'choose').length,
 			applied: count('applied'),
 			failed: count('failed'),
 			changed: count('changed'),

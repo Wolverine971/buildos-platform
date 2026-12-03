@@ -52,11 +52,14 @@
 		active,
 		tab,
 		onTabChange,
+		focusOperativeId = null,
 		loading = $bindable(false)
 	}: {
 		/** True while this view is on screen; loads fresh data each time it turns on. */
 		active: boolean;
 		tab: AgentWorkTab;
+		/** A saved job to open in its editor as soon as it has loaded, once. */
+		focusOperativeId?: string | null;
 		onTabChange?: (tab: AgentWorkTab) => void;
 		loading?: boolean;
 	} = $props();
@@ -100,6 +103,16 @@
 		)
 	);
 
+	// Opened from a "Coming up" row: open that job's editor once it is in the list.
+	let focusedOperativeId: string | null = null;
+	$effect(() => {
+		if (!focusOperativeId || focusedOperativeId === focusOperativeId) return;
+		const operative = $agentOperativesStore.get(focusOperativeId);
+		if (!operative) return;
+		focusedOperativeId = focusOperativeId;
+		openEditOperative(operative);
+	});
+
 	let selectedRun = $derived(selectedRunId ? ($workRunsStore.get(selectedRunId) ?? null) : null);
 	let selectedNotification = $derived(
 		selectedRun ? synthesizeAgentRunNotification(selectedRun) : null
@@ -138,9 +151,11 @@
 		if (!operative.schedule_enabled) return 'Manual';
 		const time = (operative.schedule_time_of_day ?? '').slice(0, 5);
 		const base =
-			operative.schedule_frequency === 'weekly'
-				? `Weekly ${dayLabel(operative.schedule_day_of_week)} ${time}`
-				: `Daily ${time}`;
+			operative.schedule_frequency === 'once'
+				? `Once at ${time}`
+				: operative.schedule_frequency === 'weekly'
+					? `Weekly ${dayLabel(operative.schedule_day_of_week)} ${time}`
+					: `Daily ${time}`;
 		if (!operative.next_run_at) return base;
 		try {
 			return `${base} · ${formatDistanceToNow(new Date(operative.next_run_at), {

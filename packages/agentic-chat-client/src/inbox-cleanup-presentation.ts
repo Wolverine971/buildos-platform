@@ -15,7 +15,8 @@ import type {
 	ProjectCleanupView
 } from '@buildos/shared-types';
 
-export type CleanupDecisionAction = 'approve' | 'dismiss' | 'address';
+/** `choose`: one answer on a decision card, named by `choice_id`. */
+export type CleanupDecisionAction = 'approve' | 'dismiss' | 'address' | 'choose';
 
 export type CleanupDismissReason =
 	| 'not_relevant'
@@ -27,6 +28,7 @@ export type CleanupDismissReason =
 export type CleanupDecision = {
 	suggestion_id: string;
 	action: CleanupDecisionAction;
+	choice_id?: string;
 	expected_fingerprint?: string | null;
 	reason?: CleanupDismissReason;
 	note?: string;
@@ -220,6 +222,18 @@ export function dismissDecisionsFor(
 	}));
 }
 
+/** Pick one answer on a decision card: every row of the item gets the same pick. */
+export function chooseDecisionsFor(item: ProjectCleanupItem, choiceId: string): CleanupDecision[] {
+	// The stamp of the answer on screen: the server refuses the pick if the card changed since.
+	const stamp = item.decision?.choices.find((choice) => choice.id === choiceId)?.stamp ?? null;
+	return item.rows.map((row) => ({
+		suggestion_id: row.suggestion_id,
+		action: 'choose' as const,
+		choice_id: choiceId,
+		...(stamp ? { expected_fingerprint: stamp } : {})
+	}));
+}
+
 export function addressDecisionsFor(item: ProjectCleanupItem): CleanupDecision[] {
 	return item.rows.map((row) => ({
 		suggestion_id: row.suggestion_id,
@@ -366,7 +380,8 @@ const ANSWER_ACTIONS = new Set<ProjectCleanupAnswerAction>([
 	'dismiss',
 	'done',
 	'note',
-	'chat'
+	'chat',
+	'choose'
 ]);
 
 export const CLEANUP_KEEP_EFFECT = 'Nothing changes.';
@@ -387,6 +402,28 @@ export function defaultPathAsk(item: ProjectCleanupItem): ProjectCleanupAsk {
 				recommended: false
 			}
 		]
+	};
+}
+
+/**
+ * A decision card's question with its own answers (audit, 2026-12-03): each button picks one
+ * answer, says what it does, and "Keep as is" is one of them. Null for any other item.
+ */
+export function decisionPathAsk(item: ProjectCleanupItem): ProjectCleanupAsk | null {
+	const decision = item.decision;
+	if (!decision?.choices?.some((choice) => !choice.keep)) return null;
+	return {
+		id: `decision:${item.id}`,
+		question: decision.question,
+		context: decision.context ?? null,
+		item_ids: [item.id],
+		answers: decision.choices.map((choice) => ({
+			label: choice.label,
+			effect: choice.does,
+			action: 'choose' as const,
+			recommended: choice.id === decision.recommended_choice_id,
+			choice_id: choice.id
+		}))
 	};
 }
 
@@ -435,7 +472,7 @@ export function groupCleanupByAsk(view: ProjectCleanupView | null): CleanupAskBl
 			case 'path':
 				blocks.paths.push({
 					key: `item:${item.id}`,
-					ask: defaultPathAsk(item),
+					ask: decisionPathAsk(item) ?? defaultPathAsk(item),
 					items: [item],
 					fromItem: true
 				});

@@ -168,6 +168,11 @@
   database). Wait and retry. If the 502 came from the query step of a real apply, check what
   exists before running the file again: it may have run.
 - `supabase db query -f` with several statements prints only the last result. One SELECT per file.
+- Browser console after restarting the dev server in one session: a `lifecycle_outside_component`
+  error from the root layout, with two different `buildos-vite-cache/<n>` folders in the stack, is
+  the old tab mixing two copies of the Svelte runtime. Reload the tab on the fresh server before
+  believing it. Read the console with a narrow pattern and a small limit: one such error is
+  thousands of lines.
 - Code that ships before its migration: a signed-in client's INSERT into a table that is not
   there yet comes back as an error with no `code` and no message (`{}`), while a SELECT on the
   same table gives `42P01` and a missing function gives `PGRST202`. Probe with a read before
@@ -218,6 +223,17 @@
   Rebuild the package (`pnpm exec tsup` in it) before a paid run that exercises a `src` change,
   and grep `dist/` for a string from the edit. Vitest reads `src`, so tests pass while the script
   runs old code.
+- `apps/worker/scripts/*.ts` compile as CommonJS: no top-level `await` (wrap in `main()`), and
+  `@playwright/test` is a web dependency (load it with `createRequire` from
+  `apps/web/package.json`; `apps/worker/scripts/audit-decision-e2e.ts` does).
+- A fixture `project_suggestions` row needs a parent (`run_id` or `freshness_scan_id`, check
+  `project_suggestions_parent_check`): insert a `project_loop_runs` row with `status:
+'completed'` (never `queued`, which a worker picks up). The Inbox lists only what
+  `syncInboxItemForProjectCleanup` indexed, so call it after inserting, as the audit does.
+- Unit tests that hand-build `LoopOperation` args can encode a bug the answer check would catch:
+  `verifyProjectSuggestionIntegrity` drops any operation without `args.project_id`
+  (OPERATION_PROJECT_MISMATCH). Run new operation shapes through the real check once (the audit
+  decision e2e found date, block and goal answers all dropped this way, 2026-12-03).
 - `packages/shared-agent-ops` builds one bundle per entry point (`splitting: false`), so a class
   exported from one entry (`doc-tree-plan.apply`) and thrown by another (`doc-tree-plan.store`)
   is two different classes in `dist/`: `instanceof` across entry points is always false in

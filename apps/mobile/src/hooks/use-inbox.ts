@@ -7,6 +7,7 @@
 import {
 	addressDecisionsFor,
 	approveDecisionsFor,
+	chooseDecisionsFor,
 	CLEANUP_CHANGED_MESSAGE,
 	cleanupAnswerNote,
 	dismissDecisionsFor,
@@ -364,6 +365,18 @@ export function useInbox() {
 					kind: 'cleanupItems',
 					ids: entry.items.map((line) => line.id)
 				});
+				return;
+			}
+			if (answer.action === 'choose') {
+				// A decision card: only the picked answer's changes apply.
+				const choiceId = answer.choice_id;
+				if (!choiceId) return;
+				queueCleanup(
+					projectId,
+					entry.items,
+					entry.items.flatMap((line) => chooseDecisionsFor(line, choiceId)),
+					copy
+				);
 				return;
 			}
 			const targets =

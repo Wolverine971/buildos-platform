@@ -1090,3 +1090,130 @@ describe('document text edits', () => {
 		);
 	});
 });
+
+describe('audit decision changes (2026-12-03)', () => {
+	function decisionTables() {
+		const tables = scalarTables();
+		tables.onto_projects = [
+			...(tables.onto_projects ?? []),
+			{
+				id: 'project-2',
+				name: 'LA Industrial Services',
+				kind: 'project',
+				deleted_at: null,
+				archived_at: null
+			},
+			{
+				id: 'project-gone',
+				name: 'Old',
+				kind: 'project',
+				deleted_at: '2026-01-01',
+				archived_at: null
+			}
+		];
+		tables.onto_project_members = [
+			{
+				project_id: projectId,
+				actor_id: 'actor-you',
+				removed_at: null,
+				actor: { id: 'actor-you', name: 'DJ' }
+			},
+			{
+				project_id: projectId,
+				actor_id: 'actor-phil',
+				removed_at: null,
+				actor: { id: 'actor-phil', name: 'Phil' }
+			},
+			{
+				project_id: projectId,
+				actor_id: 'actor-left',
+				removed_at: '2026-01-01',
+				actor: { id: 'actor-left', name: 'Gone' }
+			}
+		];
+		tables.onto_task_assignees = [
+			{ project_id: projectId, task_id: 'task-1', assignee_actor_id: 'actor-phil' }
+		];
+		return tables;
+	}
+
+	it('decodes an assignee change for active members, with names before and after', async () => {
+		const result = await verifyProjectSuggestionIntegrity(
+			createSupabaseMock(decisionTables()),
+			{
+				projectId,
+				operations: [taskOp({ assignee_actor_ids: ['actor-you'] })]
+			}
+		);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.summary.operations[0]).toMatchObject({
+			summary: 'Assign task "Resolve launch conflict" to DJ.',
+			changes: [{ label: 'Assigned to', before: 'Phil', value: 'DJ' }]
+		});
+	});
+
+	it('refuses an assignee who left the project, and an assignee list that changes nothing', async () => {
+		const left = await verifyProjectSuggestionIntegrity(createSupabaseMock(decisionTables()), {
+			projectId,
+			operations: [taskOp({ assignee_actor_ids: ['actor-left'] })]
+		});
+		expect(left).toMatchObject({ ok: false, diagnostic: { code: 'INVALID_OPERATION' } });
+		const same = await verifyProjectSuggestionIntegrity(createSupabaseMock(decisionTables()), {
+			projectId,
+			operations: [taskOp({ assignee_actor_ids: ['actor-phil'] })]
+		});
+		expect(same).toMatchObject({ ok: false, diagnostic: { code: 'NO_OP_OPERATION' } });
+	});
+
+	it('decodes moving a task to another project and fingerprints the destination', async () => {
+		const op = (destination: string): LoopOperation => ({
+			tool: 'move_onto_task_to_project',
+			args: { project_id: projectId, task_id: 'task-1', destination_project_id: destination }
+		});
+		const result = await verifyProjectSuggestionIntegrity(
+			createSupabaseMock(decisionTables()),
+			{
+				projectId,
+				operations: [op('project-2')]
+			}
+		);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.summary.operations[0]).toMatchObject({
+			action: 'move',
+			summary: 'Move task "Resolve launch conflict" to LA Industrial Services.'
+		});
+		for (const destination of ['project-gone', projectId, 'project-missing']) {
+			const refused = await verifyProjectSuggestionIntegrity(
+				createSupabaseMock(decisionTables()),
+				{ projectId, operations: [op(destination)] }
+			);
+			expect(refused).toMatchObject({
+				ok: false,
+				diagnostic: { code: 'INVALID_DESTINATION' }
+			});
+		}
+	});
+
+	it('refuses extra arguments on a task move', async () => {
+		const result = await verifyProjectSuggestionIntegrity(
+			createSupabaseMock(decisionTables()),
+			{
+				projectId,
+				operations: [
+					{
+						tool: 'move_onto_task_to_project',
+						args: {
+							project_id: projectId,
+							task_id: 'task-1',
+							destination_project_id: 'project-2',
+							title: 'Renamed'
+						}
+					}
+				]
+			}
+		);
+		expect(result).toMatchObject({ ok: false, diagnostic: { code: 'INVALID_OPERATION' } });
+	});
+});

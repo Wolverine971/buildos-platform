@@ -431,3 +431,156 @@ describe('delegate_task <-> create_agent_run_with_job contract', () => {
 		}
 	});
 });
+
+describe('delegate_task with a schedule (scheduled jobs, 2026-12-03)', () => {
+	// Thursday 2026-12-03 15:00 UTC = 10:00 in New York.
+	const NOW = new Date('2026-12-03T15:00:00.000Z');
+
+	function store(overrides: Partial<Record<'timezone' | 'count', unknown>> = {}) {
+		const inserted: unknown[] = [];
+		return {
+			inserted,
+			store: {
+				userTimezone: vi.fn(
+					async () => (overrides.timezone as string) ?? 'America/New_York'
+				),
+				enabledScheduleCount: vi.fn(async () => (overrides.count as number) ?? 0),
+				insert: vi.fn(async (row: unknown) => {
+					inserted.push(row);
+					return true;
+				})
+			}
+		};
+	}
+
+	function scheduledInput(schedule: unknown) {
+		const input = mutationInput() as { arguments: Record<string, unknown> };
+		input.arguments = {
+			goal: 'Check example.com/pricing and update the Pricing notes doc with any changes',
+			label: 'Weekly pricing check',
+			project_id: PROJECT_ID,
+			instructions: 'Visit https://example.com/pricing. Update document d-1 with changes.',
+			schedule
+		};
+		return input as never;
+	}
+
+	it('saves "every Monday at 9" as a weekly job in the user timezone and starts nothing now', async () => {
+		const dispatch = vi.fn();
+		const { store: scheduledJobs, inserted } = store();
+		const adapter = new AgenticChatDelegateTaskMutationAdapter({} as never, {
+			dispatch,
+			assertProjectWriteAccess: vi.fn(async () => undefined),
+			scheduledJobs,
+			now: () => NOW
+		});
+
+		const receipt = await adapter.execute(
+			scheduledInput({ frequency: 'weekly', day_of_week: 1, time_of_day: '09:00' })
+		);
+
+		expect(dispatch).not.toHaveBeenCalled();
+		expect(inserted).toEqual([
+			expect.objectContaining({
+				id: EFFECT_ID,
+				user_id: USER_ID,
+				project_id: PROJECT_ID,
+				context_type: 'project',
+				scope_mode: 'read_write',
+				review_required: true,
+				schedule_enabled: true,
+				schedule_frequency: 'weekly',
+				schedule_day_of_week: 1,
+				schedule_time_of_day: '09:00:00',
+				schedule_timezone: 'America/New_York',
+				// Monday 2026-12-07 09:00 EST
+				next_run_at: '2026-12-07T14:00:00.000Z',
+				source_session_id: SESSION_ID
+			})
+		]);
+		expect(receipt).toMatchObject({
+			ok: true,
+			scheduled: true,
+			status: 'scheduled',
+			when: 'every Monday at 9:00 AM',
+			next_run_local: 'Mon, Dec 7, 9:00 AM'
+		});
+	});
+
+	it('saves a one-time check-back for a later day', async () => {
+		const { store: scheduledJobs, inserted } = store();
+		const adapter = new AgenticChatDelegateTaskMutationAdapter({} as never, {
+			dispatch: vi.fn(),
+			assertProjectWriteAccess: vi.fn(async () => undefined),
+			scheduledJobs,
+			now: () => NOW
+		});
+
+		await adapter.execute(
+			scheduledInput({ frequency: 'once', date: '2026-12-05', time_of_day: '16:30' })
+		);
+
+		expect(inserted[0]).toMatchObject({
+			schedule_frequency: 'once',
+			schedule_day_of_week: null,
+			next_run_at: '2026-12-05T21:30:00.000Z'
+		});
+	});
+
+	it.each([
+		[
+			'a time already past today',
+			{ frequency: 'once', date: '2026-12-03', time_of_day: '08:00' }
+		],
+		['a weekly job with no day', { frequency: 'weekly', time_of_day: '09:00' }],
+		['a one-time job with no day', { frequency: 'once', time_of_day: '09:00' }],
+		['a made-up date', { frequency: 'once', date: '2026-02-30', time_of_day: '09:00' }],
+		['a 12-hour time', { frequency: 'daily', time_of_day: '9am' }]
+	])('refuses %s so the model can correct it', async (_name, schedule) => {
+		const { store: scheduledJobs } = store();
+		const adapter = new AgenticChatDelegateTaskMutationAdapter({} as never, {
+			dispatch: vi.fn(),
+			assertProjectWriteAccess: vi.fn(async () => undefined),
+			scheduledJobs,
+			now: () => NOW
+		});
+
+		await expect(adapter.execute(scheduledInput(schedule))).rejects.toMatchObject({
+			disposition: 'known_failed',
+			failureCode: 'mutation_arguments_not_admitted'
+		});
+		expect(scheduledJobs.insert).not.toHaveBeenCalled();
+	});
+
+	it('refuses a new job once 25 are switched on', async () => {
+		const { store: scheduledJobs } = store({ count: 25 });
+		const adapter = new AgenticChatDelegateTaskMutationAdapter({} as never, {
+			dispatch: vi.fn(),
+			assertProjectWriteAccess: vi.fn(async () => undefined),
+			scheduledJobs,
+			now: () => NOW
+		});
+
+		await expect(
+			adapter.execute(scheduledInput({ frequency: 'daily', time_of_day: '07:00' }))
+		).rejects.toMatchObject({ failureCode: 'delegate_task_schedule_limit' });
+		expect(scheduledJobs.insert).not.toHaveBeenCalled();
+	});
+
+	it('still checks project write access before saving', async () => {
+		const { store: scheduledJobs } = store();
+		const adapter = new AgenticChatDelegateTaskMutationAdapter({} as never, {
+			dispatch: vi.fn(),
+			assertProjectWriteAccess: vi.fn(async () => {
+				throw new Error('Viewer only');
+			}),
+			scheduledJobs,
+			now: () => NOW
+		});
+
+		await expect(
+			adapter.execute(scheduledInput({ frequency: 'daily', time_of_day: '07:00' }))
+		).rejects.toMatchObject({ failureCode: 'delegate_task_access_denied' });
+		expect(scheduledJobs.insert).not.toHaveBeenCalled();
+	});
+});

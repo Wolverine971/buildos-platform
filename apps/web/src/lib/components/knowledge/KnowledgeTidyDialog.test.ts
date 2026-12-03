@@ -3,7 +3,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import KnowledgeTidyDialog from './KnowledgeTidyDialog.svelte';
-import { knowledgeApi, type TidyApplyResult, type TidyProposal } from './knowledge-client';
+import {
+	knowledgeApi,
+	type TidyApplyResult,
+	type TidyProgress,
+	type TidyProposal
+} from './knowledge-client';
 import { toastService } from '$lib/stores/toast.store';
 
 afterEach(() => {
@@ -87,11 +92,15 @@ function open(options: { runsLeft?: number; statusFails?: boolean; found?: TidyP
 			daily_runs: 5,
 			estimate_usd: 0.002
 		});
-	const tidy = vi.spyOn(knowledgeApi, 'tidy').mockResolvedValue({
+	// The live read is the only one the dialog uses. Here it reports no steps and answers at once.
+	const tidy = vi.spyOn(knowledgeApi, 'tidyLive').mockResolvedValue({
 		proposal: options.found ?? proposal(),
 		cost_usd: 0.0019,
 		runs_left: (options.runsLeft ?? 3) - 1
 	});
+	const plainRead = vi
+		.spyOn(knowledgeApi, 'tidy')
+		.mockRejectedValue(new Error('the plain read is not used here'));
 	const apply = vi.spyOn(knowledgeApi, 'applyTidy').mockResolvedValue(applied());
 	const undo = vi.spyOn(knowledgeApi, 'undoTidy').mockResolvedValue({
 		undone: true,
@@ -106,7 +115,7 @@ function open(options: { runsLeft?: number; statusFails?: boolean; found?: TidyP
 	const onClose = vi.fn();
 	const onDone = vi.fn();
 	render(KnowledgeTidyDialog, { entity: { id: 'mc', name: 'Marine Corps' }, onClose, onDone });
-	return { status, tidy, apply, undo, success, failure, onClose, onDone };
+	return { status, tidy, plainRead, apply, undo, success, failure, onClose, onDone };
 }
 
 async function startReview() {
@@ -339,15 +348,18 @@ it('shows why the read failed, that nothing changed, and what trying again costs
 it('cancels a read in flight and goes back to the start', async () => {
 	const { tidy } = open();
 	let signal: AbortSignal | undefined;
-	tidy.mockImplementation((_id, given) => {
+	tidy.mockImplementation((_id, _onProgress, given) => {
 		signal = given;
 		return new Promise(() => {});
 	});
 	const start = screen.getByRole('button', { name: 'Start' });
 	await waitFor(() => expect(start).not.toBeDisabled());
 	await fireEvent.click(start);
-	expect(await screen.findByText('Reading your organization names…')).toBeTruthy();
-	expect(screen.getByText('This takes about 20 seconds.')).toBeTruthy();
+	// Nothing heard yet: the wait opens on one working row, with the clock running.
+	const first = (await screen.findByText('Looking through your organizations…')).closest('li');
+	expect(first).toHaveAttribute('data-state', 'active');
+	expect(screen.getByText(/Usually about 20 seconds\./)).toBeTruthy();
+	expect(screen.getByText('0 s')).toBeTruthy();
 	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 	expect(signal?.aborted).toBe(true);
 	expect(await screen.findByRole('button', { name: 'Start' })).toBeTruthy();
@@ -375,4 +387,103 @@ it('says there is nothing to tidy when nothing was found', async () => {
 	expect(screen.queryByRole('button', { name: /^Apply / })).toBeNull();
 	await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 	expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('shows each step of the run as it happens, and keeps the trail on the review', async () => {
+	const { tidy, plainRead } = open();
+	const heard: TidyProgress[] = [
+		{
+			step: 'scan',
+			organizations: 1145,
+			found: 32,
+			by_name: 10,
+			by_filing: 4,
+			by_records: 18,
+			by_people: 0
+		},
+		{ step: 'gather', state: 'start', names: 1145 }
+	];
+	let tell: (progress: TidyProgress) => void = () => {};
+	let finish: () => void = () => {};
+	tidy.mockImplementation((_id, onProgress) => {
+		tell = onProgress;
+		for (const progress of heard) onProgress(progress);
+		return new Promise((resolve) => {
+			finish = () => resolve({ proposal: proposal(), cost_usd: 0.0019, runs_left: 2 });
+		});
+	});
+	const start = screen.getByRole('button', { name: 'Start' });
+	await waitFor(() => expect(start).not.toBeDisabled());
+	await fireEvent.click(start);
+
+	// Two rows: the free scan is done, the AI read is under way.
+	const live = within(await screen.findByRole('list', { name: 'What the tidy-up is doing' }));
+	expect(live.getAllByRole('listitem').map((row) => row.getAttribute('data-state'))).toEqual([
+		'done',
+		'active'
+	]);
+	const scan = live.getByText('Looked through your 1,145 organizations').closest('li')!;
+	expect(scan).toHaveAttribute('data-state', 'done');
+	expect(within(scan).getByText('free')).toBeTruthy();
+	expect(
+		within(scan).getByText(
+			'Found 32 that share a name, a record or a person with it: 10 by name · 4 already filed under it · 18 in the same records'
+		)
+	).toBeTruthy();
+	const reading = live.getByText('AI is reading your list of names…').closest('li')!;
+	expect(reading).toHaveAttribute('data-state', 'active');
+	expect(screen.getByRole('list', { name: 'What the tidy-up is doing' })).toHaveAttribute(
+		'aria-live',
+		'polite'
+	);
+	expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+	expect(screen.queryByRole('button', { name: /^Apply / })).toBeNull();
+
+	// The next step lands on the same row, and the candidates being sorted show as chips.
+	tell({
+		step: 'gather',
+		state: 'done',
+		picked: [{ name: 'USMC', relation: 'same' }],
+		added: 1
+	});
+	tell({ step: 'sort', state: 'start', candidates: 65, names: ['MARSOC', 'SOI'] });
+	expect(await live.findByText('AI is sorting 65 candidates…')).toBeTruthy();
+	expect(live.getByText('AI read your list of names').closest('li')).toHaveAttribute(
+		'data-state',
+		'done'
+	);
+	expect(live.getByText('USMC · same thing')).toBeTruthy();
+	expect(live.getByText('MARSOC')).toBeTruthy();
+	expect(live.getByText('and 63 more')).toBeTruthy();
+
+	finish();
+	await screen.findByRole('button', { name: /^Apply / });
+	expect(tidy).toHaveBeenCalledTimes(1);
+	expect(plainRead).not.toHaveBeenCalled();
+	expect(screen.queryByRole('list', { name: 'What the tidy-up is doing' })).toBeNull();
+
+	// Collapsed to one line above the list; opening it shows the finished steps.
+	const summary = screen.getByRole('button', {
+		name: 'How this was found: looked through 1,145 organizations, AI read the names, sorted 65 candidates'
+	});
+	expect(summary).toHaveAttribute('aria-expanded', 'false');
+	expect(screen.queryByRole('list', { name: 'What the tidy-up did' })).toBeNull();
+	await fireEvent.click(summary);
+	expect(summary).toHaveAttribute('aria-expanded', 'true');
+	const trail = within(screen.getByRole('list', { name: 'What the tidy-up did' }));
+	expect(
+		trail
+			.getAllByRole('listitem')
+			.filter((row) => row.hasAttribute('data-state'))
+			.map((row) => row.getAttribute('data-state'))
+	).toEqual(['done', 'done', 'done']);
+	expect(trail.getByText('Sorted 65 candidates')).toBeTruthy();
+	// The review list is still there under it.
+	expect(screen.getByRole('checkbox', { name: 'File MARSOC under Marine Corps' })).toBeChecked();
+});
+
+it('has no "How this was found" line when the run reported no steps', async () => {
+	open();
+	await startReview();
+	expect(screen.queryByRole('button', { name: /^How this was found/ })).toBeNull();
 });

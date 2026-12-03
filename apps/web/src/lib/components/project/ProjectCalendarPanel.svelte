@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { addDays } from 'date-fns';
 	import { AlertCircle } from 'lucide-svelte';
+	import { ChevronDown } from '$lib/icons/lucide';
 	import CalendarView from '$lib/components/scheduling/CalendarView.svelte';
 	import {
 		fetchCalendarItems,
@@ -26,8 +27,10 @@
 	} from '$lib/utils/calendar-zoom';
 	import {
 		formatProjectRangeSummary,
+		getHiddenOverlaySourceIds,
 		getOverlaySourceName,
 		getOverlaySources,
+		getThisProjectSourceIds,
 		summarizeProjectRange,
 		toOverlayItems
 	} from './project-calendar-overlay';
@@ -81,9 +84,30 @@
 
 	let overlaySources = $derived(
 		connections?.kind === 'multi'
-			? getOverlaySources(connections.payload, projectCalendarSourceId)
+			? getOverlaySources(connections.payload, { projectId, projectCalendarSourceId })
 			: []
 	);
+	let thisProjectSourceIds = $derived(
+		connections?.kind === 'multi'
+			? getThisProjectSourceIds(connections.payload, { projectId, projectCalendarSourceId })
+			: []
+	);
+	let personalSources = $derived(overlaySources.filter((source) => !source.isProjectCalendar));
+	let otherProjectSources = $derived(overlaySources.filter((source) => source.isProjectCalendar));
+	let prefsProjectKey = $derived(projectId ?? '');
+	let shownProjectSourceIds = $derived(prefs.shownProjectSourceIds[prefsProjectKey] ?? []);
+	let hiddenSourceIds = $derived(
+		getHiddenOverlaySourceIds(overlaySources, {
+			hiddenSourceIds: prefs.hiddenSourceIds,
+			shownProjectSourceIds
+		})
+	);
+	let allSourcesOn = $derived(hiddenSourceIds.length === 0);
+	let noSourcesOn = $derived(hiddenSourceIds.length === overlaySources.length);
+	let otherProjectsOnCount = $derived(
+		otherProjectSources.filter((source) => !hiddenSourceIds.includes(source.id)).length
+	);
+	let otherProjectsOpen = $state(false);
 	let hasGoogle = $derived(hasActiveGoogleConnection(connections));
 	let canOverlay = $derived(
 		connections?.kind === 'legacy' || (hasGoogle && overlaySources.length > 0)
@@ -97,7 +121,8 @@
 			? toOverlayItems(googleEvents, {
 					sources: overlaySources,
 					projectCalendarSourceId,
-					hiddenSourceIds: prefs.hiddenSourceIds
+					projectSourceIds: thisProjectSourceIds,
+					hiddenSourceIds
 				})
 			: []
 	);
@@ -179,11 +204,42 @@
 		setPrefs({ ...prefs, showOwnCalendars: !prefs.showOwnCalendars });
 	}
 
+	function setShownProjectSources(ids: string[]) {
+		setPrefs({
+			...prefs,
+			shownProjectSourceIds: { ...prefs.shownProjectSourceIds, [prefsProjectKey]: ids }
+		});
+	}
+
 	function toggleSource(sourceId: string) {
+		const source = overlaySources.find((item) => item.id === sourceId);
+		if (source?.isProjectCalendar) {
+			setShownProjectSources(
+				shownProjectSourceIds.includes(sourceId)
+					? shownProjectSourceIds.filter((id) => id !== sourceId)
+					: [...shownProjectSourceIds, sourceId]
+			);
+			return;
+		}
 		const hidden = prefs.hiddenSourceIds.includes(sourceId)
 			? prefs.hiddenSourceIds.filter((id) => id !== sourceId)
 			: [...prefs.hiddenSourceIds, sourceId];
 		setPrefs({ ...prefs, hiddenSourceIds: hidden });
+	}
+
+	/** Every calendar on, or every calendar off (your own and other projects'). */
+	function setAllSources(on: boolean) {
+		const personalIds = personalSources.map((source) => source.id);
+		const otherHidden = prefs.hiddenSourceIds.filter((id) => !personalIds.includes(id));
+		setPrefs({
+			...prefs,
+			hiddenSourceIds: on ? otherHidden : [...otherHidden, ...personalIds],
+			shownProjectSourceIds: {
+				...prefs.shownProjectSourceIds,
+				[prefsProjectKey]: on ? otherProjectSources.map((source) => source.id) : []
+			}
+		});
+		if (on && otherProjectSources.length > 0) otherProjectsOpen = true;
 	}
 
 	async function connectGoogle() {
@@ -330,12 +386,35 @@
 	const chipBase =
 		'inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none';
 
+	const allButtonClass =
+		'h-8 rounded-full px-1.5 font-medium underline-offset-2 hover:text-foreground hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40';
+
 	function chipClass(on: boolean): string {
 		return on
 			? `${chipBase} border-border-strong bg-card text-foreground`
 			: `${chipBase} border-dashed border-border bg-transparent text-muted-foreground hover:text-foreground`;
 	}
 </script>
+
+{#snippet sourceChip(source: (typeof overlaySources)[number])}
+	{@const on = !hiddenSourceIds.includes(source.id)}
+	<button
+		type="button"
+		class={chipClass(on)}
+		aria-pressed={on}
+		onclick={() => toggleSource(source.id)}
+		title={on ? 'Hide this calendar' : 'Show this calendar'}
+	>
+		<span
+			class="h-2 w-2 rounded-full bg-muted-foreground"
+			style:background-color={source.backgroundColor && HEX_COLOR.test(source.backgroundColor)
+				? source.backgroundColor
+				: undefined}
+			aria-hidden="true"
+		></span>
+		<span class="max-w-[10rem] truncate">{getOverlaySourceName(source)}</span>
+	</button>
+{/snippet}
 
 {#snippet subbar()}
 	<div class="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-border px-3 py-2">
@@ -353,26 +432,61 @@
 				Your calendars
 			</button>
 			{#if prefs.showOwnCalendars && !overlayTooWide && overlaySources.length > 1}
-				{#each overlaySources as source (source.id)}
-					{@const on = !prefs.hiddenSourceIds.includes(source.id)}
+				{#each personalSources as source (source.id)}
+					{@render sourceChip(source)}
+				{/each}
+				{#if otherProjectSources.length > 0}
 					<button
 						type="button"
-						class={chipClass(on)}
-						aria-pressed={on}
-						onclick={() => toggleSource(source.id)}
-						title={on ? 'Hide this calendar' : 'Show this calendar'}
+						class={chipClass(otherProjectsOnCount > 0)}
+						aria-expanded={otherProjectsOpen}
+						onclick={() => (otherProjectsOpen = !otherProjectsOpen)}
+						title="Calendars of your other BuildOS projects"
 					>
-						<span
-							class="h-2 w-2 rounded-full bg-muted-foreground"
-							style:background-color={source.backgroundColor &&
-							HEX_COLOR.test(source.backgroundColor)
-								? source.backgroundColor
-								: undefined}
+						Other projects
+						<span class="text-muted-foreground">
+							{otherProjectsOnCount > 0
+								? `${otherProjectsOnCount} of ${otherProjectSources.length} on`
+								: otherProjectSources.length}
+						</span>
+						<ChevronDown
+							class="h-3.5 w-3.5 transition-transform motion-reduce:transition-none {otherProjectsOpen
+								? 'rotate-180'
+								: ''}"
 							aria-hidden="true"
-						></span>
-						<span class="max-w-[10rem] truncate">{getOverlaySourceName(source)}</span>
+						/>
 					</button>
-				{/each}
+				{/if}
+				<span class="inline-flex items-center text-xs text-muted-foreground">
+					<button
+						type="button"
+						class={allButtonClass}
+						disabled={allSourcesOn}
+						onclick={() => setAllSources(true)}
+					>
+						Show all
+					</button>
+					<span aria-hidden="true">·</span>
+					<button
+						type="button"
+						class={allButtonClass}
+						disabled={noSourcesOn}
+						onclick={() => setAllSources(false)}
+					>
+						Hide all
+					</button>
+				</span>
+				{#if otherProjectsOpen && otherProjectSources.length > 0}
+					<div
+						class="flex w-full flex-wrap items-center gap-1.5 rounded-lg bg-muted/40 p-1.5"
+						role="group"
+						aria-label="Other projects' calendars"
+					>
+						{#each otherProjectSources as source (source.id)}
+							{@render sourceChip(source)}
+						{/each}
+					</div>
+				{/if}
 			{/if}
 		{:else if connectionsLoaded && !hasGoogle}
 			<button

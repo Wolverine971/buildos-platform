@@ -173,6 +173,12 @@ const ITEM_WORDS: Record<string, [string, string]> = {
 	event: ['event', 'events']
 };
 
+/** "task" / "tasks", "doc" / "docs": the plain word for an item kind. */
+export function itemWord(type: string, count: number): string {
+	const words = ITEM_WORDS[type] ?? [type.replace(/_/g, ' '), `${type.replace(/_/g, ' ')}s`];
+	return count === 1 ? words[0] : words[1];
+}
+
 /** The one item a read call was about, from its recorded entity or a document_id argument. */
 export function readItem(
 	row: Record<string, string | null>

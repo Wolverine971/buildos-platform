@@ -17,6 +17,8 @@
 		showHeader?: boolean;
 		title?: string;
 		ocrStatus?: string | null;
+		/** Leave out photos whose upload never finished (no file to show or send). */
+		readyOnly?: boolean;
 		onSelectAsset?: (asset: OntologyImageAsset) => void;
 		onOpenAsset?: (asset: OntologyImageAsset) => void;
 		onAssetsLoaded?: (assets: OntologyImageAsset[]) => void;
@@ -34,6 +36,7 @@
 		showHeader = false,
 		title = 'Project images',
 		ocrStatus = null,
+		readyOnly = false,
 		onSelectAsset,
 		onOpenAsset,
 		onAssetsLoaded
@@ -58,6 +61,20 @@
 		);
 	}
 
+	/** Plain words for where reading a photo's text stands. */
+	function textStatus(asset: OntologyImageAsset): string {
+		switch (asset.ocr_status) {
+			case 'complete':
+				return 'Text read';
+			case 'failed':
+				return "Text couldn't be read";
+			case 'skipped':
+				return 'No text read';
+			default:
+				return 'Reading text';
+		}
+	}
+
 	async function loadAssets() {
 		if (!projectId) return;
 		loading = true;
@@ -70,6 +87,9 @@
 			});
 			if (ocrStatus) {
 				params.set('ocr_status', ocrStatus);
+			}
+			if (readyOnly) {
+				params.set('ready_only', '1');
 			}
 			const response = await fetch(`/api/onto/assets?${params.toString()}`);
 			const payload = await response.json().catch(() => null);
@@ -137,25 +157,27 @@
 								{assetTitle(asset)}
 							</p>
 							<p class="text-2xs text-muted-foreground">
-								OCR: {asset.ocr_status || 'pending'}
+								{textStatus(asset)}
 							</p>
 						</div>
 					</div>
 					<div class="flex items-center gap-1">
-						<Button
-							size="sm"
-							variant="secondary"
-							class="h-6 px-1.5"
-							onclick={() => onOpenAsset?.(asset)}
-							title="View image details"
-						>
-							<Eye class="h-3.5 w-3.5" />
-						</Button>
+						{#if onOpenAsset}
+							<Button
+								size="sm"
+								variant="secondary"
+								class="h-6 px-1.5"
+								onclick={() => onOpenAsset?.(asset)}
+								title="View image details"
+							>
+								<Eye class="h-3.5 w-3.5" />
+							</Button>
+						{/if}
 						{#if pickerMode}
 							<Button
 								size="sm"
 								variant="secondary"
-								class="h-6 px-2 text-2xs"
+								class="min-h-11 px-3 text-xs sm:min-h-0 sm:h-6 sm:px-2 sm:text-2xs"
 								onclick={() => onSelectAsset?.(asset)}
 							>
 								{selectLabel}

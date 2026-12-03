@@ -288,9 +288,14 @@ describe('Agentic Chat worker-projected surface budget', () => {
 		// trimmed first. Measured project 81 tools / 96,058 B (+1,559); global unchanged.
 		// Jev mounts the proposal only on turns about organizing or moving documents. Caps
 		// at measured + ~0.1%.
+		// RE-BASELINED 2026-12-03 (scheduled jobs): delegate_task gained an optional
+		// schedule (once / daily / weekly) so chat can save "check this site every Monday
+		// and update the doc" or "check back Friday" as a job instead of starting it now.
+		// No new tool. Descriptions trimmed first. Measured project 96,930 B (+872);
+		// global unchanged (delegate_task is project-only). Caps at measured + ~0.1%.
 		expect(global.openingBytes).toBeLessThanOrEqual(79_440);
-		expect(project.openingBytes).toBeLessThanOrEqual(96_160);
-		expect(project.admittedBytes).toBeLessThanOrEqual(96_160);
+		expect(project.openingBytes).toBeLessThanOrEqual(97_030);
+		expect(project.admittedBytes).toBeLessThanOrEqual(97_030);
 		expect(projectCreate.admittedBytes).toBeLessThanOrEqual(9_730);
 	});
 

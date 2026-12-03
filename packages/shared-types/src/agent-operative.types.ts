@@ -1,7 +1,7 @@
 // packages/shared-types/src/agent-operative.types.ts
 /**
  * Saved Operatives are reusable Agent Run definitions. They store the same brief
- * fields as `agent_runs`, plus optional daily/weekly schedule metadata.
+ * fields as `agent_runs`, plus optional once/daily/weekly schedule metadata.
  */
 
 import type { Json } from './database.types';
@@ -11,7 +11,8 @@ import type {
 	AgentRunTrigger
 } from './agent-work.types';
 
-export type AgentOperativeScheduleFrequency = 'daily' | 'weekly';
+/** 'once' is a one-time job ("check back Friday"): it runs at next_run_at, then turns off. */
+export type AgentOperativeScheduleFrequency = 'once' | 'daily' | 'weekly';
 
 export interface AgentOperativeScheduleInput {
 	enabled?: boolean;
@@ -68,6 +69,8 @@ export interface AgentOperativeRowShape {
 	last_run_id: string | null;
 	schedule_locked_at: string | null;
 	schedule_error: string | null;
+	/** The chat that set up the job; each run reports back there. */
+	source_session_id: string | null;
 	created_at: string;
 	updated_at: string;
 }

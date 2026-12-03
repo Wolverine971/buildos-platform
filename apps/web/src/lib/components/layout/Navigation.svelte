@@ -112,7 +112,9 @@
 	let previousPath = $state('');
 	let isDark = $state(false);
 	let showChatModal = $state(false);
-	let aiInboxSection = $state<'suggestions' | 'work'>('suggestions');
+	let aiInboxSection = $state<'suggestions' | 'work' | 'automations'>('suggestions');
+	/** A scheduled job to open in Automations when the Inbox opens from a live row. */
+	let aiInboxOperativeId = $state<string | null>(null);
 	let DashboardInboxModal = $state<any>(null);
 	let aiInboxModalLoadPromise: Promise<any> | null = null;
 	let showAiInboxModal = $state(false);
@@ -349,10 +351,14 @@
 		return () => window.clearTimeout(timeout);
 	}
 
-	async function openAiInbox(section: 'suggestions' | 'work' = 'suggestions') {
+	async function openAiInbox(
+		section: 'suggestions' | 'work' | 'automations' = 'suggestions',
+		operativeId: string | null = null
+	) {
 		if (isOpeningAiInbox) return;
 		closeAllMenus();
 		aiInboxSection = section;
+		aiInboxOperativeId = operativeId;
 		isOpeningAiInbox = true;
 		aiInboxPerformance.begin('navigation');
 		try {
@@ -365,6 +371,18 @@
 		} finally {
 			isOpeningAiInbox = false;
 		}
+	}
+
+	/** `buildos:open-ai-inbox` (detail: { section?, operativeId? }): e.g. a "Coming up" row. */
+	function handleOpenAiInboxEvent(event: Event) {
+		const detail = (event as CustomEvent<{ section?: unknown; operativeId?: unknown }>).detail;
+		const section =
+			detail?.section === 'work' || detail?.section === 'automations'
+				? detail.section
+				: 'suggestions';
+		const operativeId = typeof detail?.operativeId === 'string' ? detail.operativeId : null;
+		if (showAiInboxModal) return;
+		void openAiInbox(section, operativeId);
 	}
 
 	function handleAiInboxClose(summary?: {
@@ -819,6 +837,7 @@
 		document.addEventListener('click', handleClickOutside);
 		window.addEventListener('scroll', handleScroll, { passive: true });
 		window.addEventListener('buildos:open-agent-chat', handleOpenAgentChatEvent);
+		window.addEventListener('buildos:open-ai-inbox', handleOpenAiInboxEvent);
 		window.addEventListener('buildos:chat-session-dismissed', handleChatSessionDismissedEvent);
 		document.addEventListener('visibilitychange', handleVisibilityChange);
 		const cancelAiInboxModalPreload = scheduleAiInboxModalPreload();
@@ -835,6 +854,7 @@
 			document.removeEventListener('click', handleClickOutside);
 			window.removeEventListener('scroll', handleScroll);
 			window.removeEventListener('buildos:open-agent-chat', handleOpenAgentChatEvent);
+			window.removeEventListener('buildos:open-ai-inbox', handleOpenAiInboxEvent);
 			window.removeEventListener(
 				'buildos:chat-session-dismissed',
 				handleChatSessionDismissedEvent
@@ -1697,6 +1717,7 @@
 	<DashboardInboxModal
 		isOpen={showAiInboxModal}
 		initialSection={aiInboxSection}
+		initialOperativeId={aiInboxOperativeId}
 		onClose={handleAiInboxClose}
 	/>
 {/if}

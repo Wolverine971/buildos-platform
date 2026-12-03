@@ -6,6 +6,11 @@ import {
 	PermissionRequestService
 } from './permission-requests.service';
 import { executePeopleTool, PEOPLE_TOOL_NAMES, PEOPLE_TOOLS } from './people-tools.service';
+import {
+	AGENT_STATUS_TOOL_NAMES,
+	AGENT_STATUS_TOOLS,
+	executeAgentStatusTool
+} from './agent-status-tools.service';
 import { sendShareAskedEmail } from '$lib/server/knowledge/sharing.server';
 // apps/web/src/lib/server/agent-call/external-tool-gateway.ts
 //
@@ -207,7 +212,13 @@ export function getBuildosAgentGatewayTools(scope: AgentCallScope): BuildosAgent
 		inputSchema: buildExternalDirectToolSchema(entry)
 	}));
 
-	return [...discoveryTools, ...directTools, ...PERMISSION_CONTROL_TOOLS, ...PEOPLE_TOOLS];
+	return [
+		...discoveryTools,
+		...directTools,
+		...PERMISSION_CONTROL_TOOLS,
+		...PEOPLE_TOOLS,
+		...AGENT_STATUS_TOOLS
+	];
 }
 
 function buildExternalDirectToolSchema(entry: ExternalGatewayRegistryEntry): ToolJsonObjectSchema {
@@ -566,6 +577,16 @@ export async function executeBuildosAgentGatewayTool(params: {
 	/** Public origin used to build owner-facing grant links in scope denials. */
 	connectorOrigin?: string;
 }): Promise<Record<string, unknown>> {
+	if (AGENT_STATUS_TOOL_NAMES.has(params.toolName)) {
+		return executeAgentStatusTool({
+			admin: params.admin,
+			userId: params.userId,
+			callerId: params.callerId,
+			callSessionId: params.callSessionId,
+			scope: params.scope,
+			arguments: params.arguments
+		});
+	}
 	if (PEOPLE_TOOL_NAMES.has(params.toolName)) {
 		return executePeopleTool({
 			admin: params.admin,

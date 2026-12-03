@@ -12,6 +12,7 @@ import {
 	proposeTidy,
 	readTidyGraphRows,
 	type KnowledgeDataClient,
+	type TidyProgress,
 	type TidyProposal,
 	type TidyStep
 } from '@buildos/shared-agent-ops/knowledge';
@@ -62,6 +63,8 @@ export async function runTidy(input: {
 	userId: string;
 	entityId: string;
 	llm?: JsonCaller;
+	/** Hears each step as it starts and ends, for the screen that is waiting. */
+	onProgress?: (progress: TidyProgress) => void;
 }): Promise<TidyRun> {
 	const used = await tidyRunsToday(input.admin, input.userId);
 	if (used >= TIDY_DAILY_RUNS)
@@ -77,24 +80,28 @@ export async function runTidy(input: {
 			appName: 'BuildOS Knowledge'
 		});
 	let cost = 0;
-	const proposal = await proposeTidy(graph, input.entityId, (step, prompt) =>
-		llm.getJSONResponse<unknown>({
-			systemPrompt: prompt.system,
-			userPrompt: prompt.user,
-			userId: input.userId,
-			profile: 'fast',
-			temperature: 0.1,
-			// The fast model returns cut-off JSON when it reasons (see the task reader).
-			reasoning: { enabled: false },
-			maxTokens: 8000,
-			timeoutMs: STEPS[step].timeoutMs,
-			operationType: STEPS[step].operation,
-			metadata: { entityId: input.entityId },
-			spendLimit: { maxCostUsd: STEPS[step].capUsd },
-			onUsage: (usage) => {
-				cost += usage.totalCost;
-			}
-		})
+	const proposal = await proposeTidy(
+		graph,
+		input.entityId,
+		(step, prompt) =>
+			llm.getJSONResponse<unknown>({
+				systemPrompt: prompt.system,
+				userPrompt: prompt.user,
+				userId: input.userId,
+				profile: 'fast',
+				temperature: 0.1,
+				// The fast model returns cut-off JSON when it reasons (see the task reader).
+				reasoning: { enabled: false },
+				maxTokens: 8000,
+				timeoutMs: STEPS[step].timeoutMs,
+				operationType: STEPS[step].operation,
+				metadata: { entityId: input.entityId },
+				spendLimit: { maxCostUsd: STEPS[step].capUsd },
+				onUsage: (usage) => {
+					cost += usage.totalCost;
+				}
+			}),
+		input.onProgress
 	);
 	return { proposal, cost_usd: cost, runs_left: Math.max(0, TIDY_DAILY_RUNS - used - 1) };
 }

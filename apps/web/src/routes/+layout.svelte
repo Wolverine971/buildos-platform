@@ -21,6 +21,7 @@
 	import { invalidateKeepingState } from '$lib/utils/invalidate-keeping-state';
 	import { navigationStore } from '$lib/stores/navigation.store';
 	import Navigation from '$lib/components/layout/Navigation.svelte';
+	import AgentSessionHost from '$lib/components/live-work/AgentSessionHost.svelte';
 	import {
 		setReaderChatContext,
 		type ReaderChatContext
@@ -1311,6 +1312,10 @@
 
 	{#if user && FindPalette}
 		<FindPalette bind:open={findOpen} />
+	{/if}
+
+	{#if user}
+		<AgentSessionHost />
 	{/if}
 
 	<TrackingPreferences />

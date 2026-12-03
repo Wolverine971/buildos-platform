@@ -116,7 +116,7 @@
 		<h2 class="sr-only">Start here</h2>
 		<div class="min-w-0 flex-1 py-1">
 			{#if !document}
-				<p class="truncate text-sm text-foreground">
+				<p class="text-sm text-foreground sm:truncate">
 					{canEdit && onCreateStartHere
 						? 'This project has no Start Here doc yet.'
 						: 'No Start Here doc yet.'}

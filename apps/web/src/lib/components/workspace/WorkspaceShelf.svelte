@@ -399,6 +399,13 @@
 		align-items: center;
 		gap: 8px;
 	}
+	/* Below 1024px the Workspace page's Unsorted / Projects switch names and counts this
+	   list, so the header keeps only the filters and the ⋯ menu. */
+	@media (max-width: 1023px) {
+		.head .section-title {
+			display: none;
+		}
+	}
 	.section-title {
 		font-size: 14px;
 		font-weight: 500;

@@ -294,7 +294,10 @@ describe('tool surface size report', () => {
 		// of one move per document), and get_document_tree gained detail / document_ids /
 		// root_document_id (headings without opening documents). Descriptions trimmed first.
 		// Measured 89,194 -> 91,568 chars (+2,374). Cap at measured + ~0.3%.
-		expect(project?.totalChars).toBeLessThanOrEqual(91_840);
+		// RE-BASELINED 2026-12-03 (scheduled jobs): delegate_task's optional schedule
+		// (once / daily / weekly). No new tool; descriptions trimmed first. Measured
+		// 91,568 -> 92,238 chars (+670). Cap at measured + ~0.3%.
+		expect(project?.totalChars).toBeLessThanOrEqual(92_515);
 		// Bumped 2026-09-04: 15,250 → 15,700. Measured 15,458 — +426 from the
 		// create_onto_task description work noted above, and +516 already present
 		// on this branch from the control-tool descriptions (declare_turn_contract).

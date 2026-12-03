@@ -203,7 +203,7 @@
 		type KnowledgeSelectionRef
 	} from './knowledge-search-tray';
 	import { KIND_ICON } from '$lib/components/knowledge/knowledge-client';
-	import { LoaderCircle, X } from '$lib/icons/lucide';
+	import { ImagePlus, LoaderCircle, X } from '$lib/icons/lucide';
 	import { createVoiceAdapter } from './agent-chat-voice.svelte';
 	import { createPrewarmController } from './agent-chat-prewarm.svelte';
 	import {
@@ -799,6 +799,7 @@
 			messages = updater(messages);
 		},
 		toastError: (message) => toastService.error(message),
+		toastInfo: (message) => toastService.info(message),
 		logWarn: (message, err) => {
 			if (dev) {
 				console.warn(message, err);
@@ -806,6 +807,7 @@
 		}
 	});
 	let showExistingImagePicker = $state(false);
+	let composerRef = $state<{ openFilePicker: () => void } | null>(null);
 	let userHasScrolled = $state(false);
 	let currentAssistantMessageId = $state<string | null>(null);
 	/** Display-only live answer preview for the streaming worker turn; never stored on a message. */
@@ -3481,21 +3483,49 @@
 	>
 		{#if showExistingImagePicker && attachmentProjectId}
 			<div
-				class="mb-2 max-h-72 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-ink tx tx-grid tx-weak"
-				aria-label="Attach existing project image"
+				class="mb-2 overflow-hidden rounded-lg border border-border bg-card shadow-ink tx tx-grid tx-weak"
+				role="region"
+				aria-label="Photos in this project"
 			>
-				<ProjectImageLibrary
-					projectId={attachmentProjectId}
-					limit={50}
-					compact={true}
-					pickerMode={true}
-					selectLabel="Attach"
-					excludedAssetIds={selectedAttachmentAssetIds}
-					showHeader={true}
-					title="Project images"
-					emptyMessage="No project images available yet."
-					onSelectAsset={handleAttachExistingImage}
-				/>
+				<div
+					class="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2"
+				>
+					<h3 class="text-sm font-semibold text-foreground">Photos in this project</h3>
+					<div class="flex items-center gap-1.5">
+						<button
+							type="button"
+							class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-accent px-3 text-xs font-semibold text-accent-foreground shadow-ink pressable hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
+							onclick={() => {
+								showExistingImagePicker = false;
+								composerRef?.openFilePicker();
+							}}
+						>
+							<ImagePlus class="h-3.5 w-3.5" aria-hidden="true" />
+							Upload new
+						</button>
+						<button
+							type="button"
+							class="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8"
+							aria-label="Close photos in this project"
+							onclick={() => (showExistingImagePicker = false)}
+						>
+							<X class="h-4 w-4" />
+						</button>
+					</div>
+				</div>
+				<div class="max-h-[40dvh] overflow-y-auto p-3 sm:max-h-72">
+					<ProjectImageLibrary
+						projectId={attachmentProjectId}
+						limit={50}
+						compact={true}
+						pickerMode={true}
+						readyOnly={true}
+						selectLabel="Attach"
+						excludedAssetIds={selectedAttachmentAssetIds}
+						emptyMessage="No photos in this project yet. Upload one to attach it."
+						onSelectAsset={handleAttachExistingImage}
+					/>
+				</div>
 			</div>
 		{/if}
 		{#if publishedSpecialist}
@@ -3573,6 +3603,7 @@
 			</div>
 		{/if}
 		<AgentComposer
+			bind:this={composerRef}
 			onActivity={() => prewarm.noteActivity()}
 			bind:voiceInputRef={voice.ref}
 			bind:inputValue

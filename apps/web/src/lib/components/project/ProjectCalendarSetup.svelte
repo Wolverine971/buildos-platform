@@ -110,7 +110,10 @@
 		)
 	);
 	let ownSources = $derived(
-		getOverlaySources(payload, target === 'existing' ? sourceId || null : null)
+		getOverlaySources(payload, {
+			projectId: project.id,
+			projectCalendarSourceId: target === 'existing' ? sourceId || null : null
+		}).filter((source) => !source.isProjectCalendar)
 	);
 
 	let steps = $derived.by((): Step[] => {

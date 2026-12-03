@@ -5,6 +5,8 @@ import {
 	autoAppliedFromRow,
 	buildProjectCleanupView,
 	cleanupAskKind,
+	cleanupDecisionView,
+	decisionChoiceStamp,
 	openCleanupAsks,
 	projectCleanupInboxCopy
 } from './project-cleanup';
@@ -432,5 +434,103 @@ describe('autoAppliedFromRow', () => {
 			})
 		).toBeNull();
 		expect(autoAppliedFromRow({ ...base, result: { ok: true } })).toBeNull();
+	});
+});
+
+describe('audit decision cards (2026-12-03)', () => {
+	const decisionPreview = {
+		kind: 'generic',
+		summary: 'Drop the goal?',
+		owner_must_decide: true,
+		decision: {
+			question: 'Drop the goal "Increase mail chimp open rates"?',
+			context: 'Untouched since Dec 31, 2025.',
+			recommended_choice_id: 'c1',
+			choices: [
+				{
+					id: 'c1',
+					label: 'Drop the goal',
+					description: null,
+					does: 'Marks the goal "Increase mail chimp open rates" abandoned.',
+					operations: [
+						{
+							tool: 'update_onto_goal',
+							args: { goal_id: 'g1', state_key: 'abandoned' }
+						}
+					],
+					undo_operations: []
+				},
+				{
+					id: 'keep',
+					label: 'Keep as is',
+					description: null,
+					does: 'Nothing changes.',
+					operations: [],
+					undo_operations: [],
+					keep: true
+				}
+			]
+		}
+	};
+
+	it('shows a decision card as a path to pick, with answers and no raw operations', () => {
+		const view = buildProjectCleanupView({
+			projectId: 'p1',
+			rows: [
+				row({
+					id: 'dec-1',
+					kind: 'audit_recommendation',
+					title: 'Drop the goal "Increase mail chimp open rates"?',
+					preview: decisionPreview as never,
+					operations: []
+				})
+			]
+		});
+		const [item] = view.items;
+		expect(item).toMatchObject({
+			source: 'audit',
+			executable: false,
+			ask_kind: 'path',
+			section: 'needs_call',
+			decision: {
+				question: 'Drop the goal "Increase mail chimp open rates"?',
+				recommended_choice_id: 'c1',
+				choices: [
+					{ id: 'c1', label: 'Drop the goal' },
+					{ id: 'keep', keep: true }
+				]
+			}
+		});
+		expect(JSON.stringify(item!.decision)).not.toContain('operations');
+	});
+
+	it('stamps each answer so a pick of an answer rewritten since it was shown is caught', () => {
+		const view = cleanupDecisionView(decisionPreview);
+		const stamp = view?.choices[0]?.stamp;
+		expect(stamp).toMatch(/^[0-9a-f]{16}$/);
+		expect(stamp).toBe(decisionChoiceStamp(decisionPreview.decision.choices[0]));
+		// Same id and wording, different change: a different stamp.
+		const rewritten = {
+			...decisionPreview.decision.choices[0],
+			operations: [{ tool: 'archive_onto_task', args: { task_id: 't1' } }]
+		};
+		expect(decisionChoiceStamp(rewritten)).not.toBe(stamp);
+	});
+
+	it('is no decision without an answer that changes something, or with a bad pick', () => {
+		expect(cleanupDecisionView(null)).toBeNull();
+		expect(
+			cleanupDecisionView({
+				decision: {
+					...decisionPreview.decision,
+					choices: [decisionPreview.decision.choices[1]]
+				}
+			})
+		).toBeNull();
+		expect(
+			cleanupDecisionView({
+				decision: { ...decisionPreview.decision, recommended_choice_id: 'c9' }
+			})?.recommended_choice_id
+		).toBeNull();
 	});
 });

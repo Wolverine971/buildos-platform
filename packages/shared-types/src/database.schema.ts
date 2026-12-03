@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-03T04:13:15.470Z
+// Generated on: 2026-12-03T11:47:36.225Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -206,6 +206,7 @@ export type DatabaseSchema = {
 		schedule_time_of_day: string | null;
 		schedule_timezone: string;
 		scope_mode: string;
+		source_session_id: string | null;
 		updated_at: string;
 		user_id: string;
 	};
@@ -2872,6 +2873,18 @@ export type DatabaseSchema = {
 		original: NonNullable<Json>;
 		owner_user_id: string;
 	};
+	knowledge_merge_undo: {
+		batch_id: string | null;
+		before: NonNullable<Json>;
+		created: NonNullable<Json>;
+		created_at: string;
+		history_id: string | null;
+		id: string;
+		kept_id: string;
+		merged_id: string;
+		owner_user_id: string;
+		undone_at: string | null;
+	};
 	knowledge_name_mentions: {
 		candidate_ids: string[];
 		id: string;
@@ -2995,6 +3008,14 @@ export type DatabaseSchema = {
 		source_type: string;
 		title: string | null;
 		url: string | null;
+	};
+	knowledge_tidy_batches: {
+		actions: NonNullable<Json>;
+		created_at: string;
+		entity_id: string | null;
+		id: string;
+		owner_user_id: string;
+		undone_at: string | null;
 	};
 	legacy_entity_mappings: {
 		checksum: string | null;
@@ -5713,6 +5734,7 @@ export const tableNames = [
 	'knowledge_mentions',
 	'knowledge_merge_candidates',
 	'knowledge_merge_history',
+	'knowledge_merge_undo',
 	'knowledge_name_mentions',
 	'knowledge_predicates',
 	'knowledge_record_links',
@@ -5722,6 +5744,7 @@ export const tableNames = [
 	'knowledge_share_events',
 	'knowledge_shares',
 	'knowledge_sources',
+	'knowledge_tidy_batches',
 	'legacy_entity_mappings',
 	'legal_acceptance_intents',
 	'legal_acceptances',

@@ -16,6 +16,8 @@ import {
 	cleanupRowOperations,
 	cleanupSeenLine,
 	addressDecisionsFor,
+	chooseDecisionsFor,
+	decisionPathAsk,
 	dismissDecisionsFor,
 	groupCleanupByAsk,
 	isCleanupItemSelectable,
@@ -413,5 +415,105 @@ describe('project cleanup presentation', () => {
 		expect(cleanupAnswerReceipt({ ...answer, label: "It's over!", effect: null })).toBe(
 			"It's over!"
 		);
+	});
+});
+
+describe('audit decision cards (2026-12-03)', () => {
+	const decisionItem = () =>
+		item({
+			id: 'lineage-d',
+			source: 'audit',
+			kind: 'audit_recommendation',
+			section: 'needs_call',
+			executable: false,
+			ask_kind: 'path',
+			title: 'Run the Cody class or cancel it?',
+			rows: [
+				{
+					suggestion_id: 'suggestion-d',
+					kind: 'audit_recommendation',
+					title: 'Run the Cody class or cancel it?',
+					operation_count: 0,
+					verified_headline: null,
+					verified_fingerprint: null,
+					updated_at: '2026-10-06T12:00:00.000Z'
+				}
+			],
+			decision: {
+				question: 'Run the Cody class or cancel it?',
+				context: '0 of 12 signups.',
+				recommended_choice_id: 'c1',
+				choices: [
+					{
+						id: 'c1',
+						label: 'Cancel the class',
+						description: null,
+						does: 'Archives the task "Cody class".'
+					},
+					{
+						id: 'c2',
+						label: 'Decide by Oct 12',
+						description: null,
+						does: 'Sets "Cody class" due Oct 12.'
+					},
+					{
+						id: 'keep',
+						label: 'Keep as is',
+						description: null,
+						does: 'Nothing changes.',
+						keep: true
+					}
+				]
+			}
+		});
+
+	it('asks the question with its own answers, each picking one choice', () => {
+		const ask = decisionPathAsk(decisionItem());
+		expect(ask).toMatchObject({
+			question: 'Run the Cody class or cancel it?',
+			context: '0 of 12 signups.',
+			item_ids: ['lineage-d']
+		});
+		expect(ask!.answers).toEqual([
+			{
+				label: 'Cancel the class',
+				effect: 'Archives the task "Cody class".',
+				action: 'choose',
+				recommended: true,
+				choice_id: 'c1'
+			},
+			{
+				label: 'Decide by Oct 12',
+				effect: 'Sets "Cody class" due Oct 12.',
+				action: 'choose',
+				recommended: false,
+				choice_id: 'c2'
+			},
+			{
+				label: 'Keep as is',
+				effect: 'Nothing changes.',
+				action: 'choose',
+				recommended: false,
+				choice_id: 'keep'
+			}
+		]);
+		expect(decisionPathAsk(item())).toBeNull();
+	});
+
+	it('puts a decision card under Pick a path with its own question', () => {
+		const blocks = groupCleanupByAsk(view([decisionItem()], []));
+		expect(blocks.paths).toHaveLength(1);
+		expect(blocks.paths[0]!.ask.answers.map((answer) => answer.choice_id)).toEqual([
+			'c1',
+			'c2',
+			'keep'
+		]);
+		expect(blocks.offers).toEqual([]);
+	});
+
+	it('sends the pick for every row of the item', () => {
+		expect(chooseDecisionsFor(decisionItem(), 'c2')).toEqual([
+			{ suggestion_id: 'suggestion-d', action: 'choose', choice_id: 'c2' }
+		]);
 	});
 });

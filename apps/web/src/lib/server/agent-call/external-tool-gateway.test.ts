@@ -2686,7 +2686,8 @@ describe('external tool gateway', () => {
 			'request_buildos_access',
 			'list_buildos_people',
 			'request_project_access',
-			'check_project_access'
+			'check_project_access',
+			'report_agent_status'
 		]);
 	});
 

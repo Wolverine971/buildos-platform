@@ -441,6 +441,54 @@ describe('the whole run', () => {
 		expect(proposal.rename).toEqual([]);
 	});
 
+	it('tells whoever is watching each step as it happens, and never fails because of them', async () => {
+		const graph = buildTidyGraph(rows());
+		const n = (orgId: string) => graph.orgs.findIndex((o) => o.id === orgId) + 1;
+		const seen: Array<Record<string, unknown>> = [];
+		const ask = async (step: TidyStep, prompt: { user: string }) => {
+			// Each read starts only after its "start" was reported.
+			expect(seen.at(-1)).toMatchObject({ step, state: 'start' });
+			if (step === 'gather') return { related: [{ n: n(MARINE_CORPS), relation: 'same' }] };
+			if (step === 'names') return { names: [] };
+			return {
+				items: [
+					{
+						n: Number(prompt.user.match(/(\d+)\. Marine Corps \|/)![1]),
+						verdict: 'same',
+						target: 0
+					},
+					{
+						n: Number(prompt.user.match(/(\d+)\. SOI \|/)![1]),
+						verdict: 'part',
+						target: 0
+					}
+				]
+			};
+		};
+		await proposeTidy(graph, USMC, ask, (progress) => {
+			seen.push(progress);
+			throw new Error('a broken listener');
+		});
+		expect(seen.map((p) => `${p.step}${p.state ? `:${p.state}` : ''}`)).toEqual([
+			'scan',
+			'gather:start',
+			'gather:done',
+			'widen',
+			'sort:start',
+			'sort:done',
+			'names:start',
+			'names:done'
+		]);
+		expect(seen[0]).toMatchObject({ organizations: 11, found: 4, by_name: 2, by_filing: 2 });
+		expect(seen[2]).toMatchObject({
+			picked: [{ name: 'Marine Corps', relation: 'same' }],
+			added: 1
+		});
+		expect(seen[3]).toMatchObject({ around: ['Marine Corps'] });
+		expect(seen[5]).toMatchObject({ same: 1, part: 1 });
+		expect((seen[4] as { names: string[] }).names).toContain('SOI');
+	});
+
 	it('refuses an entry that is not one of the organizations', async () => {
 		await expect(proposeTidy(buildTidyGraph(rows()), id(999), vi.fn())).rejects.toThrow();
 	});

@@ -290,11 +290,22 @@ export function projectTypeLabel(typeKey: string): string {
 	return label || typeKey;
 }
 
+/**
+ * Moving a task to another of the owner's projects (audit decision cards, 2026-12-03). Replays
+ * through the cross-project Organize mover, which checks edit access to both projects.
+ */
+export const MOVE_TASK_TO_PROJECT_TOOL = 'move_onto_task_to_project';
+const MOVE_TASK_TO_PROJECT_ARGS = ['project_id', 'task_id', 'destination_project_id'];
+
+/** A task holds at most this many assignees (the gateway's own limit). */
+const MAX_TASK_ASSIGNEES = 10;
+
 /** Every tool Project Review's integrity check can resolve, display and fingerprint. */
 export const PROJECT_REVIEW_VERIFIABLE_OPERATION_TOOLS: readonly string[] = Object.freeze([
 	'move_document_in_tree',
 	...Object.keys(UPDATE_TOOL_SPECS),
-	...PROJECT_CLEANUP_OPERATION_TOOLS
+	...PROJECT_CLEANUP_OPERATION_TOOLS,
+	MOVE_TASK_TO_PROJECT_TOOL
 ]);
 
 const SUPPORTED_TOOLS = new Set<string>(PROJECT_REVIEW_VERIFIABLE_OPERATION_TOOLS);
@@ -993,6 +1004,78 @@ export async function verifyProjectSuggestionIntegrity(
 			if (parentId) ids.documentIds.add(parentId);
 		}
 
+		// Destinations of task moves, and people for assignee changes, resolved once.
+		const destinationProjectIds = new Set<string>();
+		const assigneeTaskIds = new Set<string>();
+		for (const operation of input.operations) {
+			const args = asRecord(operation.args) ?? {};
+			if (operation.tool === MOVE_TASK_TO_PROJECT_TOOL) {
+				const destination = asString(args.destination_project_id);
+				if (destination) destinationProjectIds.add(destination);
+			}
+			if (operation.tool === 'update_onto_task' && hasOwnArg(args, 'assignee_actor_ids')) {
+				const taskId = asString(args.task_id);
+				if (taskId) assigneeTaskIds.add(taskId);
+			}
+		}
+		const [destinationResult, memberResult, assigneeResult] = await Promise.all([
+			destinationProjectIds.size
+				? supabase
+						.from('onto_projects')
+						.select('id, name, kind, deleted_at, archived_at')
+						.in('id', [...destinationProjectIds])
+				: Promise.resolve({ data: [], error: null }),
+			assigneeTaskIds.size
+				? supabase
+						.from('onto_project_members')
+						.select(
+							'actor_id, removed_at, actor:onto_actors!onto_project_members_actor_id_fkey(id, name)'
+						)
+						.eq('project_id', input.projectId)
+				: Promise.resolve({ data: [], error: null }),
+			assigneeTaskIds.size
+				? supabase
+						.from('onto_task_assignees')
+						.select('task_id, assignee_actor_id')
+						.eq('project_id', input.projectId)
+						.in('task_id', [...assigneeTaskIds])
+				: Promise.resolve({ data: [], error: null })
+		]);
+		if (destinationResult.error) throw destinationResult.error;
+		if (memberResult.error) throw memberResult.error;
+		if (assigneeResult.error) throw assigneeResult.error;
+		const destinationProjects = new Map<string, Record<string, unknown>>();
+		for (const value of Array.isArray(destinationResult.data) ? destinationResult.data : []) {
+			const row = asRecord(value);
+			const id = asString(row?.id);
+			if (row && id) destinationProjects.set(id, row);
+		}
+		const memberNames = new Map<string, string>();
+		for (const value of Array.isArray(memberResult.data) ? memberResult.data : []) {
+			const row = asRecord(value);
+			const actorId = asString(row?.actor_id);
+			// Former members are not assignable.
+			if (row?.removed_at) continue;
+			const rawActor = Array.isArray(row?.actor) ? row?.actor[0] : row?.actor;
+			const name = asString(asRecord(rawActor)?.name);
+			// A name holding "@" is an email used as a name: never shown.
+			if (actorId) memberNames.set(actorId, name && !name.includes('@') ? name : 'A member');
+		}
+		const assigneesByTask = new Map<string, string[]>();
+		for (const value of Array.isArray(assigneeResult.data) ? assigneeResult.data : []) {
+			const row = asRecord(value);
+			const taskId = asString(row?.task_id);
+			const actorId = asString(row?.assignee_actor_id);
+			if (!taskId || !actorId) continue;
+			const list = assigneesByTask.get(taskId) ?? [];
+			if (!list.includes(actorId)) list.push(actorId);
+			assigneesByTask.set(taskId, list);
+		}
+		const actorLabel = (ids: string[]) =>
+			ids.length
+				? listWithAnd(ids.map((id) => memberNames.get(id) ?? 'A former member'))
+				: 'Nobody';
+
 		const [documentResult, taskResult, goalResult, milestoneResult, publicPageResult] =
 			await Promise.all([
 				ids.documentIds.size
@@ -1191,6 +1274,82 @@ export async function verifyProjectSuggestionIntegrity(
 						? { promoted_document_ids: [...childIds].sort() }
 						: {}),
 					public_page_document_ids: [...publicPageIds].sort()
+				});
+				continue;
+			}
+
+			if (operation.tool === MOVE_TASK_TO_PROJECT_TOOL) {
+				const unexpected = Object.keys(args).find(
+					(key) => args[key] !== undefined && !MOVE_TASK_TO_PROJECT_ARGS.includes(key)
+				);
+				const taskId = asString(args.task_id);
+				const destinationId = asString(args.destination_project_id);
+				if (unexpected || !taskId || !destinationId) {
+					return {
+						ok: false,
+						diagnostic: {
+							code: 'INVALID_OPERATION',
+							message: unexpected
+								? `${operation.tool} does not accept argument "${unexpected}"`
+								: `${operation.tool} requires task_id and destination_project_id`,
+							operation_index: index,
+							tool: operation.tool,
+							entity_kind: 'task'
+						}
+					};
+				}
+				const target = tasks.get(taskId);
+				const targetError = entityDiagnostic({
+					entity: target,
+					entityId: taskId,
+					entityKind: 'task',
+					projectId: input.projectId,
+					operationIndex: index,
+					tool: operation.tool
+				});
+				if (targetError) return { ok: false, diagnostic: targetError };
+				const destination = destinationProjects.get(destinationId);
+				if (
+					destinationId === input.projectId ||
+					!destination ||
+					destination.deleted_at ||
+					destination.archived_at
+				) {
+					return {
+						ok: false,
+						diagnostic: {
+							code: 'INVALID_DESTINATION',
+							message:
+								destinationId === input.projectId
+									? `Task "${target!.title}" is already in this project`
+									: 'The destination project is missing, archived, or deleted',
+							operation_index: index,
+							tool: operation.tool,
+							entity_kind: 'task',
+							entity_id: taskId,
+							resolved_entity_title: target!.title
+						}
+					};
+				}
+				const destinationName =
+					destination.kind === 'workspace'
+						? 'Workspace'
+						: (asString(destination.name) ?? 'another project');
+				decoded.push({
+					key: `${operation.tool}:${taskId}:${index}`,
+					action: 'move',
+					actionLabel: 'Move',
+					entityLabel: 'task',
+					target: target!.title,
+					summary: `Move task "${target!.title}" to ${destinationName}.`,
+					changes: [{ label: 'Project', value: destinationName }]
+				});
+				structuralParts.push({
+					tool: operation.tool,
+					target_id: taskId,
+					target_project_id: target!.project_id,
+					target_state: target!.state_key,
+					destination_project_id: destinationId
 				});
 				continue;
 			}
@@ -1611,6 +1770,15 @@ export async function verifyProjectSuggestionIntegrity(
 					if (asString(args[key]) === entity!.title) continue;
 				} else if (key === 'calendar_sync') {
 					if (args.calendar_sync === 'none') continue;
+				} else if (key === 'assignee_actor_ids' && entityKind === 'task') {
+					// Decoded with before and after names below; only active members.
+					const ids = args.assignee_actor_ids;
+					if (
+						Array.isArray(ids) &&
+						ids.length <= MAX_TASK_ASSIGNEES &&
+						ids.every((id) => typeof id === 'string' && memberNames.has(id))
+					)
+						continue;
 				}
 				return {
 					ok: false,
@@ -1696,7 +1864,28 @@ export async function verifyProjectSuggestionIntegrity(
 				textChanges.push({ field, proposed: proposed.value, current });
 			}
 
+			// Assignees: the whole list is replaced, so compare as sets.
+			let assigneeChange: { proposed: string[]; current: string[] } | null = null;
+			if (entityKind === 'task' && Array.isArray(args.assignee_actor_ids)) {
+				const proposed = [...new Set(args.assignee_actor_ids as string[])];
+				const current = assigneesByTask.get(entityId) ?? [];
+				const same =
+					proposed.length === current.length &&
+					proposed.every((id) => current.includes(id));
+				if (!same) assigneeChange = { proposed, current };
+				else carriesTextEcho = true;
+			}
+
 			const changes: DecodedLoopOperationFieldChange[] = [
+				...(assigneeChange
+					? [
+							{
+								label: 'Assigned to',
+								before: actorLabel(assigneeChange.current),
+								value: actorLabel(assigneeChange.proposed)
+							}
+						]
+					: []),
 				...textChanges.map(({ field, proposed, current }) =>
 					field === 'description'
 						? {
@@ -1761,7 +1950,9 @@ export async function verifyProjectSuggestionIntegrity(
 							? textSummary(entityKind, entity!.title, textChanges)
 							: scalars.length && !asRecord(args.props) && !textChanges.length
 								? scalarSummary(entityKind, entity!.title, scalars)
-								: `Update ${entityKind} "${entity!.title}".`;
+								: assigneeChange && !textChanges.length && !asRecord(args.props)
+									? `Assign task "${entity!.title}" to ${actorLabel(assigneeChange.proposed)}.`
+									: `Update ${entityKind} "${entity!.title}".`;
 			decoded.push({
 				key: `${operation.tool}:${entityId}:${index}`,
 				action: 'update',
@@ -1797,6 +1988,10 @@ export async function verifyProjectSuggestionIntegrity(
 			}
 			// Only edit-carrying shapes gain the key, so every other fingerprint is unchanged.
 			if (documentEdits) structuralPart.proposed_edits = documentEdits;
+			if (assigneeChange) {
+				structuralPart.proposed_assignees = [...assigneeChange.proposed].sort();
+				structuralPart.current_assignees = [...assigneeChange.current].sort();
+			}
 			// Likewise only displayed renames and description rewrites add text keys; an
 			// exact echo adds nothing, so pre-existing echo shapes keep their fingerprint.
 			if (textChanges.length) {

@@ -212,11 +212,14 @@
 	let {
 		isOpen,
 		onClose,
-		initialSection = 'suggestions'
+		initialSection = 'suggestions',
+		initialOperativeId = null
 	}: {
 		isOpen: boolean;
 		onClose: (summary?: CloseSummary) => void;
 		initialSection?: InboxSection;
+		/** Open this scheduled job's editor once Automations loads (a "Coming up" row). */
+		initialOperativeId?: string | null;
 	} = $props();
 
 	let section = $state<InboxSection>('suggestions');
@@ -1646,6 +1649,7 @@
 					bind:loading={workLoading}
 					active={isOpen && section !== 'suggestions'}
 					tab={section === 'automations' ? 'operatives' : 'runs'}
+					focusOperativeId={initialOperativeId}
 					onTabChange={(tab) =>
 						selectSection(tab === 'operatives' ? 'automations' : 'work')}
 				/>

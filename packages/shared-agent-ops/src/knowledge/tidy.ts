@@ -723,38 +723,130 @@ export type TidyStep = 'gather' | 'sort' | 'names';
 export type TidyAsk = (step: TidyStep, prompt: TidyPrompt) => Promise<unknown>;
 
 /**
+ * What a run is doing right now, for the screen that waits on it. Counts and names only: the
+ * same things the finished proposal will show.
+ */
+export type TidyProgress =
+	| {
+			step: 'scan';
+			organizations: number;
+			found: number;
+			by_name: number;
+			by_filing: number;
+			by_records: number;
+			by_people: number;
+	  }
+	| { step: 'gather'; state: 'start'; names: number }
+	| {
+			step: 'gather';
+			state: 'done';
+			picked: Array<{ name: string; relation: string }>;
+			/** How many of those the free net had not found. */
+			added: number;
+	  }
+	| { step: 'widen'; around: string[]; found: number }
+	| { step: 'sort'; state: 'start'; candidates: number; names: string[] }
+	| {
+			step: 'sort';
+			state: 'done';
+			same: number;
+			part: number;
+			not_org: number;
+			unsure: number;
+			unrelated: number;
+	  }
+	| { step: 'names'; state: 'start'; count: number }
+	| { step: 'names'; state: 'done'; count: number };
+
+/**
  * The whole run: free net, name read, second cast, sort, optional names. Two or three model
- * calls. Throws what `ask` throws; the caller decides what a failed read means.
+ * calls. Throws what `ask` throws; the caller decides what a failed read means. `onProgress`
+ * hears each step as it starts and ends; a listener that throws is ignored.
  */
 export async function proposeTidy(
 	graph: TidyGraph,
 	seedId: string,
-	ask: TidyAsk
+	ask: TidyAsk,
+	onProgress?: (progress: TidyProgress) => void
 ): Promise<TidyProposal> {
 	if (!graph.byId.has(seedId)) throw new Error('The entry is not one of the organizations');
+	const tell = (progress: TidyProgress) => {
+		try {
+			onProgress?.(progress);
+		} catch {
+			// The run never depends on who is watching it.
+		}
+	};
 	const found = new Map<string, string[]>();
 	castTidyNet(graph, seedId, seedId, found);
+	const reasons = [...found.values()];
+	const count = (...starts: string[]) =>
+		reasons.filter((why) =>
+			why.some((reason) => starts.some((start) => reason.startsWith(start)))
+		).length;
+	tell({
+		step: 'scan',
+		organizations: graph.orgs.length,
+		found: found.size,
+		by_name: count('name'),
+		by_filing: count('already filed', 'it is filed'),
+		by_records: count('same record'),
+		by_people: count('shares')
+	});
+	tell({ step: 'gather', state: 'start', names: Math.min(graph.orgs.length, TIDY_MAX_NAMES) });
 	const gathered = readTidyGather(
 		await ask('gather', tidyGatherPrompt(graph, seedId)),
 		graph,
 		seedId
 	);
+	tell({
+		step: 'gather',
+		state: 'done',
+		picked: gathered.related
+			.slice(0, 12)
+			.map((pick) => ({ name: graph.byId.get(pick.id)!.name, relation: pick.relation })),
+		added: gathered.related.filter((pick) => !found.has(pick.id)).length
+	});
 	for (const pick of gathered.related)
 		pushTo(found, pick.id, `the name read says ${pick.relation}`);
 	// "USMC" has five records, "Marine Corps" twelve: the family hangs off the second.
-	for (const id of gathered.same.slice(0, TIDY_SECOND_CASTS))
+	const around = gathered.same.slice(0, TIDY_SECOND_CASTS);
+	for (const id of around)
 		castTidyNet(graph, seedId, id, found, `via ${graph.byId.get(id)!.name}: `);
+	if (around.length)
+		tell({
+			step: 'widen',
+			around: around.map((id) => graph.byId.get(id)!.name),
+			found: found.size
+		});
 	const candidates = rankTidyCandidates(graph, found);
 	if (!candidates.length) return buildTidyProposal({ graph, seedId, candidates, items: [] });
+	tell({
+		step: 'sort',
+		state: 'start',
+		candidates: candidates.length,
+		names: candidates.slice(0, 24).map((c) => c.name)
+	});
 	const items = readTidySort(
 		await ask('sort', tidySortPrompt(graph, seedId, candidates)),
 		candidates
 	);
+	const tally = (verdict: TidyVerdict) => items.filter((item) => item.verdict === verdict).length;
+	tell({
+		step: 'sort',
+		state: 'done',
+		same: tally('same'),
+		part: tally('part'),
+		not_org: tally('not_org'),
+		unsure: tally('unsure'),
+		unrelated: tally('unrelated') + tally('parent')
+	});
 	const unclear = candidates.filter(
 		(c) => items[c.n - 1]?.verdict === 'part' && tidyNameIsUnclear(c.name)
 	);
 	let names = new Map<string, string>();
 	if (unclear.length) {
+		tell({ step: 'names', state: 'start', count: unclear.length });
 		try {
 			names = readTidyNames(
 				await ask('names', tidyNamesPrompt(graph.byId.get(seedId)!.name, unclear)),
@@ -763,6 +855,7 @@ export async function proposeTidy(
 		} catch {
 			// Names are a nicety: a failed read costs the suggestions, not the proposal.
 		}
+		tell({ step: 'names', state: 'done', count: names.size });
 	}
 	return buildTidyProposal({ graph, seedId, candidates, items, names });
 }

@@ -1219,3 +1219,98 @@ describe('InboxProjectCleanup', () => {
 		expect(link).toHaveAttribute('aria-expanded', 'true');
 	});
 });
+
+describe('InboxProjectCleanup: audit decision cards', () => {
+	const fetchMock = vi.fn();
+
+	beforeEach(() => {
+		fetchMock.mockReset();
+		vi.stubGlobal('fetch', fetchMock);
+		configureClearedPileForTests({ holdMs: 0 });
+	});
+
+	afterEach(() => {
+		cleanup();
+		vi.unstubAllGlobals();
+		configureClearedPileForTests();
+	});
+
+	it('asks the audit question with its answers and sends only the pick', async () => {
+		const cody = item({
+			id: 'cody',
+			source: 'audit',
+			kind: 'audit_recommendation',
+			section: 'needs_call',
+			executable: false,
+			ask_kind: 'path',
+			title: 'The Cody 10/19 class has 0 of 12 signups. Run it or cancel it?',
+			rows: [row('s-cody', null)],
+			decision: {
+				question: 'The Cody 10/19 class has 0 of 12 signups. Run it or cancel it?',
+				context: 'The task is still a draft.',
+				recommended_choice_id: 'c1',
+				choices: [
+					{
+						id: 'c1',
+						label: 'Cancel the class',
+						description: null,
+						does: 'Archives the task "Cody 10/19 class".'
+					},
+					{
+						id: 'c2',
+						label: 'Decide by Oct 12',
+						description: null,
+						does: 'Sets "Cody 10/19 class" due Oct 12 and assigns it to you.'
+					},
+					{
+						id: 'keep',
+						label: 'Keep as is',
+						description: null,
+						does: 'Nothing changes.',
+						keep: true
+					}
+				]
+			}
+		});
+		fetchMock.mockResolvedValue(
+			jsonResponse({
+				outcomes: [{ suggestion_id: 's-cody', ok: true, status: 'applied' }],
+				view: null
+			})
+		);
+		render(InboxProjectCleanup, {
+			props: {
+				view: cleanupView({
+					items: [cody],
+					groups: [
+						{
+							title: 'Needs your call',
+							section: 'needs_call',
+							item_ids: ['cody'],
+							recommendation: null
+						}
+					],
+					counts: { total: 1, safe_cleanup: 0, needs_call: 1, note: 0 }
+				}),
+				projectId: 'project-1',
+				projectName: 'The Cadre',
+				canDecide: true
+			}
+		});
+
+		const decision = card('The Cody 10/19 class has 0 of 12 signups. Run it or cancel it?');
+		expect(
+			decision.getByText('Sets "Cody 10/19 class" due Oct 12 and assigns it to you.')
+		).toBeInTheDocument();
+		expect(
+			decision.getByRole('button', { name: /Cancel the class.*Recommended/ })
+		).toBeEnabled();
+		expect(decision.getByRole('button', { name: /Keep as is/ })).toBeEnabled();
+
+		await fireEvent.click(decision.getByRole('button', { name: /Decide by Oct 12/ }));
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+		expect(JSON.parse(fetchMock.mock.calls[0]![1].body).decisions).toEqual([
+			{ suggestion_id: 's-cody', action: 'choose', choice_id: 'c2' }
+		]);
+	});
+});

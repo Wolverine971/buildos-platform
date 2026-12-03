@@ -5,6 +5,7 @@ const {
 	ensureProjectAccessMock,
 	getFileExtensionMock,
 	adminSignedUploadMock,
+	adminListMock,
 	ensureWorkspaceProjectIdMock
 } = vi.hoisted(() => ({
 	ensureProjectAccessMock: vi.fn(),
@@ -12,6 +13,7 @@ const {
 		contentType === 'application/pdf' ? 'pdf' : 'png'
 	),
 	adminSignedUploadMock: vi.fn(),
+	adminListMock: vi.fn(),
 	ensureWorkspaceProjectIdMock: vi.fn()
 }));
 
@@ -34,7 +36,8 @@ vi.mock('$lib/supabase/admin', () => ({
 	createAdminSupabaseClient: vi.fn(() => ({
 		storage: {
 			from: vi.fn(() => ({
-				createSignedUploadUrl: adminSignedUploadMock
+				createSignedUploadUrl: adminSignedUploadMock,
+				list: adminListMock
 			}))
 		}
 	}))
@@ -181,6 +184,40 @@ describe('/api/onto/assets', () => {
 			'user-1',
 			'read'
 		);
+	});
+
+	it('GET ready_only leaves out photos whose upload never finished', async () => {
+		const row = (id: string, ocr_status: string): AssetRow => ({
+			id,
+			project_id: 'project-1',
+			caption: null,
+			alt_text: null,
+			ocr_status,
+			storage_bucket: 'onto-assets',
+			storage_path: `projects/project-1/assets/${id}/original.png`
+		});
+		// "landed" has its file; "broken" was written but its upload died.
+		adminListMock.mockImplementation(async (folder: string) => ({
+			data: folder.endsWith('/landed') ? [{ name: 'original.png' }] : [],
+			error: null
+		}));
+
+		const response = await GET({
+			url: new URL('http://localhost/api/onto/assets?project_id=project-1&ready_only=1'),
+			locals: createSessionLocals(
+				createListSupabase([
+					row('read', 'complete'),
+					row('landed', 'pending'),
+					row('broken', 'pending')
+				])
+			)
+		} as any);
+		const payload = await response.json();
+
+		expect(payload.data.assets.map((asset: AssetRow) => asset.id)).toEqual(['read', 'landed']);
+		expect(payload.data.count).toBe(2);
+		// A photo whose text was read is known to have its file: not checked.
+		expect(adminListMock).toHaveBeenCalledTimes(2);
 	});
 
 	it('POST creates an asset row and signed upload URL', async () => {

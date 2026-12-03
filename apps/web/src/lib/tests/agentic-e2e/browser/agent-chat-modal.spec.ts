@@ -1073,7 +1073,7 @@ test('@wiring modal uploads a temporary image and admits its canonical attachmen
 			metadata: { source_component: 'agent_chat_composer' }
 		});
 		expect(createBody.checksum_sha256).toMatch(/^[a-f0-9]{64}$/);
-		await expect(dialog.getByText('Ready to analyze')).toBeVisible();
+		await expect(dialog.getByText('Ready', { exact: true })).toBeVisible();
 
 		await dialog.getByRole('button', { name: 'Send message' }).click();
 		const admission = await worker.waitForAdmission();

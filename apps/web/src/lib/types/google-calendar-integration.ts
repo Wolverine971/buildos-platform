@@ -34,6 +34,8 @@ export type GoogleCalendarSourceSummary = {
 	providerDeletedAt: string | null;
 	lastSeenAt: string;
 	isDefaultWriteSource: boolean;
+	/** The BuildOS project this Google calendar belongs to, when it is a project calendar. */
+	projectId?: string | null;
 };
 
 export type GoogleCalendarConnectionSummary = {

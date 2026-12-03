@@ -1,7 +1,10 @@
 // apps/worker/src/workers/project-loop/auditSynthesisResult.ts
 import {
 	type JsonObject,
-	PROJECT_AUDIT_RECOMMENDATION_CHANGES,
+	PROJECT_AUDIT_DECISION_CHANGES,
+	type ProjectAuditDecision,
+	type ProjectAuditDecisionChange,
+	type ProjectAuditDecisionChoice,
 	type ProjectAuditDeliveryConfidence,
 	type ProjectAuditDimension,
 	type ProjectAuditDimensionKey,
@@ -71,9 +74,18 @@ type RawAuditRecommendation = {
 	dimension?: unknown;
 	target_entity_type?: unknown;
 	target_entity_id?: unknown;
-	change?: unknown;
-	move_to_document_id?: unknown;
-	owner_must_decide?: unknown;
+	evidence?: unknown;
+	evidence_refs?: unknown;
+};
+
+type RawAuditDecision = {
+	question?: unknown;
+	context?: unknown;
+	subject_type?: unknown;
+	subject_id?: unknown;
+	dimension?: unknown;
+	choices?: unknown;
+	recommended_choice?: unknown;
 	evidence?: unknown;
 	evidence_refs?: unknown;
 };
@@ -88,6 +100,7 @@ export type RawAuditSynthesisEnvelope = {
 		risks?: unknown;
 		open_questions?: unknown;
 		recommendations?: unknown;
+		decisions?: unknown;
 	};
 };
 
@@ -121,30 +134,6 @@ function asRecommendationRole(value: unknown): ProjectAuditSuggestionRole | null
 function asRecommendationPriority(value: unknown): 'low' | 'medium' | 'high' | null {
 	const priority = asString(value);
 	return priority === 'low' || priority === 'medium' || priority === 'high' ? priority : null;
-}
-
-/**
- * The change a recommendation carries, read only from its structured fields, never from its
- * title or summary. `change` must be one of the listed values; "none", a missing value or
- * anything else means advice with no change. A move keeps its destination only when it names
- * a catalog document. The owner decides unless the model answered `false` outright, so a
- * missing or malformed flag can never let a change through unasked.
- */
-export function readAuditRecommendationChange(
-	record: { change?: unknown; move_to_document_id?: unknown; owner_must_decide?: unknown },
-	catalog: ProjectAuditEvidenceRef[]
-): Pick<ProjectAuditRecommendation, 'change' | 'move_to_document_id' | 'owner_must_decide'> {
-	const change = PROJECT_AUDIT_RECOMMENDATION_CHANGES.find((value) => value === record.change);
-	if (!change) return {};
-	const destination =
-		change === 'move_document'
-			? auditCatalogDocumentId(record.move_to_document_id, catalog)
-			: null;
-	return {
-		change,
-		...(destination ? { move_to_document_id: destination } : {}),
-		owner_must_decide: record.owner_must_decide !== false
-	};
 }
 
 function sanitizeAuditFindings(value: unknown, catalog: ProjectAuditEvidenceRef[]): JsonObject[] {
@@ -291,12 +280,116 @@ function sanitizeAuditRecommendations(
 					: {}),
 				...(asString(record.target_entity_id)
 					? { target_entity_id: asString(record.target_entity_id)! }
-					: {}),
-				...readAuditRecommendationChange(record, catalog)
+					: {})
 			};
 		})
 		.filter((item): item is ProjectAuditRecommendation => Boolean(item))
 		.slice(0, 12);
+}
+
+/** Model ids are UUIDs; anything else is not a record the audit was shown. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function asId(value: unknown): string | null {
+	const id = asString(value)?.trim();
+	return id && UUID_PATTERN.test(id) ? id.toLowerCase() : null;
+}
+
+/** At most this many cards per audit, so the Inbox does not fill up again. */
+export const MAX_AUDIT_DECISIONS = 3;
+
+/**
+ * One change inside an answer, read only from its structured fields. Shape only: whether the
+ * records exist and the change can be made is checked when it is built (auditChanges.ts).
+ */
+function sanitizeDecisionChange(raw: unknown): ProjectAuditDecisionChange | null {
+	const record = asRecord(raw);
+	if (!record) return null;
+	const change = PROJECT_AUDIT_DECISION_CHANGES.find((value) => value === record.change);
+	const targetId = asId(record.target_id);
+	if (!change || !targetId) return null;
+	const toDocumentId = asId(record.to_document_id);
+	const toProjectId = asId(record.to_project_id);
+	const ownerId = asId(record.owner_id);
+	const dueDate = asString(record.due_date)?.trim();
+	const name = compactAuditText(asString(record.name), 200);
+	return {
+		change,
+		target_id: targetId,
+		...(change === 'move_document' && toDocumentId ? { to_document_id: toDocumentId } : {}),
+		...(change === 'move_task_to_project' && toProjectId ? { to_project_id: toProjectId } : {}),
+		...(change === 'set_task_due' && dueDate ? { due_date: dueDate } : {}),
+		...((change === 'set_task_due' || change === 'assign_task') && ownerId
+			? { owner_id: ownerId }
+			: {}),
+		...(change === 'rename_goal' && name ? { name } : {})
+	};
+}
+
+/**
+ * The audit's questions. A question needs words, a subject record and at least one answer
+ * that names a change; a malformed change drops its whole answer, since the label promised it.
+ */
+export function sanitizeAuditDecisions(
+	value: unknown,
+	catalog: ProjectAuditEvidenceRef[]
+): ProjectAuditDecision[] {
+	const decisions: ProjectAuditDecision[] = [];
+	const subjects = new Set<string>();
+	for (const raw of asUnknownArray(value)) {
+		const record = asRecord(raw) as RawAuditDecision | null;
+		if (!record) continue;
+		const question = auditProse(record.question, 240, catalog);
+		const subjectType = asString(record.subject_type);
+		const subjectId = asId(record.subject_id);
+		if (!question || !subjectId) continue;
+		if (subjectType !== 'task' && subjectType !== 'document' && subjectType !== 'goal')
+			continue;
+		// One card per subject: lines about the same record fold into one question.
+		const subjectKey = `${subjectType}:${subjectId}`;
+		if (subjects.has(subjectKey)) continue;
+		const rawChoices = asUnknownArray(record.choices);
+		const kept: Array<{ index: number; choice: ProjectAuditDecisionChoice }> = [];
+		rawChoices.forEach((rawChoice, index) => {
+			const choiceRecord = asRecord(rawChoice);
+			const label = auditProse(choiceRecord?.label, 80, catalog);
+			const rawChanges = asUnknownArray(choiceRecord?.changes);
+			const changes = rawChanges.map(sanitizeDecisionChange);
+			if (!label || !changes.length || changes.some((change) => !change)) return;
+			kept.push({
+				index,
+				choice: {
+					label,
+					description: auditProse(choiceRecord?.description, 200, catalog),
+					changes: changes as ProjectAuditDecisionChange[]
+				}
+			});
+		});
+		if (!kept.length) continue;
+		const rawRecommended = record.recommended_choice;
+		const recommendedIndex =
+			typeof rawRecommended === 'number' && Number.isInteger(rawRecommended)
+				? kept.findIndex((entry) => entry.index === rawRecommended)
+				: -1;
+		const dimension = asAuditDimensionKey(record.dimension);
+		const evidenceRefs = sanitizeAuditEvidenceRefs(
+			record.evidence ?? record.evidence_refs,
+			catalog
+		);
+		subjects.add(subjectKey);
+		decisions.push({
+			question,
+			context: auditProse(record.context, 400, catalog),
+			subject_type: subjectType,
+			subject_id: subjectId,
+			...(dimension ? { dimension } : {}),
+			choices: kept.map((entry) => entry.choice),
+			recommended_choice: recommendedIndex >= 0 ? recommendedIndex : null,
+			...(evidenceRefs.length ? { evidence_refs: evidenceRefs } : {})
+		});
+		if (decisions.length >= MAX_AUDIT_DECISIONS) break;
+	}
+	return decisions;
 }
 
 /** One recommendation per dimension and target record; the first one wins. */
@@ -449,6 +542,7 @@ export function applyCompleteAuditSynthesis(
 		audit.recommendations,
 		evidenceCatalog
 	);
+	const decisions = sanitizeAuditDecisions(audit.decisions, evidenceCatalog);
 	// The model lists each recommendation once, in recommendations[]. When it gives that list,
 	// the strings it also left on a dimension update are copies of the same advice (the doubles
 	// inside one audit), so they stay notes on the dimension and are not read again.
@@ -489,8 +583,8 @@ export function applyCompleteAuditSynthesis(
 			recommendations.length - explicitRecommendations.length
 		),
 		actionable_recommendation_count: recommendations.length,
-		// Recommendations that carry a change; only these can become Inbox items.
-		change_recommendation_count: recommendations.filter((item) => item.change).length,
+		// Questions for the owner; only these can become Inbox items.
+		decision_count: decisions.length,
 		cleared_deterministic_recommendation_count:
 			packet.recommendations.length - retainedDeterministicRecommendations.length
 	};
@@ -499,7 +593,8 @@ export function applyCompleteAuditSynthesis(
 			synthesisCounts.dimension_update_count +
 			synthesisCounts.risk_count +
 			synthesisCounts.open_question_count +
-			synthesisCounts.recommendation_count >
+			synthesisCounts.recommendation_count +
+			synthesisCounts.decision_count >
 		0;
 	if (!hasGroundedSynthesis) return scaffold;
 
@@ -513,6 +608,7 @@ export function applyCompleteAuditSynthesis(
 		risks,
 		openQuestions: openQuestions.length ? openQuestions : packet.openQuestions,
 		recommendations,
+		decisions,
 		topActions: recommendations.slice(0, 5),
 		changeSummary: {
 			...packet.changeSummary,

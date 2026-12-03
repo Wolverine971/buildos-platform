@@ -30,7 +30,9 @@ export type CleanupDismissReason =
 
 export type CleanupDecisionInput = {
 	suggestion_id: string;
-	action: 'approve' | 'dismiss' | 'address';
+	/** `choose`: one answer on a decision card, named by `choice_id`. */
+	action: 'approve' | 'dismiss' | 'address' | 'choose';
+	choice_id?: string;
 	expected_fingerprint?: string | null;
 	reason?: CleanupDismissReason;
 	note?: string;
@@ -107,7 +109,11 @@ export function toCleanupOutcome(
 			message: 'Already handled.'
 		};
 	}
-	if (decision.action === 'dismiss') {
+	// "Keep as is" on a decision card is recorded as a dismissal.
+	if (
+		decision.action === 'dismiss' ||
+		(decision.action === 'choose' && outcome.suggestion?.status === 'rejected')
+	) {
 		return { suggestion_id: suggestionId, ok: true, status: 'rejected' };
 	}
 	if (decision.action === 'address') {
@@ -169,18 +175,23 @@ export async function runCleanupDecisions(params: {
 				action: decision.action,
 				// One card sync after the batch instead of one or two per decision.
 				deferInboxSync: true,
-				...(decision.action === 'approve'
-					? { expectedStructuralFingerprint: decision.expected_fingerprint ?? null }
-					: {
-							feedback: {
-								reason: decision.reason,
-								note:
-									decision.note?.trim() ||
-									(decision.action === 'address'
-										? DEFAULT_ADDRESS_NOTE
-										: undefined)
-							}
-						})
+				...(decision.action === 'choose'
+					? {
+							choiceId: decision.choice_id ?? null,
+							expectedChoiceStamp: decision.expected_fingerprint ?? null
+						}
+					: decision.action === 'approve'
+						? { expectedStructuralFingerprint: decision.expected_fingerprint ?? null }
+						: {
+								feedback: {
+									reason: decision.reason,
+									note:
+										decision.note?.trim() ||
+										(decision.action === 'address'
+											? DEFAULT_ADDRESS_NOTE
+											: undefined)
+								}
+							})
 			});
 			outcomes.push(toCleanupOutcome(decision, outcome));
 		} catch (error) {

@@ -4,7 +4,9 @@ import { Constants } from './database.types';
 import {
 	BACKGROUND_WORK,
 	RETIRED_JOB_TYPES,
+	backgroundWorkByKey,
 	backgroundWorkDid,
+	backgroundWorkRunsOn,
 	backgroundWorkForJobType,
 	projectIdFromJobMetadata
 } from './background-work';
@@ -80,5 +82,12 @@ describe('background work catalog', () => {
 		expect(backgroundWorkDid(tasks, 3)).toBe('Read 3 tasks for people, dates and links');
 		const emoji = backgroundWorkForJobType('pick_project_emoji')!;
 		expect(backgroundWorkDid(emoji, 4)).toBe('Picked the tile emoji');
+	});
+
+	it('starts background agents on a schedule or as a check-back, and knows where work runs', () => {
+		const agent = backgroundWorkForJobType('agent_run')!;
+		expect(agent.triggers).toEqual(expect.arrayContaining(['schedule', 'check_later']));
+		expect(backgroundWorkRunsOn(agent)).toBe('buildos');
+		expect(backgroundWorkRunsOn(backgroundWorkByKey('outside_agent')!)).toBe('outside');
 	});
 });

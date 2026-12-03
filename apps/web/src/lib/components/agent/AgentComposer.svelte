@@ -187,6 +187,16 @@
 		(isStreaming || isStartingStream) && inputValue.trim().length > 0
 	);
 
+	/** Opens the device's file and photo picker (used by "Upload new" in the project photos panel). */
+	export function openFilePicker() {
+		if (disabled || isStreaming || workflowSelected) return;
+		fileInput?.click();
+	}
+
+	const failedAttachmentCount = $derived(
+		imageAttachments.filter((attachment) => attachment.status === 'error').length
+	);
+
 	function handleSubmit(event: Event) {
 		event.preventDefault();
 		if (disabled || isSendDisabled) return;
@@ -381,11 +391,14 @@
 					class="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.15em] text-muted-foreground"
 				>
 					<FileImage class="h-3.5 w-3.5" />
-					Images {imageAttachments.length}/{attachmentLimit}
+					Photos {imageAttachments.length}/{attachmentLimit}
 				</div>
-				<span class="text-2xs font-medium text-muted-foreground">
-					OCR starts after upload
-				</span>
+				{#if failedAttachmentCount > 0}
+					<span class="text-2xs font-semibold text-destructive" role="status">
+						Remove the {failedAttachmentCount === 1 ? 'photo' : 'photos'} that failed to
+						send
+					</span>
+				{/if}
 			</div>
 			<div class="grid grid-cols-1 gap-2 p-2 sm:grid-cols-2">
 				{#each imageAttachments as attachment (attachment.id)}
@@ -410,13 +423,19 @@
 										{Math.max(1, Math.round(attachment.fileSizeBytes / 1024))} KB
 									</p>
 								</div>
+								<!-- Big enough to tap on a phone, and always visible where there is no hover. -->
 								<button
 									type="button"
-									class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground opacity-80 transition hover:border-destructive/40 hover:text-destructive sm:opacity-0 sm:group-hover:opacity-100"
+									class="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8 [@media(hover:hover)]:opacity-60 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
 									aria-label={`Remove ${attachment.fileName}`}
+									title="Remove"
 									onclick={() => onRemoveAttachment?.(attachment.id)}
 								>
-									<X class="h-3.5 w-3.5" />
+									<span
+										class="flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card"
+									>
+										<X class="h-3.5 w-3.5" />
+									</span>
 								</button>
 							</div>
 							<div
@@ -427,6 +446,11 @@
 								/>
 								<span class="truncate">{attachment.statusLabel}</span>
 							</div>
+							{#if attachment.status === 'error' && attachment.error}
+								<p class="mt-1 text-2xs leading-snug text-destructive">
+									{attachment.error}
+								</p>
+							{/if}
 						</div>
 					</div>
 				{/each}
@@ -488,7 +512,7 @@
 					type="button"
 					class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-ink touch-manipulation pressable hover:border-accent hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-8 dark:focus-visible:ring-offset-background"
 					aria-label="Attach a file"
-					title="Attach an image, PDF, spreadsheet, CSV, Word or text file"
+					title="Attach a photo, PDF, spreadsheet, CSV, Word or text file"
 					{disabled}
 					onclick={() => fileInput?.click()}
 				>
@@ -498,8 +522,8 @@
 					<button
 						type="button"
 						class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-ink touch-manipulation pressable hover:border-accent hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-8 dark:focus-visible:ring-offset-background"
-						aria-label="Attach existing project image"
-						title="Attach existing project image"
+						aria-label="Photos in this project"
+						title="Photos already in this project"
 						{disabled}
 						onclick={() => onAttachExistingImages?.()}
 					>

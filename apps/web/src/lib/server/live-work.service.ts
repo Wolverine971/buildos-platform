@@ -7,6 +7,9 @@
 //   - BuildOS chat working on a project (chat_turn_runs),
 //   - connected agents such as Claude Code (agent_call_tool_executions + project logs),
 //   - automatic work (Project Review passes and Complete Project Audits),
+//   - the viewer's own scheduled jobs (saved agents on a timer), shown as "Coming up",
+//   - what people and their agents changed in the last hour (project logs), folded
+//     into one line per hand, agent and kind of change ("Phil finished 3 tasks"),
 //   - every other background job, read from the job queue and named by the catalog
 //     in @buildos/shared-types (background-work.ts): agent work shows while it runs,
 //     quick helpers leave one "just happened" line, plumbing never shows.
@@ -36,26 +39,39 @@ import type {
 } from '$lib/types/live-work';
 import {
 	agentDisplayName,
+	agentKeyForLog,
+	BUILDOS_AGENT_KEY,
 	isReadOp,
+	itemWord,
 	loadEntities,
 	readItem,
 	readLabel,
+	verbForAction,
 	type TeamCallerRow
 } from './project-team.service';
+import { AGENT_STATUS_OP } from './agent-call/agent-status-tools.service';
 
 /** A person counts as here while their last check-in is this fresh (the browser checks in every ~25s). */
 export const PRESENCE_WINDOW_MS = 70_000;
 /** A connected agent counts as working while its last call is this fresh. */
 export const CONNECTED_AGENT_WINDOW_MS = 2 * 60_000;
+/**
+ * ...or while it said it is working (report_agent_status), not done, this recently:
+ * an agent on someone's machine can go a while between BuildOS calls.
+ */
+export const AGENT_STATUS_FRESH_MS = 30 * 60_000;
 /** A chat turn that has not renewed its lease or made progress for this long has lost contact. */
 const CHAT_STALE_MS = 90_000;
 /** Chat turns older than this are leftovers, not live work. */
 const CHAT_MAX_AGE_MS = 30 * 60_000;
 /** Review passes and audits still marked running after this are leftovers. */
 const AUTOMATIC_MAX_AGE_MS = 30 * 60_000;
-/** "Finished in the last hour" on the project panel. */
+/** "In the last hour" on the project panel. */
 const RECENT_WINDOW_MS = 60 * 60_000;
-const RECENT_LIMIT = 8;
+const RECENT_LIMIT = 10;
+/** "Coming up" shows the viewer's scheduled jobs that run within this window. */
+export const UPCOMING_WINDOW_MS = 7 * 24 * 60 * 60_000;
+const UPCOMING_LIMIT = 5;
 /** A queue job still marked running after this long is a leftover, not live work. */
 const QUEUE_MAX_AGE_MS = 45 * 60_000;
 
@@ -75,6 +91,11 @@ const QUEUE_LIVE_JOB_TYPES = QUEUE_KINDS.filter((kind) => kind.visibility === 'l
 	(kind) => [...kind.jobTypes]
 );
 const QUEUE_ALL_JOB_TYPES = QUEUE_KINDS.flatMap((kind) => [...kind.jobTypes]);
+/** The viewer's own work that belongs to no project but is worth watching (daily brief, research). */
+const PERSONAL_KINDS = BACKGROUND_WORK.filter(
+	(kind) => kind.scope === 'person' && kind.visibility === 'live' && kind.jobTypes.length > 0
+);
+const PERSONAL_JOB_TYPES = PERSONAL_KINDS.flatMap((kind) => [...kind.jobTypes]);
 /** Work that is not a queue job but logs each model call with its project. */
 const USAGE_LOG_KINDS = BACKGROUND_WORK.filter(
 	(kind) => kind.visibility !== 'hidden' && kind.project.from === 'ai_usage_log'
@@ -107,10 +128,27 @@ export interface LiveRunRow {
 	user_id: string;
 	label: string | null;
 	status: string;
+	/** 'chat', 'manual', 'scheduled', ... Optional so older callers and tests need not pass it. */
+	trigger?: string | null;
 	created_at: string;
 	started_at: string | null;
 	updated_at: string;
 	completed_at: string | null;
+}
+
+/** One of the viewer's scheduled jobs (agent_operatives with a schedule switched on). */
+export interface LiveScheduledRow {
+	id: string;
+	project_id: string;
+	user_id: string;
+	label: string;
+	frequency: string | null;
+	time_of_day: string | null;
+	day_of_week: number | null;
+	timezone: string;
+	next_run_at: string;
+	/** Why the last due run was held back, in plain words ("3 of your agents are already running"). */
+	schedule_error?: string | null;
 }
 
 export interface LiveTurnRow {
@@ -134,6 +172,17 @@ export interface LiveAgentTouchRow {
 	/** "Looking at task “Book the venue”", "Updating a doc". */
 	doing: string;
 	item: LiveWorkItem | null;
+}
+
+/** The newest line a connected agent reported for a project (report_agent_status). */
+export interface LiveAgentStatusRow {
+	caller_id: string;
+	caller_name: string;
+	user_id: string;
+	project_id: string;
+	at: string;
+	said: string;
+	done: boolean;
 }
 
 export interface LiveAutomaticRow {
@@ -161,15 +210,35 @@ export interface LiveBackgroundRow {
 	finished_at: string | null;
 }
 
+/** One change to a project item (onto_project_logs), with its hand and agent worked out. */
+export interface LiveChangeRow {
+	id: string;
+	project_id: string;
+	entity_type: string;
+	entity_id: string;
+	/** created, updated, deleted, archived, restored, or finished (a task moved to done). */
+	verb: string;
+	/** The person who made it, or whose agent did. */
+	actor_id: string | null;
+	/** The agent that made it: a connected app or the BuildOS assistant. Null for a hand edit. */
+	agent: { key: string; name: string } | null;
+	title: string | null;
+	at: string;
+}
+
 export interface LiveWorkRows {
 	members: LiveMemberRow[];
 	presence: LivePresenceRow[];
 	runs: LiveRunRow[];
 	turns: LiveTurnRow[];
 	touches: LiveAgentTouchRow[];
+	/** Optional so older callers and tests need not pass it. */
+	statuses?: LiveAgentStatusRow[];
 	automatic: LiveAutomaticRow[];
 	/** Optional so older callers and tests need not pass it. */
 	background?: LiveBackgroundRow[];
+	scheduled?: LiveScheduledRow[];
+	changes?: LiveChangeRow[];
 }
 
 // ---------------------------------------------------------------------------
@@ -191,12 +260,45 @@ const STATE_ORDER: Record<LiveWorkState, number> = {
 	waiting: 2,
 	lost_contact: 3,
 	here: 4,
-	failed: 5,
-	done: 6
+	upcoming: 5,
+	failed: 6,
+	done: 7
 };
 
 /** Agents count toward a project's "working" number in these states. */
 const COUNTS_AS_WORKING = new Set<LiveWorkState>(['working', 'waiting', 'lost_contact']);
+
+const CHANGE_WORDS: Record<string, string> = {
+	created: 'Added',
+	updated: 'Updated',
+	deleted: 'Removed',
+	archived: 'Archived',
+	restored: 'Restored',
+	finished: 'Finished'
+};
+
+/** Item kinds the project page opens in place. */
+const OPENABLE_TYPES = new Set([
+	'task',
+	'plan',
+	'goal',
+	'note',
+	'document',
+	'milestone',
+	'risk',
+	'event'
+]);
+
+/** "Finished 3 tasks", "Updated doc “Pricing”", "Updated the project details". */
+function describeChange(verb: string, type: string, count: number, title: string | null): string {
+	const did = CHANGE_WORDS[verb] ?? 'Updated';
+	if (type === 'project') return `${did} the project details`;
+	if (count > 1) return `${did} ${count} ${itemWord(type, count)}`;
+	const word = itemWord(type, 1);
+	return title
+		? `${did} ${word} “${title}”`
+		: `${did} ${'aeiou'.includes(word[0] ?? '') ? 'an' : 'a'} ${word}`;
+}
 
 function runState(
 	status: string,
@@ -285,6 +387,7 @@ export function assembleLiveWork(
 		// Finished work is the viewer's own history; a teammate's is in the Team feed.
 		if ((status.state === 'done' || status.state === 'failed') && !mine) continue;
 		const label = run.label?.trim() || 'Agent work';
+		const scheduled = run.trigger === 'scheduled';
 		cards.push({
 			id: `agent_run:${run.id}`,
 			kind: 'agent_run',
@@ -296,7 +399,7 @@ export function assembleLiveWork(
 			mine,
 			runsOn: 'BuildOS',
 			doing: mine
-				? `Your agent · ${status.doing}`
+				? `${scheduled ? 'Scheduled job' : 'Your agent'} · ${status.doing}`
 				: status.state === 'working'
 					? 'Working in this project'
 					: status.doing,
@@ -347,35 +450,68 @@ export function assembleLiveWork(
 		});
 	}
 
-	// One card per connected agent per project, from its newest call.
+	// One card per connected agent per project, from its newest call and the newest
+	// line it reported. It is working while it called in the last two minutes, or
+	// said it is working (and not done) in the last half hour. Its owner sees the line
+	// and can open its session; a teammate sees only that it is working.
 	const touchByKey = new Map<string, LiveAgentTouchRow>();
 	for (const touch of rows.touches) {
 		const key = `${touch.project_id}|${touch.caller_id}`;
 		const current = touchByKey.get(key);
 		if (!current || ms(touch.at) > ms(current.at)) touchByKey.set(key, touch);
 	}
-	for (const touch of touchByKey.values()) {
-		const member = memberByProjectUser.get(`${touch.project_id}|${touch.user_id}`);
+	const statusByKey = new Map<string, LiveAgentStatusRow>();
+	for (const status of rows.statuses ?? []) {
+		const key = `${status.project_id}|${status.caller_id}`;
+		const current = statusByKey.get(key);
+		if (!current || ms(status.at) > ms(current.at)) statusByKey.set(key, status);
+	}
+	for (const key of new Set([...touchByKey.keys(), ...statusByKey.keys()])) {
+		const touch = touchByKey.get(key);
+		const status = statusByKey.get(key);
+		const source = touch ?? status!;
+		const member = memberByProjectUser.get(`${source.project_id}|${source.user_id}`);
 		if (!member) continue;
-		if (now - ms(touch.at) > CONNECTED_AGENT_WINDOW_MS) continue;
-		const mine = touch.user_id === viewerUserId;
+		const calling = Boolean(touch && now - ms(touch.at) <= CONNECTED_AGENT_WINDOW_MS);
+		const saying = Boolean(
+			status && !status.done && now - ms(status.at) <= AGENT_STATUS_FRESH_MS
+		);
+		const mine = source.user_id === viewerUserId;
+		const finished = Boolean(
+			mine && !calling && status?.done && now - ms(status.at) <= RECENT_WINDOW_MS
+		);
+		if (!calling && !saying && !finished) continue;
+		// A line said after the newest call is the freshest news; an older one still
+		// says what the agent is busy with between calls.
+		const said = mine && status && (saying || finished) ? status.said : null;
 		cards.push({
-			id: `connected_agent:${touch.project_id}:${touch.caller_id}`,
+			id: `connected_agent:${source.project_id}:${source.caller_id}`,
 			kind: 'connected_agent',
-			projectId: touch.project_id,
+			projectId: source.project_id,
 			who: mine
-				? `Your ${touch.caller_name}`
-				: `${firstName(member.name)}’s ${touch.caller_name}`,
+				? `Your ${source.caller_name}`
+				: `${firstName(member.name)}’s ${source.caller_name}`,
 			actorId: member.actor_id,
 			actorName: member.name,
 			mine,
-			runsOn: touch.caller_name,
-			doing: touch.doing,
-			item: touch.item,
-			state: 'working',
+			runsOn: source.caller_name,
+			doing: finished
+				? 'Finished'
+				: calling
+					? touch!.doing
+					: mine
+						? 'Working outside BuildOS'
+						: 'Working in this project',
+			said,
+			item: calling ? touch!.item : null,
+			state: finished ? 'done' : 'working',
 			startedAt: null,
-			lastSeenAt: touch.at,
-			open: null
+			lastSeenAt: [touch?.at, status?.at]
+				.filter((at): at is string => Boolean(at))
+				.sort((a, b) => ms(b) - ms(a))[0]!,
+			open: mine
+				? { kind: 'agent_session', projectId: source.project_id, agentId: source.caller_id }
+				: null
 		});
 	}
 
@@ -474,10 +610,149 @@ export function assembleLiveWork(
 		});
 	}
 
+	// What people and their agents changed in the last hour, one line per hand, agent,
+	// kind of change and kind of item. Your own edits by hand, and your own BuildOS
+	// assistant's, are left out: you were there. Your connected agents' edits stay,
+	// since they happen outside BuildOS.
+	type ChangeGroup = {
+		row: LiveChangeRow;
+		member: LiveMemberRow;
+		oldestId: string;
+		oldestAt: number;
+		newestAt: number;
+		newestAtIso: string;
+		oldestAtIso: string;
+		entities: Set<string>;
+	};
+	const changeGroups = new Map<string, ChangeGroup>();
+	for (const row of rows.changes ?? []) {
+		if (row.entity_type === 'edge' || !row.actor_id) continue;
+		const at = ms(row.at);
+		if (!(now - at <= RECENT_WINDOW_MS)) continue;
+		const member = memberByProjectActor.get(`${row.project_id}|${row.actor_id}`);
+		if (!member) continue;
+		if (row.actor_id === viewerActorId && (!row.agent || row.agent.key === BUILDOS_AGENT_KEY))
+			continue;
+		const key = [
+			row.project_id,
+			row.actor_id,
+			row.agent?.key ?? '',
+			row.verb,
+			row.entity_type
+		].join('|');
+		const group = changeGroups.get(key);
+		if (!group) {
+			changeGroups.set(key, {
+				row,
+				member,
+				oldestId: row.id,
+				oldestAt: at,
+				newestAt: at,
+				newestAtIso: row.at,
+				oldestAtIso: row.at,
+				entities: new Set([row.entity_id])
+			});
+			continue;
+		}
+		group.entities.add(row.entity_id);
+		if (at > group.newestAt) {
+			group.newestAt = at;
+			group.newestAtIso = row.at;
+			group.row = row;
+		}
+		if (at < group.oldestAt) {
+			group.oldestAt = at;
+			group.oldestAtIso = row.at;
+			group.oldestId = row.id;
+		}
+	}
+	for (const group of changeGroups.values()) {
+		const { row, member } = group;
+		const mine = row.actor_id === viewerActorId;
+		const count = group.entities.size;
+		const owner = mine ? 'Your' : `${firstName(member.name)}’s`;
+		const single = count === 1 && row.entity_type !== 'project';
+		cards.push({
+			// The group's first change keeps the id steady while more join it.
+			id: `change:${group.oldestId}`,
+			kind: 'change',
+			projectId: row.project_id,
+			who: row.agent ? `${owner} ${row.agent.name}` : member.name,
+			actorId: member.actor_id,
+			actorName: member.name,
+			mine,
+			runsOn: row.agent
+				? row.agent.key === BUILDOS_AGENT_KEY
+					? 'BuildOS'
+					: row.agent.name
+				: '',
+			doing: describeChange(row.verb, row.entity_type, count, single ? row.title : null),
+			item:
+				single &&
+				row.verb !== 'deleted' &&
+				row.verb !== 'archived' &&
+				OPENABLE_TYPES.has(row.entity_type)
+					? { type: row.entity_type, id: row.entity_id, title: row.title }
+					: null,
+			state: 'done',
+			startedAt: group.oldestAtIso,
+			lastSeenAt: group.newestAtIso,
+			// Your own outside agent's changes open its session, one level deeper.
+			open:
+				mine && row.agent?.key.startsWith('caller:')
+					? {
+							kind: 'agent_session',
+							projectId: row.project_id,
+							agentId: row.agent.key.slice('caller:'.length)
+						}
+					: null
+		});
+	}
+
+	// Coming up: the viewer's own scheduled jobs, soonest first. A teammate's schedule
+	// is theirs alone (DJ, 2026-12-02: teammates see only that an agent is working).
+	const upcoming = (rows.scheduled ?? [])
+		.filter((job) => job.user_id === viewerUserId)
+		.filter((job) => {
+			const at = ms(job.next_run_at);
+			return at > now && at - now <= UPCOMING_WINDOW_MS;
+		})
+		.filter((job) => memberByProjectUser.has(`${job.project_id}|${job.user_id}`))
+		.sort((a, b) => ms(a.next_run_at) - ms(b.next_run_at));
+	const upcomingShown = new Map<string, number>();
+	for (const job of upcoming) {
+		const shown = upcomingShown.get(job.project_id) ?? 0;
+		if (shown >= UPCOMING_LIMIT) continue;
+		upcomingShown.set(job.project_id, shown + 1);
+		const member = memberByProjectUser.get(`${job.project_id}|${job.user_id}`)!;
+		cards.push({
+			id: `scheduled_job:${job.id}`,
+			kind: 'scheduled_job',
+			projectId: job.project_id,
+			who: job.label.trim() || 'Scheduled job',
+			actorId: member.actor_id,
+			actorName: member.name,
+			mine: true,
+			runsOn: 'BuildOS',
+			doing: job.schedule_error?.trim()
+				? `${describeUpcoming(job)} · ${job.schedule_error.trim()}`
+				: describeUpcoming(job),
+			item: null,
+			state: 'upcoming',
+			startedAt: null,
+			lastSeenAt: job.next_run_at,
+			open: { kind: 'scheduled_job', jobId: job.id }
+		});
+	}
+
 	cards.sort((a, b) => {
 		const order = STATE_ORDER[a.state] - STATE_ORDER[b.state];
+		if (a.state === 'upcoming' && b.state === 'upcoming')
+			return ms(a.lastSeenAt) - ms(b.lastSeenAt);
 		if (order !== 0) return order;
-		if (a.mine !== b.mine) return a.mine ? -1 : 1;
+		// The last hour reads as a timeline, newest first, whoever did it.
+		const history = a.state === 'done' || a.state === 'failed';
+		if (!history && a.mine !== b.mine) return a.mine ? -1 : 1;
 		return (ms(b.lastSeenAt) || 0) - (ms(a.lastSeenAt) || 0);
 	});
 
@@ -505,6 +780,69 @@ export function assembleLiveWork(
 		}
 	}
 	return projects;
+}
+
+/**
+ * The viewer's own running work that belongs to no project, one card per job. Pure,
+ * exported for tests: anyone else's job, a kind the catalog does not show, or a
+ * leftover still marked running is dropped.
+ */
+export function assemblePersonalWork(
+	jobs: ReadonlyArray<Pick<QueueJobRow, 'id' | 'job_type' | 'user_id' | 'started_at'>>,
+	context: { viewerUserId: string; now: number }
+): LiveWorkCard[] {
+	const cards: LiveWorkCard[] = [];
+	for (const job of jobs) {
+		if (job.user_id !== context.viewerUserId) continue;
+		const kind = backgroundWorkForJobType(job.job_type);
+		if (!kind || kind.scope !== 'person' || kind.visibility !== 'live') continue;
+		if (!(context.now - ms(job.started_at) <= QUEUE_MAX_AGE_MS)) continue;
+		cards.push({
+			id: `personal:${job.id}`,
+			kind: 'background',
+			projectId: '',
+			who: kind.doing,
+			actorId: null,
+			actorName: null,
+			mine: true,
+			runsOn: 'BuildOS',
+			doing: kind.doing,
+			item: null,
+			state: 'working',
+			startedAt: job.started_at,
+			lastSeenAt: job.started_at,
+			open: null
+		});
+	}
+	return cards.sort((a, b) => ms(b.startedAt) - ms(a.startedAt));
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** "Runs Mon, Dec 8, 9:00 AM · every Monday", in the job's own timezone. */
+export function describeUpcoming(
+	job: Pick<LiveScheduledRow, 'frequency' | 'day_of_week' | 'timezone' | 'next_run_at'>
+): string {
+	let when: string;
+	try {
+		when = new Intl.DateTimeFormat('en-US', {
+			timeZone: job.timezone || 'UTC',
+			weekday: 'short',
+			month: 'short',
+			day: 'numeric',
+			hour: 'numeric',
+			minute: '2-digit'
+		}).format(new Date(job.next_run_at));
+	} catch {
+		when = new Date(job.next_run_at).toUTCString();
+	}
+	const repeat =
+		job.frequency === 'daily'
+			? 'every day'
+			: job.frequency === 'weekly'
+				? `every ${WEEKDAYS[job.day_of_week ?? 1]}`
+				: 'once';
+	return `Runs ${when} · ${repeat}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -675,11 +1013,11 @@ export async function loadLiveWork(params: {
 	];
 	const hidden = presenceHidden(viewerResult.data?.preferences);
 	if (scopeIds.length === 0) {
-		return { at: now.toISOString(), projects: {}, shared: [], hidden, degraded };
+		return { at: now.toISOString(), projects: {}, personal: [], shared: [], hidden, degraded };
 	}
 
 	const runSelect =
-		'id, project_id, user_id, label, status, created_at, started_at, updated_at, completed_at';
+		'id, project_id, user_id, label, status, trigger, created_at, started_at, updated_at, completed_at';
 	const [
 		membersResult,
 		presenceResult,
@@ -687,7 +1025,9 @@ export async function loadLiveWork(params: {
 		recentRunsResult,
 		turnsResult,
 		reviewsResult,
-		auditsResult
+		auditsResult,
+		scheduledResult,
+		changesResult
 	] = await Promise.all([
 		db
 			.from('onto_project_members')
@@ -752,15 +1092,43 @@ export async function loadLiveWork(params: {
 			.in('project_id', scopeIds)
 			.in('status', ['queued', 'running'])
 			.gte('created_at', iso(AUTOMATIC_MAX_AGE_MS))
-			.limit(100)
+			.limit(100),
+		// The viewer's own scheduled jobs that run this week ("Coming up").
+		db
+			.from('agent_operatives')
+			.select(
+				'id, project_id, user_id, label, schedule_frequency, schedule_time_of_day, schedule_day_of_week, schedule_timezone, next_run_at, schedule_error'
+			)
+			.eq('user_id', viewerUserId)
+			.eq('schedule_enabled', true)
+			.in('project_id', scopeIds)
+			.gt('next_run_at', now.toISOString())
+			.lte('next_run_at', new Date(nowMs + UPCOMING_WINDOW_MS).toISOString())
+			.order('next_run_at', { ascending: true })
+			.limit(50),
+		// What people and their agents changed here in the last hour (the project panel).
+		params.includeRecent
+			? db
+					.from('onto_project_logs')
+					.select(
+						'id, project_id, entity_type, entity_id, action, changed_by, changed_by_actor_id, change_source, external_agent_caller_id, created_at, after_title:after_data->>title, after_name:after_data->>name, before_title:before_data->>title, before_name:before_data->>name, after_state:after_data->>state_key, before_state:before_data->>state_key'
+					)
+					.in('project_id', scopeIds)
+					.neq('entity_type', 'edge')
+					.gte('created_at', iso(RECENT_WINDOW_MS))
+					.order('created_at', { ascending: false })
+					.limit(300)
+			: Promise.resolve({ data: [], error: null })
 	]);
 	if (membersResult.error) throw membersResult.error;
+	note('scheduled', scheduledResult);
 	note('people', presenceResult);
 	note('agents', runsResult);
 	note('agents', recentRunsResult);
 	note('chat', turnsResult);
 	note('reviews', reviewsResult);
 	note('reviews', auditsResult);
+	note('changes', changesResult);
 
 	const members: LiveMemberRow[] = (
 		(membersResult.data ?? []) as Array<{
@@ -778,7 +1146,8 @@ export async function loadLiveWork(params: {
 		...new Set(members.flatMap((member) => (member.user_id ? [member.user_id] : [])))
 	];
 
-	// Connected agents: skip every further read unless one was used in the window.
+	// Connected agents: skip every further read unless one was used in the last hour
+	// (calls count for two minutes; a reported line for up to an hour).
 	const touchSince = iso(CONNECTED_AGENT_WINDOW_MS);
 	const callersResult =
 		memberUserIds.length > 0
@@ -786,17 +1155,87 @@ export async function loadLiveWork(params: {
 					.from('external_agent_callers')
 					.select('id, user_id, provider, caller_key, metadata, status, last_used_at')
 					.in('user_id', memberUserIds)
-					.gte('last_used_at', touchSince)
+					.gte('last_used_at', iso(RECENT_WINDOW_MS))
 			: { data: [], error: null };
 	note('connected-agents', callersResult);
 	const callers = (callersResult.data ?? []) as TeamCallerRow[];
 	const callerIds = callers.map((caller) => caller.id);
 
+	// Names for the connected agents behind the last hour's changes.
+	const changeLogs = (changesResult.data ?? []) as Array<Record<string, string | null>>;
+	const changeCallerIds = [
+		...new Set(
+			changeLogs.flatMap((row) =>
+				row.external_agent_caller_id && !callerIds.includes(row.external_agent_caller_id)
+					? [row.external_agent_caller_id]
+					: []
+			)
+		)
+	];
+	const changeCallersResult =
+		changeCallerIds.length > 0
+			? await db
+					.from('external_agent_callers')
+					.select('id, user_id, provider, caller_key, metadata, status, last_used_at')
+					.in('id', changeCallerIds)
+			: { data: [], error: null };
+	note('changes', changeCallersResult);
+	const agentNameByCaller = new Map<string, string>(
+		[...callers, ...((changeCallersResult.data ?? []) as TeamCallerRow[])].map((caller) => [
+			caller.id,
+			agentDisplayName(caller)
+		])
+	);
+	const actorByUser = new Map<string, string>();
+	for (const member of members) {
+		if (member.user_id) actorByUser.set(member.user_id, member.actor_id);
+	}
+	const changes: LiveChangeRow[] = changeLogs.flatMap((row): LiveChangeRow[] => {
+		if (!row.id || !row.project_id || !row.entity_type || !row.entity_id || !row.created_at)
+			return [];
+		const agentKey = agentKeyForLog({
+			change_source: row.change_source ?? null,
+			external_agent_caller_id: row.external_agent_caller_id ?? null
+		});
+		const agentName =
+			agentKey === null
+				? null
+				: agentKey === BUILDOS_AGENT_KEY
+					? 'BuildOS assistant'
+					: (agentNameByCaller.get(row.external_agent_caller_id ?? '') ??
+						'connected agent');
+		const finished =
+			row.entity_type === 'task' &&
+			row.action === 'updated' &&
+			row.after_state === 'done' &&
+			row.before_state !== 'done';
+		return [
+			{
+				id: row.id,
+				project_id: row.project_id,
+				entity_type: row.entity_type,
+				entity_id: row.entity_id,
+				verb: finished ? 'finished' : verbForAction(row.action ?? ''),
+				actor_id:
+					row.changed_by_actor_id ??
+					(row.changed_by ? (actorByUser.get(row.changed_by) ?? null) : null),
+				agent: agentKey && agentName ? { key: agentKey, name: agentName } : null,
+				title:
+					row.after_title ||
+					row.after_name ||
+					row.before_title ||
+					row.before_name ||
+					null,
+				at: row.created_at
+			}
+		];
+	});
+
 	// Background jobs from the queue: running agent work always, and (for one project's
 	// panel) what finished in the last hour. Read by owner because the queue has no
 	// project column; each row's project is worked out below.
 	const queueSelect = 'id, job_type, user_id, status, started_at, completed_at, metadata';
-	const [queueLiveResult, queueRecentResult, usageResult] = await Promise.all([
+	const [queueLiveResult, queueRecentResult, usageResult, personalResult] = await Promise.all([
 		memberUserIds.length > 0 && QUEUE_LIVE_JOB_TYPES.length > 0
 			? db
 					.from('queue_jobs')
@@ -833,9 +1272,21 @@ export async function loadLiveWork(params: {
 					.gte('created_at', iso(RECENT_WINDOW_MS))
 					.order('created_at', { ascending: false })
 					.limit(400)
+			: Promise.resolve({ data: [], error: null }),
+		// The viewer's own running work that belongs to no project (daily brief, research).
+		PERSONAL_JOB_TYPES.length > 0
+			? db
+					.from('queue_jobs')
+					.select('id, job_type, user_id, started_at')
+					.eq('user_id', viewerUserId)
+					.in('job_type', PERSONAL_JOB_TYPES)
+					.eq('status', 'processing')
+					.gte('started_at', iso(QUEUE_MAX_AGE_MS))
+					.limit(20)
 			: Promise.resolve({ data: [], error: null })
 	]);
 	note('background', queueLiveResult);
+	note('personal', personalResult);
 	note('background', queueRecentResult);
 	note('background', usageResult);
 	const queueRows = [
@@ -868,7 +1319,7 @@ export async function loadLiveWork(params: {
 		)
 	];
 
-	const [executionsResult, agentLogsResult, sessionsResult] = await Promise.all([
+	const [executionsResult, agentLogsResult, sessionsResult, statusesResult] = await Promise.all([
 		callerIds.length > 0
 			? db
 					.from('agent_call_tool_executions')
@@ -877,6 +1328,7 @@ export async function loadLiveWork(params: {
 					)
 					.in('external_agent_caller_id', callerIds)
 					.neq('status', 'failed')
+					.neq('op', AGENT_STATUS_OP)
 					.gte('created_at', touchSince)
 					.order('created_at', { ascending: false })
 					.limit(300)
@@ -895,9 +1347,25 @@ export async function loadLiveWork(params: {
 			: Promise.resolve({ data: [], error: null }),
 		ownSessionIds.length > 0
 			? db.from('chat_sessions').select('id, title, auto_title').in('id', ownSessionIds)
+			: Promise.resolve({ data: [], error: null }),
+		// What connected agents said they are doing (report_agent_status).
+		callerIds.length > 0
+			? db
+					.from('agent_call_tool_executions')
+					.select(
+						'external_agent_caller_id, user_id, created_at, project_id:args->>project_id, said:args->>status, done:args->>done'
+					)
+					.in('external_agent_caller_id', callerIds)
+					.eq('op', AGENT_STATUS_OP)
+					.eq('status', 'succeeded')
+					.gte('created_at', iso(RECENT_WINDOW_MS))
+					.order('created_at', { ascending: false })
+					// At most one line per agent every 20 seconds (report_agent_status).
+					.limit(600)
 			: Promise.resolve({ data: [], error: null })
 	]);
 	note('connected-agents', executionsResult);
+	note('connected-agents', statusesResult);
 	note('connected-agents', agentLogsResult);
 
 	const executions = (executionsResult.data ?? []) as Array<Record<string, string | null>>;
@@ -1025,7 +1493,45 @@ export async function loadLiveWork(params: {
 				: []
 		),
 		touches,
+		statuses: ((statusesResult.data ?? []) as Array<Record<string, string | null>>).flatMap(
+			(row): LiveAgentStatusRow[] => {
+				const caller = callersById.get(row.external_agent_caller_id ?? '');
+				if (!caller || !row.created_at || !row.said || !scope.has(row.project_id ?? ''))
+					return [];
+				return [
+					{
+						caller_id: caller.id,
+						caller_name: agentDisplayName(caller),
+						user_id: caller.user_id,
+						project_id: row.project_id!,
+						at: row.created_at,
+						said: row.said,
+						done: row.done === 'true'
+					}
+				];
+			}
+		),
 		background,
+		changes,
+		scheduled: ((scheduledResult.data ?? []) as Array<Record<string, any>>).flatMap(
+			(row): LiveScheduledRow[] =>
+				row.id && row.project_id && row.user_id && row.next_run_at
+					? [
+							{
+								id: row.id,
+								project_id: row.project_id,
+								user_id: row.user_id,
+								label: typeof row.label === 'string' ? row.label : '',
+								frequency: row.schedule_frequency ?? null,
+								time_of_day: row.schedule_time_of_day ?? null,
+								day_of_week: row.schedule_day_of_week ?? null,
+								timezone: row.schedule_timezone || 'UTC',
+								next_run_at: row.next_run_at,
+								schedule_error: row.schedule_error ?? null
+							}
+						]
+					: []
+		),
 		automatic: [
 			...((reviewsResult.data ?? []) as Array<Record<string, any>>).map(
 				(row): LiveAutomaticRow => ({
@@ -1064,6 +1570,10 @@ export async function loadLiveWork(params: {
 	return {
 		at: now.toISOString(),
 		projects: assembleLiveWork(rows, { viewerUserId, viewerActorId, now: nowMs }),
+		personal: assemblePersonalWork((personalResult.data ?? []) as QueueJobRow[], {
+			viewerUserId,
+			now: nowMs
+		}),
 		shared: scopeIds.filter((id) => (memberCounts.get(id) ?? 0) > 1),
 		hidden,
 		degraded

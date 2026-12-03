@@ -31,6 +31,7 @@ Use the tools offered by the current connection. A JSON-RPC gateway client calls
 - For a project briefing, call `get_onto_project_status` with the project ID or the name in `query`. For a specific task or document, its detail tool may answer the question directly.
 - On a read-only `search`/`fetch` connection, search for a record and pass the complete returned ID to `fetch`.
 - To save a loose note or task, use `workspace.project_id` from `get_buildos_permissions` when available. If access is missing, follow the next action in the response. [How project access works](#when-an-agent-hits-a-wall)
+- While working on a project outside BuildOS (code, files, the web), call `report_agent_status` with the project ID and one short line ("Fixing the login bug"), again when switching tasks, and with `done: true` at the end. The line shows beside the agent on the project's live panel, to its person only, and opening it shows everything the agent read and changed there. It changes nothing in the project.
 
 `get_onto_project_status` is the BuildOS equivalent of `git status` for a project. It returns the compact snapshot an agent needs before deeper reads or writes: START HERE orientation context, project description, task/document/plan/goal/collaborator counts, active collaborators, recent changes, overdue and due-soon tasks, and upcoming events.
 

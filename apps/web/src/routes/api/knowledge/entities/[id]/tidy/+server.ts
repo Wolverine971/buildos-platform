@@ -3,6 +3,8 @@
 // "Tidy up around this organization" (tasker 174).
 //   GET   free: how many runs are left today and what one costs, for the screen before the press.
 //   POST  PAID: two or three small model reads; answers with a proposal. Changes nothing.
+//         With ?stream=1 the answer is a server-sent event stream: one {type:'progress', ...} per
+//         step as it happens, then {type:'done', data} or {type:'error', status, message}.
 import type { RequestHandler } from './$types';
 import { ApiResponse } from '$lib/utils/api-response';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
@@ -14,6 +16,8 @@ import {
 	runTidy,
 	tidyRunsToday
 } from '$lib/server/knowledge/tidy.server';
+
+const FAILED_READ = 'The read did not finish, so there is nothing to review. Nothing was changed.';
 
 // The sort read takes about 20 seconds on a large family.
 export const config = { maxDuration: 120 };
@@ -34,7 +38,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	}
 };
 
-export const POST: RequestHandler = async ({ params, locals }) => {
+export const POST: RequestHandler = async ({ params, locals, url }) => {
 	const { user } = await locals.safeGetSession();
 	if (!user) return ApiResponse.unauthorized('Authentication required');
 	if (!UUID_PATTERN.test(params.id)) return ApiResponse.badRequest('Invalid id');
@@ -50,18 +54,62 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 		if (!entry) return ApiResponse.notFound('Entry');
 		if (entry.kind !== 'org' || entry.status !== 'active')
 			return ApiResponse.badRequest('Tidy up works on your own organizations.');
-		const run = await runTidy({
-			db,
-			admin: knowledgeDb(createAdminSupabaseClient()),
-			userId: user.id,
-			entityId: params.id
-		});
+		const admin = knowledgeDb(createAdminSupabaseClient());
+		if (url.searchParams.get('stream') === '1') {
+			// The screen shows each step as it happens. The run is the same one; a reader that
+			// goes away does not stop it (the reads are already paid for).
+			const encoder = new TextEncoder();
+			const userId = user.id;
+			const stream = new ReadableStream<Uint8Array>({
+				async start(controller) {
+					let open = true;
+					const send = (event: Record<string, unknown>) => {
+						if (!open) return;
+						try {
+							controller.enqueue(
+								encoder.encode(`data: ${JSON.stringify(event)}\n\n`)
+							);
+						} catch {
+							open = false;
+						}
+					};
+					try {
+						const run = await runTidy({
+							db,
+							admin,
+							userId,
+							entityId: params.id,
+							onProgress: (progress) => send({ type: 'progress', ...progress })
+						});
+						send({ type: 'done', data: run });
+					} catch (error) {
+						if (!(error instanceof TidyLimitError))
+							console.error('[knowledge] tidy read failed', error);
+						send({
+							type: 'error',
+							status: error instanceof TidyLimitError ? 429 : 500,
+							message: error instanceof TidyLimitError ? error.message : FAILED_READ
+						});
+					}
+					if (open) controller.close();
+				},
+				cancel() {
+					// Nothing to stop: the run finishes and its answer is dropped.
+				}
+			});
+			return new Response(stream, {
+				headers: {
+					// Server-sent events framing: proxies pass it through without buffering.
+					'content-type': 'text/event-stream; charset=utf-8',
+					'cache-control': 'no-store, no-transform',
+					'x-accel-buffering': 'no'
+				}
+			});
+		}
+		const run = await runTidy({ db, admin, userId: user.id, entityId: params.id });
 		return ApiResponse.success(run);
 	} catch (error) {
 		if (error instanceof TidyLimitError) return ApiResponse.error(error.message, 429);
-		return ApiResponse.internalError(
-			error,
-			'The read did not finish, so there is nothing to review. Nothing was changed.'
-		);
+		return ApiResponse.internalError(error, FAILED_READ);
 	}
 };

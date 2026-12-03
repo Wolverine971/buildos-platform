@@ -18,7 +18,10 @@
 //                                         or never
 //
 // An agent on someone's own machine, a scheduled agent or a recurring check is a new
-// entry (or a new trigger on an existing one), not a new system.
+// entry (or a new trigger on an existing one), not a new system. Scheduled jobs
+// (2026-12-03) are the Background agent kind started by the clock ('schedule') or as a
+// one-time check-back ('check_later'); outside agents are their own kind with
+// runsOn 'outside'.
 
 export type BackgroundWorkWeight =
 	/** Real agent work: several steps, takes a while, changes or proposes changes. */
@@ -37,7 +40,11 @@ export type BackgroundWorkTrigger =
 	| 'schedule'
 	/** Another job finished and this one follows it. */
 	| 'follow_up'
-	/** A check the system set for itself to come back to later. Nothing uses it yet. */
+	/**
+	 * A check-back someone set to run once, later: "look at this again Friday". A
+	 * one-time scheduled job (agent_operatives.schedule_frequency = 'once'), set from
+	 * chat or the agent editor.
+	 */
 	| 'check_later';
 
 export type BackgroundWorkPurpose =
@@ -116,6 +123,17 @@ export interface BackgroundWorkKind {
 	usesAi: boolean;
 	scope: 'project' | 'person';
 	project: BackgroundWorkProjectSource;
+	/**
+	 * Where the work runs: on BuildOS's own servers (the default), or on an outside
+	 * agent such as Claude Code on someone's machine that works through the BuildOS
+	 * connector. A job an outside agent picks up later is the same kind with this set.
+	 */
+	runsOn?: 'buildos' | 'outside';
+}
+
+/** Where a kind of work runs; BuildOS unless the kind says otherwise. */
+export function backgroundWorkRunsOn(kind: BackgroundWorkKind): 'buildos' | 'outside' {
+	return kind.runsOn ?? 'buildos';
 }
 
 const META_PROJECT = { from: 'metadata', keys: ['projectId', 'project_id'] } as const;
@@ -139,12 +157,14 @@ export const BACKGROUND_WORK: readonly BackgroundWorkKind[] = [
 	},
 	{
 		key: 'background_agent',
+		// Hand-offs from chat, the "start work" button, and scheduled jobs: saved agents
+		// on a daily or weekly timer, or a one-time check-back (agent_operatives).
 		jobTypes: ['agent_run'],
 		name: 'Background agent',
 		doing: 'Working on a task you handed off',
 		did: 'Finished a task you handed off',
 		weight: 'agent',
-		triggers: ['person', 'schedule'],
+		triggers: ['person', 'schedule', 'check_later'],
 		purpose: 'task',
 		writes: 'both',
 		visibility: 'live',
@@ -182,6 +202,24 @@ export const BACKGROUND_WORK: readonly BackgroundWorkKind[] = [
 		usesAi: true,
 		scope: 'project',
 		project: { from: 'own_record', table: 'project_audits' }
+	},
+	{
+		key: 'outside_agent',
+		// Not a queue job: an agent outside BuildOS (Claude Code, Codex) calling the
+		// BuildOS connector. Read from its calls, one card per agent per project.
+		jobTypes: [],
+		name: 'Outside agent',
+		doing: 'Working in this project from outside BuildOS',
+		did: 'Worked in this project from outside BuildOS',
+		weight: 'agent',
+		triggers: ['person'],
+		purpose: 'task',
+		writes: 'both',
+		visibility: 'live',
+		usesAi: true,
+		scope: 'project',
+		project: { from: 'own_record', table: 'agent_call_tool_executions' },
+		runsOn: 'outside'
 	},
 	{
 		key: 'chat_memory',

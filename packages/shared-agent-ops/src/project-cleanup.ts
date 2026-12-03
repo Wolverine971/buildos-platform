@@ -10,6 +10,7 @@ import type {
 	InboxAskKind,
 	LoopOperation,
 	ProjectCleanupAsk,
+	ProjectCleanupDecision,
 	ProjectCleanupAutoApplied,
 	ProjectCleanupAutoApplyBar,
 	ProjectCleanupAutoApplyScores,
@@ -244,6 +245,69 @@ export function openCleanupAsks(
 	return open;
 }
 
+/**
+ * A short stamp of one stored answer: its id, wording and exact changes. The Inbox shows the
+ * answer with its stamp and a pick sends the stamp back; the server refuses the pick when the
+ * stored answer no longer has that stamp (a later audit rewrote the card). Not a security
+ * boundary: the server still checks the picked changes against the live project.
+ */
+export function decisionChoiceStamp(choice: unknown): string {
+	const record = asRecord(choice) ?? {};
+	const text = JSON.stringify([
+		record.id ?? null,
+		record.label ?? null,
+		record.does ?? null,
+		Array.isArray(record.operations) ? record.operations : []
+	]);
+	// FNV-1a, 32 bit, twice with different seeds: plenty for telling two answers apart.
+	let a = 0x811c9dc5;
+	let b = 0x01000193 ^ 0x5bd1e995;
+	for (let i = 0; i < text.length; i++) {
+		const code = text.charCodeAt(i);
+		a = Math.imul(a ^ code, 0x01000193) >>> 0;
+		b = Math.imul(b ^ code, 0x01000193 ^ 0x2f) >>> 0;
+	}
+	return `${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`;
+}
+
+/**
+ * A decision card's question and answers as the Inbox reads them: labels and the code-written
+ * "Does" line, never raw operations. Null for any row that is not a decision card, or whose
+ * stored decision has no answer that changes something.
+ */
+export function cleanupDecisionView(
+	preview: ProjectSuggestionPreview | Record<string, unknown> | null | undefined
+): ProjectCleanupDecision | null {
+	const decision = asRecord(asRecord(preview)?.decision);
+	const question = asString(decision?.question);
+	if (!decision || !question || !Array.isArray(decision.choices)) return null;
+	const choices: ProjectCleanupDecision['choices'] = [];
+	for (const raw of decision.choices) {
+		const choice = asRecord(raw);
+		const id = asString(choice?.id);
+		const label = asString(choice?.label);
+		const does = asString(choice?.does);
+		if (!choice || !id || !label || !does) continue;
+		choices.push({
+			id,
+			label,
+			description: asString(choice.description),
+			does,
+			stamp: decisionChoiceStamp(choice),
+			...(choice.keep === true ? { keep: true } : {})
+		});
+	}
+	if (!choices.some((choice) => !choice.keep)) return null;
+	const recommended = asString(decision.recommended_choice_id);
+	return {
+		question,
+		context: asString(decision.context),
+		recommended_choice_id:
+			recommended && choices.some((choice) => choice.id === recommended) ? recommended : null,
+		choices
+	};
+}
+
 export type ProjectCleanupVerification =
 	| {
 			ok: true;
@@ -347,12 +411,16 @@ export function buildProjectCleanupView(params: {
 			requestedSection.get(lineageId) ?? stampedSection,
 			facts
 		);
+		const decision = cleanupDecisionView(lead.preview);
 		items.push({
 			id: lineageId,
 			source,
 			kind: lead.kind,
 			section,
-			ask_kind: cleanupAskKind({ source, section, executable: facts.executable }),
+			// A decision card is a fork the owner picks, whatever else is true of it.
+			ask_kind: decision
+				? 'path'
+				: cleanupAskKind({ source, section, executable: facts.executable }),
 			title: lead.kind === 'freshness_update' ? lead.title : (singleVerified ?? lead.title),
 			summary:
 				rollup.map((value) => value.summary).find((value) => Boolean(value)) ??
@@ -367,6 +435,7 @@ export function buildProjectCleanupView(params: {
 			updated_at: lead.updated_at,
 			...(autoCheck ? { auto_check: autoCheck } : {}),
 			...(reviewItems.length ? { review_items: reviewItems } : {}),
+			...(decision ? { decision } : {}),
 			...(source === 'audit'
 				? { audit_id: params.auditIdBySuggestionId?.get(lead.id) ?? null }
 				: {})

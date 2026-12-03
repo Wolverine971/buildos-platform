@@ -65,6 +65,7 @@
 		CLEANUP_CHANGED_MESSAGE,
 		addressDecisionsFor,
 		approveDecisionsFor,
+		chooseDecisionsFor,
 		cleanupAnswerNote,
 		cleanupAskCounts,
 		cleanupAskSummaryLine,
@@ -423,6 +424,20 @@
 		const copy = { title: entry.ask.question, label: answer.label };
 		if (answer.action === 'note') {
 			queueNote(entry.items, cleanupAnswerNote(entry.ask.question, answer), copy, source);
+			return;
+		}
+		if (answer.action === 'choose') {
+			// A decision card: only the picked answer's changes apply. "Keep as is" is one of
+			// the answers and is recorded as the owner's decision.
+			const choiceId = answer.choice_id;
+			if (!choiceId) return;
+			queueAnswer(
+				choiceId === 'keep' ? 'dismiss' : 'apply',
+				entry.items,
+				entry.items.flatMap((item) => chooseDecisionsFor(item, choiceId)),
+				copy,
+				source
+			);
 			return;
 		}
 		const targets =

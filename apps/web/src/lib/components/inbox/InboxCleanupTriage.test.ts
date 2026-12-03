@@ -221,3 +221,110 @@ describe('InboxCleanupTriage', () => {
 		);
 	});
 });
+
+describe('InboxCleanupTriage: audit decision cards', () => {
+	const fetchMock = vi.fn();
+
+	beforeEach(() => {
+		fetchMock.mockReset();
+		fetchMock.mockImplementation(async () => jsonResponse({ outcomes: [], view: null }));
+		vi.stubGlobal('fetch', fetchMock);
+	});
+
+	afterEach(() => {
+		cleanup();
+		vi.unstubAllGlobals();
+	});
+
+	it('answers a decision with its own choices, by tap or number key', async () => {
+		const cody = item({
+			id: 'cody',
+			source: 'audit',
+			kind: 'audit_recommendation',
+			section: 'needs_call',
+			executable: false,
+			title: 'The Cody 10/19 class has 0 of 12 signups. Run it or cancel it?',
+			rows: [row('s-cody', null)],
+			decision: {
+				question: 'The Cody 10/19 class has 0 of 12 signups. Run it or cancel it?',
+				context: 'The task is still a draft.',
+				recommended_choice_id: 'c1',
+				choices: [
+					{
+						id: 'c1',
+						label: 'Cancel the class',
+						description: null,
+						does: 'Archives the task "Cody 10/19 class".'
+					},
+					{
+						id: 'c2',
+						label: 'Decide by Oct 12',
+						description: null,
+						does: 'Sets "Cody 10/19 class" due Oct 12 and assigns it to you.'
+					},
+					{
+						id: 'keep',
+						label: 'Keep as is',
+						description: null,
+						does: 'Nothing changes.',
+						keep: true
+					}
+				]
+			}
+		});
+		const goal = item({
+			id: 'goal',
+			source: 'audit',
+			kind: 'audit_recommendation',
+			section: 'needs_call',
+			executable: false,
+			title: 'Drop the goal?',
+			rows: [row('s-goal', null)],
+			decision: {
+				question: 'Drop the goal?',
+				context: null,
+				recommended_choice_id: null,
+				choices: [
+					{
+						id: 'c1',
+						label: 'Drop the goal',
+						description: null,
+						does: 'Marks the goal abandoned.'
+					},
+					{
+						id: 'keep',
+						label: 'Keep as is',
+						description: null,
+						does: 'Nothing changes.',
+						keep: true
+					}
+				]
+			}
+		});
+		const { container } = render(InboxCleanupTriage, {
+			props: {
+				projects: [project('p1', 'The Cadre', [cody, goal])],
+				undoWindowMs: 20,
+				onExit: vi.fn(),
+				onSendNote: vi.fn(async () => ({ ok: true })),
+				onOpenChat: vi.fn()
+			}
+		});
+		const root = container.querySelector('[aria-label="Triage"]') as HTMLElement;
+
+		// Its own answers stand in for Apply, Done and Not needed.
+		expect(screen.queryByRole('button', { name: /^Done/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /Not needed/ })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: /Cancel the class/ }));
+
+		expect(screen.getByRole('heading', { name: 'Drop the goal?' })).toBeInTheDocument();
+		await fireEvent.keyDown(root, { key: '2' });
+
+		expect(screen.getByText('1 applied · 1 not needed')).toBeInTheDocument();
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+		expect(JSON.parse(fetchMock.mock.calls[0]![1].body).decisions).toEqual([
+			{ suggestion_id: 's-cody', action: 'choose', choice_id: 'c1' },
+			{ suggestion_id: 's-goal', action: 'choose', choice_id: 'keep' }
+		]);
+	});
+});

@@ -143,6 +143,30 @@ describe('/api/onto/projects/[id]/cleanup', () => {
 		expect(mocks.decideProjectSuggestion).not.toHaveBeenCalled();
 	});
 
+	it('passes a decision card pick through, and requires the pick', async () => {
+		expect(
+			(await callPost({ decisions: [{ suggestion_id: 's-1', action: 'choose' }] })).status
+		).toBe(422);
+		expect(mocks.decideProjectSuggestion).not.toHaveBeenCalled();
+
+		mocks.decideProjectSuggestion.mockResolvedValue({
+			ok: true,
+			suggestion: { id: 's-1', status: 'applied' },
+			result: { ok: true, applied_operations: 1, chosen_choice_id: 'c2' }
+		});
+		const response = await callPost({
+			decisions: [{ suggestion_id: 's-1', action: 'choose', choice_id: 'c2' }]
+		});
+		const payload = await response.json();
+		expect(response.status).toBe(200);
+		expect(mocks.decideProjectSuggestion).toHaveBeenCalledWith(
+			expect.objectContaining({ suggestionId: 's-1', action: 'choose', choiceId: 'c2' })
+		);
+		expect(payload.data.outcomes).toEqual([
+			expect.objectContaining({ suggestion_id: 's-1', ok: true, status: 'applied' })
+		]);
+	});
+
 	it('applies decisions one at a time, keeps going past failures, and reports each', async () => {
 		const calls: string[] = [];
 		mocks.decideProjectSuggestion.mockImplementation(

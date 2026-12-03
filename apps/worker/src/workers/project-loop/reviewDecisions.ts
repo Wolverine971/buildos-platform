@@ -105,10 +105,26 @@ export async function loadDecidedSuggestionKeys(
 }
 
 /**
+ * A decision card the owner answered "Keep as is" (or dismissed): its subject, as
+ * `subject:type:id`, so the next audit does not ask about the same record again for the
+ * 60-day lookback. Read from the structured preview only.
+ */
+export function declinedDecisionSubjectKey(preview: unknown): string | null {
+	const record =
+		preview && typeof preview === 'object' ? (preview as Record<string, unknown>) : null;
+	if (!record?.decision || typeof record.decision !== 'object') return null;
+	const about = record.audit_recommendation as Record<string, unknown> | undefined;
+	const type = typeof about?.target_entity_type === 'string' ? about.target_entity_type : null;
+	const id = typeof about?.target_entity_id === 'string' ? about.target_entity_id : null;
+	return type && id ? `subject:${type}:${id}` : null;
+}
+
+/**
  * Changes the owner said no to lately (declined, or applied and then undone), as `tool>record`
  * keys, whatever kind of item proposed them. An audit never proposes one of these again, so a
  * change the owner turned down cannot come back and be applied without asking. A failed read
- * throws: the caller then saves no audit changes at all.
+ * throws: the caller then saves no audit changes at all. Also holds the `subject:type:id` of
+ * every decision card answered "Keep as is" (see declinedDecisionSubjectKey).
  */
 export async function loadDeclinedChangeKeys(projectId: string): Promise<Set<string>> {
 	const since = new Date(
@@ -116,7 +132,7 @@ export async function loadDeclinedChangeKeys(projectId: string): Promise<Set<str
 	).toISOString();
 	const { data, error } = await supabase
 		.from('project_suggestions')
-		.select('operations')
+		.select('operations, preview')
 		.eq('project_id', projectId)
 		.eq('status', 'rejected')
 		.gte('updated_at', since)
@@ -125,6 +141,8 @@ export async function loadDeclinedChangeKeys(projectId: string): Promise<Set<str
 	const keys = new Set<string>();
 	for (const row of (data ?? []) as Record<string, unknown>[]) {
 		for (const key of auditChangeKeys(row.operations as LoopOperation[] | null)) keys.add(key);
+		const subject = declinedDecisionSubjectKey(row.preview);
+		if (subject) keys.add(subject);
 	}
 	return keys;
 }

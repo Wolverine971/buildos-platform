@@ -8,6 +8,7 @@ import type { ProjectCleanupItem, ProjectCleanupView } from '@buildos/shared-typ
 import {
 	addressDecisionsFor,
 	approveDecisionsFor,
+	chooseDecisionsFor,
 	dismissDecisionsFor,
 	isCleanupItemSelectable,
 	type CleanupDecision
@@ -74,6 +75,8 @@ export function expandBatchStep(step: Extract<TriageStep, { kind: 'batch' }>): T
 
 /** The verdicts one item offers, in button order. */
 export function triageVerdictsFor(item: ProjectCleanupItem): TriageVerdict[] {
+	// A decision card is answered with its own choices (keys 1-N); "Keep as is" is one of them.
+	if (triageChoicesFor(item).length) return ['note', 'skip'];
 	if (isCleanupItemSelectable(item)) return ['apply', 'not_needed', 'note', 'skip'];
 	if (!item.executable) return ['done', 'not_needed', 'note', 'skip'];
 	// An executable change the integrity check couldn't verify can't be applied as shown.
@@ -112,6 +115,24 @@ export function triageDecisionsFor(
 		default:
 			return [];
 	}
+}
+
+/** A decision card's answers, in button order (keys 1-N). Empty for any other item. */
+export function triageChoicesFor(
+	item: ProjectCleanupItem
+): NonNullable<ProjectCleanupItem['decision']>['choices'] {
+	const choices = item.decision?.choices ?? [];
+	return choices.some((choice) => !choice.keep) ? choices : [];
+}
+
+/** Picking one answer on a decision card. */
+export function triageChoiceDecisions(
+	item: ProjectCleanupItem,
+	choiceId: string
+): CleanupDecision[] {
+	return triageChoicesFor(item).some((choice) => choice.id === choiceId)
+		? chooseDecisionsFor(item, choiceId)
+		: [];
 }
 
 export type QueuedTriageDecision = {

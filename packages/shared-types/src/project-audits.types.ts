@@ -87,18 +87,64 @@ export type ProjectAuditDimension = {
 };
 
 /**
- * The one change a recommendation asks BuildOS to make to its target record. The audit model
- * only picks from this list; code builds the operation. Anything else is advice with no change.
+ * The changes one answer on an audit decision card can make (2026-12-03). The audit model only
+ * picks from this list and names the records; code builds and checks every operation
+ * (apps/worker/src/workers/project-loop/auditChanges.ts).
  */
-export const PROJECT_AUDIT_RECOMMENDATION_CHANGES = [
-	'archive_document',
+export const PROJECT_AUDIT_DECISION_CHANGES = [
 	'archive_task',
-	'move_document'
+	'archive_document',
+	'move_document',
+	'move_task_to_project',
+	'set_task_due',
+	'assign_task',
+	'block_task',
+	'drop_goal',
+	'finish_goal',
+	'rename_goal'
 ] as const;
 
-export type ProjectAuditRecommendationChange =
-	(typeof PROJECT_AUDIT_RECOMMENDATION_CHANGES)[number];
+export type ProjectAuditDecisionChangeKind = (typeof PROJECT_AUDIT_DECISION_CHANGES)[number];
 
+/** One change inside an answer, as the model named it after the parser checked its shape. */
+export type ProjectAuditDecisionChange = {
+	change: ProjectAuditDecisionChangeKind;
+	target_id: string;
+	/** move_document: the document the target goes under. */
+	to_document_id?: string;
+	/** move_task_to_project: one of the owner's other projects. */
+	to_project_id?: string;
+	/** set_task_due: YYYY-MM-DD. */
+	due_date?: string;
+	/** set_task_due, assign_task: a project member's actor id. */
+	owner_id?: string;
+	/** rename_goal: the new name. */
+	name?: string;
+};
+
+export type ProjectAuditDecisionChoice = {
+	label: string;
+	description: string | null;
+	changes: ProjectAuditDecisionChange[];
+};
+
+/**
+ * One question the audit asks the owner, with 1-3 answers that each make real changes. Code
+ * adds "Keep as is". Becomes one Inbox card; never applied without the owner's pick.
+ */
+export type ProjectAuditDecision = {
+	question: string;
+	context: string | null;
+	subject_type: 'task' | 'document' | 'goal';
+	subject_id: string;
+	dimension?: ProjectAuditDimensionKey;
+	choices: ProjectAuditDecisionChoice[];
+	/** Index into `choices`, or null when the audit has no pick. */
+	recommended_choice: number | null;
+	evidence_refs?: ProjectAuditEvidenceRef[];
+};
+
+/** A recommendation is report text. Changes reach the owner as decisions instead. */
 export type ProjectAuditRecommendation = {
 	title: string;
 	summary: string;
@@ -108,12 +154,6 @@ export type ProjectAuditRecommendation = {
 	target_entity_type?: string;
 	target_entity_id?: string;
 	evidence_refs?: ProjectAuditEvidenceRef[];
-	/** Absent: advice only. It stays in the audit report and never becomes an Inbox item. */
-	change?: ProjectAuditRecommendationChange;
-	/** For `move_document`: the document the target goes under. */
-	move_to_document_id?: string;
-	/** The change is a judgment call, so it waits for the owner and is never applied unasked. */
-	owner_must_decide?: boolean;
 };
 
 export type ProjectAuditMaturitySnapshot = {

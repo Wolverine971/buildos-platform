@@ -1,8 +1,9 @@
 // apps/web/src/lib/components/project/project-calendar-view-prefs.ts
 /**
  * One person's view choices for project calendars, kept in this browser: which layers show,
- * whether their own Google calendars sit behind the project's dates, and which of those
- * calendars are hidden. Shared by every project so the overlay looks the same everywhere.
+ * whether their own Google calendars sit behind the project's dates, which of those are
+ * hidden (same on every project), and which other projects' calendars they turned on for
+ * a given project (those start off, so a project shows only you plus itself).
  */
 import { browser } from '$app/environment';
 
@@ -11,7 +12,10 @@ export type ProjectCalendarLayer = 'events' | 'range' | 'due' | 'start';
 export interface ProjectCalendarViewPrefs {
 	layers: Record<ProjectCalendarLayer, boolean>;
 	showOwnCalendars: boolean;
+	/** Your own calendars you hid; the same on every project. */
 	hiddenSourceIds: string[];
+	/** Other projects' calendars you turned on, per project (they start off). */
+	shownProjectSourceIds: Record<string, string[]>;
 }
 
 const STORAGE_KEY = 'buildos:project-calendar-view:v1';
@@ -19,8 +23,13 @@ const STORAGE_KEY = 'buildos:project-calendar-view:v1';
 export const DEFAULT_PROJECT_CALENDAR_VIEW_PREFS: ProjectCalendarViewPrefs = {
 	layers: { events: true, range: true, due: true, start: false },
 	showOwnCalendars: true,
-	hiddenSourceIds: []
+	hiddenSourceIds: [],
+	shownProjectSourceIds: {}
 };
+
+function stringList(value: unknown): string[] {
+	return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+}
 
 export function loadProjectCalendarViewPrefs(): ProjectCalendarViewPrefs {
 	const defaults = structuredClone(DEFAULT_PROJECT_CALENDAR_VIEW_PREFS);
@@ -40,9 +49,16 @@ export function loadProjectCalendarViewPrefs(): ProjectCalendarViewPrefs {
 				typeof parsed.showOwnCalendars === 'boolean'
 					? parsed.showOwnCalendars
 					: defaults.showOwnCalendars,
-			hiddenSourceIds: Array.isArray(parsed.hiddenSourceIds)
-				? parsed.hiddenSourceIds.filter((id): id is string => typeof id === 'string')
-				: []
+			hiddenSourceIds: stringList(parsed.hiddenSourceIds),
+			shownProjectSourceIds:
+				parsed.shownProjectSourceIds && typeof parsed.shownProjectSourceIds === 'object'
+					? Object.fromEntries(
+							Object.entries(parsed.shownProjectSourceIds).map(([key, value]) => [
+								key,
+								stringList(value)
+							])
+						)
+					: {}
 		};
 	} catch {
 		return defaults;
