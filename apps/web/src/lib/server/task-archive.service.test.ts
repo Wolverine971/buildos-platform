@@ -1,10 +1,10 @@
 // apps/web/src/lib/server/task-archive.service.test.ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ logDeleteAsync: vi.fn() }));
+const mocks = vi.hoisted(() => ({ logArchiveAsync: vi.fn() }));
 
 vi.mock('$lib/services/async-activity-logger', () => ({
-	logDeleteAsync: mocks.logDeleteAsync
+	logArchiveAsync: mocks.logArchiveAsync
 }));
 
 import { archiveTaskCanonical } from './task-archive.service';
@@ -94,7 +94,7 @@ describe('archiveTaskCanonical', () => {
 			['is', 'deleted_at', null]
 		]);
 		expect(tables).not.toContain('onto_events');
-		expect(mocks.logDeleteAsync).toHaveBeenCalledWith(
+		expect(mocks.logArchiveAsync).toHaveBeenCalledWith(
 			client,
 			'project-1',
 			'task',
@@ -139,7 +139,7 @@ describe('archiveTaskCanonical', () => {
 		});
 		expect(result).toMatchObject({ ok: false, status: 404 });
 		expect(updates).toHaveLength(0);
-		expect(mocks.logDeleteAsync).not.toHaveBeenCalled();
+		expect(mocks.logArchiveAsync).not.toHaveBeenCalled();
 	});
 
 	it('returns 403 without writing when the user lacks write access', async () => {
@@ -163,6 +163,6 @@ describe('archiveTaskCanonical', () => {
 			projectId: 'project-1'
 		});
 		expect(result).toMatchObject({ ok: false, status: 404 });
-		expect(mocks.logDeleteAsync).not.toHaveBeenCalled();
+		expect(mocks.logArchiveAsync).not.toHaveBeenCalled();
 	});
 });

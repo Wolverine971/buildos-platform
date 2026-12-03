@@ -90,6 +90,19 @@ describe('classifyLogChange', () => {
 		after_data: after
 	});
 
+	it('counts an archive as removed, whether an agent or the board did it', () => {
+		expect(
+			classifyLogChange(
+				row('updated', { title: 'a' }, { title: 'a', archive_change: 'archived' })
+			)
+		).toBe('removed');
+		expect(
+			classifyLogChange(
+				row('deleted', { title: 'a' }, { title: 'a', archive_change: 'archived' })
+			)
+		).toBe('removed');
+	});
+
 	it('reads a finished task from the state change, since the log has no completed action', () => {
 		expect(
 			classifyLogChange(row('updated', { state_key: 'todo' }, { state_key: 'done' }))

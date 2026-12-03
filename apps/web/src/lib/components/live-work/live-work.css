@@ -1,0 +1,43 @@
+/* apps/web/src/lib/components/live-work/live-work.css */
+/* apps/web/src/lib/components/live-work/live-work.css
+ *
+ * The one mark for "something is live here": a burnt-orange dot with a slow ring.
+ * Tile colors already mean pulse, overdue and scheduled (desktop-colors.css), so
+ * live work never borrows them; it is always the accent, and always this shape.
+ */
+.live-dot {
+	position: relative;
+	display: block;
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 99px;
+	background: hsl(var(--accent));
+}
+.live-dot::after {
+	content: '';
+	position: absolute;
+	inset: -3.5px;
+	border-radius: 99px;
+	border: 1.5px solid hsl(var(--accent) / 0.55);
+	animation: live-dot-ring 1.8s ease-out infinite;
+}
+.live-dot.still::after {
+	display: none;
+}
+@keyframes live-dot-ring {
+	0% {
+		transform: scale(0.5);
+		opacity: 1;
+	}
+	100% {
+		transform: scale(1.25);
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.live-dot::after {
+		animation: none;
+		opacity: 0.55;
+	}
+}

@@ -33,10 +33,21 @@
 		onInvite: () => void;
 		onOpenEntity: (entityType: string, entityId: string) => void;
 		onSeeAllActivity: () => void;
+		/** On Overview the page's Share button lives here, beside the people it is about. */
+		onShare?: () => void;
+		shareLabel?: string;
 	}
 
-	let { projectId, canPost, canInvite, onInvite, onOpenEntity, onSeeAllActivity }: Props =
-		$props();
+	let {
+		projectId,
+		canPost,
+		canInvite,
+		onInvite,
+		onOpenEntity,
+		onSeeAllActivity,
+		onShare,
+		shareLabel = 'Share'
+	}: Props = $props();
 
 	const TYPE_WORDS: Record<string, [string, string]> = {
 		task: ['task', 'tasks'],
@@ -54,7 +65,13 @@
 	/** Lines in the everyone view; a picked person shows all of theirs that loaded. */
 	const EVERYONE_LINES = 8;
 	const COMMENTS_SHOWN = 5;
-	const VERB_WORDS = { created: 'added', updated: 'updated', deleted: 'deleted' } as const;
+	const VERB_WORDS = {
+		created: 'added',
+		updated: 'updated',
+		deleted: 'deleted',
+		archived: 'archived',
+		restored: 'restored'
+	} as const;
 	const ROLE_WORDS: Record<string, string> = {
 		owner: 'Owner',
 		editor: 'Editor',
@@ -274,6 +291,7 @@
 			line.entityId &&
 				!line.projectName &&
 				line.verb !== 'deleted' &&
+				line.verb !== 'archived' &&
 				OPENABLE_TYPES.has(line.entityType)
 		);
 	}
@@ -300,6 +318,7 @@
 	}
 
 	function memberStatus(member: ProjectTeamMember): string {
+		if (member.hereNow) return 'Here now';
 		if (member.lastOpenedAt) return `Opened ${when(member.lastOpenedAt)}`;
 		return member.isMe ? 'Opened just now' : 'Not opened yet';
 	}
@@ -332,6 +351,12 @@
 				<RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
 				Try again
 			</button>
+			{#if onShare}
+				<button type="button" class="share-button ml-auto" onclick={onShare}>
+					<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
+					{shareLabel}
+				</button>
+			{/if}
 		</p>
 	</section>
 {:else if team && !team.shared}
@@ -371,9 +396,17 @@
 					{team.members.length === 1 ? 'person' : 'people'}
 				</span>
 			</div>
-			<button type="button" class="text-link" onclick={onSeeAllActivity}
-				>See all activity</button
-			>
+			<div class="flex shrink-0 items-center gap-2">
+				<button type="button" class="text-link" onclick={onSeeAllActivity}
+					>See all activity</button
+				>
+				{#if onShare}
+					<button type="button" class="share-button" onclick={onShare}>
+						<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
+						{shareLabel}
+					</button>
+				{/if}
+			</div>
 		</header>
 
 		{#if team.degraded.length > 0}
@@ -463,7 +496,8 @@
 						</li>
 					{/each}
 				</ul>
-				{#if canInvite}
+				<!-- The Team header's Share button does this when the page passes one. -->
+				{#if canInvite && !onShare}
 					<button type="button" class="text-link mt-1" onclick={onInvite}>
 						<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
 						Invite someone
@@ -1029,6 +1063,36 @@
 		text-decoration: underline;
 		text-decoration-color: hsl(var(--border-strong));
 		text-underline-offset: 3px;
+	}
+
+	.share-button {
+		display: inline-flex;
+		min-height: 32px;
+		align-items: center;
+		gap: 0.375rem;
+		border-radius: 0.5rem;
+		border: 1px solid hsl(var(--border));
+		background: hsl(var(--card));
+		padding: 0 0.625rem;
+		font-size: 0.75rem;
+		font-weight: 500;
+		color: hsl(var(--foreground));
+		transition: background-color 120ms ease;
+	}
+
+	.share-button:hover {
+		background: hsl(var(--muted));
+	}
+
+	.share-button:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 2px;
+	}
+
+	@media (pointer: coarse) {
+		.share-button {
+			min-height: 44px;
+		}
 	}
 
 	.text-link:hover {

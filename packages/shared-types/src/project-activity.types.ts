@@ -40,6 +40,46 @@ export type ProjectLogEntityType =
 export type ProjectLogAction = 'created' | 'updated' | 'deleted';
 
 /**
+ * What a log row did, in the words people read. The `action` column allows only
+ * created/updated/deleted, so archiving and restoring ride on an `updated` or
+ * `deleted` row as `after_data.archive_change`. Readers that ignore the marker
+ * keep showing the row's action.
+ */
+export type ProjectLogChange = ProjectLogAction | 'archived' | 'restored';
+export type ProjectLogArchiveChange = 'archived' | 'restored';
+
+export const PROJECT_LOG_ARCHIVE_CHANGE_KEY = 'archive_change';
+
+function logRecord(value: unknown): Record<string, unknown> | null {
+	return value && typeof value === 'object' && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: null;
+}
+
+/**
+ * Archive or restore, when a before/after pair both carry `archived_at` and it
+ * went from empty to set (or back). Null for every other change.
+ */
+export function archiveChangeBetween(
+	before: unknown,
+	after: unknown
+): ProjectLogArchiveChange | null {
+	const from = logRecord(before);
+	const to = logRecord(after);
+	if (!from || !to || !('archived_at' in from) || !('archived_at' in to)) return null;
+	const wasArchived = Boolean(from.archived_at);
+	const isArchived = Boolean(to.archived_at);
+	if (wasArchived === isArchived) return null;
+	return isArchived ? 'archived' : 'restored';
+}
+
+/** The change a log row records: its action, or archived/restored when marked. */
+export function projectLogChange(row: { action: string; after_data?: unknown }): string {
+	const marker = logRecord(row.after_data)?.[PROJECT_LOG_ARCHIVE_CHANGE_KEY];
+	return marker === 'archived' || marker === 'restored' ? marker : row.action;
+}
+
+/**
  * Source of the change - how was this modification made
  */
 export type ProjectLogChangeSource = 'chat' | 'form' | 'brain_dump' | 'api' | 'agent_call';

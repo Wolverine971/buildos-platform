@@ -13,6 +13,8 @@
 		mobileCollapsible?: boolean;
 		/** One-line glance shown on the folded bar, e.g. state · priority · due. */
 		mobileSummary?: Snippet;
+		/** Start with the desktop drawer open, for modals whose settings are the point. */
+		defaultOpen?: boolean;
 		class?: string;
 	}
 
@@ -23,6 +25,7 @@
 		showDesktopHeader = false,
 		mobileCollapsible = false,
 		mobileSummary,
+		defaultOpen = false,
 		class: className = ''
 	}: Props = $props();
 
@@ -31,7 +34,9 @@
 	const toggleId = `${panelId}-toggle`;
 	const isDesktop = new MediaQuery('(min-width: 1024px)', false);
 
-	let open = $state(false);
+	// Read once: after mount the person's own toggle decides.
+	// svelte-ignore state_referenced_locally
+	let open = $state(defaultOpen);
 	let hasOpened = $state(false);
 	const hiddenFromDesktopFlow = $derived(isDesktop.current && !open);
 

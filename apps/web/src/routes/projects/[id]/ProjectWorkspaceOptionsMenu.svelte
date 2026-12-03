@@ -25,9 +25,7 @@
 		MoreHorizontal,
 		Network,
 		Pencil,
-		Sparkles,
-		Trash2,
-		Users
+		Trash2
 	} from '$lib/icons/lucide';
 
 	let {
@@ -42,7 +40,7 @@
 		onFamilyChanged,
 		onOpenBrief,
 		onOpenGraph,
-		onUpdateMemory
+		onCalendarChanged
 	}: {
 		project: Project;
 		contextDocument: Document | null;
@@ -58,8 +56,8 @@
 		onOpenBrief?: () => void;
 		/** Opens the project graph; the header no longer has its own button. */
 		onOpenGraph?: () => void;
-		/** Opens a project chat that updates the Start Here doc (editors only). */
-		onUpdateMemory?: () => void;
+		/** Called after the project calendar is created, changed or removed. */
+		onCalendarChanged?: () => void;
 	} = $props();
 
 	let showMenu = $state(false);
@@ -121,7 +119,7 @@
 	function openMenu(event: MouseEvent) {
 		const trigger = event.currentTarget as HTMLButtonElement;
 		const rect = trigger.getBoundingClientRect();
-		// Up to ~11 rows of 44px plus dividers; on short screens the menu scrolls instead.
+		// Up to ~10 rows of 44px plus dividers; on short screens the menu scrolls instead.
 		const estimatedMenuHeight = 520;
 		menuTrigger = trigger;
 		const top = Math.max(
@@ -249,6 +247,12 @@
 	}
 
 	/** Opens the share window; the project header's Share button calls this. */
+	/** Opens the project calendar (the header's Calendar button). */
+	export function openCalendar() {
+		closeMenu(false);
+		showProjectCalendarModal = true;
+	}
+
 	export function openCollaboration() {
 		if (!canOpenCollaboration) return;
 		closeMenu(false);
@@ -304,6 +308,9 @@
 		class="fixed z-[9999] w-60 overflow-y-auto overscroll-contain rounded-lg border border-border bg-card py-1 shadow-ink-strong"
 		style="top: {menuPosition.top}px; right: {menuPosition.right}px; max-height: {menuPosition.maxHeight}px;"
 	>
+		<!-- Grouped: look at it · change it · where it lives · delete. Share lives on the page
+		     (header, or the Team section on Overview); the AI summary refresh lives on the
+		     Start Here card. -->
 		{#if onOpenBrief}
 			<button
 				type="button"
@@ -334,8 +341,36 @@
 				Project graph
 			</button>
 		{/if}
-		{#if (onOpenBrief || onOpenGraph) && (canOpenCollaboration || canEdit || canMoveUnder || canDetachFromParent || canDeleteProject)}
+		{#if (onOpenBrief || onOpenGraph) && (canEdit || canOpenCollaboration)}
 			<hr class="my-1 border-border" />
+		{/if}
+		{#if canEdit}
+			<button
+				type="button"
+				role="menuitem"
+				tabindex="-1"
+				onclick={() => {
+					closeMenu(false);
+					showProjectEditModal = true;
+				}}
+				class="menu-item"
+			>
+				<Pencil class="h-4 w-4 text-muted-foreground" />
+				Edit project
+			</button>
+			<button
+				type="button"
+				role="menuitem"
+				tabindex="-1"
+				onclick={() => {
+					closeMenu(false);
+					showProjectCalendarModal = true;
+				}}
+				class="menu-item"
+			>
+				<Calendar class="h-4 w-4 text-muted-foreground" />
+				Calendar settings
+			</button>
 		{/if}
 		{#if canOpenCollaboration}
 			<button
@@ -362,61 +397,25 @@
 						? 'Turn notifications off'
 						: 'Turn notifications on'}
 			</button>
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				onclick={() => {
-					closeMenu(false);
-					showCollaborationModal = true;
-				}}
-				class="menu-item"
-			>
-				<Users class="h-4 w-4 text-muted-foreground" />
-				{canAdmin ? 'Share…' : 'People'}
-			</button>
 		{/if}
-		{#if canEdit}
+		{#if (canEdit && !isArchivedProject) || canMoveUnder || canDetachFromParent}
+			<hr class="my-1 border-border" />
+		{/if}
+		{#if canMoveUnder || canDetachFromParent}
 			<button
 				type="button"
 				role="menuitem"
 				tabindex="-1"
 				onclick={() => {
 					closeMenu(false);
-					showProjectEditModal = true;
+					showParentPickerModal = true;
 				}}
 				class="menu-item"
 			>
-				<Pencil class="h-4 w-4 text-muted-foreground" />
-				Edit project
-			</button>
-			{#if onUpdateMemory}
-				<button
-					type="button"
-					role="menuitem"
-					tabindex="-1"
-					onclick={() => {
-						closeMenu(false);
-						onUpdateMemory();
-					}}
-					class="menu-item"
-				>
-					<Sparkles class="h-4 w-4 text-muted-foreground" />
-					Update project memory
-				</button>
-			{/if}
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				onclick={() => {
-					closeMenu(false);
-					showProjectCalendarModal = true;
-				}}
-				class="menu-item"
-			>
-				<Calendar class="h-4 w-4 text-muted-foreground" />
-				Calendar settings
+				<FolderUp class="h-4 w-4 text-muted-foreground" />
+				{canMoveUnder
+					? 'Move under…'
+					: `Remove from ${family?.parent?.name || 'parent project'}…`}
 			</button>
 		{/if}
 		{#if canEdit && !isArchivedProject}
@@ -448,23 +447,6 @@
 				Consolidate docs…
 			</button>
 		{/if}
-		{#if canMoveUnder || canDetachFromParent}
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				onclick={() => {
-					closeMenu(false);
-					showParentPickerModal = true;
-				}}
-				class="menu-item"
-			>
-				<FolderUp class="h-4 w-4 text-muted-foreground" />
-				{canMoveUnder
-					? 'Move under…'
-					: `Remove from ${family?.parent?.name || 'parent project'}…`}
-			</button>
-		{/if}
 		{#if canDeleteProject}
 			<hr class="my-1 border-border" />
 			<button
@@ -490,6 +472,9 @@
 			isOpen={showProjectCalendarModal}
 			{project}
 			onClose={() => (showProjectCalendarModal = false)}
+			onCalendarCreated={() => onCalendarChanged?.()}
+			onCalendarUpdated={() => onCalendarChanged?.()}
+			onCalendarDeleted={() => onCalendarChanged?.()}
 		/>
 	{/await}
 {/if}

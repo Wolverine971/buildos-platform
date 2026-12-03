@@ -227,7 +227,7 @@ action `string` · after_data `Json?` · agent_call_session_id `string?` · befo
 
 ### onto_project_member_visits
 
-actor_id `string` · last_opened_at `string` · prior_opened_at `string?` · project_id `string`
+actor_id `string` · last_opened_at `string` · last_seen_at `string?` · prior_opened_at `string?` · project_id `string` · viewing_id `string?` · viewing_type `string?`
 
 ### onto_project_members
 

@@ -149,7 +149,10 @@ describe('OntologyProjectEditModal', () => {
 			}
 		});
 
-		await fireEvent.click(await screen.findByRole('button', { name: 'Open Project details' }));
+		// Status, dates and type show without a click now (the drawer starts open).
+		expect(
+			await screen.findByRole('button', { name: 'Close Project details' })
+		).toBeInTheDocument();
 
 		const nameInput = await screen.findByLabelText(/Project name/);
 		const startInput = screen.getByLabelText('Start');
@@ -193,7 +196,10 @@ describe('OntologyProjectEditModal', () => {
 		const { rerender } = render(OntologyProjectEditModal, {
 			props: { isOpen: true, project: initialProject, onSaved: vi.fn(), onClose: vi.fn() }
 		});
-		await fireEvent.click(await screen.findByRole('button', { name: 'Open Project details' }));
+		// Status, dates and type show without a click now (the drawer starts open).
+		expect(
+			await screen.findByRole('button', { name: 'Close Project details' })
+		).toBeInTheDocument();
 		const nameInput = await screen.findByLabelText(/Project name/);
 		await fireEvent.input(nameInput, { target: { value: 'Renamed by me' } });
 
@@ -248,7 +254,10 @@ describe('OntologyProjectEditModal', () => {
 			}
 		});
 
-		await fireEvent.click(await screen.findByRole('button', { name: 'Open Project details' }));
+		// Status, dates and type show without a click now (the drawer starts open).
+		expect(
+			await screen.findByRole('button', { name: 'Close Project details' })
+		).toBeInTheDocument();
 
 		const startInput = await screen.findByLabelText('Start');
 		await fireEvent.input(startInput, { target: { value: '2026-01-22' } });
@@ -288,7 +297,10 @@ describe('OntologyProjectEditModal', () => {
 			}
 		});
 
-		await fireEvent.click(await screen.findByRole('button', { name: 'Open Project details' }));
+		// Status, dates and type show without a click now (the drawer starts open).
+		expect(
+			await screen.findByRole('button', { name: 'Close Project details' })
+		).toBeInTheDocument();
 
 		const startInput = await screen.findByLabelText('Start');
 		const endInput = screen.getByLabelText('End');
@@ -320,7 +332,10 @@ describe('OntologyProjectEditModal', () => {
 			}
 		});
 
-		await fireEvent.click(await screen.findByRole('button', { name: 'Open Project details' }));
+		// Status, dates and type show without a click now (the drawer starts open).
+		expect(
+			await screen.findByRole('button', { name: 'Close Project details' })
+		).toBeInTheDocument();
 
 		const endInput = await screen.findByLabelText('End');
 		await fireEvent.input(endInput, { target: { value: '2026-01-20' } });

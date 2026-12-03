@@ -1,7 +1,11 @@
 // packages/shared-agent-ops/src/gateway/op-execution-gateway.document-archive.ts
 // Worker archive seam: fresh user access, server facts bound to review, and
 // the existing atomic tree writer. Ordinary document edits stay on the gateway.
-import { isValidUUID, type JsonObject } from '@buildos/shared-types';
+import {
+	isValidUUID,
+	PROJECT_LOG_ARCHIVE_CHANGE_KEY,
+	type JsonObject
+} from '@buildos/shared-types';
 import { DocumentArchiveDatabaseError } from '../ontology/document-archive-error';
 import { archiveDocumentInTree } from '../ontology/doc-structure.service';
 import { normalizeDocumentStateInput } from '../ontology/document-state';
@@ -242,7 +246,8 @@ export async function runReviewedDocumentArchive(
 			{
 				title: result.document.title,
 				state_key: result.document.state_key,
-				type_key: result.document.type_key
+				type_key: result.document.type_key,
+				[PROJECT_LOG_ARCHIVE_CHANGE_KEY]: 'archived'
 			},
 			params.userId,
 			'agent_call',

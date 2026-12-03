@@ -107,7 +107,7 @@ export interface WhatChangedEntry {
 	entity_id: string;
 	entity_name: string;
 	/** Collapsed verdict for the window: created > deleted > updated */
-	action: 'created' | 'updated' | 'deleted';
+	action: 'created' | 'updated' | 'deleted' | 'archived' | 'restored';
 	change_source: string | null;
 	actor_kind: WhatChangedActorKind;
 	/** Display label: "You", "Agent chat", external caller name, member name */

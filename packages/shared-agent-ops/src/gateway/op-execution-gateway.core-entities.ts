@@ -1,4 +1,5 @@
 // packages/shared-agent-ops/src/gateway/op-execution-gateway.core-entities.ts
+import { PROJECT_LOG_ARCHIVE_CHANGE_KEY } from '@buildos/shared-types';
 import { buildFieldChanges } from './field-changes';
 import { insertGatewayEntity } from './op-execution-gateway.create-idempotency';
 import {
@@ -848,7 +849,13 @@ async function updateCoreEntity(
 		kind,
 		String(access.entity.id),
 		access.entity,
-		data as Record<string, unknown>,
+		{
+			...(data as Record<string, unknown>),
+			// Archive and restore read as such in activity feeds, not as "updated".
+			...(archivedAtUpdate !== undefined
+				? { [PROJECT_LOG_ARCHIVE_CHANGE_KEY]: archivedAtUpdate ? 'archived' : 'restored' }
+				: {})
+		},
 		context.userId,
 		'agent_call',
 		context.chatSessionId,

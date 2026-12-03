@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const activity = vi.hoisted(() => ({
 	logUpdateAsync: vi.fn(),
-	logDeleteAsync: vi.fn()
+	logDeleteAsync: vi.fn(),
+	logArchiveAsync: vi.fn()
 }));
 
 vi.mock('$lib/services/async-activity-logger', () => ({
@@ -166,9 +167,10 @@ describe('task archive, delete and restore', () => {
 	beforeEach(() => {
 		activity.logUpdateAsync.mockReset();
 		activity.logDeleteAsync.mockReset();
+		activity.logArchiveAsync.mockReset();
 	});
 
-	it('archives a live task: deleted_at and archived_at set together, logged like a delete', async () => {
+	it('archives a live task: deleted_at and archived_at set together, logged as an archive', async () => {
 		const { supabase, calls } = createSupabase({ taskRow: taskRow() });
 
 		const response = await callDelete(supabase, { archive: true });
@@ -179,7 +181,8 @@ describe('task archive, delete and restore', () => {
 		expect(update.payload?.archived_at).toEqual(expect.any(String));
 		expect(update.payload?.deleted_at).toBe(update.payload?.archived_at);
 		expect(update.filters).toContainEqual(['eq', 'id', TASK_ID]);
-		expect(activity.logDeleteAsync).toHaveBeenCalledTimes(1);
+		expect(activity.logArchiveAsync).toHaveBeenCalledTimes(1);
+		expect(activity.logDeleteAsync).not.toHaveBeenCalled();
 	});
 
 	it('deletes a live task without archived_at, so the purge erases it in 30 days', async () => {
@@ -192,6 +195,7 @@ describe('task archive, delete and restore', () => {
 		expect(update.payload?.deleted_at).toEqual(expect.any(String));
 		expect(update.payload?.archived_at).toBeNull();
 		expect(activity.logDeleteAsync).toHaveBeenCalledTimes(1);
+		expect(activity.logArchiveAsync).not.toHaveBeenCalled();
 	});
 
 	it('deletes an archived task: clears archived_at and restarts the 30 days', async () => {
@@ -222,6 +226,7 @@ describe('task archive, delete and restore', () => {
 			expect(taskUpdate(calls)).toBeUndefined();
 		}
 		expect(activity.logDeleteAsync).not.toHaveBeenCalled();
+		expect(activity.logArchiveAsync).not.toHaveBeenCalled();
 	});
 
 	it('needs project write access to archive, like delete', async () => {

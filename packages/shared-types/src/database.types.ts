@@ -19591,21 +19591,30 @@ export type Database = {
         Row: {
           actor_id: string
           last_opened_at: string
+          last_seen_at: string | null
           prior_opened_at: string | null
           project_id: string
+          viewing_id: string | null
+          viewing_type: string | null
         }
         ComputedFields: never
         Insert: {
           actor_id: string
           last_opened_at?: string
+          last_seen_at?: string | null
           prior_opened_at?: string | null
           project_id: string
+          viewing_id?: string | null
+          viewing_type?: string | null
         }
         Update: {
           actor_id?: string
           last_opened_at?: string
+          last_seen_at?: string | null
           prior_opened_at?: string | null
           project_id?: string
+          viewing_id?: string | null
+          viewing_type?: string | null
         }
         Relationships: [
           {

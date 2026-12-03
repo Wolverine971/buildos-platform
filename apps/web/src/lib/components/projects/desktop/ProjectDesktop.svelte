@@ -67,7 +67,9 @@
 		type PreparedMove
 	} from './desktop-moves';
 	import { createDesktopDrag, readItem } from './useDesktopDrag.svelte';
-	import { setDesktopLooks } from './desktop-context';
+	import { setDesktopLive, setDesktopLooks } from './desktop-context';
+	import { createLiveWork } from '$lib/components/live-work/live-work.svelte';
+	import LiveWorkStrip from '$lib/components/live-work/LiveWorkStrip.svelte';
 	import { PULSE_META, buildLooks, shiftTask } from './desktop-signals';
 
 	export type ProjectPatch = { id: string; patch: Partial<ProjectListSummary> };
@@ -180,6 +182,12 @@
 	// anywhere below (desktop, dock, card, Move list).
 	const looks = $derived(buildLooks(projects, Date.now()));
 	setDesktopLooks((id) => looks.get(id));
+	// What is live right now (agents working, people here), for the corner marks on
+	// every tile, the "right now" line and the hover card. Its own timer: it never
+	// reloads the page data, so an open card or reader is left alone.
+	const liveWork = createLiveWork({ busyMs: 12_000, idleMs: 30_000 });
+	setDesktopLive((id) => liveWork.payload?.projects[id]);
+	$effect(() => liveWork.start());
 
 	// ---------- Desktop ----------
 
@@ -264,6 +272,25 @@
 			: null;
 	}
 
+	/** "2 agents working, 1 needs you, Phil is here" for a tile's spoken label. */
+	function liveLabel(projectId: string): string {
+		const live = liveWork.payload?.projects[projectId];
+		if (!live) return '';
+		return [
+			live.working
+				? `${live.working} ${live.working === 1 ? 'agent' : 'agents'} working`
+				: '',
+			live.needsYou ? `${live.needsYou} ${live.needsYou === 1 ? 'needs' : 'need'} you` : '',
+			live.people.length === 1
+				? `${live.people[0]!.name} is here`
+				: live.people.length > 1
+					? `${live.people.length} people here`
+					: ''
+		]
+			.filter(Boolean)
+			.join(', ');
+	}
+
 	function tileLabel(project: ProjectListSummary): string {
 		const inside = childrenOf(project.id).length;
 		const parent = parentOf(project);
@@ -282,7 +309,8 @@
 			inside ? `holds ${inside} ${inside === 1 ? 'project' : 'projects'}` : '',
 			parent ? `inside ${parent.name}` : '',
 			look ? `${look.open} open ${look.open === 1 ? 'task' : 'tasks'}` : '',
-			`${project.document_count} ${project.document_count === 1 ? 'doc' : 'docs'}`
+			`${project.document_count} ${project.document_count === 1 ? 'doc' : 'docs'}`,
+			liveLabel(project.id)
 		]
 			.filter(Boolean)
 			.join(', ');
@@ -1164,6 +1192,12 @@
 				{/if}
 				{@render emptyTiles()}
 			{:else}
+				<ErrorBoundary area="projects-live-strip">
+					<LiveWorkStrip
+						live={liveWork}
+						projectName={(id) => index.byId.get(id)?.name ?? null}
+					/>
+				</ErrorBoundary>
 				{#if searching && loadingCount === null}
 					<p class="text-xs text-muted-foreground">
 						{tiles.length}
@@ -1402,6 +1436,8 @@
 		updatedAt={index.activity(hoverProject)}
 		look={looks.get(hoverProject.id)}
 		anchor={hover.anchor}
+		live={liveWork.payload?.projects[hoverProject.id]}
+		now={liveWork.now}
 	/>
 {/if}
 

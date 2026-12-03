@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto, pushState } from '$app/navigation';
 import { createCompleteProjectTasksCoverage } from '$lib/utils/project-task-board';
 import { notifyDataMutation } from '$lib/stores/projectDataMutations';
+import { fetchProjectCalendarSummary } from '$lib/components/project/project-calendar-summary';
 import ProjectWorkspace from './ProjectWorkspace.svelte';
 
 const mocks = vi.hoisted(() => ({
@@ -22,6 +23,10 @@ vi.mock('$app/state', () => ({
 	page: { state: {} }
 }));
 
+// The header's Calendar shortcut makes its own request; keep it out of the fetch counts here.
+vi.mock('$lib/components/project/project-calendar-summary', () => ({
+	fetchProjectCalendarSummary: vi.fn(async () => null)
+}));
 vi.mock('$lib/services/loop-telemetry', () => ({
 	trackLoopEvent: mocks.trackLoopEvent
 }));
@@ -475,7 +480,7 @@ describe('ProjectWorkspace edge states', () => {
 			}
 		});
 		expect(await screen.findByText(/Out of date · last refreshed/)).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Update it' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Update' })).toBeInTheDocument();
 		expect(screen.getByText('Ship the launch email.')).toBeInTheDocument();
 		const refreshed = {
 			...contextDocument(),
@@ -744,9 +749,13 @@ describe('ProjectWorkspace edge states', () => {
 		expect(
 			within(memory).queryByText('This is the canonical project brief.')
 		).not.toBeInTheDocument();
-		// Not stale, so no freshness warning and a single button.
+		// Not stale, so no freshness warning: just Update (ask the AI) and Open.
 		expect(within(memory).queryByText(/Out of date/)).not.toBeInTheDocument();
-		expect(within(memory).getAllByRole('button')).toHaveLength(1);
+		expect(
+			within(memory)
+				.getAllByRole('button')
+				.map((button) => button.textContent?.trim())
+		).toEqual(['Update', 'Open']);
 		await waitFor(() => {
 			expect(mocks.trackLoopEvent).toHaveBeenCalledWith(
 				'memory_snapshot_shown',
@@ -831,7 +840,8 @@ describe('ProjectWorkspace edge states', () => {
 	it('restores the original project options without crowding the header', async () => {
 		render(ProjectWorkspace, {
 			props: {
-				data: projectData({ context_document: contextDocument() }) as any
+				// Not empty, so the Start Here card (with its Update button) shows.
+				data: projectData({ goals: goals(1), context_document: contextDocument() }) as any
 			}
 		});
 
@@ -844,16 +854,22 @@ describe('ProjectWorkspace edge states', () => {
 		);
 		expect(screen.getByRole('menuitem', { name: 'Brief / Start Here' })).toBeInTheDocument();
 		expect(screen.getByRole('menuitem', { name: 'Project graph' })).toBeInTheDocument();
-		expect(screen.getByRole('menuitem', { name: 'Share…' })).toBeInTheDocument();
+		// Share lives on the page (header, or the Team section on Overview), not in the menu.
+		expect(screen.queryByRole('menuitem', { name: 'Share…' })).not.toBeInTheDocument();
 		expect(screen.getByRole('menuitem', { name: 'Edit project' })).toBeInTheDocument();
 		expect(screen.getByRole('menuitem', { name: 'Calendar settings' })).toBeInTheDocument();
 		expect(screen.getByRole('menuitem', { name: 'Delete project' })).toBeInTheDocument();
-		// The project memory chat stays reachable when the Start Here doc isn't stale.
+		// The AI summary refresh moved to the Start Here card's "Update" button.
+		expect(
+			screen.queryByRole('menuitem', { name: 'Update project memory' })
+		).not.toBeInTheDocument();
 		expect(menu).toHaveClass('overflow-y-auto');
 		await waitFor(() => {
 			expect(screen.getByRole('menuitem', { name: 'Turn notifications off' })).toBeEnabled();
 		});
-		await fireEvent.click(screen.getByRole('menuitem', { name: 'Update project memory' }));
+		await fireEvent.keyDown(menu, { key: 'Escape' });
+		expect(screen.queryByRole('menu', { name: 'Project options' })).not.toBeInTheDocument();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Update' }));
 		expect(mocks.trackLoopEvent).toHaveBeenCalledWith(
 			'memory_update_started',
 			'project',
@@ -865,6 +881,74 @@ describe('ProjectWorkspace edge states', () => {
 		await waitFor(() => {
 			expect(screen.getByRole('menuitem', { name: 'Turn notifications off' })).toBeEnabled();
 		});
+	});
+
+	it('puts Share beside the team on Overview and back in the header on other tabs', async () => {
+		render(ProjectWorkspace, {
+			props: {
+				data: projectData({ goals: goals(1), context_document: contextDocument() }) as any
+			}
+		});
+		await screen.findByRole('region', { name: 'Project memory' });
+		expect(screen.queryByTitle('Share this project')).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('tab', { name: 'Tasks' }));
+		expect(await screen.findByTitle('Share this project')).toBeInTheDocument();
+	});
+
+	it('shows the project status beside the title and changes it in one click', async () => {
+		const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+		vi.mocked(fetch).mockImplementation(async (input, init) => {
+			const url = String(input);
+			if (url === `/api/onto/projects/${PROJECT_ID}` && init?.method === 'PATCH') {
+				return apiResponse({ project: { ...projectData().project, state_key: 'paused' } });
+			}
+			try {
+				return await originalFetch(input, init);
+			} catch {
+				// The page's own refresh after the save: answer with the saved status.
+				return apiResponse(
+					projectData({
+						goals: goals(1),
+						context_document: contextDocument(),
+						project: { ...projectData().project, state_key: 'paused' }
+					})
+				);
+			}
+		});
+		render(ProjectWorkspace, {
+			props: {
+				data: projectData({ goals: goals(1), context_document: contextDocument() }) as any
+			}
+		});
+		const pill = await screen.findByRole('button', { name: /^Project status: / });
+		await fireEvent.click(pill);
+		const statusMenu = await screen.findByRole('menu', { name: 'Project status' });
+		await fireEvent.click(within(statusMenu).getByRole('menuitemradio', { name: 'Paused' }));
+		await waitFor(() => {
+			expect(fetch).toHaveBeenCalledWith(
+				`/api/onto/projects/${PROJECT_ID}`,
+				expect.objectContaining({
+					method: 'PATCH',
+					body: JSON.stringify({ state_key: 'paused' })
+				})
+			);
+		});
+		expect(
+			await screen.findByRole('button', { name: 'Project status: Paused. Change status' })
+		).toBeInTheDocument();
+	});
+
+	it('puts a Calendar button in the header when the project has a linked calendar', async () => {
+		vi.mocked(fetchProjectCalendarSummary).mockResolvedValueOnce({
+			name: 'Launch - Tasks',
+			color: '#42d692'
+		});
+		render(ProjectWorkspace, {
+			props: {
+				data: projectData({ goals: goals(1), context_document: contextDocument() }) as any
+			}
+		});
+		expect(await screen.findByTitle('Open Launch - Tasks')).toBeInTheDocument();
 	});
 
 	it('constrains long identity text without repeating the brief in Overview', async () => {
@@ -886,7 +970,7 @@ describe('ProjectWorkspace edge states', () => {
 		});
 
 		const title = screen.getByRole('heading', { level: 1, name: LONG_NAME });
-		expect(title).toHaveClass('min-w-0', 'flex-1', 'truncate');
+		expect(title).toHaveClass('min-w-0', 'truncate');
 		expect(document.title).toBe(`${LONG_NAME} · BuildOS`);
 
 		const overview = screen.getByRole('tabpanel', { name: 'Overview' });

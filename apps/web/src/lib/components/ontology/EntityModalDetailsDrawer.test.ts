@@ -113,4 +113,13 @@ describe('EntityModalDetailsDrawer', () => {
 			set.mockRestore();
 		}
 	});
+
+	it('can start open on desktop for modals whose settings are the point', () => {
+		render(EntityModalDetailsDrawer, { ...props, defaultOpen: true });
+		expect(screen.getByRole('button', { name: 'Close Task details' })).toHaveAttribute(
+			'aria-expanded',
+			'true'
+		);
+		expect(screen.getByRole('button', { name: 'Edit due date' })).toBeVisible();
+	});
 });

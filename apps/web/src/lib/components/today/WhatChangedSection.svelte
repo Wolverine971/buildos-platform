@@ -2,12 +2,14 @@
 <script lang="ts">
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import {
+		Archive,
 		Bot,
 		ChevronDown,
 		ChevronRight,
 		MessageCircle,
 		Pencil,
 		Plus,
+		RotateCcw,
 		Trash2,
 		User as UserIcon
 	} from '$lib/icons/lucide';
@@ -86,8 +88,8 @@
 	}
 
 	function entityHref(entry: WhatChangedEntry): string | null {
-		// Deleted entities have nowhere to land; the project link above still works.
-		if (entry.action === 'deleted') return null;
+		// Deleted and archived entities have nowhere to land; the project link above still works.
+		if (entry.action === 'deleted' || entry.action === 'archived') return null;
 		if (entry.entity_type === 'project') return `/projects/${entry.project_id}`;
 		const resolution = resolveEntityOpenAction(entry.entity_type, entry.entity_id);
 		if (resolution.result !== 'opened') return null;
@@ -169,6 +171,12 @@
 											/>{:else if entry.action === 'deleted'}<Trash2
 												class="h-3.5 w-3.5 text-muted-foreground"
 												aria-label="Deleted"
+											/>{:else if entry.action === 'archived'}<Archive
+												class="h-3.5 w-3.5 text-muted-foreground"
+												aria-label="Archived"
+											/>{:else if entry.action === 'restored'}<RotateCcw
+												class="h-3.5 w-3.5 text-muted-foreground"
+												aria-label="Restored"
 											/>{:else}<Pencil
 												class="h-3.5 w-3.5 text-muted-foreground"
 												aria-label="Updated"
@@ -215,7 +223,7 @@
 											>
 										</div>
 									</div>
-									{#if onChatAboutEntry && entry.entity_type === 'task' && entry.action !== 'deleted'}
+									{#if onChatAboutEntry && entry.entity_type === 'task' && entry.action !== 'deleted' && entry.action !== 'archived'}
 										<button
 											onclick={() => onChatAboutEntry(entry)}
 											class="flex h-11 w-11 shrink-0 items-center justify-center [@media(pointer:fine)]:h-7 [@media(pointer:fine)]:w-7 rounded-lg text-muted-foreground hover:bg-muted/50 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"

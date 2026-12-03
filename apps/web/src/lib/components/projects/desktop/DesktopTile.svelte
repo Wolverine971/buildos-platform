@@ -10,12 +10,17 @@
 	A project that holds others gets a folder tab. Its identity is the two emojis
 	picked for it (project.emoji; one at dock sizes, faded when parked), or
 	its initials until it has a pick. Decorative: the caller labels the control.
+
+	Live work sits in the corners, never in the color: top right, agents working here
+	(or a solid count when some need you); bottom left, people who have the project
+	open. Small tiles get one dot. See $lib/types/live-work.
 -->
 <script lang="ts">
 	import './desktop-colors.css';
+	import '$lib/components/live-work/live-work.css';
 	import type { ProjectListSummary } from '../project-list';
 	import { monogram } from './desktop-model';
-	import { getDesktopLook } from './desktop-context';
+	import { getDesktopLive, getDesktopLook } from './desktop-context';
 	import { TASK_BUCKETS, type TileLook } from './desktop-signals';
 
 	type Size = 'lg' | 'md' | 'sm' | 'xs';
@@ -40,6 +45,11 @@
 
 	const lookUp = getDesktopLook();
 	const look = $derived(given ?? lookUp(project.id));
+	const liveLookUp = getDesktopLive();
+	const live = $derived(liveLookUp(project.id));
+	const liveAny = $derived(
+		Boolean(live && (live.working > 0 || live.needsYou > 0 || live.people.length > 0))
+	);
 	const folder = $derived(inside.length > 0);
 	const full = $derived((size === 'lg' || (size === 'md' && bar)) && Boolean(look));
 	/** Two emojis read at tile sizes; the dock and pickers have room for one. */
@@ -77,6 +87,29 @@
 				{/each}
 			</span>
 		</span>
+	{/if}
+	{#if live && liveAny}
+		{#if size === 'sm' || size === 'xs'}
+			<span class="live-pip" class:need={live.needsYou > 0}></span>
+		{:else}
+			{#if live.needsYou > 0}
+				<span class="live-mark need">{live.needsYou}</span>
+			{:else if live.working > 0}
+				<span class="live-mark">
+					<i class="live-dot"></i>{#if live.working > 1}{live.working}{/if}
+				</span>
+			{/if}
+			{#if live.people.length > 0}
+				<span class="live-people">
+					{#each live.people.slice(0, 2) as person (person.actorId)}
+						<span class="face">{person.name.trim().charAt(0).toUpperCase()}</span>
+					{/each}
+					{#if live.people.length > 2}
+						<span class="face more">+{live.people.length - 2}</span>
+					{/if}
+				</span>
+			{/if}
+		{/if}
 	{/if}
 </span>
 
@@ -208,6 +241,76 @@
 		border-radius: 5px 5px 0 0;
 		background: hsl(var(--card));
 		background-image: linear-gradient(hsl(var(--c) / 0.16), hsl(var(--c) / 0.16));
+	}
+	/* Live work: always the accent, always in a corner, so it never reads as a pulse color. */
+	.live-mark {
+		position: absolute;
+		top: -6px;
+		right: -6px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		min-width: 18px;
+		height: 18px;
+		padding: 0 5px;
+		border-radius: 99px;
+		border: 1.5px solid hsl(var(--accent));
+		background: hsl(var(--background));
+		color: hsl(var(--accent));
+		font-size: 10.5px;
+		font-weight: 500;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+	}
+	.live-mark.need {
+		background: hsl(var(--accent));
+		color: hsl(var(--accent-foreground));
+	}
+	.live-mark :global(.live-dot) {
+		width: 6px;
+		height: 6px;
+	}
+	.live-mark :global(.live-dot)::after {
+		inset: -3px;
+	}
+	.live-people {
+		position: absolute;
+		bottom: -6px;
+		left: -6px;
+		display: flex;
+	}
+	.face {
+		display: grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
+		border-radius: 99px;
+		border: 1.5px solid hsl(var(--background));
+		background: hsl(var(--foreground));
+		color: hsl(var(--background));
+		font-family: system-ui, sans-serif;
+		font-size: 9.5px;
+		font-weight: 600;
+		line-height: 1;
+	}
+	.face + .face {
+		margin-left: -6px;
+	}
+	.face.more {
+		background: hsl(var(--muted));
+		color: hsl(var(--foreground));
+	}
+	.live-pip {
+		position: absolute;
+		top: -3px;
+		right: -3px;
+		width: 8px;
+		height: 8px;
+		border-radius: 99px;
+		border: 1.5px solid hsl(var(--background));
+		background: hsl(var(--accent));
+		box-sizing: content-box;
 	}
 	:global(.dark) .tile {
 		box-shadow:

@@ -1,6 +1,6 @@
 // apps/web/src/lib/server/task-archive.service.ts
 import type { ProjectLogChangeSource } from '@buildos/shared-types';
-import { logDeleteAsync } from '$lib/services/async-activity-logger';
+import { logArchiveAsync } from '$lib/services/async-activity-logger';
 
 type AnySupabase = any;
 
@@ -12,7 +12,7 @@ export type ArchiveTaskResult =
  * The board's canonical task archive, as DELETE /api/onto/tasks/[id] with
  * `{ archive: true }` writes it: `deleted_at` and `archived_at` are set together
  * (restore clears both, and the privacy purge skips the row because
- * `archived_at` is set), and the change is logged as a delete.
+ * `archived_at` is set), and the change is logged as an archive.
  *
  * Unlike that handler, this never touches the task's linked calendar events:
  * an archive proposed by Project Review must not delete events or sync Google
@@ -95,7 +95,7 @@ export async function archiveTaskCanonical(params: {
 		return { ok: false, status: 404, error: 'Task not found in this project.' };
 	}
 
-	logDeleteAsync(
+	logArchiveAsync(
 		supabase,
 		projectId,
 		'task',

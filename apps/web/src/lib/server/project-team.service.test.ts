@@ -380,3 +380,35 @@ describe('keepForViews', () => {
 		]);
 	});
 });
+
+describe('archived tasks', () => {
+	it('reads as archived, separate from edits in the same burst', () => {
+		const at = (minute: number) => `2026-12-03T00:${String(minute).padStart(2, '0')}:00Z`;
+		const rows = [
+			...[1, 2, 3].map((n) =>
+				log({
+					entity_type: 'task',
+					entity_id: `old-${n}`,
+					action: 'archived',
+					external_agent_caller_id: 'openclaw',
+					change_source: 'agent_call',
+					created_at: at(40 + n),
+					title: `Old task ${n}`
+				})
+			),
+			log({
+				entity_type: 'task',
+				entity_id: 'kept',
+				action: 'updated',
+				external_agent_caller_id: 'openclaw',
+				change_source: 'agent_call',
+				created_at: at(41),
+				title: 'Kept task'
+			})
+		];
+		const lines = groupActivity(rows, [], context);
+		const archived = lines.find((line) => line.verb === 'archived');
+		expect(archived).toMatchObject({ count: 3, entityType: 'task' });
+		expect(lines.find((line) => line.verb === 'updated')).toMatchObject({ count: 1 });
+	});
+});

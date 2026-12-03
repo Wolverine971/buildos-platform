@@ -22,6 +22,8 @@ export interface ProjectTeamMember {
 	joinedAt: string | null;
 	/** When they last opened this project in BuildOS. */
 	lastOpenedAt: string | null;
+	/** They have the project open right now (never set on your own row). */
+	hereNow: boolean;
 	/** Edits they made themselves (not through an agent) in the window. */
 	ownEdits: number;
 	agents: ProjectTeamAgent[];
@@ -29,7 +31,13 @@ export interface ProjectTeamMember {
 	idleAgentCount: number;
 }
 
-export type ProjectTeamVerb = 'created' | 'updated' | 'deleted' | 'looked';
+export type ProjectTeamVerb =
+	| 'created'
+	| 'updated'
+	| 'deleted'
+	| 'archived'
+	| 'restored'
+	| 'looked';
 
 /** Consecutive changes by one person (or one of their agents) folded into one line. */
 export interface ProjectTeamActivity {

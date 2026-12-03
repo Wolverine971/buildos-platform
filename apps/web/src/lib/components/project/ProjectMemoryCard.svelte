@@ -143,16 +143,6 @@
 						aria-hidden="true"
 					/>
 					Out of date · last refreshed {formatRelativeTime(status?.refreshedAt)}
-					{#if canEdit && onUpdateProject}
-						<span aria-hidden="true"> · </span>
-						<button
-							type="button"
-							class="rounded font-medium text-foreground underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center [@media(pointer:coarse)]:px-1"
-							onclick={onUpdateProject}
-						>
-							Update it
-						</button>
-					{/if}
 				</p>
 			{/if}
 		</div>
@@ -174,6 +164,20 @@
 				{/if}
 			</button>
 		{:else if document}
+			{#if canEdit && onUpdateProject}
+				<!-- Asks the AI to bring this summary up to date (was "Update project memory"). -->
+				<button
+					type="button"
+					title="Ask the AI to bring this summary up to date"
+					onclick={onUpdateProject}
+					class="pressable flex min-h-11 shrink-0 items-center gap-2 rounded-lg border px-2 text-2xs font-medium transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:px-3 sm:text-xs {stale
+						? 'border-warning/40 text-foreground'
+						: 'border-border text-muted-foreground'}"
+				>
+					<Sparkles class="h-3.5 w-3.5" />
+					<span>Update</span>
+				</button>
+			{/if}
 			<button
 				type="button"
 				aria-label="Open doc (Start Here)"

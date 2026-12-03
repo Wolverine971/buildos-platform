@@ -10,6 +10,7 @@
 // is also a member of. Other members' idle agents are never listed.
 
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
+import { PROJECT_LOG_ARCHIVE_CHANGE_KEY, projectLogChange } from '@buildos/shared-types';
 import { commentPlainText } from '$lib/utils/comment-plain-text';
 import type {
 	ProjectTeamActivity,
@@ -36,6 +37,8 @@ const ACTIVITY_LIMIT = 8;
 const COMMENT_SHOWN = 5;
 /** Changes by the same hand within this gap fold into one line. */
 const GROUP_WINDOW_MS = 45 * 60 * 1000;
+/** A member counts as here while their browser's last check-in is this fresh (it checks in every ~25s). */
+const HERE_NOW_WINDOW_MS = 70_000;
 /** Sub-project depth walked below the project. */
 const MAX_DESCENDANT_DEPTH = 3;
 
@@ -146,8 +149,13 @@ export function agentKeyForLog(
 }
 
 export function verbForAction(action: string): Exclude<ProjectTeamVerb, 'looked'> {
-	if (action === 'created') return 'created';
-	if (action === 'deleted') return 'deleted';
+	if (
+		action === 'created' ||
+		action === 'deleted' ||
+		action === 'archived' ||
+		action === 'restored'
+	)
+		return action;
 	return 'updated';
 }
 
@@ -417,7 +425,7 @@ const TITLE_TABLES: Record<string, { table: string; field: 'title' | 'name' }> =
 };
 
 /** Titles (and projects) of items, keeping only those inside `scopeIds`. */
-async function loadEntities(
+export async function loadEntities(
 	admin: TypedSupabaseClient,
 	items: Array<{ entity_type: string; entity_id: string }>,
 	scopeIds: string[]
@@ -511,7 +519,7 @@ export async function loadProjectTeam(params: {
 			.is('removed_at', null),
 		db
 			.from('onto_project_member_visits')
-			.select('actor_id, last_opened_at, prior_opened_at')
+			.select('actor_id, last_opened_at, prior_opened_at, last_seen_at')
 			.eq('project_id', projectId)
 	]);
 	const scopeIds = [...scope.keys()];
@@ -519,14 +527,21 @@ export async function loadProjectTeam(params: {
 	if (membersResult.error) throw membersResult.error;
 	if (visitsResult.error) degraded.push('visits');
 	const memberRows = (membersResult.data ?? []) as MemberRow[];
-	const visits = new Map<string, { last: string | null; prior: string | null }>(
+	const visits = new Map<
+		string,
+		{ last: string | null; prior: string | null; seen: string | null }
+	>(
 		(
 			(visitsResult.data ?? []) as Array<{
 				actor_id: string;
 				last_opened_at: string | null;
 				prior_opened_at: string | null;
+				last_seen_at: string | null;
 			}>
-		).map((row) => [row.actor_id, { last: row.last_opened_at, prior: row.prior_opened_at }])
+		).map((row) => [
+			row.actor_id,
+			{ last: row.last_opened_at, prior: row.prior_opened_at, seen: row.last_seen_at }
+		])
 	);
 
 	const actorNames = new Map<string, string>();
@@ -541,7 +556,7 @@ export async function loadProjectTeam(params: {
 		db
 			.from('onto_project_logs')
 			.select(
-				'id, project_id, entity_type, entity_id, action, changed_by, changed_by_actor_id, change_source, external_agent_caller_id, created_at, after_title:after_data->>title, after_name:after_data->>name, before_title:before_data->>title, before_name:before_data->>name'
+				'id, project_id, entity_type, entity_id, action, changed_by, changed_by_actor_id, change_source, external_agent_caller_id, created_at, after_title:after_data->>title, after_name:after_data->>name, before_title:before_data->>title, before_name:before_data->>name, archive_change:after_data->>archive_change'
 			)
 			.in('project_id', scopeIds)
 			.gte('created_at', windowStart)
@@ -577,7 +592,11 @@ export async function loadProjectTeam(params: {
 			project_id: row.project_id,
 			entity_type: row.entity_type,
 			entity_id: row.entity_id,
-			action: row.action,
+			// Archives and restores ride on updated/deleted rows as a marker.
+			action: projectLogChange({
+				action: row.action,
+				after_data: { [PROJECT_LOG_ARCHIVE_CHANGE_KEY]: row.archive_change }
+			}),
 			changed_by: row.changed_by ?? null,
 			changed_by_actor_id: row.changed_by_actor_id ?? null,
 			change_source: row.change_source ?? null,
@@ -785,6 +804,8 @@ export async function loadProjectTeam(params: {
 			isMe,
 			joinedAt: row.created_at,
 			lastOpenedAt: visits.get(row.actor_id)?.last ?? null,
+			hereNow:
+				!isMe && now.getTime() - ms(visits.get(row.actor_id)?.seen) <= HERE_NOW_WINDOW_MS,
 			ownEdits,
 			agents: [...agents.values()].sort((a, b) => latest(b) - latest(a)),
 			idleAgentCount

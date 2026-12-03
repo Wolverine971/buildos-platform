@@ -44,6 +44,7 @@ import { TASK_STATES } from '$lib/types/onto';
 import {
 	logUpdateAsync,
 	logDeleteAsync,
+	logArchiveAsync,
 	getChangeSourceFromRequest,
 	getChatSessionIdFromRequest
 } from '$lib/services/async-activity-logger';
@@ -972,7 +973,7 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 		// They will be filtered out when querying active tasks
 
 		// Log activity async (non-blocking)
-		logDeleteAsync(
+		(archive ? logArchiveAsync : logDeleteAsync)(
 			supabase,
 			projectId,
 			'task',

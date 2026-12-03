@@ -73,4 +73,30 @@ describe('buildActivityLogSummary', () => {
 		);
 		expect(summary.changes).toHaveLength(3);
 	});
+
+	it('says archived and restored instead of updated or deleted', () => {
+		const archived = buildActivityLogSummary({
+			action: 'updated',
+			entity_type: 'task',
+			before_data: { title: 'Old task', archived_at: null },
+			after_data: { title: 'Old task', archived_at: '2026-12-03', archive_change: 'archived' }
+		});
+		expect(archived.title).toBe('Archived');
+		expect(archived.description).toBe('Archived a task named "Old task".');
+
+		const boardArchive = buildActivityLogSummary({
+			action: 'deleted',
+			entity_type: 'task',
+			before_data: { title: 'Old task' },
+			after_data: { title: 'Old task', archive_change: 'archived' }
+		});
+		expect(boardArchive.title).toBe('Archived');
+
+		const restored = buildActivityLogSummary({
+			action: 'updated',
+			entity_type: 'task',
+			after_data: { title: 'Old task', archive_change: 'restored' }
+		});
+		expect(restored.title).toBe('Restored');
+	});
 });

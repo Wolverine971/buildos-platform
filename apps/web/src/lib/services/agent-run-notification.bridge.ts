@@ -87,6 +87,31 @@ export function destroyAgentRunNotificationBridge(): void {
 	console.log('[AgentRunNotificationBridge] Destroyed');
 }
 
+/**
+ * Opens a run's detail from elsewhere (a project's live list): expands its card,
+ * bringing the card back first when it was dismissed or was never shown.
+ */
+export async function openAgentRunCard(runId: string): Promise<void> {
+	if (!browser) return;
+	let notificationId = activeNotifications.get(runId);
+	if (notificationId && !get(notificationStore).notifications.has(notificationId)) {
+		activeNotifications.delete(runId);
+		notificationId = undefined;
+	}
+	if (!notificationId) {
+		const run = await resolveRunForRetry(runId);
+		if (!run) {
+			toastService.error('Could not open that agent’s work. Try again in a moment.');
+			return;
+		}
+		dismissed.delete(runId);
+		lastSyncedHash.delete(runId);
+		notificationId = createNotification(run);
+		activeNotifications.set(runId, notificationId);
+	}
+	notificationStore.expand(notificationId);
+}
+
 function syncRunToNotification(run: AgentRunRow): void {
 	if (dismissed.has(run.id)) return;
 

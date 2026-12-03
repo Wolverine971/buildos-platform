@@ -16,7 +16,8 @@ export {
 	logActivitiesAsync,
 	logCreateAsync,
 	logUpdateAsync,
-	logDeleteAsync
+	logDeleteAsync,
+	logArchiveAsync
 } from '@buildos/shared-agent-ops/ops/async-activity-logger';
 export type {
 	ActivityLogParams,

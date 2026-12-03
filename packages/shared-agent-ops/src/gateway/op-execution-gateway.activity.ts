@@ -282,12 +282,15 @@ export async function syncUpdatedTaskSideEffects(params: {
 		{
 			title: params.existingTask.title,
 			state_key: params.existingTask.state_key,
-			props: params.existingTask.props
+			props: params.existingTask.props,
+			// Lets the logger mark an archive or restore (archived_at flipped).
+			archived_at: params.existingTask.archived_at ?? null
 		},
 		{
 			title: params.updatedTask.title,
 			state_key: params.updatedTask.state_key,
-			props: params.updatedTask.props
+			props: params.updatedTask.props,
+			archived_at: params.updatedTask.archived_at ?? null
 		},
 		params.context.userId,
 		'agent_call',

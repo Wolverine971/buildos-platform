@@ -2,6 +2,7 @@
 // Cross-project "what changed since you were here" feed, built on
 // onto_project_logs (the canonical per-change activity log). Collapses repeated
 // edits to the same entity into one receipt and attributes each to an actor.
+import { projectLogChange } from '@buildos/shared-types';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 
 import type { ServerTiming } from '$lib/server/server-timing';
@@ -26,7 +27,8 @@ function clampSince(since: string | null | undefined, now: Date): string {
 }
 
 function collapseAction(actions: Set<string>, latestAction: string): WhatChangedEntry['action'] {
-	if (latestAction === 'deleted') return 'deleted';
+	if (latestAction === 'deleted' || latestAction === 'archived' || latestAction === 'restored')
+		return latestAction;
 	if (actions.has('created')) return 'created';
 	if (latestAction === 'created') return 'created';
 	return 'updated';
@@ -137,10 +139,14 @@ export async function getWhatChangedFeed({
 		const key = `${log.entity_type}:${log.entity_id}`;
 		const existing = byEntity.get(key);
 		if (existing) {
-			existing.actions.add(log.action);
+			existing.actions.add(projectLogChange(log));
 			existing.occurrences += 1;
 		} else {
-			byEntity.set(key, { newest: log, actions: new Set([log.action]), occurrences: 1 });
+			byEntity.set(key, {
+				newest: log,
+				actions: new Set([projectLogChange(log)]),
+				occurrences: 1
+			});
 		}
 	}
 
@@ -156,7 +162,7 @@ export async function getWhatChangedFeed({
 			entity_type: newest.entity_type,
 			entity_id: newest.entity_id,
 			entity_name: newest.entity_name,
-			action: collapseAction(actions, newest.action),
+			action: collapseAction(actions, projectLogChange(newest)),
 			change_source: newest.change_source,
 			actor_kind: actor.kind,
 			actor_label: actor.label,

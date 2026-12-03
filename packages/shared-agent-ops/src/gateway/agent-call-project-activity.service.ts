@@ -1,7 +1,11 @@
 // packages/shared-agent-ops/src/gateway/agent-call-project-activity.service.ts
 // Worker-safe agent-call project-activity logger. Only
 // depends on @buildos/shared-types; takes the admin client as a param.
-import type { ProjectLogAction, ProjectLogEntityType } from '@buildos/shared-types';
+import {
+	PROJECT_LOG_ARCHIVE_CHANGE_KEY,
+	type ProjectLogAction,
+	type ProjectLogEntityType
+} from '@buildos/shared-types';
 import { activityConfigForGatewayOp } from './op-execution-gateway.mutations';
 
 type JsonRecord = Record<string, unknown>;
@@ -275,7 +279,15 @@ export async function maybeLogAgentCallProjectActivity(params: {
 				project_id: projectId,
 				op: params.op
 			}),
-			...(params.executionId ? { agent_call_tool_execution_id: params.executionId } : {})
+			...(params.executionId ? { agent_call_tool_execution_id: params.executionId } : {}),
+			// `archived: true|false` on an update archives or restores.
+			...(config.action === 'updated' && typeof params.args.archived === 'boolean'
+				? {
+						[PROJECT_LOG_ARCHIVE_CHANGE_KEY]: params.args.archived
+							? 'archived'
+							: 'restored'
+					}
+				: {})
 		};
 
 		await insertActivityLogWithSourceFallback({

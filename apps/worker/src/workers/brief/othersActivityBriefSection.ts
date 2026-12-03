@@ -154,6 +154,8 @@ export function classifyLogChange(row: {
 }): OthersActivityVerb | null {
 	const after = asRecord(row.after_data);
 	const before = asRecord(row.before_data);
+	// An archive rides on an updated row (agents) or a deleted one (the board).
+	if (after?.archive_change === 'archived') return 'removed';
 	switch (row.action) {
 		case 'deleted':
 			return 'removed';

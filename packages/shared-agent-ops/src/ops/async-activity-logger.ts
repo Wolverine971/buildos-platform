@@ -32,10 +32,12 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@buildos/shared-types';
-import type {
-	ProjectLogEntityType,
-	ProjectLogAction,
-	ProjectLogChangeSource
+import {
+	archiveChangeBetween,
+	PROJECT_LOG_ARCHIVE_CHANGE_KEY,
+	type ProjectLogEntityType,
+	type ProjectLogAction,
+	type ProjectLogChangeSource
 } from '@buildos/shared-types';
 
 // =============================================================================
@@ -119,6 +121,17 @@ export function logActivitiesAsync(
 // Internal Implementation
 // =============================================================================
 
+/**
+ * after_data, marked as an archive or restore when the before/after snapshots
+ * both carry `archived_at` and it flipped. A caller's own marker wins.
+ */
+function afterDataWithArchiveChange(params: ActivityLogParams): Record<string, unknown> | null {
+	const after = params.afterData ?? null;
+	if (after && PROJECT_LOG_ARCHIVE_CHANGE_KEY in after) return after;
+	const change = archiveChangeBetween(params.beforeData, after);
+	return change && after ? { ...after, [PROJECT_LOG_ARCHIVE_CHANGE_KEY]: change } : after;
+}
+
 async function performLogInsert(
 	supabase: SupabaseClient<Database>,
 	params: ActivityLogParams
@@ -131,7 +144,7 @@ async function performLogInsert(
 		entity_id: params.entityId,
 		action: params.action,
 		before_data: params.beforeData ?? null,
-		after_data: params.afterData ?? null,
+		after_data: afterDataWithArchiveChange(params),
 		changed_by: params.changedBy,
 		changed_by_actor_id: params.changedByActorId ?? null,
 		external_agent_caller_id: params.externalAgentCallerId ?? null,
@@ -159,7 +172,7 @@ async function performBulkLogInsert(
 		entity_id: log.entityId,
 		action: log.action,
 		before_data: log.beforeData ?? null,
-		after_data: log.afterData ?? null,
+		after_data: afterDataWithArchiveChange(log),
 		changed_by: log.changedBy,
 		changed_by_actor_id: log.changedByActorId ?? null,
 		external_agent_caller_id: log.externalAgentCallerId ?? null,
@@ -261,6 +274,38 @@ export function logDeleteAsync(
 		action: 'deleted',
 		beforeData: entityData,
 		afterData: null,
+		changedBy,
+		changedByActorId: actorContext?.changedByActorId,
+		changeSource,
+		chatSessionId,
+		externalAgentCallerId: actorContext?.externalAgentCallerId,
+		agentCallSessionId: actorContext?.agentCallSessionId
+	});
+}
+
+/**
+ * Log an archive. The row stays a `deleted` action (an archived item is hidden
+ * like a deleted one, and readers that ignore the marker keep treating it so),
+ * with `after_data.archive_change: 'archived'` so feeds can say "archived".
+ */
+export function logArchiveAsync(
+	supabase: SupabaseClient<Database>,
+	projectId: string,
+	entityType: ProjectLogEntityType,
+	entityId: string,
+	entityData: Record<string, unknown>,
+	changedBy: string,
+	changeSource?: ProjectLogChangeSource,
+	chatSessionId?: string,
+	actorContext?: ActivityLogActorContext
+): Promise<void> {
+	return logActivityAsync(supabase, {
+		projectId,
+		entityType,
+		entityId,
+		action: 'deleted',
+		beforeData: entityData,
+		afterData: { ...entityData, [PROJECT_LOG_ARCHIVE_CHANGE_KEY]: 'archived' },
 		changedBy,
 		changedByActorId: actorContext?.changedByActorId,
 		changeSource,

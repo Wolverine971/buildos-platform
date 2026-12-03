@@ -1017,7 +1017,7 @@
 				</div>
 
 				<!-- Sidebar (Right column) -->
-				<EntityModalDetailsDrawer panelLabel="Project details">
+				<EntityModalDetailsDrawer panelLabel="Project details" defaultOpen>
 					<Card variant="elevated" class="wt-card">
 						<CardHeader variant="muted" texture="strip" padding="sm">
 							<h3 class="text-sm font-medium text-foreground">Project settings</h3>

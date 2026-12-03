@@ -28,6 +28,11 @@
 - Never send a chat message in a browser check without the owner's OK: the turn runs on the prod
   chat worker and costs money.
 - Sign in only as the test account ([TEST_ACCOUNTS.md](TEST_ACCOUNTS.md)).
+- The test account can be at the limit of three active agent runs (2026-12-02: three
+  `proposal_ready` runs from September with no project). A fixture `agent_runs` insert for it then
+  fails with `agent_run_limit_exceeded`. Give fixture runs to the second test account
+  (`apps/web/scripts/live-work-e2e.mjs` does), and insert them `paused` or `proposal_ready`, or
+  delete them within a minute: the stranded-run sweep re-queues old `queued` runs, which is paid.
 
 ## Dev server breaks
 

@@ -1,4 +1,5 @@
 // packages/agentic-chat-runtime/src/tools/activity-log-summary.ts
+import { projectLogChange } from '@buildos/shared-types';
 type JsonRecord = Record<string, unknown>;
 
 export type ActivityLogSummaryInput = {
@@ -122,6 +123,11 @@ export function buildActivityLogSummary(log: ActivityLogSummaryInput): ActivityL
 		return buildCreatedSummary(log, after ?? before, entityLabel);
 	}
 
+	const archiveChange = projectLogChange(log);
+	if (archiveChange === 'archived' || archiveChange === 'restored') {
+		return buildArchiveSummary(log, archiveChange, after ?? before, entityLabel);
+	}
+
 	if (action === 'deleted') {
 		return buildDeletedSummary(log, before ?? after, entityLabel);
 	}
@@ -181,6 +187,25 @@ function buildCreatedSummary(
 		description: appendInitialFields(description, changes),
 		changes,
 		hasFieldData: changes.length > 0,
+		eventLabel: null
+	};
+}
+
+function buildArchiveSummary(
+	log: ActivityLogSummaryInput,
+	change: 'archived' | 'restored',
+	data: JsonRecord | null,
+	entityLabel: string
+): ActivityLogSummary {
+	const name = getDisplayName(log, data);
+	const verb = change === 'archived' ? 'Archived' : 'Restored';
+	return {
+		title: verb,
+		description: name
+			? `${verb} ${withArticle(entityLabel)} named ${quoteValue(name)}.`
+			: `${verb} ${withArticle(entityLabel)}.`,
+		changes: [],
+		hasFieldData: false,
 		eventLabel: null
 	};
 }

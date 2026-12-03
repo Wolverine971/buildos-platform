@@ -17,13 +17,23 @@
 <script lang="ts">
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { untrack } from 'svelte';
-	import { Plus, Pencil, Trash2, LoaderCircle, History, Clock, ChevronDown } from 'lucide-svelte';
+	import {
+		Plus,
+		Pencil,
+		Trash2,
+		Archive,
+		RotateCcw,
+		LoaderCircle,
+		History,
+		Clock,
+		ChevronDown
+	} from 'lucide-svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import CardHeader from '$lib/components/ui/CardHeader.svelte';
 	import CardBody from '$lib/components/ui/CardBody.svelte';
 	import { logOntologyClientError } from '$lib/utils/ontology-client-logger';
 	import { buildActivityLogSummary } from '$lib/utils/activity-log-summary';
-	import type { ProjectLogEntityType } from '@buildos/shared-types';
+	import { projectLogChange, type ProjectLogEntityType } from '@buildos/shared-types';
 
 	// ============================================================
 	// TYPES
@@ -179,6 +189,10 @@
 				return Pencil;
 			case 'deleted':
 				return Trash2;
+			case 'archived':
+				return Archive;
+			case 'restored':
+				return RotateCcw;
 			default:
 				return Pencil;
 		}
@@ -192,6 +206,9 @@
 				return 'text-info';
 			case 'deleted':
 				return 'text-destructive';
+			case 'archived':
+			case 'restored':
+				return 'text-muted-foreground';
 			default:
 				return 'text-muted-foreground';
 		}
@@ -274,7 +291,7 @@
 			<div class="divide-y divide-border/50">
 				<!-- eslint-disable-next-line svelte/require-each-key -- Offset pages can overlap when a new activity arrives between requests. -->
 				{#each logs as log}
-					{@const ActionIcon = getActionIcon(log.action)}
+					{@const ActionIcon = getActionIcon(projectLogChange(log))}
 					{@const sourceBadge = getSourceBadge(log)}
 					{@const summary = buildActivityLogSummary(log)}
 					{@const actor = actorLabel(log)}
@@ -287,7 +304,9 @@
 						>
 							<div class="flex items-start gap-2">
 								<!-- Action icon -->
-								<span class="shrink-0 mt-0.5 {getActionColor(log.action)}">
+								<span
+									class="shrink-0 mt-0.5 {getActionColor(projectLogChange(log))}"
+								>
 									<ActionIcon class="w-3 h-3" />
 								</span>
 

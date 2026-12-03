@@ -1,8 +1,8 @@
 <!-- apps/web/src/lib/components/projects/desktop/DesktopHoverCard.svelte -->
 <!--
 	The "little more" a mouse gets after resting on a tile: why it has its color,
-	its open tasks by where they stand, its documents, next step, description and
-	what's inside. Never shown on touch (a tap opens the card) and never
+	who is in it and which agents are working right now, its open tasks by where
+	they stand, its documents, next step, description and what's inside. Never shown on touch (a tap opens the card) and never
 	interactive, so it can't trap the pointer.
 -->
 <script lang="ts">
@@ -12,6 +12,8 @@
 	import { relativeDay, shortName } from './desktop-model';
 	import { PULSE_META, type TileLook } from './desktop-signals';
 	import DesktopTaskMix from './DesktopTaskMix.svelte';
+	import type { LiveWorkProject } from '$lib/types/live-work';
+	import LiveWorkRows from '$lib/components/live-work/LiveWorkRows.svelte';
 
 	let {
 		project,
@@ -19,7 +21,9 @@
 		parentName,
 		updatedAt,
 		look,
-		anchor
+		anchor,
+		live,
+		now = Date.now()
 	}: {
 		project: ProjectListSummary;
 		inside: readonly ProjectListSummary[];
@@ -28,6 +32,10 @@
 		updatedAt: number;
 		look?: TileLook;
 		anchor: DOMRect;
+		/** Who is here and which agents are working, right now. */
+		live?: LiveWorkProject;
+		/** Clock for the live rows' "20s ago". */
+		now?: number;
 	} = $props();
 
 	let width = $state(0);
@@ -76,6 +84,11 @@
 	</div>
 	{#if look?.pulse}
 		<p class="-mt-1 text-xs text-muted-foreground">{look.reason}</p>
+	{/if}
+	{#if live && live.cards.length > 0}
+		<div class="border-y border-border py-1">
+			<LiveWorkRows cards={live.cards} {now} passive limit={4} />
+		</div>
 	{/if}
 	{#if look}
 		<DesktopTaskMix mix={look.mix} />

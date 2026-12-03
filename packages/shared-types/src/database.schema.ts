@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-02T22:16:17.988Z
+// Generated on: 2026-12-03T02:42:47.636Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -3730,8 +3730,11 @@ export type DatabaseSchema = {
 	onto_project_member_visits: {
 		actor_id: string;
 		last_opened_at: string;
+		last_seen_at: string | null;
 		prior_opened_at: string | null;
 		project_id: string;
+		viewing_id: string | null;
+		viewing_type: string | null;
 	};
 	onto_project_members: {
 		access: string;

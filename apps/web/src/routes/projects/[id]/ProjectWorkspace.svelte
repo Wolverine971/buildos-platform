@@ -128,6 +128,9 @@
 	import type { PageData } from './$types';
 	import ProjectProgressOverview from '$lib/components/project/ProjectProgressOverview.svelte';
 	import ProjectTeamSection from '$lib/components/project/ProjectTeamSection.svelte';
+	import ProjectStatusPill from '$lib/components/project/ProjectStatusPill.svelte';
+	import ProjectCalendarButton from '$lib/components/project/ProjectCalendarButton.svelte';
+	import ProjectLiveWork from '$lib/components/live-work/ProjectLiveWork.svelte';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import ProjectRecentChats from './ProjectRecentChats.svelte';
 	import ProjectWorkspaceEntityModals from './ProjectWorkspaceEntityModals.svelte';
@@ -300,6 +303,8 @@
 	let editingEntity = $state<WorkspaceEditTarget | null>(null);
 	let showGraphModal = $state(false);
 	let optionsMenu = $state<ReturnType<typeof ProjectWorkspaceOptionsMenu> | null>(null);
+	// Re-checks the header's Calendar button after the calendar is created, changed or removed.
+	let calendarRefreshKey = $state(0);
 	let showProjectBriefModal = $state(false);
 	let showMemoryUpdateChatModal = $state(false);
 	let selectedRecentChatSessionId = $state<string | null>(null);
@@ -335,6 +340,14 @@
 	const phone = $derived(phoneQuery.current);
 	/** Wide screens read beside a list; the page then holds still and its panes scroll. */
 	const readingWide = $derived(Boolean(readerItem) && !phone);
+	/** The item this member has open, so teammates see "looking at …" on their side. */
+	const liveViewing = $derived(
+		readerItem
+			? { type: readerItem.kind, id: readerItem.id }
+			: editingEntity && editingEntity.kind !== 'project'
+				? { type: editingEntity.kind, id: editingEntity.entityId }
+				: null
+	);
 	// Tabs opened so far in this view (plain closure memory; see the panels in the markup).
 	// The first render shows the default tab before the URL's `?view=` is read; that
 	// placeholder is not remembered, so a link straight to Docs does not keep Overview built.
@@ -520,6 +533,14 @@
 			childProjectCount: family?.child_count ?? 0
 		})
 	);
+	// On Overview, Share sits in the Team section next to the people it is about.
+	const shareInTeamSection = $derived(
+		activeTab === 'overview' &&
+			!hydrationError &&
+			!readingWide &&
+			!(workspaceReady && emptyProject)
+	);
+
 	const emptyProjectDocuments = $derived.by(() => {
 		// `documents` can list a doc twice (tree and unlinked), so keep the first of each.
 		const seen = new Set<string>();
@@ -1410,13 +1431,21 @@
 						/>
 						<div class="min-w-0 flex-1">
 							<ProjectBreadcrumb parent={family?.parent ?? null} />
-							<h1
-								class="min-w-0 flex-1 truncate text-xl font-medium leading-tight text-foreground sm:text-2xl"
-								style:view-transition-name="project-title-{project.id}"
-								style:view-transition-class="project-title"
-							>
-								{project.name || 'Untitled project'}
-							</h1>
+							<div class="flex min-w-0 items-center gap-2">
+								<h1
+									class="min-w-0 truncate text-xl font-medium leading-tight text-foreground sm:text-2xl"
+									style:view-transition-name="project-title-{project.id}"
+									style:view-transition-class="project-title"
+								>
+									{project.name || 'Untitled project'}
+								</h1>
+								<ProjectStatusPill
+									projectId={project.id}
+									stateKey={project.state_key}
+									{canEdit}
+									onChanged={() => refreshEntity('project', project.id)}
+								/>
+							</div>
 							<p
 								class="mt-1 hidden max-w-3xl truncate text-sm text-muted-foreground sm:block"
 							>
@@ -1428,7 +1457,21 @@
 
 				<div class="flex shrink-0 items-center gap-1" aria-label="Project actions">
 					{#if access.canViewLogs}
-						<!-- Owners invite from here; other members see who is in the project. -->
+						<!-- Who is here and which agents are working, right now. -->
+						<ErrorBoundary area="project-live-work" context={{ projectId: project.id }}>
+							{#key project.id}
+								<ProjectLiveWork projectId={project.id} viewing={liveViewing} />
+							{/key}
+						</ErrorBoundary>
+						<ProjectCalendarButton
+							projectId={project.id}
+							refreshKey={calendarRefreshKey}
+							onOpen={() => optionsMenu?.openCalendar()}
+						/>
+					{/if}
+					{#if access.canViewLogs && !shareInTeamSection}
+						<!-- Owners invite from here; other members see who is in the project.
+						     On Overview this button sits in the Team section instead. -->
 						<Button
 							variant="outline"
 							size="sm"
@@ -1462,7 +1505,7 @@
 						onFamilyChanged={refreshFamily}
 						onOpenBrief={openProjectBrief}
 						onOpenGraph={() => (showGraphModal = true)}
-						onUpdateMemory={openMemoryUpdateChat}
+						onCalendarChanged={() => (calendarRefreshKey += 1)}
 					/>
 				</div>
 			</div>
@@ -1828,6 +1871,10 @@
 												onInvite={() => optionsMenu?.openCollaboration()}
 												onOpenEntity={(type, id) => openEntity(type, id)}
 												onSeeAllActivity={() => selectTab('activity')}
+												onShare={access.canViewLogs
+													? () => optionsMenu?.openCollaboration()
+													: undefined}
+												shareLabel={access.canAdmin ? 'Share' : 'People'}
 											/>
 										</ErrorBoundary>
 

@@ -49,6 +49,7 @@ function payload(): ProjectTeamPayload {
 				isMe: false,
 				joinedAt: recent(180),
 				lastOpenedAt: null,
+				hereNow: false,
 				ownEdits: 0,
 				agents: [
 					{
@@ -68,6 +69,7 @@ function payload(): ProjectTeamPayload {
 				isMe: true,
 				joinedAt: null,
 				lastOpenedAt: recent(1),
+				hereNow: false,
 				ownEdits: 4,
 				agents: [],
 				idleAgentCount: 3
@@ -143,6 +145,24 @@ function renderSection() {
 }
 
 describe('ProjectTeamSection person filter', () => {
+	it('puts the page Share button in the Team header when given one', async () => {
+		const onShare = vi.fn();
+		render(ProjectTeamSection, {
+			props: {
+				projectId: PROJECT,
+				canPost: true,
+				canInvite: true,
+				onInvite: vi.fn(),
+				onOpenEntity: vi.fn(),
+				onSeeAllActivity: vi.fn(),
+				onShare
+			}
+		});
+		await screen.findByText('You added 3 docs');
+		await fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+		expect(onShare).toHaveBeenCalledTimes(1);
+	});
+
 	it('shows everyone merged by default, without an agent’s reads during its edits', async () => {
 		renderSection();
 		expect(await screen.findByText('You added 3 docs')).toBeInTheDocument();

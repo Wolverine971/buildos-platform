@@ -14,6 +14,7 @@
 // that watermark could be missing siblings, so it waits for the next page. That makes
 // the union lossless and duplicate-free across pages.
 
+import { projectLogChange } from '@buildos/shared-types';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 
 import type { ServerTiming } from '$lib/server/server-timing';
@@ -795,7 +796,7 @@ async function fetchProjectLogs(
 			typeCounts.set(normalized, (typeCounts.get(normalized) ?? 0) + 1);
 		}
 
-		const actions = new Set(group.logs.map((log) => log.action));
+		const actions = new Set(group.logs.map((log) => projectLogChange(log)));
 		const soleAction = actions.size === 1 ? Array.from(actions)[0] : null;
 		const verb = soleAction ? titleCaseAction(soleAction) : 'changed';
 
@@ -804,7 +805,7 @@ async function fetchProjectLogs(
 			.map(({ log, occurrences }) => ({
 				id: `log:${log.id}`,
 				label: log.entity_name || `Untitled ${log.entity_type}`,
-				detail: `${titleCaseAction(log.action)} · ${log.entity_type === 'note' ? 'document' : log.entity_type}`,
+				detail: `${titleCaseAction(projectLogChange(log))} · ${log.entity_type === 'note' ? 'document' : log.entity_type}`,
 				at: log.created_at,
 				entity_type: log.entity_type,
 				entity_id: log.entity_id,
