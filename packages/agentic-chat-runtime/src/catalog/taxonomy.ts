@@ -87,6 +87,7 @@ export const TOOL_CATEGORIES = {
 			'propose_project_parent',
 			'propose_project_combine',
 			'propose_document_tree',
+			'propose_document_changes',
 			'list_workspace_suggestions',
 			'propose_workspace_filing',
 			'propose_workspace_project'

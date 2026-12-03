@@ -46,6 +46,7 @@ import { getFieldInfo, getProjectOverview, getWorkspaceOverview } from './overvi
 import { getProjectCleanup } from './project-cleanup-reads';
 import { proposeProjectCombine, proposeProjectParent } from './proposal-reads';
 import { proposeDocumentTree } from './document-tree-proposal';
+import { proposeDocumentChanges } from './document-changes-proposal';
 import { getOntoTableDetails, readTableRows } from './table-reads';
 import {
 	getKnowledgeEntity,
@@ -125,6 +126,9 @@ const AGENTIC_CHAT_SHARED_READ_TOOL_REGISTRY_V1 = Object.freeze({
 	propose_project_combine: proposeProjectCombine,
 	// Rearrange a project's documents: new folders and moves, approved on a card.
 	propose_document_tree: proposeDocumentTree,
+	// Rewrite, create or archive several documents: each is drafted on its own and the
+	// drafts go on a card. Needs `context.documentDrafter` as well as `context.proposal`.
+	propose_document_changes: proposeDocumentChanges,
 	// Workspace (tasker 146): the open suggestions for the user's loose items, and the
 	// filing / start-a-project cards. The cards need `context.proposal` like the two
 	// above; only the user's click on the web moves or creates anything.

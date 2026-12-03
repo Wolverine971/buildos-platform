@@ -4,7 +4,8 @@
 // a card; the user's click on the card is the only consent, so these are reads
 // (`kind: 'read'`, ops ending in `.propose`, never `.set`/`.move`). The two
 // project cards are global surface only: a project chat cannot look up the other
-// project. `propose_document_tree` works inside one project, so it is project only.
+// project. `propose_document_tree` and `propose_document_changes` work inside one project,
+// so they are project only.
 import type { ChatToolDefinition } from '@buildos/shared-types';
 
 const NOTE_PROPERTY = {
@@ -123,6 +124,76 @@ export const PROPOSAL_TOOL_DEFINITIONS: ChatToolDefinition[] = [
 					note: NOTE_PROPERTY
 				},
 				required: ['project_id']
+			}
+		}
+	},
+	{
+		type: 'function',
+		function: {
+			name: 'propose_document_changes',
+			description:
+				'Propose changing the TEXT of 2 or more documents in this project in ONE call (rewrite, create, archive). Do not write the new text or read every document in full: list each document and the documents to check it against. Each is drafted separately from its own sources; the user gets one card with every draft, approves once, and can undo. Use it whenever an ask covers several documents (update, trim, clean up, check against others); never edit them one by one. Ids come from get_document_tree; sources may be in another readable project, such as the parent. If the result lists problems, fix them and call again.',
+			parameters: {
+				type: 'object',
+				properties: {
+					project_id: {
+						type: 'string',
+						description: 'Project UUID holding every changed document.'
+					},
+					goal: {
+						type: 'string',
+						maxLength: 600,
+						description:
+							"What every document should end up as, in the user's terms: what to take out and what to keep. Each draft follows it exactly, so say whether background notes stay."
+					},
+					changes: {
+						type: 'array',
+						minItems: 2,
+						maxItems: 20,
+						description: 'One entry per document, each document once.',
+						items: {
+							type: 'object',
+							properties: {
+								action: {
+									type: 'string',
+									enum: ['rewrite', 'create', 'archive'],
+									description:
+										'rewrite: redraft an existing document. create: write a new one from the sources. archive: archive an existing one.'
+								},
+								document_id: {
+									type: 'string',
+									description: 'rewrite and archive: the document UUID.'
+								},
+								title: {
+									type: 'string',
+									maxLength: 200,
+									description:
+										'create: the new title. rewrite: only to correct the title.'
+								},
+								parent_id: {
+									type: 'string',
+									description:
+										'create: folder document UUID; omit for the top level.'
+								},
+								source_document_ids: {
+									type: 'array',
+									maxItems: 6,
+									items: { type: 'string' },
+									description:
+										'Documents it is checked against or written from, usually 1 to 3.'
+								},
+								instruction: {
+									type: 'string',
+									maxLength: 500,
+									description: 'Only what is particular to this document.'
+								}
+							},
+							required: ['action']
+						}
+					},
+					note: NOTE_PROPERTY
+				},
+				required: ['project_id', 'goal', 'changes']
 			}
 		}
 	}

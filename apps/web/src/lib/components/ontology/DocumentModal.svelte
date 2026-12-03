@@ -5265,7 +5265,10 @@
 
 	@media (max-width: 639px) {
 		:global(.document-modal-container .document-modal-header) {
-			padding-top: max(0.375rem, env(safe-area-inset-top, 0px));
+			padding-top: max(
+				0.375rem,
+				calc(env(safe-area-inset-top, 0px) + var(--ios-top-fade, 0px))
+			);
 		}
 	}
 </style>

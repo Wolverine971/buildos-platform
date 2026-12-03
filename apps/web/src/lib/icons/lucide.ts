@@ -96,6 +96,7 @@ export { default as FilePlus2 } from 'lucide-svelte/icons/file-plus-2';
 export { default as FileQuestion } from 'lucide-svelte/icons/file-question';
 export { default as FileSpreadsheet } from 'lucide-svelte/icons/file-spreadsheet';
 export { default as FileText } from 'lucide-svelte/icons/file-text';
+export { default as Files } from 'lucide-svelte/icons/files';
 export { default as FileType2 } from 'lucide-svelte/icons/file-type-2';
 export { default as FileX } from 'lucide-svelte/icons/file-x';
 export { default as Filter } from 'lucide-svelte/icons/filter';

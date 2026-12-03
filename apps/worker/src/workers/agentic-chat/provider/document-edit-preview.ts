@@ -52,6 +52,86 @@ export type AgenticChatDocumentEditPreviewPort = {
 	}): Promise<DocumentEditPreviewOutcome>;
 };
 
+/**
+ * Block edits that did not match, remembered for the rest of the turn, so a retry cannot
+ * quietly turn "remove this block" into "rename its first line".
+ *
+ * On 2026-12-03 an edit replaced a 60-line section with a new heading. One quoted line was
+ * off by a word, so the edit was refused. The retry kept the same new_text but quoted only
+ * the old heading. That matched, was approved, and left the other 59 lines in the document
+ * under the new heading (session c1f7a305). The comparison here is on the edit's own text:
+ * same document, same replacement, and an old_text that is a strictly smaller piece of the
+ * block that failed.
+ */
+export class DocumentEditRetryMemory {
+	private failed: Array<{ documentId: string; oldText: string; newText: string }> = [];
+
+	private static edits(
+		args: Record<string, unknown>
+	): Array<{ oldText: string; newText: string }> {
+		const list = Array.isArray(args.edits) ? args.edits : [];
+		return list.flatMap((entry) => {
+			const record =
+				entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : null;
+			return record &&
+				typeof record.old_text === 'string' &&
+				typeof record.new_text === 'string'
+				? [{ oldText: record.old_text, newText: record.new_text }]
+				: [];
+		});
+	}
+
+	private static lineCount(text: string): number {
+		return text.split('\n').filter((line) => line.trim().length > 0).length;
+	}
+
+	/** Remember the multi-line edits of a call the server refused. */
+	remember(args: Record<string, unknown>): void {
+		if (typeof args.document_id !== 'string') return;
+		for (const edit of DocumentEditRetryMemory.edits(args)) {
+			if (DocumentEditRetryMemory.lineCount(edit.oldText) < 3) continue;
+			// A pure removal retried on a smaller piece just removes less. Only a block
+			// REPLACED by new text can end up renamed instead of replaced.
+			if (!edit.newText.trim()) continue;
+			this.failed.push({ documentId: args.document_id, ...edit });
+			if (this.failed.length > 40) this.failed.shift();
+		}
+	}
+
+	/** The reason this call must not run as written, or null. */
+	shrunkenRetry(args: Record<string, unknown>): string | null {
+		if (typeof args.document_id !== 'string' || this.failed.length === 0) return null;
+		const edits = DocumentEditRetryMemory.edits(args);
+		for (let index = 0; index < edits.length; index += 1) {
+			const edit = edits[index]!;
+			const piece = edit.oldText.trim();
+			if (!piece) continue;
+			for (const earlier of this.failed) {
+				if (earlier.documentId !== args.document_id) continue;
+				if (earlier.newText.trim() !== edit.newText.trim()) continue;
+				if (!earlier.oldText.includes(piece)) continue;
+				const before = DocumentEditRetryMemory.lineCount(earlier.oldText);
+				const now = DocumentEditRetryMemory.lineCount(edit.oldText);
+				if (before - now < 2) continue;
+				return `edits[${index}] has the same new_text as an earlier edit that did not match, but its old_text now quotes only ${now} of the ${before} lines that edit was replacing. Applied as written, the other ${before - now} lines would stay in the document under the new text instead of being removed. To remove or replace that whole section, use section_edits with action delete or replace and the section's anchor (get_document_outline lists anchors); do not quote the block.`;
+			}
+		}
+		return null;
+	}
+}
+
+const RETRY_MEMORIES = new WeakMap<object, DocumentEditRetryMemory>();
+
+/** One memory per turn: pass the turn's own state object as the key. */
+export function documentEditRetryMemoryFor(turn: object): DocumentEditRetryMemory {
+	let memory = RETRY_MEMORIES.get(turn);
+	if (!memory) {
+		memory = new DocumentEditRetryMemory();
+		RETRY_MEMORIES.set(turn, memory);
+	}
+	return memory;
+}
+
 const PREVIEW_CHANGED_LINES = 60;
 const PREVIEW_LINE_CHARS = 300;
 
@@ -181,7 +261,9 @@ function changesDocumentBody(args: Record<string, unknown>): boolean {
 export async function previewDocumentEditCalls(
 	port: AgenticChatDocumentEditPreviewPort,
 	calls: readonly CompletedProviderToolCall[],
-	request: { userId: string; projectId: string | null }
+	request: { userId: string; projectId: string | null },
+	/** Refused block edits from earlier in this turn (documentEditRetryMemoryFor). */
+	memory?: DocumentEditRetryMemory
 ): Promise<{
 	issues: ToolValidationIssue[];
 	previews: Map<string, DocumentEditPreviewV1>;
@@ -210,14 +292,18 @@ export async function previewDocumentEditCalls(
 			for (const { call, args } of chain) {
 				if (blocked) continue;
 				const chained = baseContent !== undefined;
-				const outcome = await port
-					.preview({
-						userId: request.userId,
-						projectId: request.projectId,
-						args,
-						...(chained ? { baseContent } : {})
-					})
-					.catch((): DocumentEditPreviewOutcome => ({ status: 'unavailable' }));
+				const shrunken = memory?.shrunkenRetry(args) ?? null;
+				const outcome: DocumentEditPreviewOutcome = shrunken
+					? { status: 'rejected', message: shrunken }
+					: await port
+							.preview({
+								userId: request.userId,
+								projectId: request.projectId,
+								args,
+								...(chained ? { baseContent } : {})
+							})
+							.catch((): DocumentEditPreviewOutcome => ({ status: 'unavailable' }));
+				if (outcome.status === 'rejected' && !shrunken) memory?.remember(args);
 				outcomes.set(call.id, { outcome, chained });
 				if (outcome.status !== 'previewed') blocked = true;
 				else if (typeof outcome.next_content === 'string')

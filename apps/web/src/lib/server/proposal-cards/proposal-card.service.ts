@@ -25,10 +25,14 @@
 // a missing or different mirror from the ledger.
 import type { Json } from '@buildos/shared-types';
 import {
+	parseDocumentChangeDetails,
 	parseProposalCardEnvelope,
 	parseProposalCardResolution,
 	parseProposalCardUndo,
 	proposalCardSpec,
+	DOCUMENT_CHANGES_DETAILS_FIELD,
+	type DocumentChangeDetailsV1,
+	type DocumentChangesProposalPayloadV1,
 	type ProposalCardDescription,
 	type ProposalCardEnvelopeV1,
 	type ProposalCardOutcome,
@@ -53,6 +57,7 @@ import { loadWorkspaceItemsV1 } from '@buildos/agentic-chat-runtime/tools';
 import { createSupabaseDocTreePlanStore } from '@buildos/shared-agent-ops/ontology/doc-tree-plan.store';
 import { ErrorLoggerService } from '$lib/services/errorLogger.service';
 import { loadRemovableDocTreeFolderIds } from './document-tree.handler';
+import { createSupabaseDocumentChangesStore } from './document-changes.store';
 import {
 	graduateItems,
 	loadOwnSuggestion,
@@ -108,6 +113,7 @@ const DEFAULT_DEPS: ProposalCardDeps = {
 	markWorkspaceSuggestion: markSuggestion,
 	docTreePlanStore: (client) => createSupabaseDocTreePlanStore(client),
 	docTreeRemovableFolderIds: loadRemovableDocTreeFolderIds,
+	documentChangesStore: createSupabaseDocumentChangesStore,
 	reportDocTreeIntegrity: ({ admin, phase, cardId, projectId, userId, violations }) => {
 		// Nothing was saved. This means the plan engine produced a tree that lost, duplicated
 		// or invented a document: a bug to look at, never a user mistake.
@@ -226,6 +232,7 @@ function context(
 		sessionId: loaded.row.session_id,
 		card: loaded.card,
 		payload: loaded.card.client_action.payload,
+		storedResult: loaded.row.result,
 		userId: params.userId,
 		userClient: params.userClient,
 		admin: params.admin,
@@ -390,7 +397,12 @@ export type ProposalCardResolveResult =
 	| ProposalCardFailure;
 
 export async function resolveProposalCard(
-	params: CallParams & { choice: string; seenDigest?: string | null }
+	params: CallParams & {
+		choice: string;
+		seenDigest?: string | null;
+		/** Parts of the card the person unticked (document changes card). */
+		skipKeys?: readonly string[];
+	}
 ): Promise<ProposalCardResolveResult> {
 	const deps: ProposalCardDeps = { ...DEFAULT_DEPS, ...params.deps };
 	const loaded = await loadCard(params);
@@ -442,7 +454,8 @@ export async function resolveProposalCard(
 	try {
 		prepared = await handler.prepareDecide(context(loaded, params, deps), {
 			choice: params.choice,
-			seenDigest: params.seenDigest ?? null
+			seenDigest: params.seenDigest ?? null,
+			skipKeys: params.skipKeys ?? []
 		});
 	} catch {
 		return failure(500, 'INTERNAL', 'Could not check this card. Nothing changed.');
@@ -459,7 +472,10 @@ export async function resolveProposalCard(
 			userId: params.userId,
 			executionGeneration: turn.execution_generation,
 			operationName: `proposal.${card.kind}.${params.choice}`,
-			argumentFields: { choice: params.choice }
+			argumentFields: {
+				choice: params.choice,
+				...(params.skipKeys?.length ? { skip: [...params.skipKeys].sort() } : {})
+			}
 		},
 		deps.now()
 	);
@@ -686,6 +702,46 @@ export async function undoProposalCard(
 		alreadyUndone: false,
 		description: spec.describeUndo(undo, card.client_action.payload)
 	};
+}
+
+// ---------------------------------------------------------------------------
+// The text kept beside a card (read-only: no claim, no write).
+
+/**
+ * A document changes card's drafts: each document's before and after. Only for the person
+ * whose turn made the card (loadCard), and only while they can still read the project: the
+ * project row is read as them, so losing access to the project closes this too.
+ */
+export async function readProposalCardDetails(
+	params: CallParams
+): Promise<{ ok: true; details: DocumentChangeDetailsV1 } | ProposalCardFailure> {
+	const loaded = await loadCard(params);
+	if (isProposalCardFailure(loaded)) return loaded;
+	if (loaded.card.kind !== 'document_changes') return NOT_FOUND;
+	const payload = loaded.card.client_action.payload as DocumentChangesProposalPayloadV1;
+	const { data: project, error } = await params.userClient
+		.from('onto_projects')
+		.select('id')
+		.eq('id', payload.project.id)
+		.maybeSingle();
+	if (error) return LOAD_FAILED;
+	if (!project)
+		return failure(403, 'ACCESS_REQUIRED', 'You no longer have access to this project.');
+	const stored = loaded.row.result;
+	const details =
+		stored && typeof stored === 'object' && !Array.isArray(stored)
+			? parseDocumentChangeDetails(
+					(stored as Record<string, unknown>)[DOCUMENT_CHANGES_DETAILS_FIELD],
+					payload
+				)
+			: null;
+	if (!details)
+		return failure(
+			409,
+			'CARD_INCOMPLETE',
+			'The drafts for this card could not be read. Ask for the changes again.'
+		);
+	return { ok: true, details };
 }
 
 // ---------------------------------------------------------------------------

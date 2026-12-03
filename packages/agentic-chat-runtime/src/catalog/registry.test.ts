@@ -97,6 +97,7 @@ const FROZEN_TOOL_OPERATION_ROWS_2026_09_04: readonly string[] = Object.freeze([
 	// Added 2026-10-17 (tasker 122): proposal cards. Reads that return a card the
 	// user clicks; chat only, with no external op handler. Never `.set`/`.move`.
 	// Added 2026-12-03: rearrange a project's documents on an approve-first card.
+	'propose_document_changes onto.document.changes.propose read',
 	'propose_document_tree onto.document.tree.propose read',
 	'propose_project_combine onto.project.combine.propose read',
 	'propose_project_parent onto.project.parent.propose read',

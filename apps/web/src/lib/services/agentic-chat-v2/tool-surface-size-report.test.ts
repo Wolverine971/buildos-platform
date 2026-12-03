@@ -297,7 +297,13 @@ describe('tool surface size report', () => {
 		// RE-BASELINED 2026-12-03 (scheduled jobs): delegate_task's optional schedule
 		// (once / daily / weekly). No new tool; descriptions trimmed first. Measured
 		// 91,568 -> 92,238 chars (+670). Cap at measured + ~0.3%.
-		expect(project?.totalChars).toBeLessThanOrEqual(92_515);
+		// RE-BASELINED 2026-12-03 (changes to several documents): propose_document_changes
+		// joined the project surface (one approve-first call that drafts each document on
+		// its own, instead of the chat model reading and rewriting them all in one reply),
+		// and update_onto_document's edits / section_edits now say how to cut a whole
+		// section. Descriptions trimmed first. Measured 92,238 -> 94,646 chars (+2,408).
+		// Cap at measured + ~0.3%.
+		expect(project?.totalChars).toBeLessThanOrEqual(94_930);
 		// Bumped 2026-09-04: 15,250 → 15,700. Measured 15,458 — +426 from the
 		// create_onto_task description work noted above, and +516 already present
 		// on this branch from the control-tool descriptions (declare_turn_contract).

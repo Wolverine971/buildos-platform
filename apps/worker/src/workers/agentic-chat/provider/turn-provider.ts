@@ -42,6 +42,7 @@ import type { AgenticChatContextFinderPort, ChatContextFinding } from './chat-co
 import { appendIndexedContext } from './review/grounded-ids';
 import {
 	type AgenticChatDocumentEditPreviewPort,
+	documentEditRetryMemoryFor,
 	previewDocumentEditCalls
 } from './document-edit-preview';
 import { type AgenticChatTableEditPreviewPort, previewTableEditCalls } from './table-edit-preview';
@@ -362,7 +363,7 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 		state: ToolRoundStreamState,
 		client: AgenticChatTurnProviderClientPortV1 = this.ports.client
 	) {
-		state.recordProviderPass(request.logicalProviderRound);
+		state.recordProviderPass(request.logicalProviderRound, request.passRole);
 		if (request.passRole === 'mutation_review') {
 			request = { ...request, writeRoute: state.getWriteRoute() };
 		}
@@ -637,7 +638,8 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 						const previewed = await previewDocumentEditCalls(
 							this.ports.documentEditPreview,
 							calls,
-							request
+							request,
+							documentEditRetryMemoryFor(state)
 						);
 						throwIfAborted(request.signal);
 						validationIssues.push(...previewed.issues);

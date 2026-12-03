@@ -24,7 +24,8 @@ import {
 	type DelegateSchedule,
 	describeDelegateSchedule,
 	formatLocal,
-	parseDelegateSchedule
+	parseDelegateSchedule,
+	describeRunsIn
 } from './delegate-schedule';
 import { WorkerAgenticChatToolAccessAdapter } from '../tools/worker-access-adapter';
 
@@ -333,7 +334,8 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 		} catch {
 			timezone = 'UTC';
 		}
-		const schedule = parseDelegateSchedule(input.arguments.schedule, timezone, this.now());
+		const now = this.now();
+		const schedule = parseDelegateSchedule(input.arguments.schedule, timezone, now);
 		if (!schedule)
 			throw knownFailure('mutation_arguments_not_admitted', 'schedule is required');
 
@@ -389,6 +391,7 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 
 		const when = describeDelegateSchedule(schedule);
 		const firstRun = formatLocal(schedule.nextRunAt, schedule.timezone);
+		const runsIn = describeRunsIn(schedule.nextRunAt, now);
 		const receipt = canonicalMutationReceipt(
 			{
 				ok: true,
@@ -401,6 +404,7 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 				when,
 				next_run_at: row.next_run_at,
 				next_run_local: firstRun,
+				runs_in: runsIn,
 				timezone: schedule.timezone,
 				context_type: 'project',
 				project_id: brief.projectId,
@@ -410,7 +414,7 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 				requires_user_action: false,
 				message:
 					`Saved scheduled job "${brief.label}", ${when} (${schedule.timezone}). ` +
-					`${schedule.frequency === 'once' ? 'It runs' : 'First run'} ${firstRun}. ` +
+					`${schedule.frequency === 'once' ? 'It runs' : 'First run'} ${firstRun}, ${runsIn} from now. ` +
 					'Each run stages its changes for the user to approve and reports back in this chat. ' +
 					'The user can change or stop it in Inbox, Agents.'
 			},

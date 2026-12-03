@@ -70,6 +70,7 @@ export const AGENTIC_CHAT_TOOL_STORAGE_CLASSES_V1: Readonly<
 	propose_project_parent: 'workspace',
 	propose_project_combine: 'workspace',
 	propose_document_tree: 'workspace',
+	propose_document_changes: 'workspace',
 	propose_workspace_filing: 'workspace',
 	propose_workspace_project: 'workspace',
 	list_workspace_suggestions: 'workspace',

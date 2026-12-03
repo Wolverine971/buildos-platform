@@ -1219,6 +1219,85 @@ describe('AgenticChatTurnExecutor', () => {
 		}
 	});
 
+	it('streams a document changes card without its document text and stores the text whole', async () => {
+		// The live stream clips large events. A card whose drafts rode on it would be shown
+		// cut off and then refused at Save, so the text stays on the stored row only.
+		const harness = createHarness([]);
+		const card = {
+			card_rail: 'proposal_v1',
+			status: 'proposal_ready',
+			requires_user_action: true,
+			saved: false,
+			card_id: '00000000-0000-4000-8000-000000000001',
+			kind: 'document_changes',
+			client_action: { type: 'proposal_card', card_kind: 'document_changes' },
+			model_view: { summary: '13 rewritten' },
+			message: 'Needs your choice.',
+			card_details: {
+				'00000000-0000-4000-8000-000000000002': {
+					before: `# Sheet\n\n${'An old question?\n'.repeat(4000)}`,
+					after: '# Sheet\n\nThe one open question?',
+					kept: [],
+					removed: [],
+					unsure: []
+				}
+			}
+		};
+		harness.readTool.execute.mockResolvedValueOnce({
+			result: card,
+			executionTimeMs: 90_000,
+			tokensConsumed: null,
+			affectedEntities: [],
+			toolCategory: 'read',
+			resultCount: null,
+			zeroResult: null,
+			requiresUserAction: true
+		});
+		Object.assign(harness.provider, {
+			prepare: vi.fn(async () => ({
+				stream: () =>
+					(async function* () {
+						yield {
+							type: 'read_tool' as const,
+							logicalProviderRound: 1,
+							callTransitionId: CALL_TRANSITION_ID,
+							resultTransitionId: RESULT_TRANSITION_ID,
+							providerToolCallId: 'provider-propose-changes',
+							toolName: 'propose_document_changes',
+							arguments: { project_id: 'p-1', goal: 'Trim', changes: [] }
+						};
+					})(),
+				continueWithToolResults: vi.fn(() =>
+					(async function* () {
+						yield { type: 'text_delta', text: 'The drafts are on the card.' } as const;
+						yield { type: 'finish', finishedReason: 'stop', usage: null } as const;
+					})()
+				),
+				release: vi.fn()
+			}))
+		});
+		try {
+			await expect(harness.executor.execute(job())).resolves.toMatchObject({
+				outcome: 'completed'
+			});
+			const persisted = harness.toolExecutions.persistRead.mock.calls[0]![0].execution
+				.result as typeof card;
+			expect(persisted.card_details).toEqual(card.card_details);
+			const published = JSON.stringify(
+				harness.semanticInputs.find((event) => event.event_type === 'tool_result')
+			);
+			expect(published).toContain('"kind":"document_changes"');
+			expect(published).toContain('13 rewritten');
+			expect(published).not.toContain('card_details');
+			expect(published).not.toContain('An old question?');
+			// Nothing was clipped, because nothing large went out (the text alone is 68,000
+			// characters).
+			expect(published.length).toBeLessThan(8_000);
+		} finally {
+			await harness.publisher.stop();
+		}
+	});
+
 	it('preserves successful research when another lookup in the batch fails', async () => {
 		const harness = createHarness([]);
 		harness.readTool.execute.mockRejectedValueOnce(

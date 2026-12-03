@@ -93,6 +93,7 @@ export const TOOL_OPERATIONS: Readonly<Record<string, ToolOperation>> = Object.f
 	// only; no external op handler exists for them.
 	propose_project_parent: { op: 'onto.project.parent.propose', kind: 'read' },
 	propose_document_tree: { op: 'onto.document.tree.propose', kind: 'read' },
+	propose_document_changes: { op: 'onto.document.changes.propose', kind: 'read' },
 	propose_project_combine: { op: 'onto.project.combine.propose', kind: 'read' },
 	// Workspace (tasker 146): suggestions and the filing/graduate cards. Reads;
 	// the user's click writes on the web. No external op handler.

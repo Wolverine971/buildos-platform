@@ -293,9 +293,17 @@ describe('Agentic Chat worker-projected surface budget', () => {
 		// and update the doc" or "check back Friday" as a job instead of starting it now.
 		// No new tool. Descriptions trimmed first. Measured project 96,930 B (+872);
 		// global unchanged (delegate_task is project-only). Caps at measured + ~0.1%.
+		// RE-BASELINED 2026-12-03 (changes to several documents): propose_document_changes
+		// joined the project surface. One approve-first call names the documents and what
+		// each is checked against; each is then drafted in its own small call, instead of
+		// the chat model reading and rewriting all of them inside one reply (which saved 3
+		// of 12 in session c1f7a305). update_onto_document's edits / section_edits also say
+		// how to cut a whole section. Descriptions trimmed first. Measured project 82 tools
+		// / 99,442 B (+2,512); global unchanged. Jev mounts it only on turns about document
+		// text. Caps at measured + ~0.1%.
 		expect(global.openingBytes).toBeLessThanOrEqual(79_440);
-		expect(project.openingBytes).toBeLessThanOrEqual(97_030);
-		expect(project.admittedBytes).toBeLessThanOrEqual(97_030);
+		expect(project.openingBytes).toBeLessThanOrEqual(99_550);
+		expect(project.admittedBytes).toBeLessThanOrEqual(99_550);
 		expect(projectCreate.admittedBytes).toBeLessThanOrEqual(9_730);
 	});
 

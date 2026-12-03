@@ -527,7 +527,49 @@ describe('delegate_task with a schedule (scheduled jobs, 2026-12-03)', () => {
 		});
 	});
 
+	it('places "in 4 minutes" on the server clock and says how far off it is', async () => {
+		// Live check 2026-12-03: asked for "about 4 minutes from now", the model read the
+		// UTC hour as local time and saved a run 5 hours late. Relative runs avoid that.
+		const { store: scheduledJobs, inserted } = store();
+		const adapter = new AgenticChatDelegateTaskMutationAdapter({} as never, {
+			dispatch: vi.fn(),
+			assertProjectWriteAccess: vi.fn(async () => undefined),
+			scheduledJobs,
+			now: () => NOW
+		});
+
+		const receipt = await adapter.execute(scheduledInput({ frequency: 'once', in_minutes: 4 }));
+
+		expect(inserted[0]).toMatchObject({
+			schedule_frequency: 'once',
+			// 10:04 in New York
+			schedule_time_of_day: '10:04:00',
+			next_run_at: '2026-12-03T15:04:00.000Z'
+		});
+		expect(receipt).toMatchObject({
+			runs_in: 'in 4 minutes',
+			next_run_local: 'Thu, Dec 3, 10:04 AM'
+		});
+	});
+
+	it('says how far off a dated run is, so a wrong hour shows', async () => {
+		const { store: scheduledJobs } = store();
+		const adapter = new AgenticChatDelegateTaskMutationAdapter({} as never, {
+			dispatch: vi.fn(),
+			assertProjectWriteAccess: vi.fn(async () => undefined),
+			scheduledJobs,
+			now: () => NOW
+		});
+		const receipt = await adapter.execute(
+			scheduledInput({ frequency: 'once', date: '2026-12-03', time_of_day: '15:04' })
+		);
+		expect(receipt).toMatchObject({ runs_in: 'in 5 hours 4 minutes' });
+	});
+
 	it.each([
+		['in_minutes on a repeating job', { frequency: 'daily', in_minutes: 30 }],
+		['in_minutes under two', { frequency: 'once', in_minutes: 1 }],
+		['a fractional in_minutes', { frequency: 'once', in_minutes: 2.5 }],
 		[
 			'a time already past today',
 			{ frequency: 'once', date: '2026-12-03', time_of_day: '08:00' }

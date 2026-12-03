@@ -30,6 +30,7 @@ import type {
 import type { loadWorkspaceItemsV1 } from '@buildos/agentic-chat-runtime/tools';
 import type { DocTreeIntegrityViolation } from '@buildos/shared-agent-ops/ontology/doc-tree-plan';
 import type { DocTreePlanStore } from '@buildos/shared-agent-ops/ontology/doc-tree-plan.apply';
+import type { DocumentChangesStore } from './document-changes.store';
 
 export type Client = SupabaseClient<Database>;
 
@@ -53,6 +54,8 @@ export type ProposalCardFailureCode =
 	| 'NO_PREVIEW'
 	| 'ACCESS_REQUIRED'
 	| 'NOT_AVAILABLE'
+	/** The text stored beside the card is missing or is not the text the card was made from. */
+	| 'CARD_INCOMPLETE'
 	| 'INTERNAL';
 
 export type ProposalCardFailure = {
@@ -116,6 +119,12 @@ export type ProposalCardDeps = {
 		userId: string;
 		violations: DocTreeIntegrityViolation[];
 	}) => void;
+	// Document changes card: reads and single-document saves, all as the signed-in person.
+	documentChangesStore: (params: {
+		client: Client;
+		userId: string;
+		sessionId: string;
+	}) => DocumentChangesStore;
 	sleep: (ms: number) => Promise<void>;
 	now: () => Date;
 };
@@ -125,6 +134,11 @@ export type ProposalCardHandlerContext<P> = {
 	sessionId: string;
 	card: ProposalCardEnvelopeV1<P>;
 	payload: P;
+	/**
+	 * The card's tool result exactly as stored. A kind that keeps text beside its card
+	 * (document_changes) reads it from here and checks it against the card before use.
+	 */
+	storedResult: unknown;
 	userId: string;
 	/** The signed-in user's client: every product read and write runs as them. */
 	userClient: Client;
@@ -169,7 +183,15 @@ export type ProposalCardView = { ok: true; view: Record<string, unknown>; digest
 export type ProposalCardHandler<P> = {
 	prepareDecide(
 		ctx: ProposalCardHandlerContext<P>,
-		input: { choice: string; seenDigest: string | null }
+		input: {
+			choice: string;
+			seenDigest: string | null;
+			/**
+			 * Parts of the card the person unticked. A click can only leave things out: what
+			 * is written always comes from the card row. Kinds without parts ignore it.
+			 */
+			skipKeys?: readonly string[];
+		}
 	): Promise<PreparedAction<DecideActionResult>>;
 	prepareUndo(
 		ctx: ProposalCardHandlerContext<P>,

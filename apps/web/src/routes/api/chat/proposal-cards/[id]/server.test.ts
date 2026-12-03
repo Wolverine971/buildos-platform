@@ -25,6 +25,44 @@ function event(body: unknown, user: { id: string } | null = { id: 'user-1' }): R
 }
 
 describe('POST /api/chat/proposal-cards/[id]', () => {
+	it('passes along the documents the person unticked, and refuses anything that is not a row key', async () => {
+		const row = '00000000-0000-4000-8000-0000000000AA';
+		resolveProposalCard.mockResolvedValueOnce({
+			ok: true,
+			resolution: { outcome: 'applied' },
+			alreadyResolved: false,
+			description: { text: 'Done', href: null }
+		});
+		const ok = await POST(
+			event({
+				choice: 'apply',
+				session_id: SESSION,
+				seen_digest: 'a'.repeat(64),
+				skip_keys: [row, 'new-3', row]
+			})
+		);
+		expect(ok.status).toBe(200);
+		expect(resolveProposalCard.mock.calls.at(-1)![0].skipKeys).toEqual([
+			row.toLowerCase(),
+			'new-3'
+		]);
+
+		const calls = resolveProposalCard.mock.calls.length;
+		for (const skip_keys of ['all', ['not a key'], [42], Array(51).fill('new-1')]) {
+			const refused = await POST(
+				event({
+					choice: 'apply',
+					session_id: SESSION,
+					seen_digest: 'a'.repeat(64),
+					skip_keys
+				})
+			);
+			expect(refused.status).toBe(400);
+		}
+		expect(resolveProposalCard.mock.calls.length).toBe(calls);
+		resolveProposalCard.mockClear();
+	});
+
 	it('requires a session, a choice, a session_id and a well-formed digest', async () => {
 		expect((await POST(event({ choice: 'apply', session_id: SESSION }, null))).status).toBe(
 			401
@@ -59,6 +97,7 @@ describe('POST /api/chat/proposal-cards/[id]', () => {
 			sessionId: SESSION,
 			choice: 'combine',
 			seenDigest: digest,
+			skipKeys: [],
 			userId: 'user-1',
 			userClient: { session: true },
 			admin: { admin: true }

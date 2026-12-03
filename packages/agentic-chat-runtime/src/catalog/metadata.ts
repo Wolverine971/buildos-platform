@@ -361,6 +361,18 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 		contexts: ['project'],
 		category: 'read'
 	},
+	propose_document_changes: {
+		summary:
+			'Propose changing the text of several documents at once (rewrite, create, archive); each is drafted separately against the sources you name and the user approves all of them on one card.',
+		capabilities: [
+			'For asks to update, clean up, trim, refresh or bring up to date two or more documents, or a whole folder of them',
+			'For asks to check documents against other documents, such as research in a parent project',
+			'You name the documents and their sources; you do not write the new text yourself',
+			'Nothing is saved until the user clicks the card, and they can undo'
+		],
+		contexts: ['project'],
+		category: 'read'
+	},
 	propose_project_combine: {
 		summary:
 			'Propose combining (merging) a whole project into another; the user clicks the card to run it.',

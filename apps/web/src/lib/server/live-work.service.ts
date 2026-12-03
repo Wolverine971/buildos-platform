@@ -321,8 +321,9 @@ function runState(
 				? { state: 'needs_you', doing: 'Changes ready for your review' }
 				: { state: 'waiting', doing: `Waiting on ${ownerFirstName} to review` };
 		case 'completed':
-		case 'partial':
 			return { state: 'done', doing: 'Finished' };
+		case 'partial':
+			return { state: 'done', doing: 'Finished part of it' };
 		case 'failed':
 			return { state: 'failed', doing: 'Stopped with a problem' };
 		default:

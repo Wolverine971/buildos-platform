@@ -32,7 +32,8 @@ const KINDS: readonly ProposalCardKind[] = [
 	'project_combine',
 	'workspace_file',
 	'workspace_project',
-	'document_tree'
+	'document_tree',
+	'document_changes'
 ];
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -139,6 +140,10 @@ export function proposalTitle(card: ProposalCard): string {
 			return `Combine ${name(p.source) ?? 'a project'} into ${name(p.destination) ?? 'another'}`;
 		case 'document_tree':
 			return `Rearrange documents in ${name(p.project) ?? 'this project'}`;
+		case 'document_changes': {
+			const rows = Array.isArray(p.rows) ? p.rows.length : 0;
+			return `Changes to ${plural(rows, 'document')} in ${name(p.project) ?? 'this project'}`;
+		}
 	}
 }
 
@@ -200,6 +205,12 @@ export function proposalLines(card: ProposalCard): string[] {
 			lines.push('Rearranging has a before and after preview; review it on the web.');
 			break;
 		}
+		case 'document_changes': {
+			const goal = text(p.goal);
+			if (goal) lines.push(goal);
+			lines.push('Each document has a before and after to check; review it on the web.');
+			break;
+		}
 	}
 	return lines;
 }
@@ -219,6 +230,8 @@ export function proposalMainLabel(card: ProposalCard): string | null {
 		case 'project_combine':
 		// The preview decides which choices exist, so the click happens on the web.
 		case 'document_tree':
+		// Each draft is checked document by document, which needs the web's before and after.
+		case 'document_changes':
 			return null;
 	}
 }

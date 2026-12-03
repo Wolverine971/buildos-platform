@@ -33,7 +33,14 @@ import type {
 	ProjectCombineUndoViewV1
 } from '@buildos/shared-agent-ops/chat-cards/project-combine-card';
 import {
+	documentChangesSummary,
 	documentTreeSummary,
+	parseDocumentChangeDetails,
+	type DocumentChangeDetailsV1,
+	type DocumentChangesChoice,
+	type DocumentChangesProposalPayloadV1,
+	type DocumentChangesReceiptV1,
+	type DocumentChangesUndoReceiptV1,
 	type DocumentTreeChoice,
 	type DocumentTreeProposalPayloadV1,
 	type WorkspaceCardChoice,
@@ -46,7 +53,8 @@ export type ProposalCardChoice =
 	| ProjectParentChoice
 	| ProjectCombineChoice
 	| WorkspaceCardChoice
-	| DocumentTreeChoice;
+	| DocumentTreeChoice
+	| DocumentChangesChoice;
 
 /** A card was decided or undone by the user's click (open views refresh). */
 export type ProposalCardResolvedEvent = {
@@ -256,7 +264,9 @@ export async function chooseProposalCard(
 	card: CardRef,
 	choice: ProposalCardChoice,
 	seenDigest: string | null,
-	fetchImpl: typeof fetch = fetch
+	fetchImpl: typeof fetch = fetch,
+	/** Parts of the card the person unticked (document changes card). */
+	skipKeys: readonly string[] = []
 ): Promise<ProposalChooseResult> {
 	const reply = await send(
 		cardUrl(card),
@@ -266,7 +276,8 @@ export async function chooseProposalCard(
 			body: JSON.stringify({
 				choice,
 				session_id: card.client_action.session_id,
-				...(seenDigest ? { seen_digest: seenDigest } : {})
+				...(seenDigest ? { seen_digest: seenDigest } : {}),
+				...(skipKeys.length > 0 ? { skip_keys: [...skipKeys] } : {})
 			})
 		},
 		fetchImpl
@@ -315,6 +326,36 @@ async function getView(
 	if (reply?.ok && reply.payload?.success === true && fresh)
 		return { status: 'ok', view: fresh.view, digest: fresh.digest };
 	return failureFrom(card, reply);
+}
+
+export type DocumentChangeDetailsResult =
+	| { status: 'ok'; details: DocumentChangeDetailsV1 }
+	| { status: 'error'; message: string };
+
+/**
+ * The before and after of every document on a document changes card. The card carries only
+ * fingerprints; the text is fetched when a row is opened, and checked against those
+ * fingerprints here too, so the card never shows text other than what Save would write.
+ * Read-only.
+ */
+export async function fetchDocumentChangeDetails(
+	card: CardRef,
+	payload: DocumentChangesProposalPayloadV1,
+	fetchImpl: typeof fetch = fetch
+): Promise<DocumentChangeDetailsResult> {
+	const query = `?session_id=${encodeURIComponent(card.client_action.session_id)}`;
+	const reply = await send(cardUrl(card, `/details${query}`), { method: 'GET' }, fetchImpl);
+	if (!reply) return { status: 'error', message: NETWORK_MESSAGE };
+	const details =
+		reply.ok && reply.payload?.success === true
+			? parseDocumentChangeDetails(asRecord(reply.payload.data)?.details, payload)
+			: null;
+	if (details) return { status: 'ok', details };
+	const message = typeof reply.payload?.error === 'string' ? reply.payload.error : null;
+	return {
+		status: 'error',
+		message: message ?? 'Couldn’t load these changes. Try again.'
+	};
 }
 
 /** "Check again": what the click would do now. Read-only. */
@@ -427,6 +468,10 @@ export function proposalCardTitle(card: ProposalCardEnvelopeV1, payload: unknown
 		const tree = payload as DocumentTreeProposalPayloadV1;
 		return `Rearrange ${documentTreeSummary(tree.view.counts)} in ${tree.project.name}`;
 	}
+	if (card.kind === 'document_changes') {
+		const changes = payload as DocumentChangesProposalPayloadV1;
+		return `Changes to ${plural(changes.rows.length, 'document')} in ${changes.project.name} (${documentChangesSummary(changes.rows)})`;
+	}
 	if (card.kind === 'project_parent') {
 		const nest = payload as ProjectParentProposalPayloadV1;
 		return nest.action === 'attach'
@@ -435,6 +480,69 @@ export function proposalCardTitle(card: ProposalCardEnvelopeV1, payload: unknown
 	}
 	const combine = payload as ProjectCombineProposalPayloadV1;
 	return `Combine ${combine.source.name} into ${combine.destination.name}`;
+}
+
+// ---------------------------------------------------------------------------
+// The document changes card (document_changes).
+
+export type DocumentChangeRowStatusLine = {
+	code: string;
+	text: string;
+	tone: 'good' | 'warn' | 'muted';
+};
+
+/** What happened to one document of the card, once the person has chosen (or undone). */
+export function documentChangeRowStatus(
+	key: string,
+	receipt: DocumentChangesReceiptV1 | null,
+	undoReceipt: DocumentChangesUndoReceiptV1 | null
+): DocumentChangeRowStatusLine | null {
+	const undone = undoReceipt?.rows.find((row) => row.key === key);
+	if (undone) {
+		if (undone.status === 'restored')
+			return { code: 'restored', text: 'Put back as it was', tone: 'muted' };
+		if (undone.status === 'kept')
+			return {
+				code: 'kept',
+				text: 'Left as it is now: it was edited after this card saved it',
+				tone: 'warn'
+			};
+		return { code: 'undo_failed', text: 'Could not be put back', tone: 'warn' };
+	}
+	const row = receipt?.rows.find((entry) => entry.key === key);
+	if (!row) return null;
+	switch (row.status) {
+		case 'saved':
+			return {
+				code: 'saved',
+				text:
+					row.action === 'create'
+						? 'Created'
+						: row.action === 'archive'
+							? 'Archived'
+							: 'Saved',
+				tone: 'good'
+			};
+		case 'skipped':
+			return { code: 'skipped', text: 'Left out', tone: 'muted' };
+		case 'changed':
+			return {
+				code: 'changed',
+				text: 'Left alone: it changed after this draft was made',
+				tone: 'warn'
+			};
+		case 'failed':
+			return { code: 'failed', text: 'Not saved. It is unchanged.', tone: 'warn' };
+	}
+}
+
+/** "Save 12 changes" / "Save 1 change", counting only what is ticked. */
+export function documentChangesMainLabel(
+	payload: DocumentChangesProposalPayloadV1,
+	skipKeys: readonly string[]
+): { label: string; selected: number } {
+	const selected = payload.rows.filter((row) => !skipKeys.includes(row.key)).length;
+	return { label: `Save ${plural(selected, 'change')}`, selected };
 }
 
 // ---------------------------------------------------------------------------

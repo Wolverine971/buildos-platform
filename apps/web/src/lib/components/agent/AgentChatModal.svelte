@@ -2989,8 +2989,9 @@
 				{ result: { project: { id: projectId } } },
 				{ turnId: null }
 			);
-			// A rearrange changes the document tree, so open document views refresh too.
-			if (event.card.kind === 'document_tree') {
+			// A rearrange changes the document tree, and saved drafts change document text (and
+			// can add or archive documents), so open document views refresh too.
+			if (event.card.kind === 'document_tree' || event.card.kind === 'document_changes') {
 				presenter.recordDataMutation(
 					'move_document_in_tree',
 					{ project_id: projectId },
@@ -3698,10 +3699,11 @@
 		{#snippet header()}
 			<!-- INKPRINT header bar with Frame texture -->
 			<!-- pt = safe-area-inset-top (notch/Dynamic Island height, detected per-device)
-			     + a small constant gap so the header clears the floating Island instead of
-			     butting right up against it. Reset to 0 on sm+ where there's no system bar. -->
+			     + a small gap so the header clears the floating Island, grown to the iOS
+			     top-fade band in the installed iPhone app (--ios-top-fade, pwa.css).
+			     Reset to 0 on sm+ where there's no system bar. -->
 			<div
-				class="relative z-20 border-b border-border bg-card pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] sm:pt-0 tx tx-frame tx-weak"
+				class="relative z-20 border-b border-border bg-card pt-[calc(env(safe-area-inset-top,0px)+max(0.5rem,var(--ios-top-fade,0px)))] sm:pt-0 tx tx-frame tx-weak"
 			>
 				<AgentChatHeader
 					selectedContextType={shellRouter.selectedContextType}

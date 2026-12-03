@@ -11,7 +11,7 @@
  */
 
 // Service Worker version - increment to force update
-const SW_VERSION = '1.3.1';
+const SW_VERSION = '1.3.2';
 
 // ---------------------------------------------------------------------------
 // Launch screen + saved Today screen
@@ -175,18 +175,22 @@ function scriptJson(value) {
 }
 
 // Runs first in <head>: same light/dark decision as mode-watcher, so the launch page
-// never flashes the wrong theme. In standalone mode it also nudges the Brain Bolt up
-// by half the status bar so it sits exactly where the splash image drew it.
+// never flashes the wrong theme. In the installed app it also sizes the Brain Bolt's
+// stage to the whole screen, pinned to the bottom edge, so the bolt sits exactly where
+// the splash image drew it (the screen's center). iOS first lays the page out full
+// screen, then ~300 ms later shrinks it from the top to make room for the status bar;
+// a stage centered in the page would drop the bolt by half the status bar mid-launch.
+// The bottom edge never moves, so a bottom-pinned, screen-tall stage keeps it still.
 const LAUNCH_HEAD_SCRIPT = `(function(){var r=document.documentElement;try{var m=localStorage.getItem(${scriptJson(
 	MODE_STORAGE_KEY
-)})||'system';var l=m==='light'||(m==='system'&&matchMedia('(prefers-color-scheme: light)').matches);r.classList.toggle('dark',!l);r.style.colorScheme=l?'light':'dark';}catch(e){}try{var s=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;var d=(screen.height-innerHeight)/2;if(s&&d>0&&d<40)r.style.setProperty('--splash-shift',(-d)+'px');}catch(e){}})();`;
+)})||'system';var l=m==='light'||(m==='system'&&matchMedia('(prefers-color-scheme: light)').matches);r.classList.toggle('dark',!l);r.style.colorScheme=l?'light':'dark';}catch(e){}try{var s=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;var h=screen.height,g=h-innerHeight;if(s&&innerWidth<innerHeight&&g>=0&&g<120)r.style.setProperty('--launch-screen-h',h+'px');}catch(e){}})();`;
 
 // Runs at the end of <body>. Refresh mode hands off to the live page after one painted
 // frame (the browser keeps this page on screen until the live one paints). Offline mode
 // waits for the user, or for the connection to come back.
 const LAUNCH_BODY_SCRIPT = `(function(c){var done=false;function go(){if(done)return;done=true;location.replace(c.target);}if(c.mode==='refresh'){requestAnimationFrame(function(){requestAnimationFrame(go);});setTimeout(go,150);return;}var t=document.querySelector('[data-launch-time]');if(t&&c.takenAt){try{t.textContent=new Date(c.takenAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});}catch(e){}}var b=document.querySelector('[data-launch-retry]');if(b)b.addEventListener('click',go);addEventListener('online',go);})`;
 
-const LAUNCH_SHELL_CSS = `:root{--bg:#fbfaf9;--ink:#57534e}html.dark{--bg:#1d1c1b;--ink:#a8a29e}html,body{margin:0;height:100%;background:var(--bg)}body{overflow:hidden;-webkit-tap-highlight-color:transparent}.stage{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;color:var(--ink);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}.bolt{display:block;width:120px;height:120px;transform:translateY(var(--splash-shift,0px));animation:fade 2.4s ease-in-out infinite}.note{margin:0;text-align:center}.note button{margin-top:12px;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:999px;padding:8px 18px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}@keyframes fade{0%,100%{opacity:1}50%{opacity:.55}}@media (prefers-reduced-motion:reduce){.bolt{animation:none}}@view-transition{navigation:auto}`;
+const LAUNCH_SHELL_CSS = `:root{--bg:#fbfaf9;--ink:#57534e}html.dark{--bg:#1d1c1b;--ink:#a8a29e}html,body{margin:0;height:100%;background:var(--bg)}body{overflow:hidden;-webkit-tap-highlight-color:transparent}.stage{position:fixed;left:0;right:0;bottom:0;height:var(--launch-screen-h,100%);display:flex;align-items:center;justify-content:center;color:var(--ink);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}.bolt{display:block;width:120px;height:120px;animation:fade 2.4s ease-in-out infinite}.note{position:absolute;left:0;right:0;top:calc(50% + 84px);margin:0;text-align:center}.note button{margin-top:12px;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:999px;padding:8px 18px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}@keyframes fade{0%,100%{opacity:1}50%{opacity:.55}}@media (prefers-reduced-motion:reduce){.bolt{animation:none}}@view-transition{navigation:auto}`;
 
 const LAUNCH_SNAPSHOT_CSS = `@view-transition{navigation:auto}html[data-buildos-launch] body{pointer-events:none;-webkit-user-select:none;user-select:none}.buildos-launch-pill{position:fixed;z-index:2147483647;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;padding:5px 12px 5px 6px;border-radius:999px;font:500 12px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;color:hsl(var(--foreground));background:hsl(var(--background) / .94);border:1px solid hsl(var(--border));box-shadow:var(--shadow-ink);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:auto;white-space:nowrap;animation:buildos-launch-in .2s ease-out .4s both}.buildos-launch-pill img{width:18px;height:18px;animation:buildos-launch-breathe 2.4s ease-in-out infinite}.buildos-launch-pill button{margin-left:4px;font:inherit;color:inherit;background:transparent;border:0;text-decoration:underline;padding:0}@keyframes buildos-launch-in{from{opacity:0}to{opacity:1}}@keyframes buildos-launch-breathe{0%,100%{opacity:1}50%{opacity:.55}}@media (prefers-reduced-motion:reduce){.buildos-launch-pill,.buildos-launch-pill img{animation:none}}`;
 

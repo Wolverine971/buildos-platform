@@ -5,7 +5,7 @@
 	card kind: pending → working → applied / cancelled / stale / unknown /
 	expired, then Undo (confirmed, once, for 7 days). The body is per kind (nest,
 	combine, the Workspace's file / start-a-project cards, and rearranging a
-	project's documents). Resolves in place
+	project's documents, and changing the text of several documents). Resolves in place
 	and stays resolved after reload: the server mirrors the outcome onto the
 	card's tool result.
 	INKPRINT: Frame texture (a decision), card weight.
@@ -18,6 +18,7 @@
 		FolderInput,
 		FolderPlus,
 		FolderTree,
+		Files,
 		GitMerge,
 		LoaderCircle,
 		RefreshCw,
@@ -30,6 +31,9 @@
 		isProposalCardExpired,
 		proposalCardSpec,
 		proposalCardVisibleDigest,
+		type DocumentChangesProposalPayloadV1,
+		type DocumentChangesReceiptV1,
+		type DocumentChangesUndoReceiptV1,
 		type DocumentTreeProposalPayloadV1,
 		type ProposalCardEnvelopeV1,
 		type ProposalCardResolutionV1,
@@ -47,6 +51,7 @@
 	import ProjectCombineProposalBody from './ProjectCombineProposalBody.svelte';
 	import WorkspaceProposalBody from './WorkspaceProposalBody.svelte';
 	import DocumentTreeProposalBody from './DocumentTreeProposalBody.svelte';
+	import DocumentChangesProposalBody from './DocumentChangesProposalBody.svelte';
 	import DuplicateCheckStrip from './DuplicateCheckStrip.svelte';
 	import {
 		PROPOSAL_CARD_CLOSED_CODES,
@@ -54,6 +59,7 @@
 		combineBlockedReason,
 		combineChoiceFor,
 		combineMembersKey,
+		documentChangesMainLabel,
 		documentTreeActions,
 		namesLine,
 		parseCombineUndoView,
@@ -118,6 +124,12 @@
 	);
 	/** The rearrange card's buttons follow what a teammate changed since the proposal. */
 	const treeActions = $derived(tree ? documentTreeActions(tree) : null);
+	const changes = $derived(
+		card.kind === 'document_changes' ? (payload as DocumentChangesProposalPayloadV1) : null
+	);
+	/** Documents the person unticked on the document changes card. */
+	let skipKeys = $state<string[]>([]);
+	const changesMain = $derived(changes ? documentChangesMainLabel(changes, skipKeys) : null);
 
 	type Busy = 'apply' | 'apply_all' | 'cancel' | 'check' | 'undo_preview' | 'undo';
 	let busy = $state<Busy | null>(null);
@@ -196,9 +208,13 @@
 	const mainChoice = $derived<ProposalCardChoice | null>(
 		nest || fileCard || startCard
 			? 'apply'
-			: combine
-				? combineChoiceFor(combine, memberChoice)
-				: (treeActions?.main?.choice ?? null)
+			: changes
+				? (changesMain?.selected ?? 0) > 0
+					? 'apply'
+					: null
+				: combine
+					? combineChoiceFor(combine, memberChoice)
+					: (treeActions?.main?.choice ?? null)
 	);
 	const mainLabel = $derived.by(() => {
 		if (nest)
@@ -208,6 +224,7 @@
 		if (fileCard) return fileCard.items.length === 1 ? 'File it' : 'File them';
 		if (startCard) return 'Start the project';
 		if (tree) return treeActions?.main?.label ?? 'Move documents';
+		if (changes) return changesMain?.label ?? 'Save changes';
 		if (!combine) return 'Apply';
 		const count = combine.members_missing_total;
 		if (count > 0 && memberChoice === 'remove') return `Remove ${count} and combine`;
@@ -225,12 +242,18 @@
 					? 'Starting…'
 					: tree
 						? 'Rearranging…'
-						: 'Combining…'
+						: changes
+							? 'Saving…'
+							: 'Combining…'
 	);
 	const locked = $derived(busy !== null || turnActive);
 	const hint = $derived.by(() => {
 		if (turnActive) return 'You can choose when the reply finishes.';
 		if (treeActions?.hint) return treeActions.hint;
+		if (changes)
+			return (changesMain?.selected ?? 0) === 0
+				? 'Tick at least one document to save. Nothing changes until you choose.'
+				: 'Nothing is saved until you choose. Untick any you want left out. You can undo for 7 days.';
 		if (combineBlocked === 'blocked')
 			return 'Clear what’s listed above, then Check again. Nothing changes until you choose.';
 		if (combineBlocked === 'member_choice') {
@@ -301,7 +324,9 @@
 		const result = await chooseProposalCard(
 			card,
 			choice,
-			choice === 'cancel' ? null : seenDigest
+			choice === 'cancel' ? null : seenDigest,
+			fetch,
+			changes && choice !== 'cancel' ? skipKeys : []
 		);
 		busy = null;
 		if (result.status === 'resolved') return settleDecision(result.resolution);
@@ -431,6 +456,8 @@
 			<FolderInput class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
 		{:else if card.kind === 'workspace_project'}
 			<FolderPlus class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+		{:else if card.kind === 'document_changes'}
+			<Files class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
 		{:else}
 			<FolderTree class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
 		{/if}
@@ -479,6 +506,17 @@
 		/>
 	{:else if tree}
 		<DocumentTreeProposalBody payload={tree} {uid} />
+	{:else if changes}
+		<DocumentChangesProposalBody
+			{card}
+			payload={changes}
+			bind:skipKeys
+			choosing={displayState === 'pending'}
+			{locked}
+			receipt={(resolution?.receipt as DocumentChangesReceiptV1 | null | undefined) ?? null}
+			undoReceipt={(undo?.receipt as DocumentChangesUndoReceiptV1 | null | undefined) ?? null}
+			{uid}
+		/>
 	{/if}
 
 	{#if showStrip && duplicateCheck}
@@ -547,6 +585,15 @@
 						<p class="mt-0.5 text-muted-foreground">
 							New folders that are still empty are removed. Anything a teammate moved
 							since stays where they put it. You can only undo once.
+						</p>
+					{:else if changes}
+						<p id="{uid}-undo-title" class="font-semibold [overflow-wrap:anywhere]">
+							Put these documents back as they were?
+						</p>
+						<p class="mt-0.5 text-muted-foreground">
+							Rewritten documents get their earlier text back, archived ones return,
+							and new ones are archived. Any document edited since this card saved it
+							stays as it is. You can only undo once.
 						</p>
 					{:else if startCard}
 						<p id="{uid}-undo-title" class="font-semibold [overflow-wrap:anywhere]">

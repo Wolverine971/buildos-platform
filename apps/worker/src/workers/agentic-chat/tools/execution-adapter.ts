@@ -56,6 +56,10 @@ import {
 	serializeTurnContractForDeclaration
 } from '@buildos/agentic-chat-runtime/loop';
 import { runWithAbortableDeadline, throwIfAborted } from '../shared/abortable-deadline';
+import {
+	createWorkerDocumentDrafterFactoryFromEnv,
+	type WorkerDocumentDrafterFactory
+} from './document-drafter-port';
 import type { AgenticChatReadToolPortV1 } from '../turn/executor-contracts';
 import { AgenticChatProviderExecutionError } from '../provider/contracts';
 import {
@@ -155,6 +159,13 @@ const MAX_TURN_SECURITY_STATES = 1_024;
 const TURN_SECURITY_STATE_TTL_MS = 20 * 60_000;
 export const AGENTIC_CHAT_READ_TOOL_TIMEOUT_MS = 30_000;
 export const AGENTIC_CHAT_WEB_RESEARCH_TOOL_TIMEOUT_MS = 60_000;
+/**
+ * propose_document_changes drafts up to 20 documents, a few at a time. The tool itself stops
+ * starting drafts after about two minutes and reports the rest as not drafted, so this
+ * deadline is a backstop under the turn's five-minute limit.
+ */
+export const AGENTIC_CHAT_DOCUMENT_DRAFTS_TOOL_TIMEOUT_MS = 180_000;
+const DOCUMENT_CHANGES_TOOL_NAME = 'propose_document_changes';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 type WorkerExecutableReviewControlToolNameV1 = AgenticChatReviewerControlToolName;
@@ -393,6 +404,7 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 	private readonly turnSecurityStateTtlMs: number;
 	private readonly embeddings: AgenticChatEmbeddingsPortV1 | undefined;
 	private readonly pdfPageVision: PdfPageVisionV1 | undefined;
+	private readonly documentDrafter: WorkerDocumentDrafterFactory | undefined;
 	private readonly verifyArchiveState: (input: {
 		userId: string;
 		projectId: string | null;
@@ -437,6 +449,8 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 			embeddings?: AgenticChatEmbeddingsPortV1;
 			/** Vision read of a PDF page picture; `null` turns it off. Defaults from the environment. */
 			pdfPageVision?: PdfPageVisionV1 | null;
+			/** Drafts for propose_document_changes; `null` turns it off. Defaults from the environment. */
+			documentDrafter?: WorkerDocumentDrafterFactory | null;
 			securityNow?: () => number;
 			maxTurnSecurityStates?: number;
 			maxTurnSecurityStatesPerUser?: number;
@@ -524,6 +538,10 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 			options.pdfPageVision === null
 				? undefined
 				: (options.pdfPageVision ?? createWorkerPdfPageVisionFromEnv());
+		this.documentDrafter =
+			options.documentDrafter === null
+				? undefined
+				: (options.documentDrafter ?? createWorkerDocumentDrafterFactoryFromEnv());
 		this.verifyArchiveState =
 			options.verifyArchiveState ??
 			((input) =>
@@ -560,6 +578,12 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 		const knowledgeSearchTool = isKnowledgeSearchToolName(toolName);
 		// An outside hop searches and reads the web: it gets the web deadline.
 		const longRunningTool = webResearchTool || toolName === EXPLORE_KNOWLEDGE_TOOL_NAME;
+		const toolTimeoutMs =
+			toolName === DOCUMENT_CHANGES_TOOL_NAME
+				? Math.max(this.timeoutMs, AGENTIC_CHAT_DOCUMENT_DRAFTS_TOOL_TIMEOUT_MS)
+				: longRunningTool
+					? this.webResearchTimeoutMs
+					: this.timeoutMs;
 		const turnSecurityState =
 			egressTool || sharedReadTool || knowledgeSearchTool
 				? this.turnSecurityStateFor(input.executionInput.claim.userId, turnRunId)
@@ -648,6 +672,18 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 					}),
 					embeddings: this.embeddings,
 					...(this.pdfPageVision ? { pdfPageVision: this.pdfPageVision } : {}),
+					...(this.documentDrafter && toolName === DOCUMENT_CHANGES_TOOL_NAME
+						? {
+								documentDrafter: this.documentDrafter({
+									userId: input.executionInput.claim.userId,
+									sessionId: input.executionInput.claim.sessionId,
+									turnRunId,
+									projectId: focusProjectIdFromRequest(
+										input.executionInput.requestPayload
+									)
+								})
+							}
+						: {}),
 					focusProjectId: focusProjectIdFromRequest(input.executionInput.requestPayload),
 					// The card rail: the row this call persists under is the card's id.
 					...(input.toolExecutionId
@@ -671,14 +707,12 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 		try {
 			rawResult = await runWithAbortableDeadline({
 				parentSignal: input.signal,
-				timeoutMs: longRunningTool ? this.webResearchTimeoutMs : this.timeoutMs,
+				timeoutMs: toolTimeoutMs,
 				createTimeoutError: () =>
 					new AgenticChatProviderExecutionError(
 						'read_tool_timeout',
 						'transient_infra',
-						`Agentic Chat read tool exceeded its ${
-							longRunningTool ? this.webResearchTimeoutMs : this.timeoutMs
-						}ms deadline`
+						`Agentic Chat read tool exceeded its ${toolTimeoutMs}ms deadline`
 					),
 				run: async (deadlineSignal) => {
 					if (standardControlTool) {

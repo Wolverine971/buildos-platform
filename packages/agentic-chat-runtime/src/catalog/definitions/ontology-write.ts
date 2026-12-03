@@ -1402,7 +1402,7 @@ Use for edits to plan names, detailed plan body, dates, status, or metadata.`,
 					edits: {
 						type: 'array',
 						description:
-							'Change part of the body. old_text: the smallest exact unique span, usually one line, never a whole block; one edit per changed line. Empty new_text deletes. All or none apply.',
+							'Change a line or two. old_text: the smallest exact unique span, usually one line, never a whole block; one edit per changed line. Empty new_text deletes. All or none apply. To remove or replace a whole section, use section_edits: never quote a block to delete it.',
 						items: {
 							type: 'object',
 							additionalProperties: false,
@@ -1417,7 +1417,7 @@ Use for edits to plan names, detailed plan body, dates, status, or metadata.`,
 					section_edits: {
 						type: 'array',
 						description:
-							'Edit by heading anchor. replace/append: section text before subsections; delete/move: with subsections; move needs after_section or before_section.',
+							'Edit by heading anchor, with no need to quote the old text: the way to cut or replace a whole section. replace/append: section text before subsections; delete/move: with subsections; move needs after_section or before_section.',
 						items: {
 							type: 'object',
 							additionalProperties: false,

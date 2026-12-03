@@ -8325,8 +8325,9 @@ describe('SHA-bound mutation batch approval', () => {
 	// The global provider-pass ceiling: a turn that keeps working past twelve
 	// model calls ends on a tool-free answer grounded in its receipts.
 	it('ends a turn that reaches the provider-pass ceiling with a receipt-grounded partial', async () => {
+		// Eight, not seven: the reviewer's call no longer comes out of the acting side's twelve.
 		const trailingReadIds = Array.from(
-			{ length: 7 },
+			{ length: 8 },
 			(_, index) => `provider-read-${index + 4}`
 		);
 		const client = clientWithRounds([
@@ -8400,16 +8401,19 @@ describe('SHA-bound mutation batch approval', () => {
 				})
 			);
 		}
-		// Twelve model calls were spent (eleven acting passes plus one reviewer);
-		// the thirteenth is the tool-free answer, not another attempt.
-		expect(client.stream).toHaveBeenCalledTimes(12);
+		// Twelve acting passes were spent; the reviewer's one call is counted on its own
+		// (it used to take one of the twelve). The thirteenth acting-side call is the
+		// tool-free answer, not another attempt.
+		expect(client.stream).toHaveBeenCalledTimes(13);
 		expect(semanticReviewer.stream).toHaveBeenCalledTimes(1);
 		expect(lastSteps).toEqual([
 			{ type: 'text_delta', text: 'I added the tasks; I did not finish the review.' },
 			{ type: 'finish', finishedReason: 'stop', usage: null }
 		]);
-		const finalRequest = client.stream.mock.calls[11]?.[0];
+		const finalRequest = client.stream.mock.calls[12]?.[0];
 		expect(finalRequest).toMatchObject({ tools: [], toolChoice: 'none' });
+		// Eleven read rounds also trip the read ladder's "answer now" line on this same
+		// round. The pass-limit instruction still comes last, bound to what was saved.
 		const instruction = batchSystemMessages(finalRequest!).at(-1)!;
 		expect(instruction).toContain('reached its limit on model passes');
 		expect(instruction).toContain('succeeded: create_onto_task');

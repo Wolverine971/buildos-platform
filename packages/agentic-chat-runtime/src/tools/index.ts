@@ -28,6 +28,8 @@ export * from './overview-helper';
 export * from './overview-reads';
 export * from './project-cleanup-reads';
 export * from './proposal-reads';
+export * from './document-drafter';
+export * from './document-changes-proposal';
 export * from './workspace-reads';
 export * from './read-result-timezone';
 export * from './shared-read-dispatch';

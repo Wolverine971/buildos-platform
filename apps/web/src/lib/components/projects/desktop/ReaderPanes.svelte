@@ -587,6 +587,8 @@
 	.reader-sheet.full,
 	.reader-sheet.under-chat {
 		top: env(safe-area-inset-top, 0px);
+		/* Installed iPhone app: keep the sheet's header below the iOS top fade (pwa.css). */
+		padding-top: var(--ios-top-fade, 0px);
 		border-radius: 0;
 		border-top: 0;
 	}

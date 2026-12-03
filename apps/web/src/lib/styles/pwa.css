@@ -2,15 +2,26 @@
 
 /* Safe-area handling for installed PWAs.
    Side insets are already handled globally in app/layout styles. */
-.pwa-installed [data-fixed-element] {
-	padding-top: env(safe-area-inset-top, 0px);
+
+/* iOS 26/27 fades the top of home-screen apps: the clock area plus about 30pt
+   below it (measured on an iPhone 16 Pro, iOS 27.2.1: fade ends ~92pt, inset 62pt).
+   An opaque fixed bar at the top does not turn it off on a real iPhone, so
+   surfaces that pad for the status bar also add this band to keep their
+   content below the fade. Zero wherever there is no top inset (browser tabs,
+   Android, landscape, desktop), because the min() collapses to 0 there. */
+.pwa-installed {
+	--ios-top-fade: min(22px, calc(env(safe-area-inset-top, 0px) * 100));
 }
 
-/* iOS 27 blurs the top ~80pt of home-screen apps unless an opaque
-   position:fixed box touches the top edge; the sticky nav does not count.
-   This strip repaints the nav's own surface over the status-bar inset, so it
-   is seamless. Its height is the inset, so it has no box where there is none
-   (browser tabs, Android, landscape). Above the nav (z 100), below modals. */
+.pwa-installed [data-fixed-element] {
+	padding-top: calc(env(safe-area-inset-top, 0px) + var(--ios-top-fade, 0px));
+}
+
+/* Repaints the nav's own surface over the status-bar inset, so the clock area
+   keeps the bench colour when the nav slides away on scroll. (It was added to
+   stop the iOS top fade; on device it does not, see --ios-top-fade above.)
+   Its height is the inset, so it has no box where there is none (browser tabs,
+   Android, landscape). Above the nav (z 100), below modals. */
 .status-bar-strip {
 	display: none;
 }
@@ -53,7 +64,7 @@
 /* Pull to refresh indicator styling */
 .pwa-pull-to-refresh {
 	position: fixed;
-	top: env(safe-area-inset-top, 0px);
+	top: calc(env(safe-area-inset-top, 0px) + var(--ios-top-fade, 0px));
 	left: 50%;
 	display: inline-flex;
 	align-items: center;

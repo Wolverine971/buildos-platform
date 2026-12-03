@@ -1090,7 +1090,10 @@
 
 		@media (max-width: 639px) {
 			.modal-container--immersive .drag-handle-wrapper {
-				padding-top: max(0.625rem, env(safe-area-inset-top, 0px));
+				padding-top: max(
+					0.625rem,
+					calc(env(safe-area-inset-top, 0px) + var(--ios-top-fade, 0px))
+				);
 			}
 		}
 	}

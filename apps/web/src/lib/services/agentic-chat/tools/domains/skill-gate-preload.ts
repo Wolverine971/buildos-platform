@@ -142,8 +142,12 @@ export type SkillGatePreloadDecision = {
 
 const PRELOAD_LIST_LIMIT = 6;
 const PRELOAD_WHEN_TO_USE_LIMIT = 3;
-/** Worker-lane budget: ~1,500 tokens at the repo's 4 chars/token estimator. */
-export const WORKER_PRELOAD_MAX_CHARS = 6_000;
+/**
+ * Worker-lane budget: ~1,600 tokens at the repo's 4 chars/token estimator.
+ * Raised 6,000 -> 6,500 on 2026-12-03 for the document playbook's step on changing
+ * several documents at once (propose_document_changes); the other steps were trimmed first.
+ */
+export const WORKER_PRELOAD_MAX_CHARS = 6_500;
 const WORKER_PRELOAD_EXAMPLE_MAX_LINES = 60;
 const WORKER_PRELOAD_JUDGMENT_MAX_CHARS = 1_800;
 const WORKER_PRELOAD_TRUNCATION_MARKER = '[Playbook truncated for prompt budget.]';

@@ -299,5 +299,21 @@
 
 ## iOS and PWA
 
-- iOS 27 blurs the top of every home-screen app (Apple behavior, not a BuildOS bug).
+- iOS 26/27 fades the top of every home-screen app (Apple behavior, not a BuildOS bug): the clock
+  area plus ~30pt below it. An opaque fixed strip at the top did NOT remove it on an iPhone 16 Pro
+  (iOS 27.2.1). Anything that pads for `safe-area-inset-top` must also add `var(--ios-top-fade)`
+  (`apps/web/src/lib/styles/pwa.css`) so its content sits below the fade.
 - VP9 alpha video renders as a black square on iOS. Use HEVC-alpha `.mov`.
+- The installed app first lays a page out full screen (`innerHeight` 874 on a 402×874 phone),
+  then ~300 ms later shrinks it from the top to sit under the status bar (812). Anything centered
+  in the page drops by half the status bar mid-launch. The launch screen in `static/sw.js` pins a
+  screen-tall stage to the bottom edge instead, since the bottom never moves.
+- iOS saves ONE splash image when the app is added (light or dark, whichever the phone was in).
+  Installed in light mode, it shows the light splash forever, even in dark mode. Re-adding the app
+  is the only fix.
+- You can film real launches of the installed app in the iOS simulator (Xcode 27 calls it
+  "Device Hub"). `xcrun simctl` (with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`)
+  opens URLs and records video. Accessibility `AXPress` on Device Hub's window reaches iOS buttons
+  (Safari's Page Menu, the home-screen icons, the page-dots slider's `AXIncrement` for page 2).
+  Plain clicks work once Device Hub is frontmost. Add to Home Screen is Page Menu → Share → View
+  More → Add to Home Screen → Add. The terminal process already has Accessibility trust.

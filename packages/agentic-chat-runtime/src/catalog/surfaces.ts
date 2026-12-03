@@ -252,6 +252,9 @@ const PROJECT_DIRECT_TOOL_NAMES = [
 	// Rearranging documents (2026-12-03): one proposal creates folders and moves many
 	// documents; the person approves on a card. Project-only, like the tree read it follows.
 	'propose_document_tree',
+	// Changing the text of several documents (2026-12-03): the model names the documents and
+	// their sources, each is drafted on its own, and the person approves the drafts on a card.
+	'propose_document_changes',
 	// BuildOS Tables (2026-10-04): table writes are project-only, like the
 	// document writes. Row batches are one call; column changes are reviewed.
 	'create_onto_table',

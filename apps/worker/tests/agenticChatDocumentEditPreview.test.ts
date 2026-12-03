@@ -12,6 +12,8 @@ import {
 	type DocumentTextEditV1
 } from '@buildos/shared-agent-ops/ontology/document-edits';
 import {
+	DocumentEditRetryMemory,
+	documentEditRetryMemoryFor,
 	previewDocumentEditCalls,
 	type AgenticChatDocumentEditPreviewPort,
 	type DocumentEditPreviewOutcome
@@ -99,7 +101,9 @@ describe('previewDocumentEditCalls', () => {
 		const calls = [
 			updateCall('call-1', {
 				document_id: PLAN_ID,
-				edits: [{ old_text: 'Ship the beta.', new_text: 'Ship the beta.\nInvite ten users.' }]
+				edits: [
+					{ old_text: 'Ship the beta.', new_text: 'Ship the beta.\nInvite ten users.' }
+				]
 			}),
 			updateCall('call-2', {
 				document_id: PLAN_ID,
@@ -192,5 +196,149 @@ describe('previewDocumentEditCalls', () => {
 		expect(result.issues[0]!.errors[0]).toContain(
 			'as the earlier update_onto_document calls in this batch leave it'
 		);
+	});
+});
+
+// A refused "replace this whole block" must not come back as "rename its first line".
+// On 2026-12-03 that retry was approved and left one person's 59 lines under another
+// person's heading. Synthetic text here; the shape is the same.
+describe('a retried block removal cannot turn into a rename', () => {
+	const SECTION = [
+		'# RIVER GUIDE',
+		'## Background',
+		'Ran the lower canyon for ten years.',
+		'## Questions',
+		'1. Which rapids do you scout?',
+		'2. What do you carry in the med kit?'
+	].join('\n');
+	const BODY = `# Intro\n\nNotes.\n\n${SECTION}\n\n# LAST SECTION\n\nKept.`;
+	const NEW_HEADING = '# CAMP COOK\n\nNothing open.';
+	// One word off ("eleven"), so the block edit does not match.
+	const missed = SECTION.replace('ten years', 'eleven years');
+
+	it('refuses the smaller retry before review and says how to remove the section', async () => {
+		const port = fakePort({ [PLAN_ID]: BODY });
+		const { preview } = port;
+		const memory = new DocumentEditRetryMemory();
+
+		const first = await previewDocumentEditCalls(
+			port,
+			[
+				updateCall('c1', {
+					document_id: PLAN_ID,
+					edits: [{ old_text: missed, new_text: NEW_HEADING }]
+				})
+			],
+			REQUEST,
+			memory
+		);
+		expect(first.issues).toHaveLength(1);
+
+		const retry = await previewDocumentEditCalls(
+			port,
+			[
+				updateCall('c2', {
+					document_id: PLAN_ID,
+					edits: [{ old_text: '# RIVER GUIDE', new_text: NEW_HEADING }]
+				})
+			],
+			REQUEST,
+			memory
+		);
+		expect(retry.previews.size).toBe(0);
+		expect(retry.issues).toHaveLength(1);
+		const message = retry.issues[0]!.errors.join(' ');
+		expect(message).toContain('quotes only 1 of the 6 lines');
+		expect(message).toContain('section_edits');
+		// The dry run was never asked: nothing about this call can reach the reviewer.
+		expect(preview).toHaveBeenCalledTimes(1);
+	});
+
+	it('lets the same removal through when it is done by section', async () => {
+		const port = fakePort({ [PLAN_ID]: BODY });
+		const memory = new DocumentEditRetryMemory();
+		await previewDocumentEditCalls(
+			port,
+			[
+				updateCall('c1', {
+					document_id: PLAN_ID,
+					edits: [{ old_text: missed, new_text: NEW_HEADING }]
+				})
+			],
+			REQUEST,
+			memory
+		);
+		const fixed = await previewDocumentEditCalls(
+			port,
+			[
+				updateCall('c2', {
+					document_id: PLAN_ID,
+					edits: [{ old_text: SECTION, new_text: NEW_HEADING }]
+				})
+			],
+			REQUEST,
+			memory
+		);
+		// Quoting the whole block correctly is a real retry of the same edit, not a smaller one.
+		expect(fixed.issues).toEqual([]);
+		expect(fixed.previews.get('c2')?.lines_removed).toBeGreaterThanOrEqual(6);
+	});
+
+	it('leaves ordinary retries alone', () => {
+		const memory = new DocumentEditRetryMemory();
+		memory.remember({
+			document_id: PLAN_ID,
+			edits: [{ old_text: missed, new_text: NEW_HEADING }]
+		});
+		// A different replacement for the heading is a different edit.
+		expect(
+			memory.shrunkenRetry({
+				document_id: PLAN_ID,
+				edits: [{ old_text: '# RIVER GUIDE', new_text: '# River guide' }]
+			})
+		).toBeNull();
+		// The same edit on another document.
+		expect(
+			memory.shrunkenRetry({
+				document_id: NOTES_ID,
+				edits: [{ old_text: '# RIVER GUIDE', new_text: NEW_HEADING }]
+			})
+		).toBeNull();
+		// Text that was never part of the failed block.
+		expect(
+			memory.shrunkenRetry({
+				document_id: PLAN_ID,
+				edits: [{ old_text: '# LAST SECTION', new_text: NEW_HEADING }]
+			})
+		).toBeNull();
+		// A block removal (nothing put in its place) retried in smaller pieces only removes
+		// less: there is no heading to end up renamed.
+		const removal = new DocumentEditRetryMemory();
+		removal.remember({ document_id: PLAN_ID, edits: [{ old_text: missed, new_text: '' }] });
+		expect(
+			removal.shrunkenRetry({
+				document_id: PLAN_ID,
+				edits: [{ old_text: '## Questions\n1. Which rapids do you scout?', new_text: '' }]
+			})
+		).toBeNull();
+		// A one-line edit that failed is not remembered at all.
+		const small = new DocumentEditRetryMemory();
+		small.remember({
+			document_id: PLAN_ID,
+			edits: [{ old_text: 'Ran the lower canyon', new_text: 'x' }]
+		});
+		expect(
+			small.shrunkenRetry({
+				document_id: PLAN_ID,
+				edits: [{ old_text: 'Ran', new_text: 'x' }]
+			})
+		).toBeNull();
+	});
+
+	it('keeps one memory per turn', () => {
+		const turnA = {};
+		const turnB = {};
+		expect(documentEditRetryMemoryFor(turnA)).toBe(documentEditRetryMemoryFor(turnA));
+		expect(documentEditRetryMemoryFor(turnA)).not.toBe(documentEditRetryMemoryFor(turnB));
 	});
 });

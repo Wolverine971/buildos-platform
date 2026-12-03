@@ -1099,5 +1099,5 @@ export function largeDeletionRefusal(before: string, after: string): string | nu
 	const removed = before.length - after.length;
 	if (removed <= before.length * LARGE_DELETION_MAX_SHRINK) return null;
 	const percent = Math.round((removed / before.length) * 100);
-	return `This replace would shrink the document from ${before.length} to ${after.length} characters (${percent}% removed). To change part of a document, use edits (old_text/new_text) or section_edits instead of content. If the user asked to cut the document down, resend with allow_large_deletion: true.`;
+	return `This replace would shrink the document from ${before.length} to ${after.length} characters (${percent}% removed). If the user asked to cut the document down, this is the right call: resend it unchanged with allow_large_deletion: true. Otherwise change only the part that should change, with section_edits (a whole section, by heading) or edits (a line).`;
 }

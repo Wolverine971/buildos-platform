@@ -432,15 +432,22 @@ describe('total assembled prompt size budget', () => {
 		// schedule (once / daily / weekly) so chat can save repeating work and check-backs;
 		// no new tool, descriptions trimmed first. Measured payload 103,274 -> 103,944 chars
 		// (+670, 25,986 est tokens). Caps at measured + ~0.5%.
-		expect(breakdown.provider_payload_estimate.chars).toBeLessThanOrEqual(104_460);
-		expect(breakdown.provider_payload_estimate.est_tokens).toBeLessThanOrEqual(26_115);
+		// RE-BASELINED 2026-12-03 (changes to several documents): propose_document_changes
+		// joined the project surface (see tool-surface-size-report.test.ts); descriptions
+		// trimmed first. Measured payload 103,944 -> 106,352 chars (+2,408, 26,588 est
+		// tokens). Jev mounts it only on turns about document text, so only unnarrowed
+		// passes pay it. Caps at measured + ~0.5%.
+		expect(breakdown.provider_payload_estimate.chars).toBeLessThanOrEqual(106_885);
+		expect(breakdown.provider_payload_estimate.est_tokens).toBeLessThanOrEqual(26_722);
 		// Per-turn multiplier guard: ratchet this down when the pass count drops
 		// instead of hiding pass-count drift.
 		// 2026-12-03 (rearrange documents): measured 77,457 est tokens per turn (three
 		// passes of the +716 above). Cap at measured + ~0.5%.
 		// 2026-12-03 (scheduled jobs): measured 77,958 (three passes of delegate_task's
 		// schedule). Cap at measured + ~0.5%.
-		expect(providerPayloadTokensPerTurn).toBeLessThanOrEqual(78_350);
+		// 2026-12-03 (changes to several documents): measured 79,764 (three passes of
+		// propose_document_changes). Cap at measured + ~0.5%.
+		expect(providerPayloadTokensPerTurn).toBeLessThanOrEqual(80_165);
 		// RE-BASELINED 2026-11-22 (guided search, any kind): the two guided-search schemas
 		// grew 491 chars (kinds and more details on find, channels on explore). Measured
 		// 66,279 est tokens per turn (+369 across three passes); the payload caps above
@@ -450,7 +457,9 @@ describe('total assembled prompt size budget', () => {
 		// passes). Cap at measured + ~0.5%.
 		// 2026-12-03 (scheduled jobs): delegate_task's schedule. Measured 68,562 est
 		// tokens per turn (+504 across three passes). Cap at measured + ~0.5%.
-		expect(toolSchemaTokensPerTurn).toBeLessThanOrEqual(68_905);
+		// 2026-12-03 (changes to several documents): propose_document_changes. Measured
+		// 70,368 est tokens per turn (+1,806 across three passes). Cap at measured + ~0.5%.
+		expect(toolSchemaTokensPerTurn).toBeLessThanOrEqual(70_720);
 		// A single verbose schema can dominate every pass even while the aggregate
 		// surface remains under budget. Keep that failure attributable by tool.
 		// 2026-09-10: the batch lane removed the contract DSL from acting-model

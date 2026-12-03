@@ -43,6 +43,7 @@ import { projectHierarchyFieldsV1 } from '@buildos/shared-types';
 import { loadProjectFamilyReadFields, loadProjectHierarchyIndex } from './project-hierarchy-reads';
 import type { AgenticChatProposalCardContextV1 } from './proposal-reads';
 import type { PdfPageVisionV1 } from './pdf-page-pictures';
+import type { DocumentDrafterPortV1 } from './document-drafter';
 
 // ============================================
 // CONTEXT
@@ -87,6 +88,12 @@ export type AgenticChatSharedReadContextV1 = {
 	 * with its text only and a note that its picture is unread.
 	 */
 	pdfPageVision?: PdfPageVisionV1;
+	/**
+	 * Drafts one document from its sources (a paid model call per document), for
+	 * propose_document_changes. Unset on hosts that cannot make it; the tool then says
+	 * drafting is unavailable instead of failing the turn.
+	 */
+	documentDrafter?: DocumentDrafterPortV1;
 	/**
 	 * The project the turn is focused on, from the host's trusted turn context
 	 * (never a model argument). `scan_email_inbox` judges relevance against it

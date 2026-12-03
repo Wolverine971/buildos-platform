@@ -11,6 +11,7 @@ import {
 	projectAgenticChatToolResultForStorageV1
 } from '@buildos/agentic-chat-runtime/tools';
 import type { ChatToolResult, JsonObject } from '@buildos/shared-types';
+import { withoutDocumentChangeDetails } from '@buildos/shared-agent-ops/chat-cards/proposal-card';
 import {
 	AgenticChatProviderExecutionError,
 	type AgenticChatProviderFailedToolSynthesisInputV1,
@@ -238,7 +239,13 @@ export class AgenticChatReadToolRunner {
 								'read_tool_egress_security_capacity_exceeded',
 								'read_tool_result_too_large',
 								'read_tool_result_invalid'
-							].includes(error.code)))
+							].includes(error.code)) ||
+						// Drafting several documents is the one long read that is not web
+						// research. It bounds itself well under its deadline; if it still runs
+						// out, the model is told and can ask for fewer at a time, instead of
+						// the whole reply failing.
+						(step.toolName === 'propose_document_changes' &&
+							error.code === 'read_tool_timeout'))
 				) {
 					return this.persistRecoverableReadFailure(
 						run,
@@ -271,9 +278,13 @@ export class AgenticChatReadToolRunner {
 			storedResult === toolResult.result
 				? toolResult
 				: { ...toolResult, result: storedResult as typeof toolResult.result };
+		// What goes out live and into the turn's recovery record. The ledger row below keeps
+		// the result whole; a document changes card's text stays there and is fetched by the
+		// browser by card id, because the stream clips large events and a clipped draft would
+		// be shown cut off and then refused at Save.
 		const chatToolResult: ChatToolResult = {
 			tool_call_id: step.providerToolCallId,
-			result: storedExecution.result,
+			result: withoutDocumentChangeDetails(storedExecution.result),
 			success: true,
 			...(toolResult.executionTimeMs !== null
 				? { duration_ms: toolResult.executionTimeMs }

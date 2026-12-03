@@ -26,6 +26,7 @@ import {
 	classifyFoldBlocker,
 	parseFoldImpactV1,
 	projectCombinePayloadFromImpact,
+	DOCUMENT_CHANGES_TOOL_NAME,
 	DOCUMENT_TREE_TOOL_NAME,
 	PROJECT_COMBINE_TOOL_NAME,
 	PROJECT_PARENT_TOOL_NAME,
@@ -52,7 +53,9 @@ export const AGENTIC_CHAT_PROPOSAL_TOOL_NAMES_V1 = Object.freeze([
 	WORKSPACE_FILE_TOOL_NAME,
 	WORKSPACE_PROJECT_TOOL_NAME,
 	// Rearranging a project's documents (document-tree-proposal.ts).
-	DOCUMENT_TREE_TOOL_NAME
+	DOCUMENT_TREE_TOOL_NAME,
+	// Rewriting, creating or archiving several documents (document-changes-proposal.ts).
+	DOCUMENT_CHANGES_TOOL_NAME
 ] as const);
 
 export function isAgenticChatProposalToolNameV1(value: unknown): boolean {

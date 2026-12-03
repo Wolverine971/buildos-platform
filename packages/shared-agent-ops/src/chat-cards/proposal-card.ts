@@ -20,6 +20,7 @@ import { PROJECT_PARENT_CARD_SPEC } from './project-parent-card';
 import { PROJECT_COMBINE_CARD_SPEC } from './project-combine-card';
 import { WORKSPACE_FILE_CARD_SPEC, WORKSPACE_PROJECT_CARD_SPEC } from './workspace-card';
 import { DOCUMENT_TREE_CARD_SPEC } from './document-tree-card';
+import { DOCUMENT_CHANGES_CARD_SPEC } from './document-changes-card';
 
 export {
 	PROPOSAL_CARD_TTL_MS,
@@ -40,7 +41,9 @@ export const PROPOSAL_CARD_KIND_NAMES = [
 	'workspace_file',
 	'workspace_project',
 	// Rearrange a project's document tree: new folders and moves, previewed before anything changes.
-	'document_tree'
+	'document_tree',
+	// Rewrite, create or archive several documents at once: every draft is on the card first.
+	'document_changes'
 ] as const;
 export type ProposalCardKind = (typeof PROPOSAL_CARD_KIND_NAMES)[number];
 
@@ -95,6 +98,12 @@ export type ProposalCardEnvelopeV1<P = unknown> = {
 	message: string;
 	card_resolution?: ProposalCardResolutionV1;
 	card_undo?: ProposalCardUndoV1;
+	/**
+	 * Text too large for the card itself (document_changes: each document's before and
+	 * after). Only on the stored tool result: hosts strip it from anything streamed, the
+	 * envelope parser drops it, and the browser asks for it by card id when it is needed.
+	 */
+	card_details?: unknown;
 };
 
 /** A proposal tool that produced no card: blocked, or already in place. */
@@ -147,7 +156,8 @@ export const PROPOSAL_CARD_KINDS = {
 	project_combine: PROJECT_COMBINE_CARD_SPEC,
 	workspace_file: WORKSPACE_FILE_CARD_SPEC,
 	workspace_project: WORKSPACE_PROJECT_CARD_SPEC,
-	document_tree: DOCUMENT_TREE_CARD_SPEC
+	document_tree: DOCUMENT_TREE_CARD_SPEC,
+	document_changes: DOCUMENT_CHANGES_CARD_SPEC
 } as const satisfies Record<ProposalCardKind, AnySpec>;
 
 export function isProposalCardKind(value: unknown): value is ProposalCardKind {
@@ -475,3 +485,35 @@ export {
 	type DocumentTreeReceiptV1,
 	type DocumentTreeUndoReceiptV1
 } from './document-tree-card';
+export {
+	DOCUMENT_CHANGES_CARD_SPEC,
+	DOCUMENT_CHANGES_TOOL_NAME,
+	DOCUMENT_CHANGES_CHOICES,
+	DOCUMENT_CHANGES_CARD_LIMITS,
+	DOCUMENT_CHANGE_ACTIONS,
+	documentChangeBodyHash,
+	documentChangeNewKey,
+	documentChangeRequestKey,
+	documentChangesCounts,
+	documentChangesDigest,
+	documentChangesSummary,
+	isDocumentChangeKey,
+	parseDocumentChangesPayload,
+	parseDocumentChangeDetails,
+	withoutDocumentChangeDetails,
+	DOCUMENT_CHANGES_DETAILS_FIELD,
+	type DocumentChangeDetailV1,
+	type DocumentChangeDetailsV1,
+	readDocumentChangeRequests,
+	type DocumentChangeAction,
+	type DocumentChangeFailedRowV1,
+	type DocumentChangeRequestV1,
+	type DocumentChangeRowStatus,
+	type DocumentChangeRowV1,
+	type DocumentChangeSourceV1,
+	type DocumentChangeUndoStatus,
+	type DocumentChangesChoice,
+	type DocumentChangesProposalPayloadV1,
+	type DocumentChangesReceiptV1,
+	type DocumentChangesUndoReceiptV1
+} from './document-changes-card';

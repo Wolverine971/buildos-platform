@@ -127,12 +127,24 @@ import {
 // routinely fixes shape (lumped targets) and a second small flaw then had
 // nowhere to go but the user.
 export const MAX_REVISIONS_PER_TURN = 2;
-// Hard ceiling on model calls in one turn, counted at the single provider-pass
-// entry (acting passes, repairs, reviews). Per-lane caps still bounded a turn
-// only in combination with the wall-clock deadline: independently bounded
-// ladders multiplied out to roughly eleven paid passes. At the ceiling the turn
-// takes the forced-synthesis path and answers with an honest partial.
+// Hard ceiling on the acting side's model calls in one turn, counted at the
+// single provider-pass entry (acting passes, repairs, synthesis). Per-lane caps
+// still bounded a turn only in combination with the wall-clock deadline:
+// independently bounded ladders multiplied out to roughly eleven paid passes.
+// At the ceiling the turn takes the forced-synthesis path and answers with an
+// honest partial.
 export const MAX_PROVIDER_PASSES_PER_TURN = 12;
+// Independent reviews are counted on their own. The acting model does not
+// choose them, and when they shared the ceiling above, four reviews took a
+// third of a turn that then ran out with nine documents unsaved (session
+// c1f7a305, 2026-12-03). The separate ceiling still bounds a revise-and-review
+// loop; at either ceiling the turn takes the forced-synthesis path.
+export const MAX_REVIEW_PASSES_PER_TURN = 8;
+const REVIEW_PASS_ROLES: ReadonlySet<string> = new Set([
+	'contract_review',
+	'mutation_review',
+	'research_review'
+]);
 
 export type PendingToolRound = {
 	calls: readonly NormalizedProviderToolCall[];
@@ -147,8 +159,8 @@ export type ToolRoundStreamState = {
 	getAdmittedTools(): readonly AgenticChatTurnProviderToolV1[];
 	recordActingPromptUsage(request: ClientRequest, tokens: number): void;
 	setPendingToolRound(value: PendingToolRound): void;
-	/** Count one model call at the single provider-pass entry. */
-	recordProviderPass(logicalRound: number): void;
+	/** Count one model call at the single provider-pass entry; reviews count on their own. */
+	recordProviderPass(logicalRound: number, passRole?: string): void;
 	prepareOutputBudget(request: ClientRequest): ClientRequest;
 	recordOutputBudgetPressure(): void;
 	claimOutputBudgetRecovery(): boolean;
@@ -331,6 +343,7 @@ export class ProviderTurnState implements ToolRoundStreamState {
 	private nextProviderRound = 2;
 	private readOnlyRoundCount = 0;
 	private providerPassCount = 0;
+	private reviewPassCount = 0;
 	private highestProviderRound = 0;
 	// True when the last prose emitted to the user ended without whitespace
 	// (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 F15).
@@ -549,8 +562,9 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		return { type: 'text_delta', text: separated };
 	}
 
-	recordProviderPass(logicalRound: number): void {
-		this.providerPassCount += 1;
+	recordProviderPass(logicalRound: number, passRole?: string): void {
+		if (passRole && REVIEW_PASS_ROLES.has(passRole)) this.reviewPassCount += 1;
+		else this.providerPassCount += 1;
 		this.highestProviderRound = Math.max(this.highestProviderRound, logicalRound);
 	}
 
@@ -573,7 +587,10 @@ export class ProviderTurnState implements ToolRoundStreamState {
 	}
 
 	providerPassBudgetExhausted(): boolean {
-		return this.providerPassCount >= MAX_PROVIDER_PASSES_PER_TURN;
+		return (
+			this.providerPassCount >= MAX_PROVIDER_PASSES_PER_TURN ||
+			this.reviewPassCount >= MAX_REVIEW_PASSES_PER_TURN
+		);
 	}
 
 	renderWriteReceiptFallback(introduction?: string): string | null {
@@ -1248,6 +1265,14 @@ export class ProviderTurnState implements ToolRoundStreamState {
 					buildPartialMutationBatchSynthesisInstruction(
 						buildWriteLedger(this.turnToolExecutions)
 					)
+				);
+			} else if (this.providerPassBudgetExhausted()) {
+				// The read ladder and the pass ceiling can now run out on the same
+				// round (reviews no longer use up passes). The ceiling's instruction is
+				// the one that binds the answer to what was actually saved, so it wins.
+				this.currentRequest = appendSystemInstruction(
+					this.currentRequest,
+					this.buildProviderPassBudgetInstruction()
 				);
 			}
 		} else if (directSimpleMutationCompleted) {

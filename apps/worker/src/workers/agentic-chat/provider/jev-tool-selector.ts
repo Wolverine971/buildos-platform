@@ -111,7 +111,11 @@ const SUPPORTING_TOOLS: Readonly<Record<string, readonly string[]>> = {
 	get_document_outline: ['read_document_section'],
 	read_document_section: ['get_document_outline'],
 	create_onto_document: DOCUMENT_READS,
-	update_onto_document: DOCUMENT_READS,
+	// Changing several documents is one approve-first proposal, not many single edits:
+	// whenever the single edit is offered, the proposal is too.
+	update_onto_document: [...DOCUMENT_READS, 'propose_document_changes'],
+	// The proposal names documents and their sources by id from the tree read.
+	propose_document_changes: DOCUMENT_READS,
 	// Organizing into a new folder needs the folder created first; Jev scored that
 	// implicit need 0.37 on the planning-layer surface, too close to the threshold.
 	// A move of several documents is one approve-first proposal, not many single moves:

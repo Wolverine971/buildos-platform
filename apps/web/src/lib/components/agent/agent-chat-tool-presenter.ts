@@ -352,7 +352,8 @@ const PROPOSAL_CARD_KINDS_WITH_PROJECTS = new Set([
 	'project_parent',
 	'project_combine',
 	'workspace_file',
-	'document_tree'
+	'document_tree',
+	'document_changes'
 ]);
 
 // create_onto_* tool name → the entity kind it produces.
@@ -1513,6 +1514,14 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 			return {
 				action: 'Proposing a document rearrangement',
 				target: parts.length > 0 ? parts.join(', ') : undefined
+			};
+		},
+		// The document changes card: drafts on a card, never "Updated".
+		propose_document_changes: (args) => {
+			const count = arrayCount(args?.changes);
+			return {
+				action: 'Drafting document changes',
+				target: count > 0 ? plural(count, 'document') : undefined
 			};
 		},
 		// Workspace cards (tasker 146): "Needs your choice to sort workspace items into a

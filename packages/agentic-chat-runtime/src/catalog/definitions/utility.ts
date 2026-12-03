@@ -630,9 +630,14 @@ Use deep only for genuinely difficult analysis.`,
 								minimum: 0,
 								maximum: 6,
 								description: 'For weekly: 0 Sunday to 6 Saturday.'
+							},
+							in_minutes: {
+								type: 'integer',
+								minimum: 2,
+								description: 'For once: minutes from now, instead of date/time.'
 							}
 						},
-						required: ['frequency', 'time_of_day'],
+						required: ['frequency'],
 						additionalProperties: false
 					},
 					review: {
