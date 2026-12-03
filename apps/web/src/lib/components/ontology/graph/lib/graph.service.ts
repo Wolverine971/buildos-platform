@@ -31,6 +31,7 @@ import type {
 	ViewMode
 } from './graph.types';
 import type { DocStructure, DocTreeNode } from '$lib/types/onto-api';
+import { interpretLink, type LinkInput } from '$lib/services/ontology/link-meaning';
 
 // ============================================================
 // COLOR PALETTE - Inkprint Aligned
@@ -1027,7 +1028,29 @@ export class OntologyGraphService {
 	/**
 	 * Categorize relationships into semantic groups for styling.
 	 */
-	static getEdgeCategory(rel: string): keyof typeof GRAPH_COLORS.edges {
+	static getEdgeCategory(rel: string, edge?: LinkInput): keyof typeof GRAPH_COLORS.edges {
+		// Read the link by what it connects first (shared link map), so old and new names
+		// for the same meaning get the same colour.
+		if (edge) {
+			const link = interpretLink(edge);
+			switch (link.meaning) {
+				case 'home':
+					return link.parent.kind === 'goal' && link.child.kind === 'milestone'
+						? 'temporal'
+						: 'hierarchical';
+				case 'supports_goal':
+					return 'goalSupport';
+				case 'aims_at_milestone':
+					return 'temporal';
+				case 'uses_document':
+					return 'knowledge';
+				case 'comes_before':
+					return rel === 'blocks' || rel === 'blocked_by' ? 'blocking' : 'dependency';
+				default:
+					break;
+			}
+		}
+
 		const categories: Record<string, keyof typeof GRAPH_COLORS.edges> = {
 			// Hierarchical (structural)
 			belongs_to_plan: 'hierarchical',
@@ -1072,14 +1095,15 @@ export class OntologyGraphService {
 	 */
 	static getEdgeStyle(
 		rel: string,
-		isDark = false
+		isDark = false,
+		edge?: LinkInput
 	): {
 		color: string;
 		width: number;
 		lineStyle: 'solid' | 'dashed' | 'dotted';
 		arrowShape: string;
 	} {
-		const category = this.getEdgeCategory(rel);
+		const category = this.getEdgeCategory(rel, edge);
 
 		// Default hierarchical style colors
 		const defaultColors = { light: '#94a3b8', dark: '#64748b' };
@@ -1126,7 +1150,7 @@ export class OntologyGraphService {
 						? Number(props.weight)
 						: undefined;
 
-				const baseStyle = this.getEdgeStyle(edge.rel, isDark);
+				const baseStyle = this.getEdgeStyle(edge.rel, isDark, edge);
 				const style = inferred
 					? {
 							color: isDark ? '#71717a' : '#a1a1aa',
@@ -1135,7 +1159,7 @@ export class OntologyGraphService {
 							arrowShape: 'none'
 						}
 					: baseStyle;
-				const category = this.getEdgeCategory(edge.rel);
+				const category = this.getEdgeCategory(edge.rel, edge);
 
 				return {
 					data: {

@@ -3,6 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@buildos/shared-types';
 import { withComputedMilestoneState } from '$lib/utils/milestone-state';
+import { isHomeLink } from '$lib/services/ontology/link-meaning';
 
 type MilestoneRow = Database['public']['Tables']['onto_milestones']['Row'];
 type GoalRow = Database['public']['Tables']['onto_goals']['Row'];
@@ -48,19 +49,21 @@ export async function decorateMilestonesWithGoals(
 	if (precomputedEdges) {
 		edges = precomputedEdges;
 	} else if (goalIds.length > 0 && milestoneIds.length > 0) {
+		// Any name the shared link map reads as "goal holds milestone" counts.
 		const { data: edgeData, error: edgeError } = await supabase
 			.from('onto_edges')
-			.select('src_id, dst_id, created_at')
+			.select('src_kind, src_id, rel, dst_kind, dst_id, created_at')
 			.eq('src_kind', 'goal')
 			.eq('dst_kind', 'milestone')
-			.eq('rel', 'has_milestone')
 			.in('src_id', goalIds)
 			.in('dst_id', milestoneIds);
 
 		if (edgeError) {
 			console.warn('[Milestones] Failed to load goal-milestone edges:', edgeError);
 		} else {
-			edges = edgeData ?? [];
+			edges = (edgeData ?? [])
+				.filter((edge) => isHomeLink(edge))
+				.map(({ src_id, dst_id, created_at }) => ({ src_id, dst_id, created_at }));
 		}
 	}
 

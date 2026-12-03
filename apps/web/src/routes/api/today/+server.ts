@@ -1,8 +1,7 @@
 // apps/web/src/routes/api/today/+server.ts
 import type { RequestHandler } from './$types';
 import { ApiResponse } from '$lib/utils/api-response';
-import { getTodayFeed } from '$lib/server/today-feed.service';
-import { activeProjectNames, getTodayAttention } from '$lib/server/today-attention.service';
+import { getTodayFeedWithAttention } from '$lib/server/today-attention.service';
 
 export const GET: RequestHandler = async ({
 	url,
@@ -14,17 +13,10 @@ export const GET: RequestHandler = async ({
 	}
 
 	try {
-		const feed = await getTodayFeed({
+		const { feed, attention } = await getTodayFeedWithAttention({
 			supabase,
 			userId: user.id,
 			timezone: url.searchParams.get('timezone') ?? user.timezone,
-			timing: serverTiming
-		});
-		const attention = await getTodayAttention({
-			supabase,
-			userId: user.id,
-			date: feed.date,
-			projectNames: activeProjectNames(feed),
 			timing: serverTiming
 		});
 		return ApiResponse.success({ feed, attention });

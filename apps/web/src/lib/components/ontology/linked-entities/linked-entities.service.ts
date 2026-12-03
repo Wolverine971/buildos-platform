@@ -18,13 +18,21 @@ import type {
 	AvailableEntity
 } from './linked-entities.types';
 import { getRelationship } from './linked-entities.types';
+import { interpretLink, type LinkInput } from '$lib/services/ontology/link-meaning';
+import { CONTAINMENT_RELS } from '$lib/services/ontology/containment-organizer';
 import { logOntologyClientError } from '$lib/utils/ontology-client-logger';
 
 type ParentRef = {
 	kind: EntityKind;
 	id: string;
 	is_primary?: boolean;
+	/** Set for links that are not the home: the task/plan supports this goal or aims at this milestone. */
+	rel?: 'supports_goal' | 'targets_milestone';
 };
+
+// Children whose parents are sent as a labelled `connections` list, so "supports" and
+// "aims at" links stay what they are instead of competing for the home slot.
+const CONNECTIONS_CHILD_KINDS = new Set<EntityKind>(['task', 'plan']);
 
 const PARENTING_RULES: Record<string, { childKind: EntityKind; parentKind: EntityKind }> = {
 	'plan-task': { childKind: 'task', parentKind: 'plan' },
@@ -39,20 +47,14 @@ const PARENTING_RULES: Record<string, { childKind: EntityKind; parentKind: Entit
 	'milestone-goal': { childKind: 'milestone', parentKind: 'goal' }
 };
 
+// Every kind of home a child can already have. Missing one here means the picker sends a
+// parent list without it and the server deletes that link (the 2026-12-03 bug).
 const ALLOWED_PARENTS_BY_CHILD: Partial<Record<EntityKind, EntityKind[]>> = {
-	task: ['plan', 'goal'],
+	task: ['plan', 'milestone', 'goal'],
 	plan: ['milestone', 'goal'],
 	milestone: ['goal'],
 	requirement: ['milestone', 'goal'],
 	event: ['task']
-};
-
-const CHILD_KIND_BY_REL: Record<string, EntityKind> = {
-	has_task: 'task',
-	has_plan: 'plan',
-	has_milestone: 'milestone',
-	has_requirement: 'requirement',
-	has_event: 'event'
 };
 
 const PARENT_ENDPOINTS: Partial<Record<EntityKind, string>> = {
@@ -304,16 +306,53 @@ async function fetchExistingParents(
 		includeAvailable: false
 	});
 
+	// The server treats this list as the full set: home links plus the goals the child
+	// supports and the milestones it aims at. Leaving any out deletes it.
 	const parents: ParentRef[] = [];
 	for (const { kind, entity } of flattenLinkedEntities(result.linkedEntities)) {
-		if (entity.edge_direction !== 'incoming') continue;
 		if (!allowedParents.includes(kind)) continue;
-		const childKindFromRel = CHILD_KIND_BY_REL[entity.edge_rel];
-		if (!childKindFromRel || childKindFromRel !== childKind) continue;
-		parents.push({ kind, id: entity.id });
+		const link = interpretLink(linkedEdge(childId, childKind, entity, kind));
+		if (link.meaning === 'home' && link.child.id === childId) {
+			parents.push({ kind, id: entity.id });
+		} else if (!CONNECTIONS_CHILD_KINDS.has(childKind)) {
+			continue;
+		} else if (link.meaning === 'supports_goal' && link.work.id === childId) {
+			parents.push({ kind, id: entity.id, rel: 'supports_goal' });
+		} else if (
+			link.meaning === 'aims_at_milestone' &&
+			link.work.id === childId &&
+			childKind === 'task'
+		) {
+			// Only task -> milestone aims links have a database write path.
+			parents.push({ kind, id: entity.id, rel: 'targets_milestone' });
+		}
 	}
 
 	return parents;
+}
+
+/** Rebuild the stored link between the entity a popup is about and one linked entity. */
+function linkedEdge(
+	entityId: string,
+	entityKind: EntityKind,
+	linked: LinkedEntity,
+	linkedKind: EntityKind
+): LinkInput {
+	return linked.edge_direction === 'outgoing'
+		? {
+				src_kind: entityKind,
+				src_id: entityId,
+				dst_kind: linkedKind,
+				dst_id: linked.id,
+				rel: linked.edge_rel
+			}
+		: {
+				src_kind: linkedKind,
+				src_id: linked.id,
+				dst_kind: entityKind,
+				dst_id: entityId,
+				rel: linked.edge_rel
+			};
 }
 
 function mergeParents(existing: ParentRef[], additions: ParentRef[]): ParentRef[] {
@@ -341,10 +380,16 @@ async function updateEntityParents(
 		throw new Error(`Unsupported parent update for ${childKind}`);
 	}
 
+	const body = CONNECTIONS_CHILD_KINDS.has(childKind)
+		? {
+				connections: parents.map(({ kind, id, rel }) => (rel ? { kind, id, rel } : { kind, id }))
+			}
+		: { parents: parents.map(({ kind, id }) => ({ kind, id })) };
+
 	const response = await fetch(`${endpoint}/${childId}`, {
 		method: 'PATCH',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ parents })
+		body: JSON.stringify(body)
 	});
 
 	if (!response.ok) {
@@ -484,21 +529,27 @@ export async function unlinkEntity(params: {
 	projectId: string;
 }): Promise<void> {
 	const { sourceId, sourceKind, linkedEntity, linkedKind, projectId } = params;
-	const childKind = CHILD_KIND_BY_REL[linkedEntity.edge_rel];
+	const link = interpretLink(linkedEdge(sourceId, sourceKind, linkedEntity, linkedKind));
 
-	if (!childKind) {
+	// Only home links of kinds with a parent endpoint go through the parent list;
+	// everything else (docs, supports, events, ...) is one plain edge delete.
+	// A home stored under an old name (e.g. "has") is outside the server's parent list,
+	// so the parent update would leave it in place: delete that row directly.
+	const isCurrentHomeName = CONTAINMENT_RELS.includes(
+		linkedEntity.edge_rel as (typeof CONTAINMENT_RELS)[number]
+	);
+	if (
+		link.meaning !== 'home' ||
+		!isCurrentHomeName ||
+		!PARENT_ENDPOINTS[link.child.kind as EntityKind]
+	) {
 		return deleteEdge(linkedEntity.edge_id);
 	}
 
-	const childIsSource = linkedEntity.edge_direction === 'incoming';
-	const childId = childIsSource ? sourceId : linkedEntity.id;
-	const parentId = childIsSource ? linkedEntity.id : sourceId;
-	const parentKind = childIsSource ? linkedKind : sourceKind;
-
-	const expectedChildKind = childIsSource ? sourceKind : linkedKind;
-	if (childKind !== expectedChildKind) {
-		return deleteEdge(linkedEntity.edge_id);
-	}
+	const childKind = link.child.kind as EntityKind;
+	const childId = link.child.id;
+	const parentId = link.parent.id;
+	const parentKind = link.parent.kind as EntityKind;
 
 	const existingParents = await fetchExistingParents(childKind, childId, projectId);
 	const remainingParents = existingParents.filter(

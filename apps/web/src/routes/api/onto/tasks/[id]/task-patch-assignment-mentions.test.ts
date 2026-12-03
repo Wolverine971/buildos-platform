@@ -264,7 +264,8 @@ describe('PATCH /api/onto/tasks/[id] assignment + mention coalescing', () => {
 				options: {
 					mode: 'replace',
 					explicitKinds: ['goal'],
-					skipContainment: false
+					skipContainment: false,
+					onlyReplaceKinds: ['goal']
 				}
 			})
 		);
@@ -314,7 +315,8 @@ describe('PATCH /api/onto/tasks/[id] assignment + mention coalescing', () => {
 				options: {
 					mode: 'replace',
 					explicitKinds: ['milestone'],
-					skipContainment: true
+					skipContainment: true,
+					onlyReplaceKinds: ['milestone']
 				}
 			})
 		);

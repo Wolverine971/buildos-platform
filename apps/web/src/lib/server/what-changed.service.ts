@@ -9,7 +9,8 @@ import type { ServerTiming } from '$lib/server/server-timing';
 import { enrichLogsForDisplay } from '$lib/server/project-logs-enrich';
 import {
 	ensureActorId,
-	fetchProjectSummaries
+	fetchProjectSummaries,
+	type OntologyProjectSummary
 } from '$lib/services/ontology/ontology-projects.service';
 import type { WhatChangedEntry, WhatChangedFeed } from '$lib/types/today';
 
@@ -77,12 +78,15 @@ export async function getWhatChangedFeed({
 	supabase,
 	userId,
 	since,
-	timing
+	timing,
+	projects: knownProjects
 }: {
 	supabase: TypedSupabaseClient;
 	userId: string;
 	since?: string | null;
 	timing?: ServerTiming;
+	/** The person's project summaries when the caller already has them (Today's feed does). */
+	projects?: OntologyProjectSummary[] | Promise<OntologyProjectSummary[]>;
 }): Promise<WhatChangedFeed> {
 	const measure = <T>(name: string, fn: () => Promise<T> | T) =>
 		timing ? timing.measure(name, fn) : fn();
@@ -90,10 +94,16 @@ export async function getWhatChangedFeed({
 	const now = new Date();
 	const sinceIso = clampSince(since, now);
 
-	const actorId = await measure('changes.actor', () => ensureActorId(supabase, userId));
-	const projects = (
-		await measure('changes.projects', () => fetchProjectSummaries(supabase, actorId, timing))
-	).filter((project) => project.state_key !== 'paused');
+	const allProjects = knownProjects
+		? await knownProjects
+		: await measure('changes.projects', async () =>
+				fetchProjectSummaries(
+					supabase,
+					await measure('changes.actor', () => ensureActorId(supabase, userId)),
+					timing
+				)
+			);
+	const projects = allProjects.filter((project) => project.state_key !== 'paused');
 	const projectNameById = new Map(projects.map((project) => [project.id, project.name]));
 	const projectIds = Array.from(projectNameById.keys());
 

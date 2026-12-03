@@ -394,7 +394,16 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 				connections: connectionList,
 				options: {
 					mode: 'replace',
-					explicitKinds
+					explicitKinds,
+					// goal_id / milestone_id alone change only that kind of parent.
+					...(!hasConnectionsInput && !hasParentField && !hasParentsField
+						? {
+								onlyReplaceKinds: [
+									...(hasGoalInput ? (['goal'] as const) : []),
+									...(hasMilestoneInput ? (['milestone'] as const) : [])
+								]
+							}
+						: {})
 				},
 				referencesValidated: true
 			});

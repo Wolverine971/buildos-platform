@@ -14,7 +14,8 @@ describe('Agent Run web security policy', () => {
 		});
 		expect(explicit).toEqual({
 			allowedOps: ['onto.task.list'],
-			webScopeRemoved: true
+			webScopeRemoved: true,
+			fixedWebAddresses: false
 		});
 
 		const defaultScope = resolveSegregatedAgentRunAllowedOps({
@@ -65,7 +66,8 @@ describe('Agent Run web security policy', () => {
 			})
 		).toEqual({
 			allowedOps: ['util.web.search', 'util.web.visit'],
-			webScopeRemoved: false
+			webScopeRemoved: false,
+			fixedWebAddresses: false
 		});
 	});
 
@@ -73,7 +75,11 @@ describe('Agent Run web security policy', () => {
 		'preserves an explicit deny-all allowlist in %s mode',
 		async (mode) => {
 			const segregated = resolveSegregatedAgentRunAllowedOps({ mode, allowedOps: [] });
-			expect(segregated).toEqual({ allowedOps: [], webScopeRemoved: false });
+			expect(segregated).toEqual({
+				allowedOps: [],
+				webScopeRemoved: false,
+				fixedWebAddresses: false
+			});
 			const scope = { mode, allowed_ops: segregated.allowedOps };
 			expect(
 				buildAgentRunOpCatalog({
@@ -95,6 +101,60 @@ describe('Agent Run web security policy', () => {
 			expect(result.ok).toBe(false);
 		}
 	);
+
+	describe('fixed addresses', () => {
+		const typed = ['https://example.com/'];
+
+		it('keeps only the visit op when every write waits for approval and the person typed an address', () => {
+			const fixed = resolveSegregatedAgentRunAllowedOps({
+				mode: 'read_write',
+				allowedOps: null,
+				approvedWebAddresses: typed,
+				writesWaitForApproval: true
+			});
+			expect(fixed.fixedWebAddresses).toBe(true);
+			expect(fixed.webScopeRemoved).toBe(false);
+			expect(fixed.allowedOps).toContain('util.web.visit');
+			expect(fixed.allowedOps).toContain('onto.document.update');
+			expect(fixed.allowedOps).not.toContain('util.web.search');
+			// Nothing that reaches people or systems outside BuildOS.
+			expect(fixed.allowedOps.filter((op) => op.startsWith('cal.'))).toEqual([]);
+			expect(fixed.allowedOps).not.toContain('knowledge.request_access');
+		});
+
+		it('falls back to no web when writes would land without approval', () => {
+			const direct = resolveSegregatedAgentRunAllowedOps({
+				mode: 'read_write',
+				allowedOps: null,
+				approvedWebAddresses: typed,
+				writesWaitForApproval: false
+			});
+			expect(direct.fixedWebAddresses).toBe(false);
+			expect(direct.allowedOps).not.toContain('util.web.visit');
+		});
+
+		it('falls back to no web when the person typed no address', () => {
+			const none = resolveSegregatedAgentRunAllowedOps({
+				mode: 'read_write',
+				allowedOps: null,
+				approvedWebAddresses: [],
+				writesWaitForApproval: true
+			});
+			expect(none.fixedWebAddresses).toBe(false);
+			expect(none.allowedOps).not.toContain('util.web.visit');
+		});
+
+		it('never adds the visit op to an allowlist that left it out', () => {
+			const noVisit = resolveSegregatedAgentRunAllowedOps({
+				mode: 'read_write',
+				allowedOps: ['onto.document.update', 'util.web.search'],
+				approvedWebAddresses: typed,
+				writesWaitForApproval: true
+			});
+			expect(noVisit.allowedOps).toEqual(['onto.document.update']);
+			expect(noVisit.fixedWebAddresses).toBe(false);
+		});
+	});
 
 	it('drops domain and provider-option channels from model-authored search args', () => {
 		const sentinel = 'private-workspace-sentinel';

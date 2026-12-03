@@ -321,7 +321,9 @@ async function fetchExistingContainmentForPlan(params: {
 	if (options?.skipContainment) return new Map();
 
 	const children = new Map<string, { kind: EntityKind; id: string }>();
-	if (resolved.entityContainment?.mode === 'merge') {
+	const keepsOtherKinds =
+		resolved.entityContainment?.mode === 'replace' && Boolean(options?.onlyReplaceKinds);
+	if (resolved.entityContainment?.mode === 'merge' || keepsOtherKinds) {
 		children.set(entityKey(entity), entity);
 	}
 	for (const childPlan of resolved.childContainment) {
@@ -337,11 +339,56 @@ async function fetchExistingContainmentForPlan(params: {
 				childKind: child.kind,
 				childId: child.id
 			});
-			return [key, edges] as const;
+			// A kept-kinds replace re-sends existing parents as desired edges; the database
+			// rejects soft-deleted ones, so keep live parents only (the deleted parent's link
+			// is then replaced, as a plain replace always did).
+			const liveEdges =
+				keepsOtherKinds && key === entityKey(entity)
+					? await keepLiveParentEdges(supabase, edges)
+					: edges;
+			return [key, liveEdges] as const;
 		})
 	);
 
 	return new Map(entries);
+}
+
+const PARENT_TABLES: Partial<Record<EntityKind, string>> = {
+	goal: 'onto_goals',
+	milestone: 'onto_milestones',
+	plan: 'onto_plans',
+	task: 'onto_tasks',
+	risk: 'onto_risks'
+};
+
+async function keepLiveParentEdges(
+	supabase: Supabase,
+	edges: ContainmentEdge[]
+): Promise<ContainmentEdge[]> {
+	const idsByKind = new Map<EntityKind, string[]>();
+	for (const edge of edges) {
+		const ids = idsByKind.get(edge.src_kind) ?? [];
+		ids.push(edge.src_id);
+		idsByKind.set(edge.src_kind, ids);
+	}
+
+	const live = new Set<string>();
+	await Promise.all(
+		Array.from(idsByKind, async ([kind, ids]) => {
+			const table = PARENT_TABLES[kind];
+			if (!table) return;
+			// Every parent table has id + deleted_at; one table type serves the query.
+			const { data, error } = await supabase
+				.from(table as 'onto_goals')
+				.select('id')
+				.in('id', ids)
+				.is('deleted_at', null);
+			if (error) throw new Error(error.message);
+			for (const row of (data ?? []) as Array<{ id: string }>) live.add(`${kind}:${row.id}`);
+		})
+	);
+
+	return edges.filter((edge) => live.has(`${edge.src_kind}:${edge.src_id}`));
 }
 
 export async function applyRelationshipMutationPlan(params: {

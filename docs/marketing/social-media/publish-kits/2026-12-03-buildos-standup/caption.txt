@@ -1,0 +1,3 @@
+If you’re signup #8, give me a heads up. I’ve got 10 more tests to write.
+
+Claude plants bugs to see if the tests catch them. I name every commit “updates” until one passes. That one’s “big brain updates.”

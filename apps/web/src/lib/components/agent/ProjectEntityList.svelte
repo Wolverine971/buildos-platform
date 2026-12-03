@@ -56,9 +56,9 @@
 		icon: typeof ListChecks;
 	}> = [
 		{ value: 'task', label: 'Tasks', icon: ListChecks },
+		{ value: 'document', label: 'Docs', icon: FileText },
 		{ value: 'goal', label: 'Goals', icon: Target },
 		{ value: 'plan', label: 'Plans', icon: Calendar },
-		{ value: 'document', label: 'Documents', icon: FileText },
 		{ value: 'milestone', label: 'Milestones', icon: Flag },
 		{ value: 'risk', label: 'Risks', icon: AlertTriangle }
 	];
@@ -265,8 +265,12 @@
 	});
 </script>
 
-<!-- Entity type tabs -->
-<div class="mb-3 flex flex-wrap gap-1.5 sm:gap-2">
+<!-- Entity type tabs: a segmented control, like the Workspace's All / Notes / Tasks / Docs -->
+<div
+	class="mb-2 flex max-w-full gap-0.5 overflow-x-auto rounded-lg border border-border bg-card p-0.5 shadow-ink-inner sm:inline-flex"
+	role="group"
+	aria-label="What kind of item"
+>
 	{#each focusTypes as type (type.value)}
 		{@const IconComponent = type.icon}
 		{@const isSelected = selectedType === type.value}
@@ -277,17 +281,11 @@
 				searchTerm = '';
 			}}
 			aria-pressed={isSelected}
-			class={`
-				inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold
-				shadow-ink pressable
-				${
-					isSelected
-						? 'border-accent bg-accent/10 text-accent'
-						: 'border-border bg-card text-muted-foreground hover:border-accent hover:text-foreground'
-				}
-			`}
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {isSelected
+				? 'bg-muted text-foreground shadow-ink'
+				: 'text-muted-foreground hover:text-foreground'}"
 		>
-			<IconComponent class="h-3 w-3" />
+			<IconComponent class="h-3.5 w-3.5" />
 			<span>{type.label}</span>
 		</button>
 	{/each}
@@ -301,7 +299,7 @@
 	<input
 		type="text"
 		inputmode="search"
-		placeholder={`Filter ${selectedType}s...`}
+		placeholder={`Find ${focusTypes.find((t) => t.value === selectedType)?.label.toLowerCase() ?? 'items'}`}
 		class="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-8 text-xs text-foreground shadow-ink-inner transition-colors placeholder:text-muted-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring"
 		bind:value={searchTerm}
 		aria-label={`Filter ${selectedType}s`}
@@ -355,102 +353,86 @@
 		</p>
 	</div>
 {:else}
-	<div class="space-y-1.5" role="list">
+	{@const RowIcon = focusTypes.find((t) => t.value === selectedType)?.icon ?? ListChecks}
+	<div
+		class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-ink"
+	>
 		{#each sortedEntities as entity (entity.id)}
 			{@const active = isActive(entity)}
 			<button
 				type="button"
 				onclick={() => onSelectEntity(entity, selectedType)}
 				aria-pressed={active}
-				class={`group w-full rounded-lg border p-2.5 text-left shadow-ink pressable sm:p-3 ${
-					active
-						? 'border-accent bg-accent/5 ring-1 ring-accent/30'
-						: 'border-border bg-card hover:border-accent hover:bg-muted/50 hover:shadow-ink-strong'
-				}`}
+				class="group flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring {active
+					? 'bg-accent/10'
+					: 'hover:bg-muted/60'}"
 			>
-				<div class="flex items-center justify-between gap-2">
-					<div class="min-w-0 flex-1">
-						<p
-							class="truncate text-sm font-semibold text-foreground"
-							title={entity.name}
-						>
-							{#if isSearchActive}
-								{#each highlightMatch(entity.name, searchTerm) as part (part.role)}
-									{#if part.role === 'match'}<mark
-											class="rounded-sm bg-accent/20 text-accent"
-											>{part.text}</mark
-										>{:else}{part.text}{/if}
-								{/each}
-							{:else}
-								{entity.name}
-							{/if}
-						</p>
-						{#if hasEntityMeta(entity)}
-							<div class="mt-1 flex flex-wrap items-center gap-1.5">
-								<!-- State badge -->
-								{#if entity.metadata?.state_key}
-									<span
-										class={`inline-flex items-center rounded border px-1.5 py-0.5 text-2xs font-semibold capitalize ${stateClasses(entity.metadata.state_key)}`}
-									>
-										{formatState(entity.metadata.state_key)}
-									</span>
-								{/if}
-
-								<!-- Task: priority -->
-								{#if selectedType === 'task' && entity.metadata?.priority != null}
-									<span
-										class={`inline-flex items-center rounded border px-1.5 py-0.5 text-2xs font-semibold ${priorityClasses(entity.metadata.priority)}`}
-									>
-										P{entity.metadata.priority}
-									</span>
-								{/if}
-
-								<!-- Risk: impact level -->
-								{#if selectedType === 'risk' && entity.metadata?.impact}
-									<span
-										class={`inline-flex items-center rounded border px-1.5 py-0.5 text-2xs font-semibold capitalize ${impactClasses(entity.metadata.impact)}`}
-									>
-										{entity.metadata.impact}
-									</span>
-								{/if}
-
-								<!-- Goal/Plan: type family -->
-								{#if (selectedType === 'goal' || selectedType === 'plan') && entity.metadata?.type_key}
-									<span
-										class="inline-flex items-center rounded border border-border bg-muted px-1.5 py-0.5 text-2xs font-medium text-muted-foreground"
-									>
-										{formatTypeFamily(entity.metadata.type_key)}
-									</span>
-								{/if}
-
-								<!-- Due date (tasks, milestones, goals) -->
-								{#if entity.metadata?.due_at}
-									<span class="text-2xs font-medium text-muted-foreground">
-										Due {taskDateForDisplay(
-											entity.metadata.due_at
-										)?.toLocaleDateString('en-US', {
-											month: 'short',
-											day: 'numeric'
-										})}
-									</span>
-								{/if}
-							</div>
+				<RowIcon
+					class="h-4 w-4 shrink-0 {active ? 'text-accent' : 'text-muted-foreground'}"
+				/>
+				<div class="min-w-0 flex-1">
+					<p class="truncate text-sm font-medium text-foreground" title={entity.name}>
+						{#if isSearchActive}
+							{#each highlightMatch(entity.name, searchTerm) as part (part.role)}
+								{#if part.role === 'match'}<mark
+										class="rounded-sm bg-accent/20 text-accent"
+										>{part.text}</mark
+									>{:else}{part.text}{/if}
+							{/each}
+						{:else}
+							{entity.name}
 						{/if}
-					</div>
-					{#if active}
-						<CircleCheck class="h-4 w-4 shrink-0 text-accent" />
-					{:else}
-						<span
-							class="hidden shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-1 micro-label font-semibold text-muted-foreground transition-all group-hover:border-accent group-hover:bg-accent/10 group-hover:text-accent sm:inline-flex"
-						>
-							Focus
-							<ChevronRight class="h-3 w-3" />
-						</span>
-						<ChevronRight
-							class="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-accent sm:hidden"
-						/>
+					</p>
+					{#if hasEntityMeta(entity)}
+						<div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+							{#if entity.metadata?.state_key}
+								<span
+									class={`inline-flex items-center rounded border px-1.5 py-px text-2xs font-semibold capitalize ${stateClasses(entity.metadata.state_key)}`}
+								>
+									{formatState(entity.metadata.state_key)}
+								</span>
+							{/if}
+							{#if selectedType === 'task' && entity.metadata?.priority != null}
+								<span
+									class={`inline-flex items-center rounded border px-1.5 py-px text-2xs font-semibold ${priorityClasses(entity.metadata.priority)}`}
+								>
+									P{entity.metadata.priority}
+								</span>
+							{/if}
+							{#if selectedType === 'risk' && entity.metadata?.impact}
+								<span
+									class={`inline-flex items-center rounded border px-1.5 py-px text-2xs font-semibold capitalize ${impactClasses(entity.metadata.impact)}`}
+								>
+									{entity.metadata.impact}
+								</span>
+							{/if}
+							{#if (selectedType === 'goal' || selectedType === 'plan') && entity.metadata?.type_key}
+								<span
+									class="inline-flex items-center rounded border border-border bg-muted px-1.5 py-px text-2xs font-medium text-muted-foreground"
+								>
+									{formatTypeFamily(entity.metadata.type_key)}
+								</span>
+							{/if}
+							{#if entity.metadata?.due_at}
+								<span class="text-2xs font-medium text-muted-foreground">
+									Due {taskDateForDisplay(
+										entity.metadata.due_at
+									)?.toLocaleDateString('en-US', {
+										month: 'short',
+										day: 'numeric'
+									})}
+								</span>
+							{/if}
+						</div>
 					{/if}
 				</div>
+				{#if active}
+					<CircleCheck class="h-4 w-4 shrink-0 text-accent" />
+				{:else}
+					<ChevronRight
+						class="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+					/>
+				{/if}
 			</button>
 		{/each}
 	</div>

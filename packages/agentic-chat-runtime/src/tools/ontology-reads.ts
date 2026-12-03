@@ -44,6 +44,7 @@ import { loadProjectFamilyReadFields, loadProjectHierarchyIndex } from './projec
 import type { AgenticChatProposalCardContextV1 } from './proposal-reads';
 import type { PdfPageVisionV1 } from './pdf-page-pictures';
 import type { DocumentDrafterPortV1 } from './document-drafter';
+import type { DocumentDraftCheckerPortV1 } from './document-draft-checker';
 
 // ============================================
 // CONTEXT
@@ -94,6 +95,12 @@ export type AgenticChatSharedReadContextV1 = {
 	 * drafting is unavailable instead of failing the turn.
 	 */
 	documentDrafter?: DocumentDrafterPortV1;
+	/**
+	 * Independent checkers for those drafts (a paid model call each, per rewritten document).
+	 * With two or more, a draft that only takes lines out is rebuilt from the original with
+	 * just the removals every checker backed up. With fewer, drafts go on the card unchecked.
+	 */
+	documentDraftCheckers?: readonly DocumentDraftCheckerPortV1[];
 	/**
 	 * The project the turn is focused on, from the host's trusted turn context
 	 * (never a model argument). `scan_email_inbox` judges relevance against it

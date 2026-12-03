@@ -33,16 +33,19 @@
 		Undo2
 	} from '$lib/icons/lucide';
 	import { toastService } from '$lib/stores/toast.store';
+	import KnowledgeWrongKind from './KnowledgeWrongKind.svelte';
 	import {
 		knowledgeApi,
 		type TidyApplyResult,
 		type TidyProgress,
-		type TidyProposal
+		type TidyProposal,
+		type WrongKindSuspect
 	} from './knowledge-client';
 	import { tidyProgressRows, tidyProgressSummary, type TidyProgressRow } from './tidy-progress';
 	import {
 		TIDY_NAME_MAX,
 		editTidyRename,
+		fileTidyHideInstead,
 		fileTidyMergeEntryInstead,
 		formatTidyCost,
 		initialTidySelection,
@@ -71,18 +74,27 @@
 		onClose: () => void;
 		/** Called after a batch is applied, and again after it is undone. */
 		onDone?: (result: TidyApplyResult) => void;
+		/**
+		 * The start screen found it was a person you have, and you merged it in: the organization
+		 * is gone. The dialog closes; the parent can open that person.
+		 */
+		onMergedInto?: (personId: string) => void;
 	}
 
-	let { entity, onClose, onDone }: Props = $props();
+	let { entity, onClose, onDone, onMergedInto }: Props = $props();
 
 	const uid = $props.id();
 
 	type Step = 'intro' | 'working' | 'failed' | 'review' | 'leftover';
 	let step = $state<Step>('intro');
 	/** How many runs are left today and what one costs. Null when it could not be read. */
-	let status = $state.raw<{ runs_left: number; daily_runs: number; estimate_usd: number } | null>(
-		null
-	);
+	let status = $state.raw<{
+		runs_left: number;
+		daily_runs: number;
+		estimate_usd: number;
+		/** Free: this organization looks like a person you have ("Holland" and Steve Holland). */
+		wrong_kind?: WrongKindSuspect | null;
+	} | null>(null);
 	let statusLoading = $state(true);
 	/** What the run has reported so far, in order. Kept after it finishes, for the review. */
 	let events = $state.raw<TidyProgress[]>([]);
@@ -561,12 +573,29 @@
 	<div {@attach keepFocus} tabindex="-1" class="outline-none">
 		{#if step === 'intro'}
 			<div class="flex flex-col gap-3 p-4 sm:p-5">
+				{#if status?.wrong_kind}
+					<KnowledgeWrongKind
+						suspect={status.wrong_kind}
+						onResolved={(answer, personId) => {
+							if (answer === 'merged' && personId) {
+								onMergedInto?.(personId);
+								onClose();
+							} else if (status) status = { ...status, wrong_kind: null };
+						}}
+					/>
+				{/if}
 				<p class="text-sm text-foreground">
-					It looks at your other organizations and finds the ones that are the same thing
-					under another name, or that belong under this one.
+					<span class="font-medium">{entity.name}</span> is saved as an organization, so it
+					looks through your other organizations for:
 				</p>
+				<ul class="flex list-disc flex-col gap-0.5 pl-5 text-sm text-foreground">
+					<li>Other names for it, like USMC and Marine Corps</li>
+					<li>Parts of it: teams, branches, programs, courses</li>
+					<li>Bigger groups it belongs to</li>
+				</ul>
 				<p class="text-sm text-foreground">
-					You get one list to approve. Nothing changes until you press Apply.
+					It does not look at people. You get one list to approve, and nothing changes
+					until you press Apply.
 				</p>
 				{@render costLine()}
 				<div class="flex flex-wrap justify-end gap-2 pt-1">
@@ -863,7 +892,7 @@
 									'file',
 									'bg-success/15 text-success',
 									'File under it',
-									'parts of it: teams, branches, programs'
+									'parts of it: teams, branches, programs, courses'
 								)}
 								<ul class="flex flex-col gap-2">
 									{#each proposal.file as row (row.id)}
@@ -967,6 +996,7 @@
 								)}
 								<ul class="flex flex-col gap-2">
 									{#each proposal.hide as row (row.id)}
+										{@const filing = picks.hideFile?.[row.id] ?? false}
 										<li class="flex items-start gap-2.5" {@attach staggerIn()}>
 											<input
 												type="checkbox"
@@ -977,17 +1007,38 @@
 												onchange={() =>
 													change(toggleTidyHide(picks, row.id))}
 											/>
-											<div
-												class="min-w-0 flex-1 {picks.hide[row.id]
-													? ''
-													: 'opacity-60'}"
-											>
-												<label
-													for="{uid}-hide-{row.id}"
-													class="break-words text-sm font-medium text-foreground"
-													>{row.name}</label
+											<div class="min-w-0 flex-1">
+												<div
+													class={picks.hide[row.id] || filing
+														? ''
+														: 'opacity-60'}
 												>
-												{@render evidence(row.context, row.why)}
+													<label
+														for="{uid}-hide-{row.id}"
+														class="break-words text-sm font-medium text-foreground"
+														>{row.name}</label
+													>
+													{@render evidence(row.context, row.why)}
+												</div>
+												{#if filing}
+													<p class="text-xs text-foreground">
+														Stays its own card, filed under {proposal
+															.entity.name}.
+													</p>
+												{/if}
+												<button
+													type="button"
+													class="-ml-1 inline-flex min-h-7 items-center rounded-md px-1 text-xs font-medium pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {filing
+														? 'text-accent'
+														: 'text-muted-foreground hover:text-foreground'}"
+													aria-pressed={filing}
+													aria-label="File {row.name} under {proposal
+														.entity.name} instead"
+													onclick={() =>
+														change(fileTidyHideInstead(picks, row.id))}
+												>
+													File under {proposal.entity.name} instead
+												</button>
 											</div>
 										</li>
 									{/each}

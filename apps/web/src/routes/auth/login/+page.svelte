@@ -191,7 +191,9 @@
 			const redirectTarget = resolveRedirectTarget();
 			const pendingRedirect =
 				!redirectTarget && result?.data?.hasPendingInvites ? PENDING_INVITES_PATH : null;
-			const destination = redirectTarget ?? pendingRedirect ?? '/today';
+			const firstScreen =
+				result?.data?.firstScreen === '/onboarding' ? '/onboarding' : '/today';
+			const destination = redirectTarget ?? pendingRedirect ?? firstScreen;
 
 			await goto(destination, {
 				invalidateAll: true // This ensures all load functions re-run

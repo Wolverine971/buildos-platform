@@ -102,6 +102,38 @@ describe('reading a draft', () => {
 		);
 	});
 
+	it('refuses a rewrite that says it removed lines and only moved a blank line', () => {
+		const same = {
+			...answer,
+			removed: ['2 questions the research answers'],
+			content:
+				'# Sam\n## Background\n\n\nRetired.\n1. Where did you grow up?\n\n2. Award name?'
+		};
+		expect(() => parseDocumentDraft(same, input())).toThrowError(
+			/Nothing in this document needed to change/
+		);
+	});
+
+	it('takes a reorder or a renumbering as a change', () => {
+		const reordered =
+			'# Sam\n\n1. Where did you grow up?\n2. Award name?\n\n## Background\nRetired.';
+		expect(parseDocumentDraft({ ...answer, content: reordered }, input()).content).toBe(
+			reordered
+		);
+		const renumbered = input().current!.replace('2. Award', '3. Award');
+		expect(parseDocumentDraft({ ...answer, content: renumbered }, input()).content).toBe(
+			renumbered
+		);
+	});
+
+	it('reads a list the model sent as one string', () => {
+		const draft = parseDocumentDraft(
+			{ ...answer, removed: 'One question, answered.' },
+			input()
+		);
+		expect(draft.removed).toEqual(['One question, answered.']);
+	});
+
 	it('gives a draft a plain summary when the model wrote none', () => {
 		expect(parseDocumentDraft({ content: 'new body' }, input()).summary).toBe('Rewritten');
 		expect(

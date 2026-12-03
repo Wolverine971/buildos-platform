@@ -1551,6 +1551,11 @@
 						void load(entityId, true);
 						onChanged?.();
 					}}
+					onMergedInto={(personId) => {
+						tidyOpen = false;
+						onChanged?.();
+						onOpen(personId);
+					}}
 				/>
 			{:catch}
 				<Modal

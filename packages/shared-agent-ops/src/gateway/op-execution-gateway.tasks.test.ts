@@ -348,6 +348,16 @@ describe('createTask atomic idempotent surface', () => {
 
 describe('updateTask atomic relationship surface', () => {
 	it('commits assignees plus goal/milestone plans through one RPC and returns enrichment', async () => {
+		const existingPlanHome = {
+			id: 'edge-plan-home',
+			project_id: PROJECT_ID,
+			src_kind: 'plan',
+			src_id: 'plan-existing',
+			dst_kind: 'task',
+			dst_id: TASK_ID,
+			rel: 'has_task',
+			props: { is_primary: true }
+		};
 		syncUpdatedTaskSideEffectsMock.mockClear();
 		const existingTask = {
 			id: TASK_ID,
@@ -451,6 +461,11 @@ describe('updateTask atomic relationship surface', () => {
 					result = { data: [{ id: GOAL_ID }], error: null };
 				} else if (this.table === 'onto_milestones') {
 					result = { data: [{ id: MILESTONE_ID }], error: null };
+				} else if (this.table === 'onto_edges') {
+					// The task already sits in a plan; setting its goal must keep it there.
+					result = { data: [existingPlanHome], error: null };
+				} else if (this.table === 'onto_plans') {
+					result = { data: [{ id: 'plan-existing' }], error: null };
 				} else if (this.table === 'onto_task_assignees') {
 					result = {
 						data: [
@@ -524,6 +539,22 @@ describe('updateTask atomic relationship surface', () => {
 				})
 			])
 		});
+		// Bug 2026-12-03: setting a goal used to delete the task's plan link.
+		const relationshipPlan = atomicCall?.[1]?.p_relationship_plan as {
+			entityContainment: { desiredEdges: Array<{ src_kind: string; src_id: string }> };
+			semantic: Array<{ rel: string; desiredEdges: Array<{ dst_id: string }> }>;
+		};
+		expect(
+			relationshipPlan.entityContainment.desiredEdges.map((edge) => [
+				edge.src_kind,
+				edge.src_id
+			])
+		).toEqual([['plan', 'plan-existing']]);
+		expect(
+			relationshipPlan.semantic
+				.find((mutation) => mutation.rel === 'supports_goal')
+				?.desiredEdges.map((edge) => edge.dst_id)
+		).toEqual([GOAL_ID]);
 		expect(syncUpdatedTaskSideEffectsMock).toHaveBeenCalledWith(
 			expect.objectContaining({ addedAssigneeActorIds: [ASSIGNEE_ACTOR_ID] })
 		);

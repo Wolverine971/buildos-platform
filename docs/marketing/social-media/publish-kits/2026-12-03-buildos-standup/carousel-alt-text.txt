@@ -1,0 +1,9 @@
+01. DJ’s full iPhone home screen at 9:27. ChatGPT, Claude, Gemini and BuildOS share the top row. Gmail shows 49,588 unread. A handwritten “company photo” sits beside the phone, above four miniature screenshots.
+
+02. The GitHub commit history on main shows five entries called “updates” with failed checks. The most recent, “big brain updates,” shows 6 of 6. The handwritten note reads “found the magic words.”
+
+03. A terminal reports 70 passing tests across three files. Claude says it will plant deliberate bugs to confirm the tests catch them. That sentence appears in larger print beneath the screenshot.
+
+04. Claude’s Ultra usage screen shows 18% of the weekly limit used, 27% for Fable, and three resets available. Beneath it DJ writes, “82% left. I can make this so much worse.”
+
+05. BuildOS analytics shows 76 visitors and seven signups in the last 30 days. The visitor graph spikes near the end. The handwritten note reads, “10 tests per signup. finally, a metric I can optimize.”

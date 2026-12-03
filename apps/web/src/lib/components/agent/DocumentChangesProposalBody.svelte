@@ -3,6 +3,9 @@
 	The document changes card's body: one row per document, each with the draft that was
 	written for it. A row says what happens to the document, what the draft kept and removed,
 	and anything the draft was not sure about; "See changes" opens the before and after.
+	A rewrite that was checked line by line says so, and its details list every line taken out
+	with the words from the research that back it up, and every line the draft wanted out that
+	was kept. One that could not be checked says that instead, so it gets read before saving.
 	The card itself carries only a fingerprint of each document's text. The text is fetched
 	the first time a row is opened, and checked against those fingerprints, so what is shown
 	is exactly what Save would write.
@@ -13,7 +16,14 @@
 	what a draft could not settle.
 -->
 <script lang="ts">
-	import { Archive, ChevronDown, FilePen, FilePlus, TriangleAlert } from '$lib/icons/lucide';
+	import {
+		Archive,
+		ChevronDown,
+		FilePen,
+		FilePlus,
+		ShieldCheck,
+		TriangleAlert
+	} from '$lib/icons/lucide';
 	import type {
 		DocumentChangeDetailsV1,
 		DocumentChangeRowV1,
@@ -24,7 +34,11 @@
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import UnifiedDiffView from '$lib/components/ui/UnifiedDiffView.svelte';
 	import { createDocumentFieldDiff, type DocumentFieldDiff } from '$lib/utils/document-diff';
-	import { documentChangeRowStatus, fetchDocumentChangeDetails } from './proposal-cards';
+	import {
+		alignListNumbers,
+		documentChangeRowStatus,
+		fetchDocumentChangeDetails
+	} from './proposal-cards';
 
 	let {
 		card,
@@ -64,11 +78,14 @@
 	function diffFor(row: DocumentChangeRowV1, text: DocumentChangeDetailsV1): DocumentFieldDiff {
 		const cached = diffs.get(row.key);
 		if (cached) return cached;
+		const before = text[row.key]?.before ?? '';
+		const after = text[row.key]?.after ?? '';
+		// A shortened list is renumbered; that alone should not read as a change.
 		const diff = createDocumentFieldDiff(
 			'content',
 			'Changes',
-			text[row.key]?.before ?? '',
-			text[row.key]?.after ?? ''
+			alignListNumbers(before, after),
+			after
 		);
 		diffs.set(row.key, diff);
 		return diff;
@@ -88,6 +105,17 @@
 		const opening = !open.includes(key);
 		open = opening ? [...open, key] : open.filter((entry) => entry !== key);
 		if (opening) void loadDetails();
+	}
+
+	const lines = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
+
+	/** "4 lines removed", "3 lines added or changed, 4 removed": only the parts that happened. */
+	function changeCount(diff: DocumentFieldDiff): string {
+		const added = diff.stats.added + diff.stats.modified;
+		const removed = diff.stats.removed;
+		if (added === 0) return `${lines(removed)} removed`;
+		if (removed === 0) return `${lines(added)} added or changed`;
+		return `${lines(added)} added or changed, ${removed} removed`;
 	}
 
 	function toggleRow(key: string, include: boolean) {
@@ -171,6 +199,21 @@
 									? 'bg-muted text-muted-foreground'
 									: 'bg-accent/10 text-accent'}">{ACTION_LABEL[row.action]}</span
 							>
+							{#if row.check?.status === 'checked'}
+								<span
+									class="ml-1 inline-flex items-center gap-0.5 rounded-sm bg-success/10 px-1 py-px text-2xs font-semibold text-success"
+									data-testid="document-changes-check"
+									data-check="checked"
+								>
+									<ShieldCheck class="h-3 w-3" aria-hidden="true" />Checked
+								</span>
+							{:else if row.check?.status === 'unchecked'}
+								<span
+									class="ml-1 rounded-sm bg-warning/15 px-1 py-px text-2xs font-semibold text-foreground"
+									data-testid="document-changes-check"
+									data-check="unchecked">Not checked</span
+								>
+							{/if}
 						</p>
 						{#if row.new_title}
 							<p class="text-muted-foreground [overflow-wrap:anywhere]">
@@ -263,6 +306,54 @@
 									{/if}
 								</div>
 							{/if}
+							{#if text?.proof && text.proof.length > 0}
+								<section data-testid="document-changes-proof">
+									<h4 class="micro-label text-muted-foreground">
+										Taken out, and what the research says
+									</h4>
+									<ul class="mt-0.5 space-y-1">
+										{#each text.proof as entry, index (index)}
+											<li class="[overflow-wrap:anywhere]">
+												<span class="font-medium">{entry.line}</span>
+												{#if entry.quote}
+													<span
+														class="mt-0.5 block border-l-2 border-border pl-2 text-muted-foreground"
+													>
+														“{entry.quote}”{entry.source
+															? ` (${entry.source})`
+															: ''}
+													</span>
+												{/if}
+											</li>
+										{/each}
+									</ul>
+									{#if (row.check?.removed ?? 0) > text.proof.length}
+										<p class="mt-1 text-muted-foreground">
+											And {(row.check?.removed ?? 0) - text.proof.length} more,
+											shown in the before and after below.
+										</p>
+									{/if}
+								</section>
+							{/if}
+							{#if text?.put_back && text.put_back.length > 0}
+								<section data-testid="document-changes-put-back">
+									<h4 class="micro-label text-muted-foreground">
+										Kept, though the draft wanted {text.put_back.length === 1
+											? 'it'
+											: 'them'} out
+									</h4>
+									<ul class="mt-0.5 space-y-1">
+										{#each text.put_back as entry, index (index)}
+											<li class="[overflow-wrap:anywhere]">
+												<span class="font-medium">{entry.line}</span>
+												<span class="block text-muted-foreground"
+													>{entry.why}</span
+												>
+											</li>
+										{/each}
+									</ul>
+								</section>
+							{/if}
 							{#if text && text.unsure.length > row.unsure.length}
 								<section>
 									<h4 class="micro-label text-muted-foreground">Also not sure</h4>
@@ -283,8 +374,7 @@
 										{row.action === 'create'
 											? 'The new document'
 											: 'Before and after'}:
-										{diff.stats.added + diff.stats.modified} lines added or changed,
-										{diff.stats.removed} removed
+										{changeCount(diff)}
 									</p>
 									<div class="max-h-80 overflow-y-auto overscroll-contain">
 										<UnifiedDiffView fields={[diff]} bare />

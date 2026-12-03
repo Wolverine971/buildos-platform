@@ -23,6 +23,7 @@ import {
 } from './agentRunJournal';
 import {
 	buildForcedFinalSystemPrompt,
+	buildFixedWebAddressRules,
 	buildSystemPrompt,
 	buildUserPrompt,
 	shouldUseDurableResearchContext
@@ -59,7 +60,8 @@ import {
 import type { ProcessingJob } from '../../lib/supabaseQueue';
 import { PermanentQueueError } from '../../lib/queueErrors';
 import { supabase } from '../../lib/supabase';
-import { withWebContentCheck } from './webContentCheck';
+import { withStrictWebContentCheck, withWebContentCheck } from './webContentCheck';
+import type { WebResearchPort } from '@buildos/shared-agent-ops';
 import { getWorkerWebContentCheck } from './workerWebContentCheck';
 import {
 	DEEPSEEK_V4_FLASH_MODEL,
@@ -84,12 +86,16 @@ import {
 	mergeWebResearchObservations,
 	observeWebResearchToolResult
 } from './webResearchEvidence';
-import { createAgentRunWebUrlCapabilityLedger } from './webUrlCapabilityLedger';
+import {
+	canonicalizePublicHttpUrl,
+	createAgentRunWebUrlCapabilityLedger
+} from './webUrlCapabilityLedger';
 import {
 	isAgentRunWebSearch,
 	pinAgentRunWebSearchArgs,
 	resolveSegregatedAgentRunAllowedOps
 } from './webSecurityPolicy';
+import { resolveApprovedWebAddresses } from './webAddressApproval';
 import {
 	renderWebResearchFinalizationContext,
 	renderWebResearchInterruptedAnswer,
@@ -497,10 +503,19 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 	}
 	await emitEvent(runId, 'run.status', { status: 'running' });
 
+	// A run whose every write waits for approval may open web addresses the person typed
+	// themselves, and only those (webAddressApproval.ts, webSecurityPolicy.ts).
+	const writesWaitForApproval = run.review_required && run.scope_mode === 'read_write';
+	const webAddresses = writesWaitForApproval
+		? await resolveApprovedWebAddresses(supabase, run)
+		: { approved: [], refused: [] };
 	const segregatedScope = resolveSegregatedAgentRunAllowedOps({
 		mode: run.scope_mode === 'read_write' ? 'read_write' : 'read_only',
-		allowedOps: run.allowed_ops
+		allowedOps: run.allowed_ops,
+		approvedWebAddresses: webAddresses.approved,
+		writesWaitForApproval
 	});
+	const fixedWebAddresses = segregatedScope.fixedWebAddresses;
 	const scope: AgentOpScope = {
 		mode: run.scope_mode === 'read_write' ? 'read_write' : 'read_only',
 		allowed_ops: segregatedScope.allowedOps
@@ -555,20 +570,33 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 		visitMaxBytes: positiveIntegerEnv('AGENT_RUN_WEB_VISIT_MAX_BYTES'),
 		tavilyCreditCostUsd,
 		searchCacheStores,
-		pageEvidenceSink: (page, signal) => persistAgentRunPageEvidence(page, run.user_id, signal),
+		// A fixed-address run saves no page before the check has passed it.
+		...(fixedWebAddresses
+			? {}
+			: {
+					pageEvidenceSink: (
+						page: Parameters<typeof persistAgentRunPageEvidence>[0],
+						signal?: AbortSignal
+					) => persistAgentRunPageEvidence(page, run.user_id, signal)
+				}),
 		onSearchDispatched: accounting.onSearchDispatched
 	});
 	// Every page a run reads off the web is checked for text written to steer an AI. A page
 	// that trips is still returned, marked with a warning the run's model sees, and recorded
 	// as a security event (webContentCheck.ts).
 	const webContentCheck = getWorkerWebContentCheck();
-	const web = webContentCheck
-		? withWebContentCheck(uncheckedWeb, webContentCheck, {
-				surface: 'agent_run',
-				userId: run.user_id,
-				metadata: { agentRunId: runId }
-			})
-		: uncheckedWeb;
+	const webCheckContext = {
+		surface: 'agent_run',
+		userId: run.user_id,
+		metadata: { agentRunId: runId }
+	};
+	// A run that also holds project data gets only the strict visit: a page that trips the
+	// check, or can't be checked, never reaches its model.
+	const web: WebResearchPort = fixedWebAddresses
+		? withStrictWebContentCheck(uncheckedWeb, webContentCheck, webCheckContext)
+		: webContentCheck
+			? withWebContentCheck(uncheckedWeb, webContentCheck, webCheckContext)
+			: uncheckedWeb;
 	const runnableOps = buildAgentRunOpCatalog({
 		scope,
 		mutationMode,
@@ -587,6 +615,7 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 		mutation_mode: mutationMode,
 		has_write_ops: runnableOps.some((op) => isWriteOp(op)),
 		web_scope_removed: segregatedScope.webScopeRemoved,
+		fixed_web_addresses: fixedWebAddresses ? webAddresses.approved.length : 0,
 		executor_release: executorRelease
 	});
 
@@ -595,11 +624,15 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 		appName: 'BuildOS Agent Run'
 	});
 
-	const systemPrompt = buildSystemPrompt(
-		runnableOps,
-		run.effort === 'deep' ? 'deep' : 'standard',
-		mutationMode
-	);
+	const systemPrompt = [
+		buildSystemPrompt(runnableOps, run.effort === 'deep' ? 'deep' : 'standard', mutationMode),
+		buildFixedWebAddressRules({
+			approved: fixedWebAddresses ? webAddresses.approved : [],
+			refused: webAddresses.refused
+		})
+	]
+		.filter(Boolean)
+		.join('\n');
 	const finalSystemPrompt = buildForcedFinalSystemPrompt(
 		systemPrompt,
 		usesDurableResearchContext
@@ -607,11 +640,13 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 	const committedEntityTouches = normalizeEntityTouches(
 		(run.result as Record<string, unknown> | null)?.entities_touched
 	);
-	const webUrlCapabilities = createAgentRunWebUrlCapabilityLedger([
-		run.goal,
-		run.instructions,
-		run.expected_output
-	]);
+	// A fixed-address run may open only the approved addresses (and where they redirect).
+	const fixedAddressesOpened = new Set<string>();
+	const webUrlCapabilities = createAgentRunWebUrlCapabilityLedger(
+		fixedWebAddresses
+			? webAddresses.approved
+			: [run.goal, run.instructions, run.expected_output]
+	);
 
 	if (isResume) {
 		const prior = await reconstructPriorState(
@@ -628,6 +663,11 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 		researchObservations = prior.researchObservations;
 		webUrlCapabilities.observeSearchResult({ results: researchObservations.searchResults });
 		for (const source of researchObservations.visitedSources) {
+			if (fixedWebAddresses) {
+				// Still once per address across a pause: what was opened stays opened.
+				fixedAddressesOpened.add(canonicalizePublicHttpUrl(source.requestedUrl) ?? '');
+				continue;
+			}
 			webUrlCapabilities.observeVisitResult({
 				url: source.requestedUrl,
 				final_url: source.finalUrl
@@ -1181,7 +1221,13 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 			if (exhaustedBeforeOp) return finalizeBudgetExhausted(exhaustedBeforeOp);
 
 			const op = call.op;
-			const args = isAgentRunWebSearch(op) ? pinAgentRunWebSearchArgs(call.args) : call.args;
+			// A fixed-address visit sends the site only its address: any other argument the
+			// model writes (a language header, a redirect choice) could carry data out.
+			const args = isAgentRunWebSearch(op)
+				? pinAgentRunWebSearchArgs(call.args)
+				: fixedWebAddresses && op === AGENT_OP_WEB_VISIT
+					? { url: call.args.url }
+					: call.args;
 			const searchIsPermitted =
 				!scope.allowed_ops || scope.allowed_ops.includes(AGENT_OP_WEB_SEARCH);
 			const searchRequiresDispatch =
@@ -1218,7 +1264,22 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 			);
 			let result: Awaited<ReturnType<typeof executeAgentOp>>;
 			try {
-				if (op === AGENT_OP_WEB_VISIT && !webUrlCapabilities.allowsVisit(args.url)) {
+				if (
+					op === AGENT_OP_WEB_VISIT &&
+					fixedWebAddresses &&
+					fixedAddressesOpened.has(canonicalizePublicHttpUrl(args.url) ?? '')
+				) {
+					// Each address once: how often a page is opened must not carry data either.
+					result = {
+						ok: false,
+						op,
+						error: {
+							code: 'FORBIDDEN',
+							message:
+								'This address was already opened in this run. Use what it returned.'
+						}
+					};
+				} else if (op === AGENT_OP_WEB_VISIT && !webUrlCapabilities.allowsVisit(args.url)) {
 					result = {
 						ok: false,
 						op,
@@ -1230,6 +1291,9 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 					};
 				} else {
 					assertAgentRunNotAborted(job.signal);
+					if (op === AGENT_OP_WEB_VISIT && fixedWebAddresses) {
+						fixedAddressesOpened.add(canonicalizePublicHttpUrl(args.url) ?? '');
+					}
 					result = await executeAgentOp(
 						{
 							admin: supabase as SupabaseClient<Database>,

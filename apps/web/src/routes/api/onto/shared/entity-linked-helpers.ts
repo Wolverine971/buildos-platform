@@ -10,6 +10,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isHomeLink } from '$lib/services/ontology/link-meaning';
 
 export type EntityKind = 'task' | 'plan' | 'goal' | 'milestone' | 'document' | 'risk';
 
@@ -81,6 +82,7 @@ export async function resolveLinkedEntitiesGeneric(
 			edgeId: string;
 			rel: string;
 			direction: 'outgoing' | 'incoming';
+			isHome: boolean;
 		}
 	>();
 
@@ -96,16 +98,19 @@ export async function resolveLinkedEntitiesGeneric(
 			continue;
 		}
 
-		// Skip if already processed
+		// Two links between the same pair: show the home (parent) link.
 		const key = `${linkedKind}:${linkedId}`;
-		if (entityMap.has(key)) continue;
+		const isHome = isHomeLink(edge);
+		const existing = entityMap.get(key);
+		if (existing && (existing.isHome || !isHome)) continue;
 
 		entityMap.set(key, {
 			id: linkedId,
 			kind: linkedKind,
 			edgeId: edge.id,
 			rel: edge.rel,
-			direction: isSource ? 'outgoing' : 'incoming'
+			direction: isSource ? 'outgoing' : 'incoming',
+			isHome
 		});
 	}
 

@@ -1,5 +1,11 @@
 // apps/web/src/routes/auth/confirm/server.test.ts
 import { describe, expect, it, vi } from 'vitest';
+
+const { firstScreenAfterSignIn } = vi.hoisted(() => ({
+	firstScreenAfterSignIn: vi.fn(async () => '/today')
+}));
+vi.mock('$lib/server/first-screen-after-sign-in', () => ({ firstScreenAfterSignIn }));
+
 import { GET } from './+server';
 
 const tryLaunch = `/?${new URLSearchParams({
@@ -104,4 +110,12 @@ describe('GET /auth/confirm', () => {
 			expect(result.location).toBe('/today');
 		}
 	);
+
+	it('sends a brand-new person from the confirm link straight to setup', async () => {
+		firstScreenAfterSignIn.mockResolvedValueOnce('/onboarding');
+		const result = await runConfirm(confirmUrl({ code: 'auth-code' }));
+
+		expect(result.status).toBe(303);
+		expect(result.location).toBe('/onboarding');
+	});
 });

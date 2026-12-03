@@ -47,15 +47,26 @@ import type {
 	TidyApplyResult,
 	TidyProgress,
 	TidyProposal,
-	TidyUndoResult
+	TidyUndoResult,
+	WrongKindSuspect
 } from '@buildos/shared-agent-ops/knowledge';
 
 /** Look-alike organizations, grouped. `entry_id` is the card a tidy-up would start from. */
 export interface KnowledgeTidyGroups {
 	total: number;
 	groups: Array<{ entry_id: string; names: string[]; size: number }>;
+	/** Organizations that look like a person you have. Missing from an older server. */
+	wrong_kind?: WrongKindSuspect[];
+	wrong_kind_total?: number;
 }
-export type { TidyApplyInput, TidyApplyResult, TidyProgress, TidyProposal, TidyUndoResult };
+export type {
+	TidyApplyInput,
+	TidyApplyResult,
+	TidyProgress,
+	TidyProposal,
+	TidyUndoResult,
+	WrongKindSuspect
+};
 import { requireApiData } from '$lib/utils/api-client-helpers';
 import type { ResearchTrayPayload } from './research-tray';
 import type { EntityShares } from './sharing-types';
@@ -470,9 +481,17 @@ export const knowledgeApi = {
 			{ signal }
 		);
 	},
-	/** Free: how many tidy-ups are left today and what one costs. */
+	/**
+	 * Free: how many tidy-ups are left today, what one costs, and whether this organization looks
+	 * like a person you have.
+	 */
 	tidyStatus(id: string, signal?: AbortSignal) {
-		return call<{ runs_left: number; daily_runs: number; estimate_usd: number }>(
+		return call<{
+			runs_left: number;
+			daily_runs: number;
+			estimate_usd: number;
+			wrong_kind?: WrongKindSuspect | null;
+		}>(
 			`/api/knowledge/entities/${id}/tidy`,
 			{ signal }
 		);
@@ -679,7 +698,7 @@ export const knowledgeApi = {
 	sweepDuplicates() {
 		return call<KnowledgeSimilarSweep>(`/api/knowledge/merge/sweep`, { method: 'POST' });
 	},
-	/** "Different people" for a same-name group. */
+	/** "Different people" for a same-name group. Any two entries, of any kind. */
 	markDifferent(entityIds: string[]) {
 		return call<{ ok: true }>(`/api/knowledge/merge`, {
 			...json({ entity_ids: entityIds }),

@@ -132,7 +132,10 @@ it('says what it costs and how many are left today, and reads nothing until Star
 	expect(screen.getByText(/left today/)).toBeTruthy();
 	expect(screen.getByText('$0.002')).toBeTruthy();
 	expect(screen.getByText(/a fraction\s+of a cent/)).toBeTruthy();
-	expect(screen.getByText(/Nothing changes until you press Apply/)).toBeTruthy();
+	expect(screen.getByText(/is saved as an organization/)).toBeTruthy();
+	expect(screen.getByText('Parts of it: teams, branches, programs, courses')).toBeTruthy();
+	expect(screen.getByText(/It does not look at people/)).toBeTruthy();
+	expect(screen.getByText(/nothing changes\s+until you press Apply/)).toBeTruthy();
 	expect(status).toHaveBeenCalledExactlyOnceWith('mc');
 	expect(screen.getByRole('button', { name: 'Start' })).not.toBeDisabled();
 	expect(tidy).not.toHaveBeenCalled();
@@ -278,6 +281,21 @@ it('sends what is ticked, closes, and offers one Undo for the batch', async () =
 	await waitFor(() => expect(undo).toHaveBeenCalledExactlyOnceWith('batch-1'));
 	await waitFor(() => expect(success).toHaveBeenLastCalledWith('Tidy-up undone'));
 	expect(onDone).toHaveBeenCalledTimes(2);
+});
+
+it('files a row offered for hiding under the entry instead', async () => {
+	const { apply } = open();
+	await startReview();
+	await fireEvent.click(
+		screen.getByRole('button', { name: 'File Battalion under Marine Corps instead' })
+	);
+	expect(screen.getByText('Stays its own card, filed under Marine Corps.')).toBeTruthy();
+	expect(screen.getByRole('checkbox', { name: 'Hide Battalion' })).not.toBeChecked();
+	await fireEvent.click(screen.getByRole('button', { name: /^Apply / }));
+	await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
+	const sent = apply.mock.calls[0]![0] as { file: unknown[]; hide: string[] };
+	expect(sent.file).toContainEqual({ id: 'bn', parent_id: 'mc' });
+	expect(sent.hide).toEqual([]);
 });
 
 it('says so in the toast when the batch cannot be undone', async () => {
@@ -486,4 +504,76 @@ it('has no "How this was found" line when the run reported no steps', async () =
 	open();
 	await startReview();
 	expect(screen.queryByRole('button', { name: /^How this was found/ })).toBeNull();
+});
+
+const HOLLAND = {
+	org_id: 'holland',
+	org_name: 'Holland',
+	people: [
+		{ id: 'steve', name: 'Steve Holland', rule: 'name_word' as const, shared_records: 2 }
+	]
+};
+
+function openHolland() {
+	vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	vi.spyOn(knowledgeApi, 'tidyStatus').mockResolvedValue({
+		runs_left: 3,
+		daily_runs: 5,
+		estimate_usd: 0.002,
+		wrong_kind: HOLLAND
+	});
+	const tidy = vi.spyOn(knowledgeApi, 'tidyLive');
+	const update = vi.spyOn(knowledgeApi, 'update').mockResolvedValue({ ok: true });
+	const merge = vi.spyOn(knowledgeApi, 'merge').mockResolvedValue({});
+	const different = vi.spyOn(knowledgeApi, 'markDifferent').mockResolvedValue({ ok: true });
+	vi.spyOn(toastService, 'success').mockReturnValue('t-o-a-s-t');
+	const onClose = vi.fn();
+	const onMergedInto = vi.fn();
+	render(KnowledgeTidyDialog, {
+		entity: { id: 'holland', name: 'Holland' },
+		onClose,
+		onMergedInto
+	});
+	return { tidy, update, merge, different, onClose, onMergedInto };
+}
+
+it('says nothing about people when the organization looks like no one you have', async () => {
+	open();
+	await screen.findByText('3 of 5');
+	expect(screen.queryByText(/might be a person/)).toBeNull();
+});
+
+it('offers to make a look-alike person of it and merge, before anything is paid for', async () => {
+	const { tidy, update, merge, onClose, onMergedInto } = openHolland();
+	expect(await screen.findByText(/might be a person, not an organization/)).toBeTruthy();
+	expect(screen.getByText('Named together in 2 of your records')).toBeTruthy();
+	await fireEvent.click(
+		screen.getByRole('button', { name: 'Make it a person and merge into Steve Holland' })
+	);
+	await waitFor(() => expect(onMergedInto).toHaveBeenCalledWith('steve'));
+	expect(update).toHaveBeenCalledExactlyOnceWith('holland', { kind: 'person' });
+	expect(merge).toHaveBeenCalledExactlyOnceWith('steve', 'holland');
+	expect(onClose).toHaveBeenCalled();
+	expect(tidy).not.toHaveBeenCalled();
+});
+
+it('"It\'s an organization" remembers the answer and leaves the tidy-up ready', async () => {
+	const { different, onClose } = openHolland();
+	await fireEvent.click(await screen.findByRole('button', { name: "It's an organization" }));
+	await waitFor(() => expect(screen.queryByText(/might be a person/)).toBeNull());
+	expect(different).toHaveBeenCalledExactlyOnceWith(['holland', 'steve']);
+	expect(onClose).not.toHaveBeenCalled();
+	expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
+});
+
+it('says so plainly when it became a person but the merge was refused', async () => {
+	const { merge, onClose, onMergedInto } = openHolland();
+	merge.mockRejectedValue(new Error('"Holland" sits under "Steve Holland".'));
+	await fireEvent.click(
+		await screen.findByRole('button', { name: 'Make it a person and merge into Steve Holland' })
+	);
+	expect(await screen.findByText(/is a person now, but the merge did not go through/)).toBeTruthy();
+	expect(screen.getByRole('button', { name: "It's an organization" })).toBeDisabled();
+	expect(onMergedInto).not.toHaveBeenCalled();
+	expect(onClose).not.toHaveBeenCalled();
 });

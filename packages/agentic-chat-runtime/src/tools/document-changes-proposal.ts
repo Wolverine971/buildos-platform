@@ -32,6 +32,12 @@ import { isTableTypeKey } from '@buildos/shared-agent-ops/tables';
 import { documentBodyText } from '../loop/document-read-budget';
 import { AgenticChatToolAccessDeniedError } from './access-port';
 import {
+	CHECK_DID_NOT_FINISH,
+	checkAndRebuildDraft,
+	DOCUMENT_CHANGES_MIN_CHECKERS,
+	type CheckedDraftV1
+} from './document-changes-check';
+import {
 	DocumentDraftError,
 	type DocumentDraftInputV1,
 	type DocumentDraftSourceV1,
@@ -57,8 +63,10 @@ const LIMITS = DOCUMENT_CHANGES_CARD_LIMITS;
 /** How many problems are spelled out to the model at once. */
 const MAX_LISTED_PROBLEMS = 12;
 /**
- * Drafts in flight at once. Eight lets 20 documents start inside the time below even when
- * each draft takes half a minute; each is one small call to a fast model.
+ * Documents in flight at once. Each one is a draft (often 10 to 30 seconds) and then its
+ * check (two calls side by side, cut off at 30 seconds), so a slot is busy for up to a
+ * minute. Eight slots start 16 documents inside the start budget below even then; the rest
+ * of a 20 document job is listed as out of time when every draft runs that slow.
  */
 const DRAFT_CONCURRENCY = 8;
 /** One retry when a draft comes back unusable; a second failure is reported on the card. */
@@ -75,6 +83,17 @@ export const DOCUMENT_CHANGES_DRAFT_START_BUDGET_MS = 90_000;
  * stays under the host's three minutes, so there is always a card.
  */
 export const DOCUMENT_CHANGES_DRAFT_HARD_LIMIT_MS = 70_000;
+/**
+ * The line-by-line check of a finished draft runs in the draft's own slot. It does not start
+ * after the first limit and is cut off after the second, so a check always ends by 155
+ * seconds: 25 seconds inside the host's three minutes, for the reads before the clock starts
+ * and the work after the last draft. A draft whose check did not run or did not finish goes
+ * on the card marked as not checked.
+ */
+export const DOCUMENT_CHANGES_CHECK_START_BUDGET_MS = 125_000;
+export const DOCUMENT_CHANGES_CHECK_HARD_LIMIT_MS = 30_000;
+const NOTHING_PROVEN_REASON =
+	'The research does not settle anything this draft wanted to take out, so the document stays as it is.';
 const OUT_OF_TIME_REASON =
 	'BuildOS ran out of time before drafting this one. Ask again for it and it will be drafted on its own card.';
 
@@ -424,33 +443,116 @@ export async function proposeDocumentChanges(
 	const startedAt = clock();
 	const outOfTime = () => clock() - startedAt >= DOCUMENT_CHANGES_DRAFT_START_BUDGET_MS;
 
-	/** One draft, cut off at the hard limit; the cut also cancels the host's call. */
-	const draftWithLimit = async (input: DocumentDraftInputV1): Promise<DocumentDraftV1> => {
+	/** One model step, cut off at its limit; the cut also cancels the host's call. */
+	const withLimit = async <T>(
+		run: (signal: AbortSignal) => Promise<T>,
+		limitMs: number,
+		onLimit: () => Error
+	): Promise<T> => {
 		const controller = new AbortController();
 		const onAbort = () => controller.abort(context.signal?.reason);
 		context.signal?.addEventListener('abort', onAbort, { once: true });
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
 			return await Promise.race([
-				drafter({ ...input, signal: controller.signal }),
+				run(controller.signal),
 				new Promise<never>((_, reject) => {
 					timer = setTimeout(() => {
 						// Settle first: cancelling makes the host's call fail too, and that
-						// failure must not be the one this draft is remembered by.
-						reject(
-							new DocumentDraftError(
-								'timeout',
-								'This draft took too long. Ask again for it and it will be drafted on its own card.'
-							)
-						);
+						// failure must not be the one this step is remembered by.
+						reject(onLimit());
 						controller.abort();
-					}, DOCUMENT_CHANGES_DRAFT_HARD_LIMIT_MS);
+					}, limitMs);
 				})
 			]);
 		} finally {
 			clearTimeout(timer);
 			context.signal?.removeEventListener('abort', onAbort);
 		}
+	};
+	const draftWithLimit = (input: DocumentDraftInputV1): Promise<DocumentDraftV1> =>
+		withLimit(
+			(signal) => drafter({ ...input, signal }),
+			DOCUMENT_CHANGES_DRAFT_HARD_LIMIT_MS,
+			() =>
+				new DocumentDraftError(
+					'timeout',
+					'This draft took too long. Ask again for it and it will be drafted on its own card.'
+				)
+		);
+
+	const checkers = context.documentDraftCheckers ?? [];
+	const CHECK_SKIPPED: CheckedDraftV1 = {
+		kind: 'unchecked',
+		reasons: [CHECK_DID_NOT_FINISH]
+	};
+	/**
+	 * The check of one rewrite, or null when this host has no checkers. Never throws: a check
+	 * that cannot run or finish leaves the draft marked as not checked.
+	 */
+	const checkDraft = async (
+		input: DocumentDraftInputV1,
+		current: string,
+		draft: DocumentDraftV1
+	): Promise<CheckedDraftV1 | null> => {
+		if (checkers.length < DOCUMENT_CHANGES_MIN_CHECKERS) return null;
+		if (context.signal?.aborted) return CHECK_SKIPPED;
+		if (clock() - startedAt >= DOCUMENT_CHANGES_CHECK_START_BUDGET_MS) return CHECK_SKIPPED;
+		try {
+			return await withLimit(
+				(signal) =>
+					checkAndRebuildDraft(checkers, {
+						goal,
+						instruction: input.instruction,
+						title: input.title,
+						before: current,
+						after: draft.content,
+						sources: input.sources,
+						draftUnsure: draft.unsure,
+						signal
+					}),
+				DOCUMENT_CHANGES_CHECK_HARD_LIMIT_MS,
+				() => new Error('check timed out')
+			);
+		} catch {
+			return CHECK_SKIPPED;
+		}
+	};
+
+	const lineCount = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
+	const checkedSummary = (removed: number, keptBack: number) =>
+		`${lineCount(removed)} taken out, each backed by the research.` +
+		(keptBack > 0
+			? ` ${lineCount(keptBack)} the draft wanted out ${keptBack === 1 ? 'was' : 'were'} kept.`
+			: '');
+	/** A rewrite whose text stays as it is and whose title is corrected. */
+	const titleOnly = (
+		key: string,
+		target: DocumentRow,
+		title: string,
+		newTitle: string,
+		body: string,
+		sourceRefs: DocumentChangeRowV1['sources']
+	): Drafted => {
+		const sameHash = documentChangeBodyHash(body);
+		return {
+			ok: true,
+			detail: { before: body, after: body, kept: [], removed: [], unsure: [] },
+			row: {
+				key,
+				action: 'rewrite',
+				document_id: target.id,
+				title,
+				new_title: newTitle,
+				parent_id: null,
+				base_updated_at: target.updated_at,
+				before_hash: sameHash,
+				after_hash: sameHash,
+				summary: 'Title corrected. The text stays as it is.',
+				unsure: [],
+				sources: sourceRefs
+			}
+		};
 	};
 
 	const draftOne = async (request: DocumentChangeRequestV1): Promise<Drafted> => {
@@ -521,24 +623,47 @@ export async function proposeDocumentChanges(
 					request.action === 'rewrite' && request.title && request.title !== title
 						? request.title
 						: null;
+				const checked =
+					request.action === 'rewrite' && current !== null
+						? await checkDraft(input, current, draft)
+						: null;
+				if (checked?.kind === 'nothing_proven') {
+					// Nothing in the text may change. A corrected title is still a change.
+					if (newTitle)
+						return titleOnly(key, target!, title, newTitle, current!, sourceRefs);
+					return { ok: false, failed: { key, title, reason: NOTHING_PROVEN_REASON } };
+				}
+				const after = checked?.kind === 'checked' ? checked.content : draft.content;
 				const cutSources = draftSources.filter((source) => source.truncated);
-				// A fact the code knows and the model may not have said: say it for it, first,
-				// so it is on the card and not only in the details.
-				const unsure = [
+				// Facts the code knows and the model may not have said: say them first, so they
+				// are on the card and not only in the details.
+				const known = [
 					...cutSources.map(
 						(source) =>
 							`Only the first part of "${source.title}" was read, so something it settles further down may have been missed.`
 					),
-					...draft.unsure
-				].slice(0, LIMITS.ledger_lines);
+					...(checked?.kind === 'checked' ? checked.disagreements : []),
+					...(checked?.kind === 'unchecked' ? checked.reasons.slice(0, 3) : [])
+				].map((line) => line.slice(0, LIMITS.ledger_line));
+				// On the card: what the code knows, and for a draft shown as written, what the
+				// drafter was unsure of. A checked row's text was rebuilt, so the drafter's doubts
+				// are about lines that were kept anyway: they stay in the details, not on the card.
+				const unsure = [...known, ...draft.unsure].slice(0, LIMITS.ledger_lines);
+				const onCard = (checked?.kind === 'checked' ? known : unsure).slice(
+					0,
+					LIMITS.card_unsure_lines
+				);
 				return {
 					ok: true,
 					detail: {
 						before: current,
-						after: draft.content,
-						kept: draft.kept,
-						removed: draft.removed,
-						unsure
+						after,
+						kept: checked?.kind === 'checked' ? [] : draft.kept,
+						removed: checked?.kind === 'checked' ? [] : draft.removed,
+						unsure,
+						...(checked?.kind === 'checked'
+							? { proof: checked.proof, put_back: checked.putBack }
+							: {})
 					},
 					row: {
 						key,
@@ -549,10 +674,20 @@ export async function proposeDocumentChanges(
 						parent_id: request.action === 'create' ? request.parent_id : null,
 						base_updated_at: target?.updated_at ?? null,
 						before_hash: current === null ? null : documentChangeBodyHash(current),
-						after_hash: documentChangeBodyHash(draft.content),
-						summary: draft.summary,
-						unsure: unsure.slice(0, LIMITS.card_unsure_lines),
-						sources: sourceRefs
+						after_hash: documentChangeBodyHash(after),
+						summary:
+							checked?.kind === 'checked'
+								? checkedSummary(checked.removed, checked.keptBack)
+								: draft.summary,
+						unsure: onCard,
+						sources: sourceRefs,
+						check: checked
+							? {
+									status: checked.kind === 'checked' ? 'checked' : 'unchecked',
+									removed: checked.kind === 'checked' ? checked.removed : 0,
+									kept_back: checked.kind === 'checked' ? checked.keptBack : 0
+								}
+							: null
 					}
 				};
 			} catch (error) {
@@ -565,31 +700,7 @@ export async function proposeDocumentChanges(
 					request.title &&
 					request.title !== title
 				) {
-					const sameHash = documentChangeBodyHash(current ?? '');
-					return {
-						ok: true,
-						detail: {
-							before: current ?? '',
-							after: current ?? '',
-							kept: [],
-							removed: [],
-							unsure: []
-						},
-						row: {
-							key,
-							action: 'rewrite',
-							document_id: target!.id,
-							title,
-							new_title: request.title,
-							parent_id: null,
-							base_updated_at: target!.updated_at,
-							before_hash: sameHash,
-							after_hash: sameHash,
-							summary: 'Title corrected. The text stays as it is.',
-							unsure: [],
-							sources: sourceRefs
-						}
-					};
+					return titleOnly(key, target!, title, request.title, current ?? '', sourceRefs);
 				}
 				// The model said nothing needs changing, or it wrote too much: asking again
 				// gets the same answer. One that ran out of time has no time for another go.
@@ -636,6 +747,14 @@ export async function proposeDocumentChanges(
 	};
 	// Measured the way it is stored and streamed. The card must fit the live stream whole;
 	// the text beside it must fit the host's tool result limit.
+	// The proof lists are the first thing to go when a big job does not fit: the rows stay
+	// checked and the before and after still show every change.
+	if (jsonBytes(details) > LIMITS.details_bytes) {
+		for (const detail of Object.values(details)) {
+			delete detail.proof;
+			delete detail.put_back;
+		}
+	}
 	const tooLong =
 		jsonBytes(payload) > LIMITS.card_bytes || jsonBytes(details) > LIMITS.details_bytes;
 	if (tooLong) {
@@ -653,13 +772,22 @@ export async function proposeDocumentChanges(
 		unsure > 0
 			? ` ${unsure} of the drafts list something they were unsure about: mention those to the user.`
 			: '';
+	const checkedRows = rows.filter((row) => row.check?.status === 'checked').length;
+	const uncheckedRows = rows.filter((row) => row.check?.status === 'unchecked').length;
+	const checkNote =
+		(checkedRows > 0
+			? ` ${checkedRows} ${checkedRows === 1 ? 'was' : 'were'} checked line by line: only lines the research backs up were taken out, and the rest were kept.`
+			: '') +
+		(uncheckedRows > 0
+			? ` ${uncheckedRows} could not be checked line by line and ${uncheckedRows === 1 ? 'says' : 'say'} so on the card: tell the user to read those before saving.`
+			: '');
 	const envelope = buildProposalCardEnvelopeV1({
 		kind: KIND,
 		cardId: proposal.toolExecutionId,
 		sessionId: proposal.sessionId,
 		proposedAt: proposal.now?.() ?? new Date(),
 		payload,
-		message: `Needs your choice: drafts for ${rows.length} documents in ${payload.project.name} are on a card (${documentChangesSummary(rows)}). Nothing is saved yet; the user's click saves them and they can undo.${notDrafted}${flagged} Say in two or three sentences what the card holds and stop. Do not paste the drafts, and do not change these documents another way.`
+		message: `Needs your choice: drafts for ${rows.length} documents in ${payload.project.name} are on a card (${documentChangesSummary(rows)}). Nothing is saved yet; the user's click saves them and they can undo.${notDrafted}${checkNote}${flagged} Say in two or three sentences what the card holds and stop. Do not paste the drafts, and do not change these documents another way.`
 	});
 	// The text rides beside the card, not inside it: stored with the result, never streamed.
 	return { ...envelope, [DOCUMENT_CHANGES_DETAILS_FIELD]: details };

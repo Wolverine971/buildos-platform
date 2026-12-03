@@ -6,6 +6,7 @@ import { documentCreateScenario } from './document-create.scenario';
 import { documentEditContextScenario } from './document-edit-context.scenario';
 import { projectOrganizeScenario } from './project-organize.scenario';
 import { documentTreeGroupSopsScenario } from './document-tree-group-sops.scenario';
+import { documentChangesQuestionSheetsScenario } from './document-changes-question-sheets.scenario';
 import { taskCreateScenario } from './task-create.scenario';
 import { emailReadScenario } from './email-read.scenario';
 // Tier 1 breadth, added 2026-07-25 from DJ's failure-mode interview.
@@ -57,6 +58,7 @@ export const scenarioCatalog: Scenario[] = [
 	documentEditContextScenario,
 	projectOrganizeScenario,
 	documentTreeGroupSopsScenario,
+	documentChangesQuestionSheetsScenario,
 	taskCreateScenario,
 	emailReadScenario,
 	taskCompleteColdReferenceScenario,

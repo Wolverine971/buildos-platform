@@ -5,8 +5,10 @@ const {
 	consumeLegalAcceptanceIntentMock,
 	createAdminSupabaseClientMock,
 	captureServerEventMock,
-	startSequenceForUserMock
+	startSequenceForUserMock,
+	firstScreenAfterSignInMock
 } = vi.hoisted(() => ({
+	firstScreenAfterSignInMock: vi.fn(async () => '/today'),
 	consumeLegalAcceptanceIntentMock: vi.fn(),
 	createAdminSupabaseClientMock: vi.fn(),
 	captureServerEventMock: vi.fn().mockResolvedValue(undefined),
@@ -33,6 +35,10 @@ vi.mock('$lib/services/errorLogger.service', () => ({
 
 vi.mock('$lib/server/legal-acceptance', () => ({
 	consumeLegalAcceptanceIntent: consumeLegalAcceptanceIntentMock
+}));
+
+vi.mock('$lib/server/first-screen-after-sign-in', () => ({
+	firstScreenAfterSignIn: firstScreenAfterSignInMock
 }));
 
 vi.mock('$lib/supabase/admin', () => ({
@@ -326,6 +332,32 @@ describe('GoogleOAuthHandler Try in BuildOS launch', () => {
 		}
 		throw new Error('Expected redirect');
 	}
+
+	it('sends a brand-new Google sign-up straight to setup when nothing else was asked for', async () => {
+		const { handler } = newGoogleSignup();
+		firstScreenAfterSignInMock.mockResolvedValueOnce('/onboarding');
+
+		const destination = await runRegisterCallback(handler, encodeState(null));
+
+		expect(destination.pathname).toBe('/onboarding');
+		expect(firstScreenAfterSignInMock).toHaveBeenCalledWith(expect.anything(), {
+			id: 'new-user'
+		});
+	});
+
+	it('keeps a Try in BuildOS launch ahead of setup', async () => {
+		const { handler } = newGoogleSignup();
+		firstScreenAfterSignInMock.mockResolvedValue('/onboarding');
+
+		const destination = await runRegisterCallback(
+			handler,
+			encodeState(launchPath('going_viral'))
+		);
+
+		expect(destination.pathname).toBe('/');
+		expect(firstScreenAfterSignInMock).not.toHaveBeenCalled();
+		firstScreenAfterSignInMock.mockResolvedValue('/today');
+	});
 
 	it('carries the launch through OAuth state and tags the new account with the skill', async () => {
 		const { handler, update, eq, isNull } = newGoogleSignup();

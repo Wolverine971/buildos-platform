@@ -1,9 +1,8 @@
 // apps/web/src/routes/today/+page.server.ts
 import { redirectToLogin } from '$lib/server/auth-redirects';
-import { redirect } from '@sveltejs/kit';
+import { redirect, type Cookies } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { getTodayFeed } from '$lib/server/today-feed.service';
-import { activeProjectNames, getTodayAttention } from '$lib/server/today-attention.service';
+import { getTodayFeedWithAttention } from '$lib/server/today-attention.service';
 import {
 	hasGoogleCalendarConnection,
 	loadTodayCalendarSources
@@ -17,6 +16,59 @@ import { isAgentChatLaunch } from '$lib/utils/agent-chat-launch';
 // invalidation during the chat) from bouncing them to /onboarding mid-conversation.
 export const _CHAT_LAUNCH_GRACE_COOKIE = 'buildos_chat_launch_grace';
 const CHAT_LAUNCH_GRACE_SECONDS = 60 * 60;
+
+// "What changed since you were here": the last Today visit, and the anchor held steady for half
+// an hour so reloads and quick returns keep showing the same list. Path-scoped to /today.
+export const _TODAY_LAST_VISIT_COOKIE = 'buildos_today_last_visit';
+export const _TODAY_CHANGES_SINCE_COOKIE = 'buildos_today_changes_since';
+const LAST_VISIT_SECONDS = 365 * 24 * 60 * 60;
+const CHANGES_SINCE_SECONDS = 30 * 60;
+const DEFAULT_CHANGES_WINDOW_MS = 24 * 60 * 60 * 1000;
+// How long the page waits for "What changed" after everything else is ready. Past this it
+// streams in on the same response instead of holding the page back.
+const CHANGES_GRACE_MS = 150;
+
+function cookieInstant(value: string | undefined): string | null {
+	if (!value) return null;
+	const ms = Date.parse(value);
+	return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+function resolveChangesSince(cookies: Cookies, now: Date): string {
+	const since =
+		cookieInstant(cookies.get(_TODAY_CHANGES_SINCE_COOKIE)) ??
+		cookieInstant(cookies.get(_TODAY_LAST_VISIT_COOKIE)) ??
+		new Date(now.getTime() - DEFAULT_CHANGES_WINDOW_MS).toISOString();
+	const options = { path: '/today', httpOnly: true, sameSite: 'lax' as const };
+	cookies.set(_TODAY_CHANGES_SINCE_COOKIE, since, { ...options, maxAge: CHANGES_SINCE_SECONDS });
+	cookies.set(_TODAY_LAST_VISIT_COOKIE, now.toISOString(), {
+		...options,
+		maxAge: LAST_VISIT_SECONDS
+	});
+	return since;
+}
+
+/**
+ * The value if it settles within `ms`, otherwise the still-pending promise (which SvelteKit then
+ * streams). Boxed: an async function returning a promise would wait for it.
+ */
+async function settleOrStream<T>(
+	promise: Promise<T>,
+	ms: number
+): Promise<{ settled: true; value: T } | { settled: false; pending: Promise<T> }> {
+	const late = Symbol('late');
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const result = await Promise.race([
+		promise,
+		new Promise<typeof late>((resolve) => {
+			timer = setTimeout(() => resolve(late), ms);
+		})
+	]);
+	clearTimeout(timer);
+	return result === late
+		? { settled: false, pending: promise }
+		: { settled: true, value: result as T };
+}
 
 async function ownsChatSession(
 	supabase: App.Locals['supabase'],
@@ -91,19 +143,16 @@ export const load: PageServerLoad = async ({
 	);
 
 	try {
-		const feed = await getTodayFeed({
+		const changesSince = resolveChangesSince(cookies, new Date());
+		const { feed, attention, briefChip, changes } = await getTodayFeedWithAttention({
 			supabase,
 			userId: user.id,
 			timezone: user.timezone,
-			timing: serverTiming
+			timing: serverTiming,
+			includeBriefChip: true,
+			changesSince
 		});
-		const attention = await getTodayAttention({
-			supabase,
-			userId: user.id,
-			date: feed.date,
-			projectNames: activeProjectNames(feed),
-			timing: serverTiming
-		});
+		const changesWait = changes ? await settleOrStream(changes, CHANGES_GRACE_MS) : null;
 		const activatedProjectId = url.searchParams.get('activated_project');
 		return {
 			user,
@@ -111,6 +160,13 @@ export const load: PageServerLoad = async ({
 			attention,
 			calendarSources: await calendarSourcesPromise,
 			calendarConnected: await calendarConnectedPromise,
+			briefChip,
+			changesSince,
+			changes: !changesWait
+				? null
+				: changesWait.settled
+					? changesWait.value
+					: changesWait.pending,
 			activatedProjectId: feed.projects.some((project) => project.id === activatedProjectId)
 				? activatedProjectId
 				: null
@@ -123,6 +179,9 @@ export const load: PageServerLoad = async ({
 			attention: null,
 			calendarSources: [],
 			calendarConnected: true,
+			briefChip: undefined,
+			changesSince: null,
+			changes: null,
 			activatedProjectId: null
 		};
 	}

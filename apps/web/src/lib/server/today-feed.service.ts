@@ -11,6 +11,7 @@ import {
 	fetchProjectSummaries
 } from '$lib/services/ontology/ontology-projects.service';
 import type { CalendarItem } from '$lib/types/calendar-items';
+import type { OntologyProjectSummary } from '$lib/services/ontology/ontology-projects.service';
 import type {
 	TodayFeed,
 	TodayFeedDegradedSection,
@@ -48,6 +49,22 @@ function isValidTimezone(timezone: string): boolean {
 	}
 }
 
+// A person's actor id never changes once it exists, so warm servers skip the lookup (one
+// database round trip on every Today load). Bounded, and re-checked every 10 minutes.
+const ACTOR_ID_TTL_MS = 10 * 60 * 1000;
+const ACTOR_ID_CACHE_MAX = 5000;
+const actorIdCache = new Map<string, { actorId: string; expiresAt: number }>();
+
+async function cachedActorId(supabase: TypedSupabaseClient, userId: string): Promise<string> {
+	const now = Date.now();
+	const hit = actorIdCache.get(userId);
+	if (hit && hit.expiresAt > now) return hit.actorId;
+	const actorId = await ensureActorId(supabase, userId);
+	if (actorIdCache.size >= ACTOR_ID_CACHE_MAX) actorIdCache.clear();
+	actorIdCache.set(userId, { actorId, expiresAt: now + ACTOR_ID_TTL_MS });
+	return actorId;
+}
+
 export async function resolveTimezone(
 	supabase: TypedSupabaseClient,
 	userId: string,
@@ -59,6 +76,16 @@ export async function resolveTimezone(
 	const { data } = await supabase.from('users').select('timezone').eq('id', userId).single();
 	const timezone = data?.timezone;
 	return timezone && isValidTimezone(timezone) ? timezone : 'UTC';
+}
+
+/** Today's date (YYYY-MM-DD) in the person's timezone, exactly as the Today feed computes it. */
+export async function todayDateFor(
+	supabase: TypedSupabaseClient,
+	userId: string,
+	providedTimezone?: string | null
+): Promise<string> {
+	const timezone = await resolveTimezone(supabase, userId, providedTimezone);
+	return formatInTimeZone(new Date(), timezone, 'yyyy-MM-dd');
 }
 
 /**
@@ -150,12 +177,22 @@ export async function getTodayFeed({
 	supabase,
 	userId,
 	timezone: providedTimezone,
-	timing
+	timing,
+	onActiveProjects
 }: {
 	supabase: TypedSupabaseClient;
 	userId: string;
 	timezone?: string | null;
 	timing?: ServerTiming;
+	/**
+	 * Called as soon as today's date and the active projects are known, before the tasks and
+	 * calendar reads, so work that only needs those (Today's attention lists) can start early.
+	 */
+	onActiveProjects?: (info: {
+		date: string;
+		projectNames: Record<string, string>;
+		projects: OntologyProjectSummary[];
+	}) => void;
 }): Promise<TodayFeed> {
 	const measure = <T>(name: string, fn: () => Promise<T> | T) =>
 		timing ? timing.measure(name, fn) : fn();
@@ -185,13 +222,20 @@ export async function getTodayFeed({
 		timezone
 	).toISOString();
 
-	const actorId = await measure('today.actor', () => ensureActorId(supabase, userId));
+	const actorId = await measure('today.actor', () => cachedActorId(supabase, userId));
 	const projects = await measure('today.projects', () =>
 		fetchProjectSummaries(supabase, actorId, timing)
 	);
 	const activeProjects = projects.filter((project) => isActiveFacing(project.state_key));
 	const projectById = new Map(activeProjects.map((project) => [project.id, project]));
 	const projectIds = Array.from(projectById.keys());
+	onActiveProjects?.({
+		date,
+		projectNames: Object.fromEntries(
+			activeProjects.map((project) => [project.id, project.name])
+		),
+		projects
+	});
 
 	const eventsPromise = measure('today.calendar_items', async () => {
 		const { data, error } = await supabase.rpc('list_calendar_items', {
@@ -254,56 +298,67 @@ export async function getTodayFeed({
 		return { data: count ?? 0, failed: false };
 	});
 
-	const [eventsResult, tasksResult, overdueResult] = await Promise.all([
+	const dayStartMs = dayStart.getTime();
+	const dayEndMs = dayEnd.getTime();
+	const nowMs = now.getTime();
+
+	// Who added the new tasks only needs the task list, so it runs while the calendar (the
+	// slowest read) is still loading instead of after it.
+	const placedPromise = Promise.resolve(tasksPromise).then((tasksResult) => {
+		const placed = tasksResult.data
+			.map((task) => {
+				const project = projectById.get(task.project_id);
+				if (!project) return null;
+				const bucket = resolveTodayWeekBucket(
+					task,
+					date,
+					dayStartMs,
+					dayEndMs,
+					timezone,
+					nowMs
+				);
+				if (!bucket) return null;
+				return { task, project, bucket };
+			})
+			.filter((entry) => entry !== null);
+		return { tasksResult, placed };
+	});
+
+	// Agents (Claude Code, Codex, other connected callers) write as the person, so "you added
+	// this" comes from the change log: a create with no external agent caller was the person,
+	// by hand or through BuildOS chat.
+	const agentMadePromise = placedPromise.then(({ placed }) =>
+		measure('today.new_task_sources', async () => {
+			const newIds = placed
+				.filter((entry) => entry.bucket === 'new')
+				.map((entry) => entry.task.id);
+			if (newIds.length === 0) return new Set<string>();
+			const { data, error } = await supabase
+				.from('onto_project_logs')
+				.select('entity_id, external_agent_caller_id')
+				.eq('entity_type', 'task')
+				.eq('action', 'created')
+				.in('entity_id', newIds)
+				.not('external_agent_caller_id', 'is', null)
+				.limit(newIds.length);
+			if (error) {
+				console.error('[TodayFeed] Failed to read who added new tasks:', error);
+				return new Set<string>();
+			}
+			return new Set((data ?? []).map((row) => row.entity_id));
+		})
+	);
+
+	const [eventsResult, { tasksResult, placed }, overdueResult, agentMadeIds] = await Promise.all([
 		eventsPromise,
-		tasksPromise,
-		overduePromise
+		placedPromise,
+		overduePromise,
+		agentMadePromise
 	]);
 	const degradedSections: TodayFeedDegradedSection[] = [];
 	if (eventsResult.failed) degradedSections.push('events');
 	if (tasksResult.failed) degradedSections.push('tasks');
 	if (overdueResult.failed) degradedSections.push('overdue');
-
-	const dayStartMs = dayStart.getTime();
-	const dayEndMs = dayEnd.getTime();
-	const nowMs = now.getTime();
-	const placed = tasksResult.data
-		.map((task) => {
-			const project = projectById.get(task.project_id);
-			if (!project) return null;
-			const bucket = resolveTodayWeekBucket(
-				task,
-				date,
-				dayStartMs,
-				dayEndMs,
-				timezone,
-				nowMs
-			);
-			if (!bucket) return null;
-			return { task, project, bucket };
-		})
-		.filter((entry) => entry !== null);
-
-	// Agents (Claude Code, Codex, other connected callers) write as the person, so "you added
-	// this" comes from the change log: a create with no external agent caller was the person,
-	// by hand or through BuildOS chat.
-	const newIds = placed.filter((entry) => entry.bucket === 'new').map((entry) => entry.task.id);
-	const agentMadeIds = await measure('today.new_task_sources', async () => {
-		if (newIds.length === 0) return new Set<string>();
-		const { data, error } = await supabase
-			.from('onto_project_logs')
-			.select('entity_id, external_agent_caller_id')
-			.eq('entity_type', 'task')
-			.eq('action', 'created')
-			.in('entity_id', newIds)
-			.not('external_agent_caller_id', 'is', null)
-			.limit(newIds.length);
-		if (error) {
-			console.error('[TodayFeed] Failed to read who added new tasks:', error);
-			return new Set<string>();
-		}
-		return new Set((data ?? []).map((row) => row.entity_id));
-	});
 
 	const tasks: TodayTask[] = placed.map(({ task, project, bucket }) => ({
 		...task,

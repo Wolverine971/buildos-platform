@@ -90,6 +90,14 @@ export interface TodayRepeatedSuggestion {
 	due_at: string | null;
 }
 
+/** Just enough of today's brief for the brief chip to draw itself on first paint. */
+export interface TodayBriefChip {
+	id: string;
+	brief_date: string;
+	priority_count: number;
+	audio_ready: boolean;
+}
+
 export interface TodayAttention {
 	waiting: TodayWaitingItem[];
 	repeated: TodayRepeatedSuggestion[];

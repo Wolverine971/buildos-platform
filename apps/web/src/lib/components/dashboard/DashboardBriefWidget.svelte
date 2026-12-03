@@ -24,15 +24,22 @@
 	import { mapOntologyDailyBriefRow } from '$lib/services/dailyBrief/ontology-mappers';
 	import { formatInTimeZone } from 'date-fns-tz';
 	import type { DailyBrief, StreamingStatus } from '$lib/types/daily-brief';
+	import type { TodayBriefChip } from '$lib/types/today';
 
 	// Props
 	interface Props {
 		user: { id: string; email?: string; is_admin?: boolean; timezone?: string | null };
 		onviewbrief?: (brief: DailyBrief) => void;
 		onpreloadbrief?: () => void;
+		/**
+		 * What the server already knows about today's brief, so the chip draws its final state
+		 * on first paint: a chip, null (no finished brief yet), or undefined (not known; the
+		 * widget looks it up itself, as on the Projects page).
+		 */
+		initialBrief?: TodayBriefChip | null;
 	}
 
-	let { user, onviewbrief, onpreloadbrief }: Props = $props();
+	let { user, onviewbrief, onpreloadbrief, initialBrief }: Props = $props();
 
 	function getInitialTimezone(): string {
 		return browser ? user?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
@@ -42,7 +49,22 @@
 
 	// State
 	let brief = $state<DailyBrief | null>(null);
-	let isLoading = $state(true);
+	// The server's chip stands in until the full brief (needed to open it) has loaded.
+	// svelte-ignore state_referenced_locally
+	let seedChip = $state<TodayBriefChip | null>(initialBrief ?? null);
+	// svelte-ignore state_referenced_locally
+	let isLoading = $state(!initialBrief);
+	let openWhenLoaded = false;
+	let chip = $derived<TodayBriefChip | null>(
+		brief
+			? {
+					id: brief.id,
+					brief_date: brief.brief_date,
+					priority_count: brief.priority_actions?.length ?? 0,
+					audio_ready: brief.audio_status === 'ready' && Boolean(brief.audio_storage_path)
+				}
+			: seedChip
+	);
 	let error = $state<string | null>(null);
 	let userTimezone = $state(getInitialTimezone());
 	let hasInitialized = $state(false);
@@ -111,7 +133,9 @@
 		hasInitialized = true;
 
 		try {
-			await fetchTodaysBrief();
+			// The server said there is no finished brief yet: skip straight to starting one.
+			if (initialBrief === null) isLoading = false;
+			else await fetchTodaysBrief();
 			if (!brief) {
 				await autoStartBrief();
 			}
@@ -129,7 +153,7 @@
 		}
 
 		const requestToken = ++briefRequestToken;
-		isLoading = true;
+		isLoading = !seedChip;
 		error = null;
 
 		try {
@@ -157,6 +181,11 @@
 			}
 			if (requestToken !== briefRequestToken) return;
 			brief = nextBrief;
+			if (!nextBrief) seedChip = null;
+			if (nextBrief && openWhenLoaded) {
+				openWhenLoaded = false;
+				onviewbrief?.(nextBrief);
+			}
 		} catch (err) {
 			console.error('Failed to fetch brief:', err);
 			// Don't show error for missing briefs - just show generate CTA
@@ -214,12 +243,15 @@
 	function handleClick() {
 		if (brief && onviewbrief) {
 			onviewbrief(brief);
+		} else if (seedChip) {
+			// Tapped before the full brief arrived: open it as soon as it does.
+			openWhenLoaded = true;
 		}
 	}
 </script>
 
 <!-- One chip in the dashboard Today row; the brief itself opens in the brief modal. -->
-{#if isLoading && !brief}
+{#if isLoading && !chip}
 	<TodayChip
 		icon={Sun}
 		label="Today's brief"
@@ -243,17 +275,15 @@
 		title={error}
 		onclick={generateBrief}
 	/>
-{:else if brief}
-	{@const priorityCount = brief.priority_actions?.length ?? 0}
+{:else if chip}
+	{@const priorityCount = chip.priority_count}
 	<TodayChip
 		icon={Sun}
 		label="Today's brief"
 		detail={priorityCount > 0
 			? `${priorityCount} ${priorityCount === 1 ? 'priority' : 'priorities'}`
 			: undefined}
-		trailingIcon={brief.audio_status === 'ready' && brief.audio_storage_path
-			? Volume2
-			: undefined}
+		trailingIcon={chip.audio_ready ? Volume2 : undefined}
 		trailingLabel="Audio narration ready"
 		title="Open today's brief"
 		onclick={handleClick}

@@ -1,5 +1,7 @@
 // apps/web/src/lib/components/chat/project-selector-browser.ts
 import { bindAbortSignal } from '$lib/utils/bind-abort-signal';
+import type { ProjectListSummary } from '$lib/components/projects/project-list';
+import { buildLooks, type TileLook } from '$lib/components/projects/desktop/desktop-signals';
 
 export interface ProjectSelectionSummary {
 	id: string;
@@ -205,4 +207,82 @@ export async function fetchProjectSelectionSummaries(params: {
 	});
 
 	return bindAbortSignal(request, params.signal);
+}
+
+// ---------------------------------------------------------------------------
+// Chat's start screen draws projects as the Workspace's own tiles (emoji, activity
+// color, task bar), so it reads the Workspace's list: GET /api/projects/summaries.
+// ---------------------------------------------------------------------------
+
+type ChatTilesCacheEntry = {
+	promise?: Promise<ProjectListSummary[]>;
+	data?: ProjectListSummary[];
+	timestamp: number;
+};
+
+let chatTilesCache: ChatTilesCacheEntry | null = null;
+/** The project last picked on the start screen, so the next screen can draw its tile. */
+const pickedProjects = new Map<string, ProjectListSummary>();
+
+export function clearChatProjectTilesCache(): void {
+	chatTilesCache = null;
+}
+
+/** Every project the viewer can see, the Workspace included (callers drop it). */
+export async function fetchChatProjectTiles(
+	params: { signal?: AbortSignal; force?: boolean } = {}
+): Promise<ProjectListSummary[]> {
+	const cached = chatTilesCache;
+	if (!params.force && cached && isFresh(cached.timestamp)) {
+		if (cached.data) return cached.data;
+		if (cached.promise) return bindAbortSignal(cached.promise, params.signal);
+	}
+
+	const request = fetch('/api/projects/summaries', {
+		method: 'GET',
+		credentials: 'same-origin',
+		cache: 'no-store',
+		headers: { Accept: 'application/json' }
+	})
+		.then(async (response) => {
+			const payload = await response.json();
+			if (!response.ok || payload?.success === false) {
+				throw new Error(payload?.error || 'Failed to load projects');
+			}
+			const projects = (payload?.data?.projects ?? payload?.projects ?? []) as
+				| ProjectListSummary[]
+				| unknown;
+			const list = Array.isArray(projects) ? (projects as ProjectListSummary[]) : [];
+			chatTilesCache = { data: list, timestamp: Date.now() };
+			return list;
+		})
+		.catch((error) => {
+			if (chatTilesCache?.promise === request) chatTilesCache = null;
+			throw error;
+		});
+
+	chatTilesCache = { promise: request, timestamp: Date.now() };
+	return bindAbortSignal(request, params.signal);
+}
+
+export function rememberPickedProject(project: ProjectListSummary): void {
+	pickedProjects.set(project.id, project);
+}
+
+/** The tile data for a project picked on the start screen (or still in the cached list). */
+export function pickedProject(projectId: string | null | undefined): ProjectListSummary | null {
+	if (!projectId) return null;
+	return (
+		pickedProjects.get(projectId) ??
+		chatTilesCache?.data?.find((project) => project.id === projectId) ??
+		null
+	);
+}
+
+/** The Workspace tile look (activity color, task bar) for a project in the cached list. */
+export function pickedProjectLook(projectId: string | null | undefined): TileLook | undefined {
+	const list = chatTilesCache?.data;
+	if (!projectId || !list) return undefined;
+	const projects = list.filter((project) => project.kind !== 'workspace');
+	return buildLooks(projects, Date.now()).get(projectId);
 }

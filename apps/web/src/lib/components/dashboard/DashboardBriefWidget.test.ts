@@ -125,4 +125,42 @@ describe('DashboardBriefWidget', () => {
 			expect(screen.getByRole('button', { name: /Generate brief/ })).toBeInTheDocument()
 		);
 	});
+
+	it("draws the ready chip on first paint from the server's chip, then opens the full brief", async () => {
+		const onviewbrief = vi.fn();
+		render(DashboardBriefWidget, {
+			props: {
+				user,
+				onviewbrief,
+				initialBrief: {
+					id: 'brief-1',
+					brief_date: TODAY,
+					priority_count: 2,
+					audio_ready: false
+				}
+			}
+		});
+
+		// No loading placeholder at any point: the chip is final from the start.
+		expect(screen.queryByRole('status', { name: "Loading today's brief" })).toBeNull();
+		expect(screen.getByRole('button', { name: /Today's brief/ })).toHaveTextContent(
+			'2 priorities'
+		);
+
+		// Tapping before the full brief has loaded still opens it once it arrives.
+		screen.getByRole('button', { name: /Today's brief/ }).click();
+		await waitFor(() =>
+			expect(onviewbrief).toHaveBeenCalledWith(expect.objectContaining({ id: 'brief-1' }))
+		);
+		expect(onviewbrief).toHaveBeenCalledTimes(1);
+		expect(mocks.ensureTodaysBrief).not.toHaveBeenCalled();
+	});
+
+	it('skips the lookup and starts the brief when the server found none', async () => {
+		render(DashboardBriefWidget, { props: { user, initialBrief: null } });
+
+		await screen.findByRole('button', { name: /Generate brief/ });
+		expect(mocks.client!.from).not.toHaveBeenCalled();
+		expect(mocks.ensureTodaysBrief).toHaveBeenCalledTimes(1);
+	});
 });

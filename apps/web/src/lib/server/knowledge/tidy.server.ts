@@ -11,6 +11,7 @@ import {
 	buildTidyGraph,
 	proposeTidy,
 	readTidyGraphRows,
+	readTidyRecordInfo,
 	type KnowledgeDataClient,
 	type TidyProgress,
 	type TidyProposal,
@@ -101,7 +102,9 @@ export async function runTidy(input: {
 					cost += usage.totalCost;
 				}
 			}),
-		input.onProgress
+		input.onProgress,
+		// Free: titles of the tasks and documents a bare-word entry was saved from.
+		(keys) => readTidyRecordInfo(input.db, keys)
 	);
 	return { proposal, cost_usd: cost, runs_left: Math.max(0, TIDY_DAILY_RUNS - used - 1) };
 }

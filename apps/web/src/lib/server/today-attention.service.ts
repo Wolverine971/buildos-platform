@@ -7,10 +7,14 @@ import { isActiveFacing } from '$lib/config/project-states';
 import type { ServerTiming } from '$lib/server/server-timing';
 import type {
 	TodayAttention,
+	TodayBriefChip,
 	TodayFeed,
 	TodayRepeatedSuggestion,
-	TodayWaitingItem
+	TodayWaitingItem,
+	WhatChangedFeed
 } from '$lib/types/today';
+import { getTodayFeed, todayDateFor } from '$lib/server/today-feed.service';
+import { getWhatChangedFeed } from '$lib/server/what-changed.service';
 
 /** A waiting row the morning job hasn't seen for this long is treated as gone. */
 const WAITING_FRESH_DAYS = 3;
@@ -84,12 +88,18 @@ async function loadWaiting(supabase: TypedSupabaseClient): Promise<TodayWaitingI
 	});
 }
 
+/** Today's date and the person's active project names, known part-way through the feed. */
+export type TodayProjectsInfo = { date: string; projectNames: Record<string, string> };
+type TodayFeedProjectsInfo = Parameters<
+	NonNullable<Parameters<typeof getTodayFeed>[0]['onActiveProjects']>
+>[0];
+
 async function loadRepeated(
 	supabase: TypedSupabaseClient,
 	userId: string,
-	date: string,
-	projectNames: Record<string, string>
+	projectsInfo: TodayProjectsInfo | Promise<TodayProjectsInfo>
 ): Promise<TodayRepeatedSuggestion[]> {
+	// The brief history needs only the person, so it is read while the feed is still loading.
 	const { data: briefs, error } = await supabase
 		.from('ontology_daily_briefs')
 		.select('brief_date, priority_actions')
@@ -101,6 +111,8 @@ async function loadRepeated(
 		console.error('[TodayAttention] Failed to load brief history:', error);
 		return [];
 	}
+	const { date, projectNames } = await projectsInfo;
+	if (!date) return [];
 	const streaks = repeatedActionStreaks(briefs ?? [], date);
 	const repeatedTitles = [...streaks].filter(([, days]) => days >= REPEAT_MIN_DAYS);
 	const projectIds = Object.keys(projectNames);
@@ -172,19 +184,146 @@ export async function getTodayAttention({
 	projectNames: Record<string, string>;
 	timing?: ServerTiming;
 }): Promise<TodayAttention> {
+	return loadAttention(supabase, userId, { date, projectNames }, timing);
+}
+
+function loadAttention(
+	supabase: TypedSupabaseClient,
+	userId: string,
+	projectsInfo: TodayProjectsInfo | Promise<TodayProjectsInfo>,
+	timing?: ServerTiming
+): Promise<TodayAttention> {
 	const measure = <T>(name: string, fn: () => Promise<T>) =>
 		timing ? timing.measure(name, fn) : fn();
-	const [waiting, repeated] = await Promise.all([
+	return Promise.all([
 		measure('today.waiting', () => loadWaiting(supabase)).catch((error) => {
 			console.error('[TodayAttention] Waiting items failed:', error);
 			return [];
 		}),
-		measure('today.repeated', () => loadRepeated(supabase, userId, date, projectNames)).catch(
+		measure('today.repeated', () => loadRepeated(supabase, userId, projectsInfo)).catch(
 			(error) => {
 				console.error('[TodayAttention] Repeated suggestions failed:', error);
 				return [];
 			}
 		)
+	]).then(([waiting, repeated]) => ({ waiting, repeated }));
+}
+
+/** Today's brief, slimmed to what the brief chip draws; null when there is none yet. */
+async function loadBriefChip(
+	supabase: TypedSupabaseClient,
+	userId: string,
+	date: Promise<string>
+): Promise<TodayBriefChip | null> {
+	const briefDate = await date;
+	if (!briefDate) return null;
+	const { data, error } = await supabase
+		.from('ontology_daily_briefs')
+		.select('id, brief_date, priority_actions, audio_status, audio_storage_path')
+		.eq('user_id', userId)
+		.eq('brief_date', briefDate)
+		.eq('generation_status', 'completed')
+		.order('created_at', { ascending: false })
+		.order('id', { ascending: false })
+		.limit(1)
+		.maybeSingle();
+	if (error) {
+		console.error('[TodayAttention] Failed to load the brief chip:', error);
+		return null;
+	}
+	if (!data) return null;
+	return {
+		id: data.id,
+		brief_date: data.brief_date,
+		priority_count: data.priority_actions?.length ?? 0,
+		audio_ready: data.audio_status === 'ready' && Boolean(data.audio_storage_path)
+	};
+}
+
+/**
+ * The Today feed and its attention lists in one go. The attention reads start beside the
+ * feed instead of after it: "who's waiting" and the brief history need nothing from the feed,
+ * and the repeated-suggestion match waits only for the project list, not the slower task and
+ * calendar reads. Throws when the feed does; the attention half never throws.
+ *
+ * The Today page also asks for the brief chip and "What changed" here, so they arrive with the
+ * page instead of as separate requests after it shows. Both reuse the feed's date and project
+ * list, never throw, and resolve to null on failure. `changes` is returned unawaited: the page
+ * decides how long to wait for it.
+ */
+export async function getTodayFeedWithAttention({
+	supabase,
+	userId,
+	timezone,
+	timing,
+	includeBriefChip = false,
+	changesSince
+}: {
+	supabase: TypedSupabaseClient;
+	userId: string;
+	timezone?: string | null;
+	timing?: ServerTiming;
+	includeBriefChip?: boolean;
+	/** Start "What changed" from this instant (undefined: don't load it). */
+	changesSince?: string | null;
+}): Promise<{
+	feed: TodayFeed;
+	attention: TodayAttention;
+	briefChip: TodayBriefChip | null;
+	changes: Promise<WhatChangedFeed | null> | null;
+}> {
+	let shareProjects!: (info: TodayFeedProjectsInfo) => void;
+	const projectsInfo = new Promise<TodayFeedProjectsInfo>((resolve) => {
+		shareProjects = resolve;
+	});
+	const feedPromise = getTodayFeed({
+		supabase,
+		userId,
+		timezone,
+		timing,
+		onActiveProjects: shareProjects
+	});
+	// If the feed fails before the project list exists, the halves below must not wait forever.
+	feedPromise.catch(() => shareProjects({ date: '', projectNames: {}, projects: [] }));
+
+	const measure = <T>(name: string, fn: () => Promise<T>) =>
+		timing ? timing.measure(name, fn) : fn();
+	const attentionPromise = loadAttention(supabase, userId, projectsInfo, timing);
+	const briefChipPromise = includeBriefChip
+		? measure('today.brief_chip', () =>
+				loadBriefChip(
+					supabase,
+					userId,
+					// Only needs the timezone, so it doesn't wait for the project list.
+					todayDateFor(supabase, userId, timezone)
+				)
+			).catch((error) => {
+				console.error('[TodayAttention] Brief chip failed:', error);
+				return null;
+			})
+		: Promise.resolve(null);
+	const changes =
+		changesSince === undefined
+			? null
+			: measure('today.changes', async () => {
+					const info = await projectsInfo;
+					if (!info.date) return null;
+					return getWhatChangedFeed({
+						supabase,
+						userId,
+						since: changesSince,
+						timing,
+						projects: info.projects
+					});
+				}).catch((error) => {
+					console.error('[TodayAttention] What changed failed:', error);
+					return null;
+				});
+
+	const [feed, attention, briefChip] = await Promise.all([
+		feedPromise,
+		attentionPromise,
+		briefChipPromise
 	]);
-	return { waiting, repeated };
+	return { feed, attention, briefChip, changes };
 }

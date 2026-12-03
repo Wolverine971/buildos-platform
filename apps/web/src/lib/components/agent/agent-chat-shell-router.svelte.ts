@@ -81,7 +81,7 @@ export class AgentChatShellRouter {
 
 	readonly displayContextSubtitle: string = $derived.by(() => {
 		if (!this.selectedContextType) {
-			return 'Choose what you want to work on before starting the conversation.';
+			return 'Pick what this chat is about.';
 		}
 		if (this.knowledgeFocus) {
 			const kind = KNOWLEDGE_KIND_DEFINITIONS[this.knowledgeFocus.kind]?.label ?? 'Entry';

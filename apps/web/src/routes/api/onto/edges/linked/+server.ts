@@ -18,7 +18,7 @@ import type { RequestHandler } from './$types';
 import { ApiResponse } from '$lib/utils/api-response';
 import { isValidUUID } from '$lib/utils/operations/validation-utils';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { CONTAINMENT_RELS } from '$lib/services/ontology/containment-organizer';
+import { isHomeLink } from '$lib/services/ontology/link-meaning';
 
 type EntityKind =
 	| 'task'
@@ -226,11 +226,9 @@ async function fetchLinkedEntities(
 			edgeId: string;
 			rel: string;
 			direction: 'outgoing' | 'incoming';
+			isHome: boolean;
 		}
 	>();
-
-	const isContainmentRel = (rel: string): boolean =>
-		CONTAINMENT_RELS.includes(rel as (typeof CONTAINMENT_RELS)[number]);
 
 	for (const edge of edges) {
 		const matchesSourceEndpoint = edge.src_id === sourceId && edge.src_kind === sourceKind;
@@ -247,13 +245,11 @@ async function fetchLinkedEntities(
 		}
 
 		const entityKey = `${linkedKind}:${linkedId}`;
+		// Two links between the same pair: show the home (parent) link.
+		const isHome = isHomeLink(edge);
 		const existing = entityMap.get(entityKey);
-		if (existing) {
-			const existingIsContainment = isContainmentRel(existing.rel);
-			const nextIsContainment = isContainmentRel(edge.rel);
-			if (existingIsContainment || !nextIsContainment) {
-				continue;
-			}
+		if (existing && (existing.isHome || !isHome)) {
+			continue;
 		}
 
 		entityMap.set(entityKey, {
@@ -261,7 +257,8 @@ async function fetchLinkedEntities(
 			kind: linkedKind,
 			edgeId: edge.id,
 			rel: edge.rel,
-			direction: isSource ? 'outgoing' : 'incoming'
+			direction: isSource ? 'outgoing' : 'incoming',
+			isHome
 		});
 	}
 

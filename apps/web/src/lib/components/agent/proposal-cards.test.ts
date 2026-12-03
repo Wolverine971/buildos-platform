@@ -19,6 +19,7 @@ import {
 	undoPreviewProposalCard,
 	undoProposalCard
 } from './proposal-cards';
+import { alignListNumbers } from './proposal-cards';
 import {
 	CHILD,
 	DEST,
@@ -251,6 +252,54 @@ describe('proposal card requests', () => {
 				details: { resolution: decided }
 			})) as unknown as typeof fetch);
 		expect(result).toMatchObject({ status: 'error', resolution: { outcome: 'cancelled' } });
+	});
+});
+
+describe('comparing a shortened list', () => {
+	// What this catches: a kept question shown as removed and added again only because the
+	// list above it got shorter, which makes a correct draft look like it rewrote everything.
+	const before = [
+		'# Sam',
+		'',
+		'1. Where did you grow up?',
+		'2. Which unit?',
+		'3. Award name?',
+		'4. Photo credit?'
+	].join('\n');
+	const after = ['# Sam', '', '1. Award name?', '2. Photo credit?'].join('\n');
+
+	it('gives kept items their new numbers and leaves removed items as they were', () => {
+		expect(alignListNumbers(before, after).split('\n')).toEqual([
+			'# Sam',
+			'',
+			'1. Where did you grow up?',
+			'2. Which unit?',
+			'1. Award name?',
+			'2. Photo credit?'
+		]);
+	});
+
+	it('matches repeated and nested items in order, and never touches other text', () => {
+		const nestedBefore = [
+			'1. Dates?',
+			'   1. Start?',
+			'   2. End?',
+			'2. Dates?',
+			'See item 2. above'
+		].join('\n');
+		const nestedAfter = ['1. Dates?', '   1. End?', 'See item 2. above'].join('\n');
+		expect(alignListNumbers(nestedBefore, nestedAfter).split('\n')).toEqual([
+			'1. Dates?',
+			'   1. Start?',
+			'   1. End?',
+			'2. Dates?',
+			'See item 2. above'
+		]);
+		// An item whose wording changed is a real change and keeps its old number.
+		expect(alignListNumbers('1. Award name?', '1. Award name, exactly?')).toBe(
+			'1. Award name?'
+		);
+		expect(alignListNumbers('No list here.', 'Still none.')).toBe('No list here.');
 	});
 });
 

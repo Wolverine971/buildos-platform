@@ -68,7 +68,11 @@ export const DOCUMENT_CHANGES_CARD_LIMITS = {
 	/** The card as stored and streamed (UTF-8 JSON). Under the stream's 64 KiB entry budget. */
 	card_bytes: 56_000,
 	/** The details beside it (UTF-8 JSON). The host's tool result limit is 480 KiB. */
-	details_bytes: 400_000
+	details_bytes: 400_000,
+	/** Lines of proof, and lines put back, kept per document. */
+	check_lines: 40,
+	check_line: 240,
+	check_quote: 280
 } as const;
 
 /**
@@ -105,7 +109,29 @@ export type DocumentChangeRowV1 = {
 	/** What it could not settle from the sources. Shown as flags on the card. */
 	unsure: string[];
 	sources: DocumentChangeSourceV1[];
+	/** How the draft was checked before it reached the card; absent or null when it was not. */
+	check?: DocumentChangeCheckV1 | null;
 };
+
+/**
+ * The result of checking a draft against its sources (document-draft-checker.ts).
+ * checked: the text on the card is the original with only the lines taken out that two
+ * independent checks could back up with words from the sources. Nothing was added.
+ * unchecked: the check ran and could not vouch for this draft (it adds or rewrites text, or
+ * the check did not finish). The text on the card is the draft as it was written.
+ */
+export type DocumentChangeCheckV1 = {
+	status: 'checked' | 'unchecked';
+	/** Lines taken out, each backed by the sources. */
+	removed: number;
+	/** Lines the draft wanted to take out that were kept because nothing backed them up. */
+	kept_back: number;
+};
+
+/** One line taken out, with the words from a source that justify it. */
+export type DocumentChangeProofV1 = { line: string; quote: string; source: string };
+/** One line the draft wanted out that was kept, and why. */
+export type DocumentChangePutBackV1 = { line: string; why: string };
 
 /** One row's text, kept beside the card and read only when the row is opened or saved. */
 export type DocumentChangeDetailV1 = {
@@ -119,6 +145,10 @@ export type DocumentChangeDetailV1 = {
 	removed: string[];
 	/** Everything it could not settle, including lines that did not fit on the card. */
 	unsure: string[];
+	/** Checked rows: the lines taken out, each with its proof. */
+	proof?: DocumentChangeProofV1[];
+	/** Checked rows: the lines the draft wanted out that were kept. */
+	put_back?: DocumentChangePutBackV1[];
 };
 
 /** Details by row key, for every rewrite and create row. */
@@ -297,6 +327,38 @@ const nullableHash = (value: unknown): string | null | undefined =>
 			? value
 			: undefined;
 
+const count = (value: unknown): number | null =>
+	typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100_000
+		? value
+		: null;
+
+/** Null for a row that was not checked (and for cards made before the check existed). */
+function parseCheck(value: unknown): DocumentChangeCheckV1 | null | undefined {
+	if (value === undefined || value === null) return null;
+	if (!isRecord(value)) return undefined;
+	const removed = count(value.removed);
+	const keptBack = count(value.kept_back);
+	if (value.status !== 'checked' && value.status !== 'unchecked') return undefined;
+	if (removed === null || keptBack === null) return undefined;
+	return { status: value.status, removed, kept_back: keptBack };
+}
+
+function parseCheckLines<T>(
+	value: unknown,
+	read: (entry: Record<string, unknown>) => T | null
+): T[] | null {
+	if (value === undefined || value === null) return [];
+	if (!Array.isArray(value) || value.length > DOCUMENT_CHANGES_CARD_LIMITS.check_lines)
+		return null;
+	const out: T[] = [];
+	for (const entry of value) {
+		const line = isRecord(entry) ? read(entry) : null;
+		if (!line) return null;
+		out.push(line);
+	}
+	return out;
+}
+
 function parseRow(value: unknown): DocumentChangeRowV1 | null {
 	if (!isRecord(value)) return null;
 	const key = rowKey(value.key);
@@ -310,6 +372,8 @@ function parseRow(value: unknown): DocumentChangeRowV1 | null {
 	const after = nullableHash(value.after_hash);
 	const unsure = parseLines(value.unsure, DOCUMENT_CHANGES_CARD_LIMITS.card_unsure_lines);
 	const sources = parseSources(value.sources);
+	const check = parseCheck(value.check);
+	if (check === undefined) return null;
 	if (!key || !action || title === null || summary === null) return null;
 	if (newTitle === undefined || before === undefined || after === undefined) return null;
 	if (!unsure || !sources) return null;
@@ -344,7 +408,8 @@ function parseRow(value: unknown): DocumentChangeRowV1 | null {
 		after_hash: after,
 		summary,
 		unsure,
-		sources
+		sources,
+		...(check ? { check } : {})
 	};
 }
 
@@ -412,12 +477,32 @@ export function parseDocumentChangeDetails(
 		const removed = parseLines(entry.removed);
 		const unsure = parseLines(entry.unsure);
 		if (before === undefined || typeof after !== 'string') return null;
-		if (!kept || !removed || !unsure) return null;
+		const proof = parseCheckLines<DocumentChangeProofV1>(entry.proof, (line) =>
+			typeof line.line === 'string' &&
+			typeof line.quote === 'string' &&
+			typeof line.source === 'string'
+				? { line: line.line, quote: line.quote, source: line.source }
+				: null
+		);
+		const putBack = parseCheckLines<DocumentChangePutBackV1>(entry.put_back, (line) =>
+			typeof line.line === 'string' && typeof line.why === 'string'
+				? { line: line.line, why: line.why }
+				: null
+		);
+		if (!kept || !removed || !unsure || !proof || !putBack) return null;
 		if (documentChangeBodyHash(after) !== row.after_hash) return null;
 		if (row.action === 'rewrite') {
 			if (before === null || documentChangeBodyHash(before) !== row.before_hash) return null;
 		} else if (before !== null) return null;
-		details[row.key] = { before, after, kept, removed, unsure };
+		details[row.key] = {
+			before,
+			after,
+			kept,
+			removed,
+			unsure,
+			...(proof.length > 0 ? { proof } : {}),
+			...(putBack.length > 0 ? { put_back: putBack } : {})
+		};
 	}
 	return details;
 }
@@ -691,6 +776,7 @@ export const DOCUMENT_CHANGES_CARD_SPEC: ProposalCardKindSpecV1<
 			action: row.action,
 			title: row.new_title ?? row.title,
 			summary: row.summary,
+			...(row.check ? { check: row.check.status } : {}),
 			...(row.unsure.length > 0 ? { unsure: row.unsure } : {})
 		})),
 		...(payload.failed.length > 0

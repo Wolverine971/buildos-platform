@@ -5,9 +5,13 @@
   only" and "Accept all" carry the same visual weight (consent guidance expects equal
   prominence). While the bar shows, its height is published as --consent-bar-space so pages
   can keep their last content (a form, a button) clear of it.
+  The first-visit bar waits on sign-up, sign-in and setup: on a phone it covered "Continue with
+  Google". Nothing optional runs before a choice, so holding it costs nothing; it shows again
+  on the next page (Today), and the footer link still opens the full panel anywhere.
 -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { page } from '$app/state';
 	import Button from '$lib/components/ui/Button.svelte';
 	import {
 		getBrowserPrivacySignal,
@@ -26,10 +30,20 @@
 	let panel = $state<HTMLElement | null>(null);
 	let barHeight = $state(0);
 
+	// Screens where the first-visit bar waits (see the note at the top).
+	const HOLD_BAR_ON = ['/auth', '/onboarding'];
+	const onHeldScreen = $derived(
+		HOLD_BAR_ON.some(
+			(path) => page.url.pathname === path || page.url.pathname.startsWith(`${path}/`)
+		)
+	);
+	// The full panel someone opened on purpose always shows.
+	const visible = $derived(isOpen && (showDetails || !onHeldScreen));
+
 	// Tell the page how much room the bar takes at the bottom of the screen.
 	$effect(() => {
 		const root = document.documentElement;
-		if (!isOpen || barHeight <= 0) {
+		if (!visible || barHeight <= 0) {
 			root.style.removeProperty('--consent-bar-space');
 			return;
 		}
@@ -104,7 +118,7 @@
 	});
 </script>
 
-{#if isOpen}
+{#if visible}
 	<aside
 		bind:this={panel}
 		bind:clientHeight={barHeight}

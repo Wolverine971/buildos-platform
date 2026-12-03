@@ -328,6 +328,41 @@ async function getView(
 	return failureFrom(card, reply);
 }
 
+/** A numbered list line in Markdown: indent, number, "." or ")", then the item. */
+const NUMBERED_ITEM = /^(\s*)(\d+)([.)])(\s+)(.*)$/;
+
+/**
+ * The "before" text with kept list items carrying the numbers they have in the "after" text.
+ *
+ * A draft that shortens a numbered list renumbers what is left. Compared line by line, every
+ * kept item then looks removed (old number) and added again (new number), and a person
+ * checking the draft cannot tell at a glance what was really taken out. Renumbering is not a
+ * change to an item, so for the comparison a kept item is given its new number on both sides:
+ * only items that are really gone show as removed. Items are matched by their exact text and
+ * indent, in order. This reads Markdown's list marker, a fixed format, never the wording.
+ */
+export function alignListNumbers(before: string, after: string): string {
+	const numbersFor = new Map<string, string[]>();
+	for (const line of after.split('\n')) {
+		const match = NUMBERED_ITEM.exec(line);
+		if (!match) continue;
+		const key = `${match[1]}\u0000${match[5]}`;
+		numbersFor.set(key, [...(numbersFor.get(key) ?? []), match[2]!]);
+	}
+	if (numbersFor.size === 0) return before;
+	return before
+		.split('\n')
+		.map((line) => {
+			const match = NUMBERED_ITEM.exec(line);
+			if (!match) return line;
+			const next = numbersFor.get(`${match[1]}\u0000${match[5]}`)?.shift();
+			return next === undefined
+				? line
+				: `${match[1]}${next}${match[3]}${match[4]}${match[5]}`;
+		})
+		.join('\n');
+}
+
 export type DocumentChangeDetailsResult =
 	| { status: 'ok'; details: DocumentChangeDetailsV1 }
 	| { status: 'error'; message: string };

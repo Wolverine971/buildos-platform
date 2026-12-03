@@ -191,6 +191,57 @@ describe('ProposalCard: changes to several documents', () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
+	it('says which drafts were checked line by line, with the proof and what was kept', async () => {
+		const payload = changesPayload();
+		payload.rows[0] = {
+			...payload.rows[0]!,
+			summary:
+				'1 line taken out, each backed by the research. 1 line the draft wanted out was kept.',
+			unsure: [],
+			check: { status: 'checked', removed: 1, kept_back: 1 }
+		};
+		payload.rows[1] = {
+			...payload.rows[1]!,
+			check: { status: 'unchecked', removed: 0, kept_back: 0 }
+		};
+		const text = details();
+		text[SAM] = {
+			...text[SAM]!,
+			kept: [],
+			removed: [],
+			unsure: [],
+			proof: [
+				{
+					line: 'Where did you grow up?',
+					quote: 'Sam grew up in Ohio.',
+					source: 'Sam research'
+				}
+			],
+			put_back: [{ line: 'Award name?', why: 'Nothing in the research settles it.' }]
+		};
+		const shown = card('document_changes', payload);
+		stubFetch(jsonResponse(200, { success: true, data: { details: text } }));
+		render(ProposalCard, { props: { card: shown } });
+
+		const badges = screen.getAllByTestId('document-changes-check');
+		expect(badges.map((badge) => [badge.dataset.check, badge.textContent!.trim()])).toEqual([
+			['checked', 'Checked'],
+			['unchecked', 'Not checked']
+		]);
+		await fireEvent.click(screen.getAllByRole('button', { name: 'See changes' })[0]!);
+		await waitFor(() => expect(screen.getByTestId('document-changes-proof')).toBeTruthy());
+		const proof = screen
+			.getByTestId('document-changes-proof')
+			.textContent!.replace(/\s+/g, ' ');
+		expect(proof).toContain('Where did you grow up?');
+		expect(proof).toContain('\u201cSam grew up in Ohio.\u201d (Sam research)');
+		const kept = screen
+			.getByTestId('document-changes-put-back')
+			.textContent!.replace(/\s+/g, ' ');
+		expect(kept).toContain('Kept, though the draft wanted it out');
+		expect(kept).toContain('Award name? Nothing in the research settles it.');
+	});
+
 	it('says so and offers another try when the text cannot be loaded, and never shows text that does not match the card', async () => {
 		const wrong = details();
 		wrong[SAM]!.after = '# Sam\n\nText the card never fingerprinted.';

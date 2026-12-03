@@ -175,6 +175,58 @@ describe('document changes card contract', () => {
 		expect(parseDocumentChangeDetails({}, payload([archive()]))).toEqual({});
 	});
 
+	it('carries how a draft was checked, and the proof beside the card', () => {
+		const checked = rewrite({ check: { status: 'checked', removed: 1, kept_back: 1 } });
+		const parsed = parseDocumentChangesPayload(JSON.parse(JSON.stringify(payload([checked]))));
+		expect(parsed?.rows[0]?.check).toEqual({ status: 'checked', removed: 1, kept_back: 1 });
+		// A card made before the check existed still reads, as a row that was not checked.
+		expect(parseDocumentChangesPayload(payload([rewrite()]))?.rows[0]?.check).toBeUndefined();
+		expect(JSON.stringify(DOCUMENT_CHANGES_CARD_SPEC.modelView(payload([checked])))).toContain(
+			'"check":"checked"'
+		);
+
+		const text = details();
+		text[SHEET] = {
+			...text[SHEET]!,
+			proof: [
+				{
+					line: 'Where did you grow up?',
+					quote: 'Grew up in Ohio.',
+					source: 'Sam research'
+				}
+			],
+			put_back: [
+				{ line: 'What is your award called?', why: 'Nothing in the research settles it.' }
+			]
+		};
+		expect(parseDocumentChangeDetails(JSON.parse(JSON.stringify(text)), payload())).toEqual(
+			text
+		);
+		// The check never changes what is approved: the digest is of the documents alone.
+		expect(documentChangesDigest(payload([checked]))).toBe(
+			documentChangesDigest(payload([rewrite()]))
+		);
+	});
+
+	it.each([
+		['a check with no status', { removed: 1, kept_back: 0 }],
+		['a check status that does not exist', { status: 'verified', removed: 1, kept_back: 0 }],
+		['a check with a count that is not one', { status: 'checked', removed: -1, kept_back: 0 }]
+	])('refuses %s', (_label, check) => {
+		expect(
+			parseDocumentChangesPayload(payload([rewrite({ check: check as never })]))
+		).toBeNull();
+	});
+
+	it('refuses proof that is not in its shape, and more of it than a card keeps', () => {
+		const bad = details() as Record<string, any>;
+		bad[SHEET].proof = [{ line: 'x' }];
+		expect(parseDocumentChangeDetails(bad, payload())).toBeNull();
+		const many = details() as Record<string, any>;
+		many[SHEET].put_back = Array.from({ length: 41 }, () => ({ line: 'x', why: 'y' }));
+		expect(parseDocumentChangeDetails(many, payload())).toBeNull();
+	});
+
 	it('keeps document bodies out of what the chat model sees', () => {
 		const view = JSON.stringify(DOCUMENT_CHANGES_CARD_SPEC.modelView(payload()));
 		expect(view).not.toContain('Where did you grow up');

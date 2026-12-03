@@ -74,6 +74,7 @@ export * from './utils/document-outline';
 export * from './ontology/edge-direction';
 export * from './ontology/containment-organizer';
 export * from './ontology/relationship-policy';
+export * from './ontology/link-meaning';
 export * from './ontology/edge-relationship-resolver';
 
 // Document versioning (takes a supabase client as a param)

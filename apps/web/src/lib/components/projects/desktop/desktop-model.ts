@@ -7,6 +7,8 @@ import { PULSES, PULSE_META, type Pulse } from './desktop-signals';
 
 /** Recent: one group, most recently active first. By activity: one group per pulse. */
 export type DesktopSort = 'recent' | 'activity';
+/** How the Workspace draws projects: a grid of icons, or rows. */
+export type DesktopView = 'icons' | 'list';
 
 const MONOGRAM_SKIP = new Set(['the', 'a', 'an', 'of', 'for', 'and', 'to', 'with', 'in', 'on']);
 
@@ -115,29 +117,24 @@ export function relativeDay(value: string | null | undefined, now = Date.now()):
 	return `${Math.round(days / 365)} years ago`;
 }
 
-/** How many nested projects a closed parent box shows as small tiles. */
-export const FAMILY_PEEK = 4;
+/** Small icons a folder tile draws around its main project's icon. */
+export const FOLDER_SLOTS = 5;
 
-export type FamilyRow<T> = {
-	/** Nested projects drawn in the box, in order. */
+export type FolderFace<T> = {
+	/** Projects inside drawn as small icons, in order. */
 	shown: T[];
-	/** Tiles the box takes across the grid; `null` when it needs the full width and wraps inside. */
-	span: number | null;
+	/** Projects inside not drawn; the last slot reads "+N" when this is above zero. */
+	more: number;
 };
 
 /**
- * A parent's box on the desktop. Closed, it is always two tiles wide: the parent, then one
- * section holding up to four of its nested projects as small tiles (only those passing the
- * current filters). Opened, every nested project gets a tile of its own, plus "Show less".
- * `columns` is how many tiles fit across, so the box never asks for more room than there is.
+ * A folder tile, like a folder on a phone's home screen: the main project's icon large in the
+ * corner and up to five of the projects inside as small icons around it, those passing the
+ * current filters first. With more than five, the last slot counts the rest.
  */
-export function familyRow<T>(
-	inside: readonly T[],
-	matches: (child: T) => boolean,
-	columns: number,
-	expanded: boolean
-): FamilyRow<T> {
-	const fit = (tiles: number) => (tiles > columns ? null : tiles);
-	if (expanded) return { shown: [...inside], span: fit(inside.length + 2) };
-	return { shown: inside.filter(matches).slice(0, FAMILY_PEEK), span: fit(2) };
+export function folderFace<T>(inside: readonly T[], matches: (child: T) => boolean): FolderFace<T> {
+	const ordered = [...inside.filter(matches), ...inside.filter((child) => !matches(child))];
+	if (ordered.length <= FOLDER_SLOTS) return { shown: ordered, more: 0 };
+	const shown = ordered.slice(0, FOLDER_SLOTS - 1);
+	return { shown, more: ordered.length - shown.length };
 }

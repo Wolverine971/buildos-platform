@@ -960,7 +960,12 @@ async function updateTaskAttempt(
 							...(hasGoalInput ? (['goal'] as const) : []),
 							...(hasMilestoneInput ? (['milestone'] as const) : [])
 						],
-						skipContainment: !hasGoalInput && hasMilestoneInput
+						skipContainment: !hasGoalInput && hasMilestoneInput,
+						// Setting a goal or milestone keeps the task's plan.
+						onlyReplaceKinds: [
+							...(hasGoalInput ? (['goal'] as const) : []),
+							...(hasMilestoneInput ? (['milestone'] as const) : [])
+						]
 					},
 					referencesValidated: true
 				});

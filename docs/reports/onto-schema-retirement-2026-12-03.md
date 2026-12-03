@@ -1,14 +1,39 @@
+<!-- docs/reports/onto-schema-retirement-2026-12-03.md -->
+
 # Retiring the original `onto` schema
 
-BuildOS production · December 3, 2026 · Read-only dependency assessment
+BuildOS production · December 3, 2026 · **Retired on production December 3, 2026**
+
+## Outcome (December 3, 2026)
+
+The old `onto` schema is gone from production. Both migrations ran, are recorded in the ledger, and the live `public.onto_*` model answers normally.
+
+- **Independent check before running.** The row counts, the single outside link (`onto.actors.user_id` to `public.users`), the absence of outside views, policies, functions and code callers, the 20 template-to-actor links, the zero ID matches in `public.onto_edges` and the historical `stage` definition were all rechecked against production and the repository on December 3. All matched this report.
+- **Archive.** `~/Documents/BuildOS Database Archives/onto-schema/onto-schema-2026-12-03T14-06-16Z` (folder mode `0700`, files `0600`). It holds the full definition dump, a restorable custom-format dump of all 25 tables with data, a data-only SQL dump, one JSONL file per populated table and `manifest.json`. A restore into a disposable PostgreSQL 16.13 database brought back 25 tables, 24 FKs, 5 triggers, 2 functions and 2 enums. Every row matched production, as did the 20 template-to-actor links and `stage.applies_to = {project,plan,deliverable}`.
+- **Migrations.** `20261203110000_retire_onto_schema_empty_tables.sql` (21 empty tables, recheck each is empty) and `20261203110100_retire_onto_schema_archived_tables.sql` (receipts written to `private.schema_retirement_archives`, count and checksum recheck under lock, then the four tables, both functions, both enums and the schema, all `RESTRICT`).
+- **Failure cases rehearsed.** With the archived rows loaded into the rehearsal: an edited row with the same count, a new row in an empty table, and a new view on an old table each aborted the migration. The clean run passed the standing checks and the role probe (no change for signed-in or logged-out reads).
+- **Production dry run** of both files in one transaction ending in `ROLLBACK` reached the end; production still had all 25 tables afterwards.
+- **After apply.** `onto` namespace absent; `public.users` went from 293 to 291 triggers (the two old FK triggers); 49 `public.onto_*` tables, `public.ensure_actor_for_user(uuid)` and REST reads of `onto_projects` and `onto_documents` all work.
+
+## Independent review request
+
+DJ is deciding whether to proceed with retiring the original PostgreSQL namespace `onto`. The active project model lives in `public.onto_*`. This handoff is for a read-only review. The production sequence below is a proposal for DJ’s decision after review.
+
+1. **Challenge the dependency map.** Check the 25 named tables, both helper functions and both enums against the current catalog and runtime callers. Trace the foreign key to `public.users` in the correct direction. Identify any plausible caller the catalog cannot see, including privileged reporting or export jobs. Use the [architecture decision](../architecture/decisions/ADR-003-ontology-schema-public-prefix.md) and [dated table inventory](supabase-assessment-2026-12-03.csv) as starting evidence.
+2. **Check what the archive must preserve.** Verify the four table counts, the 20 template-to-actor links, original facet IDs and the historical `stage` definition. Assess whether the proposed restore check would catch a missing definition, changed row or broken logical link.
+3. **Check the cutover order and failure cases.** Walk through a new row appearing in an empty table, a same-count edit after export, and a new dependent object. Identify where each should abort the migration and whether the active public model stays usable. Distinguish the completed local DDL rehearsal from the pending archive restore and final migration rehearsal.
+
+**Return to DJ** a verdict for each group separately (21 empty tables and four populated tables). State whether to proceed to migration preparation, revise the plan, or hold. For each blocker, name the affected object, cite the evidence, and identify the smallest check or change that would resolve it. Mark external-client use as unverified if owner confirmation is unavailable.
+
+## Proposed disposition
 
 **All 25 tables are retirement candidates.** The 21 empty tables can be removed as one group. The other four hold 44 rows worth archiving together. The dependency graph supports both steps, and a disposable PostgreSQL copy accepted both groups with `RESTRICT`. The practical benefit is clearing a second project model from the catalog. The whole schema’s tables occupy 1.42 MiB including indexes.
 
-| Disposition | Evidence | Expected result |
-| --- | --- | --- |
-| Remove 21 empty tables as a group | Exact counts were zero. Their cumulative insert, update and delete counters were also zero. No populated old table has an FK to this group. | Four populated tables and their two helper functions can remain for a staged retirement. |
-| Archive four populated tables | 20 templates, 20 facet values, three facet definitions and one actor. All date to November 1, 2025. | Preserve a restorable snapshot of the original vocabulary, IDs and template behavior. |
-| After archive verification, remove the remaining objects | Four tables, two helper functions and two named enums. No remaining outside application object was found that requires them. | Finish with an empty-schema `RESTRICT` drop. Keep the active `public.onto_*` tables, public functions and July/August archive receipts intact. |
+| Disposition                                              | Evidence                                                                                                                                    | Expected result                                                                                                                                |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Remove 21 empty tables as a group                        | Exact counts were zero. Their cumulative insert, update and delete counters were also zero. No populated old table has an FK to this group. | Four populated tables and their two helper functions can remain for a staged retirement.                                                       |
+| Archive four populated tables                            | 20 templates, 20 facet values, three facet definitions and one actor. All date to November 1, 2025.                                         | Preserve a restorable snapshot of the original vocabulary, IDs and template behavior.                                                          |
+| After archive verification, remove the remaining objects | Four tables, two helper functions and two named enums. No remaining outside application object was found that requires them.                | Finish with an empty-schema `RESTRICT` drop. Keep the active `public.onto_*` tables, public functions and July/August archive receipts intact. |
 
 ## What depends on the old schema
 
@@ -22,12 +47,12 @@ BuildOS production · December 3, 2026 · Read-only dependency assessment
 
 ## What the 44 rows contain
 
-| Table | Rows | Comparison with the live model | Archive decision |
-| --- | ---: | --- | --- |
-| `onto.templates` | 20 | Twenty distinct type keys. Every row contains a nonempty schema and finite-state-machine definition. The same-named public template table is absent. All 20 creator IDs match the old actor, even though that link has no FK. | Preserve complete records, including IDs, schemas, FSMs, defaults and creator links. |
-| `onto.actors` | 1 | Agent actor with the same UUID as a current `public.onto_actors` row. All compared old fields except the excluded creation timestamp match. Its user link is null. | Include once with the templates. The active actor already has its own public row. |
-| `onto.facet_definitions` | 3 | All three keys exist in public. Two match after excluding creation time. The old `stage.applies_to` contains `project, plan, deliverable`. The current list contains `project, plan, output`. | Preserve the historical definition. Keep the current vocabulary authoritative. |
-| `onto.facet_values` | 20 | All 20 match public by facet key and value. Labels and other non-ID/date fields match, as do parent relationships by natural key. None of the 20 surrogate UUIDs match its public counterpart. | Preserve original IDs. A copy of the public lookup table would lose those identifiers. |
+| Table                    | Rows | Comparison with the live model                                                                                                                                                                                                | Archive decision                                                                       |
+| ------------------------ | ---: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `onto.templates`         |   20 | Twenty distinct type keys. Every row contains a nonempty schema and finite-state-machine definition. The same-named public template table is absent. All 20 creator IDs match the old actor, even though that link has no FK. | Preserve complete records, including IDs, schemas, FSMs, defaults and creator links.   |
+| `onto.actors`            |    1 | Agent actor with the same UUID as a current `public.onto_actors` row. All compared old fields except the excluded creation timestamp match. Its user link is null.                                                            | Include once with the templates. The active actor already has its own public row.      |
+| `onto.facet_definitions` |    3 | All three keys exist in public. Two match after excluding creation time. The old `stage.applies_to` contains `project, plan, deliverable`. The current list contains `project, plan, output`.                                 | Preserve the historical definition. Keep the current vocabulary authoritative.         |
+| `onto.facet_values`      |   20 | All 20 match public by facet key and value. Labels and other non-ID/date fields match, as do parent relationships by natural key. None of the 20 surrogate UUIDs match its public counterpart.                                | Preserve original IDs. A copy of the public lookup table would lose those identifiers. |
 
 I checked the most plausible ID-based references outside the schema. The four template-kind endpoints in `public.onto_edges` matched **zero** old template IDs. The five populated `public.project_daily_briefs.template_id` values also matched zero and have an FK to the brief-template table. `public.sms_messages.template_id` has its own SMS-template FK and no populated values. This was a targeted reference check. Arbitrary JSON payloads and external files were outside its scope.
 
@@ -35,40 +60,40 @@ I checked the most plausible ID-based references outside the schema. The four te
 
 Each row shows which tables would block an individual drop through a foreign key. Unqualified names in this table belong to `onto`. The actor helper, triggers and creator-ID link are described above.
 
-| Old table | Rows | Tables referencing it | Tables it references | Disposition |
-| --- | ---: | --- | --- | --- |
-| `actors` | 1 | `assignments` | `public.users` | Archive rows |
-| `assignments` | 0 | — | `actors` | Remove in empty group |
-| `decisions` | 0 | — | `projects` | Remove in empty group |
-| `deliverable_versions` | 0 | — | `deliverables` | Remove in empty group |
-| `deliverables` | 0 | `deliverable_versions` | `projects` | Remove in empty group |
-| `document_versions` | 0 | — | `documents` | Remove in empty group |
-| `documents` | 0 | `document_versions`, `projects` | `projects` | Remove in empty group |
-| `edges` | 0 | — | — | Remove in empty group |
-| `facet_definitions` | 3 | `facet_values` | — | Archive rows |
-| `facet_values` | 20 | `facet_values` | `facet_definitions`, `facet_values` | Archive rows |
-| `goals` | 0 | — | `projects` | Remove in empty group |
-| `insights` | 0 | — | `projects`, `signals` | Remove in empty group |
-| `metric_points` | 0 | — | `metrics` | Remove in empty group |
-| `metrics` | 0 | `metric_points` | `projects` | Remove in empty group |
-| `milestones` | 0 | — | `projects` | Remove in empty group |
-| `permissions` | 0 | — | — | Remove in empty group |
-| `plans` | 0 | `tasks` | `projects` | Remove in empty group |
-| `projects` | 0 | `decisions`, `deliverables`, `documents`, `goals`, `insights`, `metrics`, `milestones`, `plans`, `requirements`, `risks`, `signals`, `sources`, `tasks` | `documents` | Remove in empty group |
-| `requirements` | 0 | — | `projects` | Remove in empty group |
-| `risks` | 0 | — | `projects` | Remove in empty group |
-| `signals` | 0 | `insights` | `projects` | Remove in empty group |
-| `sources` | 0 | — | `projects` | Remove in empty group |
-| `tasks` | 0 | — | `plans`, `projects` | Remove in empty group |
-| `templates` | 20 | `templates` | `templates` | Archive rows |
-| `tools` | 0 | — | — | Remove in empty group |
+| Old table              | Rows | Tables referencing it                                                                                                                                   | Tables it references                | Disposition           |
+| ---------------------- | ---: | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------- |
+| `actors`               |    1 | `assignments`                                                                                                                                           | `public.users`                      | Archive rows          |
+| `assignments`          |    0 | none                                                                                                                                                    | `actors`                            | Remove in empty group |
+| `decisions`            |    0 | none                                                                                                                                                    | `projects`                          | Remove in empty group |
+| `deliverable_versions` |    0 | none                                                                                                                                                    | `deliverables`                      | Remove in empty group |
+| `deliverables`         |    0 | `deliverable_versions`                                                                                                                                  | `projects`                          | Remove in empty group |
+| `document_versions`    |    0 | none                                                                                                                                                    | `documents`                         | Remove in empty group |
+| `documents`            |    0 | `document_versions`, `projects`                                                                                                                         | `projects`                          | Remove in empty group |
+| `edges`                |    0 | none                                                                                                                                                    | none                                | Remove in empty group |
+| `facet_definitions`    |    3 | `facet_values`                                                                                                                                          | none                                | Archive rows          |
+| `facet_values`         |   20 | `facet_values`                                                                                                                                          | `facet_definitions`, `facet_values` | Archive rows          |
+| `goals`                |    0 | none                                                                                                                                                    | `projects`                          | Remove in empty group |
+| `insights`             |    0 | none                                                                                                                                                    | `projects`, `signals`               | Remove in empty group |
+| `metric_points`        |    0 | none                                                                                                                                                    | `metrics`                           | Remove in empty group |
+| `metrics`              |    0 | `metric_points`                                                                                                                                         | `projects`                          | Remove in empty group |
+| `milestones`           |    0 | none                                                                                                                                                    | `projects`                          | Remove in empty group |
+| `permissions`          |    0 | none                                                                                                                                                    | none                                | Remove in empty group |
+| `plans`                |    0 | `tasks`                                                                                                                                                 | `projects`                          | Remove in empty group |
+| `projects`             |    0 | `decisions`, `deliverables`, `documents`, `goals`, `insights`, `metrics`, `milestones`, `plans`, `requirements`, `risks`, `signals`, `sources`, `tasks` | `documents`                         | Remove in empty group |
+| `requirements`         |    0 | none                                                                                                                                                    | `projects`                          | Remove in empty group |
+| `risks`                |    0 | none                                                                                                                                                    | `projects`                          | Remove in empty group |
+| `signals`              |    0 | `insights`                                                                                                                                              | `projects`                          | Remove in empty group |
+| `sources`              |    0 | none                                                                                                                                                    | `projects`                          | Remove in empty group |
+| `tasks`                |    0 | none                                                                                                                                                    | `plans`, `projects`                 | Remove in empty group |
+| `templates`            |   20 | `templates`                                                                                                                                             | `templates`                         | Archive rows          |
+| `tools`                |    0 | none                                                                                                                                                    | none                                | Remove in empty group |
 
 ## Production retirement sequence
 
-1. **Confirm privileged consumers.** Check with the owner of any direct-SQL reporting, scheduled exports or backup tooling that names this schema. Normal BuildOS web, worker and connector Data API calls have no route to it. A backup configured for all schemas can simply include the retirement snapshot in its history.
+1. **Confirm privileged consumers.** Check with the owner of any direct-SQL reporting, scheduled exports or backup tooling that names this schema. Normal BuildOS web, worker and connector Data API calls have no route to it. A backup configured for all schemas can simply include the retirement snapshot in its history. **Owner confirmed December 3, 2026: no outside tool, reporting job or backup script reads the old tables.**
 2. **Archive the schema and the four datasets.** Capture definitions for all 25 tables, the two functions, enum types, indexes, triggers, constraints, ownership and ACLs. Export the four tables in one consistent snapshot to the established private archive location. Record per-table primary-key-ordered checksums and row counts of 20, 20, 3 and 1. Restore to a disposable database with the required `public.users` structure and `public.vector` type. Verify counts, checksums and the 20 template-to-actor links. [Previous verified archive procedure](../operations/security/PHASE2_SCHEMA_RETIREMENT_2026-08-04.md)
 3. **Remove the empty group.** In a new migration, take bounded locks on explicitly named targets and recheck their zero counts. Drop the 21 named tables together with `RESTRICT`. Including projects and documents in one statement handles the cycle. The four populated tables can stay at this checkpoint if the work is staged. [PostgreSQL DROP TABLE](https://www.postgresql.org/docs/15/sql-droptable.html)
-4. **Retire the archived group.** Under locks, compare the archive receipts to the four live tables, including checksums so same-count edits are detected. Remove the four named tables together with `RESTRICT`, then the two schema-qualified routines, the two named enums and finally the empty schema with `RESTRICT`. A new dependent object should abort the migration. Keep historical migrations as written.
+4. **Retire the archived group.** Under locks, compare the archive receipts to the four live tables, including checksums so same-count edits are detected. Remove the four named tables together with `RESTRICT`, then the two schema-qualified routines, the two named enums and finally the empty schema with `RESTRICT`. A new dependent object should abort the migration. Keep historical migrations as written. **Lock note:** `onto.actors` references `public.users`, so dropping it removes two FK triggers from `public.users` and briefly takes an exclusive lock on it, which every request reads. The migration sets `lock_timeout = '3s'` so any wait stays short; a timeout changes nothing and the file can be rerun. The owner accepted this brief lock.
 5. **Verify the boundary.** Rehearse the actual migration against a fresh snapshot with the repository’s standing checks. Verify that `public.users`, all active `public.onto_*` relations, public actor RPC and project reads still work. Confirm removal of only the two old-FK triggers from `public.users` and the expected removal of `onto`. Apply through the repository’s one-file production workflow after approval.
 
-**Rehearsal performed.** A socket-only PostgreSQL 16.13 instance loaded the cached production schema captured December 2 at 00:47 UTC. In one rollback-only transaction, the 21-table `RESTRICT` drop succeeded and left exactly four tables. The four-table drop, helper and enum drops, and final schema drop also succeeded. Assertions checked that the public relation/index/sequence and function OID sets were identical before and after the trial drops. The trial then rolled back. Live row comparisons and dependency queries were run separately on production on December 3. The rehearsal covered DDL dependencies. Archive restoration, external-client confirmation and final migration checks remain production cutover steps. No production data was exported or changed.
+**Rehearsal performed.** A socket-only PostgreSQL 16.13 instance loaded the cached production schema captured December 2 at 00:47 UTC. In one rollback-only transaction, the 21-table `RESTRICT` drop succeeded and left exactly four tables. The four-table drop, helper and enum drops, and final schema drop also succeeded. Assertions checked that the public relation/index/sequence and function OID sets were identical before and after the trial drops. The trial then rolled back. Live row comparisons and dependency queries were run separately on production on December 3. The rehearsal covered DDL dependencies. Archive restoration, external-client confirmation and final migration checks remain production cutover steps. No production data was exported or changed. **Version note:** production runs PostgreSQL 15, and this rehearsal (and the later `pnpm db:rehearse` runs) used PostgreSQL 16. For this kind of change the difference was not expected to matter. The production dry run on PostgreSQL 15 (`COMMIT` swapped for `ROLLBACK`) was the check that counted.

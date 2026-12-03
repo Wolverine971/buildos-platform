@@ -9,6 +9,7 @@ import {
 	TidyStoreError,
 	applyTidy,
 	readTidyGraphRows,
+	readTidyRecordInfo,
 	undoTidy,
 	type TidyStoreLike
 } from './tidy-store';
@@ -50,6 +51,7 @@ function fakeDb(handlers: {
 			eq: (key: string, value: any) => ((q.filters[key] = value), api),
 			in: (key: string, value: any) => ((q.filters[key] = value), api),
 			gte: () => api,
+			is: () => api,
 			order: () => api,
 			limit: () => api,
 			range: (a: number, b: number) => ((q.range = [a, b]), api),
@@ -323,5 +325,56 @@ describe('readTidyGraphRows', () => {
 		const rows = await readTidyGraphRows(db, USER);
 		expect(rows.orgs).toHaveLength(1003);
 		expect(rows.facts).toEqual([]);
+	});
+});
+
+describe('readTidyRecordInfo', () => {
+	it('names each task, document and project with its project, and skips what it cannot read', async () => {
+		const TASK = id(60);
+		const DOC = id(61);
+		const PROJECT = id(62);
+		const GONE = id(63);
+		const { db, queries } = fakeDb({
+			answer: (q) => {
+				if (q.table === 'onto_tasks')
+					return {
+						data: [
+							{
+								id: TASK,
+								title: 'Shoot footage for every course page',
+								project_id: PROJECT
+							}
+						],
+						error: null
+					};
+				if (q.table === 'onto_documents')
+					return {
+						data: [{ id: DOC, title: 'Class schedule', project_id: null }],
+						error: null
+					};
+				if (q.table === 'onto_projects')
+					return { data: [{ id: PROJECT, name: 'The Cadre' }], error: null };
+				return { data: [], error: null };
+			}
+		});
+		const info = await readTidyRecordInfo(db, [
+			`task:${TASK}`,
+			`document:${DOC}`,
+			`task:${GONE}`,
+			`chat_session:${id(64)}`
+		]);
+		expect([...info.entries()]).toEqual([
+			[
+				`task:${TASK}`,
+				{ kind: 'task', title: 'Shoot footage for every course page', project: 'The Cadre' }
+			],
+			[`document:${DOC}`, { kind: 'document', title: 'Class schedule', project: null }]
+		]);
+		// No goals asked for, so no goal read; chats are never read.
+		expect(queries.map((q) => q.table).sort()).toEqual([
+			'onto_documents',
+			'onto_projects',
+			'onto_tasks'
+		]);
 	});
 });

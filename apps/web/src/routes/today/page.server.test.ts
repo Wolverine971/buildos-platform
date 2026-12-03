@@ -1,20 +1,29 @@
 // apps/web/src/routes/today/page.server.test.ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const { getFeed, needsOnboarding } = vi.hoisted(() => ({
+const { getFeed, needsOnboarding, changesResult } = vi.hoisted(() => ({
 	getFeed: vi.fn(),
-	needsOnboarding: vi.fn()
+	needsOnboarding: vi.fn(),
+	changesResult: { current: Promise.resolve(null) as Promise<unknown> }
 }));
-vi.mock('$lib/server/today-feed.service', () => ({ getTodayFeed: getFeed }));
 vi.mock('$lib/server/project-visibility', () => ({ needsOnboarding }));
 vi.mock('$lib/server/today-attention.service', () => ({
-	activeProjectNames: () => ({}),
-	getTodayAttention: vi.fn().mockResolvedValue({ waiting: [], repeated: [] })
+	getTodayFeedWithAttention: vi.fn(async (args: unknown) => ({
+		feed: await getFeed(args),
+		attention: { waiting: [], repeated: [] },
+		briefChip: null,
+		changes: changesResult.current
+	}))
 }));
 vi.mock('$lib/server/today-calendar-sources', () => ({
 	loadTodayCalendarSources: vi.fn().mockResolvedValue([]),
 	hasGoogleCalendarConnection: vi.fn().mockResolvedValue(false)
 }));
-import { _CHAT_LAUNCH_GRACE_COOKIE, load } from './+page.server';
+import {
+	_CHAT_LAUNCH_GRACE_COOKIE,
+	_TODAY_CHANGES_SINCE_COOKIE,
+	_TODAY_LAST_VISIT_COOKIE,
+	load
+} from './+page.server';
 
 function fakeCookies(initial: Record<string, string> = {}) {
 	const jar = new Map(Object.entries(initial));
@@ -230,5 +239,46 @@ describe('Today onboarding gate', () => {
 
 		expect(result).toMatchObject({ feed: { projects: [] } });
 		expect(getFeed).toHaveBeenCalledOnce();
+	});
+});
+
+describe('What changed arrives with the page', () => {
+	const user = { id: 'user-1', onboarding_completed_at: '2026-01-01', timezone: 'UTC' };
+	beforeEach(() => {
+		vi.clearAllMocks();
+		needsOnboarding.mockResolvedValue(false);
+		getFeed.mockResolvedValue({ projects: [] });
+	});
+
+	it('anchors to the last visit, then holds that anchor and records this visit', async () => {
+		changesResult.current = Promise.resolve({ since: 'x', entries: [] });
+		const cookies = fakeCookies({ [_TODAY_LAST_VISIT_COOKIE]: '2026-12-01T09:00:00.000Z' });
+
+		const result = (await loadToday(user, undefined, cookies)) as Record<string, unknown>;
+
+		expect(result.changesSince).toBe('2026-12-01T09:00:00.000Z');
+		expect(cookies.jar.get(_TODAY_CHANGES_SINCE_COOKIE)).toBe('2026-12-01T09:00:00.000Z');
+		expect(Date.parse(cookies.jar.get(_TODAY_LAST_VISIT_COOKIE)!)).toBeGreaterThan(
+			Date.parse('2026-12-02T00:00:00.000Z')
+		);
+		// A reload within the half hour keeps the same anchor, not "since a second ago".
+		const again = (await loadToday(user, undefined, cookies)) as Record<string, unknown>;
+		expect(again.changesSince).toBe('2026-12-01T09:00:00.000Z');
+	});
+
+	it('includes the list when it is ready with the rest of the page', async () => {
+		const ready = { since: 'x', entries: [] };
+		changesResult.current = Promise.resolve(ready);
+		const result = (await loadToday(user)) as Record<string, unknown>;
+		expect(result.changes).toBe(ready);
+	});
+
+	it('streams the list instead of holding the page when it is slow', async () => {
+		const slow = new Promise((resolve) => setTimeout(() => resolve({ entries: [] }), 1000));
+		changesResult.current = slow;
+		const startedAt = Date.now();
+		const result = (await loadToday(user)) as Record<string, unknown>;
+		expect(Date.now() - startedAt).toBeLessThan(600);
+		expect(result.changes).toBe(slow);
 	});
 });

@@ -32,6 +32,8 @@ export interface TidySelection {
 	file: Record<string, boolean>;
 	rename: Record<string, { on: boolean; text: string }>;
 	hide: Record<string, boolean>;
+	/** Rows offered for hiding that the owner filed under the entry instead. */
+	hideFile?: Record<string, boolean>;
 	unsure: Record<string, TidyUnsureChoice>;
 }
 
@@ -170,9 +172,29 @@ export function editTidyRename(selection: TidySelection, id: string, text: strin
 	};
 }
 
+/** Ticking Hide on a row that was moved to "file under instead" moves it back to hiding. */
 export function toggleTidyHide(selection: TidySelection, id: string): TidySelection {
 	if (!(id in selection.hide)) return selection;
-	return { ...selection, hide: { ...selection.hide, [id]: !selection.hide[id] } };
+	const on = !selection.hide[id];
+	return {
+		...selection,
+		hide: { ...selection.hide, [id]: on },
+		hideFile: on ? { ...selection.hideFile, [id]: false } : selection.hideFile
+	};
+}
+
+/**
+ * "File under {entry} instead" on a row offered for hiding: the AI took a course or team for a
+ * stray word. Turns hiding off for the row. Pressing it again leaves the row alone.
+ */
+export function fileTidyHideInstead(selection: TidySelection, id: string): TidySelection {
+	if (!(id in selection.hide)) return selection;
+	const on = !selection.hideFile?.[id];
+	return {
+		...selection,
+		hide: on ? { ...selection.hide, [id]: false } : selection.hide,
+		hideFile: { ...selection.hideFile, [id]: on }
+	};
 }
 
 export function setTidyUnsure(
@@ -290,10 +312,10 @@ const changesIn = (input: TidyApplyInput) =>
 	input.hide.length;
 
 /**
- * The batch for what is ticked. Filings come from three places: the "File under it" rows, merge
- * entries moved to "file under instead" (under the card their group keeps), and "not sure" rows
- * answered "File under" (under the entry itself). An entry is never both merged and hidden, and
- * never merged into two cards.
+ * The batch for what is ticked. Filings come from four places: the "File under it" rows, merge
+ * entries moved to "file under instead" (under the card their group keeps), "not sure" rows
+ * answered "File under", and rows offered for hiding moved to "file under instead" (both under
+ * the entry itself). An entry is never both merged and hidden, and never merged into two cards.
  */
 export function tidyPlan(proposal: TidyProposal, selection: TidySelection): TidyPlan {
 	const groups = proposal.merges
@@ -326,6 +348,8 @@ export function tidyPlan(proposal: TidyProposal, selection: TidySelection): Tidy
 				addFile(entry.id, group.keep.id);
 	for (const row of proposal.unsure)
 		if (selection.unsure[row.id] === 'file') addFile(row.id, proposal.entity.id);
+	for (const row of proposal.hide)
+		if (selection.hideFile?.[row.id]) addFile(row.id, proposal.entity.id);
 
 	const rename: TidyApplyInput['rename'] = [];
 	const renamed = new Set<string>();

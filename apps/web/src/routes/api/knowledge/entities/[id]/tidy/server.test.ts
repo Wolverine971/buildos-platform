@@ -31,6 +31,10 @@ vi.mock('$lib/server/knowledge/tidy.server', () => ({
 	runTidy: (...args: unknown[]) => runTidy(...args),
 	tidyRunsToday: (...args: unknown[]) => tidyRunsToday(...args)
 }));
+const readWrongKind = vi.fn();
+vi.mock('$lib/server/knowledge/wrong-kind.server', () => ({
+	readWrongKind: (...args: unknown[]) => readWrongKind(...args)
+}));
 vi.mock('$lib/supabase/admin', () => ({ createAdminSupabaseClient: () => ({ admin: true }) }));
 vi.mock('$lib/server/knowledge/knowledge.server', () => ({
 	knowledgeDb: (client: unknown) => ((client as any)?.admin ? client : DB),
@@ -52,6 +56,8 @@ async function send(handler: any, id: string, user: { id: string } | null = { id
 beforeEach(() => {
 	runTidy.mockReset();
 	tidyRunsToday.mockReset();
+	readWrongKind.mockReset();
+	readWrongKind.mockResolvedValue([]);
 	entry = { id: ORG, kind: 'org', status: 'active' };
 });
 
@@ -154,8 +160,32 @@ describe('GET /api/knowledge/entities/:id/tidy', () => {
 		tidyRunsToday.mockResolvedValue(7);
 		const { status, body } = await send(GET, ORG);
 		expect(status).toBe(200);
-		expect(body.data).toEqual({ runs_left: 23, daily_runs: 30, estimate_usd: 0.002 });
+		expect(body.data).toEqual({
+			runs_left: 23,
+			daily_runs: 30,
+			estimate_usd: 0.002,
+			wrong_kind: null
+		});
 		expect(runTidy).not.toHaveBeenCalled();
 		expect((await send(GET, ORG, null)).status).toBe(401);
+	});
+
+	it('says when this organization looks like a person you have, and shrugs off a failed check', async () => {
+		tidyRunsToday.mockResolvedValue(0);
+		const suspect = {
+			org_id: ORG,
+			org_name: 'Holland',
+			people: [{ id: 'p', name: 'Steve Holland', rule: 'name_word', shared_records: 1 }]
+		};
+		readWrongKind.mockResolvedValue([suspect]);
+		const { body } = await send(GET, ORG);
+		expect(body.data.wrong_kind).toEqual(suspect);
+		// Only this organization is checked, with the signed-in person's own client.
+		expect(readWrongKind).toHaveBeenCalledWith(DB, USER, ORG);
+
+		readWrongKind.mockRejectedValue(new Error('timeout'));
+		const failed = await send(GET, ORG);
+		expect(failed.status).toBe(200);
+		expect(failed.body.data.wrong_kind).toBeNull();
 	});
 });

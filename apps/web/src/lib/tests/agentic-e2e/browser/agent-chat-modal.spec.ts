@@ -749,10 +749,10 @@ test('@prewarm project selection materializes a project-scoped prepared prompt',
 		await page.getByRole('button', { name: 'Open Workspace chat' }).click();
 		const dialog = page.getByRole('dialog', { name: 'BuildOS chat assistant dialog' });
 		await expect(dialog).toBeVisible();
-		await dialog.getByRole('button', { name: /Chat inside a project/ }).click();
-		await dialog.getByRole('textbox', { name: 'Search projects' }).fill(projectName);
-		await dialog.getByRole('button', { name: new RegExp(projectName) }).click();
-		await dialog.getByRole('button', { name: /Project-wide chat/ }).click();
+		// Project tiles sit on the chat's first screen; search narrows them to this one.
+		await dialog.getByPlaceholder('Find a project').fill(projectName);
+		await dialog.getByRole('button', { name: `Chat about ${projectName}` }).click();
+		await dialog.getByRole('button', { name: /The whole project/ }).click();
 
 		const [prewarmRequest, prewarmResponse] = await Promise.all([
 			projectPrewarmRequestPromise,

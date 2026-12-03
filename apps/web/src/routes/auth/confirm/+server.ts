@@ -2,13 +2,14 @@
 import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { normalizeRedirectPath } from '$lib/utils/auth-redirect';
+import { firstScreenAfterSignIn } from '$lib/server/first-screen-after-sign-in';
 
 /**
  * Return address for signup confirmation emails. The register endpoint sets it as
  * `emailRedirectTo` on every signup, with `next` when the signup carries a redirect (a Try in
  * BuildOS chat launch, an invite). Supabase confirms the email, then sends the browser here with a
- * PKCE `code`. Exchanging it signs the user in and forwards to `next`, or to /today (home; it sends
- * a brand-new user on to onboarding).
+ * PKCE `code`. Exchanging it signs the user in and forwards to `next`, or to the first screen:
+ * setup for a brand-new user, otherwise Today.
  *
  * Only the PKCE code is accepted. It is bound to this browser by the code-verifier cookie set at
  * signup, so a link cannot sign someone into another person's account. A bare `token_hash` is not:
@@ -36,7 +37,9 @@ export const GET: RequestHandler = async ({ url, locals: { supabase, safeGetSess
 	}
 
 	if (signedIn) {
-		throw redirect(303, next ?? '/today');
+		if (next) throw redirect(303, next);
+		const { user } = await safeGetSession();
+		throw redirect(303, await firstScreenAfterSignIn(supabase, user));
 	}
 
 	const params = new URLSearchParams({ error: 'email_link_failed' });

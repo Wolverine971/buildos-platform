@@ -1,9 +1,9 @@
 // apps/web/src/lib/components/chat/ContextSelectionScreen.test.ts
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import ContextSelectionScreen from './ContextSelectionScreen.svelte';
-import { clearProjectSelectionBrowserCache } from './project-selector-browser';
+import { clearChatProjectTilesCache, pickedProject } from './project-selector-browser';
 
 function okJson(payload: Record<string, unknown>) {
 	return Promise.resolve({
@@ -13,83 +13,119 @@ function okJson(payload: Record<string, unknown>) {
 	} as Response);
 }
 
+function project(overrides: Record<string, unknown>) {
+	return {
+		kind: 'project',
+		state_key: 'active',
+		type_key: 'project.product',
+		task_count: 0,
+		document_count: 1,
+		updated_at: '2026-12-01T12:00:00Z',
+		emoji: null,
+		parent_project_id: null,
+		signals: null,
+		...overrides
+	};
+}
+
+const DEFAULT_PROJECTS = [
+	project({ id: 'workspace-1', name: 'Workspace', kind: 'workspace' }),
+	project({ id: 'project-1', name: 'Apollo', emoji: ['🚀', '🌕'] }),
+	project({ id: 'project-2', name: 'Hermes', state_key: 'planning' }),
+	project({ id: 'project-3', name: 'Done Project', state_key: 'completed' }),
+	project({ id: 'folder-1', name: 'Wayne Strategies' }),
+	project({ id: 'child-1', name: 'Client A', parent_project_id: 'folder-1' }),
+	project({ id: 'child-2', name: 'Client B', parent_project_id: 'folder-1' })
+];
+
+function serve(projects: unknown[]) {
+	global.fetch = vi.fn(() => okJson({ success: true, data: { projects } })) as typeof fetch;
+}
+
 describe('ContextSelectionScreen', () => {
 	beforeEach(() => {
-		clearProjectSelectionBrowserCache();
-		global.fetch = vi.fn((input: RequestInfo | URL) => {
-			const url = new URL(String(input), 'http://localhost');
-			const search = url.searchParams.get('search');
-			const projects =
-				search === 'apollo'
-					? [
-							{
-								id: 'project-1',
-								name: 'Apollo',
-								state_key: 'active',
-								type_key: 'project.product',
-								task_count: 4
-							}
-						]
-					: [
-							{
-								id: 'project-1',
-								name: 'Apollo',
-								state_key: 'active',
-								type_key: 'project.product',
-								task_count: 4
-							},
-							{
-								id: 'project-2',
-								name: 'Hermes',
-								state_key: 'planning',
-								type_key: 'project.ops',
-								task_count: 2
-							},
-							{
-								id: 'project-3',
-								name: 'Paused Project',
-								state_key: 'paused',
-								type_key: 'project.ops',
-								task_count: 9
-							}
-						];
-
-			return okJson({
-				success: true,
-				data: { projects }
-			});
-		}) as typeof fetch;
+		clearChatProjectTilesCache();
+		serve(DEFAULT_PROJECTS);
 		vi.clearAllMocks();
 	});
 
-	it('holds a skeleton until the list loads, then uses server search in project selection', async () => {
+	it('shows Everything, a person, New project and the project tiles on one screen', async () => {
+		const onSelect = vi.fn();
+		render(ContextSelectionScreen, { props: { onSelect } });
+
+		expect(screen.getByRole('status', { name: /loading your projects/i })).toBeInTheDocument();
+		await screen.findByText('What do you want to talk about?');
+
+		expect(String((global.fetch as any).mock.calls[0][0])).toContain('/api/projects/summaries');
+		expect(screen.getByRole('button', { name: /^everything/i })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /a person or company/i })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /^new project/i })).toBeInTheDocument();
+
+		// Current projects are tiles; finished ones and the Workspace are not.
+		expect(screen.getByRole('button', { name: 'Chat about Apollo' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Chat about Hermes' })).toBeInTheDocument();
+		expect(screen.queryByText('Done Project')).toBeNull();
+		expect(screen.queryByRole('button', { name: /chat about workspace/i })).toBeNull();
+
+		// One tap on a tile picks the project: no in-between project list.
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat about Apollo' }));
+		expect(onSelect).toHaveBeenCalledWith({
+			contextType: 'project',
+			entityId: 'project-1',
+			label: 'Apollo'
+		});
+		expect(pickedProject('project-1')?.emoji).toEqual(['🚀', '🌕']);
+	});
+
+	it('starts Workspace chat and project setup from their cards', async () => {
+		const onSelect = vi.fn();
+		render(ContextSelectionScreen, { props: { onSelect } });
+
+		await fireEvent.click(await screen.findByRole('button', { name: /^everything/i }));
+		expect(onSelect).toHaveBeenCalledWith({ contextType: 'global', label: 'Workspace chat' });
+
+		await fireEvent.click(screen.getByRole('button', { name: /^new project/i }));
+		expect(onSelect).toHaveBeenCalledWith({
+			contextType: 'project_create',
+			label: 'Create a project'
+		});
+	});
+
+	it('opens a folder to its main project and the projects inside', async () => {
+		const onSelect = vi.fn();
+		const onNavigationChange = vi.fn();
+		render(ContextSelectionScreen, { props: { onSelect, onNavigationChange } });
+
+		// Projects inside a folder aren't loose tiles on the main grid.
+		const folder = await screen.findByRole('button', {
+			name: /wayne strategies: folder with 2 projects inside/i
+		});
+		expect(screen.queryByRole('button', { name: 'Chat about Client A' })).toBeNull();
+
+		await fireEvent.click(folder);
+		expect(onNavigationChange).toHaveBeenLastCalledWith('project-selection');
+		expect(
+			screen.getByRole('button', { name: 'Chat about Wayne Strategies' })
+		).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat about Client B' }));
+		expect(onSelect).toHaveBeenCalledWith({
+			contextType: 'project',
+			entityId: 'child-2',
+			label: 'Client B'
+		});
+	});
+
+	it('searches every current project by name, folders included', async () => {
 		render(ContextSelectionScreen);
 
-		// No project-count guesswork before the list arrives: skeleton, not cards.
-		expect(screen.getByRole('status', { name: /loading your projects/i })).toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: /project chat/i })).toBeNull();
+		const search = await screen.findByPlaceholderText('Find a project');
+		await fireEvent.input(search, { target: { value: 'client' } });
+
+		expect(screen.getByRole('button', { name: 'Chat about Client A' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Chat about Client B' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Chat about Apollo' })).toBeNull();
 		expect(global.fetch).toHaveBeenCalledTimes(1);
-
-		await fireEvent.click(await screen.findByRole('button', { name: /project chat/i }));
-		expect(screen.queryByRole('status', { name: /loading your projects/i })).toBeNull();
-
-		await screen.findByText('Apollo');
-		expect(global.fetch).toHaveBeenCalledTimes(1);
-		expect(screen.queryByText('Hermes')).not.toBeNull();
-		expect(screen.queryByText('Paused Project')).toBeNull();
-		expect(String((global.fetch as any).mock.calls[0][0])).toContain(
-			'/api/onto/projects?limit=24'
-		);
-
-		const searchInput = await screen.findByLabelText(/search projects/i);
-		await fireEvent.input(searchInput, { target: { value: 'apollo' } });
-
-		await waitFor(() => {
-			expect((global.fetch as any).mock.calls.length).toBeGreaterThanOrEqual(2);
-		});
-		expect(String((global.fetch as any).mock.calls.at(-1)[0])).toContain(
-			'/api/onto/projects?limit=50&search=apollo'
-		);
 	});
 
 	it('does not fetch while inactive and loads once it becomes active', async () => {
@@ -99,109 +135,39 @@ describe('ContextSelectionScreen', () => {
 		expect(global.fetch).not.toHaveBeenCalled();
 
 		await view.rerender({ active: true });
-		await screen.findByRole('button', { name: /project chat/i });
+		await screen.findByRole('button', { name: 'Chat about Apollo' });
 		expect(global.fetch).toHaveBeenCalledTimes(1);
 
 		// Hiding and re-showing within the freshness window reuses the list.
 		await view.rerender({ active: false });
 		await view.rerender({ active: true });
 		expect(global.fetch).toHaveBeenCalledTimes(1);
-		expect(screen.getByRole('button', { name: /project chat/i })).toBeInTheDocument();
 	});
 
 	it('goes straight from the skeleton to the first-project view for new users', async () => {
-		global.fetch = vi.fn(() =>
-			okJson({ success: true, data: { projects: [] } })
-		) as typeof fetch;
-
+		serve([]);
 		render(ContextSelectionScreen);
 
 		expect(screen.getByRole('status', { name: /loading your projects/i })).toBeInTheDocument();
-		expect(screen.queryByText(/what do you want to work on/i)).toBeNull();
-
 		await screen.findByText(/start with your first project/i);
-		expect(screen.queryByText(/what do you want to work on/i)).toBeNull();
-	});
-
-	it('never lists or counts the Workspace as a project', async () => {
-		global.fetch = vi.fn(() =>
-			okJson({
-				success: true,
-				data: {
-					projects: [
-						{
-							id: 'workspace-1',
-							name: 'Workspace',
-							kind: 'workspace',
-							state_key: 'active',
-							type_key: 'project.workspace',
-							task_count: 3
-						},
-						{
-							id: 'project-1',
-							name: 'Apollo',
-							kind: 'project',
-							state_key: 'active',
-							type_key: 'project.product',
-							task_count: 4
-						}
-					]
-				}
-			})
-		) as typeof fetch;
-		const onSelect = vi.fn();
-
-		render(ContextSelectionScreen, { props: { onSelect } });
-
-		const projectCard = await screen.findByRole('button', { name: /project chat/i });
-		expect(projectCard).toHaveTextContent('Pick from 1 active project and get focused help.');
-
-		await fireEvent.click(screen.getByRole('button', { name: /workspace chat/i }));
-		expect(onSelect).toHaveBeenCalledWith({ contextType: 'global', label: 'Workspace chat' });
-
-		await fireEvent.click(projectCard);
-		await screen.findByText('Apollo');
-		expect(screen.queryByText('Workspace')).toBeNull();
+		expect(screen.queryByText(/what do you want to talk about/i)).toBeNull();
 	});
 
 	it('treats a user whose only row is the Workspace as new', async () => {
-		global.fetch = vi.fn(() =>
-			okJson({
-				success: true,
-				data: {
-					projects: [
-						{
-							id: 'workspace-1',
-							name: 'Workspace',
-							kind: 'workspace',
-							state_key: 'active',
-							type_key: 'project.workspace',
-							task_count: 0
-						}
-					]
-				}
-			})
-		) as typeof fetch;
-
+		serve([project({ id: 'workspace-1', name: 'Workspace', kind: 'workspace' })]);
 		render(ContextSelectionScreen);
 
 		await screen.findByText(/start with your first project/i);
-		expect(screen.queryByRole('button', { name: /project chat/i })).toBeNull();
+		expect(screen.queryByRole('button', { name: /chat about/i })).toBeNull();
 	});
 
-	it('reuses the cached default project list across remounts', async () => {
+	it('reuses the cached project list across remounts', async () => {
 		const first = render(ContextSelectionScreen);
-
-		await fireEvent.click(await screen.findByRole('button', { name: /project chat/i }));
-		await screen.findByText('Apollo');
-		expect(global.fetch).toHaveBeenCalledTimes(1);
-
+		await screen.findByRole('button', { name: 'Chat about Apollo' });
 		first.unmount();
 
 		render(ContextSelectionScreen);
-		await fireEvent.click(await screen.findByRole('button', { name: /project chat/i }));
-		await screen.findByText('Apollo');
-
+		await screen.findByRole('button', { name: 'Chat about Apollo' });
 		expect(global.fetch).toHaveBeenCalledTimes(1);
 	});
 });

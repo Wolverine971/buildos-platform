@@ -13,7 +13,7 @@
 // the batch still applies, through the plain merge, and reports `undoable: false`.
 
 import type { KnowledgeDataClient, KnowledgeFactStatus } from './types';
-import type { TidyApplyInput, TidyGraphRows, TidyOrg } from './tidy';
+import type { TidyApplyInput, TidyGraphRows, TidyOrg, TidyRecordInfo } from './tidy';
 
 const PAGE = 1000;
 const MAX_PAGES = 40;
@@ -169,6 +169,74 @@ export async function readTidyGraphRows(
 				.range(from, to)
 	);
 	return { orgs, facts, links };
+}
+
+/**
+ * Titles and projects of the records an entry was saved from, keyed "kind:id", for entries whose
+ * saved lines only repeat their name. Reads with the signed-in person's client, so a record they
+ * cannot open stays undescribed. Tasks, documents, goals and projects; deleted ones are skipped.
+ */
+export async function readTidyRecordInfo(
+	db: KnowledgeDataClient,
+	keys: readonly string[]
+): Promise<Map<string, TidyRecordInfo>> {
+	const ids: Record<string, string[]> = { task: [], document: [], goal: [], project: [] };
+	for (const key of keys) {
+		const at = key.indexOf(':');
+		const list = ids[key.slice(0, at)];
+		if (list && at > 0) list.push(key.slice(at + 1));
+	}
+	const tables = {
+		task: { table: 'onto_tasks', title: 'title' },
+		document: { table: 'onto_documents', title: 'title' },
+		goal: { table: 'onto_goals', title: 'name' }
+	} as const;
+	const rows: Array<{ kind: string; id: string; title: string; project_id: string | null }> = [];
+	for (const [kind, spec] of Object.entries(tables)) {
+		const list = ids[kind]!;
+		for (let i = 0; i < list.length; i += ID_CHUNK) {
+			const { data, error } = await db
+				.from(spec.table)
+				.select(`id, ${spec.title}, project_id`)
+				.in('id', list.slice(i, i + ID_CHUNK))
+				.is('deleted_at', null);
+			if (error) throw new TidyStoreError(`Read ${kind} titles: ${messageOf(error)}`, 'DB');
+			for (const row of (data ?? []) as Array<Record<string, string | null>>)
+				rows.push({
+					kind,
+					id: row.id!,
+					title: row[spec.title] ?? '',
+					project_id: row.project_id ?? null
+				});
+		}
+	}
+	const projectIds = [
+		...new Set([...ids.project!, ...rows.map((row) => row.project_id).filter(Boolean)])
+	] as string[];
+	const projects = new Map<string, string>();
+	for (let i = 0; i < projectIds.length; i += ID_CHUNK) {
+		const { data, error } = await db
+			.from('onto_projects')
+			.select('id, name')
+			.in('id', projectIds.slice(i, i + ID_CHUNK))
+			.is('deleted_at', null);
+		if (error) throw new TidyStoreError(`Read project names: ${messageOf(error)}`, 'DB');
+		for (const row of (data ?? []) as Array<{ id: string; name: string | null }>)
+			if (row.name) projects.set(row.id, row.name);
+	}
+	const out = new Map<string, TidyRecordInfo>();
+	for (const row of rows)
+		if (row.title.trim())
+			out.set(`${row.kind}:${row.id}`, {
+				kind: row.kind,
+				title: row.title,
+				project: row.project_id ? (projects.get(row.project_id) ?? null) : null
+			});
+	for (const id of ids.project!) {
+		const name = projects.get(id);
+		if (name) out.set(`project:${id}`, { kind: 'project', title: name, project: null });
+	}
+	return out;
 }
 
 interface EntryRow {

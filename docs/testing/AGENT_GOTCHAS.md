@@ -2,7 +2,7 @@
 
 # Agent gotchas
 
-> Last updated: 2026-12-02
+> Last updated: 2026-12-03
 
 - **Status:** Active reference
 - **Scope:** Traps that have cost a coding agent (Claude Code, Codex) real time or money in this
@@ -39,6 +39,11 @@
 - **Every page 500s after `pnpm --filter @buildos/web check`** (`ENOENT … proxy+layout.server.ts`):
   `svelte-kit sync` deletes generated files a running `vite dev` needs. Fix:
   `touch apps/web/vite.config.ts` (Vite restarts in place). Don't kill someone else's dev server.
+  The restart can itself crash Vite (`TypeError: Cannot read properties of undefined (reading
+  'nodes')` in kit's `sync.js`, process exits) when a file changes mid-restart. It took down two
+  dev servers on 2026-12-03. After touching, check the port still answers
+  (`curl -s -o /dev/null -w '%{http_code}' localhost:<port>/`); if it died and was yours, start it
+  again, and if it was another session's, say so instead of restarting it.
 - **A route added while the dev server runs** fails in the browser with "loader is not a
   function" (server render 200, then the error page). Same fix.
 - **Page renders but never hydrates after a restart** (`/@fs/…/buildos-vite-cache/<old pid>/deps/…?v=…`
@@ -110,6 +115,14 @@
 
 ## SvelteKit and Svelte
 
+- Vitest: `beforeEach(() => mock.mockReset())` returns the mock, and Vitest runs a returned
+  function as teardown. A mock set to reject then fails the test after it ends, blamed on the line
+  that made the error. Use braces.
+- Playwright on local dev: clicking a form button before hydration does a native submit (the
+  URL becomes `/auth/login?`). Wait for `networkidle` plus a moment before interacting.
+- An `async` function that returns a promise waits for it. To hand SvelteKit a promise to
+  stream from a load helper, box it (`{ pending: promise }`).
+
 - `invalidate()` / `invalidateAll()` reset shallow `page.state`. On /projects that closes the
   open card and reader. Refresh the component's own data or defer the refresh until it closes
   (see `reader-task-hold.svelte.ts` in `apps/web/src/lib/components/projects/desktop/`).
@@ -146,6 +159,11 @@
   next to the instant, and "overdue" for a plain date means its day has ended in the viewer's
   zone (`isPastDue` in shared-agent-ops civil-date, `onto_is_past_due` in SQL). A trigger fills
   the plain date for writers that only send the instant; RPC payloads may send it explicitly.
+- Project links (`onto_edges`): read them through `interpretLink` / `isHomeLink`
+  (`packages/shared-agent-ops/src/ontology/link-meaning.ts`), never by one `rel` name. The
+  2026-12-03 cleanup renamed old names, but writers still differ (`references` vs
+  `task_has_document`). A request that changes one kind of parent passes
+  `onlyReplaceKinds`; without it a replace plan deletes every other parent link.
 - Never modify a committed migration file, even an unapplied one:
   `scripts/database/check-migration-ledger.mjs` fails the push. If an edit already shipped, leave
   it; reverting is another modification and fails again. Add a new file instead.
@@ -192,6 +210,16 @@
 - The `libri` schema in generated types breaks parsers that assume only `public`.
 - Type generation from the CLI needs `SUPABASE_ACCESS_TOKEN`. Never hand-edit
   `database.types.ts` beyond what regeneration would produce.
+
+- **An archived document has `state_key = 'archived'`, and `archived_at` can be empty.** The
+  archive function sets only the state. Code that tests `archived_at` alone sees an archived
+  document as live (2026-12-03: the document changes card's Undo left archived documents
+  archived until a live check caught it). Test both.
+- Archiving a document takes it out of the project's document tree, and restoring it does not
+  put it back: it comes back loose. To undo an archive, note its folder and position first and
+  re-add it after the restore (`document-changes.store.ts`).
+- A fixture `chat_turn_runs` row needs `execution_generation` of 1 or more, or the card click's
+  ledger insert fails a check constraint and the click answers "Could not record your choice".
 
 ## Dependencies and lockfile
 
@@ -251,6 +279,12 @@
   result. A worker read that grows with users (a scheduler scan, a long `.in()` list) must go
   through `readAllPages` / `readByIdChunks` in `apps/worker/src/lib/utils/readAll.ts`.
 - `RAILWAY_GIT_COMMIT_SHA` exists only at runtime, not during Railway build steps.
+- Production switched to `ES256` on 2026-12-03. For ordinary signed-in reads, `getClaims`
+  (`auth.claims`) verifies fresh tokens locally once the public key is cached. Mutations and
+  sensitive routes still use `getUser` (`auth.user`). Keep the previous `HS256` key trusted
+  while web, worker, and scripts use legacy anon and service-role keys. For per-step
+  `Server-Timing`, fetch a page from local dev as BuildOS Test.
+  [Rotation results](../operations/SUPABASE_SIGNING_KEY_ROTATION_TASKER_2026-12-03.md#result)
 - Railway project `queue-worker` has three services: `daily-brief-worker`,
   `agentic-chat-worker`, `libri-worker`. `railway status --json` lists each one's deployed commit.
   `NODE_ENV=production` comes from `railway.toml`, not service variables.
@@ -284,6 +318,36 @@
   static key in the agent keys editor rotates its secret and breaks keychain-based bridges.
 - Native app multipart POSTs carry no Origin header; `apps/web/src/lib/server/csrf.ts` exempts
   JWT-shaped bearer requests for that reason.
+
+- **The live chat stream clips big tool results** (160 KiB per event, 64 KiB for a card kept for
+  reloads; long strings are cut first). Anything the browser must show or fingerprint exactly
+  cannot ride on a streamed card. Keep the card small and fetch the bulk by card id
+  (`card_details` on the document changes card, `/api/chat/proposal-cards/[id]/details`).
+- **A cheap model's draft is a suggestion, not a result.** Measured 2026-12-03 on the document
+  changes card: DeepSeek V4 Flash drafts got 9 of 38 made-up question sheets wrong, and on 7 real
+  questionnaires mostly returned the document unchanged (once claiming removals it never made).
+  One cheap checker also waved through 2 of 26 planted mistakes. What held: two checkers from
+  different model families that must quote the same passage of the source for every removed
+  line, quotes verified in code, then code (not a redraft) rebuilding the document from the
+  original minus only the proven lines (`document-changes-check.ts`, `document-draft-checker.ts`,
+  `document-draft-repair.ts`). Even then 3 of 20 cuts on real documents were wrong, so the card
+  still asks before saving.
+- **"Two independent model calls" can quietly be one model.** SmartLLM adds its lane's other
+  models as fallbacks to an explicit `model`, and the lanes overlap (the fast JSON lane's
+  second model is the powerful lane's first). When independence matters, read the answering
+  model from `onUsage` and refuse an answer from the wrong family (`document-drafter-port.ts`).
+- **A long structured answer is slow and breaks.** One call asked for a verdict on 38 lines took
+  over a minute and came back as unreadable JSON, twice. Ask about a dozen items per call and run
+  the calls side by side.
+- Paid harnesses for this card, approval needed each run:
+  `apps/worker/scripts/document-draft-check-bench.ts` (planted mistakes and real drafts through the
+  check) and `apps/worker/scripts/document-changes-live.ts` (the real tool, then Save and Undo
+  through a local web server; a local chat worker cannot be used, it would take real users'
+  turns). Creating projects for the test account also starts a few small background jobs.
+- A live scenario cannot set `onto_projects.parent_project_id` with the admin client (a trigger
+  refuses it). Nest through `PUT /api/onto/projects/[id]/parent` as the signed-in test user.
+- Free check of a chat card's click and Undo against the real database, no model calls:
+  `node apps/web/scripts/document-changes-card-e2e.mjs --base http://localhost:<port>`.
 
 ## Production health false alarms
 

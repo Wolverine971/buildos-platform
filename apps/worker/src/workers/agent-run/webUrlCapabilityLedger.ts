@@ -63,7 +63,7 @@ function asRecord(value: unknown): JsonRecord | null {
 		: null;
 }
 
-function canonicalizePublicHttpUrl(value: unknown): string | null {
+export function canonicalizePublicHttpUrl(value: unknown): string | null {
 	if (typeof value !== 'string' || !value.trim()) return null;
 	try {
 		const url = new URL(value.trim());
@@ -76,7 +76,7 @@ function canonicalizePublicHttpUrl(value: unknown): string | null {
 	}
 }
 
-function extractHttpUrls(text: string): string[] {
+export function extractHttpUrls(text: string): string[] {
 	return Array.from(text.matchAll(/https?:\/\/[^\s<>"'`]+/giu), (match) =>
 		(match[0] ?? '').replace(/[),.;!?]+$/g, '')
 	).filter(Boolean);

@@ -50,7 +50,18 @@ export async function prepareTaskUpdateRelationshipPlan({
 		options: {
 			mode: 'replace',
 			explicitKinds,
-			skipContainment: !hasContainmentInput && hasSemanticInput
+			skipContainment: !hasContainmentInput && hasSemanticInput,
+			// plan_id / goal_id / supporting_milestone_id alone change only that kind of
+			// parent; a full parents or connections list still replaces everything.
+			...(!hasConnectionsInput && !hasParentInput
+				? {
+						onlyReplaceKinds: [
+							...(hasPlanInput ? (['plan'] as const) : []),
+							...(hasGoalInput ? (['goal'] as const) : []),
+							...(hasMilestoneInput ? (['milestone'] as const) : [])
+						]
+					}
+				: {})
 		},
 		referencesValidated: true
 	});

@@ -18,6 +18,7 @@ import { captureServerEvent } from '$lib/server/posthog';
 import { consumeLegalAcceptanceIntent } from '$lib/server/legal-acceptance';
 import { launchSkillIdFromRedirect, skillSignupSource } from '$lib/utils/agent-chat-launch';
 import { decodeOAuthStateRedirect, withPostLoginRedirect } from '$lib/server/auth-redirects';
+import { firstScreenAfterSignIn } from '$lib/server/first-screen-after-sign-in';
 
 export interface GoogleProfile {
 	id: string;
@@ -682,9 +683,14 @@ export class GoogleOAuthHandler {
 			}
 		}
 
-		// Step 5: Build and execute redirect
+		// Step 5: Build and execute redirect. Without a more specific destination, a brand-new
+		// person goes straight to setup instead of loading Today only to be redirected there.
+		const successPath =
+			!stateRedirect && !pendingInviteRedirect && config.successPath === '/today'
+				? await firstScreenAfterSignIn(this.supabase, authResult.user)
+				: config.successPath;
 		const redirectUrl = new URL(
-			stateRedirect ?? pendingInviteRedirect ?? config.successPath,
+			stateRedirect ?? pendingInviteRedirect ?? successPath,
 			url.origin
 		);
 

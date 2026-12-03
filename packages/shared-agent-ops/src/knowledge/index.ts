@@ -22,6 +22,7 @@ export * from './connections';
 export * from './org-tree';
 export * from './tidy';
 export * from './tidy-store';
+export * from './wrong-kind';
 export * from './guided-search';
 export * from './place-names';
 export * from './company-lookup';

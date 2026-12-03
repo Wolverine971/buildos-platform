@@ -33,6 +33,7 @@ import {
 	castTidyNet,
 	proposeTidy,
 	readTidyGraphRows,
+	readTidyRecordInfo,
 	tidyGatherPrompt,
 	type TidyProposal,
 	type TidyStep
@@ -88,10 +89,30 @@ async function main() {
 	console.log(
 		`Read 1 is about ${Math.ceil((gather.system.length + gather.user.length) / 3.6)} tokens in.`
 	);
+	// The same free read the app does: titles of the tasks and documents a bare-word entry came from.
+	const describe = (keys: string[]) => readTidyRecordInfo(db, keys);
 	if (!run) {
 		writeFileSync(file('gather-prompt.txt'), `${gather.system}\n\n${gather.user}`);
+		// The sort prompt as it would be built from the free net alone (no name read): free.
+		const stop = new Error('dry run stops before the sort read');
+		await proposeTidy(
+			graph,
+			entityId,
+			async (step, prompt) => {
+				if (step === 'gather') return { related: [] };
+				writeFileSync(
+					file('sort-prompt-free-net.txt'),
+					`${prompt.system}\n\n${prompt.user}`
+				);
+				throw stop;
+			},
+			undefined,
+			describe
+		).catch((err) => {
+			if (err !== stop) throw err;
+		});
 		console.log(
-			`Dry run: nothing was sent. The first prompt is in ${outDir}. Add --run for the paid reads (needs the owner's OK).`
+			`Dry run: nothing was sent. The first prompt, and the sort prompt from the free net alone, are in ${outDir}. Add --run for the paid reads (needs the owner's OK).`
 		);
 		return;
 	}
@@ -99,37 +120,43 @@ async function main() {
 	const { SmartLLMService } = await import('../src/lib/services/smart-llm-service');
 	const llm = new SmartLLMService();
 	const spend: Array<{ step: string; model: string; in: number; out: number; usd: number }> = [];
-	const proposal = await proposeTidy(graph, entityId, async (step, prompt) => {
-		writeFileSync(file(`${step}-prompt.txt`), `${prompt.system}\n\n${prompt.user}`);
-		if (existsSync(file(`${step}-answer.json`)))
-			return JSON.parse(readFileSync(file(`${step}-answer.json`), 'utf8'));
-		if (replay) throw new Error(`No saved answer for the ${step} read: nothing was sent`);
-		const started = Date.now();
-		const raw = await llm.getJSONResponse<unknown>({
-			systemPrompt: prompt.system,
-			userPrompt: prompt.user,
-			userId: owner,
-			profile: 'fast',
-			temperature: 0.1,
-			reasoning: { enabled: false },
-			maxTokens: 8000,
-			timeoutMs: 120_000,
-			operationType: `knowledge_tidy_${step}`,
-			metadata: { entityId, tryOut: true },
-			spendLimit: { maxCostUsd: CAPS[step] },
-			onUsage: (usage) =>
-				void spend.push({
-					step,
-					model: usage.model,
-					in: usage.promptTokens,
-					out: usage.completionTokens,
-					usd: usage.totalCost
-				})
-		});
-		writeFileSync(file(`${step}-answer.json`), JSON.stringify(raw, null, 1));
-		console.log(`  ${step}: answered in ${Date.now() - started} ms`);
-		return raw;
-	});
+	const proposal = await proposeTidy(
+		graph,
+		entityId,
+		async (step, prompt) => {
+			writeFileSync(file(`${step}-prompt.txt`), `${prompt.system}\n\n${prompt.user}`);
+			if (existsSync(file(`${step}-answer.json`)))
+				return JSON.parse(readFileSync(file(`${step}-answer.json`), 'utf8'));
+			if (replay) throw new Error(`No saved answer for the ${step} read: nothing was sent`);
+			const started = Date.now();
+			const raw = await llm.getJSONResponse<unknown>({
+				systemPrompt: prompt.system,
+				userPrompt: prompt.user,
+				userId: owner,
+				profile: 'fast',
+				temperature: 0.1,
+				reasoning: { enabled: false },
+				maxTokens: 8000,
+				timeoutMs: 120_000,
+				operationType: `knowledge_tidy_${step}`,
+				metadata: { entityId, tryOut: true },
+				spendLimit: { maxCostUsd: CAPS[step] },
+				onUsage: (usage) =>
+					void spend.push({
+						step,
+						model: usage.model,
+						in: usage.promptTokens,
+						out: usage.completionTokens,
+						usd: usage.totalCost
+					})
+			});
+			writeFileSync(file(`${step}-answer.json`), JSON.stringify(raw, null, 1));
+			console.log(`  ${step}: answered in ${Date.now() - started} ms`);
+			return raw;
+		},
+		undefined,
+		describe
+	);
 	writeFileSync(file('proposal.json'), JSON.stringify(proposal, null, 1));
 	print(proposal);
 

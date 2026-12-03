@@ -98,8 +98,16 @@
 	// svelte-ignore state_referenced_locally
 	let attention = $state<TodayAttention | null>(data.attention ?? null);
 	let refreshing = $state(false);
-	let changesFeed = $state<WhatChangedFeed | null>(null);
-	let changesSince = $state<string | null>(null);
+	// "What changed" arrives with the page: settled (a feed or null), or still streaming in on
+	// the same response when it took longer than the rest of Today.
+	// svelte-ignore state_referenced_locally
+	const initialChanges = data.changes;
+	let changesFeed = $state<WhatChangedFeed | null>(
+		initialChanges instanceof Promise ? null : (initialChanges ?? null)
+	);
+	// The server anchors "since you were here" (cookies) and refreshes reuse that anchor.
+	// svelte-ignore state_referenced_locally
+	let changesSince = $state<string | null>(data.changesSince ?? null);
 
 	// Session-local done tracking: tasks stay visible with a strike-through so the
 	// day keeps its shape (and the action can be undone) until the next refresh.
@@ -1018,28 +1026,28 @@
 		}
 	}
 
-	// "Since you were here": anchored to the previous visit (localStorage), held
-	// steady across reloads within a browser session (sessionStorage) so the list
-	// doesn't vanish on refresh. Clamped server-side to a 7-day window.
-	const LAST_VISIT_KEY = 'buildos:today:last-visit-at';
-	const SESSION_SINCE_KEY = 'buildos:today:changes-since';
-
-	function resolveChangesSince(): string {
-		const fallback = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-		try {
-			const sessionSince = sessionStorage.getItem(SESSION_SINCE_KEY);
-			if (sessionSince) return sessionSince;
-			const since = localStorage.getItem(LAST_VISIT_KEY) ?? fallback;
-			sessionStorage.setItem(SESSION_SINCE_KEY, since);
-			return since;
-		} catch {
-			return fallback;
-		}
-	}
-
 	// Receipt-viewed fires once per page view, on the first non-empty render —
 	// loadChanges() also reruns after chat/inbox/task modals close.
 	let receiptViewTracked = false;
+	// Set once a client refresh lands, so a late server stream can't overwrite newer data.
+	let changesRefreshed = false;
+
+	function showChanges(next: WhatChangedFeed) {
+		changesFeed = next;
+		if (!receiptViewTracked && next.entries.length > 0) {
+			receiptViewTracked = true;
+			trackLoopEvent('loop_receipt_viewed', 'today', {
+				source_type: 'what_changed',
+				entry_count: next.entries.length,
+				project_count: new Set(next.entries.map((entry) => entry.project_id)).size,
+				total_log_count: next.totalLogCount,
+				truncated: next.truncated,
+				since_hours: Math.round(
+					(Date.now() - new Date(next.since).getTime()) / (60 * 60 * 1000)
+				)
+			});
+		}
+	}
 
 	async function loadChanges() {
 		if (!changesSince) return;
@@ -1049,35 +1057,27 @@
 			);
 			if (!response.ok) return;
 			const result = await requireApiData<{ feed: WhatChangedFeed }>(response);
-			changesFeed = result.feed;
-			if (!receiptViewTracked && result.feed.entries.length > 0) {
-				receiptViewTracked = true;
-				trackLoopEvent('loop_receipt_viewed', 'today', {
-					source_type: 'what_changed',
-					entry_count: result.feed.entries.length,
-					project_count: new Set(result.feed.entries.map((entry) => entry.project_id))
-						.size,
-					total_log_count: result.feed.totalLogCount,
-					truncated: result.feed.truncated,
-					since_hours: Math.round(
-						(Date.now() - new Date(result.feed.since).getTime()) / (60 * 60 * 1000)
-					)
-				});
-			}
+			changesRefreshed = true;
+			showChanges(result.feed);
 		} catch {
 			// Best-effort module; keep whatever we last showed.
 		}
 	}
 
 	onMount(() => {
-		void ensureTodaysBrief({ user: briefUser, supabaseClient: supabase });
-		changesSince = resolveChangesSince();
-		try {
-			localStorage.setItem(LAST_VISIT_KEY, new Date().toISOString());
-		} catch {
-			// Storage unavailable (private mode etc.) — the 24h fallback covers it.
+		// A finished brief needs no ensure request; unknown (undefined) or none yet (null) does.
+		if (!data.briefChip) void ensureTodaysBrief({ user: briefUser, supabaseClient: supabase });
+		if (initialChanges instanceof Promise) {
+			void initialChanges.then((streamed) => {
+				if (streamed && !changesRefreshed) showChanges(streamed);
+			});
+		} else if (initialChanges) {
+			showChanges(initialChanges);
+		} else {
+			// The server couldn't load it: fall back to asking once from here.
+			changesSince ??= new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+			void loadChanges();
 		}
-		loadChanges();
 		trackLoopEvent('loop_surface_shown', 'today', {
 			loaded: !!feed,
 			event_count: eventCount,
@@ -1612,6 +1612,7 @@
 							<ErrorBoundary area="today-brief-widget">
 								<DashboardBriefWidget
 									user={briefUser}
+									initialBrief={data.briefChip}
 									onviewbrief={openBrief}
 									onpreloadbrief={preloadBriefModals}
 								/>

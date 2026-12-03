@@ -57,7 +57,10 @@ import {
 } from '@buildos/agentic-chat-runtime/loop';
 import { runWithAbortableDeadline, throwIfAborted } from '../shared/abortable-deadline';
 import {
+	createWorkerDocumentDraftCheckersFactoryFromEnv,
 	createWorkerDocumentDrafterFactoryFromEnv,
+	type WorkerDocumentDraftCheckersFactory,
+	type WorkerDocumentDraftUsage,
 	type WorkerDocumentDrafterFactory
 } from './document-drafter-port';
 import type { AgenticChatReadToolPortV1 } from '../turn/executor-contracts';
@@ -405,6 +408,7 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 	private readonly embeddings: AgenticChatEmbeddingsPortV1 | undefined;
 	private readonly pdfPageVision: PdfPageVisionV1 | undefined;
 	private readonly documentDrafter: WorkerDocumentDrafterFactory | undefined;
+	private readonly documentDraftCheckers: WorkerDocumentDraftCheckersFactory | undefined;
 	private readonly verifyArchiveState: (input: {
 		userId: string;
 		projectId: string | null;
@@ -451,6 +455,8 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 			pdfPageVision?: PdfPageVisionV1 | null;
 			/** Drafts for propose_document_changes; `null` turns it off. Defaults from the environment. */
 			documentDrafter?: WorkerDocumentDrafterFactory | null;
+			/** Null turns the line-by-line check of drafts off (drafts are then shown unchecked). */
+			documentDraftCheckers?: WorkerDocumentDraftCheckersFactory | null;
 			securityNow?: () => number;
 			maxTurnSecurityStates?: number;
 			maxTurnSecurityStatesPerUser?: number;
@@ -542,6 +548,14 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 			options.documentDrafter === null
 				? undefined
 				: (options.documentDrafter ?? createWorkerDocumentDrafterFactoryFromEnv());
+		// A caller that supplies its own drafter (a test) gets checkers only if it supplies them.
+		this.documentDraftCheckers =
+			options.documentDraftCheckers === null
+				? undefined
+				: (options.documentDraftCheckers ??
+					(options.documentDrafter === undefined
+						? createWorkerDocumentDraftCheckersFactoryFromEnv()
+						: undefined));
 		this.verifyArchiveState =
 			options.verifyArchiveState ??
 			((input) =>
@@ -673,16 +687,14 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 					embeddings: this.embeddings,
 					...(this.pdfPageVision ? { pdfPageVision: this.pdfPageVision } : {}),
 					...(this.documentDrafter && toolName === DOCUMENT_CHANGES_TOOL_NAME
-						? {
-								documentDrafter: this.documentDrafter({
-									userId: input.executionInput.claim.userId,
-									sessionId: input.executionInput.claim.sessionId,
-									turnRunId,
-									projectId: focusProjectIdFromRequest(
-										input.executionInput.requestPayload
-									)
-								})
-							}
+						? this.documentDraftPorts({
+								userId: input.executionInput.claim.userId,
+								sessionId: input.executionInput.claim.sessionId,
+								turnRunId,
+								projectId: focusProjectIdFromRequest(
+									input.executionInput.requestPayload
+								)
+							})
 						: {}),
 					focusProjectId: focusProjectIdFromRequest(input.executionInput.requestPayload),
 					// The card rail: the row this call persists under is the card's id.
@@ -1196,6 +1208,16 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 		}
 		if (!(await review))
 			throw providerError('read_tool_egress_provenance_required', 'permanent');
+	}
+
+	/** The drafter and, when there are any, the checkers for one propose_document_changes call. */
+	private documentDraftPorts(usage: WorkerDocumentDraftUsage) {
+		return {
+			documentDrafter: this.documentDrafter!(usage),
+			...(this.documentDraftCheckers
+				? { documentDraftCheckers: this.documentDraftCheckers(usage) }
+				: {})
+		};
 	}
 
 	private accessAdapterFor(userId: string): AgenticChatToolAccessPortV1 {

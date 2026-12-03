@@ -69,7 +69,8 @@ describe('prepareTaskUpdateRelationshipPlan', () => {
 				options: {
 					mode: 'replace',
 					explicitKinds: ['milestone'],
-					skipContainment: true
+					skipContainment: true,
+					onlyReplaceKinds: ['milestone']
 				}
 			})
 		);

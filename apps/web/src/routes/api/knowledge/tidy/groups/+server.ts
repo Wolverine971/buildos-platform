@@ -2,11 +2,13 @@
 //
 // Organizations that look like one thing under several names, grouped (tasker 174). Free: name
 // comparisons over the owner's own list, no model, nothing saved. The /knowledge page shows the
-// count and the biggest groups, each with a way into Tidy up.
+// count and the biggest groups, each with a way into Tidy up. Also free: organizations that look
+// like a person you have ("Saved as the wrong kind?", wrong-kind.server.ts).
 import type { RequestHandler } from './$types';
 import { ApiResponse } from '$lib/utils/api-response';
 import { groupSimilarOrgs } from '@buildos/shared-agent-ops/knowledge';
 import { knowledgeDb } from '$lib/server/knowledge/knowledge.server';
+import { readWrongKind } from '$lib/server/knowledge/wrong-kind.server';
 
 const SHOWN = 12;
 const PAGE = 1000;
@@ -60,7 +62,11 @@ export const GET: RequestHandler = async ({ locals }) => {
 			for (const row of (data ?? []) as Array<{ entity_id: string }>)
 				mentions.set(row.entity_id, (mentions.get(row.entity_id) ?? 0) + 1);
 		}
+		// A nicety beside the groups: a failed read only means that list is not shown.
+		const wrongKind = await readWrongKind(db, user.id).catch(() => []);
 		return ApiResponse.success({
+			wrong_kind: wrongKind.slice(0, SHOWN),
+			wrong_kind_total: wrongKind.length,
 			total: groups.length,
 			groups: shown.map((group) => {
 				const entry = [...group.ids].sort(

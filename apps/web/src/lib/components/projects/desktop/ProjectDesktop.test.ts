@@ -318,12 +318,28 @@ function renderDesktop({
 	return { onPatch, onOpenFull, onDataChanged };
 }
 
+/** A project that holds others is a folder: a tap opens it, Open goes on to its card. */
+async function openFolderCard(name = 'Wayne Strategies') {
+	await fireEvent.click(screen.getByRole('link', { name: new RegExp(`^${name}`) }));
+	const sheet = await screen.findByRole('dialog', { name });
+	await fireEvent.click(within(sheet).getByRole('link', { name: new RegExp(`^Open ${name}`) }));
+}
+
+/** Order and view sit behind one Arrange button. */
+async function arrange(choice: 'Icons' | 'List' | 'Recent' | 'By activity') {
+	const [button] = screen.getAllByRole('button', { name: /^Arrange projects/ });
+	await fireEvent.click(button!);
+	await fireEvent.click(screen.getByRole('button', { name: choice }));
+}
+
 describe('ProjectDesktop', () => {
 	beforeEach(() => {
 		page.state = {};
 		localStorage.clear();
 		vi.stubGlobal('fetch', fetchMock);
 		Element.prototype.scrollIntoView = vi.fn();
+		// The folder sheet's scroll lock restores the page position on close.
+		window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
 		vi.stubGlobal(
 			'ResizeObserver',
 			class {
@@ -352,25 +368,23 @@ describe('ProjectDesktop', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("opens a nested project directly from its parent's box on the grid", async () => {
+	it('draws a project that holds others as one folder tile that opens as a sheet', async () => {
 		renderDesktop();
 
-		expect(
-			screen.getByRole('link', {
-				name: 'Wayne Strategies, Moving, holds 1 project, 10 open tasks, 3 docs'
-			})
-		).toBeTruthy();
-		const folder = screen.getByRole('region', { name: 'Projects inside Wayne Strategies' });
-		const child = within(folder).getByRole('link', {
-			name: /^Redline, inside Wayne Strategies/
+		const folder = screen.getByRole('link', {
+			name: 'Wayne Strategies, Moving, holds 1 project, 10 open tasks, 3 docs. Opens as a folder'
 		});
-		expect(child.getAttribute('href')).toBe('/projects/redline');
-		expect(child.closest('[data-drop-id]')?.getAttribute('data-drop-id')).toBe('redline');
+		// One cell: the folder's own icon large, the project inside small beside it.
+		expect(folder.querySelectorAll('.mini')).toHaveLength(2);
+		expect(folder.querySelector('.mini.lead.pulse-moving')).toBeTruthy();
+		expect(folder.getAttribute('data-drop-id')).toBe('ws');
+		// The project inside isn't a tile of its own on the grid.
+		expect(screen.queryByRole('link', { name: /^Redline/ })).toBeNull();
 		const nine = screen.getByRole('link', {
 			name: '9takes, Being shaped · 11 overdue, 34 open tasks, 0 docs'
 		});
-		// Overdue lives in the tile's task bar and its label, not a red count bubble.
-		expect(nine.querySelector('.badge')).toBeNull();
+		// Overdue: a red count in the corner on phones (CSS), the task bar on wider screens.
+		expect(nine.querySelector('.due')?.textContent).toBe('11');
 		expect(nine.querySelector('.seg.overdue')).toBeTruthy();
 		// The color legend sits under the tiles, after the last project.
 		const key = screen.getByRole('group', { name: 'What the colors mean' });
@@ -378,15 +392,24 @@ describe('ProjectDesktop', () => {
 		expect(
 			lastTile.compareDocumentPosition(key) & Node.DOCUMENT_POSITION_FOLLOWING
 		).toBeTruthy();
-		expect(screen.getAllByRole('link', { name: /^Redline/ })).toHaveLength(1);
+
+		await fireEvent.click(folder);
+		expect(page.state.desktopCard).toBeUndefined();
+		const sheet = await screen.findByRole('dialog', { name: 'Wayne Strategies' });
+		expect(within(sheet).getByRole('link', { name: /^Open Wayne Strategies/ })).toBeTruthy();
+		const child = within(sheet).getByRole('link', {
+			name: /^Redline, inside Wayne Strategies/
+		});
+		expect(child.getAttribute('href')).toBe('/projects/redline');
 		await fireEvent.click(child);
 		expect(page.state.desktopCard).toBe('redline');
 		expect(await screen.findByRole('heading', { name: 'Redline' })).toBeTruthy();
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		page.state = {};
-		await waitFor(() => expect(document.activeElement).toBe(child));
+		await waitFor(() => expect(document.activeElement).toBe(folder));
 	});
 
-	it('shows four nested projects as small tiles, opens all nine with their names, then restores the filtered preview', async () => {
+	it('draws four projects inside and counts the rest, filter matches first; the sheet lists all', async () => {
 		const parent = PROJECTS[0]!;
 		const kids = Array.from({ length: 9 }, (_, i) =>
 			project(`child-${i}`, `Child ${i}`, {
@@ -402,88 +425,66 @@ describe('ProjectDesktop', () => {
 				}
 			})
 		);
-		const other = project('other', 'Other parent');
-		const otherChild = project('other-child', 'Other child', { parent_project_id: other.id });
-		renderDesktop({
-			projects: [parent, ...kids, other, otherChild],
-			visible: [...kids.slice(1), other, otherChild]
-		});
-		const folder = within(
-			screen.getByRole('region', { name: 'Projects inside Wayne Strategies' })
-		);
-		const hrefs = () =>
-			folder
-				.getAllByRole('link', { name: /^Child/ })
-				.map((link) => link.getAttribute('href'));
-		const preview = [
-			'/projects/child-1',
-			'/projects/child-2',
-			'/projects/child-3',
-			'/projects/child-4'
-		];
-		expect(hrefs()).toEqual(preview);
+		renderDesktop({ projects: [parent, ...kids], visible: kids.slice(1) });
+		const folder = screen.getByRole('link', { name: /^Wayne Strategies/ });
+		const minis = [...folder.querySelectorAll('.mini')];
+		// The lead, Child 1 to 4 (Child 0 is filtered out, so it goes last), then "+5".
+		expect(minis).toHaveLength(6);
+		expect(minis.at(-1)?.textContent).toBe('+5');
+		expect(minis[1]!.classList.contains('pulse-moving')).toBe(true);
 
-		// Closed, nested projects are small tiles without names; the parent keeps its own.
-		const previewChild = folder.getByRole('link', { name: /^Child 1,/ });
-		expect(previewChild.querySelector('.pulse-moving')).toBeTruthy();
-		expect(previewChild.querySelector('.label')).toBeNull();
-		const open = folder.getByRole('button', { name: 'Show all 9 projects' });
-		expect(open.textContent?.trim()).toBe('9 projects');
-		expect(open.getAttribute('aria-expanded')).toBe('false');
-		await fireEvent.click(open);
-		expect(page.state.desktopCard).toBeUndefined();
-		expect(pushState).not.toHaveBeenCalled();
-		const close = await folder.findByRole('button', { name: 'Show fewer projects' });
-		expect(close.getAttribute('aria-expanded')).toBe('true');
-		await waitFor(() => expect(document.activeElement).toBe(close));
-		expect(folder.getAllByRole('link', { name: /^Child/ })).toHaveLength(9);
-		// One nested project sits beside its parent with its name; there is nothing to open.
-		const lone = within(screen.getByRole('region', { name: 'Projects inside Other parent' }));
-		expect(lone.queryByRole('button')).toBeNull();
-		expect(lone.getByRole('link', { name: /^Other child/ }).textContent).toContain(
-			'Other child'
-		);
-		expect(
-			folder.getByRole('link', { name: /^Child 0,/ }).querySelector('.pulse-shaping')
-		).toBeTruthy();
-		const last = folder.getByRole('link', { name: /^Child 8,/ });
-		expect(last.textContent).toContain('Child 8');
-		for (const bucket of ['overdue', 'in_progress', 'scheduled', 'backlog']) {
-			expect(last.querySelector(`.track .seg.${bucket}`)).toBeTruthy();
-		}
+		await fireEvent.click(folder);
+		const sheet = await screen.findByRole('dialog', { name: 'Wayne Strategies' });
+		expect(within(sheet).getAllByRole('link', { name: /^Child/ })).toHaveLength(9);
+		const last = within(sheet).getByRole('link', { name: /^Child 8,/ });
 		expect(last.getAttribute('aria-label')).toContain('8 overdue');
 		await fireEvent.click(last);
 		expect(page.state.desktopCard).toBe('child-8');
-		page.state = {};
-		await waitFor(() => expect(document.activeElement).toBe(last));
-		await fireEvent.click(close);
-		expect(
-			(await folder.findByRole('button', { name: 'Show all 9 projects' })).getAttribute(
-				'aria-expanded'
-			)
-		).toBe('false');
-		expect(hrefs()).toEqual(preview);
+	});
+
+	it('lists projects as rows that open the projects inside under them', async () => {
+		renderDesktop();
+		await arrange('List');
+		expect(localStorage.getItem('projects-desktop-view')).toBe('list');
+
+		const rows = screen.getAllByRole('listitem');
+		// Same activity time for all three, so they fall back to name order.
+		expect(rows.map((row) => row.querySelector('.row-name')?.textContent)).toEqual([
+			'9takes',
+			'Shared Thing',
+			'Wayne Strategies'
+		]);
+		expect(rows[2]!.querySelector('.row-meta')?.textContent).toMatch(/^1 inside · updated /);
+		expect(rows[0]!.querySelector('.row-due')?.textContent).toBe('11');
+
+		const toggle = screen.getByRole('button', {
+			name: 'Show 1 project inside Wayne Strategies'
+		});
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(toggle);
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		const child = await screen.findByRole('link', { name: /^Redline/ });
+		expect(child.closest('.row')?.classList.contains('nested')).toBe(true);
+		await fireEvent.click(child);
+		expect(page.state.desktopCard).toBe('redline');
 	});
 
 	it('shows search matches as individual tiles and keeps the parent name on matching children', () => {
 		renderDesktop({ visible: PROJECTS.slice(0, 2), searching: true });
-		expect(
-			screen.queryByRole('region', { name: 'Projects inside Wayne Strategies' })
-		).toBeNull();
+		expect(screen.queryByRole('link', { name: /Opens as a folder/ })).toBeNull();
 		expect(screen.getByRole('link', { name: /^Redline/ }).textContent).toContain(
 			'in Wayne Strategies'
 		);
 		expect(screen.getAllByRole('link', { name: /^Redline/ })).toHaveLength(1);
 	});
 
-	it('previews completed children beside their parent in the Completed group', async () => {
+	it('keeps completed children in their folder in the Completed group', async () => {
 		const family = PROJECTS.slice(0, 2).map((p) => ({ ...p, state_key: 'completed' as const }));
 		renderDesktop({ projects: family, visible: [], completed: family });
 		await fireEvent.click(screen.getByRole('button', { name: /Completed/ }));
-		const folder = within(
-			screen.getByRole('region', { name: 'Projects inside Wayne Strategies' })
-		);
-		expect(folder.getByRole('link', { name: /^Redline/ })).toBeTruthy();
+		await fireEvent.click(screen.getByRole('link', { name: /^Wayne Strategies/ }));
+		const sheet = await screen.findByRole('dialog', { name: 'Wayne Strategies' });
+		expect(within(sheet).getByRole('link', { name: /^Redline/ })).toBeTruthy();
 	});
 
 	it('nests a project from the keyboard: M, pick, confirm, then Undo', async () => {
@@ -520,7 +521,7 @@ describe('ProjectDesktop', () => {
 	it('groups tiles by what actually happened', async () => {
 		renderDesktop();
 
-		await fireEvent.click(screen.getByRole('button', { name: 'By activity' }));
+		await arrange('By activity');
 
 		const headings = screen
 			.getAllByRole('heading', { level: 2 })
@@ -554,7 +555,7 @@ describe('ProjectDesktop', () => {
 
 		const workspace = await open('Workspace');
 		await minimize(workspace);
-		await fireEvent.click(screen.getByRole('link', { name: /^Wayne Strategies/ }));
+		await openFolderCard();
 		const parent = await open('Project');
 		expect(parent).toHaveAttribute('data-entity', 'ws');
 		await minimize(parent);
@@ -586,7 +587,7 @@ describe('ProjectDesktop', () => {
 	it('opens a card in shallow history and moves a doc with its nested docs', async () => {
 		const { onPatch } = renderDesktop();
 
-		await fireEvent.click(screen.getByRole('link', { name: /^Wayne Strategies/ }));
+		await openFolderCard();
 		// The card's address can be refreshed or shared (tasker 159).
 		expect(pushState).toHaveBeenCalledWith('/projects?open=project:ws', {
 			desktopCard: 'ws',
@@ -799,7 +800,7 @@ describe('ProjectDesktop', () => {
 		const tile = screen.getByRole('link', { name: /^Wayne Strategies/ });
 		const home = tile.closest<HTMLElement>('.home')!;
 
-		await fireEvent.click(tile);
+		await openFolderCard();
 		await screen.findByRole('heading', { name: 'Wayne Strategies' });
 		// Hidden under the card (so nothing in it can be reached), not removed.
 		expect(home.hidden).toBe(true);

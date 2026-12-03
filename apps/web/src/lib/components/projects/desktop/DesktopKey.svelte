@@ -6,9 +6,13 @@
 <script lang="ts">
 	import './desktop-colors.css';
 	import { PULSES, PULSE_META, TASK_BUCKETS, TASK_BUCKET_LABEL } from './desktop-signals';
+
+	/** List rows carry a red overdue count, not the task bar, so the key explains that. */
+	let { bars = true }: { bars?: boolean } = $props();
 </script>
 
 <div
+	class:no-bars={!bars}
 	class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 text-xs text-muted-foreground"
 	aria-label="What the colors mean"
 	role="group"
@@ -24,9 +28,9 @@
 			</span>
 		{/each}
 	</span>
-	<span class="font-medium text-foreground">Tasks</span>
+	<span class="bars-key font-medium text-foreground">Tasks</span>
 	<span
-		class="flex flex-wrap items-center gap-x-3 gap-y-1"
+		class="bars-key flex flex-wrap items-center gap-x-3 gap-y-1"
 		title="The bar is open tasks, longer means more than your other projects"
 	>
 		{#each TASK_BUCKETS as bucket (bucket)}
@@ -40,6 +44,9 @@
 			</span>
 		{/each}
 	</span>
+	<!-- Phones swap the bar for a red count in the tile's corner. -->
+	<span class="due-key font-medium text-foreground">Tasks</span>
+	<span class="due-key inline-flex items-center gap-1.5"><i class="due">3</i>overdue</span>
 </div>
 
 <style>
@@ -81,5 +88,35 @@
 	}
 	.backlog {
 		background: hsl(var(--desk-backlog));
+	}
+	.due {
+		display: inline-grid;
+		place-items: center;
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px;
+		border-radius: 99px;
+		background: hsl(var(--destructive));
+		color: hsl(var(--destructive-foreground));
+		font-size: 10px;
+		font-style: normal;
+		font-weight: 600;
+	}
+	.due-key {
+		display: none;
+	}
+	@media (max-width: 639px) {
+		.bars-key {
+			display: none;
+		}
+		.due-key {
+			display: inline-flex;
+		}
+	}
+	.no-bars .bars-key {
+		display: none;
+	}
+	.no-bars .due-key {
+		display: inline-flex;
 	}
 </style>

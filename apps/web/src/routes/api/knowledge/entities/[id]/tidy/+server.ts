@@ -1,7 +1,9 @@
 // apps/web/src/routes/api/knowledge/entities/[id]/tidy/+server.ts
 //
 // "Tidy up around this organization" (tasker 174).
-//   GET   free: how many runs are left today and what one costs, for the screen before the press.
+//   GET   free: how many runs are left today and what one costs, for the screen before the press,
+//         and whether this organization looks like a person you have ("Holland" and Steve
+//         Holland): name fields and shared records only, no model. Null when it does not.
 //   POST  PAID: two or three small model reads; answers with a proposal. Changes nothing.
 //         With ?stream=1 the answer is a server-sent event stream: one {type:'progress', ...} per
 //         step as it happens, then {type:'done', data} or {type:'error', status, message}.
@@ -16,6 +18,7 @@ import {
 	runTidy,
 	tidyRunsToday
 } from '$lib/server/knowledge/tidy.server';
+import { readWrongKind } from '$lib/server/knowledge/wrong-kind.server';
 
 const FAILED_READ = 'The read did not finish, so there is nothing to review. Nothing was changed.';
 
@@ -27,11 +30,16 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!user) return ApiResponse.unauthorized('Authentication required');
 	if (!UUID_PATTERN.test(params.id)) return ApiResponse.badRequest('Invalid id');
 	try {
-		const used = await tidyRunsToday(knowledgeDb(createAdminSupabaseClient()), user.id);
+		const [used, wrongKind] = await Promise.all([
+			tidyRunsToday(knowledgeDb(createAdminSupabaseClient()), user.id),
+			// A nicety: if it cannot be read, the screen just says what kind the entry is.
+			readWrongKind(knowledgeDb(locals.supabase), user.id, params.id).catch(() => [])
+		]);
 		return ApiResponse.success({
 			runs_left: Math.max(0, TIDY_DAILY_RUNS - used),
 			daily_runs: TIDY_DAILY_RUNS,
-			estimate_usd: TIDY_ESTIMATE_USD
+			estimate_usd: TIDY_ESTIMATE_USD,
+			wrong_kind: wrongKind[0] ?? null
 		});
 	} catch (error) {
 		return ApiResponse.internalError(error, "Could not check today's tidy-ups");

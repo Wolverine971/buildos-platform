@@ -53,6 +53,7 @@
 	import KnowledgeMergeDialog from '$lib/components/knowledge/KnowledgeMergeDialog.svelte';
 	import KnowledgeNameMentions from '$lib/components/knowledge/KnowledgeNameMentions.svelte';
 	import KnowledgeCleanup from '$lib/components/knowledge/KnowledgeCleanup.svelte';
+	import KnowledgeWrongKind from '$lib/components/knowledge/KnowledgeWrongKind.svelte';
 	import KnowledgeSourceTags from '$lib/components/knowledge/KnowledgeSourceTags.svelte';
 	import KnowledgeReviewDetails from '$lib/components/knowledge/KnowledgeReviewDetails.svelte';
 	import KnowledgeReviewWhy from '$lib/components/knowledge/KnowledgeReviewWhy.svelte';
@@ -234,7 +235,11 @@
 	let filtersOpen = $state(false);
 	/** The Tidy up panel: duplicates, company places, the one-at-a-time clean up. */
 	let tidyOpen = $state(false);
-	const tidyCount = $derived(reviewCount + (companyLocate.tray?.open_questions ?? 0));
+	const tidyCount = $derived(
+		reviewCount +
+			(companyLocate.tray?.open_questions ?? 0) +
+			(lookAlikes?.wrong_kind_total ?? 0)
+	);
 	let chatOpen = $state(false);
 	let chatDraft = $state('');
 	let chatFocus = $state<KnowledgeFocusRef | null>(null);
@@ -1483,6 +1488,41 @@
 									<div class="min-w-0 flex-1">{@render lookAlikeStrip()}</div>
 								</div>
 							{/if}
+							{#if lookAlikes?.wrong_kind?.length}
+								<div class="flex items-start gap-3 px-3 py-2">
+									<Users
+										class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+										aria-hidden="true"
+									/>
+									<div class="flex min-w-0 flex-1 flex-col gap-2">
+										<p class="text-sm text-foreground">
+											Saved as the wrong kind?
+											<span class="text-muted-foreground"
+												>· {(
+													lookAlikes.wrong_kind_total ??
+													lookAlikes.wrong_kind.length
+												).toLocaleString()}
+												{(lookAlikes.wrong_kind_total ??
+													lookAlikes.wrong_kind.length) === 1
+													? 'organization looks'
+													: 'organizations look'} like a person you have</span
+											>
+										</p>
+										{#each lookAlikes.wrong_kind as suspect (suspect.org_id)}
+											<div {@attach staggerIn()}>
+												<KnowledgeWrongKind
+													{suspect}
+													compact
+													onResolved={(answer) =>
+														answer === 'merged'
+															? onTidied({ merged_ids: [suspect.org_id] })
+															: void refreshLookAlikes()}
+												/>
+											</div>
+										{/each}
+									</div>
+								</div>
+							{/if}
 							<div class="flex items-center gap-3 px-3 py-2">
 								<ListChecks
 									class="h-4 w-4 shrink-0 text-muted-foreground"
@@ -2230,6 +2270,11 @@
 			entity={tidyEntity}
 			onClose={() => (tidyFor = null)}
 			onDone={onTidied}
+			onMergedInto={(personId) => {
+				tidyFor = null;
+				onTidied({ merged_ids: [tidyEntity.id] });
+				open(personId);
+			}}
 		/>
 	{:catch}
 		<Modal isOpen={true} onClose={() => (tidyFor = null)} title="Tidy up" size="sm">

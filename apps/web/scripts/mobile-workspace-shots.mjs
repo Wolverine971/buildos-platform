@@ -5,7 +5,7 @@
 // background work the fixture queues is dropped.
 //
 //   node apps/web/scripts/mobile-workspace-shots.mjs --base http://localhost:5190 \
-//     --out /abs/dir [--keep] [--wide] [--only workspace,folder,select,project,child]
+//     --out /abs/dir [--keep] [--wide] [--only workspace,folder,list,select,project,child]
 //
 // Seeds a folder project with three projects inside it, two loose projects (one with a very
 // long title), a few tasks and a document, then saves iPhone 14 screenshots of each screen and
@@ -27,7 +27,7 @@ const out = arg('--out', '/tmp/mobile-workspace');
 const keep = args.includes('--keep');
 // --wide: the same walk at laptop size, to check a phone fix didn't move the wide layout.
 const wide = args.includes('--wide');
-const only = arg('--only', 'workspace,folder,select,project,child').split(',');
+const only = arg('--only', 'workspace,folder,list,select,project,child').split(',');
 mkdirSync(out, { recursive: true });
 const admin = createAdmin(env);
 const PREFIX = 'MWS · ';
@@ -193,7 +193,7 @@ async function shot(page, name, full = false) {
 }
 
 try {
-	if (only.includes('workspace') || only.includes('folder') || only.includes('select')) {
+	if (['workspace', 'folder', 'list', 'select'].some((step) => only.includes(step))) {
 		const page = await freshPage();
 		await page.goto(`${base}/projects`, { waitUntil: 'domcontentloaded', timeout: 90000 });
 		await page
@@ -215,17 +215,41 @@ try {
 		}
 
 		if (only.includes('folder')) {
-			const folderTile = page.getByText(`${PREFIX}Marketing`).first();
-			await folderTile.scrollIntoViewIfNeeded();
+			// A project holding others is one folder tile; a tap opens it as a sheet.
+			const folderTile = page.getByRole('link', { name: /Opens as a folder/ }).first();
+			if (await folderTile.count()) {
+				await folderTile.scrollIntoViewIfNeeded();
+				await folderTile.click();
+				await page.getByRole('dialog').first().waitFor({ timeout: 15000 });
+			} else console.log('no folder tile found');
+			await page.waitForTimeout(900);
+			await overflow(page, 'folder open');
+			await shot(page, '03-folder-open');
+			await page.keyboard.press('Escape');
+			await page.waitForTimeout(600);
+		}
+
+		if (only.includes('list')) {
+			// List view: Arrange → List, then open the folder's row.
+			const arrange = page.getByRole('button', { name: /^Arrange projects/ });
+			const visibleArrange = (await arrange.first().isVisible())
+				? arrange.first()
+				: arrange.last();
+			await visibleArrange.click();
+			await page.getByRole('button', { name: 'List', exact: true }).click();
+			await page.waitForTimeout(900);
+			await shot(page, '03b-list');
 			const toggle = page.locator('[data-family-toggle]').first();
 			if (await toggle.count()) {
 				await toggle.scrollIntoViewIfNeeded();
 				await toggle.click();
-			} else console.log('no folder toggle found');
-			await page.waitForTimeout(1200);
-			await overflow(page, 'folder open');
-			await page.locator('[data-family-toggle]').first().scrollIntoViewIfNeeded();
-			await shot(page, '03-folder-open');
+			} else console.log('no row toggle found');
+			await page.waitForTimeout(900);
+			await overflow(page, 'list open');
+			await shot(page, '03c-list-open', true);
+			// Leave the account on Icons for the next run.
+			await visibleArrange.click();
+			await page.getByRole('button', { name: 'Icons', exact: true }).click();
 		}
 
 		if (only.includes('select')) {

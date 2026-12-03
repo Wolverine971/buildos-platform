@@ -122,6 +122,11 @@
 			"import": "./dist/ontology/containment-organizer.mjs",
 			"require": "./dist/ontology/containment-organizer.js"
 		},
+		"./ontology/link-meaning": {
+			"types": "./dist/ontology/link-meaning.d.ts",
+			"import": "./dist/ontology/link-meaning.mjs",
+			"require": "./dist/ontology/link-meaning.js"
+		},
 		"./ontology/relationship-policy": {
 			"types": "./dist/ontology/relationship-policy.d.ts",
 			"import": "./dist/ontology/relationship-policy.mjs",

@@ -19,7 +19,7 @@
 	import './desktop-colors.css';
 	import '$lib/components/live-work/live-work.css';
 	import type { ProjectListSummary } from '../project-list';
-	import { monogram } from './desktop-model';
+	import { monogram, type FolderFace } from './desktop-model';
 	import { getDesktopLive, getDesktopLook } from './desktop-context';
 	import { TASK_BUCKETS, type TileLook } from './desktop-signals';
 
@@ -31,6 +31,8 @@
 		inside = [],
 		size = 'lg',
 		bar = false,
+		badge = false,
+		face = null,
 		look: given
 	}: {
 		project: Pick<ProjectListSummary, 'id' | 'name' | 'emoji'>;
@@ -39,6 +41,13 @@
 		size?: Size;
 		/** The task bar on a mid-size tile too (the full-size tile always carries it). */
 		bar?: boolean;
+		/**
+		 * Overdue tasks as a red count in the corner, like an app badge. Phones only: there it
+		 * stands in for the task bar, which is too thin to read at that size.
+		 */
+		badge?: boolean;
+		/** Draw the tile as a folder: this project's icon large, the projects inside around it. */
+		face?: FolderFace<Pick<ProjectListSummary, 'id' | 'name' | 'emoji'>> | null;
 		/** Defaults to the look ProjectDesktop computed for this project. */
 		look?: TileLook;
 	} = $props();
@@ -50,8 +59,12 @@
 	const liveAny = $derived(
 		Boolean(live && (live.working > 0 || live.needsYou > 0 || live.people.length > 0))
 	);
-	const folder = $derived(inside.length > 0);
-	const full = $derived((size === 'lg' || (size === 'md' && bar)) && Boolean(look));
+	const folder = $derived(inside.length > 0 && !face);
+	const full = $derived(!face && (size === 'lg' || (size === 'md' && bar)) && Boolean(look));
+	const overdue = $derived(badge && look ? look.mix.overdue : 0);
+	/** One glyph for a small icon inside a folder: its first emoji, else its first letter. */
+	const miniGlyph = (item: Pick<ProjectListSummary, 'name' | 'emoji'>) =>
+		item.emoji?.[0] ?? monogram(item.name).charAt(0);
 	/** Two emojis read at tile sizes; the dock and pickers have room for one. */
 	const glyphs = $derived.by(() => {
 		const emoji = project.emoji;
@@ -61,13 +74,27 @@
 </script>
 
 <span
-	class="tile pulse-{look?.pulse ?? 'none'} font-mono"
+	class="tile pulse-{face ? 'none' : (look?.pulse ?? 'none')} font-mono"
 	class:folder
 	class:full
+	class:folder-face={Boolean(face)}
+	class:has-due={overdue > 0}
 	style:--size="{PX[size]}px"
 	aria-hidden="true"
 >
-	{#if glyphs}
+	{#if face}
+		<span class="face-grid">
+			<span class="mini lead pulse-{look?.pulse ?? 'none'}">{miniGlyph(project)}</span>
+			{#each face.shown as child (child.id)}
+				<span class="mini pulse-{lookUp(child.id)?.pulse ?? 'none'}"
+					>{miniGlyph(child)}</span
+				>
+			{/each}
+			{#if face.more > 0}
+				<span class="mini more">+{face.more}</span>
+			{/if}
+		</span>
+	{:else if glyphs}
 		<span class="mono emoji" class:pair={glyphs.length > 1}>
 			{#each glyphs as glyph, index (index)}<span>{glyph}</span>{/each}
 		</span>
@@ -87,6 +114,9 @@
 				{/each}
 			</span>
 		</span>
+	{/if}
+	{#if overdue > 0}
+		<span class="due">{overdue > 99 ? '99+' : overdue}</span>
 	{/if}
 	{#if live && liveAny}
 		{#if size === 'sm' || size === 'xs'}
@@ -173,6 +203,90 @@
 	.mono {
 		display: grid;
 		place-items: center;
+	}
+	/* A folder: a neutral frosted square, the main project's icon taking the top-left
+	   quarter and the projects inside filling the cells around it, like a phone folder. */
+	.folder-face {
+		--tint: 0.08;
+		padding: calc(var(--size) * 0.09);
+		background-color: hsl(var(--muted));
+		background-image: none;
+		border-color: hsl(var(--border-strong) / 0.5);
+	}
+	.face-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-rows: repeat(3, minmax(0, 1fr));
+		gap: calc(var(--size) * 0.05);
+		width: 100%;
+		height: 100%;
+	}
+	.mini {
+		--tint: 0.18;
+		display: grid;
+		place-items: center;
+		min-width: 0;
+		border-radius: calc(var(--size) * 0.07);
+		border: 1px solid hsl(var(--c) / 0.45);
+		background-color: hsl(var(--card));
+		background-image: linear-gradient(hsl(var(--c) / var(--tint)), hsl(var(--c) / var(--tint)));
+		font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+		font-size: calc(var(--size) * 0.15);
+		line-height: 1;
+		color: hsl(var(--foreground));
+		overflow: hidden;
+	}
+	.mini.lead {
+		grid-column: span 2;
+		grid-row: span 2;
+		border-radius: calc(var(--size) * 0.12);
+		font-size: calc(var(--size) * 0.27);
+	}
+	.mini.more {
+		border-color: hsl(var(--border-strong) / 0.6);
+		background-image: none;
+		font-family: system-ui, sans-serif;
+		font-size: calc(var(--size) * 0.12);
+		font-weight: 600;
+		letter-spacing: -0.02em;
+	}
+	/* The overdue count, phones only (see the badge prop). */
+	.due {
+		display: none;
+		position: absolute;
+		top: -7px;
+		right: -8px;
+		place-items: center;
+		min-width: 20px;
+		height: 20px;
+		box-sizing: border-box;
+		padding: 0 5px;
+		border-radius: 99px;
+		border: 1.5px solid hsl(var(--background));
+		background: hsl(var(--destructive));
+		color: hsl(var(--destructive-foreground));
+		font-family: system-ui, sans-serif;
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+	}
+	@media (max-width: 639px) {
+		.due {
+			display: grid;
+		}
+		.full {
+			grid-template-rows: minmax(0, 1fr);
+			padding-bottom: calc(var(--size) * 0.1);
+		}
+		.full .track {
+			display: none;
+		}
+		/* The live mark gives the right corner to the overdue count. */
+		.has-due .live-mark {
+			right: auto;
+			left: -6px;
+		}
 	}
 	.emoji {
 		grid-auto-flow: column;

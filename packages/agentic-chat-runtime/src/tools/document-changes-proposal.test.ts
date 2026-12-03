@@ -21,6 +21,12 @@ import {
 	type DocumentDraftInputV1,
 	type DocumentDrafterPortV1
 } from './document-drafter';
+import type {
+	DocumentDraftCheckV1,
+	DocumentDraftCheckerPortV1,
+	DraftCheckLineV1
+} from './document-draft-checker';
+import { draftDelta } from './document-draft-checker';
 import type { AgenticChatSharedReadContextV1 } from './ontology-reads';
 import { proposeDocumentChanges } from './document-changes-proposal';
 import { executeAgenticChatSharedReadToolV1 } from './shared-read-dispatch';
@@ -111,6 +117,7 @@ function context(
 	options: {
 		access?: Record<string, Level | null>;
 		drafter?: DocumentDrafterPortV1 | null;
+		checkers?: DocumentDraftCheckerPortV1[];
 		rows?: Row[];
 		now?: () => Date;
 	} = {}
@@ -182,6 +189,7 @@ function context(
 			assertEntityAccess: async () => undefined
 		},
 		...(options.drafter === null ? {} : { documentDrafter: drafter }),
+		...(options.checkers ? { documentDraftCheckers: options.checkers } : {}),
 		proposal: {
 			toolExecutionId: CARD,
 			sessionId: SESSION,
@@ -609,5 +617,222 @@ describe('propose_document_changes', () => {
 		const args = { ...request(), changes: request().changes.slice(0, 2) };
 		const blocked = expectBlocked(await proposeDocumentChanges(ctx, args), 'drafting_failed');
 		expect(blocked.message).toContain('"Sam sheet" (The draft came back empty.)');
+	});
+});
+
+// A draft is checked line by line before it reaches the card (document-changes-check.ts).
+// What these catch: an unproven removal reaching the card, a draft passing as checked when
+// a checker failed or only one ran, and a slow check costing the person the whole card.
+describe('propose_document_changes with checkers', () => {
+	const two = (args = request()) => ({ ...args, changes: args.changes.slice(0, 2) });
+	/** The drafter cuts every question from the sheets it is given. */
+	const cutAll: DocumentDrafterPortV1 = async (input) => ({
+		content: input.title.startsWith('Sam') ? '# Sam' : '# Jo',
+		summary: 'Removed every question',
+		kept: ['the heading'],
+		removed: ['all questions'],
+		unsure: []
+	});
+	type Verdict = DraftCheckLineV1['verdict'];
+	/** A checker that gives each removed line the verdict listed for it (default: backed up). */
+	const checker =
+		(verdicts: Record<string, Verdict> = {}, seen: string[] = []): DocumentDraftCheckerPortV1 =>
+		async (input) => {
+			seen.push(input.title);
+			const delta = draftDelta(input.before, input.after);
+			const line = (text: string, added = false): DraftCheckLineV1 => {
+				const verdict = verdicts[text] ?? (added ? 'unsupported' : 'supported');
+				return {
+					text,
+					verdict,
+					why: '',
+					quotes:
+						verdict === 'supported'
+							? [
+									{
+										source: input.sources[0]!.title,
+										quote: 'grew up in Ohio',
+										found: true
+									}
+								]
+							: [],
+					ok: verdict === 'supported' || verdict === 'structure'
+				};
+			};
+			const check: DocumentDraftCheckV1 = {
+				verdict: 'look',
+				reasons: delta.added.map(
+					(text) => `Added "${text}", which is in none of the sources.`
+				),
+				removed: delta.removed.map((text) => line(text)),
+				added: delta.added.map((text) => line(text, true))
+			};
+			return check;
+		};
+
+	it('shows the original minus only what both checkers backed up, with the proof', async () => {
+		const doubt = { 'Award name?': 'unsupported' as const };
+		const { ctx, writes } = context({ drafter: cutAll, checkers: [checker(), checker(doubt)] });
+		const result = await proposeDocumentChanges(ctx, two());
+		const card = expectCard(result, two());
+		const details = expectDetails(result, card);
+		const sam = card.client_action.payload.rows.find((row) => row.key === SAM)!;
+		expect(sam.check).toEqual({ status: 'checked', removed: 1, kept_back: 1 });
+		expect(sam.summary).toBe(
+			'1 line taken out, each backed by the research. 1 line the draft wanted out was kept.'
+		);
+		// The question one checker doubted is back, renumbered; nothing else moved.
+		expect(details[SAM]!.after).toBe('# Sam\n\n1. Award name?');
+		expect(sam.after_hash).toBe(documentChangeBodyHash('# Sam\n\n1. Award name?'));
+		expect(details[SAM]!.proof).toEqual([
+			{ line: 'Where did you grow up?', quote: 'grew up in Ohio', source: 'Sam research' }
+		]);
+		expect(details[SAM]!.put_back).toEqual([
+			{ line: 'Award name?', why: 'Nothing in the research settles it.' }
+		]);
+		// The drafter's own account described the draft before it was rebuilt.
+		expect(details[SAM]!.removed).toEqual([]);
+		expect(card.model_view).toMatchObject({
+			drafts: expect.arrayContaining([
+				expect.objectContaining({ key: SAM, check: 'checked' })
+			])
+		});
+		expect(card.message).toContain('checked line by line');
+		expect(writes).not.toHaveBeenCalled();
+	});
+
+	it('flags a kept line the sources disagree on', async () => {
+		const disagree = { 'Award name?': 'sources_disagree' as const };
+		const { ctx } = context({ drafter: cutAll, checkers: [checker(disagree), checker()] });
+		const result = await proposeDocumentChanges(ctx, two());
+		const card = expectCard(result, two());
+		const sam = card.client_action.payload.rows.find((row) => row.key === SAM)!;
+		expect(sam.unsure).toEqual([
+			'The research gives different answers for "Award name?". It was kept.'
+		]);
+		expect(expectDetails(result, card)[SAM]!.put_back).toEqual([
+			{ line: 'Award name?', why: 'The research gives different answers.' }
+		]);
+	});
+
+	it('leaves a document out when nothing the draft cut could be backed up', async () => {
+		const none = {
+			'Where did you grow up?': 'partly' as const,
+			'Award name?': 'unsupported' as const
+		};
+		const { ctx } = context({ drafter: cutAll, checkers: [checker(none), checker()] });
+		const card = expectCard(await proposeDocumentChanges(ctx, two()), two());
+		expect(card.client_action.payload.rows.map((row) => row.key)).toEqual([JO]);
+		expect(card.client_action.payload.failed).toEqual([
+			{
+				key: SAM,
+				title: 'Sam sheet',
+				reason: 'The research does not settle anything this draft wanted to take out, so the document stays as it is.'
+			}
+		]);
+	});
+
+	it('still corrects the title when nothing in the text could be backed up', async () => {
+		const none = { 'Hometown?': 'unsupported' as const };
+		const { ctx } = context({ drafter: cutAll, checkers: [checker(none), checker()] });
+		const result = await proposeDocumentChanges(ctx, two());
+		const card = expectCard(result, two());
+		const jo = card.client_action.payload.rows.find((row) => row.key === JO)!;
+		expect(jo.new_title).toBe('Jo Park sheet');
+		expect(jo.summary).toBe('Title corrected. The text stays as it is.');
+		expect(expectDetails(result, card)[JO]!.after).toBe('# Jo\n\n1. Hometown?');
+	});
+
+	it('marks a draft as not checked when a checker fails, and shows it as written', async () => {
+		const broken: DocumentDraftCheckerPortV1 = async () => {
+			throw new Error('provider down');
+		};
+		const { ctx } = context({ drafter: cutAll, checkers: [checker(), broken] });
+		const result = await proposeDocumentChanges(ctx, two());
+		const card = expectCard(result, two());
+		const sam = card.client_action.payload.rows.find((row) => row.key === SAM)!;
+		expect(sam.check).toEqual({ status: 'unchecked', removed: 0, kept_back: 0 });
+		expect(sam.unsure[0]).toBe(
+			'The line-by-line check did not finish, so this draft is as it was written. Read it before saving.'
+		);
+		expect(expectDetails(result, card)[SAM]!.after).toBe('# Sam');
+		expect(card.message).toContain('could not be checked line by line');
+	});
+
+	it('marks a draft that adds text as not checked, with what the check found', async () => {
+		const adds: DocumentDrafterPortV1 = async () => ({
+			content: '# Sam\n\n1. Award name?\n2. Favorite knot?',
+			summary: 'Rewrote the questions',
+			kept: [],
+			removed: [],
+			unsure: []
+		});
+		const { ctx } = context({ drafter: adds, checkers: [checker(), checker()] });
+		const result = await proposeDocumentChanges(ctx, two());
+		const card = expectCard(result, two());
+		const sam = card.client_action.payload.rows.find((row) => row.key === SAM)!;
+		expect(sam.check?.status).toBe('unchecked');
+		expect(sam.unsure).toEqual([
+			'This draft adds, moves or rewrites text, so it was not checked line by line. Read it before saving.',
+			'Added "Favorite knot?", which is in none of the sources.'
+		]);
+		expect(expectDetails(result, card)[SAM]!.after).toContain('Favorite knot?');
+	});
+
+	it('does not call one checker "checked", and never checks a new document', async () => {
+		const seen: string[] = [];
+		const one = context({ drafter: cutAll, checkers: [checker({}, seen)] });
+		const card = expectCard(await proposeDocumentChanges(one.ctx, two()), two());
+		expect(card.client_action.payload.rows.map((row) => row.check ?? null)).toEqual([
+			null,
+			null
+		]);
+		expect(seen).toEqual([]);
+
+		const both = context({ checkers: [checker({}, seen), checker()] });
+		await proposeDocumentChanges(both.ctx, request());
+		expect(seen).not.toContain('Kim sheet');
+	});
+
+	it('cuts off a check that hangs and still shows the card', async () => {
+		vi.useFakeTimers();
+		try {
+			let cancelled = false;
+			const hangs: DocumentDraftCheckerPortV1 = (input) =>
+				new Promise((_resolve, reject) => {
+					input.signal?.addEventListener('abort', () => {
+						cancelled = true;
+						reject(new Error('aborted'));
+					});
+				});
+			const { ctx } = context({ drafter: cutAll, checkers: [checker(), hangs] });
+			const pending = proposeDocumentChanges(ctx, two());
+			await vi.advanceTimersByTimeAsync(35_001);
+			const card = expectCard(await pending, two());
+			expect(cancelled).toBe(true);
+			expect(card.client_action.payload.rows.map((row) => row.check?.status)).toEqual([
+				'unchecked',
+				'unchecked'
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('does not start a check when the tool is nearly out of time', async () => {
+		let elapsed = 0;
+		const seen: string[] = [];
+		const { ctx } = context({
+			now: () => new Date(NOW.getTime() + elapsed),
+			drafter: async (input) => {
+				// The first draft finishes late; the second never starts.
+				elapsed += 136_000;
+				return cutAll(input);
+			},
+			checkers: [checker({}, seen), checker({}, seen)]
+		});
+		const card = expectCard(await proposeDocumentChanges(ctx, two()), two());
+		expect(seen).toEqual([]);
+		expect(card.client_action.payload.rows[0]!.check?.status).toBe('unchecked');
 	});
 });

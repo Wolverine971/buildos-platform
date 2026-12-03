@@ -1,6 +1,7 @@
 // apps/web/src/routes/api/auth/login/+server.ts
 import type { RequestHandler } from './$types';
 import type { User } from '@supabase/supabase-js';
+import { firstScreenAfterSignIn } from '$lib/server/first-screen-after-sign-in';
 import { z } from 'zod';
 import {
 	buildUserProfilePayload,
@@ -289,7 +290,7 @@ export const POST: RequestHandler = async ({ request, platform, locals }) => {
 			locals.user = profileUser as any;
 		}
 
-		const [, hasPendingInvites] = await Promise.all([
+		const [, hasPendingInvites, firstScreen] = await Promise.all([
 			logSecurityEvent(
 				{
 					eventType: 'auth.login.succeeded',
@@ -308,14 +309,17 @@ export const POST: RequestHandler = async ({ request, platform, locals }) => {
 			),
 			// Answered here so the login page can route straight to /invites without a second
 			// round trip after sign-in.
-			checkPendingInvites(supabase, errorLogger, requestId)
+			checkPendingInvites(supabase, errorLogger, requestId),
+			// A brand-new person goes straight to setup instead of through Today's redirect.
+			firstScreenAfterSignIn(supabase, profileUser)
 		]);
 
 		// Return success with user data
 		return ApiResponse.success(
 			{
 				user: profileUser,
-				hasPendingInvites
+				hasPendingInvites,
+				firstScreen
 			},
 			'Logged in successfully'
 		);

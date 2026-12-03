@@ -68,13 +68,14 @@ Compare first and write the comparison down, then write the document. Answer wit
 
 1. "kept": what stays, one short line each (for a new document: what it asks or says). At most 12 lines. Every line must come from the current document or a source.
 2. "removed": what you took out, grouped, one short line per group with a count where you can (for example "27 questions the research already answers"). At most 6 lines. Empty for a new document.
-3. "unsure": anything the sources do not settle, any place where two sources disagree, and any place where the goal could be read two ways and you had to pick one. Say which way you went. Empty when there is nothing.
+3. "unsure": only what the owner should decide before this is saved: a place where two sources disagree, something a cut source may settle, or a goal that could be read two ways (say which way you went). Do not list here what you simply kept or took out. Empty when there is nothing.
 4. "summary": one line, at most 140 characters, saying what changed, with counts.
 5. "content": the complete document in Markdown. It replaces the whole body, so it must be complete.
 
 Rules:
 - Do exactly what the goal says and nothing more. Take out only what the goal says to take out. Every other part of the current document stays word for word: headings, notes, background, guidance, placeholders.
-- An item is answered when a source states the answer. An item is still open when no source answers it, or when a source lists it as still needed. When the goal is to keep only what is open, keep exactly those.
+- An item is answered when a source states the answer. An item is still open when no source answers it, when a source only touches the topic without giving the answer asked for, when a source lists it as still needed, or when two sources give different answers (keep it, and put the disagreement under "unsure"). When the goal is to keep only what is open, keep exactly those.
+- Decide each item on its own. If you cannot point to the source words that settle an item, it is still open.
 - A source marked as cut short may answer things in the part you cannot see. Do not call something unanswered only because a cut source does not mention it: list it under "unsure".
 - Never add a fact, name, date, number or question that is in neither the current document nor a source.
 - Keep the document's own style: its heading levels, numbering and answer placeholders. Renumber lists you shorten.
@@ -115,9 +116,11 @@ export function buildDocumentDraftPrompt(input: DocumentDraftInputV1): {
 }
 
 function lines(value: unknown, max: number): string[] {
-	if (!Array.isArray(value)) return [];
+	// Some models answer a list field with one string.
+	const entries = typeof value === 'string' ? [value] : value;
+	if (!Array.isArray(entries)) return [];
 	const out: string[] = [];
-	for (const entry of value) {
+	for (const entry of entries) {
 		if (typeof entry !== 'string') continue;
 		const line = entry.replace(/\s+/g, ' ').trim();
 		if (line) out.push(line.slice(0, DOCUMENT_CHANGES_CARD_LIMITS.ledger_line));
@@ -126,15 +129,20 @@ function lines(value: unknown, max: number): string[] {
 	return out;
 }
 
-/** Bodies are compared without trailing whitespace, which editors and models add freely. */
+/**
+ * True when the draft has the same lines in the same order, whatever the trailing spaces or
+ * blank lines. A model can say it took lines out and hand back the document as it was (seen
+ * 2026-12-03 on a real questionnaire: "Removed 6 questions", one blank line different).
+ * Order, list numbers and indentation still count, so a reorder, a renumbering or a
+ * re-nesting is a change.
+ */
 function sameBody(a: string, b: string): boolean {
 	const tidy = (value: string) =>
 		value
-			.replace(/\r\n/g, '\n')
 			.split('\n')
 			.map((line) => line.trimEnd())
-			.join('\n')
-			.trim();
+			.filter((line) => line.trim())
+			.join('\n');
 	return tidy(a) === tidy(b);
 }
 

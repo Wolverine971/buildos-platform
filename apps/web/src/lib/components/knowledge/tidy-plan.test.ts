@@ -16,6 +16,7 @@ import {
 	tidyNameOptions,
 	tidyPlan,
 	tidyTree,
+	fileTidyHideInstead,
 	toggleTidyFile,
 	toggleTidyHide,
 	toggleTidyMergeEntry,
@@ -325,6 +326,23 @@ describe('file, rename, hide and unsure operations', () => {
 		const selection = toggleTidyHide(initialTidySelection(p), 'bn');
 		expect(tidyApplyInput(p, selection).hide).toEqual(['bn']);
 		expect(tidyChangeCount(p, selection)).toBe(11);
+	});
+
+	it('files a row offered for hiding under the entry instead, and switches back', () => {
+		const p = proposal();
+		const hidden = toggleTidyHide(initialTidySelection(p), 'bn');
+		const filed = fileTidyHideInstead(hidden, 'bn');
+		expect(filed.hide.bn).toBe(false);
+		expect(tidyApplyInput(p, filed).hide).toEqual([]);
+		expect(tidyApplyInput(p, filed).file).toContainEqual({ id: 'bn', parent_id: 'mc' });
+		expect(tidyChangeCount(p, filed)).toBe(11);
+		expect(tidyTree(p, filed).root.children.map((child) => child.id)).toContain('bn');
+		// Ticking Hide again takes it out of the filing; pressing the button again leaves it.
+		const back = toggleTidyHide(filed, 'bn');
+		expect(tidyApplyInput(p, back).hide).toEqual(['bn']);
+		expect(tidyApplyInput(p, back).file).not.toContainEqual({ id: 'bn', parent_id: 'mc' });
+		const left = fileTidyHideInstead(filed, 'bn');
+		expect(tidyChangeCount(p, left)).toBe(10);
 	});
 
 	it('files an unsure row under the entry, or leaves it', () => {

@@ -489,6 +489,153 @@ describe('the whole run', () => {
 		expect((seen[4] as { names: string[] }).names).toContain('SOI');
 	});
 
+	it('shows the task a bare-word entry came from, and asks for a clearer name only while it is unfiled', async () => {
+		const CADRE = id(20);
+		const ADVANCED = id(21);
+		const FOUNDATION = id(22);
+		const TEAM = id(23);
+		const TASK = id(60);
+		const graph = buildTidyGraph({
+			orgs: [
+				{ id: CADRE, name: 'The Cadre' },
+				{ id: ADVANCED, name: 'Advanced' },
+				{ id: FOUNDATION, name: 'Foundation' },
+				{ id: TEAM, name: 'Instructors' }
+			],
+			facts: [
+				{ entity_id: TEAM, object_entity_id: CADRE, predicate: 'part_of', value_text: null }
+			],
+			links: [
+				{ entity_id: CADRE, record_kind: 'task', record_id: TASK, quote: 'The Cadre' },
+				{ entity_id: ADVANCED, record_kind: 'task', record_id: TASK, quote: 'Advanced' },
+				{
+					entity_id: FOUNDATION,
+					record_kind: 'task',
+					record_id: TASK,
+					quote: 'Foundation'
+				},
+				{
+					entity_id: FOUNDATION,
+					record_kind: 'document',
+					record_id: id(61),
+					quote: 'Holland Foundation ; Live ; South Africa ; a range in the hills'
+				},
+				{
+					entity_id: TEAM,
+					record_kind: 'chat_session',
+					record_id: id(62),
+					quote: 'Instructors'
+				}
+			]
+		});
+		const describe = vi.fn(async (keys: string[]) => {
+			// A few records of every entry; the chat a team came from has no title to read.
+			expect(keys.sort()).toEqual([`document:${id(61)}`, `task:${TASK}`].sort());
+			return new Map([
+				[
+					`task:${TASK}`,
+					{
+						kind: 'task',
+						title: 'Shoot footage for every course page (Foundation, Advanced, Performance)',
+						project: 'The Cadre'
+					}
+				]
+			]);
+		});
+		const prompts: Partial<Record<TidyStep, string>> = {};
+		const ask = vi.fn(async (step: TidyStep, prompt: { user: string }) => {
+			prompts[step] = prompt.user;
+			if (step === 'gather') return { related: [] };
+			if (step === 'names') return { names: [] };
+			const n = (name: string) =>
+				Number(prompt.user.match(new RegExp(`(\\d+)\\. ${name} \\|`))![1]);
+			return {
+				items: ['Advanced', 'Foundation', 'Instructors'].map((name) => ({
+					n: n(name),
+					verdict: 'part',
+					target: 0
+				}))
+			};
+		});
+		const proposal = await proposeTidy(graph, CADRE, ask, undefined, describe);
+		// The entry and Advanced only repeat their names; Foundation's own line says more; the
+		// chat a team came from is not a record with a title.
+		expect(describe).toHaveBeenCalledTimes(1);
+		expect(prompts.sort).toContain(
+			'Advanced | people 0, records 1 | context: "Task in The Cadre: Shoot footage for every course page (Foundation, Advanced, Performance)"'
+		);
+		// Foundation's own saved line says more, so it stays; the task it came from is added.
+		expect(prompts.sort).toContain(
+			'Foundation | people 0, records 2 | context: "Holland Foundation ; Live ; South Africa ; a range in the hills" | from: "Task in The Cadre: Shoot footage'
+		);
+		expect(proposal.file.find((row) => row.name === 'Advanced')!.context).toBe(
+			'Task in The Cadre: Shoot footage for every course page (Foundation, Advanced, Performance)'
+		);
+		// One-word parts not filed anywhere yet get a clearer-name question; the filed team does not.
+		expect(prompts.names).toContain('Advanced');
+		expect(prompts.names).toContain('Foundation');
+		expect(prompts.names).not.toContain('Instructors');
+	});
+
+	it('never offers for hiding an entry only ever named inside the entry\'s own project', async () => {
+		const CADRE = id(20);
+		const ADVANCED = id(21);
+		const EMAIL = id(24);
+		const graph = buildTidyGraph({
+			orgs: [
+				{ id: CADRE, name: 'The Cadre' },
+				{ id: ADVANCED, name: 'Advanced' },
+				{ id: EMAIL, name: 'Email' }
+			],
+			facts: [],
+			links: [
+				{ entity_id: CADRE, record_kind: 'task', record_id: id(60), quote: 'The Cadre' },
+				{ entity_id: ADVANCED, record_kind: 'task', record_id: id(60), quote: 'Advanced' },
+				{ entity_id: EMAIL, record_kind: 'task', record_id: id(60), quote: 'Email' },
+				{ entity_id: EMAIL, record_kind: 'document', record_id: id(61), quote: 'Email' }
+			]
+		});
+		const describe = async () =>
+			new Map([
+				[`task:${id(60)}`, { kind: 'task', title: 'Course pages', project: 'the cadre' }],
+				[`document:${id(61)}`, { kind: 'document', title: 'Job tracker', project: 'Job hunt' }]
+			]);
+		// The weak model calls both a common word, as it did on the real Cadre run.
+		const ask = async (step: TidyStep, prompt: { user: string }) =>
+			step === 'gather'
+				? { related: [] }
+				: {
+						items: ['Advanced', 'Email'].map((name) => ({
+							n: Number(prompt.user.match(new RegExp(`(\\d+)\\. ${name} \\|`))![1]),
+							verdict: 'not_org',
+							why: 'common word, not an organization'
+						}))
+					};
+		const proposal = await proposeTidy(graph, CADRE, ask, undefined, describe);
+		expect(proposal.unsure.map((row) => row.name)).toEqual(['Advanced']);
+		// Email was also named in a document of another project: still offered for hiding.
+		expect(proposal.hide.map((row) => row.name)).toEqual(['Email']);
+	});
+
+	it('runs without titles when they cannot be read', async () => {
+		const graph = buildTidyGraph(
+			rows({
+				links: [
+					{ entity_id: RECON, record_kind: 'task', record_id: id(63), quote: 'Recon' }
+				]
+			})
+		);
+		const ask = vi.fn(async (step: TidyStep) =>
+			step === 'gather' ? { related: [] } : { items: [] }
+		);
+		const describe = vi.fn(async () => {
+			throw new Error('no access');
+		});
+		const proposal = await proposeTidy(graph, USMC, ask, undefined, describe);
+		expect(describe).toHaveBeenCalled();
+		expect(proposal.looked_at).toBeGreaterThan(0);
+	});
+
 	it('refuses an entry that is not one of the organizations', async () => {
 		await expect(proposeTidy(buildTidyGraph(rows()), id(999), vi.fn())).rejects.toThrow();
 	});
