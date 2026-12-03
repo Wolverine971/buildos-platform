@@ -881,12 +881,11 @@ async function listMcpResourcesForCaller(params: {
 	caller: ExternalAgentCallerRecord;
 	scope: AgentCallScope;
 }): Promise<Array<Record<string, unknown>>> {
+	const allowedProjectIds = new Set(params.scope.project_ids ?? []);
+	if (!allowedProjectIds.size) return [];
 	const projects = await loadVisibleProjectsForOAuth(params.admin, params.caller.user_id);
-	const allowedProjectIds = Array.isArray(params.scope.project_ids)
-		? new Set(params.scope.project_ids)
-		: null;
 	return projects
-		.filter((project) => !allowedProjectIds || allowedProjectIds.has(project.id))
+		.filter((project) => allowedProjectIds.has(project.id))
 		.map((project) => ({
 			uri: resourceUriFor('project', project.id),
 			name: `${project.name} — project context`,

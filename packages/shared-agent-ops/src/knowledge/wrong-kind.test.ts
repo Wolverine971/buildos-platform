@@ -88,14 +88,14 @@ describe('pickWrongKind', () => {
 	});
 
 	it('says why in plain words', () => {
-		expect(
-			wrongKindReason({ id: 'x', name: 'X', rule: 'name_word', shared_records: 1 })
-		).toBe('Named together in one of your records');
-		expect(
-			wrongKindReason({ id: 'x', name: 'X', rule: 'name_word', shared_records: 3 })
-		).toBe('Named together in 3 of your records');
-		expect(
-			wrongKindReason({ id: 'x', name: 'X', rule: 'same_name', shared_records: 0 })
-		).toBe('Same name as a person you have');
+		expect(wrongKindReason({ id: 'x', name: 'X', rule: 'name_word', shared_records: 1 })).toBe(
+			'Named together in one of your records'
+		);
+		expect(wrongKindReason({ id: 'x', name: 'X', rule: 'name_word', shared_records: 3 })).toBe(
+			'Named together in 3 of your records'
+		);
+		expect(wrongKindReason({ id: 'x', name: 'X', rule: 'same_name', shared_records: 0 })).toBe(
+			'Same name as a person you have'
+		);
 	});
 });

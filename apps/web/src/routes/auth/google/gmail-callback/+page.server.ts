@@ -1,5 +1,6 @@
 // apps/web/src/routes/auth/google/gmail-callback/+page.server.ts
 import { redirect } from '@sveltejs/kit';
+import { postLoginRedirectPath } from '$lib/server/auth-redirects';
 import type { PageServerLoad } from './$types';
 import { logServerError } from '$lib/server/error-tracking';
 import { authErrorCodeForGoogleError, authErrorPath } from '$lib/utils/auth-status';
@@ -14,7 +15,7 @@ export const load: PageServerLoad = async ({ url, request, platform, locals: { s
 	const code = url.searchParams.get('code');
 	const oauthError = url.searchParams.get('error');
 	const state = url.searchParams.get('state');
-	const next = url.searchParams.get('next') ?? '/today';
+	const next = postLoginRedirectPath(url.searchParams.get('next')) ?? '/today';
 	const requestContext = getSecurityRequestContext(request);
 	const securityEventOptions = getSecurityEventLogOptions(platform);
 	const baseErrorContext = {
@@ -129,7 +130,7 @@ export const load: PageServerLoad = async ({ url, request, platform, locals: { s
 			severity: 'error',
 			metadata: {
 				next,
-				state
+				hasState: Boolean(state)
 			}
 		});
 		throw redirect(303, authErrorPath('/auth/login', 'google_failed'));
@@ -161,7 +162,7 @@ export const load: PageServerLoad = async ({ url, request, platform, locals: { s
 			severity: 'error',
 			metadata: {
 				next,
-				state
+				hasState: Boolean(state)
 			}
 		});
 		throw redirect(303, authErrorPath('/auth/login', 'session_failed'));
@@ -230,8 +231,7 @@ export const load: PageServerLoad = async ({ url, request, platform, locals: { s
 	}
 
 	// Clean and build redirect URL
-	const sanitizedNext = next.startsWith('/') ? next : '/today';
-	const redirectUrl = new URL(sanitizedNext, url.origin);
+	const redirectUrl = new URL(next, url.origin);
 	redirectUrl.searchParams.set('auth_success', 'true');
 
 	if (isNewUser) {
@@ -257,6 +257,6 @@ export const load: PageServerLoad = async ({ url, request, platform, locals: { s
 		securityEventOptions
 	);
 
-	console.log('Redirecting to:', redirectUrl.pathname + redirectUrl.search);
+	console.log('Redirecting to:', redirectUrl.pathname);
 	throw redirect(303, redirectUrl.pathname + redirectUrl.search);
 };

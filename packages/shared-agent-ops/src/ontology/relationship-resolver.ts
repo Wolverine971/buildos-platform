@@ -181,6 +181,12 @@ export function buildRelationshipMutationPlan(params: {
 	options?: ConnectionOptions;
 	references?: ParentRef[];
 	existingContainmentByChild?: ReadonlyMap<string, ContainmentEdge[]>;
+	/**
+	 * Children (by "kind:id") whose existing list above dropped links to soft-deleted
+	 * parents. Their merge goes out without the compare-and-swap guard, because the database
+	 * rejects a guard that names a deleted parent.
+	 */
+	childrenWithDroppedParents?: ReadonlySet<string>;
 }): RelationshipMutationPlan {
 	const {
 		projectId,
@@ -188,7 +194,8 @@ export function buildRelationshipMutationPlan(params: {
 		resolved,
 		options,
 		references: rawReferences = [],
-		existingContainmentByChild = new Map()
+		existingContainmentByChild = new Map(),
+		childrenWithDroppedParents = new Set<string>()
 	} = params;
 	const skipContainment = options?.skipContainment ?? false;
 	let entityContainment: PlannedContainmentMutation | null = null;
@@ -220,7 +227,10 @@ export function buildRelationshipMutationPlan(params: {
 		// Merge keeps its compare-and-swap guard. A kept-kinds replace stays a plain replace
 		// (no guard): its existing list holds live parents only, and the database rejects a
 		// guard that names a soft-deleted parent.
-		const expectedEdges = containment.mode === 'merge' ? existingEdges : null;
+		const expectedEdges =
+			containment.mode === 'merge' && !childrenWithDroppedParents.has(entityKey(entity))
+				? existingEdges
+				: null;
 		const existingParents: ParentRef[] = existingEdges
 			.map(containmentEdgeToParent)
 			.filter((parent: ParentRef) => !keptKinds || keptKinds(parent.kind));
@@ -262,13 +272,20 @@ export function buildRelationshipMutationPlan(params: {
 		}
 	}
 
+	// Other children's goal homes that lose the slot to this entity: kept as
+	// child supports_goal goal, rooted at the child (the database accepts any live root).
+	const childDemotions: PlannedSemanticMutation[] = [];
+
 	if (!skipContainment) {
 		for (const childPlan of resolved.childContainment) {
+			const childKey = entityKey(childPlan.child);
+			const existingChildEdges: ContainmentEdge[] =
+				childPlan.mode === 'merge' ? (existingContainmentByChild.get(childKey) ?? []) : [];
 			const expectedEdges =
-				childPlan.mode === 'merge'
-					? (existingContainmentByChild.get(entityKey(childPlan.child)) ?? [])
+				childPlan.mode === 'merge' && !childrenWithDroppedParents.has(childKey)
+					? existingChildEdges
 					: null;
-			const existingParents = (expectedEdges ?? []).map(containmentEdgeToParent);
+			const existingParents = existingChildEdges.map(containmentEdgeToParent);
 			const parents = mergeParents(existingParents, [childPlan.parent]);
 			const desiredEdges = buildContainmentEdges({
 				projectId,
@@ -295,14 +312,53 @@ export function buildRelationshipMutationPlan(params: {
 				const child = { kind: childPlan.child.kind, id: childPlan.child.id };
 				// Only supports_goal: an incoming targets_milestone has no database write path.
 				if (entity.kind === 'goal' && SUPPORTS_GOAL_KINDS.has(child.kind)) {
-					demotedParents.push({ rel: 'supports_goal', direction: 'incoming', target: child });
+					demotedParents.push({
+						rel: 'supports_goal',
+						direction: 'incoming',
+						target: child
+					});
+				}
+			}
+
+			if (SUPPORTS_GOAL_KINDS.has(childPlan.child.kind)) {
+				const homes = new Set(
+					desiredEdges.map((edge) => `${edge.src_kind}:${edge.src_id}`)
+				);
+				const lostGoals = parents.filter(
+					(parent) =>
+						parent.kind === 'goal' &&
+						!homes.has(entityKey(parent)) &&
+						!(parent.kind === entity.kind && parent.id === entity.id)
+				);
+				if (lostGoals.length > 0) {
+					const child = { kind: childPlan.child.kind, id: childPlan.child.id };
+					childDemotions.push({
+						type: 'semantic',
+						entity: child,
+						rel: 'supports_goal',
+						direction: 'outgoing',
+						mode: 'merge',
+						desiredEdges: buildSemanticMutationEdges({
+							projectId,
+							entity: child,
+							spec: {
+								rel: 'supports_goal',
+								direction: 'outgoing',
+								targets: lostGoals.map((goal) => ({
+									kind: goal.kind,
+									id: goal.id
+								})),
+								mode: 'merge'
+							}
+						})
+					});
 				}
 			}
 		}
 	}
 
 	const semanticSpecs = withDemotedParents(resolved.entitySemantic, demotedParents);
-	const semantic = semanticSpecs.map(
+	const entitySemantic = semanticSpecs.map(
 		(spec): PlannedSemanticMutation => ({
 			type: 'semantic',
 			entity,
@@ -312,6 +368,7 @@ export function buildRelationshipMutationPlan(params: {
 			desiredEdges: buildSemanticMutationEdges({ projectId, entity, spec })
 		})
 	);
+	const semantic = [...entitySemantic, ...childDemotions];
 
 	const projectEdges: PlannedProjectEdgeMutation[] = resolved.entityProjectEdge
 		? [
@@ -360,7 +417,9 @@ function withDemotedParents(
 			result.push(spec);
 		}
 		const targets = spec.targets ?? [];
-		if (!targets.some((existing) => existing.kind === target.kind && existing.id === target.id)) {
+		if (
+			!targets.some((existing) => existing.kind === target.kind && existing.id === target.id)
+		) {
 			targets.push(target);
 		}
 		spec.targets = targets;

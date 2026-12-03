@@ -5,7 +5,7 @@ import type { RequestHandler } from './$types';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
 import {
 	OAuthConnectorError,
-	resolveOAuthClient,
+	validateTokenEndpointClient,
 	revokeOAuthToken
 } from '$lib/server/agent-call/oauth-connector.service';
 import { logRouteError } from '$lib/server/route-error';
@@ -66,11 +66,11 @@ export const POST: RequestHandler = async (event) => {
 		}
 
 		const admin = createAdminSupabaseClient();
-		const clientId = form.get('client_id')?.trim();
-		const client = clientId ? await resolveOAuthClient(admin, clientId) : null;
-		if (clientId && !client) {
-			throw new OAuthConnectorError('Unknown OAuth client', 401, 'invalid_client');
-		}
+		const identified =
+			form.has('client_id') ||
+			form.has('client_secret') ||
+			request.headers.has('authorization');
+		const client = identified ? await validateTokenEndpointClient(admin, request, form) : null;
 		await revokeOAuthToken({ admin, token, client });
 
 		return new Response(null, {

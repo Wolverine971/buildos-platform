@@ -241,7 +241,9 @@ export function combineDocumentDraftChecks(
 			const agreed = mine.find((quote) =>
 				theirs.some((candidate) => quotesShareAPassage(quote, candidate))
 			);
-			if (!agreed) return { ...line, verdict: 'unchecked' as const, ok: false };
+			// Each has proof, but not the same proof: the line stays, and the rest of the document
+			// is still checked. ('unchecked' would mean the check never covered this line.)
+			if (!agreed) return { ...line, verdict: 'unconfirmed' as const, ok: false };
 			// The agreed passage first: it is the one shown as proof.
 			return {
 				...line,

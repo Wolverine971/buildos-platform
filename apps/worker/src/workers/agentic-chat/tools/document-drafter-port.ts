@@ -30,8 +30,18 @@ const DRAFT_MAX_TOKENS = 14_000;
 const CHECK_MAX_TOKENS = 10_000;
 /** One draft. The tool stops starting new drafts well before the turn's own deadline. */
 export const AGENTIC_CHAT_DOCUMENT_DRAFT_TIMEOUT_MS = 60_000;
-/** One check. The tool cuts a check off itself a little after this. */
-export const AGENTIC_CHAT_DOCUMENT_CHECK_TIMEOUT_MS = 25_000;
+/**
+ * One check call. A check is split into calls of about a dozen lines, which take 2 to 5
+ * seconds; two tries of this length still fit inside the tool's own 30 second cut-off.
+ */
+export const AGENTIC_CHAT_DOCUMENT_CHECK_TIMEOUT_MS = 14_000;
+/**
+ * A check call that fails is asked once more of the SAME model. SmartLLM's own repair asks a
+ * different model, whose answer the family rule below throws away. Seen in production
+ * 2026-12-03: three of four GPT-6 Luna checks came back unreadable (the answer written
+ * twice), each was re-asked of GLM, and three good drafts were shown as "Not checked".
+ */
+export const AGENTIC_CHAT_DOCUMENT_CHECK_ATTEMPTS = 2;
 
 /** First choice for drafting; the 'powerful' JSON lane follows as fallback. */
 export const AGENTIC_CHAT_DOCUMENT_DRAFT_MODEL = GPT_6_LUNA_MODEL;
@@ -111,33 +121,58 @@ export function createWorkerDocumentDraftCheckersFactoryFromEnv():
 	if (!llm) return undefined;
 	return (usage) =>
 		AGENTIC_CHAT_DOCUMENT_CHECK_MODELS.map(({ model, profile }) =>
-			createDocumentDraftCheckerV1(async ({ systemPrompt, userPrompt, signal }) => {
-				let answeredBy: string | null = null;
-				const answer = await llm.getJSONResponse<unknown>({
-					systemPrompt,
-					userPrompt,
-					model,
-					profile,
-					temperature: 0,
-					maxTokens: CHECK_MAX_TOKENS,
-					timeoutMs: AGENTIC_CHAT_DOCUMENT_CHECK_TIMEOUT_MS,
-					reasoning: { enabled: false },
-					validation: { retryOnParseError: true, maxRetries: 1 },
-					operationType: 'agentic_chat_document_draft_check',
-					...usageFields(usage),
-					onUsage: (event) => {
-						answeredBy = event.model;
+			createDocumentDraftCheckerV1(({ systemPrompt, userPrompt, signal }) =>
+				askAgainOnFailure(
+					async () => {
+						let answeredBy: string | null = null;
+						const answer = await llm.getJSONResponse<unknown>({
+							systemPrompt,
+							userPrompt,
+							model,
+							profile,
+							temperature: 0,
+							maxTokens: CHECK_MAX_TOKENS,
+							timeoutMs: AGENTIC_CHAT_DOCUMENT_CHECK_TIMEOUT_MS,
+							reasoning: { enabled: false },
+							validation: { retryOnParseError: false },
+							operationType: 'agentic_chat_document_draft_check',
+							...usageFields(usage),
+							onUsage: (event) => {
+								answeredBy = event.model;
+							},
+							signal
+						});
+						if (!sameModelFamily(answeredBy, model)) {
+							throw new Error(
+								`Draft check meant for ${model} was answered by ${answeredBy ?? 'an unknown model'}`
+							);
+						}
+						return answer;
 					},
+					AGENTIC_CHAT_DOCUMENT_CHECK_ATTEMPTS,
 					signal
-				});
-				if (!sameModelFamily(answeredBy, model)) {
-					throw new Error(
-						`Draft check meant for ${model} was answered by ${answeredBy ?? 'an unknown model'}`
-					);
-				}
-				return answer;
-			})
+				)
+			)
 		);
+}
+
+/** Runs `ask` up to `attempts` times, stopping early once the caller has cancelled. */
+export async function askAgainOnFailure<T>(
+	ask: () => Promise<T>,
+	attempts: number,
+	signal?: AbortSignal
+): Promise<T> {
+	let failure: unknown;
+	for (let attempt = 1; attempt <= attempts; attempt++) {
+		try {
+			return await ask();
+		} catch (error) {
+			failure = error;
+			// Cancelled or out of time: asking again would only run past the cut-off.
+			if (signal?.aborted) break;
+		}
+	}
+	throw failure;
 }
 
 /** "openai/gpt-6-luna" and "openai/gpt-6-luna-20261101" are one family; "deepseek/…" is not. */

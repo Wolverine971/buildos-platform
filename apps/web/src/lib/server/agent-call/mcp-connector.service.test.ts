@@ -1078,6 +1078,14 @@ describe('BuildOS MCP connector endpoint helpers', () => {
 });
 
 describe('MCP spec compliance fixes', () => {
+	it('lists no project resources when the resolver returns no project list', async () => {
+		const response = await mcpPost(
+			staticKeyAdmin({ scope_mode: 'read_only' }),
+			{ jsonrpc: '2.0', id: 1, method: 'resources/list' },
+			STATIC_KEY_HEADER
+		);
+		expect((await response.json()).result.resources).toEqual([]);
+	});
 	beforeEach(() => {
 		gatewayMocks.executeBuildosAgentGatewayTool.mockReset();
 		sessionMocks.createMcpCallSession.mockReset();

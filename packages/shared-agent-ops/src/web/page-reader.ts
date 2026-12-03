@@ -138,8 +138,17 @@ function structuralHtml(html: string, dropChrome: boolean): string {
 }
 
 // Only block tags survive structuralHtml, so every remaining tag is a line break.
+// Headings keep their level as "#" marks ("# Example Domain"), so a reader can tell
+// the page's main heading from its body text.
 function blocksToText(fragment: string): string {
-	return normalizeReadableText(decodeHtmlEntities(fragment.replace(/<[^>]*>/g, '\n')));
+	const marked = fragment.replace(/<h([1-6])>([\s\S]*?)<\/h\1>/g, (_whole, level, inner) => {
+		const text = String(inner)
+			.replace(/<[^>]*>/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim();
+		return text ? `\n${'#'.repeat(Number(level))} ${text}\n` : '\n';
+	});
+	return normalizeReadableText(decodeHtmlEntities(marked.replace(/<[^>]*>/g, '\n')));
 }
 
 function largestBlock(

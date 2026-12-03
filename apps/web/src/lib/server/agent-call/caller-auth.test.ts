@@ -19,7 +19,7 @@ const CALLER = {
 	policy: { scope_mode: 'read_only', allowed_ops: ['onto.task.get'] }
 };
 
-function fakeAdmin(user: Record<string, unknown> | null) {
+function fakeAdmin(user: Record<string, unknown> | null, record = CALLER) {
 	const updates: string[] = [];
 	return {
 		updates,
@@ -32,7 +32,7 @@ function fakeAdmin(user: Record<string, unknown> | null) {
 					return builder;
 				},
 				maybeSingle: async () => ({
-					data: table === 'users' ? user : CALLER,
+					data: table === 'users' ? user : record,
 					error: null
 				}),
 				then: (resolve: (value: unknown) => unknown) => resolve({ data: null, error: null })
@@ -61,6 +61,20 @@ describe('authenticateExternalAgentCaller account deletion', () => {
 
 		expect(caller.id).toBe('caller-1');
 		expect(admin.updates).toEqual(['external_agent_callers']);
+	});
+
+	it('preserves task-only permission on an existing OpenClaw key', async () => {
+		const approved = ['onto.task.create', 'onto.task.update'];
+		const admin = fakeAdmin(
+			{ deletion_status: null },
+			{
+				...CALLER,
+				provider: 'openclaw',
+				policy: { scope_mode: 'read_write', allowed_ops: [...approved] }
+			}
+		);
+		const caller = await authenticateExternalAgentCaller(admin, request());
+		expect(caller.policy?.allowed_ops).toEqual(approved);
 	});
 
 	it.each([

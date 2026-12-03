@@ -19,6 +19,26 @@ vi.mock('$lib/server/security-event-logger', () => ({
 
 import { load as loginCallback } from './login-callback/+page.server';
 import { load as registerCallback } from './register-callback/+page.server';
+import { load as gmailCallback } from './gmail-callback/+page.server';
+
+it('lands a completed legacy Gmail sign-in on a validated local page', async () => {
+	const url = new URL('https://build-os.com/auth/google/gmail-callback?code=fixture');
+	url.searchParams.set('next', '/.//outside.example.test');
+	const profile = {
+		select: () => profile,
+		eq: () => profile,
+		single: async () => ({ data: { id: 'fixture' }, error: null })
+	};
+	const supabase = {
+		auth: {
+			exchangeCodeForSession: async () => ({ data: { session: {}, user: { id: 'fixture' } } })
+		},
+		from: () => profile
+	};
+	await expect(
+		gmailCallback({ url, request: new Request(url), locals: { supabase } } as any)
+	).rejects.toMatchObject({ location: '/today?auth_success=true' });
+});
 
 function callbackEvent(path: string) {
 	const cookies = new Map([

@@ -155,6 +155,37 @@ describe('checkAndRebuildDraft', () => {
 		}
 	});
 
+	it('keeps a line when the two checkers point at different passages, and still checks the rest', async () => {
+		// Both say "answered", and both quotes are really in the source. One of them is a
+		// sentence that has nothing to do with the question.
+		const offTopic = {
+			...GOOD,
+			'What year did you certify?': {
+				verdict: 'supported',
+				quote: 'Sam grew up in Bend, Oregon.'
+			}
+		};
+		const result = await checkAndRebuildDraft([checker(offTopic), checker(GOOD)], input());
+		expect(result).toMatchObject({ kind: 'checked', removed: 1, keptBack: 1 });
+		if (result.kind !== 'checked') return;
+		expect(result.content).toContain('What year did you certify?');
+		expect(result.putBack).toEqual([
+			{ line: 'What year did you certify?', why: 'The proof for it could not be confirmed.' }
+		]);
+	});
+
+	it('counts a longer and a shorter quote of the same passage as agreeing', async () => {
+		const longer = {
+			...GOOD,
+			'What year did you certify?': {
+				verdict: 'supported',
+				quote: 'Sam grew up in Bend, Oregon. He certified in 2018.'
+			}
+		};
+		const result = await checkAndRebuildDraft([checker(longer), checker(GOOD)], input());
+		expect(result).toMatchObject({ kind: 'checked', removed: 2 });
+	});
+
 	it('treats a line as layout only when both checkers do', async () => {
 		// One checker calls a real question "layout"; the other says nothing settles it.
 		const lazy = { ...GOOD, 'What year did you certify?': { verdict: 'structure' } };

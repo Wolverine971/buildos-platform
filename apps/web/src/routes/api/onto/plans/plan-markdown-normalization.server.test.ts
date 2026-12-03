@@ -331,7 +331,7 @@ describe('plan markdown normalization', () => {
 				entity: { kind: 'plan', id: 'plan-1' },
 				connections: [{ kind: 'goal', id: 'goal-1' }],
 				referencesValidated: true,
-				options: { mode: 'replace', explicitKinds: ['goal'] }
+				options: { mode: 'replace', explicitKinds: ['goal'], onlyReplaceKinds: ['goal'] }
 			})
 		);
 		expect(captures.updateRpcPayload?.p_relationship_plan).toMatchObject({

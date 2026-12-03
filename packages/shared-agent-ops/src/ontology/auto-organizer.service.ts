@@ -316,9 +316,14 @@ async function fetchExistingContainmentForPlan(params: {
 	entity: { kind: EntityKind; id: string };
 	resolved: ReturnType<typeof resolveConnections>;
 	options?: ConnectionOptions;
-}): Promise<Map<string, ContainmentEdge[]>> {
+}): Promise<{
+	edgesByChild: Map<string, ContainmentEdge[]>;
+	childrenWithDroppedParents: Set<string>;
+}> {
 	const { supabase, entity, resolved, options } = params;
-	if (options?.skipContainment) return new Map();
+	if (options?.skipContainment) {
+		return { edgesByChild: new Map(), childrenWithDroppedParents: new Set() };
+	}
 
 	const children = new Map<string, { kind: EntityKind; id: string }>();
 	const keepsOtherKinds =
@@ -339,18 +344,20 @@ async function fetchExistingContainmentForPlan(params: {
 				childKind: child.kind,
 				childId: child.id
 			});
-			// A kept-kinds replace re-sends existing parents as desired edges; the database
-			// rejects soft-deleted ones, so keep live parents only (the deleted parent's link
-			// is then replaced, as a plain replace always did).
-			const liveEdges =
-				keepsOtherKinds && key === entityKey(entity)
-					? await keepLiveParentEdges(supabase, edges)
-					: edges;
-			return [key, liveEdges] as const;
+			// Existing parents are re-sent as desired (and merge guard) edges; the database
+			// rejects soft-deleted ones, so keep live parents only. The dropped link is then
+			// replaced, as a plain replace always did.
+			const liveEdges = await keepLiveParentEdges(supabase, edges);
+			return [key, liveEdges, liveEdges.length < edges.length] as const;
 		})
 	);
 
-	return new Map(entries);
+	return {
+		edgesByChild: new Map(entries.map(([key, edges]) => [key, edges] as const)),
+		childrenWithDroppedParents: new Set(
+			entries.filter(([, , dropped]) => dropped).map(([key]) => key)
+		)
+	};
 }
 
 const PARENT_TABLES: Partial<Record<EntityKind, string>> = {
@@ -365,6 +372,7 @@ async function keepLiveParentEdges(
 	supabase: Supabase,
 	edges: ContainmentEdge[]
 ): Promise<ContainmentEdge[]> {
+	if (edges.length === 0) return edges;
 	const idsByKind = new Map<EntityKind, string[]>();
 	for (const edge of edges) {
 		const ids = idsByKind.get(edge.src_kind) ?? [];
@@ -376,7 +384,10 @@ async function keepLiveParentEdges(
 	await Promise.all(
 		Array.from(idsByKind, async ([kind, ids]) => {
 			const table = PARENT_TABLES[kind];
-			if (!table) return;
+			if (!table) {
+				for (const id of ids) live.add(`${kind}:${id}`);
+				return;
+			}
 			// Every parent table has id + deleted_at; one table type serves the query.
 			const { data, error } = await supabase
 				.from(table as 'onto_goals')
@@ -453,7 +464,7 @@ export async function prepareRelationshipMutationPlan(
 	}
 
 	const plan = resolveConnections({ entity, connections, options });
-	const existingContainmentByChild = await fetchExistingContainmentForPlan({
+	const existing = await fetchExistingContainmentForPlan({
 		supabase,
 		entity,
 		resolved: plan,
@@ -465,7 +476,8 @@ export async function prepareRelationshipMutationPlan(
 		resolved: plan,
 		options,
 		references: connections,
-		existingContainmentByChild
+		existingContainmentByChild: existing.edgesByChild,
+		childrenWithDroppedParents: existing.childrenWithDroppedParents
 	});
 	return mutationPlan;
 }

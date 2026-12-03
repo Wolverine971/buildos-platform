@@ -390,6 +390,49 @@ describe('buildRelationshipMutationPlan keeps parents it was not asked to change
 		expect(plan.semantic.some((m) => m.rel === 'targets_milestone')).toBe(false);
 	});
 
+	it("a plan taking a task's home keeps the task's old goal as supports_goal", () => {
+		const planEntity = { kind: 'plan' as const, id: 'plan-1' };
+		const options = { mode: 'replace' as const };
+		const connections = [{ kind: 'task' as const, id: 'task-1' }];
+		const plan = buildRelationshipMutationPlan({
+			projectId: project,
+			entity: planEntity,
+			resolved: resolveConnections({ entity: planEntity, connections, options }),
+			options,
+			references: connections,
+			existingContainmentByChild: new Map([['task:task-1', [goalHome]]])
+		});
+
+		expect(plan.childContainment[0]?.desiredEdges.map((e) => [e.src_kind, e.src_id])).toEqual([
+			['plan', 'plan-1']
+		]);
+		const kept = plan.semantic.find(
+			(m) => m.rel === 'supports_goal' && m.entity.kind === 'task'
+		);
+		expect(kept).toMatchObject({ entity: task, direction: 'outgoing', mode: 'merge' });
+		expect(kept?.desiredEdges.map((e) => [e.src_id, e.dst_id])).toEqual([
+			['task-1', 'goal-old']
+		]);
+	});
+
+	it('a child whose deleted parent was dropped goes out without the guard', () => {
+		const planEntity = { kind: 'plan' as const, id: 'plan-1' };
+		const options = { mode: 'replace' as const };
+		const connections = [{ kind: 'task' as const, id: 'task-1' }];
+		const plan = buildRelationshipMutationPlan({
+			projectId: project,
+			entity: planEntity,
+			resolved: resolveConnections({ entity: planEntity, connections, options }),
+			options,
+			references: connections,
+			existingContainmentByChild: new Map([['task:task-1', []]]),
+			childrenWithDroppedParents: new Set(['task:task-1'])
+		});
+
+		expect(plan.childContainment[0]?.expectedEdges).toBeNull();
+		expect(plan.childContainment[0]?.desiredEdges.map((e) => e.src_id)).toEqual(['plan-1']);
+	});
+
 	it('a milestone that loses to a plan is kept as targets_milestone', () => {
 		const options = { mode: 'replace' as const };
 		const connections = [

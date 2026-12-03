@@ -6,6 +6,7 @@ import type { Database } from '@buildos/shared-types';
 
 import { createChunkedStorage } from '@/lib/chunked-storage';
 import { config } from '@/lib/env';
+import { passwordAwareFetch } from '@/lib/password-fetch';
 
 /**
  * The phone's own Supabase session: same project, same accounts, same RLS as the web. The
@@ -20,6 +21,7 @@ const storage = createChunkedStorage({
 });
 
 export const supabase = createClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
+	global: { fetch: passwordAwareFetch(config.supabaseUrl, config.apiBaseUrl) },
 	auth: {
 		storage,
 		autoRefreshToken: true,

@@ -179,7 +179,8 @@ export interface Scenario {
 	/**
 	 * Grouping label. Doubles as the battery name selected by `AGENTIC_BATTERY`:
 	 * `cedar-house` is the replay of the 2026-09-03 adversarial browser audit;
-	 * `workspace-chat` covers Workspace chat (tasker/146).
+	 * `workspace-chat` covers Workspace chat (tasker/146); `nested-project` is the
+	 * parent and sub-project ladder (chat in a sub-project that needs its parent).
 	 */
 	category:
 		| 'project'
@@ -190,7 +191,8 @@ export interface Scenario {
 		| 'email'
 		| 'creative'
 		| 'cedar-house'
-		| 'workspace-chat';
+		| 'workspace-chat'
+		| 'nested-project';
 	/**
 	 * Case number inside the battery, so a scorecard row lines up with the
 	 * original audit's numbered table. Required for scenarios in a battery.

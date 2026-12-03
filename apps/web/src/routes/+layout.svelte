@@ -60,6 +60,7 @@
 	import type { Snippet } from 'svelte';
 	import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 	import { LOGOUT_REDIRECT_STORAGE_KEY } from '$lib/utils/auth';
+	import { reportClientError } from '$lib/utils/client-error-reporting';
 	import { clearedPile } from '$lib/stores/inbox-cleared-pile.svelte';
 	import {
 		researchDock,
@@ -1077,6 +1078,72 @@
 			})
 		);
 	});
+
+	// The nav reads the signed-in user from this layout's data. When a reload of that data comes
+	// back signed out although nobody signed out here (no SIGNED_OUT, no logout under way), the nav
+	// would sit in its signed-out look over a page full of the person's work. Ask the server once
+	// more, and report what happened either way so the cause shows up in the error log.
+	let lastLayoutUserId: string | null = initialData.user?.id ?? null;
+	let signedOutRecheckInFlight = false;
+
+	$effect(() => {
+		const userId = data.user?.id ?? null;
+		untrack(() => {
+			const lostUserId = lastLayoutUserId;
+			lastLayoutUserId = userId;
+			if (!userId && lostUserId) void recheckUnexpectedSignOut(lostUserId);
+		});
+	});
+
+	async function recheckUnexpectedSignOut(lostUserId: string): Promise<void> {
+		// A real sign-out (this tab, another tab, expiry) has already cleared previousAuthUserId.
+		if (!browser || signedOutRecheckInFlight || previousAuthUserId !== lostUserId) return;
+		try {
+			if (sessionStorage.getItem(LOGOUT_REDIRECT_STORAGE_KEY)) return;
+		} catch {
+			// Storage blocked: carry on with the check.
+		}
+
+		signedOutRecheckInFlight = true;
+		const routeId = page.route?.id ?? null;
+		let browserSessionExpiresInSec: number | null = null;
+		let browserHasSession = false;
+		try {
+			const { data: sessionData } = (await supabase?.auth.getSession()) ?? { data: null };
+			const session = sessionData?.session ?? null;
+			browserHasSession = Boolean(session);
+			if (session?.expires_at) {
+				browserSessionExpiresInSec = session.expires_at - Math.floor(Date.now() / 1000);
+			}
+		} catch {
+			// The server answer below is what counts.
+		}
+
+		try {
+			await invalidate('app:auth');
+		} catch (error) {
+			console.warn('[Auth] Re-checking the session failed:', error);
+		} finally {
+			signedOutRecheckInFlight = false;
+		}
+
+		const recovered = data.user?.id === lostUserId;
+		void reportClientError({
+			kind: 'runtime',
+			error: new Error(
+				recovered
+					? 'Signed-in nav briefly showed signed out; recovered on re-check'
+					: 'Signed-in nav showed signed out without a sign-out'
+			),
+			metadata: {
+				operation: 'layout.unexpected_signed_out',
+				routeId,
+				recovered,
+				browserHasSession,
+				browserSessionExpiresInSec
+			}
+		});
+	}
 
 	// PERFORMANCE: Memoize component props to prevent unnecessary re-renders - converted to $derived.by()
 	let navigationProps = $derived.by(() => ({

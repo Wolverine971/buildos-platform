@@ -2,7 +2,7 @@
 // Where a sign-in lands when nothing more specific was asked for. A brand-new person goes
 // straight to setup instead of loading Today only to be redirected there: Today's load makes the
 // same check, so answering it here saves a whole page round trip on their very first screen.
-import { needsOnboarding } from '$lib/server/project-visibility';
+import { needsOnboarding, type ProjectVisibilityPreflight } from '$lib/server/project-visibility';
 
 export type FirstScreenAfterSignIn = '/onboarding' | '/today';
 
@@ -30,6 +30,22 @@ export async function firstScreenAfterSignIn(
 		return (await needsOnboarding(supabase, profile)) ? '/onboarding' : '/today';
 	} catch (error) {
 		console.warn('[first-screen-after-sign-in] falling back to /today:', error);
+		return '/today';
+	}
+}
+
+/**
+ * The same answer from a project check the caller started earlier (login runs it beside the
+ * profile lookup so a brand-new person doesn't wait for it afterwards).
+ */
+export async function firstScreenFromProjectCheck(
+	profile: { onboarding_completed_at?: string | null },
+	projectCheck: Promise<ProjectVisibilityPreflight>
+): Promise<FirstScreenAfterSignIn> {
+	if (profile.onboarding_completed_at) return '/today';
+	try {
+		return (await projectCheck).hasProjects ? '/today' : '/onboarding';
+	} catch {
 		return '/today';
 	}
 }

@@ -175,6 +175,42 @@ describe('getVerifiedSession', () => {
 		expect(fixture.getClaims).not.toHaveBeenCalled();
 		expect(fixture.fetch).not.toHaveBeenCalled();
 	});
+
+	it('says why it rejected a session, without the token itself', async () => {
+		const onReject = vi.fn();
+		const wrongRole = setup(makeToken({ role: 'service_role' }));
+		await getVerifiedSession(wrongRole.auth, { requireLiveUser: false, onReject });
+		expect(onReject).toHaveBeenLastCalledWith({
+			reason: 'claims_mismatch',
+			tokenAlg: 'ES256',
+			tokenExpiresInSec: expect.any(Number)
+		});
+		expect(JSON.stringify(onReject.mock.calls)).not.toContain(wrongRole.session.access_token);
+
+		const revoked = setup();
+		revoked.fetch.mockResolvedValue(
+			Response.json({ message: 'Session revoked' }, { status: 403 })
+		);
+		await getVerifiedSession(revoked.auth, { requireLiveUser: true, onReject });
+		expect(onReject).toHaveBeenLastCalledWith(
+			expect.objectContaining({ reason: 'live_user_error', message: 'Session revoked' })
+		);
+
+		const empty = setup();
+		empty.getSession.mockResolvedValue({ data: { session: null }, error: null });
+		await getVerifiedSession(empty.auth, { requireLiveUser: false, onReject });
+		expect(onReject).toHaveBeenLastCalledWith({ reason: 'no_session' });
+	});
+
+	it('still answers when the rejection reporter throws', async () => {
+		const fixture = setup(makeToken({ role: 'service_role' }));
+		const onReject = () => {
+			throw new Error('reporter broke');
+		};
+		expect(
+			await getVerifiedSession(fixture.auth, { requireLiveUser: false, onReject })
+		).toBeNull();
+	});
 });
 
 describe('requiresLiveAuthCheck', () => {

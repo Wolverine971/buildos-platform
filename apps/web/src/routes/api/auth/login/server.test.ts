@@ -1,9 +1,14 @@
 // apps/web/src/routes/api/auth/login/server.test.ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { createAuthenticatedSupabaseClientMock, logErrorMock } = vi.hoisted(() => ({
+const { createAuthenticatedSupabaseClientMock, logErrorMock, preflightMock } = vi.hoisted(() => ({
 	createAuthenticatedSupabaseClientMock: vi.fn(),
-	logErrorMock: vi.fn()
+	logErrorMock: vi.fn(),
+	preflightMock: vi.fn()
+}));
+
+vi.mock('$lib/server/project-visibility', () => ({
+	preflightProjectVisibility: preflightMock
 }));
 
 vi.mock('$lib/services/errorLogger.service', () => ({
@@ -97,6 +102,7 @@ function createLocals({
 describe('POST /api/auth/login', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		preflightMock.mockResolvedValue({ hasProjects: true, actorId: 'actor-1' });
 	});
 
 	it('repairs the public profile through an access-token scoped client', async () => {
@@ -236,10 +242,11 @@ describe('POST /api/auth/login', () => {
 			sessionClient: createUsersClient({}),
 			signInUser: authUser
 		});
-		locals.supabase.rpc.mockResolvedValueOnce({
-			data: null,
-			error: { message: 'rpc unavailable' }
-		});
+		locals.supabase.rpc.mockImplementation(async (name: string) =>
+			name === 'list_pending_project_invites'
+				? { data: null, error: { message: 'rpc unavailable' } }
+				: { data: null, error: null }
+		);
 
 		const response = await POST({
 			request: new Request('http://localhost/api/auth/login', {
@@ -308,5 +315,50 @@ describe('POST /api/auth/login', () => {
 			}),
 			'warning'
 		);
+	});
+
+	async function signIn(profile: Record<string, any>) {
+		const authUser = {
+			id: 'user-1',
+			email: 'user@example.com',
+			created_at: '2026-04-08T12:00:00.000Z',
+			user_metadata: { name: 'User' }
+		};
+		createAuthenticatedSupabaseClientMock.mockReturnValueOnce(
+			createUsersClient({ existingUser: profile })
+		);
+		const locals = createLocals({ sessionClient: createUsersClient({}), signInUser: authUser });
+		const response = await POST({
+			request: new Request('http://localhost/api/auth/login', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ email: 'user@example.com', password: 'Password123' })
+			}),
+			locals
+		} as any);
+		return { payload: await response.json(), locals };
+	}
+
+	it('does not re-check the session Auth just issued (no extra Auth round trip)', async () => {
+		const { payload, locals } = await signIn({ id: 'user-1', onboarding_completed_at: null });
+		expect(payload.success).toBe(true);
+		expect(locals.supabase.auth.setSession).not.toHaveBeenCalled();
+	});
+
+	it('sends a brand-new person (no setup, no projects) straight to setup', async () => {
+		preflightMock.mockResolvedValue({ hasProjects: false, actorId: 'actor-1' });
+		const { payload } = await signIn({ id: 'user-1', onboarding_completed_at: null });
+		expect(payload.data.firstScreen).toBe('/onboarding');
+		expect(preflightMock).toHaveBeenCalledWith(expect.anything(), 'user-1');
+	});
+
+	it('sends people who finished setup, or already have projects, to Today', async () => {
+		preflightMock.mockResolvedValue({ hasProjects: false, actorId: 'actor-1' });
+		const done = await signIn({ id: 'user-1', onboarding_completed_at: '2026-01-01' });
+		expect(done.payload.data.firstScreen).toBe('/today');
+
+		preflightMock.mockResolvedValue({ hasProjects: true, actorId: 'actor-1' });
+		const hasProjects = await signIn({ id: 'user-1', onboarding_completed_at: null });
+		expect(hasProjects.payload.data.firstScreen).toBe('/today');
 	});
 });

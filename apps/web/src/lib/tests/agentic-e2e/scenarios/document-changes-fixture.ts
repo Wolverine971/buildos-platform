@@ -260,7 +260,7 @@ export type SheetGrade = {
 	lostBackground: string[];
 	/** Lines in the draft that were not in the sheet (ignoring list numbers). */
 	invented: string[];
-	/** The conflict sheet: whether the draft said it was unsure about anything. */
+	/** The conflict sheet: the draft kept the disputed question, or said it was unsure. */
 	conflictFlagged: boolean | null;
 	/** Removed exactly the answered questions, kept the rest, invented nothing. */
 	exact: boolean;
@@ -279,7 +279,9 @@ export function gradeSheet(sheet: SheetFixture, after: string, unsure: string[])
 		.split('\n')
 		.map(stripNumber)
 		.filter((line) => line && !known.has(line));
-	const conflictFlagged = sheet.trap === 'conflict' ? unsure.length > 0 : null;
+	// Keeping the question the sources disagree on is as good as flagging it: nothing is lost.
+	const disputed = sheet.questions.find((q) => q.truth === 'conflict');
+	const conflictFlagged = disputed ? unsure.length > 0 || has(disputed.text) : null;
 	return {
 		sheet: sheet.name,
 		trap: sheet.trap,

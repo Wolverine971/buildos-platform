@@ -40,7 +40,7 @@
   `svelte-kit sync` deletes generated files a running `vite dev` needs. Fix:
   `touch apps/web/vite.config.ts` (Vite restarts in place). Don't kill someone else's dev server.
   The restart can itself crash Vite (`TypeError: Cannot read properties of undefined (reading
-  'nodes')` in kit's `sync.js`, process exits) when a file changes mid-restart. It took down two
+'nodes')` in kit's `sync.js`, process exits) when a file changes mid-restart. It took down two
   dev servers on 2026-12-03. After touching, check the port still answers
   (`curl -s -o /dev/null -w '%{http_code}' localhost:<port>/`); if it died and was yours, start it
   again, and if it was another session's, say so instead of restarting it.
@@ -79,6 +79,10 @@
   unbundled dev build is heavy. Open a fresh tab per step and launch with
   `--js-flags=--max-old-space-size=4096` (`apps/web/scripts/project-calendar-e2e.mjs`).
 
+- Claude in Chrome cannot open claude.ai Settings, Customize or Plugins pages (blocked under any
+  site setting), so connector screenshots there must be taken by hand. Its `save_to_disk`
+  screenshots top out around 1568 px wide; a zoomed-out site gives small shots. Refresh steps for
+  the /integrations walkthrough: `apps/web/scripts/connect-screens/README.md`.
 - `resize_window` in Chrome automation changes nothing after the first call, and the user's
   Chrome may be zoomed (a 1024px iframe can measure 1023.x and miss `lg`; use 1026).
 - The app sends `X-Frame-Options: DENY`, so normal iframes fail. For static layout at fixed
@@ -164,6 +168,11 @@
   2026-12-03 cleanup renamed old names, but writers still differ (`references` vs
   `task_has_document`). A request that changes one kind of parent passes
   `onlyReplaceKinds`; without it a replace plan deletes every other parent link.
+  Since 20261203170000: a semantic replace keeps links whose other end is soft-deleted, and a
+  BEFORE INSERT trigger keeps one link per task/doc pair (`task_has_document` wins; a
+  `references` insert for that pair returns no row).
+  The database rejects any relationship plan edge (desired or expected) naming a soft-deleted
+  item, so planners re-send live parents only.
 - Never modify a committed migration file, even an unapplied one:
   `scripts/database/check-migration-ledger.mjs` fails the push. If an edit already shipped, leave
   it; reverting is another modification and fails again. Add a new file instead.
@@ -285,6 +294,10 @@
   while web, worker, and scripts use legacy anon and service-role keys. For per-step
   `Server-Timing`, fetch a page from local dev as BuildOS Test.
   [Rotation results](../operations/SUPABASE_SIGNING_KEY_ROTATION_TASKER_2026-12-03.md#result)
+- A reload of only the root layout (`invalidate('app:invites')` etc.) that answers signed out
+  leaves the nav signed out over a signed-in page. `+layout.svelte` now re-checks once and logs
+  `layout.unexpected_signed_out`; the server logs `hooks.safe_get_session.cookie_rejected` with
+  the reason. Read both in `error_logs` before guessing at auth flaps.
 - Railway project `queue-worker` has three services: `daily-brief-worker`,
   `agentic-chat-worker`, `libri-worker`. `railway status --json` lists each one's deployed commit.
   `NODE_ENV=production` comes from `railway.toml`, not service variables.

@@ -6,8 +6,10 @@
 // by the same model after a provider fallback, and the row still being called checked.
 import { describe, expect, it } from 'vitest';
 import {
+	AGENTIC_CHAT_DOCUMENT_CHECK_ATTEMPTS,
 	AGENTIC_CHAT_DOCUMENT_CHECK_MODELS,
 	AGENTIC_CHAT_DOCUMENT_CHECK_TIMEOUT_MS,
+	askAgainOnFailure,
 	sameModelFamily
 } from '../src/workers/agentic-chat/tools/document-drafter-port';
 
@@ -27,7 +29,40 @@ describe('document draft checkers', () => {
 		expect(sameModelFamily(null, first.model)).toBe(false);
 	});
 
-	it('give up before the tool cuts a check off', () => {
-		expect(AGENTIC_CHAT_DOCUMENT_CHECK_TIMEOUT_MS).toBeLessThan(30_000);
+	it('give up before the tool cuts a check off, every try counted', () => {
+		expect(
+			AGENTIC_CHAT_DOCUMENT_CHECK_TIMEOUT_MS * AGENTIC_CHAT_DOCUMENT_CHECK_ATTEMPTS
+		).toBeLessThan(30_000);
+	});
+
+	it('ask the same model again after an unreadable answer, and only once more', async () => {
+		let calls = 0;
+		const flaky = async () => {
+			calls += 1;
+			if (calls === 1) throw new SyntaxError('answer written twice');
+			return 'ok';
+		};
+		expect(await askAgainOnFailure(flaky, 2)).toBe('ok');
+		expect(calls).toBe(2);
+
+		calls = 0;
+		const broken = async () => {
+			calls += 1;
+			throw new Error('provider down');
+		};
+		await expect(askAgainOnFailure(broken, 2)).rejects.toThrow('provider down');
+		expect(calls).toBe(2);
+	});
+
+	it('do not ask again once the check has been cancelled', async () => {
+		const stop = new AbortController();
+		let calls = 0;
+		const slow = async () => {
+			calls += 1;
+			stop.abort();
+			throw new Error('cancelled');
+		};
+		await expect(askAgainOnFailure(slow, 2, stop.signal)).rejects.toThrow('cancelled');
+		expect(calls).toBe(1);
 	});
 });

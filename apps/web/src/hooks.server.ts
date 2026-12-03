@@ -9,7 +9,8 @@ import { createServerTiming } from '$lib/server/server-timing';
 import {
 	getVerifiedBearerSession,
 	getVerifiedSession,
-	requiresLiveAuthCheck
+	requiresLiveAuthCheck,
+	type SessionRejection
 } from '$lib/server/session-verification';
 import { readUserBearerToken } from '$lib/server/bearer-auth';
 import { dev } from '$app/environment';
@@ -201,6 +202,32 @@ function describeServerErrorCause(cause: { error: unknown; publicMessage: string
 	return { error, metadata };
 }
 
+const AUTH_COOKIE_NAME = /^sb-[a-z0-9]+-auth-token(?:\.\d+)?$/;
+
+/**
+ * A request that carried a sign-in cookie but was answered as signed out. Records why (codes,
+ * sizes and the token's algorithm, never cookie contents), so a signed-in person who briefly
+ * looks signed out leaves evidence behind.
+ */
+function reportRejectedCookieSession(event: RequestEvent, rejection: SessionRejection): void {
+	const pieces = event.cookies.getAll().filter((cookie) => AUTH_COOKIE_NAME.test(cookie.name));
+	if (pieces.length === 0) return;
+	void logHookError(
+		event,
+		new Error(`Signed-in cookie rejected: ${rejection.reason}`),
+		'hooks.safe_get_session.cookie_rejected',
+		{
+			severity: 'warning',
+			metadata: {
+				...rejection,
+				cookiePieces: pieces.length,
+				cookieChars: pieces.reduce((sum, cookie) => sum + cookie.value.length, 0),
+				invalidated: event.url.searchParams.get('x-sveltekit-invalidated')
+			}
+		}
+	);
+}
+
 const handleSupabase: Handle = async ({ event, resolve }) => {
 	// Every path decision below reads the decoded path SvelteKit routes on. The raw
 	// `event.url.pathname` keeps percent-encoding, so `/%61dmin/users` would pass a raw prefix
@@ -335,7 +362,11 @@ const handleSupabase: Handle = async ({ event, resolve }) => {
 						event.route.id ?? pathname,
 						event.request.method
 					),
-					measure
+					measure,
+					onReject: bearerToken
+						? undefined
+						: (rejection: SessionRejection) =>
+								reportRejectedCookieSession(event, rejection)
 				};
 				const verifiedSession = bearerToken
 					? await getVerifiedBearerSession(supabase.auth, bearerToken, verifyOptions)

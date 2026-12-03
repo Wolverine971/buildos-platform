@@ -733,7 +733,7 @@ export class GoogleOAuthHandler {
 			this.securityEventOptions
 		);
 
-		console.log('Redirecting to:', redirectUrl.pathname + redirectUrl.search);
+		console.log('Redirecting to:', redirectUrl.pathname);
 		throw redirect(303, redirectUrl.pathname + redirectUrl.search);
 	}
 }

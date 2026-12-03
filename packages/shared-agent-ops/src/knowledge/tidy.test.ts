@@ -232,6 +232,41 @@ describe('reading the model', () => {
 		expect(items).toHaveLength(candidates.length);
 	});
 
+	it('a "not_org" the model itself calls a product, place, website or company is left alone', () => {
+		const graph = buildTidyGraph(rows());
+		const candidates = rankTidyCandidates(
+			graph,
+			new Map(graph.orgs.slice(0, 6).map((o) => [o.id, ['x']]))
+		);
+		const items = readTidySort(
+			{
+				items: [
+					{
+						n: 1,
+						verdict: 'not_org',
+						what: 'product',
+						why: 'product name, not organization'
+					},
+					{ n: 2, verdict: 'not_org', what: 'place', why: 'place name' },
+					{ n: 3, verdict: 'not_org', what: 'word', why: 'common word' },
+					{ n: 4, verdict: 'not_org', what: 'fragment', why: 'part of a longer name' },
+					{ n: 5, verdict: 'not_org', why: 'older answer without what' },
+					{ n: 6, verdict: 'not_org', what: 'other' }
+				]
+			},
+			candidates
+		);
+		expect(items.map((item) => item.verdict)).toEqual([
+			'unrelated',
+			'unrelated',
+			'not_org',
+			'not_org',
+			'not_org',
+			'unrelated'
+		]);
+		expect(items[0]!.why).toBeNull();
+	});
+
 	it('a match between two candidates that never leads back to the entry is left alone', () => {
 		const items = readTidySort(
 			{
@@ -577,7 +612,7 @@ describe('the whole run', () => {
 		expect(prompts.names).not.toContain('Instructors');
 	});
 
-	it('never offers for hiding an entry only ever named inside the entry\'s own project', async () => {
+	it("never offers for hiding an entry only ever named inside the entry's own project", async () => {
 		const CADRE = id(20);
 		const ADVANCED = id(21);
 		const EMAIL = id(24);
@@ -598,7 +633,10 @@ describe('the whole run', () => {
 		const describe = async () =>
 			new Map([
 				[`task:${id(60)}`, { kind: 'task', title: 'Course pages', project: 'the cadre' }],
-				[`document:${id(61)}`, { kind: 'document', title: 'Job tracker', project: 'Job hunt' }]
+				[
+					`document:${id(61)}`,
+					{ kind: 'document', title: 'Job tracker', project: 'Job hunt' }
+				]
 			]);
 		// The weak model calls both a common word, as it did on the real Cadre run.
 		const ask = async (step: TidyStep, prompt: { user: string }) =>

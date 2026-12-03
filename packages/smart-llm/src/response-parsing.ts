@@ -111,6 +111,61 @@ You must respond with valid JSON only. Follow these rules:
 	return jsonInstructions + originalPrompt;
 }
 
+/** Where the first complete top-level JSON object or array in `text` ends, or -1. */
+function endOfFirstJSONValue(text: string): number {
+	let depth = 0;
+	let inString = false;
+	let escaped = false;
+	for (let i = 0; i < text.length; i++) {
+		const char = text[i]!;
+		if (inString) {
+			if (escaped) escaped = false;
+			else if (char === '\\') escaped = true;
+			else if (char === '"') inString = false;
+			continue;
+		}
+		if (char === '"') inString = true;
+		else if (char === '{' || char === '[') depth++;
+		else if (char === '}' || char === ']') {
+			depth--;
+			if (depth === 0) return i + 1;
+			if (depth < 0) return -1;
+		}
+	}
+	return -1;
+}
+
+/**
+ * Some models write their whole JSON answer twice, back to back (seen 2026-12-03 from GPT-6
+ * Luna: 1,962 characters, parse error at 979). When the text is one JSON value repeated and
+ * every copy says the same thing, this returns a single copy. Null in every other case: a
+ * second value that differs is not a repeat, and nothing here guesses which one was meant.
+ */
+export function unrepeatedJSONResponse(cleaned: string): string | null {
+	let rest = cleaned.trim();
+	const end = endOfFirstJSONValue(rest);
+	if (end <= 0 || end >= rest.length) return null;
+	const first = rest.slice(0, end);
+	let canonical: string;
+	try {
+		canonical = JSON.stringify(JSON.parse(first));
+	} catch {
+		return null;
+	}
+	rest = rest.slice(end).trim();
+	while (rest.length > 0) {
+		const next = endOfFirstJSONValue(rest);
+		if (next <= 0) return null;
+		try {
+			if (JSON.stringify(JSON.parse(rest.slice(0, next))) !== canonical) return null;
+		} catch {
+			return null;
+		}
+		rest = rest.slice(next).trim();
+	}
+	return first;
+}
+
 export function cleanJSONResponse(raw: string): string {
 	// Remove markdown code blocks if present
 	let cleaned = raw.trim();

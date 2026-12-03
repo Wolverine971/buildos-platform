@@ -1,0 +1,158 @@
+{
+	"buildos-agents": {
+		"src": "/integrations/screens/buildos-agents.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://build-os.com/profile?tab=people",
+		"width": 1400,
+		"height": 338,
+		"hot": {
+			"x": 0.6699,
+			"y": 0.096,
+			"w": 0.1515,
+			"h": 0.208
+		}
+	},
+	"buildos-approve": {
+		"src": "/integrations/screens/buildos-approve.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://build-os.com/oauth/authorize",
+		"width": 1400,
+		"height": 634,
+		"hot": {
+			"x": 0.05,
+			"y": 0.3285,
+			"w": 0.8237,
+			"h": 0.3314
+		}
+	},
+	"buildos-key-form": {
+		"src": "/integrations/screens/buildos-key-form.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://build-os.com/profile?tab=people",
+		"width": 1344,
+		"height": 1376,
+		"hot": {
+			"x": 0.7173,
+			"y": 0.9017,
+			"w": 0.25,
+			"h": 0.078
+		}
+	},
+	"buildos-people": {
+		"src": "/integrations/screens/buildos-people.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://build-os.com/profile?tab=people",
+		"width": 1400,
+		"height": 775,
+		"hot": {
+			"x": 0.0352,
+			"y": 0.5148,
+			"w": 0.1672,
+			"h": 0.0677
+		}
+	},
+	"chatgpt-add-form": {
+		"src": "/integrations/screens/chatgpt-add-form.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://chatgpt.com/plugins",
+		"width": 403,
+		"height": 486,
+		"hot": {
+			"x": 0.0768,
+			"y": 0.4063,
+			"w": 0.8434,
+			"h": 0.045
+		}
+	},
+	"chatgpt-add-menu": {
+		"src": "/integrations/screens/chatgpt-add-menu.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://chatgpt.com/plugins",
+		"width": 625,
+		"height": 261,
+		"hot": {
+			"x": 0.7019,
+			"y": 0.3558,
+			"w": 0.1961,
+			"h": 0.0837
+		}
+	},
+	"chatgpt-mention": {
+		"src": "/integrations/screens/chatgpt-mention.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://chatgpt.com/",
+		"width": 583,
+		"height": 376,
+		"hot": {
+			"x": 0.1104,
+			"y": 0.4242,
+			"w": 0.7823,
+			"h": 0.0565
+		}
+	},
+	"chatgpt-plugins": {
+		"src": "/integrations/screens/chatgpt-plugins.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://chatgpt.com/plugins",
+		"width": 668,
+		"height": 419,
+		"hot": {
+			"x": 0.8509,
+			"y": 0.0435,
+			"w": 0.0682,
+			"h": 0.0522
+		}
+	},
+	"claude-chat-connectors": {
+		"src": "/integrations/screens/claude-chat-connectors.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://claude.ai/new",
+		"width": 420,
+		"height": 375,
+		"hot": {
+			"x": 0.5014,
+			"y": 0.1255,
+			"w": 0.4662,
+			"h": 0.0612
+		}
+	},
+	"gemini-add-form": {
+		"src": "/integrations/screens/gemini-add-form.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://gemini.google.com/devmode",
+		"width": 824,
+		"height": 528,
+		"hot": {
+			"x": 0.3315,
+			"y": 0.3017,
+			"w": 0.5127,
+			"h": 0.0948
+		}
+	},
+	"gemini-apps": {
+		"src": "/integrations/screens/gemini-apps.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://gemini.google.com/devmode",
+		"width": 1268,
+		"height": 618,
+		"hot": {
+			"x": 0.4253,
+			"y": 0.8424,
+			"w": 0.0927,
+			"h": 0.053
+		}
+	},
+	"gemini-settings": {
+		"src": "/integrations/screens/gemini-settings.webp?v=20261203",
+		"capturedAt": "2026-12-03",
+		"page": "https://gemini.google.com/app",
+		"width": 993,
+		"height": 618,
+		"hot": {
+			"x": 0.2312,
+			"y": 0.7099,
+			"w": 0.1945,
+			"h": 0.053
+		}
+	}
+}

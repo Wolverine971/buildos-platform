@@ -40,6 +40,8 @@ export type DraftCheckVerdictV1 =
 	| 'sources_disagree'
 	/** A heading, divider or empty answer placeholder: it carries no information of its own. */
 	| 'structure'
+	/** Set when two checks are combined: each backed the line up, with different passages. */
+	| 'unconfirmed'
 	| 'unchecked';
 
 export type DraftCheckQuoteV1 = {

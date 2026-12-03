@@ -181,6 +181,9 @@ function normalizeRedirectUri(value: string): string {
 	if (parsed.protocol !== 'https:' && !isLocalHttp) {
 		throw new OAuthConnectorError('redirect_uris must use HTTPS, except localhost development');
 	}
+	if (parsed.username || parsed.password || value.includes('#')) {
+		throw new OAuthConnectorError('Redirect URIs cannot contain credentials or fragments');
+	}
 
 	return parsed.toString();
 }
@@ -231,6 +234,11 @@ export function isOAuthRedirectUriAllowed(
 	registeredRedirectUris: readonly string[],
 	requestedRedirectUri: string
 ): boolean {
+	try {
+		normalizeRedirectUri(requestedRedirectUri);
+	} catch {
+		return false;
+	}
 	if (registeredRedirectUris.includes(requestedRedirectUri)) {
 		return true;
 	}
@@ -1014,7 +1022,7 @@ function extractClientSecret(request: Request, form: URLSearchParams): string | 
 	return form.get('client_secret');
 }
 
-async function validateTokenEndpointClient(
+export async function validateTokenEndpointClient(
 	admin: any,
 	request: Request,
 	form: URLSearchParams
@@ -1032,15 +1040,22 @@ async function validateTokenEndpointClient(
 		}
 	}
 
+	if (basicClientId && formClientId && basicClientId !== formClientId) {
+		throw new OAuthConnectorError('Conflicting client identities', 401, 'invalid_client');
+	}
 	const clientId = (basicClientId || formClientId)?.trim();
 	if (!clientId) throw new OAuthConnectorError('client_id is required', 401, 'invalid_client');
 
 	const client = await resolveOAuthClient(admin, clientId);
 	if (!client) throw new OAuthConnectorError('Unknown OAuth client', 401, 'invalid_client');
 
-	if (client.client_secret_hash) {
+	if (client.client_type === 'confidential' || client.client_secret_hash) {
 		const secret = extractClientSecret(request, form);
-		if (!secret || !timingSafeStringEqual(hashSecret(secret), client.client_secret_hash)) {
+		if (
+			!secret ||
+			!client.client_secret_hash ||
+			!timingSafeStringEqual(hashSecret(secret), client.client_secret_hash)
+		) {
 			throw new OAuthConnectorError('Invalid client secret', 401, 'invalid_client');
 		}
 	}
@@ -1267,59 +1282,12 @@ export async function revokeOAuthToken(params: {
 	token: string;
 	client?: AgentOAuthClientRecord | null;
 }): Promise<void> {
-	const tokenHash = hashSecret(params.token);
-
-	const revokeGrantCredentials = async (credential: {
-		grant_id: string;
-		external_agent_caller_id: string;
-	}) => {
-		const now = new Date().toISOString();
-		await Promise.all([
-			params.admin
-				.from('agent_oauth_access_tokens')
-				.update({ revoked_at: now })
-				.eq('grant_id', credential.grant_id)
-				.is('revoked_at', null),
-			params.admin
-				.from('agent_oauth_refresh_tokens')
-				.update({ revoked_at: now })
-				.eq('grant_id', credential.grant_id)
-				.is('revoked_at', null),
-			params.admin
-				.from('agent_oauth_grants')
-				.update({ status: 'revoked' })
-				.eq('id', credential.grant_id),
-			params.admin
-				.from('external_agent_callers')
-				.update({ status: 'revoked' })
-				.eq('id', credential.external_agent_caller_id)
-		]);
-	};
-
-	const { data: access } = await params.admin
-		.from('agent_oauth_access_tokens')
-		.select('*')
-		.eq('token_hash', tokenHash)
-		.maybeSingle();
-	if (access) {
-		if (params.client && access.client_id !== params.client.client_id) {
-			return;
-		}
-		await revokeGrantCredentials(access);
-		return;
-	}
-
-	const { data: refresh } = await params.admin
-		.from('agent_oauth_refresh_tokens')
-		.select('*')
-		.eq('token_hash', tokenHash)
-		.maybeSingle();
-	if (refresh) {
-		if (params.client && refresh.client_id !== params.client.client_id) {
-			return;
-		}
-		await revokeGrantCredentials(refresh);
-	}
+	const { error } = await params.admin.rpc('revoke_agent_oauth_credential', {
+		p_token_hash: hashSecret(params.token),
+		...(params.client ? { p_client_id: params.client.client_id } : {})
+	});
+	if (error)
+		throw new OAuthConnectorError('Failed to revoke OAuth credential', 500, 'server_error');
 }
 
 function bearerTokenFromRequest(request: Request): string | null {

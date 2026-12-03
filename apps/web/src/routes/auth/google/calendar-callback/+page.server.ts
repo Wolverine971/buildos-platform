@@ -1,4 +1,6 @@
 // apps/web/src/routes/auth/google/calendar-callback/+page.server.ts
+import { normalizeRedirectPath as safeRedirectPath } from '$lib/utils/auth-redirect';
+// apps/web/src/routes/auth/google/calendar-callback/+page.server.ts
 import type { PageServerLoad } from './$types';
 import { env as privateEnv } from '$env/dynamic/private';
 import { isRedirect, redirect } from '@sveltejs/kit';
@@ -48,20 +50,8 @@ export const load: PageServerLoad = async ({
 	const stateMatchesUser = !!stateUserId && stateUserId === user.id;
 
 	const DEFAULT_REDIRECT_PATH = '/profile?tab=calendar';
-	const normalizeRedirectPath = (path: string | null | undefined): string => {
-		if (!path) return DEFAULT_REDIRECT_PATH;
-
-		try {
-			const redirectUrl = new URL(path, url.origin);
-			if (redirectUrl.origin !== url.origin) {
-				return DEFAULT_REDIRECT_PATH;
-			}
-
-			return `${redirectUrl.pathname}${redirectUrl.search}${redirectUrl.hash}`;
-		} catch {
-			return DEFAULT_REDIRECT_PATH;
-		}
-	};
+	const normalizeRedirectPath = (path: string | null | undefined) =>
+		safeRedirectPath(path) ?? DEFAULT_REDIRECT_PATH;
 
 	const resolvedRedirectPath = normalizeRedirectPath(
 		stateMatchesUser ? decodedState?.redirectPath : null

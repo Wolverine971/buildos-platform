@@ -75,7 +75,8 @@ import {
 	enhanceSystemPromptForJSON,
 	extractTextFromChoice,
 	normalizeStreamingContent,
-	repairTruncatedJSONResponse
+	repairTruncatedJSONResponse,
+	unrepeatedJSONResponse
 } from './response-parsing';
 import { planJSONRequestSpend } from './spend-guard';
 import { ToolCallAssembler, resolveToolCallAssemblerProfile } from './tool-call-assembler';
@@ -532,6 +533,12 @@ export class SmartLLMService {
 						// Fall through to throw the original parse error.
 					}
 				}
+			}
+			// The whole answer written twice, both copies saying the same thing: read one.
+			const once = unrepeatedJSONResponse(cleaned);
+			if (once) {
+				console.warn('Read one copy of a JSON response that was written more than once');
+				return { value: JSON.parse(once) as T, cleaned: once, repaired: false };
 			}
 			throw error;
 		}

@@ -3,6 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { extractPageLinks, readHtmlPage } from './page-reader';
 
 describe('readHtmlPage', () => {
+	it('marks headings with their level so the main heading stands out', () => {
+		const html = `<html><head><title>Example Domain</title></head><body><div>
+			<h1>Example   <span>Domain</span></h1>
+			<p>This domain is for use in documentation examples without needing permission.</p>
+			<h3>Fish &amp; chips</h3><h2>  </h2></div></body></html>`;
+		const page = readHtmlPage(html, 'https://example.com/');
+		expect(page.text.split('\n')[0]).toBe('# Example Domain');
+		expect(page.text).toContain('### Fish & chips');
+		expect(page.text).not.toMatch(/^#+\s*$/m);
+	});
+
 	it('keeps text inside a whole-page ASP.NET <form> wrapper', () => {
 		const html = `<html><body><form id="aspnetForm" method="post">
 			<nav><a href="/home">Home</a></nav>
@@ -24,7 +35,7 @@ describe('readHtmlPage', () => {
 		const html = `<body><header>${'Menu item '.repeat(60)}</header><main><h2>Pricing</h2><p>${'Plus is $10 per seat. '.repeat(15)}</p></main></body>`;
 		const page = readHtmlPage(html, 'https://example.com/pricing');
 		expect(page.strategy).toBe('main');
-		expect(page.text.startsWith('Pricing')).toBe(true);
+		expect(page.text.startsWith('## Pricing')).toBe(true);
 		expect(page.text).not.toContain('Menu item');
 
 		const shell = readHtmlPage(

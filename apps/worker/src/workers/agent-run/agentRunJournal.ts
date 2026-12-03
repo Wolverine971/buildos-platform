@@ -122,7 +122,9 @@ export function buildCompletionMessageContent(
 						? `🤖 Agent **${label}** failed.`
 						: status === 'cancelled'
 							? `🤖 Agent **${label}** was cancelled.`
-							: `🤖 Agent **${label}** — ${status}.`;
+							: status === 'proposal_ready'
+								? `🤖 Agent **${label}** finished. Its changes wait for your approval.`
+								: `🤖 Agent **${label}** stopped (${String(status).replace(/_/g, ' ')}).`;
 
 	const parts = [header];
 	if (projectUrl) {

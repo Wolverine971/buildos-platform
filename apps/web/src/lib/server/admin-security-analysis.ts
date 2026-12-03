@@ -251,6 +251,7 @@ const TIMEFRAME_MS: Partial<Record<SecurityTimeframe, number>> = {
 
 const SOURCE_LABELS = {
 	securityEvents: 'Security event stream',
+	passwordFlags: 'Repeated password failures',
 	securityLogs: 'Prompt injection logs',
 	errorLogs: 'Application error logs',
 	unresolvedErrors: 'Unresolved application errors',
@@ -293,6 +294,7 @@ export async function getAdminSecurityAnalysis(
 
 	const [
 		securityEvents,
+		passwordFlags,
 		securityLogs,
 		errorLogs,
 		unresolvedErrors,
@@ -321,6 +323,21 @@ export async function getAdminSecurityAnalysis(
 			)
 				.order('created_at', { ascending: false })
 				.limit(1000)
+		),
+		trackQuery<Pick<SecurityEventRow, 'target_id' | 'created_at'>>(
+			SOURCE_LABELS.passwordFlags,
+			'passwordFlags',
+			() =>
+				withRange(
+					supabase
+						.from('security_events')
+						.select('target_id,created_at', { count: 'exact' })
+						.eq('event_type', 'auth.password.repeated_failures'),
+					'created_at',
+					rangeStart
+				)
+					.order('created_at', { ascending: false })
+					.limit(10)
 		),
 		trackQuery<SecurityLogRow>(SOURCE_LABELS.securityLogs, 'securityLogs', () =>
 			withRange(
@@ -508,6 +525,7 @@ export async function getAdminSecurityAnalysis(
 
 	const dataSources = [
 		securityEvents.source,
+		passwordFlags.source,
 		securityLogs.source,
 		errorLogs.source,
 		unresolvedErrors.source,
@@ -566,6 +584,7 @@ export async function getAdminSecurityAnalysis(
 
 	const findings = buildFindings({
 		overview,
+		passwordFlags,
 		securityEventStream,
 		promptInjection,
 		errors,
@@ -1150,6 +1169,7 @@ function analyzeIntegrations(
 }
 
 function buildFindings(input: {
+	passwordFlags: QueryResult<Pick<SecurityEventRow, 'target_id' | 'created_at'>>;
 	overview: SecurityAnalysisPayload['overview'];
 	securityEventStream: SecurityAnalysisPayload['securityEventStream'];
 	promptInjection: SecurityAnalysisPayload['promptInjection'];
@@ -1161,6 +1181,20 @@ function buildFindings(input: {
 }): SecurityFinding[] {
 	const findings: SecurityFinding[] = [];
 	const add = (finding: SecurityFinding) => findings.push(finding);
+
+	if (input.passwordFlags.count > 0) {
+		add({
+			id: 'repeated-account-password-failures',
+			severity: 'high',
+			title: 'Repeated password attempts against an account',
+			summary: `${input.passwordFlags.count} recorded bursts reached 10 failed password attempts against one account within 15 minutes.`,
+			evidence: input.passwordFlags.rows.map(
+				(row) => `${row.created_at} · Account ${row.target_id ?? 'removed'}`
+			),
+			recommendation: 'Review sign-in activity for the affected accounts.',
+			source: SOURCE_LABELS.passwordFlags
+		});
+	}
 
 	if (input.securityEventStream.authFailures >= 10) {
 		add({

@@ -1,4 +1,6 @@
 // apps/web/src/routes/auth/google/gmail-read/callback/+server.ts
+import { normalizeRedirectPath } from '$lib/utils/auth-redirect';
+// apps/web/src/routes/auth/google/gmail-read/callback/+server.ts
 import type { RequestHandler } from './$types';
 import { isRedirect, redirect } from '@sveltejs/kit';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
@@ -11,20 +13,11 @@ import {
 
 const DEFAULT_REDIRECT_PATH = '/profile?tab=email&gmail=1';
 
-function normalizeRedirectPath(path: string | null | undefined): string {
-	if (!path || !path.startsWith('/') || path.startsWith('//')) return DEFAULT_REDIRECT_PATH;
-
-	try {
-		const parsed = new URL(path, 'https://buildos.invalid');
-		if (parsed.origin !== 'https://buildos.invalid') return DEFAULT_REDIRECT_PATH;
-		return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-	} catch {
-		return DEFAULT_REDIRECT_PATH;
-	}
-}
-
 function buildRedirectTarget(path: string, params: Record<string, string>): string {
-	const target = new URL(normalizeRedirectPath(path), 'https://buildos.invalid');
+	const target = new URL(
+		normalizeRedirectPath(path) ?? DEFAULT_REDIRECT_PATH,
+		'https://buildos.invalid'
+	);
 	for (const [key, value] of Object.entries(params)) {
 		target.searchParams.set(key, value);
 	}

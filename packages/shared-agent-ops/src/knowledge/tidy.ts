@@ -474,7 +474,8 @@ export function tidySortPrompt(
 		'- "unsure": you cannot tell from the name and the context.',
 		'A wrong "same" destroys data, so use it only when you are certain. A support group, association, alumni network or business connected to an organization is not the organization and not a part of it.',
 		'Add "why" in at most eight words for "same", "part" and "not_org" only.',
-		'Answer as JSON, one item per candidate, in order: {"items":[{"n":1,"verdict":"part","target":0,"why":"regional office of the company"},{"n":2,"verdict":"unrelated"}]}'
+		'For "not_org" also add "what": one of "word", "role", "job_title", "fragment", "product", "place", "website", "company", "other".',
+		'Answer as JSON, one item per candidate, in order: {"items":[{"n":1,"verdict":"part","target":0,"why":"regional office of the company"},{"n":2,"verdict":"unrelated"},{"n":3,"verdict":"not_org","what":"word","why":"common word"}]}'
 	].join('\n');
 	const line = (c: TidyCandidate) => {
 		const filedUnder = (graph.parentsOf.get(c.id) ?? [])
@@ -522,8 +523,16 @@ export interface TidyVerdictItem {
 }
 
 /**
+ * What a "not_org" may be and still be offered for hiding. A model that calls something a
+ * product, a place, a website or a company has said, in its own structured answer, that it is a
+ * real thing: it is left alone, whatever verdict came with it (measured 2026-12-03: the fast
+ * model put "Anthropic API", "Jones County" and a web address under "not_org").
+ */
+const HIDEABLE: ReadonlySet<string> = new Set(['word', 'role', 'job_title', 'fragment']);
+
+/**
  * Validate the sort. An item survives only with a known number and verdict; "same" or "part"
- * needs a target on the list. One screen is about one family, so a "same" or "part" that never
+ * needs a target on the list; a "not_org" whose "what" names a real thing is "unrelated". One screen is about one family, so a "same" or "part" that never
  * leads back to the entry (two unrelated candidates that match each other) becomes "unrelated"
  * and is left for its own tidy-up. A candidate the model skipped is "unsure".
  */
@@ -550,12 +559,15 @@ export function readTidySort(
 				entry.target !== n
 					? entry.target
 					: null;
+			// An answer without "what" (the older prompt) keeps its verdict.
+			const what = typeof entry.what === 'string' ? entry.what : null;
+			const realThing = verdict === 'not_org' && what !== null && !HIDEABLE.has(what);
 			byN.set(n, {
 				n,
-				verdict: points && target === null ? 'unsure' : verdict,
+				verdict: realThing ? 'unrelated' : points && target === null ? 'unsure' : verdict,
 				target,
 				why:
-					typeof entry.why === 'string' && entry.why.trim()
+					!realThing && typeof entry.why === 'string' && entry.why.trim()
 						? entry.why.trim().slice(0, 120)
 						: null
 			});

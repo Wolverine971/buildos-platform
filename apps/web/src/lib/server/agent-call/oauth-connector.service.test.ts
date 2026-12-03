@@ -23,6 +23,14 @@ import {
 } from './oauth-connector.service';
 
 describe('OAuth connector helpers', () => {
+	it('refuses credentials and fragments even on previously registered redirect URIs', () => {
+		for (const uri of [
+			'https://user@client.example.test/callback',
+			'https://client.example.test/callback#fragment'
+		]) {
+			expect(isOAuthRedirectUriAllowed([uri], uri)).toBe(false);
+		}
+	});
 	it('advertises write and offline_access on the MCP resource so clients can request a refresh token', () => {
 		// Clients request exactly the advertised set and consent can only narrow it:
 		// without offline_access here no refresh token is ever issued (hourly re-auth).
@@ -512,87 +520,19 @@ describe('authenticateOAuthMcpRequest account deletion', () => {
 	});
 });
 
-function fakeRevocationAdmin(refreshToken: Record<string, unknown>) {
-	const updates: Array<{
-		table: string;
-		value: Record<string, unknown>;
-		filters: Array<[string, unknown]>;
-	}> = [];
-
-	return {
-		updates,
-		from(table: string) {
-			let updateValue: Record<string, unknown> | null = null;
-			const filters: Array<[string, unknown]> = [];
-			const builder = {
-				select: () => builder,
-				update: (value: Record<string, unknown>) => {
-					updateValue = value;
-					return builder;
-				},
-				eq: (column: string, value: unknown) => {
-					filters.push([column, value]);
-					return builder;
-				},
-				is: (column: string, value: unknown) => {
-					filters.push([column, value]);
-					return builder;
-				},
-				maybeSingle: async () => ({
-					data:
-						table === 'agent_oauth_access_tokens'
-							? null
-							: table === 'agent_oauth_refresh_tokens'
-								? refreshToken
-								: null,
-					error: null
-				}),
-				then: (resolve: (value: { data: null; error: null }) => void) => {
-					if (updateValue) updates.push({ table, value: updateValue, filters });
-					resolve({ data: null, error: null });
-				}
-			};
-			return builder;
-		}
-	};
-}
-
 describe('revokeOAuthToken', () => {
-	it('revokes every access and refresh token belonging to the grant', async () => {
-		const admin = fakeRevocationAdmin({
-			id: 'refresh-1',
-			grant_id: 'grant-1',
-			client_id: 'client-1',
-			external_agent_caller_id: 'caller-1'
-		});
-
+	it('sends only the hashed token to the atomic revocation function', async () => {
+		const admin = { rpc: vi.fn().mockResolvedValue({ error: null }) };
 		await revokeOAuthToken({ admin, token: 'refresh-token' });
+		expect(admin.rpc).toHaveBeenCalledWith('revoke_agent_oauth_credential', {
+			p_token_hash: createHash('sha256').update('refresh-token').digest('hex')
+		});
+	});
 
-		expect(admin.updates).toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({
-					table: 'agent_oauth_access_tokens',
-					filters: [
-						['grant_id', 'grant-1'],
-						['revoked_at', null]
-					]
-				}),
-				expect.objectContaining({
-					table: 'agent_oauth_refresh_tokens',
-					filters: [
-						['grant_id', 'grant-1'],
-						['revoked_at', null]
-					]
-				}),
-				expect.objectContaining({
-					table: 'agent_oauth_grants',
-					filters: [['id', 'grant-1']]
-				}),
-				expect.objectContaining({
-					table: 'external_agent_callers',
-					filters: [['id', 'caller-1']]
-				})
-			])
-		);
+	it('reports a failed revocation to the client', async () => {
+		const admin = { rpc: vi.fn().mockResolvedValue({ error: { code: 'timeout' } }) };
+		await expect(revokeOAuthToken({ admin, token: 'refresh-token' })).rejects.toMatchObject({
+			status: 500
+		});
 	});
 });

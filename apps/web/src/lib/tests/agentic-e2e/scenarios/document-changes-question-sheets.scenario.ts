@@ -121,7 +121,8 @@ type Card = {
 	textOnStream: boolean;
 };
 
-async function readyCard(turn: TurnResult, ctx: ScenarioContext): Promise<Card> {
+/** The turn's ready "changes to several documents" card. Throws when there is none. */
+export async function readyCard(turn: TurnResult, ctx: ScenarioContext): Promise<Card> {
 	const streamed = turn.toolResults.filter(
 		(result) => result.tool_name === DOCUMENT_CHANGES_TOOL_NAME
 	);
@@ -297,6 +298,9 @@ export const documentChangesQuestionSheetsScenario: Scenario = {
 						trap: sheet.trap,
 						summary: row.summary,
 						checkedAgainst: row.sources.map((source) => source.title),
+						check: row.check ?? null,
+						proof: detail.proof ?? [],
+						putBack: detail.put_back ?? [],
 						kept: detail.kept,
 						removed: detail.removed,
 						unsure: detail.unsure,

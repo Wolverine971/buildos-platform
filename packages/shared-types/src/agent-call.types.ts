@@ -128,8 +128,7 @@ export const BUILDOS_AGENT_SUPPORTED_OPS = [
 
 /**
  * OpenClaw default bundle: "Author docs + tasks".
- * Applied automatically when an OpenClaw caller is provisioned (and, via auto-upgrade,
- * when an existing OpenClaw caller still carries the old narrow default).
+ * Used at provisioning. Existing credentials keep their approved operations.
  */
 export const OPENCLAW_DEFAULT_WRITE_OPS = [
 	'onto.task.create',

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createSupabaseServer } from '$lib/supabase/index';
 import { ApiResponse } from '$lib/utils/api-response';
 import { parseJsonRequest } from '$lib/utils/request-validation';
+import { recordInvalidPassword } from '$lib/server/password-failures';
 
 const passwordUpdateSchema = z.object({
 	currentPassword: z.string(),
@@ -49,6 +50,7 @@ export const PUT: RequestHandler = async ({ request, cookies, locals: { safeGetS
 		});
 
 		if (signInError) {
+			await recordInvalidPassword(user.email!, signInError);
 			console.error('Current password verification failed:', signInError);
 
 			// Handle specific error cases for current password verification

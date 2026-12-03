@@ -6,7 +6,21 @@ import { readUnverifiedJwtExpiry } from '$lib/server/bearer-auth';
 
 type AuthClient = Pick<SupabaseClient<Database>['auth'], 'getSession' | 'getUser' | 'getClaims'>;
 type Measure = <T>(name: string, fn: () => Promise<T>) => Promise<T>;
-type VerifyOptions = { requireLiveUser: boolean; measure?: Measure };
+/** Why a presented session was not accepted. Codes and messages only, never token contents. */
+export type SessionRejection = {
+	reason: 'session_error' | 'no_session' | 'live_user_error' | 'claims_error' | 'claims_mismatch';
+	code?: string;
+	message?: string;
+	/** Header `alg` of the access token that failed, when there was one. */
+	tokenAlg?: string;
+	/** Seconds until that token's `exp` (negative when already expired), by this server's clock. */
+	tokenExpiresInSec?: number;
+};
+type VerifyOptions = {
+	requireLiveUser: boolean;
+	measure?: Measure;
+	onReject?: (rejection: SessionRejection) => void;
+};
 type VerifiedIdentity = VerifiedSession['user'];
 
 // These route families need immediate server-side revocation detection, including
@@ -58,13 +72,19 @@ async function verifyAccessToken(
 			data: { user },
 			error
 		} = await measure('auth.user', () => auth.getUser(accessToken));
-		if (error || !user) return null;
+		if (error || !user) {
+			reject(options, 'live_user_error', accessToken, error);
+			return null;
+		}
 		// The live Auth record is trustworthy, so callers keep its full shape.
 		return user;
 	}
 
 	const { data, error } = await measure('auth.claims', () => auth.getClaims(accessToken));
-	if (error || !data) return null;
+	if (error || !data) {
+		reject(options, 'claims_error', accessToken, error);
+		return null;
+	}
 
 	const { claims } = data;
 	const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
@@ -74,6 +94,7 @@ async function verifyAccessToken(
 		claims.role !== 'authenticated' ||
 		!audience.includes('authenticated')
 	) {
+		reject(options, 'claims_mismatch', accessToken);
 		return null;
 	}
 
@@ -81,6 +102,35 @@ async function verifyAccessToken(
 		id: claims.sub,
 		...(typeof claims.email === 'string' ? { email: claims.email } : {})
 	};
+}
+
+function reject(
+	options: VerifyOptions,
+	reason: SessionRejection['reason'],
+	accessToken: string | null,
+	error?: { code?: unknown; message?: unknown } | null
+): void {
+	if (!options.onReject) return;
+	const rejection: SessionRejection = { reason };
+	if (typeof error?.code === 'string') rejection.code = error.code;
+	if (typeof error?.message === 'string') rejection.message = error.message.slice(0, 200);
+	if (accessToken) {
+		try {
+			const header = JSON.parse(
+				Buffer.from(accessToken.split('.')[0] ?? '', 'base64url').toString()
+			) as { alg?: unknown };
+			if (typeof header.alg === 'string') rejection.tokenAlg = header.alg;
+		} catch {
+			// A malformed token says so through the claims error above.
+		}
+		const exp = readUnverifiedJwtExpiry(accessToken);
+		if (exp !== null) rejection.tokenExpiresInSec = exp - Math.floor(Date.now() / 1000);
+	}
+	try {
+		options.onReject(rejection);
+	} catch {
+		// Diagnostics never change the answer.
+	}
 }
 
 /** Refresh the cookie session when needed, then verify the exact token used for data access. */
@@ -93,7 +143,10 @@ export async function getVerifiedSession(
 		data: { session },
 		error: sessionError
 	} = await measure('auth.session', () => auth.getSession());
-	if (sessionError || !session) return null;
+	if (sessionError || !session) {
+		reject(options, sessionError ? 'session_error' : 'no_session', null, sessionError);
+		return null;
+	}
 
 	const identity = await verifyAccessToken(auth, session.access_token, options);
 	if (!identity) return null;

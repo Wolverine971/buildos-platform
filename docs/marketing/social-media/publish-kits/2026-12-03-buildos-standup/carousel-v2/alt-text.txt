@@ -1,0 +1,11 @@
+01. DJ's iPhone home screen at 9:27. The top row is ChatGPT, Claude, Gemini and BuildOS. A red line runs from the caption up to the BuildOS icon. Caption: "yeah, i'm with the big boys."
+
+02. A close-up of that top row: ChatGPT, Claude, Gemini, BuildOS. Caption: "no, i'm not on the app store yet. coming soon. say mid-2027."
+
+03. GitHub commit history on main. Five commits named "updates" failed their checks. The newest, "big brain updates," passed 6 of 6. Caption: "ci kept failing, so i tried prompt engineering. it worked."
+
+04. A terminal shows 70 of 70 tests passing, then Claude says it will plant deliberate bugs in the engine and confirm the tests catch each one. Caption: "70 tests. all green. claude didn't trust it either."
+
+05. Claude's Ultra usage screen: 18% of the weekly limit used. Caption: "18% of my weekly limit. rookie numbers."
+
+06. BuildOS analytics: 76 visitors and 7 signups in the last 30 days, with a visitor spike at the end. Caption: "70 tests. 7 signups. 10 tests per signup. finally, a metric i can optimize."

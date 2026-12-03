@@ -5,8 +5,39 @@ import {
 	createThinkingTokenState,
 	flushThinkingTokens,
 	normalizeStreamingContent,
-	repairTruncatedJSONResponse
+	repairTruncatedJSONResponse,
+	unrepeatedJSONResponse
 } from './response-parsing';
+
+describe('unrepeatedJSONResponse', () => {
+	const answer =
+		'{"removed":[{"id":"R1","quote":"He said \\"go}\\" twice","verdict":"supported"}]}';
+
+	it('reads one copy when the model wrote its whole answer twice', () => {
+		expect(() => JSON.parse(answer + answer)).toThrow();
+		expect(unrepeatedJSONResponse(answer + answer)).toBe(answer);
+		expect(unrepeatedJSONResponse(`${answer}\n\n${answer}\n${answer}`)).toBe(answer);
+	});
+
+	it('counts copies that differ only in spacing as the same answer', () => {
+		expect(unrepeatedJSONResponse('{"a": 1, "b": [2]}\n{"a":1,"b":[2]}')).toBe(
+			'{"a": 1, "b": [2]}'
+		);
+	});
+
+	it('never picks between two answers that differ', () => {
+		expect(
+			unrepeatedJSONResponse('{"verdict":"supported"}{"verdict":"unsupported"}')
+		).toBeNull();
+	});
+
+	it('leaves a single answer, a cut-off answer and trailing junk alone', () => {
+		expect(unrepeatedJSONResponse(answer)).toBeNull();
+		expect(unrepeatedJSONResponse(answer + answer.slice(0, 20))).toBeNull();
+		expect(unrepeatedJSONResponse(`${answer} and that is all`)).toBeNull();
+		expect(unrepeatedJSONResponse('')).toBeNull();
+	});
+});
 
 describe('repairTruncatedJSONResponse', () => {
 	it('repairs truncated JSON with unterminated string at the end', () => {

@@ -109,6 +109,15 @@ export const actions: Actions = {
 
 		const form = await request.formData();
 		const decision = form.get('decision');
+		if (!['approve', 'deny', 'retain_scoped'].some((value) => value === decision)) {
+			return fail(400, { error: 'Choose whether to approve or deny this connection.' });
+		}
+		if (
+			decision === 'approve' &&
+			!['selected', 'all_unrestricted'].some((value) => value === form.get('project_scope'))
+		) {
+			return fail(400, { error: 'Choose which projects this connection may access.' });
+		}
 		const admin = createAdminSupabaseClient();
 		const authorizationUrl = authorizationUrlFromForm(form, url.origin);
 		let redirectTarget: string | null = null;
