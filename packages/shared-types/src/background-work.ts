@@ -364,6 +364,21 @@ export const BACKGROUND_WORK: readonly BackgroundWorkKind[] = [
 		project: { from: 'metadata', keys: ['workspaceProjectId'] }
 	},
 	{
+		key: 'link_filer',
+		jobTypes: ['link_filer'],
+		name: 'File new work where it belongs',
+		doing: 'Filing new work where it belongs',
+		did: 'Filed new work where it belongs',
+		weight: 'helper',
+		triggers: ['edit'],
+		purpose: 'cleanup',
+		writes: 'direct',
+		visibility: 'trail',
+		usesAi: true,
+		scope: 'project',
+		project: { from: 'metadata', keys: ['projectId'] }
+	},
+	{
 		key: 'image_text',
 		jobTypes: ['extract_onto_asset_ocr'],
 		name: 'Read the text in an uploaded image',

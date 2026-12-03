@@ -1,17 +1,6 @@
 <!-- apps/web/src/routes/projects/[id]/+page.svelte -->
-<script lang="ts">
-	import ProjectWorkspace from './ProjectWorkspace.svelte';
-	import ProjectJoinArrival from '$lib/components/people/ProjectJoinArrival.svelte';
-	import type { PageData } from './$types';
-
-	let { data }: { data: PageData } = $props();
-</script>
-
-{#key data.projectId}
-	<ProjectJoinArrival
-		projectId={data.projectId}
-		projectName={data.project.name}
-		isAuthenticated={data.access.isAuthenticated}
-	/>
-	<ProjectWorkspace {data} />
-{/key}
+<!--
+	Never shown: the load forwards every visit to the project's card on /projects
+	(`?open=project:<id>`), or answers with this route's 403/404 screen.
+-->
+<p class="sr-only">Opening the project…</p>

@@ -8,15 +8,19 @@
 	import { logOntologyClientError } from '$lib/utils/ontology-client-logger';
 	import { projectAgentSetupPath } from './people-copy';
 	import { projectArrivalMessage } from './project-arrival';
+	import { takeCardArrival } from '$lib/components/projects/desktop/card-arrival';
 
 	let {
 		projectId,
 		projectName,
-		isAuthenticated
+		isAuthenticated,
+		inCard = false
 	}: {
 		projectId: string;
 		projectName: string;
 		isAuthenticated: boolean;
+		/** Shown in the project's card on /projects, where the address is `/projects?…`. */
+		inCard?: boolean;
 	} = $props();
 
 	let showPushOffer = $state(false);
@@ -24,20 +28,28 @@
 	let error = $state<string | null>(null);
 
 	afterNavigate(() => {
-		// Shallow replaceState leaves page.url (and the history entry's route URL)
-		// unchanged. Read the address bar so Back cannot replay a consumed arrival.
-		const url = new URL(window.location.href);
-		if (
-			!isAuthenticated ||
-			url.pathname !== `/projects/${projectId}` ||
-			url.searchParams.get('joined') !== '1'
-		)
-			return;
-		// Consume the arrival hints, preserving the current reader, filters and history state.
-		const intent = url.searchParams.get('agentSetup');
-		url.searchParams.delete('joined');
-		url.searchParams.delete('agentSetup');
-		replaceState(url, page.state);
+		let intent: string | null;
+		if (inCard) {
+			// /projects handed the link's hints to this project's card; each is used once.
+			const arrival = takeCardArrival(projectId, ['joined', 'agentSetup']);
+			if (!isAuthenticated || arrival.get('joined') !== '1') return;
+			intent = arrival.get('agentSetup');
+		} else {
+			// Shallow replaceState leaves page.url (and the history entry's route URL)
+			// unchanged. Read the address bar so Back cannot replay a consumed arrival.
+			const url = new URL(window.location.href);
+			if (
+				!isAuthenticated ||
+				url.pathname !== `/projects/${projectId}` ||
+				url.searchParams.get('joined') !== '1'
+			)
+				return;
+			// Consume the arrival hints, preserving the current reader, filters and history state.
+			intent = url.searchParams.get('agentSetup');
+			url.searchParams.delete('joined');
+			url.searchParams.delete('agentSetup');
+			replaceState(url, page.state);
+		}
 		if (intent === 'read' || intent === 'write') {
 			const setupPath = projectAgentSetupPath(projectId, intent);
 			toastService.success(projectArrivalMessage(projectName), {

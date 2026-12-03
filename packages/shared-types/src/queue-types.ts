@@ -315,6 +315,25 @@ export interface WorkspaceSuggestResult {
 	inputHash?: string;
 }
 
+/** link_filer: queued 2 minutes after a task, plan or milestone lands in a project (flag 'link_filer'). */
+export interface LinkFilerJobMetadata {
+	userId: string;
+	projectId: string;
+}
+
+export interface LinkFilerResult {
+	success: boolean;
+	projectId: string;
+	outcome: 'filed' | 'nothing_to_file' | 'skipped' | 'deferred' | 'failed';
+	reason?: string;
+	asked?: number;
+	filed?: number;
+	suggested?: number;
+	left?: number;
+	runId?: string;
+	costUsd?: number;
+}
+
 export interface PickProjectEmojiJobMetadata {
 	projectId: string;
 	userId: string;
@@ -366,6 +385,7 @@ export interface JobMetadataMap {
 	embed_onto_entity: EmbedOntoEntityJobMetadata;
 	pick_project_emoji: PickProjectEmojiJobMetadata;
 	workspace_suggest: WorkspaceSuggestJobMetadata;
+	link_filer: LinkFilerJobMetadata;
 	admin_question_tree: AdminQuestionTreeJobMetadata;
 	run_cycle: CycleQueueJobMetadata;
 	freshness_radar_scan: FreshnessScanJobMetadata;
@@ -484,6 +504,7 @@ export interface JobResultMap {
 	embed_onto_entity: EmbedOntoEntityResult;
 	pick_project_emoji: PickProjectEmojiResult;
 	workspace_suggest: WorkspaceSuggestResult;
+	link_filer: LinkFilerResult;
 	run_cycle: CycleQueueJobResult;
 	other: unknown;
 }

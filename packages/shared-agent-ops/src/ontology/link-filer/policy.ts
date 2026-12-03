@@ -13,6 +13,9 @@ import { LINK_FILER_NONE, type LinkFilerOption } from './questions';
 export type LinkFilerThresholds = {
 	/** File automatically: top option at least this likely... */
 	fileTop: number;
+	/** ...or this likely when the top option is a goal (the broadest home; eval v2 showed goal picks
+	 * are the ones most often confidently wrong). Defaults to fileTop. */
+	fileTopGoal?: number;
 	/** ...ahead of the runner-up by at least this much... */
 	fileLead: number;
 	/** ...and `none` at most this likely. */
@@ -39,6 +42,20 @@ export const LINK_FILER_POLICY_V1 = {
 		aimSuggest: 0.6
 	} satisfies LinkFilerThresholds
 } as const;
+
+/**
+ * v2 (2026-12-03 eval, question wording that treats a broad goal as a fit): goal picks need 0.90 to
+ * be filed automatically; plans and milestones keep 0.80. See docs/research/jev-link-filer-2026-12.
+ */
+export const LINK_FILER_POLICY_V2 = {
+	version: 'link-filer-v2',
+	thresholds: {
+		...LINK_FILER_POLICY_V1.thresholds,
+		fileTopGoal: 0.9
+	} satisfies LinkFilerThresholds
+} as const;
+
+export const LINK_FILER_POLICY = LINK_FILER_POLICY_V2;
 
 export type LinkFilerTarget = NonNullable<LinkFilerOption> & { optionKey: string; p: number };
 
@@ -72,7 +89,7 @@ export function decideHome(input: {
 	currentHomeId?: string | null;
 	thresholds?: LinkFilerThresholds;
 }): LinkFilerOutcome {
-	const t = input.thresholds ?? LINK_FILER_POLICY_V1.thresholds;
+	const t = input.thresholds ?? LINK_FILER_POLICY.thresholds;
 	const ranked = rankOptions(input.probabilities, input.options);
 	if (ranked.length === 0) return { kind: 'leave', reason: 'no_options' };
 	const pNone = input.probabilities[LINK_FILER_NONE] ?? 0;
@@ -93,7 +110,7 @@ export function decideHome(input: {
 	const hasHome = Boolean(input.currentHomeId);
 	if (
 		!hasHome &&
-		first.p >= t.fileTop &&
+		first.p >= (first.target.kind === 'goal' ? (t.fileTopGoal ?? t.fileTop) : t.fileTop) &&
 		first.p - (second?.p ?? 0) >= t.fileLead &&
 		pNone <= t.fileNoneMax
 	) {
@@ -135,7 +152,7 @@ export function decideAim(input: {
 	homeMilestoneIds?: readonly string[];
 	thresholds?: LinkFilerThresholds;
 }): LinkFilerOutcome {
-	const t = input.thresholds ?? LINK_FILER_POLICY_V1.thresholds;
+	const t = input.thresholds ?? LINK_FILER_POLICY.thresholds;
 	const top = rankOptions(input.probabilities, input.options)[0];
 	if (!top) return { kind: 'leave', reason: 'no_options' };
 	if (top.target === null) return { kind: 'leave', reason: 'none_likely' };

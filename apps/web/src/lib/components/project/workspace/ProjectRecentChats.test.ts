@@ -1,4 +1,4 @@
-// apps/web/src/routes/projects/[id]/ProjectRecentChats.test.ts
+// apps/web/src/lib/components/project/workspace/ProjectRecentChats.test.ts
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';

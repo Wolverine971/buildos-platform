@@ -68,3 +68,30 @@ House tasks → "Season 1 Launch Plan" instead of loose under the goal), 4 debat
 fit), 1 clearly wrong ("Ship precision rifle to Phil Vallejo" → plan "Software: domain reps").
 Audited precision: about 96–99% (1–5 wrong of ~140 filings). Decision: keep the v1 bar for
 automatic filing; confirm on real new items in shadow mode (phase 1) before any filing is written.
+
+## Run 2: broad-goal rule + policy v2 (2026-12-03, approved by DJ)
+
+Run 1 said "leave it loose" too often when the only fit was a broad goal ("$10,000 of new money in
+90 days") or a dated plan ("Outreach week: Oct 6–11"). Added to the question (`questions.ts`): a
+broad goal the work clearly serves counts as a fit; a plan named for a stretch of time holds the
+work done then; choose none only when the work serves none of the homes. 253 calls, $0.0182.
+
+| DJ's projects                            | Run 1 | Run 2   |
+| ---------------------------------------- | ----- | ------- |
+| Top answer right                         | 78%   | **82%** |
+| Right home in the top two                | 89%   | **94%** |
+| Said "leave it loose" when it had a home | 10%   | **5%**  |
+
+Case by case: 7 fixed (all low confidence, so they become suggestions), 8 broke (2 joke milestones
+in the Game of Thrones example; 6 "should stay loose" cases now get a goal at low confidence,
+several plausibly right, e.g. "Collect a written testimonial" → "$10,000 of new money"). The rule
+also made the model surer of some wrong goal picks: 6 new wrong automatic filings, all into goals.
+
+**Policy v2** (`LINK_FILER_POLICY_V2`): a goal pick needs 0.90 to be filed automatically; plans and
+milestones keep 0.80. Under v2 it files 70% of items (run 1: 67%) at the same 88% scored. The
+scored-wrong filings are the same plan picks audited in run 1 (mostly plans not linked to their
+goal) plus 3 debatable goal picks. Workspace tasks: 0 of 16 filed.
+
+Milestones on DJ's projects: 12 of 15 both runs; the drop overall is the Game of Thrones example
+(9 → 7 of 18). Example projects are effectively one project (34 of 36 cases), so read that number
+as anecdote.

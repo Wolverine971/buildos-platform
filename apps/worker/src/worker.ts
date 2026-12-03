@@ -10,7 +10,8 @@ import type {
 	ProjectLoopJobMetadata,
 	QueueJobType,
 	VoiceNoteTranscriptionJobMetadata,
-	WorkspaceSuggestJobMetadata
+	WorkspaceSuggestJobMetadata,
+	LinkFilerJobMetadata
 } from '@buildos/shared-types';
 import type { ProcessingJob } from './lib/supabaseQueue';
 import { processBriefJob } from './workers/brief/briefWorker';
@@ -34,6 +35,7 @@ import { processAgentRunJob } from './workers/agent-run/agentRunWorker';
 import { processProjectContextSnapshotJob } from './workers/ontology/projectContextSnapshotWorker';
 import { processPickProjectEmojiJob } from './workers/project-emoji/projectEmojiWorker';
 import { processWorkspaceSuggestJob } from './workers/workspace-suggest/workspaceSuggestWorker';
+import { processLinkFilerJob } from './workers/link-filer/linkFilerWorker';
 import { processProjectLoopJob } from './workers/project-loop/projectLoopWorker';
 import { processFreshnessRadarScanJob } from './workers/freshness-radar/signalJob';
 import { processCaptureChatCheckpointJob } from './workers/chat/checkpoint/checkpointJob';
@@ -369,6 +371,21 @@ async function processWorkspaceSuggest(job: ProcessingJob<WorkspaceSuggestJobMet
 }
 
 /**
+ * Link filer (link_filer, queued 2 minutes after a task, plan or milestone lands in a project):
+ * files unplaced new work under the plan, milestone or goal it belongs to.
+ */
+async function processLinkFiler(job: ProcessingJob<LinkFilerJobMetadata>) {
+	try {
+		const result = await processLinkFilerJob(job);
+		await job.log(`Link filer: ${result.outcome}${result.reason ? ` (${result.reason})` : ''}`);
+		return result;
+	} catch (error) {
+		await job.log(`Link filer job failed: ${getErrorMessage(error)}`);
+		throw error;
+	}
+}
+
+/**
  * Project loop (reconciliation suggestions) processor
  */
 async function processProjectLoop(job: ProcessingJob<ProjectLoopJobMetadata>) {
@@ -544,6 +561,7 @@ export async function startWorker({
 
 	// Register Workspace suggestions (groupings and filings for loose items; suggest-only)
 	queue.process('workspace_suggest', processWorkspaceSuggest);
+	queue.process('link_filer', processLinkFiler);
 
 	// Register project loop (reconciliation suggestions) processor
 	queue.process('buildos_project_loop', processProjectLoop);

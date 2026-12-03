@@ -16728,6 +16728,88 @@ export type Database = {
           },
         ]
       }
+      link_filing_decisions: {
+        Row: {
+          attempts: number
+          chat_session_id: string | null
+          confidence: number | null
+          created_at: string
+          edges_written: NonNullable<Json>
+          id: string
+          item_id: string
+          item_kind: string
+          options: NonNullable<Json>
+          outcome: string
+          policy_version: string
+          probabilities: NonNullable<Json>
+          project_id: string
+          run_id: string
+          suggestions: NonNullable<Json>
+          target_id: string | null
+          target_kind: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          chat_session_id?: string | null
+          confidence?: number | null
+          created_at?: string
+          edges_written?: NonNullable<Json>
+          id?: string
+          item_id: string
+          item_kind: string
+          options?: NonNullable<Json>
+          outcome: string
+          policy_version: string
+          probabilities?: NonNullable<Json>
+          project_id: string
+          run_id: string
+          suggestions?: NonNullable<Json>
+          target_id?: string | null
+          target_kind?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          chat_session_id?: string | null
+          confidence?: number | null
+          created_at?: string
+          edges_written?: NonNullable<Json>
+          id?: string
+          item_id?: string
+          item_kind?: string
+          options?: NonNullable<Json>
+          outcome?: string
+          policy_version?: string
+          probabilities?: NonNullable<Json>
+          project_id?: string
+          run_id?: string
+          suggestions?: NonNullable<Json>
+          target_id?: string | null
+          target_kind?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "link_filing_decisions_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "onto_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "link_filing_decisions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       llm_call_incidents: {
         Row: {
           created_at: string
@@ -33723,6 +33805,7 @@ export type Database = {
         | "knowledge_enrich"
         | "knowledge_doc_mentions"
         | "knowledge_locate"
+        | "link_filer"
       recurrence_end_reason:
         | "indefinite"
         | "project_inherited"
@@ -34005,6 +34088,7 @@ export const Constants = {
         "knowledge_enrich",
         "knowledge_doc_mentions",
         "knowledge_locate",
+        "link_filer",
       ],
       recurrence_end_reason: [
         "indefinite",

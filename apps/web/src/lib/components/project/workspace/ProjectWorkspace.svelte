@@ -1,4 +1,4 @@
-<!-- apps/web/src/routes/projects/[id]/ProjectWorkspace.svelte -->
+<!-- apps/web/src/lib/components/project/workspace/ProjectWorkspace.svelte -->
 <!--
 	Project workspace prototype body
 
@@ -117,6 +117,9 @@
 		ChevronRight,
 		FileText,
 		Flag,
+		FolderTree,
+		LayoutGrid,
+		List,
 		LayoutDashboard,
 		ListChecks,
 		LoaderCircle,
@@ -125,7 +128,14 @@
 		UserPlus,
 		Users
 	} from '$lib/icons/lucide';
-	import type { PageData } from './$types';
+	import type { Snippet } from 'svelte';
+	import type { ProjectEmoji as ProjectEmojiValue } from '$lib/components/project/emoji/project-emoji';
+	import { takeCardArrival } from '$lib/components/projects/desktop/card-arrival';
+	import type {
+		EmbeddedHost,
+		ProjectWorkspaceAccess,
+		ProjectWorkspaceData
+	} from './workspace-data';
 	import ProjectProgressOverview from '$lib/components/project/ProjectProgressOverview.svelte';
 	import ProjectTeamSection from '$lib/components/project/ProjectTeamSection.svelte';
 	import ProjectStatusPill from '$lib/components/project/ProjectStatusPill.svelte';
@@ -138,7 +148,26 @@
 	import ProjectWorkspaceOptionsMenu from './ProjectWorkspaceOptionsMenu.svelte';
 	import ProjectOverviewAddMenu from './ProjectOverviewAddMenu.svelte';
 
-	type WorkspaceTab = 'work' | 'overview' | 'docs' | 'activity' | 'people';
+	type WorkspaceTab = 'work' | 'overview' | 'docs' | 'activity' | 'people' | 'nested';
+	type TaskView = 'board' | 'list';
+	const TASK_VIEW_KEY = 'buildos:project-task-view';
+
+	/**
+	 * What the view starts from: the /projects card's browser load (always a skeleton with
+	 * the records on the way), or the old page's server load, which may carry the records.
+	 */
+	type PageData =
+		| ProjectWorkspaceData
+		| ({
+				skeleton?: false;
+				projectId: string;
+				project: Project;
+				family?: ProjectFamilyV1 | null;
+				projectEmoji?: ProjectEmojiValue | null;
+				access?: ProjectWorkspaceAccess;
+				deferredFullData?: undefined;
+		  } & Omit<ProjectFullData, 'project'>);
+
 	type WorkspaceCreateKind = 'goal' | 'plan' | 'milestone' | 'risk' | 'event';
 	type WorkspaceEditTarget = Extract<EntityOpenAction, { kind: WorkspaceCreateKind | 'project' }>;
 	const START_HERE_REFRESH_RECHECK_DELAYS_MS = [350, 750, 1500] as const;
@@ -163,9 +192,32 @@
 		currentActorId: null
 	};
 
-	const TAB_ORDER: WorkspaceTab[] = ['overview', 'work', 'docs', 'activity', 'people'];
-
-	let { data }: { data: PageData } = $props();
+	let {
+		data,
+		embedded = null,
+		crumb,
+		headerActions,
+		nested,
+		nestedCount = 0
+	}: {
+		data: PageData;
+		embedded?: EmbeddedHost | null;
+		/** Replaces the parent breadcrumb (the card's "Workspace › Parent"). */
+		crumb?: Snippet;
+		/** Extra buttons after the ⋯ menu (the card's Collapse). */
+		headerActions?: Snippet;
+		/** Sub-projects as their own tab at the end of the row, in place of the Overview list. */
+		nested?: Snippet;
+		nestedCount?: number;
+	} = $props();
+	const TAB_ORDER = $derived<WorkspaceTab[]>([
+		'overview',
+		'work',
+		'docs',
+		'activity',
+		'people',
+		...(nested ? (['nested'] as const) : [])
+	]);
 	const initialData = untrack(() => data);
 	// Freshness radar (Tasker 88): one read per page feeds every badge and gauge below.
 	const freshness = setProjectFreshnessContext(new ProjectFreshnessState(initialData.projectId));
@@ -324,6 +376,12 @@
 	let showAllMilestones = $state(false);
 	let showAllRisks = $state(false);
 	let entityHistoryOwned = false;
+	// Google calendar sign-in's return, handed to this card by the link that opened it.
+	const calendarArrival = untrack(() =>
+		embedded
+			? takeCardArrival(initialData.projectId, ['calendar', 'success', 'connection', 'error'])
+			: null
+	);
 	let entityClosePending = false;
 
 	// ---------- Reader ----------
@@ -339,6 +397,23 @@
 	let readerChatOpen = $state(false);
 	let readerChatScope = $state<ChatScope>('project');
 	let showDoneTasks = $state(false);
+	// Tasks as a board (columns by status) or a plain list; remembered on this device.
+	let taskView = $state<TaskView>('board');
+	if (browser) {
+		try {
+			if (localStorage.getItem(TASK_VIEW_KEY) === 'list') taskView = 'list';
+		} catch {
+			// Private mode: the board is the default.
+		}
+	}
+	function setTaskView(next: TaskView) {
+		taskView = next;
+		try {
+			localStorage.setItem(TASK_VIEW_KEY, next);
+		} catch {
+			// Not remembered; still switched.
+		}
+	}
 	const phoneQuery = new MediaQuery('max-width: 767px', false);
 	const phone = $derived(phoneQuery.current);
 	/** Wide screens read beside a list; the page then holds still and its panes scroll. */
@@ -446,11 +521,70 @@
 	});
 
 	function readerKeydown(event: KeyboardEvent) {
-		if (event.defaultPrevented || (!readerItem && !readerChatOpen)) return;
+		if (embedded || event.defaultPrevented) return;
 		// A modal over the reader keeps its own keys.
 		if (document.querySelector('[role="dialog"]')) return;
-		if (panes?.handleKey(event)) event.preventDefault();
+		if (handleKey(event)) event.preventDefault();
 	}
+
+	/** Opens the chat pane about this project (the card's bolt button). */
+	export function openChat() {
+		readerChatScope = 'project';
+		readerChatOpen = true;
+	}
+
+	/** The reader's and chat's keys (Escape, J/K…); the card calls this before its own. */
+	export function handleKey(event: KeyboardEvent): boolean {
+		if (!readerItem && !readerChatOpen) return false;
+		return panes?.handleKey(event) ?? false;
+	}
+
+	// ---------- Editors in a card (Back closes the editor, not the card) ----------
+
+	/** The desktop depth of the history entry an open editor pushed; null when none. */
+	let editorEntry: number | null = null;
+
+	function pushEditorEntry() {
+		if (!embedded || editorEntry !== null) return;
+		const depth = (page.state.desktopDepth ?? 0) + 1;
+		pushState('', { ...page.state, cardEditor: true, desktopDepth: depth });
+		editorEntry = depth;
+	}
+
+	function closeEmbeddedEditors() {
+		editingEntity = null;
+		showDocumentModal = false;
+		activeDocumentId = null;
+		parentDocumentId = null;
+		editingTaskId = null;
+	}
+
+	// Back from an editor's entry: the editor closes, the card and its reader stay.
+	$effect(() => {
+		if (!embedded) return;
+		const marked = page.state.cardEditor === true;
+		untrack(() => {
+			if (marked || editorEntry === null) return;
+			editorEntry = null;
+			closeEmbeddedEditors();
+		});
+	});
+
+	// Nested projects went away while their tab showed (this project was nested under
+	// another): show Overview rather than an empty card.
+	$effect(() => {
+		if (activeTab === 'nested' && !nested) untrack(() => (activeTab = 'overview'));
+	});
+
+	// In a card, what the reader shows follows the desktop's reader (its URL and history).
+	$effect(() => {
+		if (!embedded) return;
+		const next = embedded.reader;
+		untrack(() => {
+			if (next?.kind === readerItem?.kind && next?.id === readerItem?.id) return;
+			readerItem = next ? { kind: next.kind, id: next.id } : null;
+		});
+	});
 
 	const access = $derived((data.access ?? DEFAULT_ACCESS) as Access);
 	const canEdit = $derived(access.canEdit);
@@ -873,6 +1007,11 @@
 	function selectTab(tab: WorkspaceTab, updateUrl = true) {
 		// A new tab shows its own content: the reader closes with the switch.
 		const closingReader = Boolean(readerItem) && tab !== activeTab;
+		if (embedded) {
+			if (closingReader) embedded.onCloseItem();
+			activeTab = tab;
+			return;
+		}
 		if (closingReader) {
 			resetEntityEditors();
 			entityHistoryOwned = false;
@@ -924,6 +1063,10 @@
 	}
 
 	function openStartHereDocument(documentId: string) {
+		if (embedded) {
+			openEntity('document', documentId);
+			return;
+		}
 		void goto(
 			resolve(buildRecordHref('document', documentId, project.id)! as `/projects/${string}`)
 		);
@@ -1092,6 +1235,31 @@
 		}
 		entityClosePending = false;
 
+		if (embedded) {
+			const action = resolution.action;
+			// A parent's shared doc keeps its modal: it reads and saves in the parent.
+			const shelfDocument =
+				action.kind === 'document' &&
+				Boolean(family?.parent && family.shelf.some((doc) => doc.id === action.entityId));
+			if (
+				(action.kind === 'task' || action.kind === 'goal' || action.kind === 'document') &&
+				!shelfDocument
+			) {
+				embedded.onOpenItem({ kind: action.kind, id: action.entityId });
+				return;
+			}
+			// Editors open over whatever is being read, which stays put underneath, and take
+			// a history entry so Back closes the editor rather than the card.
+			if (shelfDocument) {
+				activeDocumentId = action.entityId;
+				showDocumentModal = true;
+			} else {
+				editingEntity = action as WorkspaceEditTarget;
+			}
+			pushEditorEntry();
+			return;
+		}
+
 		if (browser) {
 			// `page.url` can lag a same-tick tab replacement. The address bar is the
 			// authoritative source here so opening a modal preserves the visible view.
@@ -1122,6 +1290,22 @@
 	}
 
 	function closeEntityEditor() {
+		if (embedded) {
+			// A modal closes first; the reader under it stays until it is closed itself.
+			if (editingEntity || showDocumentModal || editingTaskId) {
+				closeEmbeddedEditors();
+				// Step back off the editor's own entry, if it is still the one showing.
+				const mine =
+					editorEntry !== null &&
+					page.state.cardEditor === true &&
+					page.state.desktopDepth === editorEntry;
+				editorEntry = null;
+				if (mine) history.back();
+				return;
+			}
+			if (readerItem) embedded.onCloseItem();
+			return;
+		}
 		if (entityClosePending) return;
 		entityClosePending = true;
 		resetEntityEditors();
@@ -1176,8 +1360,21 @@
 		entityHistoryOwned = false;
 	}
 
+	/**
+	 * In a card, links forwarded from the old project page carry `?view=` (a tab) and
+	 * `?entity=plan|milestone|risk|event&entity_id=` (an editor). They apply once, on
+	 * opening (see card-arrival.ts).
+	 */
+	function applyArrivalParams(params: URLSearchParams) {
+		const view = params.get('view');
+		const entityType = params.get('entity');
+		const entityId = params.get('entity_id') ?? params.get('id');
+		if (view && TAB_ORDER.includes(view as WorkspaceTab)) activeTab = view as WorkspaceTab;
+		if (entityType && entityId) openEntity(entityType, entityId);
+	}
+
 	function handleWorkspacePopState() {
-		if (!browser) return;
+		if (!browser || embedded) return;
 		syncWorkspaceFromUrl(new URL(window.location.href));
 	}
 
@@ -1360,22 +1557,37 @@
 	});
 
 	onMount(() => {
-		const startUrl = new URL(window.location.href);
-		// ?share=1 (from Profile > People & agents) opens this project's Share window once.
-		const openShare = startUrl.searchParams.get('share') === '1';
-		startUrl.searchParams.delete('share');
-		syncWorkspaceFromUrl(startUrl);
-		urlViewApplied = true;
-		if (openShare) {
-			pendingShareOpen = true;
-			void tick().then(() =>
-				replaceState(
-					resolve(
-						`${startUrl.pathname}${startUrl.search}${startUrl.hash}` as `/projects/${string}`
-					),
-					{ ...page.state }
-				)
-			);
+		if (embedded) {
+			// The link that opened this card handed its one-time extras to it (the card's
+			// address never carries them); ?share=1 opens Share once access has loaded.
+			const arrival = takeCardArrival(initialData.projectId, [
+				'view',
+				'entity',
+				'entity_id',
+				'id',
+				'share'
+			]);
+			applyArrivalParams(arrival);
+			pendingShareOpen = arrival.get('share') === '1';
+			urlViewApplied = true;
+		} else {
+			const startUrl = new URL(window.location.href);
+			// ?share=1 (from Profile > People & agents) opens this project's Share window once.
+			const openShare = startUrl.searchParams.get('share') === '1';
+			startUrl.searchParams.delete('share');
+			syncWorkspaceFromUrl(startUrl);
+			urlViewApplied = true;
+			if (openShare) {
+				pendingShareOpen = true;
+				void tick().then(() =>
+					replaceState(
+						resolve(
+							`${startUrl.pathname}${startUrl.search}${startUrl.hash}` as `/projects/${string}`
+						),
+						{ ...page.state }
+					)
+				);
+			}
 		}
 		hydrationPromise = hydrateProject();
 		void freshness.refresh();
@@ -1419,8 +1631,13 @@
 	/>
 </svelte:head>
 
-<div class="min-h-screen bg-background text-foreground">
-	<header class="border-b border-border bg-card tx tx-frame tx-weak">
+<div class={['text-foreground', embedded ? 'workspace-embedded' : 'min-h-screen bg-background']}>
+	<header
+		class={[
+			'border-b border-border bg-card',
+			embedded ? 'rounded-t-2xl' : 'tx tx-frame tx-weak'
+		]}
+	>
 		<div class="mx-auto max-w-7xl px-2 pt-2 sm:px-4 sm:pt-3 lg:px-6">
 			<div class="flex min-w-0 items-center justify-between gap-2 pb-1.5 sm:gap-3 sm:pb-3">
 				<div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
@@ -1433,7 +1650,11 @@
 							onChange={(next) => (projectEmoji = next)}
 						/>
 						<div class="min-w-0 flex-1">
-							<ProjectBreadcrumb parent={family?.parent ?? null} />
+							{#if crumb}
+								{@render crumb()}
+							{:else}
+								<ProjectBreadcrumb parent={family?.parent ?? null} />
+							{/if}
 							<!-- Phones: the name gets the row (up to two lines) and the status pill
 							     sits under it, instead of both fighting for one cut-off line. -->
 							<div
@@ -1523,7 +1744,9 @@
 						onOpenBrief={openProjectBrief}
 						onOpenGraph={() => (showGraphModal = true)}
 						onCalendarChanged={() => (calendarRefreshKey += 1)}
+						{calendarArrival}
 					/>
+					{@render headerActions?.()}
 				</div>
 			</div>
 
@@ -1615,6 +1838,30 @@
 						<AtSign class="hidden h-4 w-4 sm:block" />
 						Mentioned
 					</button>
+					{#if nested}
+						<!-- Sub-projects sit apart at the end of the row: they're other projects,
+						     not part of this one's work. -->
+						<span class="flex-1" aria-hidden="true"></span>
+						<button
+							bind:this={tabButtons[5]}
+							type="button"
+							id="workspace-tab-nested"
+							role="tab"
+							aria-selected={activeTab === 'nested'}
+							aria-controls="workspace-nested"
+							tabindex={activeTab === 'nested' ? 0 : -1}
+							onclick={() => selectTab('nested')}
+							onkeydown={(event) => handleTabKeydown(event, 5)}
+							class="workspace-tab workspace-tab-side {activeTab === 'nested'
+								? 'workspace-tab-active'
+								: ''}"
+						>
+							<FolderTree class="hidden h-4 w-4 sm:block" />
+							<span class="hidden sm:inline">Nested projects</span>
+							<span class="sm:hidden">Nested</span>
+							{#if nestedCount > 0}<span class="tab-count">{nestedCount}</span>{/if}
+						</button>
+					{/if}
 				</div>
 			</nav>
 		</div>
@@ -1722,6 +1969,7 @@
 				onCloseItem={closeEntityEditor}
 				onChanged={readerChanged}
 				onTaskState={readerTaskState}
+				onMoveItem={embedded?.onMoveItem}
 			>
 				{#snippet list()}
 					<!-- Work, Overview and Docs stay built once opened and are only hidden when another
@@ -1744,7 +1992,35 @@
 									aria-label="Loading task board"
 								></div>
 							{:else if workspaceReady}
-								{#if readingWide && activeTab === 'work'}
+								{#if !readingWide && taskView === 'list'}
+									<div
+										class="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3"
+									>
+										<div class="min-w-0 basis-full sm:basis-0 sm:flex-1">
+											<ProjectEntitySearchCombobox
+												projectId={project.id}
+												scope="work"
+												variant="toolbar"
+												placeholder="Search tasks"
+												onSelectEntity={(type, id) => openEntity(type, id)}
+											/>
+										</div>
+										<div class="flex w-full items-center gap-2 sm:w-auto">
+											{@render taskViewSwitch()}
+											{#if canEdit}
+												<Button
+													variant="outline"
+													size="sm"
+													icon={Plus}
+													class="ml-auto sm:ml-0"
+													onclick={() => (showTaskCreateModal = true)}
+													>New task</Button
+												>
+											{/if}
+										</div>
+									</div>
+								{/if}
+								{#if (readingWide || taskView === 'list') && activeTab === 'work'}
 									<ReaderTaskList
 										groups={taskGroups}
 										selectedId={readerItem?.kind === 'task'
@@ -1752,9 +2028,10 @@
 											: null}
 										bind:showDone={showDoneTasks}
 										onOpen={(id) => panes?.open({ kind: 'task', id })}
+										dragProjectId={embedded?.onMoveItem ? project.id : null}
 									/>
 								{/if}
-								<div hidden={readingWide}>
+								<div hidden={readingWide || taskView === 'list'}>
 									{#await import('$lib/components/project/v2/TaskKanbanBoard.svelte')}
 										<div
 											class="min-h-[430px] animate-pulse border-y border-border bg-card motion-reduce:animate-none"
@@ -1786,15 +2063,19 @@
 												/>
 											{/snippet}
 											{#snippet createAction()}
-												{#if canEdit}
-													<Button
-														variant="outline"
-														size="sm"
-														icon={Plus}
-														onclick={() => (showTaskCreateModal = true)}
-														>New task</Button
-													>
-												{/if}
+												<div class="flex items-center gap-2">
+													{@render taskViewSwitch()}
+													{#if canEdit}
+														<Button
+															variant="outline"
+															size="sm"
+															icon={Plus}
+															onclick={() =>
+																(showTaskCreateModal = true)}
+															>New task</Button
+														>
+													{/if}
+												</div>
 											{/snippet}
 										</TaskKanbanBoard>
 									{:catch boardError}
@@ -1831,26 +2112,6 @@
 								</div>
 							{:else if workspaceReady}
 								<div class="space-y-5">
-									<!-- On an empty project the "here's what I caught" screen does this job. -->
-									{#if !emptyProject}
-										<ProjectMemoryCard
-											document={contextDocument}
-											contentLoading={isContextDocumentContentLoading}
-											creating={isCreatingStartHere}
-											sourceUpdatedAt={memorySourceUpdatedAt}
-											nextStepShort={project.next_step_short ?? null}
-											{canEdit}
-											onOpenStartHere={openStartHereFromMemory}
-											onUpdateProject={openMemoryUpdateChat}
-											onCreateStartHere={['planning', 'active'].includes(
-												project.state_key
-											)
-												? createStartHere
-												: undefined}
-											onShown={handleMemorySnapshotShown}
-										/>
-									{/if}
-
 									{#if emptyProject}
 										<ProjectEmptyStart
 											quote={emptyProjectQuote}
@@ -1886,14 +2147,16 @@
 											/>
 										</ErrorBoundary>
 
-										<ProjectChildrenSection
-											projectId={project.id}
-											projectName={project.name || 'this project'}
-											{canEdit}
-											subProjects={family?.children ?? []}
-											totalCount={family?.child_count ?? 0}
-											onFamilyChanged={refreshFamily}
-										/>
+										{#if !nested}
+											<ProjectChildrenSection
+												projectId={project.id}
+												projectName={project.name || 'this project'}
+												{canEdit}
+												subProjects={family?.children ?? []}
+												totalCount={family?.child_count ?? 0}
+												onFamilyChanged={refreshFamily}
+											/>
+										{/if}
 
 										<ProjectProgressOverview
 											{project}
@@ -1905,306 +2168,140 @@
 												openEntity('milestone', milestoneId)}
 										/>
 
-										{#if showDirection || showOverviewAside}
-											<div
-												class={[
-													'grid gap-x-8 gap-y-5',
-													showDirection &&
-														showOverviewAside &&
-														'lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,0.8fr)]'
-												]}
-											>
-												{#if showDirection}
-													<div class="min-w-0 space-y-5">
-														<section
-															class="overview-section"
-															aria-labelledby="overview-direction-title"
+										<!-- Start Here sits with the goals it explains, above them. -->
+										<div
+											class={[
+												'grid gap-x-8 gap-y-5',
+												showOverviewAside &&
+													'lg:grid-cols-[minmax(0,1.65fr)_minmax(18rem,0.8fr)]'
+											]}
+										>
+											<div class="min-w-0 space-y-5">
+												<section
+													class="overview-section"
+													aria-labelledby="overview-direction-title"
+												>
+													<header class="overview-section-header">
+														<div
+															class="flex min-w-0 items-center gap-2"
 														>
-															<header class="overview-section-header">
-																<div
-																	class="flex min-w-0 items-center gap-2"
-																>
-																	<Target
-																		class="h-4 w-4 shrink-0 text-muted-foreground"
-																	/>
-																	<h2
-																		id="overview-direction-title"
-																		class="text-sm font-medium"
-																	>
-																		Direction
-																	</h2>
-																</div>
-															</header>
-															<div
-																class={[
-																	'grid gap-0 divide-y divide-border',
-																	activeGoals.length > 0 &&
-																		activePlans.length > 0 &&
-																		'sm:grid-cols-2 sm:divide-x sm:divide-y-0'
-																]}
+															<Target
+																class="h-4 w-4 shrink-0 text-muted-foreground"
+															/>
+															<h2
+																id="overview-direction-title"
+																class="text-sm font-medium"
 															>
-																{#if activeGoals.length > 0}
-																	<div class="p-3 sm:p-4">
-																		<p class="sub-label">
-																			Goals <span
-																				class="count"
-																				>{activeGoals.length}</span
-																			>
-																		</p>
-																		<div class="space-y-2">
-																			{#each visibleGoals as goal (goal.id)}
-																				{@const goalMilestones =
-																					milestones.filter(
-																						(
-																							milestone
-																						) =>
-																							milestone.goal_id ===
-																							goal.id
-																					)}
-																				{@const goalGauge =
-																					freshness.gaugeFor(
-																						'goal',
-																						goal.id
-																					)}
-																				<button
-																					{@attach staggerIn()}
-																					type="button"
-																					class="entity-row"
-																					onclick={() =>
-																						openEntity(
-																							'goal',
-																							goal.id
-																						)}
-																					{@attach preloadEntityModal(
-																						'goal'
-																					)}
-																				>
-																					<div
-																						class="min-w-0 flex-1"
-																					>
-																						<p
-																							class="truncate text-sm font-medium"
-																						>
-																							{goal.name}
-																						</p>
-																						<p
-																							class="truncate text-xs text-muted-foreground"
-																						>
-																							{goalMilestones.length}
-																							milestone{goalMilestones.length ===
-																							1
-																								? ''
-																								: 's'}
-																							{goal.target_date
-																								? ` · target ${formatDate(goal.target_date)}`
-																								: ''}
-																						</p>
-																					</div>
-																					{#if goalGauge}
-																						<OnTrackGauge
-																							gauge={goalGauge.gauge}
-																							size="xs"
-																						/>
-																					{/if}
-																					<ChevronRight
-																						class="h-4 w-4 shrink-0 text-muted-foreground"
-																					/>
-																				</button>
-																			{/each}
-																			{#if activeGoals.length > 5}
-																				<button
-																					type="button"
-																					class="view-all-row"
-																					aria-expanded={showAllGoals}
-																					onclick={() =>
-																						(showAllGoals =
-																							!showAllGoals)}
-																				>
-																					{showAllGoals
-																						? 'Show fewer goals'
-																						: `Show all ${activeGoals.length} goals`}
-																				</button>
-																			{/if}
-																			{#if canEdit}
-																				<button
-																					type="button"
-																					class="entity-create-row"
-																					onclick={() =>
-																						createWorkspaceEntity(
-																							'goal'
-																						)}
-																				>
-																					<Plus
-																						class="h-4 w-4"
-																					/>
-																					Add goal
-																				</button>
-																			{/if}
-																		</div>
-																	</div>
-																{/if}
-																{#if activePlans.length > 0}
-																	<div class="p-3 sm:p-4">
-																		<p class="sub-label">
-																			Plans <span
-																				class="count"
-																				>{activePlans.length}</span
-																			>
-																		</p>
-																		<div class="space-y-2">
-																			{#each visiblePlans as plan (plan.id)}
-																				<button
-																					{@attach staggerIn()}
-																					type="button"
-																					class="entity-row"
-																					onclick={() =>
-																						openEntity(
-																							'plan',
-																							plan.id
-																						)}
-																				>
-																					<div
-																						class="min-w-0 flex-1"
-																					>
-																						<p
-																							class="truncate text-sm font-medium"
-																						>
-																							{plan.name}
-																						</p>
-																						<p
-																							class="truncate text-xs text-muted-foreground"
-																						>
-																							{humanize(
-																								plan.state_key
-																							)}
-																							{plan.description
-																								? ` · ${plan.description}`
-																								: ''}
-																						</p>
-																					</div>
-																					<ChevronRight
-																						class="h-4 w-4 shrink-0 text-muted-foreground"
-																					/>
-																				</button>
-																			{/each}
-																			{#if activePlans.length > 5}
-																				<button
-																					type="button"
-																					class="view-all-row"
-																					aria-expanded={showAllPlans}
-																					onclick={() =>
-																						(showAllPlans =
-																							!showAllPlans)}
-																				>
-																					{showAllPlans
-																						? 'Show fewer plans'
-																						: `Show all ${activePlans.length} plans`}
-																				</button>
-																			{/if}
-																			{#if canEdit}
-																				<button
-																					type="button"
-																					class="entity-create-row"
-																					onclick={() =>
-																						createWorkspaceEntity(
-																							'plan'
-																						)}
-																				>
-																					<Plus
-																						class="h-4 w-4"
-																					/>
-																					Add plan
-																				</button>
-																			{/if}
-																		</div>
-																	</div>
-																{/if}
-															</div>
-														</section>
+																Direction
+															</h2>
+														</div>
+													</header>
+													<div class="start-here-slot">
+														<ProjectMemoryCard
+															document={contextDocument}
+															contentLoading={isContextDocumentContentLoading}
+															creating={isCreatingStartHere}
+															sourceUpdatedAt={memorySourceUpdatedAt}
+															nextStepShort={project.next_step_short ??
+																null}
+															{canEdit}
+															onOpenStartHere={openStartHereFromMemory}
+															onUpdateProject={openMemoryUpdateChat}
+															onCreateStartHere={[
+																'planning',
+																'active'
+															].includes(project.state_key)
+																? createStartHere
+																: undefined}
+															onShown={handleMemorySnapshotShown}
+														/>
 													</div>
-												{/if}
-
-												{#if showOverviewAside}
-													<aside class="min-w-0 space-y-5">
-														{#if showMilestonesCard}
-															<section
-																class="overview-section"
-																aria-labelledby="overview-milestones-title"
-															>
-																<header
-																	class="overview-section-header"
-																>
-																	<div
-																		class="flex min-w-0 items-center gap-2"
-																	>
-																		<Flag
-																			class="h-4 w-4 shrink-0 text-muted-foreground"
-																		/>
-																		<h2
-																			id="overview-milestones-title"
-																			class="text-sm font-medium"
+													{#if showDirection}
+														<div
+															class={[
+																'grid gap-0 divide-y divide-border',
+																activeGoals.length > 0 &&
+																	activePlans.length > 0 &&
+																	'sm:grid-cols-2 sm:divide-x sm:divide-y-0'
+															]}
+														>
+															{#if activeGoals.length > 0}
+																<div class="p-3 sm:p-4">
+																	<p class="sub-label">
+																		Goals <span class="count"
+																			>{activeGoals.length}</span
 																		>
-																			Milestones
-																		</h2>
-																	</div>
-																	{#if upcomingMilestones.length > 0}
-																		<span
-																			class="text-xs tabular-nums text-muted-foreground"
-																		>
-																			{upcomingMilestones.length}
-																			upcoming
-																		</span>
-																	{/if}
-																</header>
-																<div class="pt-2">
-																	{#if visibleMilestones.length > 0}
-																		{#each visibleMilestones as milestone (milestone.id)}
+																	</p>
+																	<div class="space-y-2">
+																		{#each visibleGoals as goal (goal.id)}
+																			{@const goalMilestones =
+																				milestones.filter(
+																					(milestone) =>
+																						milestone.goal_id ===
+																						goal.id
+																				)}
+																			{@const goalGauge =
+																				freshness.gaugeFor(
+																					'goal',
+																					goal.id
+																				)}
 																			<button
 																				{@attach staggerIn()}
 																				type="button"
 																				class="entity-row"
 																				onclick={() =>
 																					openEntity(
-																						'milestone',
-																						milestone.id
+																						'goal',
+																						goal.id
 																					)}
+																				{@attach preloadEntityModal(
+																					'goal'
+																				)}
 																			>
-																				<Flag
-																					class="h-4 w-4 shrink-0 text-muted-foreground"
-																				/>
 																				<div
 																					class="min-w-0 flex-1"
 																				>
 																					<p
 																						class="truncate text-sm font-medium"
 																					>
-																						{milestone.title}
+																						{goal.name}
 																					</p>
 																					<p
 																						class="truncate text-xs text-muted-foreground"
 																					>
-																						{milestone.due_at
-																							? formatDate(
-																									milestone.due_at,
-																									true
-																								)
-																							: 'No target date'}
+																						{goalMilestones.length}
+																						milestone{goalMilestones.length ===
+																						1
+																							? ''
+																							: 's'}
+																						{goal.target_date
+																							? ` · target ${formatDate(goal.target_date)}`
+																							: ''}
 																					</p>
 																				</div>
+																				{#if goalGauge}
+																					<OnTrackGauge
+																						gauge={goalGauge.gauge}
+																						size="xs"
+																					/>
+																				{/if}
+																				<ChevronRight
+																					class="h-4 w-4 shrink-0 text-muted-foreground"
+																				/>
 																			</button>
 																		{/each}
-																		{#if upcomingMilestones.length > 5}
+																		{#if activeGoals.length > 5}
 																			<button
 																				type="button"
 																				class="view-all-row"
-																				aria-expanded={showAllMilestones}
+																				aria-expanded={showAllGoals}
 																				onclick={() =>
-																					(showAllMilestones =
-																						!showAllMilestones)}
+																					(showAllGoals =
+																						!showAllGoals)}
 																			>
-																				{showAllMilestones
-																					? 'Show fewer milestones'
-																					: `Show all ${upcomingMilestones.length} milestones`}
+																				{showAllGoals
+																					? 'Show fewer goals'
+																					: `Show all ${activeGoals.length} goals`}
 																			</button>
 																		{/if}
 																		{#if canEdit}
@@ -2213,60 +2310,35 @@
 																				class="entity-create-row"
 																				onclick={() =>
 																					createWorkspaceEntity(
-																						'milestone'
+																						'goal'
 																					)}
 																			>
 																				<Plus
 																					class="h-4 w-4"
 																				/>
-																				Add milestone
+																				Add goal
 																			</button>
 																		{/if}
-																	{/if}
-																</div>
-															</section>
-														{/if}
-
-														{#if showRisksCard}
-															<section
-																class="overview-section"
-																aria-labelledby="overview-risks-title"
-															>
-																<header
-																	class="overview-section-header"
-																>
-																	<div
-																		class="flex min-w-0 items-center gap-2"
-																	>
-																		<AlertTriangle
-																			class="h-4 w-4 shrink-0 text-muted-foreground"
-																		/>
-																		<h2
-																			id="overview-risks-title"
-																			class="text-sm font-medium"
-																		>
-																			Risks
-																		</h2>
 																	</div>
-																	{#if openRisks.length > 0}
-																		<span
-																			class="text-xs tabular-nums text-muted-foreground"
+																</div>
+															{/if}
+															{#if activePlans.length > 0}
+																<div class="p-3 sm:p-4">
+																	<p class="sub-label">
+																		Plans <span class="count"
+																			>{activePlans.length}</span
 																		>
-																			{openRisks.length} open
-																		</span>
-																	{/if}
-																</header>
-																<div class="pt-2">
-																	{#if visibleRisks.length > 0}
-																		{#each visibleRisks as risk (risk.id)}
+																	</p>
+																	<div class="space-y-2">
+																		{#each visiblePlans as plan (plan.id)}
 																			<button
 																				{@attach staggerIn()}
 																				type="button"
 																				class="entity-row"
 																				onclick={() =>
 																					openEntity(
-																						'risk',
-																						risk.id
+																						'plan',
+																						plan.id
 																					)}
 																			>
 																				<div
@@ -2275,47 +2347,36 @@
 																					<p
 																						class="truncate text-sm font-medium"
 																					>
-																						{risk.title}
+																						{plan.name}
 																					</p>
 																					<p
 																						class="truncate text-xs text-muted-foreground"
 																					>
 																						{humanize(
-																							risk.impact
-																						)} impact
-																						{risk.probability !==
-																							null &&
-																						risk.probability !==
-																							undefined
-																							? ` · ${Math.round(risk.probability * 100)}% likelihood`
+																							plan.state_key
+																						)}
+																						{plan.description
+																							? ` · ${plan.description}`
 																							: ''}
 																					</p>
 																				</div>
-																				<span
-																					class="inline-flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
-																				>
-																					<span
-																						class="h-1.5 w-1.5 rounded-full bg-destructive"
-																						aria-hidden="true"
-																					></span>
-																					{humanize(
-																						risk.state_key
-																					)}
-																				</span>
+																				<ChevronRight
+																					class="h-4 w-4 shrink-0 text-muted-foreground"
+																				/>
 																			</button>
 																		{/each}
-																		{#if openRisks.length > 5}
+																		{#if activePlans.length > 5}
 																			<button
 																				type="button"
 																				class="view-all-row"
-																				aria-expanded={showAllRisks}
+																				aria-expanded={showAllPlans}
 																				onclick={() =>
-																					(showAllRisks =
-																						!showAllRisks)}
+																					(showAllPlans =
+																						!showAllPlans)}
 																			>
-																				{showAllRisks
-																					? 'Show fewer risks'
-																					: `Show all ${openRisks.length} risks`}
+																				{showAllPlans
+																					? 'Show fewer plans'
+																					: `Show all ${activePlans.length} plans`}
 																			</button>
 																		{/if}
 																		{#if canEdit}
@@ -2324,23 +2385,231 @@
 																				class="entity-create-row"
 																				onclick={() =>
 																					createWorkspaceEntity(
-																						'risk'
+																						'plan'
 																					)}
 																			>
 																				<Plus
 																					class="h-4 w-4"
 																				/>
-																				Add risk
+																				Add plan
 																			</button>
 																		{/if}
-																	{/if}
+																	</div>
 																</div>
-															</section>
-														{/if}
-													</aside>
-												{/if}
+															{/if}
+														</div>
+													{/if}
+												</section>
 											</div>
-										{/if}
+
+											{#if showOverviewAside}
+												<aside class="min-w-0 space-y-5">
+													{#if showMilestonesCard}
+														<section
+															class="overview-section"
+															aria-labelledby="overview-milestones-title"
+														>
+															<header class="overview-section-header">
+																<div
+																	class="flex min-w-0 items-center gap-2"
+																>
+																	<Flag
+																		class="h-4 w-4 shrink-0 text-muted-foreground"
+																	/>
+																	<h2
+																		id="overview-milestones-title"
+																		class="text-sm font-medium"
+																	>
+																		Milestones
+																	</h2>
+																</div>
+																{#if upcomingMilestones.length > 0}
+																	<span
+																		class="text-xs tabular-nums text-muted-foreground"
+																	>
+																		{upcomingMilestones.length}
+																		upcoming
+																	</span>
+																{/if}
+															</header>
+															<div class="pt-2">
+																{#if visibleMilestones.length > 0}
+																	{#each visibleMilestones as milestone (milestone.id)}
+																		<button
+																			{@attach staggerIn()}
+																			type="button"
+																			class="entity-row"
+																			onclick={() =>
+																				openEntity(
+																					'milestone',
+																					milestone.id
+																				)}
+																		>
+																			<Flag
+																				class="h-4 w-4 shrink-0 text-muted-foreground"
+																			/>
+																			<div
+																				class="min-w-0 flex-1"
+																			>
+																				<p
+																					class="truncate text-sm font-medium"
+																				>
+																					{milestone.title}
+																				</p>
+																				<p
+																					class="truncate text-xs text-muted-foreground"
+																				>
+																					{milestone.due_at
+																						? formatDate(
+																								milestone.due_at,
+																								true
+																							)
+																						: 'No target date'}
+																				</p>
+																			</div>
+																		</button>
+																	{/each}
+																	{#if upcomingMilestones.length > 5}
+																		<button
+																			type="button"
+																			class="view-all-row"
+																			aria-expanded={showAllMilestones}
+																			onclick={() =>
+																				(showAllMilestones =
+																					!showAllMilestones)}
+																		>
+																			{showAllMilestones
+																				? 'Show fewer milestones'
+																				: `Show all ${upcomingMilestones.length} milestones`}
+																		</button>
+																	{/if}
+																	{#if canEdit}
+																		<button
+																			type="button"
+																			class="entity-create-row"
+																			onclick={() =>
+																				createWorkspaceEntity(
+																					'milestone'
+																				)}
+																		>
+																			<Plus class="h-4 w-4" />
+																			Add milestone
+																		</button>
+																	{/if}
+																{/if}
+															</div>
+														</section>
+													{/if}
+
+													{#if showRisksCard}
+														<section
+															class="overview-section"
+															aria-labelledby="overview-risks-title"
+														>
+															<header class="overview-section-header">
+																<div
+																	class="flex min-w-0 items-center gap-2"
+																>
+																	<AlertTriangle
+																		class="h-4 w-4 shrink-0 text-muted-foreground"
+																	/>
+																	<h2
+																		id="overview-risks-title"
+																		class="text-sm font-medium"
+																	>
+																		Risks
+																	</h2>
+																</div>
+																{#if openRisks.length > 0}
+																	<span
+																		class="text-xs tabular-nums text-muted-foreground"
+																	>
+																		{openRisks.length} open
+																	</span>
+																{/if}
+															</header>
+															<div class="pt-2">
+																{#if visibleRisks.length > 0}
+																	{#each visibleRisks as risk (risk.id)}
+																		<button
+																			{@attach staggerIn()}
+																			type="button"
+																			class="entity-row"
+																			onclick={() =>
+																				openEntity(
+																					'risk',
+																					risk.id
+																				)}
+																		>
+																			<div
+																				class="min-w-0 flex-1"
+																			>
+																				<p
+																					class="truncate text-sm font-medium"
+																				>
+																					{risk.title}
+																				</p>
+																				<p
+																					class="truncate text-xs text-muted-foreground"
+																				>
+																					{humanize(
+																						risk.impact
+																					)} impact
+																					{risk.probability !==
+																						null &&
+																					risk.probability !==
+																						undefined
+																						? ` · ${Math.round(risk.probability * 100)}% likelihood`
+																						: ''}
+																				</p>
+																			</div>
+																			<span
+																				class="inline-flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
+																			>
+																				<span
+																					class="h-1.5 w-1.5 rounded-full bg-destructive"
+																					aria-hidden="true"
+																				></span>
+																				{humanize(
+																					risk.state_key
+																				)}
+																			</span>
+																		</button>
+																	{/each}
+																	{#if openRisks.length > 5}
+																		<button
+																			type="button"
+																			class="view-all-row"
+																			aria-expanded={showAllRisks}
+																			onclick={() =>
+																				(showAllRisks =
+																					!showAllRisks)}
+																		>
+																			{showAllRisks
+																				? 'Show fewer risks'
+																				: `Show all ${openRisks.length} risks`}
+																		</button>
+																	{/if}
+																	{#if canEdit}
+																		<button
+																			type="button"
+																			class="entity-create-row"
+																			onclick={() =>
+																				createWorkspaceEntity(
+																					'risk'
+																				)}
+																		>
+																			<Plus class="h-4 w-4" />
+																			Add risk
+																		</button>
+																	{/if}
+																{/if}
+															</div>
+														</section>
+													{/if}
+												</aside>
+											{/if}
+										</div>
 									{/if}
 								</div>
 							{/if}
@@ -2400,7 +2669,17 @@
 							</div>
 						</div>
 					{/if}
-					{#if activeTab === 'people'}
+					{#if activeTab === 'nested' && nested}
+						<div
+							id="workspace-nested"
+							class="workspace-panel"
+							role="tabpanel"
+							aria-labelledby="workspace-tab-nested"
+							tabindex="0"
+						>
+							{@render nested()}
+						</div>
+					{:else if activeTab === 'people'}
 						<!-- Everyone this project's tasks and docs name, and who knows them (tasker 168). -->
 						<div
 							id="workspace-people"
@@ -2637,7 +2916,76 @@
 	{/await}
 {/if}
 
+{#snippet taskViewSwitch()}
+	<div class="view-switch" role="group" aria-label="Show tasks as">
+		<button
+			type="button"
+			aria-pressed={taskView === 'list'}
+			onclick={() => setTaskView('list')}
+		>
+			<List class="h-3.5 w-3.5" />
+			<span>List</span>
+		</button>
+		<button
+			type="button"
+			aria-pressed={taskView === 'board'}
+			onclick={() => setTaskView('board')}
+		>
+			<LayoutGrid class="h-3.5 w-3.5" />
+			<span>Board</span>
+		</button>
+	</div>
+{/snippet}
+
 <style>
+	.view-switch {
+		display: inline-flex;
+		overflow: hidden;
+		border-radius: 8px;
+		border: 1px solid hsl(var(--border-strong));
+	}
+	.view-switch button {
+		display: inline-flex;
+		min-height: 36px;
+		align-items: center;
+		gap: 6px;
+		padding: 0 10px;
+		font-size: 0.75rem;
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
+		transition:
+			background-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
+			color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	.view-switch button + button {
+		border-left: 1px solid hsl(var(--border-strong));
+	}
+	.view-switch button:hover {
+		color: hsl(var(--foreground));
+	}
+	.view-switch button[aria-pressed='true'] {
+		background: hsl(var(--foreground));
+		color: hsl(var(--background));
+	}
+	.view-switch button:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
+	}
+	.workspace-tab-side {
+		border-left: 1px solid hsl(var(--border));
+		white-space: nowrap;
+	}
+	.tab-count {
+		border-radius: 999px;
+		background: hsl(var(--muted));
+		padding: 0 6px;
+		font-size: 0.6875rem;
+		font-variant-numeric: tabular-nums;
+	}
+	/* In a /projects card the card is the frame: no page-height floor. */
+	.workspace-embedded {
+		min-width: 0;
+	}
 	.workspace-tab {
 		display: inline-flex;
 		min-height: 48px;

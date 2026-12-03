@@ -1,4 +1,4 @@
-<!-- apps/web/src/routes/projects/[id]/ProjectBriefHubModal.svelte -->
+<!-- apps/web/src/lib/components/project/workspace/ProjectBriefHubModal.svelte -->
 <!--
 	Project workspace brief hub.
 

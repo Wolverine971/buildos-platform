@@ -18,12 +18,6 @@ import { load } from './+page.server';
 
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
 
-async function loadProjectPage(event: Parameters<typeof load>[0]) {
-	const result = await load(event);
-	if (!result) throw new Error('Expected project page data');
-	return result;
-}
-
 type BundleAccess = {
 	can_edit?: boolean;
 	can_admin?: boolean;
@@ -159,139 +153,64 @@ function createHarness(options: HarnessOptions = {}) {
 	};
 }
 
-describe('projects/[id] +page.server load', () => {
+describe('projects/[id] +page.server load (forwards to the project card)', () => {
 	beforeEach(() => {
 		ensureActorIdMock.mockReset();
-		ensureActorIdMock.mockResolvedValue('actor-1');
 		tryGetProjectFamilyMock.mockReset();
-		tryGetProjectFamilyMock.mockResolvedValue(null);
 		vi.spyOn(console, 'error').mockImplementation(() => {});
-		vi.spyOn(console, 'warn').mockImplementation(() => {});
-		vi.mocked(console.error).mockClear();
-		vi.mocked(console.warn).mockClear();
 	});
 
 	afterEach(() => vi.restoreAllMocks());
 
-	it('owner access returns full owner/admin privileges from the RPC bundle', async () => {
-		const { event, operations, from, safeGetSession } = createHarness({
-			access: {
-				can_edit: true,
-				can_admin: true,
-				can_invite: true,
-				can_view_logs: true,
-				is_owner: true,
-				is_authenticated: true
-			}
-		});
+	const card = (open: string, rest = '') => `/projects?open=${open}${rest}`;
 
-		const result = await loadProjectPage(event);
+	it('forwards a project you can open to its card on /projects', async () => {
+		const { event, operations } = createHarness();
 
-		// The header emoji rides in the same bundle; no second query.
-		expect(result.projectEmoji).toEqual({
-			glyphs: ['📖', '🔚'],
-			source: 'llm',
-			suggestions: ['📖']
+		await expect(load(event)).rejects.toMatchObject({
+			status: 307,
+			location: card(`project:${PROJECT_ID}`)
 		});
-		expect(result.access).toEqual({
-			canEdit: true,
-			canAdmin: true,
-			canInvite: true,
-			canViewLogs: true,
-			isOwner: true,
-			isAuthenticated: true,
-			currentActorId: 'actor-current'
-		});
-		// Access stays on one count-free DB round-trip; full data starts immediately after it.
-		expect(operations).toEqual([
-			'rpc:get_project_skeleton_with_access_v2',
-			'fetch:project-full-v2'
-		]);
-		expect(await result.deferredFullData).toEqual({
-			ok: true,
-			data: { project: { id: PROJECT_ID, name: 'Project 1' } }
-		});
-		expect(from).not.toHaveBeenCalled();
-		expect(safeGetSession).toHaveBeenCalledOnce();
-		expect(ensureActorIdMock).not.toHaveBeenCalled();
+		expect(operations).toEqual(['rpc:get_project_skeleton_with_access_v2']);
 	});
 
-	it('turns a deferred full-data failure into a recoverable page result', async () => {
+	it('opens a linked task, doc or goal in the card reader and keeps other params', async () => {
+		const taskId = '44444444-4444-4444-8444-444444444444';
 		const { event } = createHarness({
-			fullDataResponse: Response.json(
-				{ success: false, error: 'Project data is temporarily unavailable' },
-				{ status: 503 }
-			)
+			pathname: `/projects/${PROJECT_ID}?entity=task&entity_id=${taskId}&view=work`
 		});
 
-		const result = await loadProjectPage(event);
-
-		expect(await result.deferredFullData).toEqual({
-			ok: false,
-			error: 'Project data is temporarily unavailable'
+		await expect(load(event)).rejects.toMatchObject({
+			status: 307,
+			location: card(`task:${taskId}`, '&view=work')
 		});
 	});
 
-	it('editor access keeps invite/log visibility without admin', async () => {
+	it('lets plan, milestone and risk links ride along for the view to open', async () => {
+		const planId = '55555555-5555-4555-8555-555555555555';
 		const { event } = createHarness({
-			access: {
-				can_edit: true,
-				can_admin: false,
-				can_invite: true,
-				can_view_logs: true,
-				is_owner: false,
-				is_authenticated: true
-			}
+			pathname: `/projects/${PROJECT_ID}?entity=plan&entity_id=${planId}&share=1`
 		});
 
-		const result = await loadProjectPage(event);
-
-		expect(result.access).toEqual({
-			canEdit: true,
-			canAdmin: false,
-			canInvite: true,
-			canViewLogs: true,
-			isOwner: false,
-			isAuthenticated: true,
-			currentActorId: 'actor-current'
+		await expect(load(event)).rejects.toMatchObject({
+			status: 307,
+			location: card(`project:${PROJECT_ID}`, `&entity=plan&entity_id=${planId}&share=1`)
 		});
 	});
 
-	it('viewer access remains read-only but can view logs', async () => {
+	it('keeps the invite arrival hints for the card', async () => {
 		const { event } = createHarness({
-			access: {
-				can_edit: false,
-				can_admin: false,
-				can_invite: false,
-				can_view_logs: true,
-				is_owner: false,
-				is_authenticated: true
-			}
+			pathname: `/projects/${PROJECT_ID}?joined=1&agentSetup=read`
 		});
 
-		const result = await loadProjectPage(event);
-
-		expect(result.access).toEqual({
-			canEdit: false,
-			canAdmin: false,
-			canInvite: false,
-			canViewLogs: true,
-			isOwner: false,
-			isAuthenticated: true,
-			currentActorId: 'actor-current'
+		await expect(load(event)).rejects.toMatchObject({
+			location: card(`project:${PROJECT_ID}`, '&joined=1&agentSetup=read')
 		});
 	});
 
-	it('redirects logged-out requests before project RPCs even when the layout is skipped', async () => {
-		const destination = `/projects/${PROJECT_ID}?tab=tasks`;
-		const { event, operations, rpc, from, fetch, safeGetSession } = createHarness({
-			userId: null,
-			pathname: destination,
-			bundleError: {
-				code: '42501',
-				message: 'permission denied for function get_project_skeleton_with_access_v2'
-			}
-		});
+	it('sends logged-out visitors to sign in before any project read', async () => {
+		const destination = `/projects/${PROJECT_ID}?view=docs`;
+		const { event, operations, rpc } = createHarness({ userId: null, pathname: destination });
 
 		await expect(load(event)).rejects.toMatchObject({
 			status: 303,
@@ -299,173 +218,62 @@ describe('projects/[id] +page.server load', () => {
 		});
 		expect(operations).toEqual([]);
 		expect(rpc).not.toHaveBeenCalled();
-		expect(fetch).not.toHaveBeenCalled();
-		expect(from).not.toHaveBeenCalled();
-		expect(tryGetProjectFamilyMock).not.toHaveBeenCalled();
-		expect(safeGetSession).toHaveBeenCalledOnce();
-		expect(ensureActorIdMock).not.toHaveBeenCalled();
-		expect(console.error).not.toHaveBeenCalled();
 	});
 
-	it('waits for session validation before starting project reads', async () => {
-		const { event, rpc, safeGetSession } = createHarness();
-		let finishSession!: (session: { user: { id: string } }) => void;
-		safeGetSession.mockReturnValueOnce(
-			new Promise((resolve) => {
-				finishSession = resolve;
-			})
-		);
-
-		const pendingLoad = loadProjectPage(event);
-		expect(rpc).not.toHaveBeenCalled();
-		expect(tryGetProjectFamilyMock).not.toHaveBeenCalled();
-		finishSession({ user: { id: 'user-1' } });
-		await pendingLoad;
-		expect(
-			rpc.mock.calls.filter(([fn]) => fn === 'get_project_skeleton_with_access_v2')
-		).toHaveLength(1);
-	});
-
-	it('forwards a combined project to its destination before any access answer', async () => {
+	it('forwards a combined project to its destination card before any access answer', async () => {
 		const destination = '33333333-3333-4333-8333-333333333333';
-		const { event, rpc } = createHarness({
+		const { event } = createHarness({
 			// People removed from the source before combining get "forbidden" here.
 			bundleData: { route_access_state: 'forbidden' },
-			pathname: `/projects/${PROJECT_ID}?tab=tasks`,
+			pathname: `/projects/${PROJECT_ID}?view=work`,
 			routeRedirect: { data: { status: 'merged', destination_project_id: destination } }
 		});
 
 		await expect(load(event)).rejects.toMatchObject({
 			status: 307,
-			location: `/projects/${destination}?tab=tasks`
-		});
-		expect(rpc).toHaveBeenCalledWith('get_project_route_redirect', {
-			p_project_id: PROJECT_ID
+			location: card(`project:${destination}`, '&view=work')
 		});
 	});
 
-	it('keeps loading the page when the forwarding check fails', async () => {
-		const { event } = createHarness({
+	it('still forwards when the combine check or the access check fails', async () => {
+		const forwarding = createHarness({
 			routeRedirect: { error: { code: 'PGRST202', message: 'function not found' } }
 		});
-
-		const result = await loadProjectPage(event);
-		expect(result.skeleton).toBe(true);
-		expect(result.project.id).toBe(PROJECT_ID);
-	});
-
-	it('recovers a skeleton transport failure with a single full-data fallback', async () => {
-		const { event, operations, safeGetSession } = createHarness({
-			bundleError: { code: 'UND_ERR_SOCKET', message: 'fetch failed' },
-			fallbackData: {
-				project: { id: PROJECT_ID, name: 'Project 1' },
-				context_document: { id: 'context-1' }
-			}
+		await expect(load(forwarding.event)).rejects.toMatchObject({
+			location: card(`project:${PROJECT_ID}`)
 		});
 
-		const result = await loadProjectPage(event);
-		expect(result.skeleton).toBe(false);
-		expect(result.project.id).toBe(PROJECT_ID);
-		expect(operations).toEqual([
-			'rpc:get_project_skeleton_with_access_v2',
-			'rpc:get_project_full'
-		]);
-		expect(safeGetSession).toHaveBeenCalledOnce();
+		const access = createHarness({
+			bundleError: { code: 'UND_ERR_SOCKET', message: 'fetch failed' }
+		});
+		await expect(load(access.event)).rejects.toMatchObject({
+			location: card(`project:${PROJECT_ID}`)
+		});
 	});
 
-	it.each(['ETIMEDOUT', '42501'])(
-		'ends a failed fallback without retrying and correlates %s failures to their request',
-		async (code) => {
-			const { event, operations } = createHarness({
-				requestId: 'iad1::origin-request',
-				pathname: `/projects/${PROJECT_ID}?private_note=do-not-log`,
-				bundleError: { code, message: 'RPC unavailable' },
-				fallbackError: { code, message: 'RPC unavailable' }
-			});
-
-			await expect(load(event)).rejects.toMatchObject({ status: 500 });
-			expect(operations).toEqual([
-				'rpc:get_project_skeleton_with_access_v2',
-				'rpc:get_project_full'
-			]);
-			for (const prefix of ['Skeleton+access', 'Full']) {
-				expect(console.error).toHaveBeenCalledWith(`[Project Page] ${prefix} RPC error:`, {
-					routeId: '/projects/[id]',
-					projectId: PROJECT_ID,
-					requestId: 'iad1::origin-request',
-					error: { code, message: '[redacted]' }
-				});
-			}
-			expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('do-not-log');
-		}
-	);
-
-	it('redacts secrets in RPC errors while preserving diagnostic codes', async () => {
-		const { event } = createHarness({
-			bundleError: {
-				code: '42501',
-				message: 'RPC unavailable',
-				details: 'Authorization: Bearer secret-value'
-			}
-		});
-
+	it('answers not found with a 404', async () => {
+		const { event } = createHarness({ bundleData: null });
 		await expect(load(event)).rejects.toMatchObject({ status: 404 });
-		const logs = JSON.stringify(vi.mocked(console.error).mock.calls);
-		expect(logs).toContain('42501');
-		expect(logs).not.toContain('secret-value');
 	});
 
-	it('not-found short-circuits to a 404', async () => {
-		const { event, operations } = createHarness({ bundleData: null });
-
-		await expect(load(event)).rejects.toMatchObject({ status: 404 });
-		expect(operations).toEqual(['rpc:get_project_skeleton_with_access_v2']);
-	});
-
-	it('sends a Workspace link home to /projects without loading project data', async () => {
-		const { event, operations } = createHarness({
-			bundleData: {
-				id: PROJECT_ID,
-				name: 'Workspace',
-				kind: 'workspace',
-				route_access_state: 'allowed'
-			}
-		});
-
-		await expect(load(event)).rejects.toMatchObject({ status: 307, location: '/projects' });
-		expect(operations).toEqual(['rpc:get_project_skeleton_with_access_v2']);
-	});
-
-	it('returns a forbidden error when the route bundle identifies a signed-in nonmember', async () => {
-		const { event, operations } = createHarness({
-			bundleData: { route_access_state: 'forbidden' }
-		});
+	it('answers a signed-in nonmember with the 403 screen instead of forwarding', async () => {
+		const { event } = createHarness({ bundleData: { route_access_state: 'forbidden' } });
 
 		await expect(load(event)).rejects.toMatchObject({
 			status: 403,
 			body: { message: 'You do not have access to this project.' }
 		});
-		expect(operations).toEqual(['rpc:get_project_skeleton_with_access_v2']);
 	});
 
-	it('emits the combined timing label', async () => {
-		const { event, timingLabels } = createHarness({
-			access: {
-				can_edit: true,
-				can_admin: false,
-				can_invite: true,
-				can_view_logs: true,
-				is_owner: false,
-				is_authenticated: true
-			}
+	it('sends a Workspace link home to /projects', async () => {
+		const { event } = createHarness({
+			bundleData: { id: PROJECT_ID, kind: 'workspace', route_access_state: 'allowed' }
 		});
 
-		await load(event);
-
-		expect(timingLabels).toContain('db.project_skeleton_with_access_v2');
+		await expect(load(event)).rejects.toMatchObject({ status: 307, location: '/projects' });
 	});
 
-	it('routes ?doc= deep links to the document page before any fan-out', async () => {
+	it('routes ?doc= deep links to the document page before any read', async () => {
 		const documentId = '22222222-2222-4222-8222-222222222222';
 		const { event, operations } = createHarness({
 			pathname: `/projects/${PROJECT_ID}?doc=${documentId}&openPublish=true`
@@ -476,25 +284,22 @@ describe('projects/[id] +page.server load', () => {
 			location: `/projects/${PROJECT_ID}/documents/${documentId}?openPublish=true`
 		});
 		expect(operations).toEqual([]);
-		expect(ensureActorIdMock).not.toHaveBeenCalled();
 	});
 
-	it('drops a malformed ?doc= value instead of opening a broken document route', async () => {
+	it('drops a malformed ?doc= value and opens the project card', async () => {
 		const { event } = createHarness({ pathname: `/projects/${PROJECT_ID}?doc=not-a-uuid` });
 
 		await expect(load(event)).rejects.toMatchObject({
 			status: 307,
-			location: `/projects/${PROJECT_ID}`
+			location: card(`project:${PROJECT_ID}`)
 		});
 	});
 
-	it('rejects invalid project ids before making API calls', async () => {
-		const { event, operations, from } = createHarness();
+	it('rejects invalid project ids before any read', async () => {
+		const { event, operations } = createHarness();
 		event.params.id = 'project-1';
 
 		await expect(load(event)).rejects.toMatchObject({ status: 400 });
 		expect(operations).toEqual([]);
-		expect(from).not.toHaveBeenCalled();
-		expect(ensureActorIdMock).not.toHaveBeenCalled();
 	});
 });

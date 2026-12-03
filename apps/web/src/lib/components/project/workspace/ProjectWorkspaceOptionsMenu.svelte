@@ -1,4 +1,4 @@
-<!-- apps/web/src/routes/projects/[id]/ProjectWorkspaceOptionsMenu.svelte -->
+<!-- apps/web/src/lib/components/project/workspace/ProjectWorkspaceOptionsMenu.svelte -->
 <!-- Project-level controls restored from the original project workspace. -->
 <script lang="ts">
 	import { goto, invalidateAll, replaceState } from '$app/navigation';
@@ -43,7 +43,8 @@
 		onFamilyChanged,
 		onOpenBrief,
 		onOpenGraph,
-		onCalendarChanged
+		onCalendarChanged,
+		calendarArrival = null
 	}: {
 		project: Project;
 		contextDocument: Document | null;
@@ -61,6 +62,11 @@
 		onOpenGraph?: () => void;
 		/** Called after the project calendar is created, changed or removed. */
 		onCalendarChanged?: () => void;
+		/**
+		 * In a /projects card, Google sign-in's return (`calendar=…`) is handed over by the
+		 * card instead of read from the address, which the card keeps clean.
+		 */
+		calendarArrival?: URLSearchParams | null;
 	} = $props();
 
 	let showMenu = $state(false);
@@ -288,7 +294,7 @@
 	}
 
 	onMount(() => {
-		const params = new URL(window.location.href).searchParams;
+		const params = calendarArrival ?? new URL(window.location.href).searchParams;
 		const intent = params.get('calendar');
 		if (intent !== 'setup' && intent !== 'open') return;
 		const googleError = params.get('error');
@@ -300,7 +306,7 @@
 			if (googleError) toastService.error('Google sign-in didn’t finish. Try again.');
 			showProjectCalendarModal = true;
 		}
-		tidyCalendarParams();
+		if (!calendarArrival) tidyCalendarParams();
 	});
 
 	export function openCollaboration() {

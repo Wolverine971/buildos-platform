@@ -46,6 +46,8 @@ declare global {
 			desktopPeek?: { kind: 'document' | 'task' | 'goal'; id: string };
 			/** The reader pushed its own entry, so closing it goes Back instead of replacing. */
 			desktopPeekPushed?: boolean;
+			/** A project card's editor (plan, milestone, risk…) is open: Back closes just it. */
+			cardEditor?: boolean;
 		}
 		interface PageData {
 			user: User | null;

@@ -1,4 +1,4 @@
-<!-- apps/web/src/routes/projects/[id]/ProjectOverviewAddMenu.svelte -->
+<!-- apps/web/src/lib/components/project/workspace/ProjectOverviewAddMenu.svelte -->
 <!--
 	One "+ Add" menu for the Overview instead of an always-visible Add button per card.
 	Same menu pattern as ProjectWorkspaceOptionsMenu: portalled, arrow-key navigation,

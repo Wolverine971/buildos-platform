@@ -63,6 +63,7 @@
 	import { PANE_LIMITS, type FindItem } from '$lib/components/workspace/find-model';
 	import { seedChatProjectTiles } from '$lib/components/chat/project-selector-browser';
 	import type { ReaderItem } from '$lib/components/projects/desktop/reader-model';
+	import { stashCardArrival } from '$lib/components/projects/desktop/card-arrival';
 	import {
 		AUTO_FILE_CONFIDENCE,
 		type AutoFiled,
@@ -329,13 +330,18 @@
 		find.set(value);
 	}
 
-	/** Open a result (or a link target) in its card and reader; off this desktop, its page. */
+	/** Open a result (or a link target) in its card and reader. */
 	function openFound(item: Pick<FindItem, 'kind' | 'id' | 'project_id'>): boolean {
 		const reader: ReaderItem | null =
 			item.kind === 'project' ? null : { kind: item.kind, id: item.id };
 		if (desktop?.openAt(item.project_id, reader)) return true;
-		void goto(resolve('/projects/[id]', { id: item.project_id }));
-		return true;
+		// A project's page is its card here now (/projects/<id> forwards to this page), so
+		// there is nowhere else to send it: going there would come straight back.
+		toastService.add({
+			type: 'info',
+			message: 'That project isn’t on your Workspace. Ask its owner to add you.'
+		});
+		return false;
 	}
 
 	async function saveSearchAsNote(text: string) {
@@ -381,6 +387,9 @@
 		void Promise.resolve(pending).then((target) => {
 			const url = new URL(page.url);
 			url.searchParams.delete('open');
+			// The link's one-time extras (a tab, an editor, Share, the invite welcome) go to the
+			// project it opens, not into the address every later card is built from.
+			if (target) stashCardArrival(target.project_id, url);
 			if (!page.state.desktopCard)
 				replaceState(`${url.pathname}${url.search}${url.hash}`, page.state);
 			if (!target) {

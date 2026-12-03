@@ -1,4 +1,4 @@
-<!-- apps/web/src/routes/projects/[id]/ProjectRecentChats.svelte -->
+<!-- apps/web/src/lib/components/project/workspace/ProjectRecentChats.svelte -->
 <script lang="ts">
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount } from 'svelte';

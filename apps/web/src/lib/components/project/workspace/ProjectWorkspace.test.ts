@@ -1,4 +1,4 @@
-// apps/web/src/routes/projects/[id]/ProjectWorkspace.test.ts
+// apps/web/src/lib/components/project/workspace/ProjectWorkspace.test.ts
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';

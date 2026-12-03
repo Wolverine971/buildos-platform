@@ -39,6 +39,7 @@
 		Table2 as Table,
 		Target,
 		Trash2,
+		FolderInput,
 		X
 	} from '$lib/icons/lucide';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -154,6 +155,7 @@
 		reloadKey = 0,
 		seed = null,
 		pageLink = true,
+		onMove,
 		onClose,
 		onStep,
 		onOpen,
@@ -202,6 +204,8 @@
 		projectName?: string | null;
 		/** A host that tracks task state itself hears it here instead of through onChanged. */
 		onTaskState?: (id: string, state: string, previous: string) => void;
+		/** Docs and tasks: "Move" to another project (the desktop's picker, with Undo). */
+		onMove?: (item: { kind: 'document' | 'task'; id: string }, anchor: HTMLElement) => void;
 	} = $props();
 
 	const word = $derived(KIND_WORD[item.kind]);
@@ -1737,6 +1741,19 @@
 {/snippet}
 
 {#snippet removeControl()}
+	{#if onMove && canWrite && current && !phone && item.kind !== 'goal'}
+		{@const kind = item.kind}
+		<button
+			type="button"
+			class="remove"
+			disabled={leaving}
+			onclick={(event) => onMove({ kind, id: item.id }, event.currentTarget)}
+			title="Move this {word} to another project. You can undo it for a few seconds."
+		>
+			<FolderInput class="h-3.5 w-3.5" />
+			Move
+		</button>
+	{/if}
 	{#if canWrite && current && !phone}
 		<button
 			type="button"

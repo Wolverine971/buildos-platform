@@ -10,7 +10,7 @@ import {
 	aimQuestionKey,
 	decideHome,
 	homeQuestionKey,
-	LINK_FILER_POLICY_V1,
+	LINK_FILER_POLICY,
 	rankOptions,
 	type LinkFilerThresholds
 } from '@buildos/shared-agent-ops/ontology/link-filer';
@@ -125,7 +125,7 @@ function main() {
 	for (const type of ['branch_removed', 'workspace'] as const) {
 		const group = loose.filter((s) => s.c.type === type);
 		push(
-			`- ${type}: answered none ${pct(group.filter((s) => s.top.id === null).length, group.length)}; would be auto-filed (v1 bars) ${pct(group.filter((s) => filed(s, LINK_FILER_POLICY_V1.thresholds) !== null).length, group.length)}`
+			`- ${type}: answered none ${pct(group.filter((s) => s.top.id === null).length, group.length)}; would be auto-filed (current bars) ${pct(group.filter((s) => filed(s, LINK_FILER_POLICY.thresholds) !== null).length, group.length)}`
 		);
 	}
 	push();
@@ -141,7 +141,13 @@ function main() {
 	for (const fileTop of [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]) {
 		for (const fileLead of [0, 0.1, 0.2, 0.3, 0.4, 0.5]) {
 			for (const fileNoneMax of [0.05, 0.1, 0.15, 0.2, 0.3, 1]) {
-				const t = { ...LINK_FILER_POLICY_V1.thresholds, fileTop, fileLead, fileNoneMax };
+				const t = {
+					...LINK_FILER_POLICY.thresholds,
+					fileTop,
+					fileLead,
+					fileNoneMax,
+					fileTopGoal: Math.max(LINK_FILER_POLICY.thresholds.fileTopGoal ?? 0, fileTop)
+				};
 				const filings = scored
 					.map((s) => ({ s, id: filed(s, t) }))
 					.filter((f) => f.id !== null);
@@ -173,13 +179,13 @@ function main() {
 	}
 	const v1 = sweep.find(
 		(x) =>
-			x.t.fileTop === LINK_FILER_POLICY_V1.thresholds.fileTop &&
-			x.t.fileLead === LINK_FILER_POLICY_V1.thresholds.fileLead &&
-			x.t.fileNoneMax === LINK_FILER_POLICY_V1.thresholds.fileNoneMax
+			x.t.fileTop === LINK_FILER_POLICY.thresholds.fileTop &&
+			x.t.fileLead === LINK_FILER_POLICY.thresholds.fileLead &&
+			x.t.fileNoneMax === LINK_FILER_POLICY.thresholds.fileNoneMax
 	);
 	if (v1) {
 		push(
-			`- Starting bar (v1): files ${Math.round(v1.coverage * 100)}%, exact ${Math.round(v1.strictPrec * 100)}%, exact-or-parent ${Math.round(v1.lenientPrec * 100)}%`
+			`- Current bar (${LINK_FILER_POLICY.version}): files ${Math.round(v1.coverage * 100)}%, exact ${Math.round(v1.strictPrec * 100)}%, exact-or-parent ${Math.round(v1.lenientPrec * 100)}%`
 		);
 	}
 	push();

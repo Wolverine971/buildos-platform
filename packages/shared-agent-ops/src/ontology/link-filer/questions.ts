@@ -53,14 +53,18 @@ const POLICY = [
 	'Each item is new work just added to this project. Decide where it belongs in the project structure.',
 	'A task belongs in the plan it is a step of. If no plan fits, the milestone it moves toward. If neither fits, the goal it serves.',
 	'A plan belongs under the milestone it delivers, or else the goal it serves. A milestone belongs under the goal it marks progress on.',
-	'Choose none when nothing clearly fits. Leaving work loose is better than filing it in the wrong place.',
-	'Judge by what the work is and what each home is for (its title, description and the tasks already in it), not by shared words.'
+	'A goal is a broad outcome (money earned, a first client, a launch). Work that clearly helps reach that outcome belongs under it when no narrower home fits, even if the goal never mentions this kind of work.',
+	'A plan named for a stretch of time (an outreach week, a sprint) holds the work done in that stretch for its purpose.',
+	'Choose none only when the work serves none of the listed homes. Leaving work loose is better than filing it in the wrong place.',
+	'Judge by what the work is and what each home is for (its title, description and the tasks already in it), not by shared words.',
+	'requested_by_user, when present, is what the person typed in chat when the item was made: the strongest clue to where they meant it to go.'
 ] as const;
 
 const HOME_RULES = [
 	'Pick exactly one option.',
 	'Prefer the most specific home that clearly fits: a plan over a milestone over a goal.',
-	'Pick none if no home clearly fits.'
+	'A broad goal the work clearly serves counts as a fit.',
+	'Pick none if the work serves none of the listed homes.'
 ] as const;
 
 const AIM_RULES = [

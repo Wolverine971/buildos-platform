@@ -274,6 +274,26 @@ describe('decideHome', () => {
 		expect(outcome.kind).toBe('leave');
 	});
 
+	it('needs more confidence to file into a goal (the broadest home)', () => {
+		const goalOptions = {
+			g1: { kind: 'goal' as const, id: 'goal-app' },
+			p1: options.p1,
+			none: null
+		};
+		expect(
+			decideHome({ probabilities: { g1: 0.85, p1: 0.1, none: 0.05 }, options: goalOptions })
+				.kind
+		).toBe('suggest');
+		expect(
+			decideHome({ probabilities: { g1: 0.92, p1: 0.05, none: 0.03 }, options: goalOptions })
+				.kind
+		).toBe('file');
+		expect(
+			decideHome({ probabilities: { p1: 0.85, g1: 0.1, none: 0.05 }, options: goalOptions })
+				.kind
+		).toBe('file');
+	});
+
 	it('suggests two homes when the top two are close', () => {
 		const outcome = decideHome({
 			probabilities: { p1: 0.5, p2: 0.35, g1: 0.1, none: 0.05 },

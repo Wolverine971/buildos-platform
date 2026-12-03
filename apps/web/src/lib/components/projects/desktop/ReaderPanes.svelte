@@ -51,6 +51,7 @@
 		onChanged,
 		showProject = false,
 		onTaskState,
+		onMoveItem,
 		workspace = false,
 		chatOpen = $bindable(false),
 		chatScope = $bindable<ChatScope>('project'),
@@ -88,6 +89,8 @@
 		showProject?: boolean;
 		/** The host tracks task state itself; state changes skip onChanged. */
 		onTaskState?: (id: string, state: string, previous: string) => void;
+		/** Docs and tasks get a "Move" to another project in the reader. */
+		onMoveItem?: (item: { kind: 'document' | 'task'; id: string }, anchor: HTMLElement) => void;
 		/** The project is the viewer's Workspace: its whole-scope chat is Workspace chat. */
 		workspace?: boolean;
 		chatOpen?: boolean;
@@ -256,8 +259,14 @@
 
 	/** Keys for the reader and chat; the host asks first and stops when one is used. */
 	export function handleKey(event: KeyboardEvent): boolean {
-		// The chat window over the page keeps its own keys.
-		if (chatOpen && !paneChat) return false;
+		// The chat window over the page keeps its own keys. Until it has loaded there is no
+		// window yet, and Escape would fall through to whatever is under it (closing the card):
+		// it cancels the chat instead.
+		if (chatOpen && !paneChat) {
+			if (event.key !== 'Escape' || document.querySelector('[role="dialog"]')) return false;
+			chatOpen = false;
+			return true;
+		}
 		const target = event.target instanceof Element ? event.target : null;
 		// A table grid owns its keys (cell moves, type-to-edit), like a text field.
 		const typing = Boolean(
@@ -437,6 +446,7 @@
 				onChat={() => openChat('item')}
 				{onChanged}
 				{onTaskState}
+				onMove={onMoveItem}
 				projectName={showProject ? projectName : null}
 				onDetent={(next) => (detent = next)}
 				onTableShown={(id) => {

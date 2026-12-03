@@ -17,12 +17,15 @@
 		groups,
 		selectedId,
 		showDone = $bindable(false),
-		onOpen
+		onOpen,
+		dragProjectId = null
 	}: {
 		groups: readonly TaskGroup[];
 		selectedId: string | null;
 		showDone?: boolean;
 		onOpen: (taskId: string) => void;
+		/** On the /projects desktop: rows drag onto a dock tile to move to that project. */
+		dragProjectId?: string | null;
 	} = $props();
 
 	const now = Date.now();
@@ -72,6 +75,9 @@
 					class="row"
 					class:sel={selected}
 					data-row-id={task.id}
+					data-drag-kind={dragProjectId ? 'task' : undefined}
+					data-drag-id={dragProjectId ? task.id : undefined}
+					data-drag-project={dragProjectId ?? undefined}
 					aria-current={selected ? 'true' : undefined}
 					out:slide={{ duration: prefersReducedMotion.current ? 0 : 160 }}
 					onclick={() => onOpen(task.id)}

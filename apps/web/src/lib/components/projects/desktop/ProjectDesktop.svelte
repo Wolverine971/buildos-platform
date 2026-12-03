@@ -27,7 +27,11 @@
 	import { ChevronDown, ChevronRight, Circle, FileText } from '$lib/icons/lucide';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import { toastService, TOAST_DURATION } from '$lib/stores/toast.store';
-	import { dataMutationEvents, mutationAffectsProject } from '$lib/stores/projectDataMutations';
+	import {
+		dataMutationEvents,
+		mutationAffectsProject,
+		notifyDataMutation
+	} from '$lib/stores/projectDataMutations';
 	import { setProjectParent } from '$lib/components/project/project-family';
 	import { isPrimaryTier, normalizeProjectState } from '$lib/config/project-states';
 	import type { ProjectListSummary } from '../project-list';
@@ -39,6 +43,8 @@
 	import DesktopArrangeMenu from './DesktopArrangeMenu.svelte';
 	import DesktopFolderSheet from './DesktopFolderSheet.svelte';
 	import DesktopProjectCard, { type CardTab } from './DesktopProjectCard.svelte';
+	import DesktopProjectView from './DesktopProjectView.svelte';
+	import { withoutArrival } from './card-arrival';
 	import type { ReaderItem } from './reader-model';
 	import DesktopMovePopover, {
 		type PickerOption,
@@ -346,7 +352,12 @@
 	// ---------- Open card (shallow history) ----------
 
 	const openId = $derived(page.state.desktopCard ?? null);
-	const openProject = $derived(openId ? (index.byId.get(openId) ?? null) : null);
+	// A project you can open that isn't a tile here (an admin opening someone's project from
+	// a link): its card still opens, named by its own view once that loads.
+	let outside = $state.raw<ProjectListSummary | null>(null);
+	const openProject = $derived(
+		openId ? (index.byId.get(openId) ?? (outside?.id === openId ? outside : null)) : null
+	);
 	registerWorkspaceChatProject(() =>
 		openProject && !isWorkspace(openProject) ? openProject : null
 	);
@@ -354,7 +365,10 @@
 	const openInside = $derived(openProject ? childrenOf(openProject.id) : []);
 	// The Workspace holds loose items, never projects.
 	const canHold = $derived(
-		Boolean(openProject) && !openParent && openProject?.kind !== 'workspace'
+		Boolean(openProject) &&
+			!openParent &&
+			openProject?.kind !== 'workspace' &&
+			index.byId.has(openProject!.id)
 	);
 
 	let tabChoice = $state<{ id: string; tab: CardTab } | null>(null);
@@ -406,7 +420,7 @@
 	 * still steps out through shallow history.
 	 */
 	function urlFor(open: string | null): string {
-		const url = new URL(page.url);
+		const url = withoutArrival(new URL(page.url));
 		if (open) url.searchParams.set('open', open);
 		else url.searchParams.delete('open');
 		// Keep the address readable: open=task:<id>, not open=task%3A<id>.
@@ -479,6 +493,44 @@
 		});
 	});
 
+	/** The least a card needs for a project that isn't on this desktop. */
+	function outsideProject(id: string): ProjectListSummary {
+		const now = new Date().toISOString();
+		return {
+			id,
+			name: 'Project',
+			kind: 'project',
+			description: null,
+			icon_svg: null,
+			icon_concept: null,
+			icon_generated_at: null,
+			icon_generation_source: null,
+			icon_generation_prompt: null,
+			type_key: 'project',
+			state_key: 'active',
+			props: {},
+			facet_context: null,
+			facet_scale: null,
+			facet_stage: null,
+			created_at: now,
+			updated_at: now,
+			task_count: 0,
+			goal_count: 0,
+			plan_count: 0,
+			document_count: 0,
+			owner_actor_id: '',
+			access_role: null,
+			access_level: null,
+			is_shared: true,
+			next_step_short: null,
+			next_step_long: null,
+			next_step_source: null,
+			next_step_updated_at: null,
+			has_collaborators: false,
+			parent_project_id: null
+		} as ProjectListSummary;
+	}
+
 	function closeCard() {
 		if (!openId) return;
 		restoreFocusTo = openId;
@@ -495,11 +547,11 @@
 
 	/**
 	 * Open a project's card and, optionally, one of its records in the reader: search results,
-	 * ⌘K and `?open=` links. False when the project isn't on this desktop (the caller can go to
-	 * its full page instead).
+	 * ⌘K and `?open=` links. A project that isn't a tile here (one you can open without being a
+	 * member) still gets a card. Always true.
 	 */
 	export function openAt(projectId: string, item: ReaderItem | null = null): boolean {
-		if (!index.byId.has(projectId)) return false;
+		if (!index.byId.has(projectId)) outside = outsideProject(projectId);
 		if (openId !== projectId) openCard(projectId);
 		if (item) void tick().then(() => openItem(item));
 		return true;
@@ -977,6 +1029,9 @@
 		const count = item.kind === 'document' ? 1 + prepared.nestedCount : 1;
 		shiftCounts(item, item.projectId, targetId, count, task);
 		refreshCards(item.projectId, targetId);
+		// It left the project open here: its reader closes and the project view's lists catch up.
+		if (peek?.id === item.id) closeItem();
+		announceContentMove(item, item.projectId, targetId);
 		onContentMoved?.({ item, from: item.projectId, to: targetId, undone: false });
 		const message =
 			targetId === workspaceId
@@ -994,6 +1049,24 @@
 					void undoContent(receipt.batch_id, item, targetId, count, task);
 				}
 			}
+		});
+	}
+
+	/** Open project views (and the tiles) hear about a doc or task changing projects. */
+	function announceContentMove(item: ContentItem, from: string, to: string) {
+		notifyDataMutation({
+			hasChanges: true,
+			totalMutations: 1,
+			affectedProjectIds: [from, to],
+			hasMessagesSent: false,
+			mutations: [
+				{
+					entityKind: item.kind,
+					entityId: item.id,
+					operation: 'move',
+					projectIds: [from, to]
+				}
+			]
 		});
 	}
 
@@ -1015,6 +1088,7 @@
 			}
 			shiftCounts(item, targetId, item.projectId, count, task);
 			refreshCards(item.projectId, targetId);
+			announceContentMove(item, targetId, item.projectId);
 			onContentMoved?.({ item, from: targetId, to: item.projectId, undone: true });
 			toastService.success('Moved back.');
 		} catch (cause) {
@@ -1149,54 +1223,72 @@
 	{#if openProject}
 		<div class="opened" bind:this={openedEl}>
 			{#key openProject.id}
-				<DesktopProjectCard
-					bind:this={cardApi}
-					reader={peek}
-					reloadKey={readerReload}
-					onOpenItem={openItem}
-					onCloseItem={closeItem}
-					project={openProject}
-					parent={openParent}
-					inside={openInside}
-					{canHold}
-					updatedAt={index.activity(openProject)}
-					data={openCardData?.data ?? null}
-					error={openCardData?.error ?? ''}
-					{tab}
-					over={drag.over}
-					lifted={drag.lifted}
-					canTakeOut={Boolean(
-						openParent &&
-							dropVerdict(
+				{#if openProject.kind !== 'workspace'}
+					<DesktopProjectView
+						bind:this={cardApi}
+						project={openProject}
+						parent={openParent}
+						inside={openInside}
+						{canHold}
+						over={drag.over}
+						lifted={drag.lifted}
+						reader={peek}
+						onOpenItem={openItem}
+						onCloseItem={closeItem}
+						onCollapse={closeCard}
+						onOpenProject={openCard}
+						onMove={openPicker}
+					/>
+				{:else}
+					<DesktopProjectCard
+						bind:this={cardApi}
+						reader={peek}
+						reloadKey={readerReload}
+						onOpenItem={openItem}
+						onCloseItem={closeItem}
+						project={openProject}
+						parent={openParent}
+						inside={openInside}
+						{canHold}
+						updatedAt={index.activity(openProject)}
+						data={openCardData?.data ?? null}
+						error={openCardData?.error ?? ''}
+						{tab}
+						over={drag.over}
+						lifted={drag.lifted}
+						canTakeOut={Boolean(
+							openParent &&
+								dropVerdict(
+									{ kind: 'project', id: openProject.id },
+									{ kind: 'desktop' },
+									index
+								)?.ok
+						)}
+						onTab={(next) => (tabChoice = { id: openProject.id, tab: next })}
+						onCollapse={closeCard}
+						onOpenProject={openCard}
+						onOpenFull={() => onOpenFull(openProject)}
+						onTakeOut={(anchor) => {
+							const verdict = dropVerdict(
 								{ kind: 'project', id: openProject.id },
 								{ kind: 'desktop' },
 								index
-							)?.ok
-					)}
-					onTab={(next) => (tabChoice = { id: openProject.id, tab: next })}
-					onCollapse={closeCard}
-					onOpenProject={openCard}
-					onOpenFull={() => onOpenFull(openProject)}
-					onTakeOut={(anchor) => {
-						const verdict = dropVerdict(
-							{ kind: 'project', id: openProject.id },
-							{ kind: 'desktop' },
-							index
-						);
-						if (verdict?.ok)
-							startConfirm(
-								{ kind: 'project', id: openProject.id },
-								verdict,
-								anchor.getBoundingClientRect()
 							);
-					}}
-					onMove={openPicker}
-					onRetry={() => refreshCards(openProject.id)}
-					onChanged={() => {
-						refreshCards(openProject.id);
-						onDataChanged?.();
-					}}
-				/>
+							if (verdict?.ok)
+								startConfirm(
+									{ kind: 'project', id: openProject.id },
+									verdict,
+									anchor.getBoundingClientRect()
+								);
+						}}
+						onMove={openPicker}
+						onRetry={() => refreshCards(openProject.id)}
+						onChanged={() => {
+							refreshCards(openProject.id);
+							onDataChanged?.();
+						}}
+					/>
+				{/if}
 			{/key}
 			<DesktopDock
 				items={dockItems}

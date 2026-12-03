@@ -12,7 +12,26 @@ const mocks = vi.hoisted(() => ({
 	),
 	toastRemove: vi.fn(),
 	toastSuccess: vi.fn(),
-	toastError: vi.fn()
+	toastError: vi.fn(),
+	// Set once the fixtures exist; the project view's loader names projects with it.
+	nameOf: (id: string): string => id
+}));
+
+// A project card holds the whole project view; its own tests cover it. Here it is a stub
+// that shows the card's parts (crumb, Collapse, Nested projects) and the reader it is handed.
+vi.mock('$lib/components/project/workspace/ProjectWorkspace.svelte', async () => ({
+	default: (await import('./__fixtures__/ProjectViewStub.svelte')).default
+}));
+vi.mock('$lib/components/project/workspace/workspace-data', () => ({
+	loadProjectWorkspaceData: async (id: string) => ({
+		projectId: id,
+		skeleton: true,
+		project: { id, name: mocks.nameOf(id) },
+		family: null,
+		projectEmoji: null,
+		access: {},
+		deferredFullData: new Promise(() => undefined)
+	})
 }));
 
 vi.mock('$app/state', async () => await import('./__fixtures__/page-state.svelte'));
@@ -129,6 +148,15 @@ const PROJECTS = [
 	}),
 	project('shared', 'Shared Thing', { access_level: 'read', access_role: 'viewer' })
 ];
+mocks.nameOf = (id) => PROJECTS.find((candidate) => candidate.id === id)?.name ?? id;
+/**
+ * The same desktop with "Wayne Strategies" as the viewer's Workspace: its card is still the
+ * desktop's own (docs, tasks and chats tabs, moves), which project cards replaced with the
+ * project view.
+ */
+const WS_AS_WORKSPACE = PROJECTS.map((candidate) =>
+	candidate.id === 'ws' ? { ...candidate, kind: 'workspace' } : candidate
+);
 
 function snapshot(id: string) {
 	const name = PROJECTS.find((candidate) => candidate.id === id)?.name ?? id;
@@ -584,8 +612,8 @@ describe('ProjectDesktop', () => {
 		expect(await open('Workspace')).toBe(home);
 	});
 
-	it('opens a card in shallow history and moves a doc with its nested docs', async () => {
-		const { onPatch } = renderDesktop();
+	it('opens a project card in shallow history as the project view, its sub-projects beside', async () => {
+		renderDesktop();
 
 		await openFolderCard();
 		// The card's address can be refreshed or shared (tasker 159).
@@ -593,13 +621,27 @@ describe('ProjectDesktop', () => {
 			desktopCard: 'ws',
 			desktopDepth: 1
 		});
-		// A project that holds others opens on its nested projects, first in line.
-		const inside = await screen.findByRole('tab', { name: /Nested projects/ });
-		expect(inside.getAttribute('aria-selected')).toBe('true');
-		expect(screen.getAllByRole('tab')[0]).toBe(inside);
-		expect(screen.getByRole('button', { name: /Redline/ })).toBeTruthy();
+		await screen.findByRole('heading', { name: 'Wayne Strategies' });
+		// The card's crumb and Collapse frame the view; its sub-projects stay draggable.
+		const card = within(screen.getByRole('article', { name: 'Wayne Strategies' }));
+		expect(card.getByRole('button', { name: 'Workspace' })).toBeTruthy();
+		expect(
+			card.getByRole('button', { name: 'Collapse and go back to your Workspace' })
+		).toBeTruthy();
+		const nested = screen.getByRole('region', { name: 'Nested projects' });
+		const row = within(nested).getByRole('button', { name: /Redline/ });
+		expect(row.closest('[data-drag-kind="project"]')?.getAttribute('data-drag-id')).toBe(
+			'redline'
+		);
+		// The full page link is gone: this is the project's page now.
+		expect(screen.queryByRole('link', { name: /Open project/ })).toBeNull();
+	});
 
-		await fireEvent.click(screen.getByRole('tab', { name: /Docs/ }));
+	it('moves a doc with its nested docs from the Workspace card', async () => {
+		page.state = { desktopCard: 'ws', desktopDepth: 1 };
+		const { onPatch } = renderDesktop({ projects: WS_AS_WORKSPACE });
+
+		await fireEvent.click(await screen.findByRole('tab', { name: /docs/i }));
 		await screen.findByText('Pricing notes');
 		// START HERE never leaves its project.
 		expect(screen.getByTitle('START HERE stays in this project.')).toBeTruthy();
@@ -608,7 +650,7 @@ describe('ProjectDesktop', () => {
 		expect(
 			screen.queryByTitle("Dated tasks can't move yet: calendar moves are off.")
 		).toBeNull();
-		await fireEvent.click(screen.getByRole('tab', { name: /Docs/ }));
+		await fireEvent.click(screen.getByRole('tab', { name: /docs/i }));
 
 		const row = screen.getByText('Pricing notes').closest('[data-drag-kind]') as HTMLElement;
 		await fireEvent.click(within(row).getByRole('button', { name: 'Move' }));
@@ -653,9 +695,9 @@ describe('ProjectDesktop', () => {
 	it('reads docs and tasks beside the list, walks them and chats about them', async () => {
 		const back = vi.spyOn(history, 'back').mockImplementation(() => undefined);
 		page.state = { desktopCard: 'ws', desktopDepth: 1 };
-		const { onDataChanged } = renderDesktop();
+		const { onDataChanged } = renderDesktop({ projects: WS_AS_WORKSPACE });
 
-		await fireEvent.click(await screen.findByRole('tab', { name: /Docs/ }));
+		await fireEvent.click(await screen.findByRole('tab', { name: /docs/i }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Pricing notes' }));
 		// Opening pushes one entry, so Back closes the reader before the card.
 		expect(pushState).toHaveBeenLastCalledWith('/projects?open=document:d1', {
@@ -727,12 +769,12 @@ describe('ProjectDesktop', () => {
 
 	it('reads earlier chats only when their tab is asked for, and picks one back up', async () => {
 		page.state = { desktopCard: 'ws', desktopDepth: 1 };
-		renderDesktop();
+		renderDesktop({ projects: WS_AS_WORKSPACE });
 		const chatReads = () =>
 			fetchMock.mock.calls.filter(([url]) => url.includes('/recent-chats?')).length;
 
 		// Opening the card reads the card and nothing about its chats.
-		await fireEvent.click(await screen.findByRole('tab', { name: /Docs/ }));
+		await fireEvent.click(await screen.findByRole('tab', { name: /docs/i }));
 		await screen.findByText('Pricing notes');
 		const tab = screen.getByRole('tab', { name: 'Chats' });
 		expect(chatReads()).toBe(0);
@@ -743,7 +785,7 @@ describe('ProjectDesktop', () => {
 		// The count shows once the list has been read.
 		expect(within(tab).getByText('1')).toBeTruthy();
 		// Coming back to the tab shows the list already read.
-		await fireEvent.click(screen.getByRole('tab', { name: /Docs/ }));
+		await fireEvent.click(screen.getByRole('tab', { name: /docs/i }));
 		await fireEvent.click(screen.getByRole('tab', { name: /Chats/ }));
 		expect(chatReads()).toBe(1);
 
@@ -819,10 +861,6 @@ describe('ProjectDesktop', () => {
 		renderDesktop();
 
 		await screen.findByRole('heading', { name: 'Redline' });
-		// One button for wide screens, one under the header on phones.
-		expect(
-			screen.getAllByRole('button', { name: /Take out of Wayne Strategies/ })
-		).toHaveLength(2);
 		await fireEvent.keyDown(window, { key: 'Escape' });
 
 		expect(go).toHaveBeenCalledWith(-2);
@@ -842,7 +880,14 @@ describe('ProjectDesktop', () => {
 		const desktop = component as unknown as {
 			openAt: (projectId: string, item?: { kind: 'document'; id: string } | null) => boolean;
 		};
-		expect(desktop.openAt('not-on-this-desktop')).toBe(false);
+		// A project you can open without it being a tile here still gets a card.
+		expect(desktop.openAt('not-on-this-desktop')).toBe(true);
+		await waitFor(() =>
+			expect(pushState).toHaveBeenLastCalledWith(
+				'/projects?open=project:not-on-this-desktop',
+				expect.objectContaining({ desktopCard: 'not-on-this-desktop' })
+			)
+		);
 		expect(desktop.openAt('ws', { kind: 'document', id: 'd1' })).toBe(true);
 		await waitFor(() =>
 			expect(pushState).toHaveBeenLastCalledWith(

@@ -609,8 +609,11 @@
 			return;
 		}
 		const agentRunId = (row.metadata as any)?.agent_run_id;
-		if (!agentRunId) return; // only agent-run injected messages flow through here
-		if (messages.some((m) => m.id === row.id) || messageHasAgentRun(agentRunId)) return;
+		// Link filer note ("I filed the new item under ..."): plain text, once per row.
+		const fromLinkFiler = (row.metadata as any)?.source === 'link_filer';
+		if (!agentRunId && !fromLinkFiler) return; // only these injected messages flow through here
+		if (messages.some((m) => m.id === row.id)) return;
+		if (agentRunId && messageHasAgentRun(agentRunId)) return;
 		messages = [
 			...messages,
 			{

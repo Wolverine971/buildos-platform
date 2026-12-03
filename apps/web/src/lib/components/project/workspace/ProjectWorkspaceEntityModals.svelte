@@ -1,4 +1,4 @@
-<!-- apps/web/src/routes/projects/[id]/ProjectWorkspaceEntityModals.svelte -->
+<!-- apps/web/src/lib/components/project/workspace/ProjectWorkspaceEntityModals.svelte -->
 <!--
 	Native entity modal host for the V2 project workspace.
 
