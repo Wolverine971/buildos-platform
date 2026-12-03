@@ -154,6 +154,35 @@ describe('selectCleanupAutoApplyCandidates', () => {
 		});
 		expect(candidates).toEqual([]);
 	});
+
+	it("takes an audit change like a review change, unless it is the owner's call", () => {
+		const audit = (id: string, overrides: Partial<OpenReviewRow> = {}) =>
+			row({
+				id,
+				kind: 'audit_recommendation',
+				preview: {
+					kind: 'outdated_flag',
+					audit_recommendation: { target_entity_id: DOC_A }
+				},
+				...overrides
+			});
+		const candidates = setup(
+			[
+				audit('audit-tidy'),
+				audit('audit-call', {
+					preview: { kind: 'outdated_flag', owner_must_decide: true }
+				}),
+				// The same mark, on a pass whose check did not return the caution.
+				audit('audit-call-stale-check', {
+					preview: { kind: 'outdated_flag', owner_must_decide: true }
+				}),
+				// An old advice row has nothing to apply.
+				audit('audit-advice', { operations: [], reversible: false })
+			],
+			{ verification: { 'audit-call': { cautions: ['This one is your call.'] } } }
+		);
+		expect(candidates.map((candidate) => candidate.lineageId)).toEqual(['audit-tidy']);
+	});
 });
 
 describe('gate, kill switch and request', () => {

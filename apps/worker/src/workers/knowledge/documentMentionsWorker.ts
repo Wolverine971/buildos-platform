@@ -252,7 +252,9 @@ async function readNewNames(
 			.map((e) => ({
 				entityId: e.id,
 				kind: e.kind,
-				names: [byRef.get(e.ref)?.name ?? e.name]
+				// The name, and how it was written when that differs (a nickname in quotes), so
+				// the tag lands on the written form too.
+				names: [byRef.get(e.ref)?.name ?? e.name, ...(byRef.get(e.ref)?.writtenAs ?? [])]
 			}))
 	};
 }

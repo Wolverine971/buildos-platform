@@ -1,6 +1,7 @@
 // apps/worker/src/workers/project-loop/reviewDecisions.ts
 import type { LoopOperation, ProjectSuggestionEvidenceRef } from '@buildos/shared-types';
 import { supabase } from '../../lib/supabase';
+import { auditChangeKeys } from './auditChanges';
 import { type LoopPriorDecision, suggestionSuppressionKey } from './generators';
 import { asString, parseDecisionFeedback } from './reviewValues';
 
@@ -101,4 +102,29 @@ export async function loadDecidedSuggestionKeys(
 		if (asString(row.status) === 'rejected') rejected.add(key);
 	}
 	return { all, rejected };
+}
+
+/**
+ * Changes the owner said no to lately (declined, or applied and then undone), as `tool>record`
+ * keys, whatever kind of item proposed them. An audit never proposes one of these again, so a
+ * change the owner turned down cannot come back and be applied without asking. A failed read
+ * throws: the caller then saves no audit changes at all.
+ */
+export async function loadDeclinedChangeKeys(projectId: string): Promise<Set<string>> {
+	const since = new Date(
+		Date.now() - SUGGESTION_SUPPRESSION_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
+	).toISOString();
+	const { data, error } = await supabase
+		.from('project_suggestions')
+		.select('operations')
+		.eq('project_id', projectId)
+		.eq('status', 'rejected')
+		.gte('updated_at', since)
+		.limit(500);
+	if (error) throw new Error(`Failed to load declined changes: ${error.message}`);
+	const keys = new Set<string>();
+	for (const row of (data ?? []) as Record<string, unknown>[]) {
+		for (const key of auditChangeKeys(row.operations as LoopOperation[] | null)) keys.add(key);
+	}
+	return keys;
 }

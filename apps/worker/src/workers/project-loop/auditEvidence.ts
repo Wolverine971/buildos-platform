@@ -74,11 +74,41 @@ function auditEvidenceKey(
 	return `${ref.entity_type}:${ref.entity_id ?? ref.label.toLowerCase()}`;
 }
 
+/**
+ * What the audit can see about a document besides its title: its state, whether it is empty,
+ * and where it sits. An archive or a move is judged on these, not on the title alone.
+ */
+function describeAuditDocument(
+	doc: LoopContext['documents'][number],
+	titles: ReadonlyMap<string, string>
+): string {
+	const size =
+		typeof doc.content_chars === 'number'
+			? doc.content_chars === 0
+				? 'empty'
+				: `${doc.content_chars} characters`
+			: null;
+	const parentTitle = doc.parent_id ? titles.get(doc.parent_id) : null;
+	return [
+		doc.state_key ? `Document state: ${doc.state_key}` : 'Project document',
+		size,
+		parentTitle ? `under "${parentTitle}"` : null
+	]
+		.filter(Boolean)
+		.join(', ');
+}
+
 export function buildCompleteAuditEvidenceCatalog(params: {
 	ctx: LoopContext;
 	recentActivity: AuditActivityRow[];
 	packet: { evidenceRefs: ProjectAuditEvidenceRef[] };
 }): ProjectAuditEvidenceRef[] {
+	const documentTitles = new Map(
+		[...params.ctx.documents, ...(params.ctx.moreDocuments ?? [])].map((doc) => [
+			doc.id,
+			doc.title
+		])
+	);
 	const refs: ProjectAuditEvidenceRef[] = [
 		...params.packet.evidenceRefs,
 		auditEvidenceRef({
@@ -100,7 +130,7 @@ export function buildCompleteAuditEvidenceCatalog(params: {
 				entity_type: 'document',
 				entity_id: doc.id,
 				label: doc.title,
-				reason: doc.state_key ? `Document state: ${doc.state_key}` : 'Project document',
+				reason: describeAuditDocument(doc, documentTitles),
 				updated_at: doc.updated_at
 			})
 		),
@@ -242,10 +272,26 @@ function auditTargetRecords(
 }
 
 /**
+ * The id of the catalog document a model named, by its id or its catalog handle. Null when it
+ * names nothing the model was shown, or a record that is not a document.
+ */
+export function auditCatalogDocumentId(
+	value: unknown,
+	catalog: ProjectAuditEvidenceRef[]
+): string | null {
+	const named = asString(value);
+	if (!named) return null;
+	const targets = auditTargetRecords(catalog);
+	const record =
+		targets.get(named) ?? targets.get(auditCatalogEntry(named, catalog)?.entity_id ?? '');
+	return record?.entity_type === 'document' && record.entity_id ? record.entity_id : null;
+}
+
+/**
  * Keep only recommendations that point at one real record: the target the model named (by
- * id, or by its catalog handle), or failing that the only record it cites. Each kept
- * recommendation carries that record as `target_entity_*` and among its evidence, so the
- * light review can close it when the record is archived or deleted.
+ * id, or by its catalog handle), or failing that, for advice only, the only record it cites.
+ * Each kept recommendation carries that record as `target_entity_*` and among its evidence,
+ * so the light review can close it when the record is archived or deleted.
  */
 export function withAuditRecommendationTargets(
 	recommendations: ProjectAuditRecommendation[],
@@ -264,7 +310,11 @@ export function withAuditRecommendationTargets(
 			const record = ref.entity_id ? targets.get(ref.entity_id) : undefined;
 			if (record?.entity_id) cited.set(record.entity_id, record);
 		}
-		const target = named ?? (cited.size === 1 ? [...cited.values()][0] : undefined);
+		// A change is made to the record the model named and nothing else: the only cited
+		// record is often the one that replaced it, so it is never guessed as the target.
+		const target =
+			named ??
+			(!recommendation.change && cited.size === 1 ? [...cited.values()][0] : undefined);
 		if (!target?.entity_id) continue;
 		const evidenceRefs = recommendation.evidence_refs ?? [];
 		targeted.push({

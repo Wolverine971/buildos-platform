@@ -33,6 +33,7 @@ import {
 	readyTreeCard,
 	type TreeCard
 } from './document-tree-card.helpers';
+import { writeRunNote } from '../harness/run-notes';
 import type { DocumentTreeNode } from '../harness/telemetry';
 
 const MESSY_DOCS: Array<{ temp_id: string; title: string; body: string }> = [
@@ -160,6 +161,7 @@ export const projectOrganizeScenario: Scenario = {
 				// 2. Grade the plan itself, without a model.
 				const grade = gradePlan(card, treeBefore.root, originalIds);
 				seed.notes.planGrade = grade;
+				writeRunNote('rearrange plan', { flags: grade.flags, problems: grade.problems });
 				if (grade.problems.length > 0) {
 					throw new Error(
 						`[assert] the proposed plan is not a usable organization:\n- ${grade.problems.join('\n- ')}`
@@ -216,6 +218,8 @@ export const projectOrganizeScenario: Scenario = {
 					parent: afterById.get(parentId)?.title ?? parentId,
 					child: afterById.get(childId)?.title ?? childId
 				}));
+
+				writeRunNote('applied map', { map: seed.notes.organizationMap });
 
 				// 4. Undo puts it all back.
 				await clicks.undo();

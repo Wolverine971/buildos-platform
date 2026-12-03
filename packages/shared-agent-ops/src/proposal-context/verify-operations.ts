@@ -138,6 +138,17 @@ export type VerifiedProjectSuggestionChangeSummary = {
 	cautions?: string[];
 };
 
+/** The caution the owner reads on a change its producer marked as theirs to decide. */
+export const OWNER_DECISION_CAUTION = 'This one is your call.';
+
+/**
+ * Whether a stored preview marks its change as one only the owner can decide. It is a flag the
+ * producer set (`preview.owner_must_decide`), never something read out of the wording.
+ */
+export function previewOwnerMustDecide(preview: unknown): boolean {
+	return asRecord(preview)?.owner_must_decide === true;
+}
+
 export type ProjectSuggestionIntegrityResult =
 	| { ok: true; summary: VerifiedProjectSuggestionChangeSummary }
 	| { ok: false; diagnostic: ProjectSuggestionIntegrityDiagnostic };
@@ -1798,6 +1809,9 @@ export async function verifyProjectSuggestionIntegrity(
 			}
 			structuralParts.push(structuralPart);
 		}
+
+		// A caution is not part of the fingerprint: it changes who decides, not what is applied.
+		if (previewOwnerMustDecide(input.preview)) cautions.push(OWNER_DECISION_CAUTION);
 
 		const fingerprint = structuralFingerprint(structuralParts);
 		if (

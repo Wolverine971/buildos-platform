@@ -22,6 +22,9 @@
 
 	Where it came from: each of your entries is tagged LinkedIn, Your work (a task, doc or chat
 	names it), Contacts or Web search, and the "From" chips filter the list to one source.
+	Look-alike groups (tasker 174): organizations that look like one thing under several names
+	show as a strip of chips, in the Tidy up panel and above the organizations list. A chip opens
+	KnowledgeTidyDialog ("Tidy up around one entry") for that group.
 	Clean up (KnowledgeCleanup) walks your organizations one card at a time, likeliest junk or
 	duplicate first: remove, keep, merge with a look-alike, file under another, or turn into a
 	person, each with one key and an Undo. Ticked rows can also be removed at once. A removed
@@ -70,6 +73,7 @@
 		type KnowledgeWhereRecord
 	} from '$lib/components/knowledge/where-types';
 	import { fly, slide } from 'svelte/transition';
+	import { staggerIn } from '$lib/attachments/stagger-in';
 	import {
 		knowledgeResearch,
 		knowledgeResearchStarted,
@@ -101,7 +105,8 @@
 		type KnowledgeReviewAbout,
 		type KnowledgeReviewList,
 		type KnowledgeSortDir,
-		type KnowledgeSource
+		type KnowledgeSource,
+		type KnowledgeTidyGroups
 	} from '$lib/components/knowledge/knowledge-client';
 	import {
 		KNOWLEDGE_SORT_COLUMNS,
@@ -177,6 +182,10 @@
 		KNOWLEDGE_SOURCES.filter((key) => sourceCounts?.[key] || source === key)
 	);
 	let cleanupOpen = $state(false);
+	/** Organizations that look like one thing under several names. Null until loaded or on failure. */
+	let lookAlikes = $state.raw<KnowledgeTidyGroups | null>(null);
+	/** The organization "Tidy up around one entry" is open for. */
+	let tidyFor = $state<{ id: string; name: string } | null>(null);
 	let removing = $state(false);
 	let sort = $state<Sort>('recent');
 	let sortDir = $state<KnowledgeSortDir>('desc');
@@ -463,7 +472,43 @@
 		}
 	}
 
+	let lookAlikeSeq = 0;
+	/** Free. A failed read only means the strip is not shown. */
+	async function refreshLookAlikes() {
+		const seq = ++lookAlikeSeq;
+		try {
+			const result = await knowledgeApi.tidyGroups();
+			if (seq === lookAlikeSeq) lookAlikes = result;
+		} catch {
+			if (seq === lookAlikeSeq) lookAlikes = null;
+		}
+	}
+
+	/** A look-alike chip: open the tidy-up for the entry its group hangs off. */
+	function openTidy(group: KnowledgeTidyGroups['groups'][number]) {
+		tidyOpen = false;
+		tidyFor = {
+			id: group.entry_id,
+			name:
+				rows.find((r) => r.id === group.entry_id)?.name ??
+				group.names[0] ??
+				'this organization'
+		};
+	}
+
+	/** A tidy-up was applied or undone: the list, an open card and the groups are all stale. */
+	function onTidied(result?: { merged_ids?: string[]; batch_id?: string | null }) {
+		// A card that was just merged away has nothing left to show.
+		if (selected && result?.merged_ids?.includes(selected)) closeCard();
+		forgetWhere(() => true);
+		cardVersion += 1;
+		void refresh();
+		void refreshDuplicates();
+	}
+
 	async function refreshDuplicates() {
+		// Whatever changes the duplicates (a merge, a clean-up, an import) changes these too.
+		void refreshLookAlikes();
 		try {
 			const result = await knowledgeApi.mergeCandidates();
 			duplicates = result.candidates;
@@ -1154,6 +1199,7 @@
 				onChanged={() => {
 					forgetWhere((entryId) => entryId === id);
 					void refresh();
+					void refreshLookAlikes();
 				}}
 				onAskChat={askInChat}
 				research={research.byEntity.get(id) ?? null}
@@ -1163,6 +1209,36 @@
 			/>
 		{/key}
 	</ErrorBoundary>
+{/snippet}
+
+{#snippet lookAlikeStrip()}
+	{#if lookAlikes?.total}
+		<div
+			class="flex flex-wrap items-center gap-x-2 gap-y-1.5"
+			role="group"
+			aria-label="Look-alike organizations"
+		>
+			<span class="text-sm text-muted-foreground">
+				<span class="stamp text-foreground">{lookAlikes.total.toLocaleString()}</span>
+				look-alike {lookAlikes.total === 1 ? 'group' : 'groups'}
+			</span>
+			{#each lookAlikes.groups
+				.filter((g) => g.names.length)
+				.slice(0, 6) as group (group.entry_id)}
+				<button
+					type="button"
+					class="inline-flex min-h-8 max-w-full items-center gap-1 rounded-full border border-border bg-card px-2.5 text-xs text-muted-foreground pressable hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					title={group.names.join(', ')}
+					aria-label="Tidy up around {group.names[0]}: {group.names.join(', ')}"
+					onclick={() => openTidy(group)}
+					{@attach staggerIn()}
+				>
+					<span class="max-w-[14rem] truncate">{group.names[0]}</span>
+					<span class="stamp">({group.size})</span>
+				</button>
+			{/each}
+		</div>
+	{/if}
 {/snippet}
 
 <div class="min-h-screen bg-background">
@@ -1390,6 +1466,15 @@
 								</span>
 								<a href="/knowledge/accounts" class={tidyAction}>Open</a>
 							</div>
+							{#if lookAlikes?.total}
+								<div class="flex items-start gap-3 px-3 py-2">
+									<ListChecks
+										class="mt-2 h-4 w-4 shrink-0 text-muted-foreground"
+										aria-hidden="true"
+									/>
+									<div class="min-w-0 flex-1">{@render lookAlikeStrip()}</div>
+								</div>
+							{/if}
 							<div class="flex items-center gap-3 px-3 py-2">
 								<ListChecks
 									class="h-4 w-4 shrink-0 text-muted-foreground"
@@ -1670,6 +1755,9 @@
 							{/each}
 						{/if}
 					</div>
+					{#if filter === 'all' && kind === 'org' && !projectLens && !tidyOpen}
+						{@render lookAlikeStrip()}
+					{/if}
 					{#if projectLens}
 						<div
 							class="flex items-center gap-2 rounded-md border border-accent/30 bg-accent/5 px-3 py-2 text-sm text-foreground"
@@ -2124,6 +2212,24 @@
 		onClose={closeMerge}
 		{onMerged}
 	/>
+{/if}
+
+{#if tidyFor}
+	{@const tidyEntity = tidyFor}
+	<!-- Loaded on first use. -->
+	{#await import('$lib/components/knowledge/KnowledgeTidyDialog.svelte') then { default: KnowledgeTidyDialog }}
+		<KnowledgeTidyDialog
+			entity={tidyEntity}
+			onClose={() => (tidyFor = null)}
+			onDone={onTidied}
+		/>
+	{:catch}
+		<Modal isOpen={true} onClose={() => (tidyFor = null)} title="Tidy up" size="sm">
+			<p class="p-4 text-sm text-muted-foreground">
+				Tidy up did not load. Close this and try again.
+			</p>
+		</Modal>
+	{/await}
 {/if}
 
 {#if nameMentionsOpen}

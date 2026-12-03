@@ -18,11 +18,6 @@ export function auditRecommendationRole(
 	return 'recommended_action';
 }
 
-export function recommendationRiskTier(recommendation: ProjectAuditRecommendation): 1 | 2 {
-	if (recommendation.priority === 'low') return 1;
-	return 2;
-}
-
 export function sortAuditRecommendationsForDecision(
 	recommendations: ProjectAuditRecommendation[]
 ): ProjectAuditRecommendation[] {
@@ -109,16 +104,5 @@ export function auditChildSuggestionKey(
 	const key = auditRecommendationKey(recommendation);
 	if (key) return key;
 	const titleKey = recommendationMemoryKey(title);
-	return titleKey ? `title:${titleKey}` : null;
-}
-
-/** The identity of an open audit recommendation row: its stored key, else its exact title. */
-export function openAuditRecommendationKey(row: {
-	title: string;
-	preview: unknown;
-}): string | null {
-	const stored = storedAuditRecommendationKey(row.preview);
-	if (stored) return stored;
-	const titleKey = recommendationMemoryKey(row.title);
 	return titleKey ? `title:${titleKey}` : null;
 }

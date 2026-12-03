@@ -4,9 +4,11 @@
 import { describe, expect, it } from 'vitest';
 import type { LoopOperation } from '@buildos/shared-types';
 import {
+	OWNER_DECISION_CAUTION,
 	PROJECT_CLEANUP_OPERATION_TOOLS,
 	PROJECT_REVIEW_VERIFIABLE_OPERATION_TOOLS,
 	isProjectCleanupOperationTool,
+	previewOwnerMustDecide,
 	readDocumentArchiveChildrenMode,
 	verifyProjectSuggestionIntegrity
 } from './verify-operations';
@@ -392,6 +394,28 @@ describe('archive_onto_document', () => {
 		]);
 		if (!promoted.ok) throw new Error(promoted.diagnostic.message);
 		expect(promoted.summary.cautions).toBeUndefined();
+	});
+
+	it('adds the owner caution from the stored flag only, without changing the fingerprint', async () => {
+		const tables = cleanupTables();
+		const operations = [archiveDoc('doc-political', 'Archive Political Analysis')];
+		const plain = await verify(tables, operations, {
+			// Wording never decides it: only the flag the producer stored does.
+			title: 'This one is your call: archive Political Analysis',
+			preview: { kind: 'outdated_flag', summary: 'Your call.', owner_must_decide: 'true' }
+		});
+		const flagged = await verify(tables, operations, {
+			preview: { kind: 'outdated_flag', summary: 'Archive it.', owner_must_decide: true }
+		});
+		if (!plain.ok) throw new Error(plain.diagnostic.message);
+		if (!flagged.ok) throw new Error(flagged.diagnostic.message);
+		expect(plain.summary.cautions).toBeUndefined();
+		expect(flagged.summary.cautions).toEqual([OWNER_DECISION_CAUTION]);
+		expect(OWNER_DECISION_CAUTION).toBe('This one is your call.');
+		expect(flagged.summary.structural_fingerprint).toBe(plain.summary.structural_fingerprint);
+		expect(previewOwnerMustDecide({ owner_must_decide: true })).toBe(true);
+		expect(previewOwnerMustDecide({ owner_must_decide: false })).toBe(false);
+		expect(previewOwnerMustDecide(null)).toBe(false);
 	});
 
 	it('keeps a stable fingerprint that binds the archived ids, the mode and public pages', async () => {

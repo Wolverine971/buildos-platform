@@ -1877,6 +1877,12 @@ export class KnowledgeStore {
 	// -------------------------------------------------------------------------
 	// Edits
 
+	/**
+	 * Edit one of the user's own entries. A rename keeps the old name findable: it is saved as a
+	 * private "Also known as" on the entry, the way a merge keeps the losing name. The id of that
+	 * new detail comes back as `alias_fact_id` (null when nothing was added), so an Undo can
+	 * delete it with deleteFact and rename the entry back with `keepOldName: false`.
+	 */
 	async updateEntity(
 		id: string,
 		patch: {
@@ -1889,8 +1895,13 @@ export class KnowledgeStore {
 		options: {
 			/** The owner typed this edit. Stamps edited_at so an import's Undo keeps the entry. */
 			byOwner?: boolean;
+			/**
+			 * False to rename without saving the old name as "Also known as" (an Undo putting a
+			 * name back). Default true.
+			 */
+			keepOldName?: boolean;
 		} = {}
-	): Promise<void> {
+	): Promise<{ alias_fact_id: string | null }> {
 		const update: Record<string, unknown> = {};
 		if (patch.circle !== undefined) {
 			if (patch.circle !== 'inner' && patch.circle !== 'public')
@@ -1908,9 +1919,15 @@ export class KnowledgeStore {
 		if (patch.summary !== undefined)
 			update.summary = patch.summary?.trim().slice(0, 300) || null;
 		if (patch.status !== undefined) update.status = patch.status;
-		if (!Object.keys(update).length) return;
+		if (!Object.keys(update).length) return { alias_fact_id: null };
 		if (options.byOwner && (patch.name !== undefined || patch.summary !== undefined))
 			update.edited_at = new Date().toISOString();
+		// What the entry is called now, read before the rename so the old name can be kept. A
+		// failed read only means no old name is kept: the rename itself still goes ahead.
+		const nameBefore =
+			typeof update.name === 'string' && options.keepOldName !== false
+				? await this.ownEntryName(id).catch(() => null)
+				: null;
 		// Showing an entry again (or hiding it on purpose) clears "hidden as an orphan"
 		// (tasker 167); before migration 20261118200000 the column doesn't exist.
 		const write = (values: Record<string, unknown>) =>
@@ -1932,6 +1949,58 @@ export class KnowledgeStore {
 		if (error) throw dbError('Update entity', error);
 		if (!data?.length)
 			throw new KnowledgeStoreError('You can only edit your own entities.', 'NOT_FOUND');
+		if (
+			nameBefore === null ||
+			typeof update.name !== 'string' ||
+			normalizeKnowledgeName(nameBefore) === normalizeKnowledgeName(update.name)
+		)
+			return { alias_fact_id: null };
+		// The rename is already saved: an old name that could not be kept must not undo it.
+		const aliasFactId = await this.keepOldName(id, nameBefore).catch(() => null);
+		return { alias_fact_id: aliasFactId };
+	}
+
+	/** The name of one of the user's own entries, or null when it is not theirs. */
+	private async ownEntryName(id: string): Promise<string | null> {
+		const { data, error } = await this.db
+			.from('knowledge_entities')
+			.select('name')
+			.eq('id', id)
+			.eq('owner_user_id', this.userId)
+			.maybeSingle();
+		if (error) throw dbError('Load entity', error);
+		const name = (data as { name?: unknown } | null)?.name;
+		return typeof name === 'string' ? name : null;
+	}
+
+	/**
+	 * Save a name an entry used to have as a private "Also known as": the same row the merge
+	 * function writes for a losing name (knowledge_merge_entities, 20261201040007), with the
+	 * value cleaned the way record() cleans it, so a later import of that alias lands on this
+	 * row instead of adding another. Returns the new fact's id, or null when the entry already
+	 * has that alias in any state (the database's dedupe index refuses the second copy, compared
+	 * without case, and the first is left as it is).
+	 */
+	private async keepOldName(entityId: string, oldName: string): Promise<string | null> {
+		const value = normalizeKnowledgeValue('text', oldName);
+		if (!value) return null;
+		const { data, error } = await this.db
+			.from('knowledge_facts')
+			.insert({
+				entity_id: entityId,
+				predicate: 'alias',
+				value_text: value,
+				scope: 'private',
+				owner_user_id: this.userId,
+				created_via: 'manual'
+			})
+			.select('id')
+			.single();
+		if (error) {
+			if ((error as { code?: string }).code === '23505') return null;
+			throw dbError('Keep old name', error);
+		}
+		return (data as { id: string } | null)?.id ?? null;
 	}
 
 	/**

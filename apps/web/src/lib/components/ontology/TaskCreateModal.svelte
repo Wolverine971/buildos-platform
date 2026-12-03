@@ -29,6 +29,8 @@
 	import { cubicOut } from 'svelte/easing';
 	import { TASK_STATES } from '$lib/types/onto';
 	import { logOntologyClientError } from '$lib/utils/ontology-client-logger';
+	import TaskScheduleField from './TaskScheduleField.svelte';
+	import { describeSchedule, scheduleRequestValue } from './task-schedule-input';
 
 	// Hardcoded task types (templates removed)
 	interface TaskType {
@@ -170,18 +172,6 @@
 		}
 	}
 
-	function parseDateTimeFromInput(value: string): string | null {
-		if (!value) return null;
-		try {
-			const date = new Date(value);
-			if (isNaN(date.getTime())) return null;
-			return date.toISOString();
-		} catch (err) {
-			console.warn('Failed to parse datetime from input:', value, err);
-			return null;
-		}
-	}
-
 	async function handleSubmit(e: Event): Promise<void> {
 		e.preventDefault();
 
@@ -201,8 +191,9 @@
 				description: description.trim() || null,
 				priority: Number(priority),
 				state_key: stateKey || 'todo',
-				start_at: parseDateTimeFromInput(startAt),
-				due_at: parseDateTimeFromInput(dueAt),
+				// A plain date goes bare, so the server keeps it as the same day for everyone.
+				start_at: scheduleRequestValue(startAt),
+				due_at: scheduleRequestValue(dueAt),
 				assignee_actor_ids: assigneeActorIds
 			};
 
@@ -548,9 +539,9 @@
 										labelFor="startAt"
 										hint="When work should begin"
 									>
-										<TextInput
+										<TaskScheduleField
 											id="startAt"
-											type="datetime-local"
+											boundary="start"
 											bind:value={startAt}
 											disabled={isSaving}
 											size="md"
@@ -561,9 +552,9 @@
 										labelFor="dueAt"
 										hint="Deadline for this task"
 									>
-										<TextInput
+										<TaskScheduleField
 											id="dueAt"
-											type="datetime-local"
+											boundary="end"
 											bind:value={dueAt}
 											disabled={isSaving}
 											size="md"
@@ -575,26 +566,10 @@
 										class="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground"
 									>
 										{#if startAt}
-											<span>
-												Start: {new Date(startAt).toLocaleString('en-US', {
-													weekday: 'short',
-													month: 'short',
-													day: 'numeric',
-													hour: 'numeric',
-													minute: '2-digit'
-												})}
-											</span>
+											<span>Start: {describeSchedule(startAt)}</span>
 										{/if}
 										{#if dueAt}
-											<span>
-												Due: {new Date(dueAt).toLocaleString('en-US', {
-													weekday: 'short',
-													month: 'short',
-													day: 'numeric',
-													hour: 'numeric',
-													minute: '2-digit'
-												})}
-											</span>
+											<span>Due: {describeSchedule(dueAt)}</span>
 										{/if}
 									</div>
 								{/if}

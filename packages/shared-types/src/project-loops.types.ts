@@ -89,6 +89,11 @@ export interface ProjectSuggestionPreview {
 	review_items?: ProjectSuggestionReviewItem[];
 	/** Content signature of a freshness bundle: an unchanged roll-up keeps its inbox item. */
 	signature?: string;
+	/**
+	 * Set by the producer when the change is a judgment call. The integrity check turns it into
+	 * a caution, so the change waits for the owner and is never applied unasked.
+	 */
+	owner_must_decide?: boolean;
 }
 
 export interface ProjectSuggestionReviewItem {

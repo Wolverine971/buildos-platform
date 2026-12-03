@@ -7,6 +7,7 @@
 import type {
 	Database,
 	Json,
+	LoopOperation,
 	ProjectAuditSuggestionRole,
 	ProjectLoopBrief,
 	ProjectLoopJobMetadata,
@@ -25,6 +26,7 @@ import { PermanentQueueError, classifyQueueError } from '../../lib/queueErrors';
 import { queueConfig, resolveWorkerTimeout } from '../../config/queueConfig';
 import { captureWorkerEvent } from '../../lib/posthog';
 import {
+	type LoopContext,
 	type RadarConcernSubject,
 	type UsageEvent,
 	generateDocOrganization,
@@ -41,6 +43,7 @@ import {
 	PROJECT_REVIEW_SIGNAL_TRIGGER_REASON,
 	type ProjectLoopScopedEntity,
 	buildScopedSuggestionFingerprint,
+	computeProjectSuggestionFreshnessFingerprint,
 	extractProjectLoopSuggestionEntities,
 	loadProjectLoopSuggestionEntityStates,
 	projectReviewSignalDedupKey
@@ -58,13 +61,8 @@ import {
 } from './auditEnqueue';
 import { auditEvidenceToSuggestionEvidence, compactAuditText } from './auditEvidence';
 import { loadAuditMemory, loadAuditRecentActivity } from './auditMemory';
-import {
-	auditChildSuggestionKey,
-	auditRecommendationRole,
-	openAuditRecommendationKey,
-	recommendationMemoryKey,
-	recommendationRiskTier
-} from './auditRecommendations';
+import { auditChangeKeys, buildAuditChange, sameAuditChange } from './auditChanges';
+import { auditChildSuggestionKey, auditRecommendationRole } from './auditRecommendations';
 import { type CompleteAuditPacket, buildCompleteAuditPacket } from './completeAuditPacket';
 import {
 	type AuditSynthesisResult,
@@ -90,7 +88,7 @@ import {
 	loadProjectDriftEvidence
 } from './driftEvidence';
 import { loadLoopContext } from './reviewContext';
-import { loadDecidedSuggestionKeys } from './reviewDecisions';
+import { loadDecidedSuggestionKeys, loadDeclinedChangeKeys } from './reviewDecisions';
 import { asRecord, asString, nowIso } from './reviewValues';
 import { randomUUID } from 'node:crypto';
 import type { ProjectCleanupSynthesis } from '@buildos/shared-types';
@@ -586,10 +584,12 @@ async function runClaimedProjectReviewSignal(
 	}
 }
 
-type AuditChildSuggestionDraft = {
+export type AuditChildSuggestionDraft = {
 	role: ProjectAuditSuggestionRole;
 	/** Dimension + target record: what the recommendation is, whatever its wording. */
 	key: string;
+	/** `tool>record` for its change, to match it against other proposals for the same record. */
+	changeKeys: string[];
 	row: {
 		run_id: string;
 		project_id: string;
@@ -601,98 +601,238 @@ type AuditChildSuggestionDraft = {
 		confidence: number;
 		evidence_refs: Json[];
 		preview: Json;
-		operations: Json;
+		operations: LoopOperation[];
 		freshness_state: 'fresh';
-		reversible: false;
-		undo_operations: Json;
+		reversible: true;
+		undo_operations: LoopOperation[];
+		/** Stamped when the row is saved, from the live state of the records it changes. */
 		source_fingerprint: string | null;
 		status: 'pending';
 		sort_order: number;
 	};
 };
 
+/** Why audit changes were not saved, by a fixed reason word, for the run's log line. */
+type AuditChangeDrops = Record<string, number>;
+
+export type AuditChildSuggestionPlan = {
+	drafts: AuditChildSuggestionDraft[];
+	/** Recommendations with no change: advice that stays in the audit report. */
+	adviceOnlyCount: number;
+	dropped: AuditChangeDrops;
+};
+
 type AuditChildSuggestionResult = {
 	generatedCount: number;
 	unresolvedCount: number;
+	adviceOnlyCount?: number;
+	dropped?: AuditChangeDrops;
 	warning?: string;
 };
+
+/** "3 changes saved, 2 advice-only left in the report, dropped 1 protected, 1 already_proposed". */
+export function describeAuditChildSuggestions(result: AuditChildSuggestionResult): string {
+	const dropped = Object.entries(result.dropped ?? {})
+		.filter(([, count]) => count > 0)
+		.map(([reason, count]) => `${count} ${reason}`);
+	return [
+		`Audit changes: ${result.generatedCount} saved`,
+		`${result.adviceOnlyCount ?? 0} advice-only left in the report`,
+		dropped.length ? `dropped ${dropped.join(', ')}` : 'none dropped'
+	].join(', ');
+}
 
 type ProjectReviewSignalRow = Pick<
 	Database['public']['Tables']['project_review_signals']['Row'],
 	'id' | 'project_id' | 'user_id' | 'status' | 'due_at'
 >;
 
+/**
+ * Turn the audit's recommendations into Inbox rows. Only a recommendation that carries a
+ * change becomes a row, and code builds that change (auditChanges.ts): the row has real
+ * operations in the shape the nightly review's rows use, so the card, Approve, the rating and
+ * Undo treat it like any other change. Advice with no change stays in the audit report. A
+ * change that cannot be built is dropped and counted.
+ */
 export function buildAuditChildSuggestionDrafts(params: {
 	auditId: string;
 	runId: string;
 	projectId: string;
 	packet: CompleteAuditPacket;
-}): AuditChildSuggestionDraft[] {
+	ctx: LoopContext;
+}): AuditChildSuggestionPlan {
 	const fallbackEvidence = params.packet.evidenceRefs
 		.slice(0, 4)
 		.map(auditEvidenceToSuggestionEvidence);
 	const seenKeys = new Set<string>();
+	const seenChanges = new Set<string>();
+	const drafts: AuditChildSuggestionDraft[] = [];
+	const dropped: AuditChangeDrops = {};
+	const drop = (reason: string) => {
+		dropped[reason] = (dropped[reason] ?? 0) + 1;
+	};
+	let adviceOnlyCount = 0;
 
-	return params.packet.recommendations
-		.slice(0, MAX_AUDIT_CHILD_SUGGESTIONS)
-		.map((recommendation, index): AuditChildSuggestionDraft | null => {
-			const title = compactAuditText(recommendation.title, 200);
-			if (!title) return null;
-			// One row per dimension + target record, however the model worded it.
-			const key = auditChildSuggestionKey(recommendation, title);
-			if (!key || seenKeys.has(key)) return null;
-			seenKeys.add(key);
+	for (const recommendation of params.packet.recommendations) {
+		const built = buildAuditChange(recommendation, params.ctx);
+		if (built.kind === 'none') {
+			adviceOnlyCount += 1;
+			continue;
+		}
+		if (built.kind === 'rejected') {
+			drop(built.reason);
+			continue;
+		}
+		const { change } = built;
+		const title = compactAuditText(recommendation.title, 200);
+		// One row per dimension + target record, and one per change to a record, however the
+		// model worded it.
+		const key = title ? auditChildSuggestionKey(recommendation, title) : null;
+		const changeKeys = auditChangeKeys(change.operations);
+		if (!title || !key) {
+			drop('no_title');
+			continue;
+		}
+		if (seenKeys.has(key) || changeKeys.some((changeKey) => seenChanges.has(changeKey))) {
+			drop('duplicate');
+			continue;
+		}
+		if (drafts.length >= MAX_AUDIT_CHILD_SUGGESTIONS) {
+			drop('over_limit');
+			continue;
+		}
+		seenKeys.add(key);
+		changeKeys.forEach((changeKey) => seenChanges.add(changeKey));
 
-			const role =
-				recommendation.role ??
-				auditRecommendationRole(recommendation.dimension, recommendation.priority);
-			const evidenceRefs = recommendation.evidence_refs?.length
-				? recommendation.evidence_refs.map(auditEvidenceToSuggestionEvidence)
-				: fallbackEvidence;
-			const summary =
-				compactAuditText(recommendation.summary, 600) ??
-				'This follow-up came from the latest complete project audit.';
+		const role =
+			recommendation.role ??
+			auditRecommendationRole(recommendation.dimension, recommendation.priority);
+		const evidenceRefs = recommendation.evidence_refs?.length
+			? recommendation.evidence_refs.map(auditEvidenceToSuggestionEvidence)
+			: fallbackEvidence;
+		const summary =
+			compactAuditText(recommendation.summary, 600) ??
+			'This change came from the latest complete project audit.';
 
-			return {
-				role,
-				key,
-				row: {
-					run_id: params.runId,
-					project_id: params.projectId,
-					kind: 'audit_recommendation',
-					risk_tier: recommendationRiskTier(recommendation),
-					title,
-					rationale: summary,
-					why_now: summary,
-					confidence:
-						recommendation.priority === 'high'
-							? 0.78
-							: recommendation.priority === 'medium'
-								? 0.68
-								: 0.58,
-					evidence_refs: evidenceRefs,
-					preview: {
-						kind: 'generic',
-						summary,
-						impact: 'Review this audit recommendation and decide whether it needs project work.',
-						// What the recommendation is about; later audits match on this, not the title.
-						audit_recommendation: {
-							dimension: recommendation.dimension ?? null,
-							target_entity_type: recommendation.target_entity_type ?? null,
-							target_entity_id: recommendation.target_entity_id ?? null
+		drafts.push({
+			role,
+			key,
+			changeKeys,
+			row: {
+				run_id: params.runId,
+				project_id: params.projectId,
+				kind: 'audit_recommendation',
+				risk_tier: change.riskTier,
+				title,
+				rationale: summary,
+				why_now: summary,
+				confidence:
+					recommendation.priority === 'high'
+						? 0.78
+						: recommendation.priority === 'medium'
+							? 0.68
+							: 0.58,
+				evidence_refs: evidenceRefs,
+				preview: {
+					...change.preview,
+					// A judgment call: the integrity check turns this flag into the caution
+					// "This one is your call.", which keeps the change out of automatic apply.
+					...(change.ownerMustDecide ? { owner_must_decide: true } : {}),
+					// What the recommendation is about; later audits match on this, not the title.
+					audit_recommendation: {
+						dimension: recommendation.dimension ?? null,
+						target_entity_type: recommendation.target_entity_type ?? null,
+						target_entity_id: recommendation.target_entity_id ?? null
+					}
+				} as unknown as Json,
+				operations: change.operations,
+				freshness_state: 'fresh',
+				reversible: change.reversible,
+				undo_operations: change.undoOperations,
+				source_fingerprint: null,
+				status: 'pending',
+				sort_order: drafts.length
+			}
+		});
+	}
+	return { drafts, adviceOnlyCount, dropped };
+}
+
+/**
+ * Decide what happens to each audit change against what is already open or was turned down:
+ * - the owner declined this change lately: dropped;
+ * - a review item of another kind already proposes the same tool on the same record: dropped,
+ *   so the audit and the nightly review do not both ask;
+ * - an open audit row already asks for exactly this change: that row is carried forward;
+ * - anything else is new. An older audit row for the same record with a different change, or
+ *   with no change at all (rows from before 2026-12-02), is not carried: the new row replaces
+ *   it when the older audit is superseded.
+ */
+export function settleAuditChangeDrafts(params: {
+	drafts: AuditChildSuggestionDraft[];
+	openRows: readonly OpenReviewRow[];
+	declinedChangeKeys: ReadonlySet<string>;
+}): {
+	carry: Array<{ draft: AuditChildSuggestionDraft; existing: OpenReviewRow }>;
+	fresh: AuditChildSuggestionDraft[];
+	dropped: AuditChangeDrops;
+} {
+	const openAuditRows: OpenReviewRow[] = [];
+	const otherOpenChanges = new Set<string>();
+	for (const row of params.openRows) {
+		if (row.kind === 'audit_recommendation') openAuditRows.push(row);
+		else auditChangeKeys(row.operations).forEach((key) => otherOpenChanges.add(key));
+	}
+	const carry: Array<{ draft: AuditChildSuggestionDraft; existing: OpenReviewRow }> = [];
+	const fresh: AuditChildSuggestionDraft[] = [];
+	const dropped: AuditChangeDrops = {};
+	const drop = (reason: string) => {
+		dropped[reason] = (dropped[reason] ?? 0) + 1;
+	};
+	const carriedIds = new Set<string>();
+	for (const draft of params.drafts) {
+		if (draft.changeKeys.some((key) => params.declinedChangeKeys.has(key))) {
+			drop('declined_before');
+			continue;
+		}
+		if (draft.changeKeys.some((key) => otherOpenChanges.has(key))) {
+			drop('already_proposed');
+			continue;
+		}
+		// Tasker 112: a change the previous audit already raised and the owner has not decided
+		// carries forward on its existing row (same lineage, refreshed wording), linked to this
+		// audit too. Same change = same operations, whichever dimension raised it.
+		const existing = openAuditRows.find(
+			(row) =>
+				!carriedIds.has(row.id) && sameAuditChange(row.operations, draft.row.operations)
+		);
+		if (!existing) {
+			fresh.push(draft);
+			continue;
+		}
+		carriedIds.add(existing.id);
+		// Once a change is the owner's call it stays theirs until they decide: a later audit
+		// that answers differently cannot quietly clear the mark and let it be applied.
+		const staysOwnersCall =
+			existing.preview?.owner_must_decide === true &&
+			asRecord(draft.row.preview)?.owner_must_decide !== true;
+		carry.push({
+			draft: staysOwnersCall
+				? {
+						...draft,
+						row: {
+							...draft.row,
+							preview: {
+								...(asRecord(draft.row.preview) ?? {}),
+								owner_must_decide: true
+							} as unknown as Json
 						}
-					},
-					operations: [],
-					freshness_state: 'fresh',
-					reversible: false,
-					undo_operations: [],
-					source_fingerprint: null,
-					status: 'pending',
-					sort_order: index
-				}
-			};
-		})
-		.filter((draft): draft is AuditChildSuggestionDraft => Boolean(draft));
+					}
+				: draft,
+			existing
+		});
+	}
+	return { carry, fresh, dropped };
 }
 
 async function createAuditChildSuggestions(params: {
@@ -700,36 +840,64 @@ async function createAuditChildSuggestions(params: {
 	runId: string;
 	projectId: string;
 	packet: CompleteAuditPacket;
+	ctx: LoopContext;
 }): Promise<AuditChildSuggestionResult> {
-	const drafts = buildAuditChildSuggestionDrafts(params);
-	if (!drafts.length) return { generatedCount: 0, unresolvedCount: 0 };
+	const plan = buildAuditChildSuggestionDrafts(params);
+	const dropped: AuditChangeDrops = { ...plan.dropped };
+	const drop = (reason: string, count = 1) => {
+		dropped[reason] = (dropped[reason] ?? 0) + count;
+	};
+	const outcome = (generatedCount: number, unresolvedCount: number) => ({
+		generatedCount,
+		unresolvedCount,
+		adviceOnlyCount: plan.adviceOnlyCount,
+		dropped
+	});
+	if (!plan.drafts.length) return outcome(0, 0);
 
-	// Tasker 112: a recommendation the previous audit already raised and the user has not
-	// decided carries forward on its existing row (same lineage, refreshed wording), linked
-	// to this audit too. Only new recommendations are inserted.
-	// Same recommendation = same dimension + target record (rows from before 2026-11-14 carry no
-	// stored target and match on their exact title).
-	const openByKey = new Map<string, OpenReviewRow>();
-	for (const row of await loadOpenReviewRows(supabase, params.projectId)) {
-		const key = row.kind === 'audit_recommendation' ? openAuditRecommendationKey(row) : null;
-		if (key && !openByKey.has(key)) openByKey.set(key, row);
-	}
+	const [openRows, declinedChangeKeys] = await Promise.all([
+		loadOpenReviewRows(supabase, params.projectId),
+		loadDeclinedChangeKeys(params.projectId)
+	]);
+	const settled = settleAuditChangeDrafts({
+		drafts: plan.drafts,
+		openRows,
+		declinedChangeKeys
+	});
+	for (const [reason, count] of Object.entries(settled.dropped)) drop(reason, count);
+
+	// Every change is checked against the project as it is now, with the same check the card,
+	// Approve and the nightly pass use, and stamped with the state it was proposed against
+	// (automatic apply refuses a row without that stamp). One that does not verify is dropped.
+	const verified = async (draft: AuditChildSuggestionDraft): Promise<boolean> => {
+		const integrity = await verifyProjectSuggestionIntegrity(supabase, {
+			projectId: params.projectId,
+			operations: draft.row.operations,
+			title: draft.row.title,
+			preview: draft.row.preview as Record<string, unknown>
+		});
+		if (!integrity.ok) {
+			drop(`unverified_${integrity.diagnostic.code.toLowerCase()}`);
+			return false;
+		}
+		draft.row.source_fingerprint = await computeProjectSuggestionFreshnessFingerprint(
+			supabase,
+			params.projectId,
+			draft.row.operations
+		);
+		if (draft.row.source_fingerprint) return true;
+		drop('unverified_no_fingerprint');
+		return false;
+	};
+
 	const now = nowIso();
 	const carried: Array<{ suggestion: Record<string, unknown>; role: string }> = [];
 	const fresh: AuditChildSuggestionDraft[] = [];
-	for (const draft of drafts) {
-		const titleKey = recommendationMemoryKey(String(draft.row.title ?? ''));
-		const matchKey = openByKey.has(draft.key)
-			? draft.key
-			: titleKey && openByKey.has(`title:${titleKey}`)
-				? `title:${titleKey}`
-				: null;
-		const existing = matchKey ? openByKey.get(matchKey) : undefined;
-		if (!matchKey || !existing) {
-			fresh.push(draft);
-			continue;
-		}
-		openByKey.delete(matchKey);
+	for (const draft of settled.fresh) {
+		if (await verified(draft)) fresh.push(draft);
+	}
+	for (const { draft, existing } of settled.carry) {
+		if (!(await verified(draft))) continue;
 		const { data: refreshed, error: refreshError } = await supabase
 			.from('project_suggestions')
 			.update({
@@ -740,6 +908,7 @@ async function createAuditChildSuggestions(params: {
 				evidence_refs: draft.row.evidence_refs,
 				preview: draft.row.preview,
 				risk_tier: draft.row.risk_tier,
+				source_fingerprint: draft.row.source_fingerprint,
 				updated_at: now
 			})
 			.eq('id', existing.id)
@@ -773,7 +942,7 @@ async function createAuditChildSuggestions(params: {
 	}
 
 	const suggestions = [...carried.map((entry) => entry.suggestion), ...insertedSuggestions];
-	if (!suggestions.length) return { generatedCount: 0, unresolvedCount: 0 };
+	if (!suggestions.length) return outcome(0, 0);
 
 	const linkRows = [
 		...carried.map((entry) => ({
@@ -810,12 +979,12 @@ async function createAuditChildSuggestions(params: {
 		throw new Error(`Failed to link audit child suggestions: ${linkError.message}`);
 	}
 
-	return {
-		generatedCount: suggestions.length,
-		unresolvedCount: suggestions.filter((suggestion) =>
+	return outcome(
+		suggestions.length,
+		suggestions.filter((suggestion) =>
 			['pending', 'delegated', 'failed'].includes(String(suggestion.status ?? 'pending'))
 		).length
-	};
+	);
 }
 
 async function supersedeOlderReadyAudits(params: {
@@ -1224,7 +1393,7 @@ async function processCompleteProjectAuditJob(
 		job.signal.throwIfAborted();
 		const packet = synthesisResult.packet;
 
-		await job.updateProgress({ current: 5, total: 6, message: 'Creating audit follow-ups' });
+		await job.updateProgress({ current: 5, total: 6, message: 'Saving audit changes' });
 		let childSuggestions: AuditChildSuggestionResult = {
 			generatedCount: 0,
 			unresolvedCount: 0
@@ -1235,7 +1404,8 @@ async function processCompleteProjectAuditJob(
 				auditId,
 				runId,
 				projectId,
-				packet
+				packet,
+				ctx
 			});
 		} catch (error) {
 			const warning =
@@ -1249,12 +1419,21 @@ async function processCompleteProjectAuditJob(
 				warning
 			);
 		}
+		if (!childSuggestions.warning) {
+			await job.log(describeAuditChildSuggestions(childSuggestions));
+		}
 
 		await job.updateProgress({ current: 6, total: 6, message: 'Persisting audit packet' });
 		job.signal.throwIfAborted();
 		const now = nowIso();
 		const changeSummary = {
 			...packet.changeSummary,
+			// What became of the recommendations: saved as changes, kept as advice, or dropped.
+			audit_changes: {
+				saved: childSuggestions.generatedCount,
+				advice_only: childSuggestions.adviceOnlyCount ?? 0,
+				dropped: childSuggestions.dropped ?? {}
+			},
 			...(childSuggestions.warning
 				? { child_suggestion_warning: childSuggestions.warning }
 				: {})
@@ -1810,9 +1989,26 @@ export async function processProjectLoopJob(job: ProcessingJob<ProjectLoopJobMet
 		const seenThisRunKeys = new Set<string>();
 		let suppressedCount = 0;
 		let repeatedAfterDismissalCount = 0;
+		// A change an open audit item already proposes is left to that item: the audit and this
+		// review never both ask, and a change the audit marked as the owner's call cannot come
+		// back here without that mark.
+		const openAuditChanges = new Set(
+			openRowsAtStart
+				.filter((row) => row.kind === 'audit_recommendation')
+				.flatMap((row) => auditChangeKeys(row.operations))
+		);
+		let leftToAuditCount = 0;
 		const proposed: ProposedSuggestion[] = [];
 		for (const suggestion of generated) {
 			if (proposed.length >= MAX_SUGGESTIONS) break;
+			if (
+				auditChangeKeys(suggestion.operations).some((changeKey) =>
+					openAuditChanges.has(changeKey)
+				)
+			) {
+				leftToAuditCount += 1;
+				continue;
+			}
 			const key = suggestionSuppressionKey(suggestion);
 			if (key && (decidedKeys.all.has(key) || seenThisRunKeys.has(key))) {
 				suppressedCount += 1;
@@ -1823,6 +2019,11 @@ export async function processProjectLoopJob(job: ProcessingJob<ProjectLoopJobMet
 			}
 			if (key) seenThisRunKeys.add(key);
 			proposed.push(suggestion);
+		}
+		if (leftToAuditCount) {
+			await job.log(
+				`Left ${leftToAuditCount} change${leftToAuditCount === 1 ? '' : 's'} to the project audit, which already proposes ${leftToAuditCount === 1 ? 'it' : 'them'}.`
+			);
 		}
 		if (suppressedCount) {
 			await job.log(

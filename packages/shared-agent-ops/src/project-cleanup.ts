@@ -202,14 +202,15 @@ export function resolveCleanupSection(
 
 /**
  * What an item asks of the user (AI Inbox "Assistant's Desk", 2026-10-29). Decided from
- * structure only: audit recommendations are offers of work, the radar's records may be out of
- * date, a verified safe change is a tidy-up, any other change is a fork, and a finding with
- * nothing to apply is a record to re-check.
+ * structure only: an audit recommendation with nothing to apply is an offer of work (the rows
+ * audits wrote before 2026-12-02), the radar's records may be out of date, a verified safe
+ * change is a tidy-up, any other change is a fork, and a finding with nothing to apply is a
+ * record to re-check. An audit item that carries a change is a change like any other.
  */
 export function cleanupAskKind(
 	item: Pick<ProjectCleanupItem, 'source' | 'section' | 'executable'>
 ): InboxAskKind {
-	if (item.source === 'audit') return 'offer';
+	if (item.source === 'audit' && !item.executable) return 'offer';
 	if (item.source === 'radar') return 'stale';
 	if (item.section === 'safe_cleanup') return 'tidy';
 	return item.executable ? 'path' : 'stale';

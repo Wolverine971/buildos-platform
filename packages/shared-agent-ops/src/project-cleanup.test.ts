@@ -252,6 +252,53 @@ describe('cleanupAskKind', () => {
 		);
 	});
 
+	it('treats an audit item that carries a change as a change, not an offer', () => {
+		// Rows audits wrote before 2026-12-02 have nothing to apply and stay offers.
+		expect(cleanupAskKind({ source: 'audit', section: 'needs_call', executable: false })).toBe(
+			'offer'
+		);
+		expect(cleanupAskKind({ source: 'audit', section: 'safe_cleanup', executable: true })).toBe(
+			'tidy'
+		);
+		expect(cleanupAskKind({ source: 'audit', section: 'needs_call', executable: true })).toBe(
+			'path'
+		);
+	});
+
+	it('stamps audit rows in the view by whether they carry operations', () => {
+		const view = buildProjectCleanupView({
+			projectId: 'p1',
+			rows: [
+				row({ id: 'change', lineage_id: 'change', kind: 'audit_recommendation' }),
+				row({
+					id: 'advice',
+					lineage_id: 'advice',
+					kind: 'audit_recommendation',
+					operations: [],
+					reversible: false
+				}),
+				row({ id: 'call', lineage_id: 'call', kind: 'audit_recommendation' })
+			],
+			verification: new Map([
+				[
+					'call',
+					{
+						ok: true,
+						headline: 'Archive "Old plan"',
+						fingerprint: 'fp',
+						operations: [],
+						cautions: ['This one is your call.']
+					}
+				]
+			])
+		});
+		const byId = new Map(view.items.map((item) => [item.id, item]));
+		expect(byId.get('change')).toMatchObject({ source: 'audit', ask_kind: 'tidy' });
+		expect(byId.get('advice')).toMatchObject({ source: 'audit', ask_kind: 'offer' });
+		// The owner's own decision never sits under "Ready to apply".
+		expect(byId.get('call')).toMatchObject({ section: 'needs_call', ask_kind: 'path' });
+	});
+
 	it('stamps every item in the view', () => {
 		const view = buildProjectCleanupView({
 			projectId: 'p1',

@@ -1116,7 +1116,8 @@ export function categorizeTasks(
 		const dueAt = task.due_at ? parseISO(task.due_at) : null;
 		// A plain due date keeps the day it was set for, even from another timezone.
 		const dueDateStr = dueAt
-			? (endOfDayCalendarDate(task.due_at!) ??
+			? (task.due_date ??
+				endOfDayCalendarDate(task.due_at!) ??
 				formatInTimeZone(dueAt, timezone, 'yyyy-MM-dd'))
 			: null;
 		const startAt = task.start_at ? parseISO(task.start_at) : null;
@@ -1428,6 +1429,7 @@ export function getMilestoneStatus(
 
 	// Format the milestone due date in user's timezone
 	const dueDateStr =
+		milestone.due_date ??
 		endOfDayCalendarDate(milestone.due_at) ??
 		formatInTimeZone(parseISO(milestone.due_at), timezone, 'yyyy-MM-dd');
 
@@ -2130,7 +2132,7 @@ export class OntologyBriefDataLoader {
 			this.supabase
 				.from('onto_tasks')
 				.select(
-					'id, title, project_id, state_key, type_key, priority, due_at, start_at, description, completed_at, updated_at, created_at'
+					'id, title, project_id, state_key, type_key, priority, due_at, start_at, due_date, start_date, description, completed_at, updated_at, created_at'
 				)
 				.in('project_id', projectIds)
 				.is('deleted_at', null)
@@ -2158,7 +2160,7 @@ export class OntologyBriefDataLoader {
 			this.supabase
 				.from('onto_milestones')
 				.select(
-					'id, project_id, title, due_at, state_key, created_at, description, updated_at, completed_at, type_key'
+					'id, project_id, title, due_at, due_date, state_key, created_at, description, updated_at, completed_at, type_key'
 				)
 				.in('project_id', projectIds)
 				.is('deleted_at', null)
@@ -3092,6 +3094,7 @@ export class OntologyBriefDataLoader {
 		const milestonesThisWeek = allMilestones.filter((m) => {
 			if (!m.due_at) return false;
 			const dueDateStr =
+				m.due_date ??
 				endOfDayCalendarDate(m.due_at) ??
 				formatInTimeZone(parseISO(m.due_at), timezone, 'yyyy-MM-dd');
 			return dueDateStr >= briefDate && dueDateStr <= weekEndStr;

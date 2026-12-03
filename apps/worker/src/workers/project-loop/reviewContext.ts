@@ -21,7 +21,9 @@ const MAX_COMPACT_CONTEXT_DOCUMENTS = 200;
 export async function loadLoopContext(projectId: string): Promise<LoopContext | null> {
 	const { data: projectRow, error: projectError } = await supabase
 		.from('onto_projects')
-		.select('id, name, description, type_key, kind, doc_structure, deleted_at, archived_at')
+		.select(
+			'id, name, description, type_key, kind, doc_structure, shared_folder_document_id, deleted_at, archived_at'
+		)
 		.eq('id', projectId)
 		.maybeSingle();
 
@@ -139,6 +141,7 @@ export async function loadLoopContext(projectId: string): Promise<LoopContext | 
 		documents,
 		moreDocuments,
 		startHereDocumentId,
+		sharedFolderDocumentId: projectRow.shared_folder_document_id ?? null,
 		docStructureSummary: summarizeProjectLoopDocTree(projectRow.doc_structure, titleById),
 		tasks,
 		priorDecisions,

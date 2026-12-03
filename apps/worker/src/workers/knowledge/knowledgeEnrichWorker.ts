@@ -349,9 +349,12 @@ export async function processKnowledgeEnrichJob(
 					const named = detail.entity.name;
 					const isBareLink = Boolean(youtubeVideoId(named)) || named.includes('youtu');
 					if (oembed.title && detail.entity.scope === 'private' && isBareLink) {
-						await store.updateEntity(target.entity_id, {
-							name: oembed.title.slice(0, 300)
-						});
+						// The old "name" was only the link: not worth keeping as "also known as".
+						await store.updateEntity(
+							target.entity_id,
+							{ name: oembed.title.slice(0, 300) },
+							{ keepOldName: false }
+						);
 						context.name = oembed.title;
 					}
 				}

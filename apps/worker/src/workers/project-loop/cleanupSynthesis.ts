@@ -145,13 +145,16 @@ export const CLEANUP_SYNTHESIS_OUTPUT = [
 /**
  * How the roll-up pre-writes questions ("asks", AI Inbox Assistant's Desk, 2026-10-29). Plain
  * language for the model; parseCleanupSynthesis still decides what survives.
+ *
+ * 2026-12-02: audits now save real changes. An ask on an item keeps it out of automatic apply,
+ * so only an audit item with nothing to apply is still an offer of work.
  */
 export const CLEANUP_ASK_GUIDANCE = [
-	"Asks: pre-write the question the owner answers with one tap. Write an ask for every item that needs the owner's judgment (items you put in needs_call or note, audit items, radar items). Do not write asks for safe_cleanup items.",
+	"Asks: pre-write the question the owner answers with one tap. Write an ask for every item that needs the owner's judgment (items you put in needs_call or note, audit items whose approving changes nothing, radar items). Do not write asks for safe_cleanup items, whatever their source.",
 	'One ask may cover several items when one answer settles them all. Example: a stale "Harbor Cafe" doc, a goal "Launch Harbor Cafe website" that looks abandoned, and an archive of the old recovery plan become one ask, "Is the Harbor Cafe website still happening?", with answers "Still going", "On hold" and "It\'s over". Each item belongs to at most one ask.',
 	"The question names the record and can be answered with a tap. Give 2 or 3 mutually exclusive answers. Each answer's effect says in one line what will change if the owner picks it.",
 	'Answer actions: "apply" only when the answer means "make the change shown under approving it", and only for items that have a change; "dismiss" when it is not needed; "done" when the owner already handled it; "note" when the answer describes a specific situation (the answer is handed to a reader that updates the project or starts an agent); "chat" to talk it through.',
-	'Audit items are offers of work: phrase them as "Want me to …?" with answers like {"label": "Yes, ask me", "action": "chat"} and {"label": "Not for this project", "action": "dismiss"}.',
+	'An audit item whose approving changes nothing is an offer of work: phrase it as "Want me to …?" with answers like {"label": "Yes, ask me", "action": "chat"} and {"label": "Not for this project", "action": "dismiss"}. An audit item with a change is a change like any other: place it and ask about it the way you would a review item.',
 	'Findings with nothing to apply get answers like "Already handled" (done), "Not needed" (dismiss), or a specific situation (note).',
 	'An "apply" answer applies every item in its ask, so never put an item whose approving changes nothing (a note) in an ask that has an "apply" answer; such an ask is discarded. Ask about the note separately.',
 	'Mark at most one answer recommended. Item ids never appear in questions, context, labels or effects.'

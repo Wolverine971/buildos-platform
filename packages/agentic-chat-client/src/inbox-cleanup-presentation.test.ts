@@ -268,7 +268,10 @@ describe('project cleanup presentation', () => {
 	it('reads what an item asks, falling back to the server rule on older views', () => {
 		expect(cleanupItemAskKind(item({ ask_kind: 'offer' }))).toBe('offer');
 		expect(cleanupItemAskKind(item())).toBe('tidy');
-		expect(cleanupItemAskKind(item({ source: 'audit' }))).toBe('offer');
+		// An audit item with nothing to apply is an offer; one that carries a change is a change.
+		expect(cleanupItemAskKind(item({ source: 'audit', executable: false }))).toBe('offer');
+		expect(cleanupItemAskKind(item({ source: 'audit' }))).toBe('tidy');
+		expect(cleanupItemAskKind(item({ source: 'audit', section: 'needs_call' }))).toBe('path');
 		expect(cleanupItemAskKind(item({ source: 'radar', section: 'safe_cleanup' }))).toBe(
 			'stale'
 		);

@@ -68,7 +68,9 @@ block:
 - **Pick a path** (`path`): any other verified change, plus every pre-written question.
 - **Tidy-ups** (`tidy`): `safe_cleanup` items, with a before/after document tree.
 - **Out of date** (`stale`): radar records and findings with nothing to apply.
-- **Want me to…?** (`offer`): audit recommendations, offered as work the assistant can do.
+- **Want me to…?** (`offer`): audit recommendations with nothing to apply (rows audits wrote
+  before 2026-12-02), offered as work the assistant can do. An audit item that carries a change
+  is a tidy-up or a path like any other change.
 - **Done for you**: tidy-ups applied without asking, each with Undo.
 
 **Pre-written questions.** The roll-up call also returns `asks`: a question, optional context, the
@@ -182,10 +184,20 @@ caution, so it lands in "Needs your call".
 ## The other producers
 
 - **Complete Project Audit.**
-    - Its recommendations are items in the card. Its own packet card retires as
+    - Since 2026-12-02 only a recommendation that carries a change becomes an item: archive a
+      document, archive a task, or move a document under another. The audit model names the
+      change and the record; code builds the operation with the nightly review's builders
+      (`auditChanges.ts`), so the row is verified, rated, applied and undone like a review
+      change. Advice with no change stays in the audit report. Its own packet card retires as
       `grouped_into_project_cleanup`, and the report opens inline from the item.
-    - A recommendation a newer audit raises again (same normalized title) stays on its row and is
-      linked to the new audit.
+    - A change the audit marks as the owner's decision stores `preview.owner_must_decide`. The
+      integrity check returns it as the caution "This one is your call.", so it sits under
+      "Needs your call" and is never applied without asking.
+    - A change is skipped when a review item already proposes the same tool on the same record,
+      or when the owner declined it in the last 60 days. The nightly review in turn leaves a
+      change an open audit item already proposes.
+    - A change a newer audit raises again (same operations) stays on its row and is linked to
+      the new audit.
     - One it no longer raises closes as `no_longer_applies`.
 - **Freshness radar.**
     - The bundle (`freshness_update`) is one item, keyed by its own id.

@@ -131,7 +131,13 @@
 	import { logOntologyClientError } from '$lib/utils/ontology-client-logger';
 	import { changedFormFields } from '$lib/utils/form-patch';
 	import { fetchEntityModalData } from '$lib/components/project/entity-modal-data';
-	import { plainDayOf } from '$lib/utils/date-only-semantics';
+	import {
+		describeSchedule,
+		isScheduleDuePast,
+		scheduleInputFor,
+		scheduleRequestValue
+	} from './task-schedule-input';
+	import TaskScheduleField from './TaskScheduleField.svelte';
 
 	interface Props {
 		taskId: string;
@@ -347,27 +353,16 @@
 		return `${assigneeActorIds.length} assignees`;
 	});
 	const scheduleSummary = $derived.by(() => {
-		const startDate = parseDisplayDate(startAt || task?.start_at);
-		const dueDate = parseDisplayDate(dueAt || task?.due_at);
+		const start = describeSchedule(startAt);
+		const due = describeSchedule(dueAt);
 
-		if (startDate && dueDate) {
-			return `${format(startDate, 'EEE, MMM d · p')} to ${format(dueDate, 'EEE, MMM d · p')}`;
-		}
-
-		if (startDate) {
-			return `Starts ${format(startDate, 'EEE, MMM d · p')}`;
-		}
-
-		if (dueDate) {
-			return `Due ${format(dueDate, 'EEE, MMM d · p')}`;
-		}
-
+		if (start && due) return `${start} to ${due}`;
+		if (start) return `Starts ${start}`;
+		if (due) return `Due ${due}`;
 		return 'No schedule defined yet';
 	});
 	const dueMeta = $derived.by(() => {
-		const dueDate = parseDisplayDate(dueAt || task?.due_at);
-
-		if (!dueDate) return null;
+		if (!dueAt) return null;
 		if (stateKey === 'done') {
 			return {
 				label: 'Completed',
@@ -378,18 +373,18 @@
 			};
 		}
 
-		if (dueDate.getTime() < Date.now()) {
+		if (isScheduleDuePast(dueAt)) {
 			return {
 				label: 'Overdue',
 				variant: 'error' as SurfaceBadgeVariant,
-				note: `Deadline passed ${formatSurfaceDate(dueDate, 'MMM d, p')}`
+				note: `Deadline passed ${describeSchedule(dueAt, 'MMM d')}`
 			};
 		}
 
 		return {
 			label: 'Scheduled',
 			variant: 'info' as SurfaceBadgeVariant,
-			note: `Due ${formatSurfaceDate(dueDate, 'MMM d, p')}`
+			note: `Due ${describeSchedule(dueAt, 'MMM d')}`
 		};
 	});
 	const recurrenceSummary = $derived.by(() => {
@@ -487,33 +482,6 @@
 		return cancelCalendarLinkStatusLoad;
 	});
 
-	/**
-	 * A plain due date opens as 11:59 PM on its own day, so a teammate in
-	 * another timezone sees the day it was set for, not a shifted clock time.
-	 */
-	function dueInputValue(value: string, plainDate?: string | null): string {
-		const calendarDate = plainDayOf(value, 'end', null, plainDate);
-		return calendarDate ? `${calendarDate}T23:59` : formatDateTimeForInput(value);
-	}
-
-	/** A plain start date opens as 12:00 AM on its own day. */
-	function startInputValue(value: string, plainDate?: string | null): string {
-		const calendarDate = plainDayOf(value, 'start', null, plainDate);
-		return calendarDate ? `${calendarDate}T00:00` : formatDateTimeForInput(value);
-	}
-
-	function formatDateTimeForInput(date: Date | string | null): string {
-		if (!date) return '';
-		try {
-			const dateObj = typeof date === 'string' ? new Date(date) : date;
-			if (isNaN(dateObj.getTime())) return '';
-			return format(dateObj, "yyyy-MM-dd'T'HH:mm");
-		} catch (error) {
-			console.warn('Failed to format datetime for input:', date, error);
-			return '';
-		}
-	}
-
 	async function generateTitle(): Promise<void> {
 		const session = captureTaskSession();
 		const desc = description.trim();
@@ -548,18 +516,6 @@
 			if (isCurrentTaskSession(session)) {
 				isGeneratingTitle = false;
 			}
-		}
-	}
-
-	function parseDateTimeFromInput(value: string): string | null {
-		if (!value) return null;
-		try {
-			const date = new Date(value);
-			if (isNaN(date.getTime())) return null;
-			return date.toISOString();
-		} catch (error) {
-			console.warn('Failed to parse datetime from input:', value, error);
-			return null;
 		}
 	}
 
@@ -616,12 +572,8 @@
 				priority = loadedTask.priority || 3;
 				stateKey = loadedTask.state_key || 'todo';
 				typeKey = loadedTask.type_key || 'task.default';
-				startAt = loadedTask.start_at
-					? startInputValue(loadedTask.start_at, loadedTask.start_date)
-					: '';
-				dueAt = loadedTask.due_at
-					? dueInputValue(loadedTask.due_at, loadedTask.due_date)
-					: '';
+				startAt = scheduleInputFor(loadedTask.start_at, loadedTask.start_date, 'start');
+				dueAt = scheduleInputFor(loadedTask.due_at, loadedTask.due_date, 'end');
 				completedAt = loadedTask.completed_at || '';
 				assigneeActorIds = Array.isArray(loadedTask.assignees)
 					? loadedTask.assignees
@@ -767,11 +719,12 @@
 		try {
 			const requestBody = {
 				...changes,
+				// A plain date goes bare, so the server keeps it as the same day for everyone.
 				...(changes.start_at !== undefined
-					? { start_at: parseDateTimeFromInput(changes.start_at) }
+					? { start_at: scheduleRequestValue(changes.start_at) }
 					: {}),
 				...(changes.due_at !== undefined
-					? { due_at: parseDateTimeFromInput(changes.due_at) }
+					? { due_at: scheduleRequestValue(changes.due_at) }
 					: {})
 			};
 
@@ -1437,13 +1390,11 @@
 											>
 												Start
 											</label>
-											<TextInput
+											<TaskScheduleField
 												id={startDateInputId}
-												type="datetime-local"
-												enterkeyhint="next"
+												boundary="start"
 												bind:value={startAt}
 												disabled={isSaving}
-												size="sm"
 											/>
 										</div>
 
@@ -1456,13 +1407,11 @@
 											>
 												Due
 											</label>
-											<TextInput
+											<TaskScheduleField
 												id={dueDateInputId}
-												type="datetime-local"
-												enterkeyhint="done"
+												boundary="end"
 												bind:value={dueAt}
 												disabled={isSaving}
-												size="sm"
 											/>
 										</div>
 									</div>

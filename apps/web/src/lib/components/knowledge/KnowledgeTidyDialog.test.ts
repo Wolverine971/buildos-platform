@@ -1,0 +1,378 @@
+// apps/web/src/lib/components/knowledge/KnowledgeTidyDialog.test.ts
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, expect, it, vi } from 'vitest';
+import KnowledgeTidyDialog from './KnowledgeTidyDialog.svelte';
+import { knowledgeApi, type TidyApplyResult, type TidyProposal } from './knowledge-client';
+import { toastService } from '$lib/stores/toast.store';
+
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+});
+
+const ref = (id: string, name: string, records = 0, people = 0) => ({ id, name, records, people });
+
+function proposal(): TidyProposal {
+	return {
+		entity: ref('mc', 'Marine Corps', 12, 0),
+		looked_at: 63,
+		merges: [
+			{
+				keep: ref('mc', 'Marine Corps', 12, 0),
+				entries: [
+					{ ...ref('usmc', 'USMC', 5, 3), why: 'abbreviation of the same' },
+					{ ...ref('us-mc', 'US Marine Corps', 1, 0), why: null }
+				],
+				suggested_name: 'Marine Corps'
+			}
+		],
+		file: [
+			{
+				...ref('marsoc', 'MARSOC', 2, 0),
+				parent_id: 'mc',
+				parent_name: 'Marine Corps',
+				context: 'held a first sergeant leadership post at MARSOC',
+				why: 'special operations command'
+			},
+			{
+				...ref('soi', 'SOI', 1, 0),
+				parent_id: 'mc',
+				parent_name: 'Marine Corps',
+				context: null,
+				why: 'training school'
+			}
+		],
+		already_filed: 4,
+		rename: [{ id: 'soi', name: 'SOI', new_name: 'School of Infantry (SOI)' }],
+		hide: [
+			{
+				...ref('bn', 'Battalion', 1, 0),
+				context: 'his written bios say Battalion',
+				why: 'a common word'
+			}
+		],
+		unsure: [
+			{ ...ref('contract', 'Usmc Contract', 0, 1), context: 'A contact company field.' }
+		],
+		left_alone: 40,
+		left_alone_sample: ['Vercel', 'Reddit', 'Uber', 'Google']
+	};
+}
+
+function applied(over: Partial<TidyApplyResult> = {}): TidyApplyResult {
+	return {
+		batch_id: 'batch-1',
+		undoable: true,
+		merged: 2,
+		filed: 2,
+		renamed: 0,
+		hidden: 0,
+		kept_ids: ['mc'],
+		problems: [],
+		...over
+	};
+}
+
+/**
+ * Open the dialog with every call it can make replaced: nothing here reaches the paid read.
+ */
+function open(options: { runsLeft?: number; statusFails?: boolean; found?: TidyProposal } = {}) {
+	vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+	const status = vi.spyOn(knowledgeApi, 'tidyStatus');
+	if (options.statusFails) status.mockRejectedValue(new Error('offline'));
+	else
+		status.mockResolvedValue({
+			runs_left: options.runsLeft ?? 3,
+			daily_runs: 5,
+			estimate_usd: 0.002
+		});
+	const tidy = vi.spyOn(knowledgeApi, 'tidy').mockResolvedValue({
+		proposal: options.found ?? proposal(),
+		cost_usd: 0.0019,
+		runs_left: (options.runsLeft ?? 3) - 1
+	});
+	const apply = vi.spyOn(knowledgeApi, 'applyTidy').mockResolvedValue(applied());
+	const undo = vi.spyOn(knowledgeApi, 'undoTidy').mockResolvedValue({
+		undone: true,
+		unmerged: 2,
+		unfiled: 2,
+		renamed_back: 0,
+		restored: 0,
+		problems: []
+	});
+	const success = vi.spyOn(toastService, 'success').mockReturnValue('t-o-a-s-t');
+	const failure = vi.spyOn(toastService, 'error').mockReturnValue('t-o-a-s-t');
+	const onClose = vi.fn();
+	const onDone = vi.fn();
+	render(KnowledgeTidyDialog, { entity: { id: 'mc', name: 'Marine Corps' }, onClose, onDone });
+	return { status, tidy, apply, undo, success, failure, onClose, onDone };
+}
+
+async function startReview() {
+	const start = screen.getByRole('button', { name: 'Start' });
+	await waitFor(() => expect(start).not.toBeDisabled());
+	await fireEvent.click(start);
+	return screen.findByRole('button', { name: /^Apply / });
+}
+
+it('says what it costs and how many are left today, and reads nothing until Start', async () => {
+	const { status, tidy } = open();
+	expect(screen.getByRole('heading', { name: 'Tidy up around Marine Corps' })).toBeTruthy();
+	expect(await screen.findByText('3 of 5')).toBeTruthy();
+	expect(screen.getByText(/left today/)).toBeTruthy();
+	expect(screen.getByText('$0.002')).toBeTruthy();
+	expect(screen.getByText(/a fraction\s+of a cent/)).toBeTruthy();
+	expect(screen.getByText(/Nothing changes until you press Apply/)).toBeTruthy();
+	expect(status).toHaveBeenCalledExactlyOnceWith('mc');
+	expect(screen.getByRole('button', { name: 'Start' })).not.toBeDisabled();
+	expect(tidy).not.toHaveBeenCalled();
+});
+
+it('turns Start off when today has none left', async () => {
+	const { tidy } = open({ runsLeft: 0 });
+	expect(await screen.findByText(/They come\s+back tomorrow/)).toBeTruthy();
+	const start = screen.getByRole('button', { name: 'Start' });
+	expect(start).toBeDisabled();
+	await fireEvent.click(start);
+	expect(tidy).not.toHaveBeenCalled();
+});
+
+it('still lets you start when the count for today cannot be read', async () => {
+	const { tidy } = open({ statusFails: true });
+	const start = screen.getByRole('button', { name: 'Start' });
+	await waitFor(() => expect(start).not.toBeDisabled());
+	expect(screen.queryByText(/left today/)).toBeNull();
+	expect(screen.getByText('It uses AI and costs a fraction of a cent.')).toBeTruthy();
+	await fireEvent.click(start);
+	await screen.findByRole('button', { name: /^Apply / });
+	expect(tidy).toHaveBeenCalledTimes(1);
+});
+
+it('reads once on Start and shows every group, with names and hides unticked', async () => {
+	const { tidy } = open();
+	const applyButton = await startReview();
+	expect(tidy).toHaveBeenCalledTimes(1);
+	expect(tidy.mock.calls[0]![0]).toBe('mc');
+
+	expect(screen.getByRole('heading', { name: 'Same thing: make these one card' })).toBeTruthy();
+	expect(screen.getByRole('heading', { name: 'File under it' })).toBeTruthy();
+	expect(screen.getByRole('heading', { name: 'Clearer names' })).toBeTruthy();
+	expect(screen.getByRole('heading', { name: 'Not a real organization? Hide' })).toBeTruthy();
+	expect(screen.getByRole('heading', { name: 'Not sure: your call' })).toBeTruthy();
+
+	// Merges and filings start ticked.
+	expect(screen.getByRole('checkbox', { name: /Merge 3 cards into one/ })).toBeChecked();
+	expect(screen.getByRole('checkbox', { name: 'Merge USMC in' })).toBeChecked();
+	expect(screen.getByRole('checkbox', { name: 'File MARSOC under Marine Corps' })).toBeChecked();
+	expect(screen.getByRole('checkbox', { name: 'File SOI under Marine Corps' })).toBeChecked();
+	// Guesses start unticked.
+	expect(screen.getByRole('checkbox', { name: 'Rename SOI' })).not.toBeChecked();
+	expect(screen.getByRole('checkbox', { name: 'Hide Battalion' })).not.toBeChecked();
+	expect(screen.getByRole('textbox', { name: 'New name for SOI' })).toHaveValue(
+		'School of Infantry (SOI)'
+	);
+	expect(screen.getByRole('button', { name: 'Leave it' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	expect(screen.getByRole('button', { name: 'File under Marine Corps' })).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
+
+	// The name picker offers every name, with the kept card's own pressed.
+	const names = within(screen.getByRole('group', { name: 'Name for the merged card' }));
+	expect(names.getByRole('button', { name: /^Marine Corps/ })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	expect(names.getByRole('button', { name: /^USMC/ }).textContent).toContain(
+		'5 records · 3 people'
+	);
+
+	// Evidence: a line from the records when there is one, else the reason.
+	expect(screen.getByText(/held a first sergeant leadership post at MARSOC/)).toBeTruthy();
+	expect(screen.getByText('training school')).toBeTruthy();
+	expect(
+		screen.getByText(
+			'40 others share a record or a name word and are not related (Vercel, Reddit, Uber…). Left alone. 4 already filed under it.'
+		)
+	).toBeTruthy();
+
+	// 2 merged + 2 filed.
+	expect(applyButton.textContent).toContain('Apply 4 changes');
+	expect(screen.getByText('One Undo puts the whole batch back.')).toBeTruthy();
+	const after = within(screen.getByRole('complementary', { name: 'After you apply' }));
+	expect(after.getByText('Also known as: USMC, US Marine Corps')).toBeTruthy();
+	expect(after.getByText('MARSOC')).toBeTruthy();
+});
+
+it('lowers the number on Apply when a filing is unticked', async () => {
+	open();
+	const applyButton = await startReview();
+	expect(applyButton.textContent).toContain('Apply 4 changes');
+	await fireEvent.click(screen.getByRole('checkbox', { name: 'File SOI under Marine Corps' }));
+	expect(applyButton.textContent).toContain('Apply 3 changes');
+	const after = within(screen.getByRole('complementary', { name: 'After you apply' }));
+	expect(after.queryByText('SOI')).toBeNull();
+	// Nothing ticked: nothing to apply.
+	await fireEvent.click(screen.getByRole('checkbox', { name: 'File MARSOC under Marine Corps' }));
+	await fireEvent.click(screen.getByRole('checkbox', { name: /Merge 3 cards into one/ }));
+	expect(applyButton.textContent).toContain('Apply 0 changes');
+	expect(applyButton).toBeDisabled();
+});
+
+it('sends what is ticked, closes, and offers one Undo for the batch', async () => {
+	const { apply, undo, success, onClose, onDone } = open();
+	await startReview();
+	await fireEvent.click(screen.getByRole('checkbox', { name: 'Merge US Marine Corps in' }));
+	await fireEvent.click(
+		within(screen.getByRole('group', { name: 'Name for the merged card' })).getByRole(
+			'button',
+			{
+				name: /^USMC/
+			}
+		)
+	);
+	// The filing now reads under the name just picked for the merged card.
+	await fireEvent.click(screen.getByRole('checkbox', { name: 'File MARSOC under USMC' }));
+	await fireEvent.input(screen.getByRole('textbox', { name: 'New name for SOI' }), {
+		target: { value: 'School of Infantry' }
+	});
+	// Typing a name ticks its row.
+	expect(screen.getByRole('checkbox', { name: 'Rename SOI' })).toBeChecked();
+	await fireEvent.click(screen.getByRole('checkbox', { name: 'Hide Battalion' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'File under Marine Corps' }));
+	// 1 merged + its name, 2 filed, 1 renamed, 1 hidden.
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply 6 changes' }));
+
+	await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+	expect(apply).toHaveBeenCalledExactlyOnceWith({
+		entity_id: 'mc',
+		merges: [{ keep_id: 'mc', ids: ['usmc'], name: 'USMC' }],
+		file: [
+			{ id: 'soi', parent_id: 'mc' },
+			{ id: 'contract', parent_id: 'mc' }
+		],
+		rename: [{ id: 'soi', name: 'School of Infantry' }],
+		hide: ['bn']
+	});
+	expect(onDone).toHaveBeenCalledExactlyOnceWith(applied());
+	expect(success).toHaveBeenCalledExactlyOnceWith(
+		'Tidied up: 2 merged, 2 filed.',
+		expect.objectContaining({ duration: 15000 })
+	);
+
+	// Undo puts the batch back and tells the parent again.
+	success.mock.calls[0]![1]!.action!.onClick();
+	await waitFor(() => expect(undo).toHaveBeenCalledExactlyOnceWith('batch-1'));
+	await waitFor(() => expect(success).toHaveBeenLastCalledWith('Tidy-up undone'));
+	expect(onDone).toHaveBeenCalledTimes(2);
+});
+
+it('says so in the toast when the batch cannot be undone', async () => {
+	const { apply, success } = open();
+	apply.mockResolvedValue(applied({ batch_id: null, undoable: false, renamed: 1, hidden: 1 }));
+	await fireEvent.click(await startReview());
+	await waitFor(() => expect(success).toHaveBeenCalledTimes(1));
+	expect(success.mock.calls[0]![0]).toBe(
+		'Tidied up: 2 merged, 2 filed, 1 renamed, 1 hidden. Undo is not available for this one yet.'
+	);
+	expect(success.mock.calls[0]![1]?.action).toBeUndefined();
+});
+
+it('stays open and lists what could not be done', async () => {
+	const { apply, undo, success, failure, onClose, onDone } = open();
+	const done = applied({
+		filed: 1,
+		problems: ['"SOI" was not filed: that would make a loop.', '"USMC" is a shared entry.']
+	});
+	apply.mockResolvedValue(done);
+	await fireEvent.click(await startReview());
+
+	expect(await screen.findByRole('heading', { name: 'Done, with a few left over' })).toBeTruthy();
+	expect(screen.getByText('Done: 2 merged, 1 filed.')).toBeTruthy();
+	const problems = within(screen.getByRole('list', { name: 'What could not be done' }));
+	expect(problems.getAllByRole('listitem').map((item) => item.textContent?.trim())).toEqual([
+		'"SOI" was not filed: that would make a loop.',
+		'"USMC" is a shared entry.'
+	]);
+	expect(onDone).toHaveBeenCalledExactlyOnceWith(done);
+	expect(onClose).not.toHaveBeenCalled();
+	expect(success).not.toHaveBeenCalled();
+
+	// "Undo all" puts back what did apply, reports a leftover, and closes.
+	undo.mockResolvedValue({
+		undone: true,
+		unmerged: 2,
+		unfiled: 1,
+		renamed_back: 0,
+		restored: 0,
+		problems: ['"USMC" could not be split off again.']
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Undo all' }));
+	await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+	expect(undo).toHaveBeenCalledExactlyOnceWith('batch-1');
+	expect(failure).toHaveBeenCalledExactlyOnceWith('"USMC" could not be split off again.');
+	expect(onDone).toHaveBeenCalledTimes(2);
+});
+
+it('shows why the read failed, that nothing changed, and what trying again costs', async () => {
+	const { tidy } = open();
+	tidy.mockRejectedValueOnce(new Error('The AI did not answer in time.'));
+	const start = screen.getByRole('button', { name: 'Start' });
+	await waitFor(() => expect(start).not.toBeDisabled());
+	await fireEvent.click(start);
+	expect((await screen.findByRole('alert')).textContent).toContain(
+		'The AI did not answer in time.'
+	);
+	expect(screen.getByText('Nothing was changed.')).toBeTruthy();
+	expect(screen.getByText('$0.002')).toBeTruthy();
+	const again = screen.getByRole('button', { name: 'Try again' });
+	await waitFor(() => expect(again).not.toBeDisabled());
+	await fireEvent.click(again);
+	await screen.findByRole('button', { name: /^Apply / });
+	expect(tidy).toHaveBeenCalledTimes(2);
+});
+
+it('cancels a read in flight and goes back to the start', async () => {
+	const { tidy } = open();
+	let signal: AbortSignal | undefined;
+	tidy.mockImplementation((_id, given) => {
+		signal = given;
+		return new Promise(() => {});
+	});
+	const start = screen.getByRole('button', { name: 'Start' });
+	await waitFor(() => expect(start).not.toBeDisabled());
+	await fireEvent.click(start);
+	expect(await screen.findByText('Reading your organization names…')).toBeTruthy();
+	expect(screen.getByText('This takes about 20 seconds.')).toBeTruthy();
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	expect(signal?.aborted).toBe(true);
+	expect(await screen.findByRole('button', { name: 'Start' })).toBeTruthy();
+});
+
+it('says there is nothing to tidy when nothing was found', async () => {
+	const found: TidyProposal = {
+		...proposal(),
+		merges: [],
+		file: [],
+		rename: [],
+		hide: [],
+		unsure: [],
+		already_filed: 0
+	};
+	const { onClose } = open({ found });
+	const start = screen.getByRole('button', { name: 'Start' });
+	await waitFor(() => expect(start).not.toBeDisabled());
+	await fireEvent.click(start);
+	expect(
+		await screen.findByText(
+			'Nothing to tidy here. 63 entries looked at and none belong with it.'
+		)
+	).toBeTruthy();
+	expect(screen.queryByRole('button', { name: /^Apply / })).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+	expect(onClose).toHaveBeenCalledTimes(1);
+});

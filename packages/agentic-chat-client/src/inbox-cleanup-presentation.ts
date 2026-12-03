@@ -338,7 +338,7 @@ export const CLEANUP_ASK_BLOCK: Record<CleanupAskBlockKey, { label: string; hint
 /** What an item asks of the user; older views without `ask_kind` follow the server's rule. */
 export function cleanupItemAskKind(item: ProjectCleanupItem): InboxAskKind {
 	if (item.ask_kind) return item.ask_kind;
-	if (item.source === 'audit') return 'offer';
+	if (item.source === 'audit' && !item.executable) return 'offer';
 	if (item.source === 'radar') return 'stale';
 	if (item.section === 'safe_cleanup') return 'tidy';
 	return item.executable ? 'path' : 'stale';

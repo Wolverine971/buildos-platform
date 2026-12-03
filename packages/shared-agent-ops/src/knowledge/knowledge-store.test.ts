@@ -1889,6 +1889,138 @@ describe('changing what an entry is', () => {
 		expect(row().edited_at).toEqual(expect.any(String));
 	});
 
+	describe('renaming keeps the old name findable', () => {
+		const aliases = (db: FakeDb, id: string) =>
+			db.rows('knowledge_facts').filter((f) => f.entity_id === id && f.predicate === 'alias');
+
+		it('saves the old name as a private "Also known as" and says which detail it added', async () => {
+			const { db, alice, store } = setup();
+			const id = await griffinAsOrg(store);
+
+			const result = await store.updateEntity(id, { name: 'GD Holdings' });
+
+			expect(db.rows('knowledge_entities').find((e) => e.id === id)!.name).toBe(
+				'GD Holdings'
+			);
+			expect(aliases(db, id)).toEqual([
+				expect.objectContaining({
+					id: result.alias_fact_id,
+					value_text: 'Griffin Davis',
+					scope: 'private',
+					owner_user_id: alice,
+					created_via: 'manual',
+					status: 'active'
+				})
+			]);
+			// Searching the old name still finds the entry.
+			const found = await store.search('Griffin Davis');
+			expect(found.map((hit) => hit.id)).toContain(id);
+			// An Undo deletes that detail and puts the name back without leaving the new one behind.
+			await store.deleteFact(result.alias_fact_id!);
+			expect(
+				await store.updateEntity(id, { name: 'Griffin Davis' }, { keepOldName: false })
+			).toEqual({ alias_fact_id: null });
+			expect(aliases(db, id)).toEqual([]);
+		});
+
+		it('saves nothing when only the capitals or spacing change, or the name is not part of the edit', async () => {
+			const { db, store } = setup();
+			const id = await griffinAsOrg(store);
+
+			expect(await store.updateEntity(id, { name: '  griffin   DAVIS ' })).toEqual({
+				alias_fact_id: null
+			});
+			expect(db.rows('knowledge_entities').find((e) => e.id === id)!.name).toBe(
+				'griffin   DAVIS'
+			);
+			expect(await store.updateEntity(id, { summary: 'Met at the expo' })).toEqual({
+				alias_fact_id: null
+			});
+			expect(await store.updateEntity(id, {})).toEqual({ alias_fact_id: null });
+			expect(aliases(db, id)).toEqual([]);
+		});
+
+		it('never adds an old name twice, and leaves an alias that matches the new name alone', async () => {
+			const { db, store } = setup();
+			const id = await griffinAsOrg(store);
+			await store.record(
+				{ facts: [{ subject: id, predicate: 'alias', value: 'griffin davis' }] },
+				{ via: 'import' }
+			);
+			const [imported] = aliases(db, id);
+
+			// The old name is already an alias (written in another case): nothing new is added.
+			expect(await store.updateEntity(id, { name: 'GD Holdings' })).toEqual({
+				alias_fact_id: null
+			});
+			expect(aliases(db, id)).toEqual([imported]);
+
+			// Renaming back to a name that is an alias keeps that alias and adds the other name.
+			const back = await store.updateEntity(id, { name: 'Griffin Davis' });
+			expect(aliases(db, id).map((f) => f.value_text)).toEqual([
+				'griffin davis',
+				'GD Holdings'
+			]);
+			expect(back.alias_fact_id).toBe(aliases(db, id)[1]!.id);
+
+			// A later import that names the same alias lands on the saved row.
+			const receipt = await store.record(
+				{ facts: [{ subject: id, predicate: 'alias', value: 'GD Holdings' }] },
+				{ via: 'import' }
+			);
+			expect(receipt.facts).toMatchObject({ added: 0, existing: 1 });
+			expect(aliases(db, id)).toHaveLength(2);
+		});
+
+		it('still renames when the old name cannot be read or saved', async () => {
+			const { db, store } = setup();
+			const id = await griffinAsOrg(store);
+			const from = db.from.bind(db);
+			let failing: 'save' | 'read' = 'save';
+			db.from = (table: string) => {
+				const query = from(table);
+				if (failing === 'save' && table === 'knowledge_facts')
+					query.insert = () => {
+						throw new Error('connection reset');
+					};
+				if (failing === 'read' && table === 'knowledge_entities') {
+					const select = query.select.bind(query);
+					query.select = (cols?: string) => {
+						if (cols === 'name') throw new Error('connection reset');
+						return select(cols);
+					};
+				}
+				return query;
+			};
+
+			expect(await store.updateEntity(id, { name: 'Griffin D.' })).toEqual({
+				alias_fact_id: null
+			});
+			expect(db.rows('knowledge_entities').find((e) => e.id === id)!.name).toBe('Griffin D.');
+
+			failing = 'read';
+			expect(await store.updateEntity(id, { name: 'Griffin Holdings' })).toEqual({
+				alias_fact_id: null
+			});
+			expect(db.rows('knowledge_entities').find((e) => e.id === id)!.name).toBe(
+				'Griffin Holdings'
+			);
+			expect(aliases(db, id)).toEqual([]);
+		});
+
+		it("refuses to rename someone else's entry and saves no alias on it", async () => {
+			const { db, store, bobStore } = setup();
+			const id = await griffinAsOrg(store);
+			await expect(bobStore.updateEntity(id, { name: 'Taken' })).rejects.toMatchObject({
+				code: 'NOT_FOUND'
+			});
+			expect(db.rows('knowledge_entities').find((e) => e.id === id)!.name).toBe(
+				'Griffin Davis'
+			);
+			expect(aliases(db, id)).toEqual([]);
+		});
+	});
+
 	it('names the same-name entry of the new kind and asks whether they are the same', async () => {
 		const { db, alice, store } = setup();
 		const id = await griffinAsOrg(store);

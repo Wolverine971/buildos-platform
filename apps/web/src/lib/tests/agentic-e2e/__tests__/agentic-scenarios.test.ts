@@ -40,6 +40,7 @@ import { checkTurnBeforeFollowupRelease } from '../harness/turn-sequencing';
 import { evaluateTurnEvidenceChecks } from '../harness/evidence-checks';
 import { readWorkerTurnAttribution } from '../harness/attribution';
 import { scenarioCatalog } from '../scenarios/catalog';
+import { writeRunNote } from '../harness/run-notes';
 import { BatteryRecorder, selectBattery, writeBatteryScorecard } from '../harness/battery';
 import {
 	evaluateTurnCheckpoints,
@@ -479,6 +480,11 @@ describe('agentic chat e2e scenarios (real model + tools + DB)', () => {
 												transcript: j.transcript,
 												threshold,
 												onAttempt: (attempt) => judgeAttempts.push(attempt)
+											});
+											writeRunNote('judge verdict', {
+												scenario: scenario.id,
+												threshold,
+												...verdict
 											});
 											return { ...verdict, threshold };
 										}

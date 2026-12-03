@@ -20,6 +20,11 @@
 // kind. A name already in the graph needs less model confidence (it was confirmed before) and
 // is never dropped for also being a project name ("Wayne Strategies" the project and the firm).
 //
+// A nickname written inside a name (Matt “Solo” Solowynsky, in quote marks or brackets) splits
+// it too: the model returns "Matt “Solo" plus "Solowynsky", or three separate names. The pieces
+// are joined across the nickname, the person's name is saved without it ("Matt Solowynsky"), and
+// a quote mark left inside a person's name cuts the name there.
+//
 // Every string comparison here is on the model's own output (or on structured names from the
 // database), never a word list deciding what text means.
 
@@ -59,6 +64,8 @@ export interface DocumentEntityCandidate {
 	score: number;
 	/** Words around the first mention. */
 	quote: string;
+	/** The name as the document writes it when a nickname sits inside: Matt “Solo” Solowynsky. */
+	writtenAs?: string[];
 }
 
 export type DocumentEntityDropReason =
@@ -87,6 +94,27 @@ export function tidyEntityName(text: string): string {
 			.replace(/^(.*\p{L}{4,})\.$/u, '$1')
 			.trim()
 	);
+}
+
+// A nickname in quote marks or brackets between two words of a name, with the space before it:
+// the “Solo” of Matt “Solo” Solowynsky. An apostrophe inside a word (O'Brien, D'Angelo) has no
+// space before it, so it never opens one. Characters of a name, never what the words mean.
+const NICKNAME =
+	/(?<=[\p{L}\p{N}.]) (?:["“”][^"“”\n]{1,40}["“”]|['‘’][^'‘’\n]{1,40}['‘’]|\([^()\n]{1,40}\))(?= \p{L})/u;
+const NICKNAMES = new RegExp(NICKNAME.source, 'gu');
+// A quote mark still inside a person's name: any double one, or a single one that opens a word of
+// two letters or more (O'Brien, D'Angelo and 't Hooft keep their apostrophes).
+const STRAY_QUOTE = /["“”]|(?<![\p{L}\p{N}])['‘’](?=\p{L}{2})/u;
+
+/**
+ * A person's name: tidied, without a nickname written inside it ("Matt “Solo” Solowynsky" →
+ * "Matt Solowynsky"), and cut at a quote mark that is left ("Matt “Solo" → "Matt"). People only:
+ * an organization's name may really contain quote marks or brackets.
+ */
+export function tidyPersonName(text: string): string {
+	const name = tidyEntityName(text).replace(NICKNAMES, '');
+	const stray = name.search(STRAY_QUOTE);
+	return stray < 0 ? name : tidyEntityName(name.slice(0, stray));
 }
 
 function quoteAround(chunk: string, start: number, end: number): string {
@@ -176,6 +204,91 @@ export function joinSplitNames(
 			continue;
 		}
 		out.push(span);
+	}
+	return out;
+}
+
+/**
+ * Join a person's first and last name written around a nickname (Matt “Solo” Solowynsky), which
+ * the model returns as "Matt “Solo" plus "Solowynsky", or as three separate names. The joined
+ * span covers every character as written; tidyPersonName takes the nickname out of the name.
+ * The last name must be a person span of the model's, or finish a person the user already has.
+ * Around quote marks the model must also have marked a name inside them; around brackets (or
+ * failing that) the whole name must be attested by a span elsewhere in the document or an
+ * existing entry: "Matt (Acme) Sarah" is two people.
+ */
+export function joinNicknamedNames(
+	spans: NerSpan[],
+	chunks: string[],
+	known: DocumentEntityContext['knownNames'] = []
+): NerSpan[] {
+	const people = known
+		.filter((entry) => entry.kind === 'person')
+		.map((entry) => normalizeKnowledgeName(entry.name));
+	const attested = new Set(people);
+	for (const span of spans)
+		if (span.type === 'PER') attested.add(normalizeKnowledgeName(tidyEntityName(span.text)));
+	const sorted = [...spans].sort((a, b) => a.chunk - b.chunk || a.start - b.start);
+	const out: NerSpan[] = [];
+	let joined: NerSpan | null = null;
+	for (const span of sorted) {
+		// The nickname and the last name, now inside the joined span.
+		if (joined && span.chunk === joined.chunk && span.start < joined.end) continue;
+		const chunk = chunks[span.chunk] ?? '';
+		const nick =
+			span.type === 'PER' ? NICKNAME.exec(chunk.slice(span.start, span.end + 50)) : null;
+		// The space before the opening mark, and the first letter after the closing one.
+		const from = span.start + (nick?.index ?? 0);
+		const lastStart = from + (nick?.[0].length ?? 0) + 1;
+		if (!nick || from > span.end || span.end > lastStart) {
+			out.push(span);
+			continue;
+		}
+		const last = sorted.find(
+			(s) =>
+				s.type === 'PER' &&
+				s.chunk === span.chunk &&
+				s.start > span.start &&
+				s.start <= lastStart &&
+				s.end > lastStart
+		);
+		let end = last?.end ?? 0;
+		if (!last) {
+			const first = normalizeKnowledgeName(chunk.slice(span.start, from));
+			for (const name of people) {
+				if (!name.startsWith(first + ' ')) continue;
+				const rest = name.slice(first.length + 1);
+				const to = lastStart + rest.length;
+				if (
+					to > end &&
+					chunk.slice(lastStart, to).toLowerCase() === rest &&
+					!isWordChar(chunk[to])
+				)
+					end = to;
+			}
+		}
+		const text = chunk.slice(span.start, end);
+		// Quote marks hold a nickname when the model marked a name inside them (any label):
+		// Matt "Solo" Solowynsky, never the two people of: ask Matt "why" Sarah Jones left.
+		const marked =
+			!nick[0].startsWith(' (') &&
+			sorted.some(
+				(s) => s.chunk === span.chunk && s.end > from + 2 && s.start < lastStart - 2
+			);
+		if (!end || !(marked || attested.has(normalizeKnowledgeName(tidyPersonName(text))))) {
+			out.push(span);
+			continue;
+		}
+		joined = {
+			type: 'PER',
+			text,
+			score: last ? (span.score + last.score) / 2 : span.score,
+			chunk: span.chunk,
+			start: span.start,
+			end,
+			...(!last || span.known || last.known ? { known: true } : {})
+		};
+		out.push(joined);
 	}
 	return out;
 }
@@ -283,16 +396,22 @@ export function pickDocumentEntities(
 		scores: number[];
 		first: NerSpan;
 		known: boolean;
+		writtenAs: Set<string>;
 	};
 	const repaired = completeKnownNames(
-		joinSplitNames(spans, chunks, context.knownNames),
+		joinNicknamedNames(
+			joinSplitNames(spans, chunks, context.knownNames),
+			chunks,
+			context.knownNames
+		),
 		chunks,
 		context.knownNames ?? []
 	);
 	const groups = new Map<string, Group>();
 	for (const span of repaired) {
 		if (span.type !== 'PER' && span.type !== 'ORG') continue;
-		const name = tidyEntityName(span.text);
+		const written = tidyEntityName(span.text);
+		const name = span.type === 'PER' ? tidyPersonName(span.text) : written;
 		if (name.replace(/[^\p{L}]/gu, '').length < 2 || name.length > 120) continue;
 		const kind = span.type === 'PER' ? 'person' : 'org';
 		const key = kind + '|' + normalizeKnowledgeName(name);
@@ -302,8 +421,12 @@ export function pickDocumentEntities(
 			mentions: 0,
 			scores: [],
 			first: span,
-			known: false
+			known: false,
+			writtenAs: new Set<string>()
 		};
+		// Only when the nickname was taken out whole, never for a name cut at a stray quote.
+		if (name !== written && written.replace(NICKNAMES, '') === name)
+			group.writtenAs.add(written);
 		group.known ||= Boolean(span.known);
 		group.mentions++;
 		group.scores.push(span.score);
@@ -382,7 +505,10 @@ export function pickDocumentEntities(
 			drop('not_in_graph');
 			continue;
 		}
-		const inHeading = headingText.some((heading) => containsWords(heading, key));
+		const spellings = [key, ...[...group.writtenAs].map(normalizeKnowledgeName)];
+		const inHeading = headingText.some((heading) =>
+			spellings.some((spelling) => containsWords(heading, spelling))
+		);
 		if (group.mentions < minMentions && !inHeading) {
 			drop('one_mention');
 			continue;
@@ -394,7 +520,8 @@ export function pickDocumentEntities(
 			mentions: group.mentions,
 			inHeading,
 			score,
-			quote: quoteAround(chunk, group.first.start, group.first.end)
+			quote: quoteAround(chunk, group.first.start, group.first.end),
+			...(group.writtenAs.size ? { writtenAs: [...group.writtenAs] } : {})
 		});
 	}
 	kept.sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name));

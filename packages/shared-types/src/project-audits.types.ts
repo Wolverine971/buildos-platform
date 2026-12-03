@@ -86,6 +86,19 @@ export type ProjectAuditDimension = {
 	recommendations?: string[];
 };
 
+/**
+ * The one change a recommendation asks BuildOS to make to its target record. The audit model
+ * only picks from this list; code builds the operation. Anything else is advice with no change.
+ */
+export const PROJECT_AUDIT_RECOMMENDATION_CHANGES = [
+	'archive_document',
+	'archive_task',
+	'move_document'
+] as const;
+
+export type ProjectAuditRecommendationChange =
+	(typeof PROJECT_AUDIT_RECOMMENDATION_CHANGES)[number];
+
 export type ProjectAuditRecommendation = {
 	title: string;
 	summary: string;
@@ -95,6 +108,12 @@ export type ProjectAuditRecommendation = {
 	target_entity_type?: string;
 	target_entity_id?: string;
 	evidence_refs?: ProjectAuditEvidenceRef[];
+	/** Absent: advice only. It stays in the audit report and never becomes an Inbox item. */
+	change?: ProjectAuditRecommendationChange;
+	/** For `move_document`: the document the target goes under. */
+	move_to_document_id?: string;
+	/** The change is a judgment call, so it waits for the owner and is never applied unasked. */
+	owner_must_decide?: boolean;
 };
 
 export type ProjectAuditMaturitySnapshot = {

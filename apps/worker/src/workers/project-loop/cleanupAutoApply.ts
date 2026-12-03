@@ -290,6 +290,10 @@ export function selectCleanupAutoApplyCandidates(params: {
 			if (
 				!row.operations.length ||
 				row.reversible === false ||
+				// The owner's own call (an audit change marked `owner_must_decide`). The integrity
+				// check also returns it as a caution; the stored flag is read here too, so the
+				// row waits for the owner even if that check ran from an older build.
+				row.preview?.owner_must_decide === true ||
 				!check?.verified ||
 				check.cautions.length > 0 ||
 				!check.headline ||

@@ -139,6 +139,12 @@ export interface LoopContext {
 	moreDocuments?: LoopDocument[];
 	/** The live START HERE document's id; never proposed for archiving. */
 	startHereDocumentId?: string | null;
+	/**
+	 * The project's pinned "Shared with sub-projects" folder. It is how sub-projects see the
+	 * parent's documents, it looks like an empty placeholder, and a 2026-12-03 audit dry run
+	 * proposed archiving it in two projects. Never archived or moved.
+	 */
+	sharedFolderDocumentId?: string | null;
 	/** Open findings the roll-up already carries; the checks look for new ones. */
 	tracked?: LoopTrackedFinding[];
 	docStructureSummary: string;
@@ -430,7 +436,7 @@ function sanitizePreview(rawPreview: unknown): ProjectSuggestionPreview | undefi
 	};
 }
 
-type SanitizeOperationParams = {
+export type SanitizeOperationParams = {
 	projectId: string;
 	allowedTools: Set<string>;
 	knownDocIds?: Set<string>;
@@ -454,7 +460,7 @@ const MOVE_PARENT_ALIAS_ARGS = [
  * One document move, built from the three fields a move has. Nothing else the model wrote is
  * kept. Null when the document or the parent is not one the pass was shown.
  */
-function buildDocumentMoveArgs(
+export function buildDocumentMoveArgs(
 	raw: Record<string, unknown>,
 	params: SanitizeOperationParams
 ): Record<string, unknown> | null {
@@ -839,7 +845,10 @@ function priorDecisionContext(ctx: LoopContext): string {
 	return `Decisions the user made on earlier review items:\n${describePriorDecisions(ctx.priorDecisions)}${tracked}`;
 }
 
-function docMoveUndoOperations(operations: LoopOperation[], ctx: LoopContext): LoopOperation[] {
+export function docMoveUndoOperations(
+	operations: LoopOperation[],
+	ctx: LoopContext
+): LoopOperation[] {
 	const parentById = new Map(allDocuments(ctx).map((doc) => [doc.id, doc.parent_id]));
 	const undo: LoopOperation[] = [];
 	for (const op of operations) {
@@ -1314,9 +1323,10 @@ export async function generateOutdatedDocs(params: {
 }
 
 /** The live START HERE and every thinking log: archiving either breaks the project's memory. */
-function protectedDocumentIds(ctx: LoopContext): Set<string> {
+export function protectedDocumentIds(ctx: LoopContext): Set<string> {
 	const ids = new Set<string>();
 	if (ctx.startHereDocumentId) ids.add(ctx.startHereDocumentId);
+	if (ctx.sharedFolderDocumentId) ids.add(ctx.sharedFolderDocumentId);
 	for (const doc of allDocuments(ctx)) {
 		if (doc.type_key === THINKING_LOG_TYPE_KEY) ids.add(doc.id);
 	}
@@ -1328,7 +1338,7 @@ function protectedDocumentIds(ctx: LoopContext): Set<string> {
  * children mode; code writes the label and refuses anything that would take a protected
  * document with it.
  */
-type ArchiveProposal = {
+export type ArchiveProposal = {
 	operation: LoopOperation;
 	targetId: string;
 	after: string[];
@@ -1345,7 +1355,7 @@ function operationArgs(raw: unknown): Record<string, unknown> {
 	return flat;
 }
 
-function buildArchiveOperation(
+export function buildArchiveOperation(
 	rawOp: unknown,
 	ctx: LoopContext,
 	protectedIds: Set<string>

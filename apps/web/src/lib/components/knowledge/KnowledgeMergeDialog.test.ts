@@ -1,6 +1,6 @@
 // apps/web/src/lib/components/knowledge/KnowledgeMergeDialog.test.ts
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import KnowledgeMergeDialog from './KnowledgeMergeDialog.svelte';
 import { knowledgeApi, type KnowledgeMergeEntry } from './knowledge-client';
@@ -88,7 +88,8 @@ it('lets the owner merge a subset while keeping a rejected pair apart', async ()
 	expect(screen.getByRole('checkbox', { name: 'Include Alex K in the merge' })).toBeChecked();
 	await fireEvent.click(screen.getByRole('button', { name: 'Merge 2 into one' }));
 	await waitFor(() => expect(onMerged).toHaveBeenCalled());
-	expect(merge).toHaveBeenCalledExactlyOnceWith('a', ['c']);
+	// "Alex K" is the fuller of the two names, so the combined entry takes it.
+	expect(merge).toHaveBeenCalledExactlyOnceWith('a', ['c'], 'Alex K');
 });
 
 it('offers to file one organization under the other, and not for people', async () => {
@@ -170,4 +171,70 @@ it('shows why filing was refused and stays open', async () => {
 	expect(merge).not.toHaveBeenCalled();
 	// Still open, and the action can be tried again.
 	expect(file).not.toBeDisabled();
+});
+
+/** The pressed chip in the Name row. */
+function pressedName() {
+	return within(screen.getByRole('group', { name: 'Name' }))
+		.getAllByRole('button')
+		.find((chip) => chip.getAttribute('aria-pressed') === 'true')
+		?.textContent?.trim();
+}
+
+it('starts on the fuller name and sends it with the merge', async () => {
+	const { merge, onMerged } = openPair([
+		org('a', 'USMC'),
+		org('b', 'United States Marine Corps'),
+		org('c', 'Marine Corps')
+	]);
+	merge.mockResolvedValue({ kept: 'a', merged: ['b', 'c'], failed: [] });
+	await screen.findByRole('button', { name: 'Merge 3 into one' });
+	expect(screen.getByText('Other names stay as also known as.')).toBeTruthy();
+	// Every name is on offer once, the kept entry's first.
+	expect(
+		within(screen.getByRole('group', { name: 'Name' }))
+			.getAllByRole('button')
+			.map((chip) => chip.textContent?.trim())
+	).toEqual(['USMC', 'United States Marine Corps', 'Marine Corps']);
+	expect(pressedName()).toBe('United States Marine Corps');
+	await fireEvent.click(screen.getByRole('button', { name: 'Merge 3 into one' }));
+	await waitFor(() => expect(onMerged).toHaveBeenCalled());
+	expect(merge).toHaveBeenCalledExactlyOnceWith('a', ['b', 'c'], 'United States Marine Corps');
+});
+
+it('sends the name you press, and no name when it is the kept one', async () => {
+	const { merge, onMerged } = openPair([org('a', 'USMC'), org('b', 'Marine Corps')]);
+	merge.mockResolvedValue({ kept: 'a', merged: ['b'], failed: [] });
+	await screen.findByRole('button', { name: 'Merge 2 into one' });
+	expect(pressedName()).toBe('Marine Corps');
+	await fireEvent.click(screen.getByRole('button', { name: 'USMC' }));
+	expect(pressedName()).toBe('USMC');
+	await fireEvent.click(screen.getByRole('button', { name: 'Merge 2 into one' }));
+	await waitFor(() => expect(onMerged).toHaveBeenCalled());
+	// The kept entry already has that name: nothing to send.
+	expect(merge).toHaveBeenCalledExactlyOnceWith('a', ['b']);
+});
+
+it('follows the entry you keep until you press a name, and hides the row for one name', async () => {
+	// Neither name is fuller, so the name follows whichever entry is kept.
+	const { merge, onMerged } = openPair([org('a', 'Acme Inc'), org('b', 'Acme LLC')]);
+	merge.mockResolvedValue({ kept: 'b', merged: ['a'], failed: [] });
+	await screen.findByRole('button', { name: 'Merge 2 into one' });
+	expect(pressedName()).toBe('Acme Inc');
+	await fireEvent.click(screen.getByRole('radio', { name: 'Keep Acme LLC' }));
+	expect(pressedName()).toBe('Acme LLC');
+	// A pressed chip stays through a change of the entry to keep.
+	await fireEvent.click(screen.getByRole('button', { name: 'Acme Inc' }));
+	await fireEvent.click(screen.getByRole('radio', { name: 'Keep Acme Inc' }));
+	await fireEvent.click(screen.getByRole('radio', { name: 'Keep Acme LLC' }));
+	expect(pressedName()).toBe('Acme Inc');
+	await fireEvent.click(screen.getByRole('button', { name: 'Merge 2 into one' }));
+	await waitFor(() => expect(onMerged).toHaveBeenCalled());
+	expect(merge).toHaveBeenCalledExactlyOnceWith('b', ['a'], 'Acme Inc');
+	cleanup();
+
+	// Two entries with one name: nothing to choose.
+	openPair([person('a', 'Craig', 1), person('b', 'Craig', 0)]);
+	await screen.findByRole('button', { name: 'Merge 2 into one' });
+	expect(screen.queryByRole('group', { name: 'Name' })).toBeNull();
 });

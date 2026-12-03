@@ -78,7 +78,9 @@ function formatGoalProgress(goal: GoalProgress, stableDates = false): string {
 function formatTaskDateForPrompt(
 	label: 'due' | 'starts',
 	timestamp: string | null,
-	context?: TaskPromptContext
+	context?: TaskPromptContext,
+	/** The stored plain date (no time), when the task has one. */
+	plainDate?: string | null
 ): string | null {
 	if (!timestamp || !context) return null;
 
@@ -86,7 +88,7 @@ function formatTaskDateForPrompt(
 	if (Number.isNaN(parsed.getTime())) return null;
 
 	// A plain due date keeps the day it was set for, even from another timezone.
-	const plainDay = label === 'due' ? endOfDayCalendarDate(timestamp) : null;
+	const plainDay = plainDate ?? (label === 'due' ? endOfDayCalendarDate(timestamp) : null);
 	const localDate = plainDay ?? formatInTimeZone(parsed, context.timezone, 'yyyy-MM-dd');
 	const displayDate = plainDay
 		? format(parseISO(`${plainDay}T12:00:00`), 'MMM d')
@@ -128,8 +130,8 @@ function formatTaskForPrompt(
 	const workModeStr = workMode ? ` (${workMode})` : '';
 	const projectStr = projectName ? ` | ${projectName}` : '';
 	const timing = [
-		formatTaskDateForPrompt('due', task.due_at, context),
-		formatTaskDateForPrompt('starts', task.start_at, context)
+		formatTaskDateForPrompt('due', task.due_at, context, task.due_date),
+		formatTaskDateForPrompt('starts', task.start_at, context, task.start_date)
 	]
 		.filter(Boolean)
 		.join('; ');

@@ -42,6 +42,19 @@ import type {
 	KnowledgeOrgContextPerson,
 	KnowledgeOrgTie
 } from '@buildos/shared-agent-ops/knowledge';
+import type {
+	TidyApplyInput,
+	TidyApplyResult,
+	TidyProposal,
+	TidyUndoResult
+} from '@buildos/shared-agent-ops/knowledge';
+
+/** Look-alike organizations, grouped. `entry_id` is the card a tidy-up would start from. */
+export interface KnowledgeTidyGroups {
+	total: number;
+	groups: Array<{ entry_id: string; names: string[]; size: number }>;
+}
+export type { TidyApplyInput, TidyApplyResult, TidyProposal, TidyUndoResult };
 import { requireApiData } from '$lib/utils/api-client-helpers';
 import type { ResearchTrayPayload } from './research-tray';
 import type { EntityShares } from './sharing-types';
@@ -456,6 +469,31 @@ export const knowledgeApi = {
 			{ signal }
 		);
 	},
+	/** Free: how many tidy-ups are left today and what one costs. */
+	tidyStatus(id: string, signal?: AbortSignal) {
+		return call<{ runs_left: number; daily_runs: number; estimate_usd: number }>(
+			`/api/knowledge/entities/${id}/tidy`,
+			{ signal }
+		);
+	},
+	/** PAID (a fraction of a cent): reads around one organization and proposes a tidy-up. */
+	tidy(id: string, signal?: AbortSignal) {
+		return call<{ proposal: TidyProposal; cost_usd: number; runs_left: number }>(
+			`/api/knowledge/entities/${id}/tidy`,
+			{ method: 'POST', signal }
+		);
+	},
+	/** Apply what was ticked on the tidy-up screen, as one batch. */
+	applyTidy(input: TidyApplyInput) {
+		return call<TidyApplyResult>(`/api/knowledge/tidy/apply`, json(input));
+	},
+	undoTidy(batchId: string) {
+		return call<TidyUndoResult>(`/api/knowledge/tidy/${batchId}/undo`, { method: 'POST' });
+	},
+	/** Free: organizations that look like the same thing under several names, biggest first. */
+	tidyGroups(signal?: AbortSignal) {
+		return call<KnowledgeTidyGroups>(`/api/knowledge/tidy/groups`, { signal });
+	},
 	setFactStatus(id: string, status: 'active' | 'retracted' | 'disputed') {
 		return call<{ ok: true }>(`/api/knowledge/facts/${id}`, {
 			...json({ status }),
@@ -545,8 +583,9 @@ export const knowledgeApi = {
 	reviewDetail(id: string) {
 		return call<KnowledgeReviewDetail>(`/api/knowledge/merge?detail=${id}`);
 	},
-	merge(keep: string, merge: string) {
-		return call<Record<string, unknown>>(`/api/knowledge/merge`, json({ keep, merge }));
+	/** `name`: what to call the combined entry, when it is not the kept entry's own name. */
+	merge(keep: string, merge: string, name?: string) {
+		return call<Record<string, unknown>>(`/api/knowledge/merge`, json({ keep, merge, name }));
 	},
 	/** What folding these entries together would move, and which one to keep. */
 	mergePreview(ids: string[]) {
@@ -554,12 +593,12 @@ export const knowledgeApi = {
 			`/api/knowledge/merge?ids=${ids.map(encodeURIComponent).join(',')}`
 		);
 	},
-	mergeMany(keep: string, merge: string[]) {
+	mergeMany(keep: string, merge: string[], name?: string) {
 		return call<{
 			kept: string;
 			merged: string[];
 			failed: Array<{ id: string; error: string }>;
-		}>(`/api/knowledge/merge`, json({ keep, merge }));
+		}>(`/api/knowledge/merge`, json({ keep, merge, name }));
 	},
 	/** "Not this one": retract a research run's details and remember what the entry is not. */
 	rejectResearch(entityId: string, runId: string) {

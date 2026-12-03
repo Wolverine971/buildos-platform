@@ -61,15 +61,24 @@ interface Pending {
 	timer: ReturnType<typeof setTimeout>;
 }
 
-/** In a merge, the entry with more behind it survives: records first, then people. */
+const wordCount = (name: string) => name.trim().split(/\s+/).filter(Boolean).length;
+
+/**
+ * In a merge, the entry with more behind it survives: records first, then people, then the
+ * fuller name.
+ */
 export function mergeSurvivor(card: KnowledgeCleanupEntry, other: CleanupOther): 'card' | 'other' {
 	const cardRecords = card.tasks + card.documents;
 	const otherRecords = other.records ?? 0;
 	if (cardRecords !== otherRecords) return cardRecords > otherRecords ? 'card' : 'other';
 	const otherPeople = other.people ?? 0;
 	if (card.people !== otherPeople) return card.people > otherPeople ? 'card' : 'other';
-	// Nothing tells them apart: the shorter name is usually the one people say.
-	return card.name.length <= other.name.length ? 'card' : 'other';
+	// Nothing else tells them apart: keep the fuller name ("United States Marine Corps" over
+	// "Marine Corps"), more words first, then more letters. The other name stays findable.
+	const cardWords = wordCount(card.name);
+	const otherWords = wordCount(other.name);
+	if (cardWords !== otherWords) return cardWords > otherWords ? 'card' : 'other';
+	return card.name.trim().length >= other.name.trim().length ? 'card' : 'other';
 }
 
 export class CleanupSession {

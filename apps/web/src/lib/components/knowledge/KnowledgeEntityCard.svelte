@@ -14,6 +14,8 @@
 	breadcrumb, one People list for it and everything filed under it, saved contacts whose name
 	carries its name, and "Show connections" (the map). All of that comes from one extra read
 	(the tree); when it is missing or fails the card shows exactly what it did before.
+	"Tidy up…" on your own organization opens KnowledgeTidyDialog: one list of the entries that
+	are the same thing or belong under it, to approve in one go.
 -->
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
@@ -30,6 +32,7 @@
 		Globe,
 		Info,
 		Linkedin,
+		ListChecks,
 		Loader2,
 		Lock,
 		MessageSquare,
@@ -165,6 +168,7 @@
 	let namesAnswered = $state.raw<Set<string>>(new Set());
 	let namesBusy = $state(false);
 	let mapOpen = $state(false);
+	let tidyOpen = $state(false);
 	let confirmDelete = $state(false);
 	let confirmNotThis = $state(false);
 	let rejecting = $state(false);
@@ -1409,6 +1413,16 @@
 					{/if}
 				</button>
 			{/if}
+			{#if isOwn && entity.kind === 'org'}
+				<button
+					type="button"
+					class={footerLink}
+					title="Find the entries that are the same thing or belong under it, and approve one list"
+					onclick={() => (tidyOpen = true)}
+				>
+					<ListChecks class="h-3.5 w-3.5" aria-hidden="true" /> Tidy up…
+				</button>
+			{/if}
 			{#if isOwn}
 				{#if onMerge && !entity.is_self}
 					<button
@@ -1507,12 +1521,39 @@
 				</div>
 			</Modal>
 		{/if}
+
+		{#if tidyOpen}
+			<!-- Loaded on first use, like the map. -->
+			{#await import('./KnowledgeTidyDialog.svelte') then { default: KnowledgeTidyDialog }}
+				<KnowledgeTidyDialog
+					entity={{ id: entity.id, name: entity.name }}
+					onClose={() => (tidyOpen = false)}
+					onDone={() => {
+						void load(entityId, true);
+						onChanged?.();
+					}}
+				/>
+			{:catch}
+				<Modal
+					isOpen={true}
+					onClose={() => (tidyOpen = false)}
+					title="Tidy up"
+					size="sm"
+					customClasses="knowledge-map-modal"
+				>
+					<p class="p-4 text-sm text-muted-foreground">
+						Tidy up did not load. Close this and try again.
+					</p>
+				</Modal>
+			{/await}
+		{/if}
 	{/if}
 </div>
 
 <style>
 	/* The card can sit in a floating popover, which is layered above dialogs (z-index 10001).
-	   The map opens from inside that popover, so its dialog has to sit above it. */
+	   The map opens from inside that popover, so its dialog has to sit above it. (The "Tidy up
+	   did not load" notice borrows the class for the same reason.) */
 	:global(body > .modal-root:has(.knowledge-map-modal)) {
 		z-index: 10002;
 	}

@@ -1,6 +1,6 @@
 // packages/shared-agent-ops/src/knowledge/similar-orgs.test.ts
 import { describe, expect, it } from 'vitest';
-import { buildOrgIndex, compareOrgNames, findSimilarOrgs } from './similar-orgs';
+import { buildOrgIndex, compareOrgNames, findSimilarOrgs, groupSimilarOrgs } from './similar-orgs';
 
 const org = (name: string) => ({ id: name, name });
 const rule = (a: string, b: string) => compareOrgNames(org(a), org(b))?.rule ?? null;
@@ -57,6 +57,53 @@ describe('compareOrgNames', () => {
 		expect(rule('Navy', 'Air Force')).toBeNull();
 		expect(rule('Blue Water', 'Water Blue')).toBeNull();
 	});
+
+	it('matches a name with and without a country lead-in', () => {
+		for (const [a, b] of [
+			['Marine Corps', 'US Marine Corps'],
+			['Marine Corps', 'United States Marine Corps'],
+			['US Marine Corps', 'United States Marine Corps'],
+			['Army', 'US Army'],
+			['Navy', 'US Navy'],
+			['Navy', 'U.S. Navy'],
+			['Air Force', 'United States Air Force'],
+			['Air Force', 'The United States Air Force'],
+			['Coast Guard', 'USA Coast Guard'],
+			['Peace Corps', 'United States of America Peace Corps']
+		] as const) {
+			expect([a, b, compareOrgNames(org(a), org(b))]).toEqual([
+				a,
+				b,
+				{ rule: 'same_name', reason: 'Same name, written differently', score: 0.9 }
+			]);
+			expect(rule(b, a)).toBe('same_name');
+		}
+	});
+
+	it('matches a name whose last word is plural in one and not the other', () => {
+		expect(rule('US Army Reserves', 'United States Army Reserve')).toBe('same_name');
+		expect(rule('Army Reserve', 'Army Reserves')).toBe('same_name');
+		// Only the last word, only one "s", and never a short or "-ss" word.
+		expect(rule('Glass', 'Glas')).toBeNull();
+		expect(rule('Bus', 'Bu')).toBeNull();
+		expect(rule('Systems Group', 'System Group')).toBeNull();
+	});
+
+	it('needs the whole name to be the same once the lead-in is gone', () => {
+		expect(rule('US Steel', 'Steel City')).toBeNull();
+		expect(rule('US Army', 'US Navy')).toBeNull();
+		// A longer name is still "may be short for", as before, never "same name".
+		expect(rule('Marine Corps', 'Marine Corps Recruiting')).toBe('longer_name');
+		expect(rule('US Marine Corps', 'Marine Corps Recruiting')).toBeNull();
+	});
+
+	it('keeps the words of a name that is only the lead-in', () => {
+		expect(rule('US', 'USA')).toBeNull();
+		expect(rule('US', 'United States')).toBeNull();
+		expect(rule('United States', 'United States of America')).toBe('longer_name');
+		expect(rule('US', 'US Army')).toBe('longer_name');
+		expect(rule('United States', 'Army')).toBeNull();
+	});
 });
 
 describe('buildOrgIndex', () => {
@@ -109,6 +156,124 @@ describe('buildOrgIndex', () => {
 				.sort();
 			expect(similar(target.name, 50).sort()).toEqual(expected);
 		}
+	});
+});
+
+describe('buildOrgIndex with country lead-ins and plurals', () => {
+	const names = [
+		'Marine Corps',
+		'US Marine Corps',
+		'United States Marine Corps',
+		'Marine Corps Recruiting',
+		'Army',
+		'US Army',
+		'US Army Reserves',
+		'United States Army Reserve',
+		'Navy',
+		'U.S. Navy',
+		'Air Force',
+		'United States Air Force',
+		'US',
+		'United States',
+		'US Steel',
+		'Steel City',
+		'Glass',
+		'Glas'
+	];
+	const orgs = names.map(org);
+	const index = buildOrgIndex(orgs);
+	const similar = (name: string) => index.similarTo(name, { limit: 50 }).map((m) => m.name);
+
+	it('brings the lead-in and plural look-alikes together', () => {
+		expect(similar('Marine Corps')).toEqual([
+			'United States Marine Corps',
+			'US Marine Corps',
+			'Marine Corps Recruiting'
+		]);
+		expect(similar('United States Army Reserve')).toContain('US Army Reserves');
+		expect(similar('Air Force')).toEqual(['United States Air Force']);
+		expect(similar('Steel City')).toEqual([]);
+		expect(similar('Glass')).toEqual([]);
+	});
+
+	it('agrees with a full pairwise comparison', () => {
+		for (const target of orgs) {
+			const expected = orgs
+				.filter((other) => compareOrgNames(target, other))
+				.map((other) => other.name)
+				.sort();
+			expect([target.name, similar(target.name).sort()]).toEqual([target.name, expected]);
+		}
+	});
+});
+
+describe('groupSimilarOrgs', () => {
+	it('puts a chain of look-alikes in one group, even when its ends do not match', () => {
+		// TRNN ~ The Real News Network ~ Real News Network Inc, but TRNN is not the last one.
+		expect(rule('TRNN', 'Real News Network Inc')).toBeNull();
+		const groups = groupSimilarOrgs(
+			['TRNN', 'Anduril', 'Real News Network Inc', 'The Real News Network'].map(org)
+		);
+		expect(groups).toEqual([
+			{
+				ids: ['Real News Network Inc', 'The Real News Network', 'TRNN'],
+				names: ['Real News Network Inc', 'The Real News Network', 'TRNN'],
+				// The closest pair: the same name, one with a company ending.
+				top: 'ending'
+			}
+		]);
+	});
+
+	it('splits a chain at a pair the user said is different, asked either way round', () => {
+		const list = ['TRNN', 'Real News Network Inc', 'The Real News Network'].map(org);
+		for (const [first, second] of [
+			['TRNN', 'The Real News Network'],
+			['The Real News Network', 'TRNN']
+		] as const) {
+			const groups = groupSimilarOrgs(list, {
+				exclude: (a, b) => a === first && b === second
+			});
+			expect(groups.map((group) => group.names)).toEqual([
+				['Real News Network Inc', 'The Real News Network']
+			]);
+		}
+		// With both links vetoed nothing is left to group.
+		expect(groupSimilarOrgs(list, { exclude: () => true })).toEqual([]);
+	});
+
+	it('returns nothing when no two names look alike', () => {
+		expect(groupSimilarOrgs(['Anduril', 'Palantir', 'Navy', 'Air Force'].map(org))).toEqual([]);
+		expect(groupSimilarOrgs([])).toEqual([]);
+	});
+
+	it('leaves weak look-alikes out unless asked for them', () => {
+		const list = ['First', 'First American'].map(org);
+		expect(groupSimilarOrgs(list)).toEqual([]);
+		expect(groupSimilarOrgs(list, { minScore: 0.4 }).map((group) => group.names)).toEqual([
+			['First', 'First American']
+		]);
+	});
+
+	it('lists the biggest group first, then by name, with ids lined up with names', () => {
+		const groups = groupSimilarOrgs([
+			{ id: 'n2', name: 'US Navy' },
+			{ id: 'm3', name: 'United States Marine Corps' },
+			{ id: 'a1', name: 'Army' },
+			{ id: 'm1', name: 'Marine Corps' },
+			{ id: 'a2', name: 'US Army' },
+			{ id: 'n1', name: 'Navy' },
+			{ id: 'm2', name: 'US Marine Corps' },
+			{ id: 'x', name: 'Anduril' }
+		]);
+		expect(groups).toEqual([
+			{
+				ids: ['m1', 'm3', 'm2'],
+				names: ['Marine Corps', 'United States Marine Corps', 'US Marine Corps'],
+				top: 'same_name'
+			},
+			{ ids: ['a1', 'a2'], names: ['Army', 'US Army'], top: 'same_name' },
+			{ ids: ['n1', 'n2'], names: ['Navy', 'US Navy'], top: 'same_name' }
+		]);
 	});
 });
 

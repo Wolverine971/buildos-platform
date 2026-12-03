@@ -113,13 +113,36 @@ describe('mergeSurvivor', () => {
 		).toBe('other');
 	});
 
-	it('keeps the shorter name when nothing else tells them apart', () => {
+	it('keeps the fuller name when nothing else tells them apart', () => {
+		// More words wins, whichever side it is on.
 		expect(
 			mergeSurvivor(entry('The Cadre Training', { tasks: 0 }), { id: 'c', name: 'The Cadre' })
-		).toBe('other');
+		).toBe('card');
 		expect(
 			mergeSurvivor(entry('The Cadre', { tasks: 0 }), { id: 'c', name: 'The Cadre Training' })
+		).toBe('other');
+		expect(
+			mergeSurvivor(entry('Marine Corps', { tasks: 0 }), {
+				id: 'm',
+				name: 'United States Marine Corps'
+			})
+		).toBe('other');
+		// More words beats more letters: "US Marine Corps" over "Marine Corporation".
+		expect(
+			mergeSurvivor(entry('Marine Corporation', { tasks: 0 }), {
+				id: 'm',
+				name: 'US Marine Corps'
+			})
+		).toBe('other');
+		// Same number of words: the longer name.
+		expect(
+			mergeSurvivor(entry('Army Reserve', { tasks: 0 }), { id: 'a', name: 'Army Reserves' })
+		).toBe('other');
+		expect(
+			mergeSurvivor(entry('Army Reserves', { tasks: 0 }), { id: 'a', name: 'Army Reserve' })
 		).toBe('card');
+		// Nothing at all to choose by: the card stays.
+		expect(mergeSurvivor(entry('Desk', { tasks: 0 }), { id: 'd', name: 'Dask' })).toBe('card');
 	});
 });
 

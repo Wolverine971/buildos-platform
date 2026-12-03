@@ -140,6 +140,12 @@
   pointing at the repo still reads it. Work around it from a scratch folder holding only
   `supabase/.temp/*` (and `supabase/migrations/<file>` for `migration repair`), with
   `--workdir <scratch>`; tell DJ the line needs a name.
+- Task and milestone dates without a time are plain dates: `onto_tasks.due_date` / `start_date`
+  and `onto_milestones.due_date` (2026-12-03) hold the day; `due_at` / `start_at` still hold the
+  setter's end-of-day / midnight instant. A query that lists columns must include the plain date
+  next to the instant, and "overdue" for a plain date means its day has ended in the viewer's
+  zone (`isPastDue` in shared-agent-ops civil-date, `onto_is_past_due` in SQL). A trigger fills
+  the plain date for writers that only send the instant; RPC payloads may send it explicitly.
 - Never modify a committed migration file, even an unapplied one:
   `scripts/database/check-migration-ledger.mjs` fails the push. If an edit already shipped, leave
   it; reverting is another modification and fails again. Add a new file instead.
@@ -151,6 +157,9 @@
   `&& supabase migration repair` after a pipe: grep the output for `ERROR` first. A failed apply
   recorded as applied is undone with `supabase migration repair --status reverted <v> --linked`.
 - `db:rehearse` is schema-only: check SQL must seed its own vocabulary rows.
+- In a check file, a `pg_temp` helper called after `SET LOCAL ROLE authenticated` fails with
+  `permission denied for function`: new functions go to no one by default. `GRANT EXECUTE` on the
+  helper to the roles the check switches to.
 - `pnpm db:rehearse` fails with `pg_dump … No route to host` when the network has no IPv6 route
   (the direct database host is IPv6 only) and the 24 h snapshot has expired. Reuse the saved
   one with `--max-age-hours 72`; the first line of output lists which newer migrations it lacks.
@@ -159,6 +168,10 @@
   database). Wait and retry. If the 502 came from the query step of a real apply, check what
   exists before running the file again: it may have run.
 - `supabase db query -f` with several statements prints only the last result. One SELECT per file.
+- Code that ships before its migration: a signed-in client's INSERT into a table that is not
+  there yet comes back as an error with no `code` and no message (`{}`), while a SELECT on the
+  same table gives `42P01` and a missing function gives `PGRST202`. Probe with a read before
+  the first write (see `applyTidy` in `tidy-store.ts`); unit fakes should return `{}` too.
 - The disposable rehearsal creates a bare `service_role`. In rollback-only fixtures that exercise it,
   use `ALTER ROLE service_role BYPASSRLS` inside the transaction to match hosted permissions.
 - PostgREST: `update` + `.or()` + `.select()` returns 42703, and an `or` filter applies to the

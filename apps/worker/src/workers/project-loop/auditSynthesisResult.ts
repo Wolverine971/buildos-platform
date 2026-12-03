@@ -1,14 +1,16 @@
 // apps/worker/src/workers/project-loop/auditSynthesisResult.ts
-import type {
-	JsonObject,
-	ProjectAuditDeliveryConfidence,
-	ProjectAuditDimension,
-	ProjectAuditDimensionKey,
-	ProjectAuditEvidenceRef,
-	ProjectAuditRecommendation,
-	ProjectAuditSuggestionRole
+import {
+	type JsonObject,
+	PROJECT_AUDIT_RECOMMENDATION_CHANGES,
+	type ProjectAuditDeliveryConfidence,
+	type ProjectAuditDimension,
+	type ProjectAuditDimensionKey,
+	type ProjectAuditEvidenceRef,
+	type ProjectAuditRecommendation,
+	type ProjectAuditSuggestionRole
 } from '@buildos/shared-types';
 import {
+	auditCatalogDocumentId,
 	auditProse,
 	compactAuditText,
 	sanitizeAuditEvidenceRefs,
@@ -69,6 +71,9 @@ type RawAuditRecommendation = {
 	dimension?: unknown;
 	target_entity_type?: unknown;
 	target_entity_id?: unknown;
+	change?: unknown;
+	move_to_document_id?: unknown;
+	owner_must_decide?: unknown;
 	evidence?: unknown;
 	evidence_refs?: unknown;
 };
@@ -116,6 +121,30 @@ function asRecommendationRole(value: unknown): ProjectAuditSuggestionRole | null
 function asRecommendationPriority(value: unknown): 'low' | 'medium' | 'high' | null {
 	const priority = asString(value);
 	return priority === 'low' || priority === 'medium' || priority === 'high' ? priority : null;
+}
+
+/**
+ * The change a recommendation carries, read only from its structured fields, never from its
+ * title or summary. `change` must be one of the listed values; "none", a missing value or
+ * anything else means advice with no change. A move keeps its destination only when it names
+ * a catalog document. The owner decides unless the model answered `false` outright, so a
+ * missing or malformed flag can never let a change through unasked.
+ */
+export function readAuditRecommendationChange(
+	record: { change?: unknown; move_to_document_id?: unknown; owner_must_decide?: unknown },
+	catalog: ProjectAuditEvidenceRef[]
+): Pick<ProjectAuditRecommendation, 'change' | 'move_to_document_id' | 'owner_must_decide'> {
+	const change = PROJECT_AUDIT_RECOMMENDATION_CHANGES.find((value) => value === record.change);
+	if (!change) return {};
+	const destination =
+		change === 'move_document'
+			? auditCatalogDocumentId(record.move_to_document_id, catalog)
+			: null;
+	return {
+		change,
+		...(destination ? { move_to_document_id: destination } : {}),
+		owner_must_decide: record.owner_must_decide !== false
+	};
 }
 
 function sanitizeAuditFindings(value: unknown, catalog: ProjectAuditEvidenceRef[]): JsonObject[] {
@@ -262,7 +291,8 @@ function sanitizeAuditRecommendations(
 					: {}),
 				...(asString(record.target_entity_id)
 					? { target_entity_id: asString(record.target_entity_id)! }
-					: {})
+					: {}),
+				...readAuditRecommendationChange(record, catalog)
 			};
 		})
 		.filter((item): item is ProjectAuditRecommendation => Boolean(item))
@@ -459,6 +489,8 @@ export function applyCompleteAuditSynthesis(
 			recommendations.length - explicitRecommendations.length
 		),
 		actionable_recommendation_count: recommendations.length,
+		// Recommendations that carry a change; only these can become Inbox items.
+		change_recommendation_count: recommendations.filter((item) => item.change).length,
 		cleared_deterministic_recommendation_count:
 			packet.recommendations.length - retainedDeterministicRecommendations.length
 	};

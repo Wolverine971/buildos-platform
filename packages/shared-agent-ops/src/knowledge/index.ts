@@ -20,6 +20,8 @@ export * from './mention-sync';
 export * from './spend';
 export * from './connections';
 export * from './org-tree';
+export * from './tidy';
+export * from './tidy-store';
 export * from './guided-search';
 export * from './place-names';
 export * from './company-lookup';

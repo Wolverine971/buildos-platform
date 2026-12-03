@@ -35,6 +35,7 @@ import {
 	computeCardPlan,
 	readyTreeCard
 } from './document-tree-card.helpers';
+import { writeRunNote } from '../harness/run-notes';
 
 type Doc = { key: string; title: string; body: string; under?: string; sop?: 'loose' | 'nested' };
 
@@ -307,6 +308,7 @@ export const documentTreeGroupSopsScenario: Scenario = {
 					flags: result.warnings.map((issue) => issue.message),
 					problems
 				};
+				writeRunNote('rearrange plan', seed.notes.plan as Record<string, unknown>);
 				if (problems.length > 0) {
 					throw new Error(
 						`[assert] the proposed plan misses the request:\n- ${problems.join('\n- ')}`

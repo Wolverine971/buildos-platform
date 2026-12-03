@@ -18,6 +18,7 @@ import type { ScenarioContext, TurnResult } from '../harness/types';
 import { getToolExecutions, type DocumentTreeNode } from '../harness/telemetry';
 import { createAuthenticatedHarnessFetch } from '../harness/worker-client';
 import { findReadyProposalCard } from './workspace-chat/fixture';
+import { writeRunNote } from '../harness/run-notes';
 
 export const PROPOSE_DOCUMENT_TREE_TOOL = 'propose_document_tree';
 
@@ -27,20 +28,24 @@ export type TreeCard = {
 	payload: DocumentTreeProposalPayloadV1;
 };
 
+/** Leaves may have no `children` array: the engine's computed tree omits it. */
 export function collectDocumentParents(
-	nodes: DocumentTreeNode[],
+	nodes: DocumentTreeNode[] | undefined,
 	parentId: string | null = null,
 	result = new Map<string, string>()
 ): Map<string, string> {
-	for (const node of nodes) {
+	for (const node of nodes ?? []) {
 		if (parentId) result.set(node.id, parentId);
 		collectDocumentParents(node.children, node.id, result);
 	}
 	return result;
 }
 
-export function collectDocumentIds(nodes: DocumentTreeNode[], result: string[] = []): string[] {
-	for (const node of nodes) {
+export function collectDocumentIds(
+	nodes: DocumentTreeNode[] | undefined,
+	result: string[] = []
+): string[] {
+	for (const node of nodes ?? []) {
 		result.push(node.id);
 		collectDocumentIds(node.children, result);
 	}
@@ -73,6 +78,22 @@ export async function readyTreeCard(turn: TurnResult, ctx: ScenarioContext): Pro
 					'(no result)')
 		);
 	}
+	writeRunNote('rearrange card', {
+		tools: turn.toolCalls.map((call) => call.function.name),
+		reply: turn.assistantText,
+		note: payload.note,
+		counts: payload.view.counts,
+		lines: payload.view.lines.map(
+			(line) =>
+				`${'  '.repeat(line.depth)}${line.title}` +
+				(line.mark === 'new'
+					? ' [new folder]'
+					: line.mark === 'moved'
+						? ` [moved from ${line.from ?? 'top level'}]`
+						: '')
+		),
+		flags: payload.view.flags.map((flag) => flag.message)
+	});
 	return {
 		cardId: String(envelope.card_id),
 		sessionId: String(action?.session_id ?? turn.sessionId),

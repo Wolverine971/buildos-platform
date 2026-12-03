@@ -360,8 +360,46 @@ describe('PATCH /api/onto/tasks/[id] completion sync behavior', () => {
 			priority: 4,
 			type_key: 'task.review.qa',
 			start_at: '2026-04-20T00:00:00.000Z',
-			due_at: '2026-04-21T23:59:59.000Z'
+			due_at: '2026-04-21T23:59:59.000Z',
+			// Bare days are plain dates: the same day for every teammate.
+			start_date: '2026-04-20',
+			due_date: '2026-04-21'
 		});
+	});
+
+	it('saves a clock time with no plain date, so it is not shown as a whole day', async () => {
+		const supabase = createSupabaseMock({
+			existingTask: {
+				id: 'task1',
+				project_id: 'proj1',
+				title: 'Task',
+				type_key: 'task.default',
+				state_key: 'todo',
+				props: {},
+				project: { id: 'proj1', created_by: 'actor1' }
+			}
+		});
+
+		const { PATCH } = await routeModule;
+		const response = await PATCH({
+			params: { id: 'task1' },
+			request: new Request('http://localhost/api/onto/tasks/task1', {
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ due_at: '2026-04-21T17:00:00.000Z' })
+			}),
+			locals: {
+				supabase: supabase as any,
+				safeGetSession: async () => ({ user: { id: 'user1' } })
+			}
+		} as any);
+
+		expect(response.status).toBe(200);
+		expect(capturedAtomicArgs?.p_updates).toMatchObject({
+			due_at: '2026-04-21T17:00:00.000Z',
+			due_date: null
+		});
+		expect(capturedAtomicArgs?.p_updates).not.toHaveProperty('start_date');
 	});
 
 	it('returns 400 for invalid update priority before the atomic update RPC', async () => {

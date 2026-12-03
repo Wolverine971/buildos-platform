@@ -71,7 +71,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const { user } = await locals.safeGetSession();
 	if (!user) return ApiResponse.unauthorized('Authentication required');
-	let body: { keep?: string; merge?: string | string[] };
+	let body: { keep?: string; merge?: string | string[]; name?: string };
 	try {
 		body = await request.json();
 	} catch {
@@ -97,9 +97,23 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				console.warn('[knowledge] widening tags after merge failed', error);
 				return { widened: 0, records: 0 };
 			});
+		// The name the person picked for the combined entry, when it is not the kept entry's own.
+		// The old name stays findable ("also known as"). A failed rename never undoes the merge.
+		const picked = typeof body.name === 'string' ? body.name.replace(/\s+/g, ' ').trim() : '';
+		const rename = async () => {
+			if (!picked || picked.length > 160) return false;
+			try {
+				await store.updateEntity(keep, { name: picked }, { byOwner: true });
+				return true;
+			} catch (error) {
+				console.warn('[knowledge] naming the merged entry failed', error);
+				return false;
+			}
+		};
 		if (!Array.isArray(body.merge)) {
 			const merged = await store.merge(keep, merge[0]!);
-			return ApiResponse.success({ ...merged, widened: (await widen()).widened });
+			const renamed = await rename();
+			return ApiResponse.success({ ...merged, renamed, widened: (await widen()).widened });
 		}
 		const result = await store.mergeMany(keep, merge);
 		if (!result.merged.length && result.failed.length) {
@@ -111,7 +125,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				{ failed: result.failed }
 			);
 		}
-		return ApiResponse.success({ ...result, widened: (await widen()).widened });
+		const renamed = result.merged.length ? await rename() : false;
+		return ApiResponse.success({ ...result, renamed, widened: (await widen()).widened });
 	} catch (error) {
 		return knowledgeErrorResponse(error, 'Could not combine these');
 	}

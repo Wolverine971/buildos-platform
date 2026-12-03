@@ -11,6 +11,8 @@
 	"Not the same, but connected?" (tasker 174): two organizations (or two places) that look alike
 	are often one inside the other. "File under" keeps both, files the others under the kept one,
 	and stops the app asking about them again. It never merges, and its toast has Undo.
+	"Name" (tasker 174): when the entries carry different names you pick which one the combined
+	entry gets. It starts on the fuller name; the others stay as "also known as".
 -->
 <script lang="ts">
 	import Modal from '$lib/components/ui/Modal.svelte';
@@ -60,6 +62,8 @@
 
 	let { ids, initialKeep = null, onClose, onMerged, onDifferent }: Props = $props();
 
+	const uid = $props.id();
+
 	let entries = $state<KnowledgeMergeEntry[]>([]);
 	let keepId = $state<string | null>(null);
 	/** Unticked: shown, but left out of this merge. */
@@ -101,6 +105,33 @@
 		)
 	);
 	const selectedIds = $derived(new Set([keepId, ...folding.map((entry) => entry.id)]));
+	/** The name chip the user pressed. Null until they press one: then the default follows the keep. */
+	let pickedName = $state<string | null>(null);
+	/**
+	 * Every different name among the entries being combined, the kept one's first. None when the
+	 * kept entry is a shared one: its name is not yours to change.
+	 */
+	const nameOptions = $derived(
+		keep?.scope === 'private'
+			? [...new Set([keep.name, ...folding.map((entry) => entry.name)])]
+			: []
+	);
+	/** The kept entry's name, unless another is clearly fuller: more words, or as many and longer. */
+	const defaultName = $derived.by(() => {
+		const words = (name: string) => name.trim().split(/\s+/).filter(Boolean).length;
+		let best = nameOptions[0] ?? '';
+		for (const name of nameOptions.slice(1)) {
+			if (
+				words(name) > words(best) ||
+				(words(name) === words(best) && name.length > best.length)
+			)
+				best = name;
+		}
+		return best;
+	});
+	const chosenName = $derived(
+		pickedName !== null && nameOptions.includes(pickedName) ? pickedName : defaultName
+	);
 	const selectionConflicts = $derived(
 		differentPairs.some(({ a, b }) => selectedIds.has(a) && selectedIds.has(b))
 	);
@@ -289,10 +320,12 @@
 		failures = {};
 		const wanted = folding.length;
 		try {
-			const result = await knowledgeApi.mergeMany(
-				keep.id,
-				folding.map((e) => e.id)
-			);
+			// The name goes along only when it is not the kept entry's own.
+			const mergeIds = folding.map((e) => e.id);
+			const result =
+				chosenName && chosenName !== keep.name
+					? await knowledgeApi.mergeMany(keep.id, mergeIds, chosenName)
+					: await knowledgeApi.mergeMany(keep.id, mergeIds);
 			onMerged(result);
 			if (result.failed.length) {
 				// Still open: show what is left, with the reason under each one that didn't merge.
@@ -584,6 +617,30 @@
 				</button>
 			{/if}
 
+			{#if keep && folding.length && nameOptions.length > 1}
+				<div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+					<span class="text-sm text-muted-foreground" id="{uid}-name">Name</span>
+					<div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="{uid}-name">
+						{#each nameOptions as name (name)}
+							<button
+								type="button"
+								class="inline-flex min-h-8 items-center rounded-full border px-3 text-xs pressable disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {name ===
+								chosenName
+									? 'border-accent bg-accent font-medium text-accent-foreground'
+									: 'border-border bg-card text-foreground hover:bg-muted'}"
+								aria-pressed={name === chosenName}
+								disabled={merging || filing || loading}
+								onclick={() => (pickedName = name)}
+							>
+								{name}
+							</button>
+						{/each}
+					</div>
+					<span class="text-xs text-muted-foreground"
+						>Other names stay as also known as.</span
+					>
+				</div>
+			{/if}
 			{#if keep && canFile}
 				<!-- Its own bordered row, apart from the Merge button: this keeps every entry. -->
 				<div

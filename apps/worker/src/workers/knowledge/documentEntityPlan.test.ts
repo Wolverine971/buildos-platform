@@ -5,10 +5,12 @@ import { type NerSpan, type TokenLabel, spansFromTokenLabels } from './documentN
 import {
 	type DocumentEntityContext,
 	completeKnownNames,
+	joinNicknamedNames,
 	joinSplitNames,
 	pickDocumentEntities,
 	planDocumentEntityKnowledge,
-	tidyEntityName
+	tidyEntityName,
+	tidyPersonName
 } from './documentEntityPlan';
 
 describe('documentNerText', () => {
@@ -298,4 +300,330 @@ it('keeps adjacent known names and identically spelled people and organizations 
 		'person|Jordan',
 		'person|Sam Lee'
 	]);
+});
+
+// A nickname written between first and last name. Token labels are what the real model
+// (Xenova/bert-base-NER, q8) returned for these sentences on 2026-12-02: it never reads the name
+// whole. The reader once filed the person `Matt “Solo` from the first sentence.
+describe('a nickname inside a name (Matt “Solo” Solowynsky)', () => {
+	const t = (token: string, label = 'O', prob = 0.99): TokenLabel => ({ token, label, prob });
+	const lastName = (label = 'I-PER', prob = 0.99) => [
+		t('Solo', label, prob),
+		t('##wyn', 'I-PER'),
+		t('##sky', 'I-PER')
+	];
+	const sentences = {
+		curly: {
+			chunk: 'Met with Matt “Solo” Solowynsky about the range build.',
+			written: 'Matt “Solo” Solowynsky',
+			tokens: [
+				t('Met'),
+				t('with'),
+				t('Matt', 'B-PER'),
+				t('“', 'I-PER', 0.71),
+				t('Solo', 'I-PER'),
+				t('”'),
+				...lastName(),
+				t('about')
+			]
+		},
+		straight: {
+			chunk: 'Call Matt "Solo" Solowynsky tomorrow.',
+			written: 'Matt "Solo" Solowynsky',
+			tokens: [
+				t('Call'),
+				t('Matt', 'B-PER'),
+				t('"'),
+				t('Solo', 'I-PER'),
+				t('"'),
+				...lastName(),
+				t('tomorrow')
+			]
+		},
+		single: {
+			chunk: "Call Matt 'Solo' Solowynsky tomorrow.",
+			written: "Matt 'Solo' Solowynsky",
+			tokens: [
+				t('Call'),
+				t('Matt', 'B-PER'),
+				t("'"),
+				t('Solo', 'I-PER'),
+				t("'"),
+				...lastName(),
+				t('tomorrow')
+			]
+		},
+		brackets: {
+			chunk: 'Call Matt (Solo) Solowynsky tomorrow.',
+			written: 'Matt (Solo) Solowynsky',
+			tokens: [
+				t('Call'),
+				t('Matt', 'B-PER'),
+				t('('),
+				t('Solo'),
+				t(')'),
+				...lastName('B-PER', 0.7),
+				t('tomorrow')
+			]
+		}
+	};
+	const nobody: DocumentEntityContext = {
+		selfNames: [],
+		projectNames: [],
+		hiddenNames: [],
+		knownPeople: new Set()
+	};
+	const hasMatt: DocumentEntityContext = {
+		...nobody,
+		knownPeople: new Set(['matt solowynsky']),
+		knownNames: [{ kind: 'person', name: 'Matt Solowynsky' }],
+		existing: new Set(['person|matt solowynsky'])
+	};
+	const person = (chunk: string, text: string, score = 0.99): NerSpan => {
+		const start = chunk.indexOf(text);
+		return { type: 'PER', text, score, chunk: 0, start, end: start + text.length };
+	};
+	const allNames = (pick: ReturnType<typeof pickDocumentEntities>) =>
+		[...pick.kept, ...pick.dropped].map((x) => x.name);
+
+	it('the model splits the name at the nickname in every quote style', () => {
+		const read = (s: { chunk: string; tokens: TokenLabel[] }) =>
+			spansFromTokenLabels(s.chunk, s.tokens).map((span) => span.text);
+		expect(read(sentences.curly)).toEqual(['Matt “Solo', 'Solowynsky']);
+		expect(read(sentences.straight)).toEqual(['Matt', 'Solo', 'Solowynsky']);
+		expect(read(sentences.single)).toEqual(['Matt', 'Solo', 'Solowynsky']);
+		expect(read(sentences.brackets)).toEqual(['Matt', 'Solowynsky']);
+	});
+
+	it('names the person without a nickname in curly, straight or single quotes, or brackets', () => {
+		expect(tidyPersonName('Matt “Solo” Solowynsky')).toBe('Matt Solowynsky');
+		expect(tidyPersonName('Matt "Solo" Solowynsky')).toBe('Matt Solowynsky');
+		expect(tidyPersonName("Matt 'Solo' Solowynsky")).toBe('Matt Solowynsky');
+		expect(tidyPersonName('Matt ‘Solo’ Solowynsky')).toBe('Matt Solowynsky');
+		expect(tidyPersonName('Matt (Solo) Solowynsky')).toBe('Matt Solowynsky');
+		expect(tidyPersonName('Dwayne “The Rock” Johnson’s')).toBe('Dwayne Johnson');
+	});
+
+	it('cuts a person name at an unbalanced quote mark', () => {
+		expect(tidyPersonName('Matt “Solo')).toBe('Matt');
+		expect(tidyPersonName('Matt “Solo”')).toBe('Matt');
+		expect(tidyPersonName('Matt "Solo')).toBe('Matt');
+		expect(tidyPersonName("Matt 'Solo'")).toBe('Matt');
+		expect(tidyPersonName('Solo” Solowynsky')).toBe('Solo');
+		expect(tidyPersonName('“Matt Solowynsky”')).toBe('Matt Solowynsky');
+	});
+
+	it("leaves O'Brien, D'Angelo, 't Hooft and hyphenated names untouched", () => {
+		for (const name of [
+			"Conan O'Brien",
+			'Conan O’Brien',
+			"D'Angelo Russell",
+			"Gerard 't Hooft",
+			'Mary-Jane Smith-Jones',
+			'Richard Avedon'
+		])
+			expect(tidyPersonName(name)).toBe(name);
+		expect(tidyPersonName("Conan O'Brien's")).toBe("Conan O'Brien");
+	});
+
+	it('files one person named Matt Solowynsky on the existing entry, for each quote style', () => {
+		for (const style of ['curly', 'straight', 'single', 'brackets'] as const) {
+			const { chunk, tokens, written } = sentences[style];
+			const pick = pickDocumentEntities(
+				spansFromTokenLabels(chunk, tokens),
+				[chunk],
+				[],
+				hasMatt,
+				{ minMentions: 1 }
+			);
+			expect(pick.kept, style).toEqual([
+				expect.objectContaining({
+					kind: 'person',
+					name: 'Matt Solowynsky',
+					mentions: 1,
+					writtenAs: [written]
+				})
+			]);
+			expect(pick.kept[0]!.quote, style).toContain(written);
+			expect(pick.dropped, style).toEqual([]);
+		}
+	});
+
+	it('files a new person without the nickname when the user has no entry yet', () => {
+		for (const style of ['curly', 'straight', 'single'] as const) {
+			const { chunk, tokens } = sentences[style];
+			const pick = pickDocumentEntities(
+				spansFromTokenLabels(chunk, tokens),
+				[chunk],
+				[],
+				nobody,
+				{ minMentions: 1 }
+			);
+			expect(allNames(pick), style).toEqual(['Matt Solowynsky']);
+			expect(pick.kept, style).toHaveLength(1);
+		}
+	});
+
+	it('joins the nickname span and the last name when they arrive as separate spans', () => {
+		// The reported shape: "Matt “Solo" then "Solowynsky", with `” ` between them.
+		const curly = sentences.curly.chunk;
+		const two = joinNicknamedNames(
+			[person(curly, 'Matt “Solo', 0.9), person(curly, 'Solowynsky', 0.7)],
+			[curly]
+		);
+		expect(two.map((s) => [s.type, s.text, curly.slice(s.start, s.end)])).toEqual([
+			['PER', 'Matt “Solo” Solowynsky', 'Matt “Solo” Solowynsky']
+		]);
+		expect(two[0]!.score).toBeCloseTo(0.8);
+
+		// First name, nickname and last name as three spans; the nickname is not kept on its own.
+		const straight = sentences.straight.chunk;
+		const three = joinNicknamedNames(
+			[
+				person(straight, 'Matt'),
+				{ ...person(straight, 'Solo'), type: 'MISC' },
+				person(straight, 'Solowynsky')
+			],
+			[straight]
+		);
+		expect(three.map((s) => s.text)).toEqual(['Matt "Solo" Solowynsky']);
+
+		// The last name's span starts at the closing mark (what the model did here).
+		const rock = "Dwayne “The Rock” Johnson and Conan O'Brien met.";
+		const pick = pickDocumentEntities(
+			[
+				person(rock, 'Dwayne'),
+				person(rock, 'The Rock'),
+				person(rock, '” Johnson'),
+				person(rock, "Conan O'Brien")
+			],
+			[rock],
+			[],
+			nobody,
+			{ minMentions: 1 }
+		);
+		expect(allNames(pick).sort()).toEqual(["Conan O'Brien", 'Dwayne Johnson']);
+	});
+
+	it('keeps two people apart around a quoted word the model did not mark as a name', () => {
+		const chunk = 'Ask Matt "why" Sarah Jones left.';
+		const spans = [person(chunk, 'Matt'), person(chunk, 'Sarah Jones')];
+		expect(joinNicknamedNames(spans, [chunk]).map((s) => s.text)).toEqual([
+			'Matt',
+			'Sarah Jones'
+		]);
+	});
+
+	it('counts a nicknamed name in the title as a heading mention', () => {
+		const { chunk, tokens, written } = sentences.curly;
+		const pick = pickDocumentEntities(
+			spansFromTokenLabels(chunk, tokens),
+			[chunk],
+			[`Call with ${written}`],
+			nobody
+		);
+		expect(pick.kept).toEqual([
+			expect.objectContaining({ name: 'Matt Solowynsky', mentions: 1, inHeading: true })
+		]);
+	});
+
+	it('completes to the person the user already has when the model missed the last name', () => {
+		const chunk = sentences.curly.chunk;
+		const joined = joinNicknamedNames(
+			[person(chunk, 'Matt “Solo', 0.9)],
+			[chunk],
+			[{ kind: 'person', name: 'Matt Solowynsky' }]
+		);
+		expect(joined.map((s) => [s.text, s.known, s.score])).toEqual([
+			['Matt “Solo” Solowynsky', true, 0.9]
+		]);
+		// With no such entry there is nothing to complete to: the name is cut at the quote.
+		const pick = pickDocumentEntities([person(chunk, 'Matt “Solo')], [chunk], [], nobody, {
+			minMentions: 1
+		});
+		expect(pick.kept).toEqual([]);
+		expect(pick.dropped).toEqual([{ kind: 'person', name: 'Matt', reason: 'first_name_only' }]);
+	});
+
+	it('never saves an unbalanced quote: the name is cut and one-word rules decide', () => {
+		const chunk = 'Notes from the call with Matt “Solo';
+		const spans = spansFromTokenLabels(chunk, [
+			t('Notes'),
+			t('from'),
+			t('the'),
+			t('call'),
+			t('with'),
+			t('Matt', 'B-PER'),
+			t('“', 'I-PER'),
+			t('Solo', 'I-PER')
+		]);
+		expect(spans.map((s) => s.text)).toEqual(['Matt “Solo']);
+		const fresh = pickDocumentEntities(spans, [chunk], [], hasMatt, { minMentions: 1 });
+		expect(fresh.kept).toEqual([]);
+		expect(fresh.dropped).toEqual([
+			{ kind: 'person', name: 'Matt', reason: 'first_name_only' }
+		]);
+		// A one-word "Matt" the user already has is linked, as for any other one-word name.
+		const known = pickDocumentEntities(
+			spans,
+			[chunk],
+			[],
+			{ ...nobody, knownPeople: new Set(['matt']), existing: new Set(['person|matt']) },
+			{ minMentions: 1 }
+		);
+		expect(known.kept.map((c) => [c.name, c.writtenAs])).toEqual([['Matt', undefined]]);
+	});
+
+	it('joins around brackets only when the whole name is attested', () => {
+		const chunk =
+			'Attendees: Matt (Acme) Sarah (Initech). Matt (Solo) Solowynsky. Matt Solowynsky.';
+		const spans = [
+			person(chunk, 'Matt'),
+			person(chunk, 'Sarah'),
+			{ ...person(chunk, 'Matt'), start: 40, end: 44 },
+			person(chunk, 'Solowynsky'),
+			person(chunk, 'Matt Solowynsky')
+		];
+		expect(chunk.slice(40, 44)).toBe('Matt');
+		expect(joinNicknamedNames(spans, [chunk]).map((s) => s.text)).toEqual([
+			'Matt',
+			'Sarah',
+			'Matt (Solo) Solowynsky',
+			'Matt Solowynsky'
+		]);
+		// Nothing attests the whole name: the pieces stay apart, and no brackets are saved.
+		const alone = sentences.brackets;
+		const pick = pickDocumentEntities(
+			spansFromTokenLabels(alone.chunk, alone.tokens),
+			[alone.chunk],
+			[],
+			nobody,
+			{ minMentions: 1 }
+		);
+		expect(pick.kept).toEqual([]);
+		expect(allNames(pick).sort()).toEqual(['Matt', 'Solowynsky']);
+	});
+
+	it('leaves organizations with quote marks or brackets in their names alone', () => {
+		expect(tidyEntityName('The “Good Dog” Company')).toBe('The “Good Dog” Company');
+		const chunk =
+			'Lunch at The “Good Dog” Company with Acme (UK) Limited and Mary "Polly" Smith.';
+		const org = (text: string): NerSpan => ({ ...person(chunk, text), type: 'ORG' });
+		const pick = pickDocumentEntities(
+			[
+				org('The “Good Dog” Company'),
+				org('Acme (UK) Limited'),
+				person(chunk, 'Mary "Polly" Smith')
+			],
+			[chunk],
+			[],
+			nobody,
+			{ minMentions: 1 }
+		);
+		expect(pick.kept.map((c) => [c.kind, c.name]).sort()).toEqual([
+			['org', 'Acme (UK) Limited'],
+			['org', 'The “Good Dog” Company'],
+			['person', 'Mary Smith']
+		]);
+	});
 });
