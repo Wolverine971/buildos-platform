@@ -146,6 +146,15 @@ export interface TableAiFillStatus {
 	column_id: string;
 	/** Why the run stopped, when status is 'error'. */
 	error?: string;
+	/**
+	 * Why a finished run ended early, in words the user reads. Set when status is 'done' and the
+	 * worker stopped before the last row, for example at the spend limit for one fill.
+	 */
+	stopped?: string;
+	/** True when it ended early because the fill reached its spend limit. */
+	stopped_at_limit?: boolean;
+	/** Rows the run never got to. They are counted in `failed`. */
+	not_reached?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -562,7 +571,9 @@ function runStatus(queueStatus: string, progressed: boolean): TableAiFillRunStat
 /**
  * Progress of one fill: the job's state plus how many of its cells are filled, failed, or
  * still pending. Cells someone edited mid-run (their provenance was cleared) count as skipped.
- * Once the job is over, cells it never reached count as failed.
+ * Once the job is over, cells it never reached count as failed. A run that finished but
+ * ended early (the worker's result has `stopped`) also says why, and how many rows it never got
+ * to, so the grid can say "stopped at the limit" instead of "couldn't be found".
  */
 export async function getTableAiFillStatus(
 	client: TableAiFillClient,
@@ -578,7 +589,7 @@ export async function getTableAiFillStatus(
 
 	const { data: job, error: jobError } = await queueClient
 		.from('queue_jobs')
-		.select('id, status, metadata, error_message')
+		.select('id, status, metadata, error_message, result')
 		.eq('job_type', TABLE_AI_FILL_JOB_TYPE)
 		.eq('metadata->>runId', runId)
 		.order('created_at', { ascending: false })
@@ -622,6 +633,16 @@ export async function getTableAiFillStatus(
 		status === 'error' && typeof job.error_message === 'string' && job.error_message.trim()
 			? job.error_message.trim().slice(0, ERROR_TEXT_CHARS)
 			: undefined;
+	// What the worker returned (TableAiFillJobResult in apps/worker/src/workers/tables/).
+	const result = status === 'done' ? asRecord(job.result) : null;
+	const stoppedText =
+		typeof result?.stopped === 'string' && result.stopped.trim()
+			? result.stopped.trim().slice(0, ERROR_TEXT_CHARS)
+			: undefined;
+	const notReached =
+		typeof result?.notReached === 'number' && Number.isFinite(result.notReached)
+			? Math.min(failed, Math.max(0, Math.floor(result.notReached)))
+			: 0;
 	return {
 		status,
 		filled,
@@ -632,6 +653,13 @@ export async function getTableAiFillStatus(
 		column_id: metadata.columnId,
 		...(status === 'error'
 			? { error: errorText ?? (String(job.status) === 'cancelled' ? 'Cancelled' : 'Failed') }
+			: {}),
+		...(stoppedText
+			? {
+					stopped: stoppedText,
+					...(result?.stoppedAtSpendLimit === true ? { stopped_at_limit: true } : {}),
+					...(notReached > 0 ? { not_reached: notReached } : {})
+				}
 			: {})
 	};
 }

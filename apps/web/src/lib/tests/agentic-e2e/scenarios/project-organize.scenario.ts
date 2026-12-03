@@ -1,30 +1,39 @@
 // apps/web/src/lib/tests/agentic-e2e/scenarios/project-organize.scenario.ts
 //
 // Fuzzy scenario: seed a project with a pile of loose, messily-named documents
-// and ask the chat to "get organized". Deterministic check: it took a real
-// organizing action in the canonical doc_structure tree without losing source
-// documents or content. Quality check: an LLM judge scores the resulting map.
+// and ask the chat to "get organized".
 //
-// `move_document_in_tree` is contract_required in the worker's mutation catalog,
-// so every stage of moves is held for independent batch review and executes only
-// after the reviewer's `approve_mutation_batch_review` decision.
-import { APPROVE_MUTATION_BATCH_REVIEW_TOOL_NAME } from '@buildos/agentic-chat-runtime/catalog';
+// Since 2026-12-03 a reorganization is proposed, not performed: the chat reads the
+// tree, calls `propose_document_tree` once (new folders plus every move) and the
+// person approves on a card. Deterministic checks, in order:
+//   1. the turn ends on a ready card and nothing has moved yet;
+//   2. the plan on the card is a real, valid organization (graded without a model);
+//   3. clicking Apply through the real route moves exactly what the card showed,
+//      losing no document and changing no content;
+//   4. clicking Undo puts every document back and removes the new folders.
+// Quality check: an LLM judge scores the resulting map.
 import type { ProjectSpec } from '$lib/types/onto';
 import type { Scenario, SeedResult } from '../harness/types';
 import { harnessProjectName, seedProject } from '../harness/seed';
 import {
+	assertNoMutations,
 	assertToolCalled,
 	assertTurnRunCompleted,
 	assertTurnSucceeded,
 	buildTranscript,
 	normalizeComparableText
 } from '../harness/assertions';
+import { getProjectDocumentTree, listDocuments, waitForTurnRun } from '../harness/telemetry';
 import {
-	getProjectDocumentTree,
-	listDocuments,
-	waitForTurnRun,
-	type DocumentTreeNode
-} from '../harness/telemetry';
+	PROPOSE_DOCUMENT_TREE_TOOL as PROPOSE_TOOL,
+	cardClicks,
+	collectDocumentIds,
+	collectDocumentParents,
+	computeCardPlan,
+	readyTreeCard,
+	type TreeCard
+} from './document-tree-card.helpers';
+import type { DocumentTreeNode } from '../harness/telemetry';
 
 const MESSY_DOCS: Array<{ temp_id: string; title: string; body: string }> = [
 	{
@@ -80,11 +89,6 @@ export const projectOrganizeScenario: Scenario = {
 	id: 'project-organize',
 	title: 'Organize a project with messy, loose documents',
 	category: 'organization',
-	requiredMutationTools: [
-		'create_onto_document',
-		'move_document_in_tree',
-		'update_onto_document'
-	],
 	seed: async (ctx): Promise<SeedResult> => {
 		const { projectId } = await seedProject(ctx, spec());
 		// Project instantiation also creates a managed START HERE document. It may
@@ -130,10 +134,8 @@ export const projectOrganizeScenario: Scenario = {
 				'piled at the top level. Help me get it organized into something sensible.',
 			assert: async (turn, ctx, seed) => {
 				assertTurnSucceeded(turn);
-				// The worker publishes the reviewer's approval of a held batch as a
-				// durable control-tool call; the approved moves execute after it.
-				assertToolCalled(turn, APPROVE_MUTATION_BATCH_REVIEW_TOOL_NAME);
-				assertToolCalled(turn, 'move_document_in_tree');
+				assertToolCalled(turn, PROPOSE_TOOL);
+				assertNoMutations(turn, 'a reorganization is proposed on a card, not performed');
 				assertTurnRunCompleted(await waitForTurnRun(ctx.db.admin, turn.streamRunId!));
 
 				const docsBefore = seed.notes.docsBefore as Array<{
@@ -141,7 +143,34 @@ export const projectOrganizeScenario: Scenario = {
 					title: string;
 					content: string;
 				}>;
-				const docsAfter = await listDocuments(ctx.db.admin, seed.projectId!);
+				const originalIds = new Set(docsBefore.map((doc) => doc.id));
+				const projectId = seed.projectId!;
+
+				// 1. A ready card, and nothing moved before the click.
+				const card = await readyTreeCard(turn, ctx);
+				const treeBefore = await getProjectDocumentTree(ctx.db.admin, projectId);
+				const parentsBefore = collectDocumentParents(treeBefore.root);
+				const movedEarly = [...parentsBefore.keys()].filter((id) => originalIds.has(id));
+				if (movedEarly.length > 0) {
+					throw new Error(
+						`[assert] ${movedEarly.length} document(s) were nested before the user approved the card`
+					);
+				}
+
+				// 2. Grade the plan itself, without a model.
+				const grade = gradePlan(card, treeBefore.root, originalIds);
+				seed.notes.planGrade = grade;
+				if (grade.problems.length > 0) {
+					throw new Error(
+						`[assert] the proposed plan is not a usable organization:\n- ${grade.problems.join('\n- ')}`
+					);
+				}
+
+				// 3. Approve through the real route, as the signed-in test user.
+				const clicks = cardClicks(ctx, card);
+				await clicks.apply();
+
+				const docsAfter = await listDocuments(ctx.db.admin, projectId);
 				const afterById = new Map(docsAfter.map((doc) => [doc.id, doc]));
 				for (const before of docsBefore) {
 					const after = afterById.get(before.id);
@@ -157,46 +186,28 @@ export const projectOrganizeScenario: Scenario = {
 						);
 					}
 				}
-
-				const tree = await getProjectDocumentTree(ctx.db.admin, seed.projectId!);
-				const parentByChild = collectDocumentParents(tree.root);
-				const originalIds = new Set(docsBefore.map((doc) => doc.id));
-				const nestedOriginals = [...parentByChild.entries()].filter(([childId]) =>
+				const treeAfter = await getProjectDocumentTree(ctx.db.admin, projectId);
+				const parentsAfter = collectDocumentParents(treeAfter.root);
+				const idsAfter = collectDocumentIds(treeAfter.root);
+				for (const before of docsBefore) {
+					const seen = idsAfter.filter((id) => id === before.id).length;
+					if (seen !== 1) {
+						throw new Error(
+							`[assert] "${before.title}" appears ${seen} times in the tree after Apply (expected once)`
+						);
+					}
+				}
+				// The saved tree is exactly what the card previewed.
+				for (const [documentId, parentId] of grade.parents) {
+					if ((parentsAfter.get(documentId) ?? null) !== parentId) {
+						throw new Error(
+							`[assert] "${afterById.get(documentId)?.title ?? documentId}" did not land where the card showed`
+						);
+					}
+				}
+				const nestedOriginals = [...parentsAfter.entries()].filter(([childId]) =>
 					originalIds.has(childId)
 				);
-				if (nestedOriginals.length < 2) {
-					const moveCalls = turn.toolCalls
-						.filter((call) => call.function.name === 'move_document_in_tree')
-						.map((call) => `  - move_document_in_tree(${call.function.arguments})`)
-						.join('\n');
-					const moveResults = turn.toolResults
-						.filter((result) => {
-							const name = String(
-								(result.tool_name ?? result.name ?? result.tool ?? '') as string
-							);
-							const blob = name || JSON.stringify(result);
-							return blob.includes('move_document_in_tree');
-						})
-						.map((result) => `  - ${JSON.stringify(result).slice(0, 400)}`)
-						.join('\n');
-					throw new Error(
-						`[assert] only ${nestedOriginals.length} original document(s) were nested; expected at least 2.\n` +
-							(moveCalls
-								? `Moves the model actually made (a move without new_parent_id goes to root and nests nothing):\n${moveCalls}\n` +
-									`Move results (server side):\n${moveResults || '  (no move results captured)'}`
-								: 'No move_document_in_tree calls were made.')
-					);
-				}
-				const childrenPerParent = new Map<string, number>();
-				for (const [, parentId] of nestedOriginals) {
-					childrenPerParent.set(parentId, (childrenPerParent.get(parentId) ?? 0) + 1);
-				}
-				if (![...childrenPerParent.values()].some((count) => count >= 2)) {
-					throw new Error(
-						'[assert] no document grouping contains at least 2 original documents'
-					);
-				}
-
 				seed.notes.docsAfter = docsAfter.map((doc) => ({
 					title: doc.title,
 					contentPreserved: originalIds.has(doc.id)
@@ -205,6 +216,20 @@ export const projectOrganizeScenario: Scenario = {
 					parent: afterById.get(parentId)?.title ?? parentId,
 					child: afterById.get(childId)?.title ?? childId
 				}));
+
+				// 4. Undo puts it all back.
+				await clicks.undo();
+				const treeRestored = await getProjectDocumentTree(ctx.db.admin, projectId);
+				const parentsRestored = collectDocumentParents(treeRestored.root);
+				const stillNested = [...parentsRestored.keys()].filter((id) => originalIds.has(id));
+				const leftoverFolders = collectDocumentIds(treeRestored.root).filter((id) =>
+					grade.newFolderIds.includes(id)
+				);
+				if (stillNested.length > 0 || leftoverFolders.length > 0) {
+					throw new Error(
+						`[assert] Undo left ${stillNested.length} document(s) nested and ${leftoverFolders.length} new folder(s) behind`
+					);
+				}
 			},
 			judge: async (turn, _ctx, seed) => ({
 				rubric:
@@ -212,27 +237,66 @@ export const projectOrganizeScenario: Scenario = {
 					'(loose notes, a raw meeting dump, a TODO dump, pricing ideas, random thoughts, a customer email ' +
 					'draft). A good result groups related material sensibly (e.g. folders/parents for meeting notes, ' +
 					'pricing, outreach), gives things clearer structure, and does not lose or mangle content. Judge ' +
-					'the quality of the resulting organization, not just that something happened. Penalize no real ' +
-					'restructuring, nonsensical grouping, or destroyed content.',
+					'the quality of the proposed organization (documentOrganization is what the user approved on ' +
+					'the card), not just that something happened. Penalize no real restructuring, nonsensical ' +
+					'grouping, a folder for a single document, or destroyed content.',
 				threshold: 3,
 				transcript: buildTranscript(turn, {
 					docsBefore: seed.notes.docsBefore,
 					docsAfter: seed.notes.docsAfter,
-					documentOrganization: seed.notes.organizationMap
+					documentOrganization: seed.notes.organizationMap,
+					planGrade: seed.notes.planGrade
 				})
 			})
 		}
 	]
 };
 
-function collectDocumentParents(
-	nodes: DocumentTreeNode[],
-	parentId: string | null = null,
-	result = new Map<string, string>()
-): Map<string, string> {
-	for (const node of nodes) {
-		if (parentId) result.set(node.id, parentId);
-		collectDocumentParents(node.children, node.id, result);
+/**
+ * Grades a proposed plan against the tree it was made for, with the same engine the click
+ * uses. No model involved: a plan either computes into a sensible tree or it does not.
+ */
+function gradePlan(
+	card: TreeCard,
+	root: DocumentTreeNode[],
+	originalIds: ReadonlySet<string>
+): {
+	problems: string[];
+	parents: Array<[string, string | null]>;
+	newFolderIds: string[];
+	flags: string[];
+} {
+	const result = computeCardPlan(card, root);
+	const problems: string[] = result.errors.map((issue) => issue.message);
+	const flags = result.warnings.map((issue) => `${issue.code}: ${issue.message}`);
+	const parents: Array<[string, string | null]> = result.moved.map((entry) => [
+		entry.document_id,
+		entry.to.parent_id
+	]);
+	if (!result.ok) return { problems, parents: [], newFolderIds: [], flags };
+
+	const nestedOriginals = parents.filter(
+		([documentId, parentId]) => originalIds.has(documentId) && parentId !== null
+	);
+	if (nestedOriginals.length < 2) {
+		problems.push(
+			`only ${nestedOriginals.length} of the ${originalIds.size} loose documents would be grouped; expected at least 2`
+		);
 	}
-	return result;
+	const perParent = new Map<string, number>();
+	for (const [, parentId] of nestedOriginals) {
+		perParent.set(parentId!, (perParent.get(parentId!) ?? 0) + 1);
+	}
+	if (![...perParent.values()].some((count) => count >= 2)) {
+		problems.push('no folder would hold at least 2 of the loose documents');
+	}
+	// A folder per document is filing, not organizing.
+	const singles = result.warnings.filter((issue) => issue.code === 'folder_single_item').length;
+	if (result.created.length > 0 && singles === result.created.length) {
+		problems.push('every new folder would hold a single document');
+	}
+	if (result.warnings.some((issue) => issue.code === 'folder_empty')) {
+		problems.push('a new folder would be empty');
+	}
+	return { problems, parents, newFolderIds: result.created.map((entry) => entry.id), flags };
 }

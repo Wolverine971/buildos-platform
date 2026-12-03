@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-03T02:42:47.636Z
+// Generated on: 2026-12-03T04:13:15.470Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -3586,6 +3586,7 @@ export type DatabaseSchema = {
 		deleted_at: string | null;
 		description: string | null;
 		due_at: string | null;
+		due_date: string | null;
 		id: string;
 		milestone: string | null;
 		project_id: string;
@@ -3968,6 +3969,7 @@ export type DatabaseSchema = {
 		deleted_at: string | null;
 		description: string | null;
 		due_at: string | null;
+		due_date: string | null;
 		facet_scale: string | null;
 		id: string;
 		idempotency_key: string | null;
@@ -3976,6 +3978,7 @@ export type DatabaseSchema = {
 		props: NonNullable<Json>;
 		search_vector: unknown;
 		start_at: string | null;
+		start_date: string | null;
 		state_key: string;
 		title: string;
 		type_key: string;

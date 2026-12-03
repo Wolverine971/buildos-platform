@@ -289,7 +289,12 @@ describe('tool surface size report', () => {
 		// 88,703 chars (+3,581). Cap at measured + ~0.3%.
 		// RE-BASELINED 2026-11-22 (guided search, any kind): see the global note above.
 		// Measured 88,703 -> 89,194 chars (+491). Cap at measured + ~0.3%.
-		expect(project?.totalChars).toBeLessThanOrEqual(89_460);
+		// RE-BASELINED 2026-12-03 (rearrange documents): propose_document_tree joined the
+		// project surface (one approve-first call for new folders plus every move, instead
+		// of one move per document), and get_document_tree gained detail / document_ids /
+		// root_document_id (headings without opening documents). Descriptions trimmed first.
+		// Measured 89,194 -> 91,568 chars (+2,374). Cap at measured + ~0.3%.
+		expect(project?.totalChars).toBeLessThanOrEqual(91_840);
 		// Bumped 2026-09-04: 15,250 → 15,700. Measured 15,458 — +426 from the
 		// create_onto_task description work noted above, and +516 already present
 		// on this branch from the control-tool descriptions (declare_turn_contract).

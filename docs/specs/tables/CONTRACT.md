@@ -179,6 +179,12 @@ context: `summarizeTableForContext`. Table docs are listed in the Knowledge Map 
 run_id, source_urls, note, confidence, at}`; failures → `{state:'error', error}`). Marks cells
   `pending` at enqueue so the grid can show progress. Spend is recorded through the existing LLM
   usage logging. Model: the code-default cheap lane (no env pins).
+- Spend limit: one fill (one click, one job) may spend at most $1.00 on web search and model
+  calls (`TABLE_AI_FILL_MAX_SPEND_USD` in the worker). The job keeps a running total; when the
+  next row no longer fits, rows it never started get `{state:'error', error: "Stopped at the $1
+limit for one fill. Run it again to continue."}`, filled rows stay, and the job completes as a
+  success with `{stopped, stoppedAtSpendLimit, notReached, spentUsd}` in its result. The status
+  read passes that on as `{stopped, stopped_at_limit, not_reached}`.
 - Endpoints `POST /api/onto/tables/[id]/ai-fill` + `GET .../ai-fill/[runId]` (see Web API), thin wrappers over the shared functions below.
 - One enqueue function, used by the web endpoint and by the gateway (`update_onto_table`
   `fill_ai_columns`): `packages/shared-agent-ops/src/tables/table-ai-fill.ts` exporting

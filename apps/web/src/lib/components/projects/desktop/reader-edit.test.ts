@@ -30,6 +30,12 @@ describe('reader date chips', () => {
 		expect(moved.getMinutes()).toBe(30);
 	});
 
+	it('keeps a plain date a plain date when moving it, even one set in another timezone', () => {
+		// Phil in Denver set "Dec 2"; anyone moving it to Dec 5 sends the bare day.
+		expect(valueForDay('2026-12-05', '2026-12-03T06:59:59.000Z')).toBe('2026-12-05');
+		expect(dayOf('2026-12-03T06:59:59.000Z')).toBe('2026-12-02');
+	});
+
 	it('shows a bare day as the end (due) or start (start date) of that local day', () => {
 		const end = new Date(optimisticTimestamp('2026-11-02', 'end')!);
 		expect([end.getDate(), end.getHours(), end.getMinutes()]).toEqual([2, 23, 59]);

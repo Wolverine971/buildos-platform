@@ -80,10 +80,12 @@ export const GET: RequestHandler = async ({ locals }) => {
 		const [parents, signals, emojis, workspace] = await Promise.all([
 			measure('db.project_parents', () => loadVisibleParentIds(supabase, projectIds)),
 			measure('db.project_desktop_signals', () =>
-				loadProjectSignals(supabase, projectIds, now).catch((err) => {
-					console.error('[Desktop API] Failed to load desktop signals:', err);
-					return null;
-				})
+				loadProjectSignals(supabase, projectIds, now, user.timezone ?? null).catch(
+					(err) => {
+						console.error('[Desktop API] Failed to load desktop signals:', err);
+						return null;
+					}
+				)
 			),
 			measure('db.project_emojis', () =>
 				loadProjectEmojis(supabase, projectIds).catch((err) => {

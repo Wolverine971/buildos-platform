@@ -459,6 +459,10 @@ export const TaskSchema = z.object({
 	description: z.string().nullable().optional(),
 	start_at: z.string().datetime().nullable().optional(),
 	due_at: z.string().datetime().nullable().optional(),
+	/** Plain start date (YYYY-MM-DD, no time); null when start_at is a clock time. */
+	start_date: z.string().nullable().optional(),
+	/** Plain due date (YYYY-MM-DD, no time): the day every teammate sees. */
+	due_date: z.string().nullable().optional(),
 	completed_at: z.string().datetime().nullable().optional(),
 	deleted_at: z.string().datetime().nullable().optional(),
 	/** Set with deleted_at when archived: kept until restored or deleted. */
@@ -529,6 +533,8 @@ export const MilestoneSchema = z
 		milestone: z.string().nullable().optional(),
 		description: z.string().nullable().optional(),
 		due_at: z.string().datetime().nullable(),
+		/** Plain due date (YYYY-MM-DD, no time); null when due_at is a clock time. */
+		due_date: z.string().nullable().optional(),
 		completed_at: z.string().datetime().nullable().optional(),
 		deleted_at: z.string().datetime().nullable().optional(),
 		props: z.record(z.unknown()),

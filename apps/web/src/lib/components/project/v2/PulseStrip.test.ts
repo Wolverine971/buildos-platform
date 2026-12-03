@@ -1,7 +1,7 @@
 // apps/web/src/lib/components/project/v2/PulseStrip.test.ts
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import type { ProjectLogEntryWithMeta } from '@buildos/shared-types';
 import type { OntoEvent } from '$lib/types/onto';
 import PulseStrip from './PulseStrip.svelte';
@@ -67,7 +67,10 @@ function createLog(overrides: Partial<ProjectLogEntryWithMeta> = {}): ProjectLog
 	};
 }
 
-function renderPulseStrip(events: OntoEvent[], options: { mode?: 'pulse' | 'workspace' } = {}) {
+function renderPulseStrip(
+	events: OntoEvent[],
+	options: { mode?: 'pulse' | 'workspace'; onOpenCalendar?: () => void } = {}
+) {
 	render(PulseStrip, {
 		props: {
 			projectId: '11111111-1111-4111-8111-111111111111',
@@ -76,7 +79,8 @@ function renderPulseStrip(events: OntoEvent[], options: { mode?: 'pulse' | 'work
 			goals: [],
 			events,
 			mode: options.mode,
-			onOpenEntity: vi.fn()
+			onOpenEntity: vi.fn(),
+			onOpenCalendar: options.onOpenCalendar
 		}
 	});
 }
@@ -112,6 +116,18 @@ describe('PulseStrip', () => {
 
 		expect(screen.queryByText('Past review')).not.toBeInTheDocument();
 		expect(screen.getAllByText('Future review').length).toBeGreaterThan(0);
+	});
+
+	it('offers "Open calendar" in Schedule only when the project has a calendar', async () => {
+		renderPulseStrip([], { mode: 'workspace' });
+		expect(screen.queryByRole('button', { name: 'Open calendar' })).not.toBeInTheDocument();
+		cleanup();
+
+		const onOpenCalendar = vi.fn();
+		renderPulseStrip([], { mode: 'workspace', onOpenCalendar });
+		const [link] = screen.getAllByRole('button', { name: 'Open calendar' });
+		await fireEvent.click(link!);
+		expect(onOpenCalendar).toHaveBeenCalledTimes(1);
 	});
 
 	it('keeps an in-progress event without marking it late', () => {

@@ -68,6 +68,7 @@ import {
 	needsCivilTimezone,
 	normalizeCalendarSyncInput,
 	normalizeDateTimeInput,
+	plainDateInput,
 	normalizePriorityInput,
 	normalizeTypeKeyInput,
 	resolveUserCivilTimezone,
@@ -454,8 +455,14 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 				existingTask.type_key || 'task.default'
 			);
 		}
-		if (start_at !== undefined) updateData.start_at = normalizedStartAt.value ?? null;
-		if (due_at !== undefined) updateData.due_at = normalizedDueAt.value ?? null;
+		if (start_at !== undefined) {
+			updateData.start_at = normalizedStartAt.value ?? null;
+			updateData.start_date = plainDateInput(start_at);
+		}
+		if (due_at !== undefined) {
+			updateData.due_at = normalizedDueAt.value ?? null;
+			updateData.due_date = plainDateInput(due_at);
+		}
 
 		// Handle description as a direct column (no longer in props)
 		if (description !== undefined) {
@@ -547,6 +554,8 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 			'state_key',
 			'start_at',
 			'due_at',
+			'start_date',
+			'due_date',
 			'completed_at',
 			'props'
 		] as const) {

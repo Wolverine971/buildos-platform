@@ -131,6 +131,7 @@
 	import { logOntologyClientError } from '$lib/utils/ontology-client-logger';
 	import { changedFormFields } from '$lib/utils/form-patch';
 	import { fetchEntityModalData } from '$lib/components/project/entity-modal-data';
+	import { plainDayOf } from '$lib/utils/date-only-semantics';
 
 	interface Props {
 		taskId: string;
@@ -486,6 +487,21 @@
 		return cancelCalendarLinkStatusLoad;
 	});
 
+	/**
+	 * A plain due date opens as 11:59 PM on its own day, so a teammate in
+	 * another timezone sees the day it was set for, not a shifted clock time.
+	 */
+	function dueInputValue(value: string, plainDate?: string | null): string {
+		const calendarDate = plainDayOf(value, 'end', null, plainDate);
+		return calendarDate ? `${calendarDate}T23:59` : formatDateTimeForInput(value);
+	}
+
+	/** A plain start date opens as 12:00 AM on its own day. */
+	function startInputValue(value: string, plainDate?: string | null): string {
+		const calendarDate = plainDayOf(value, 'start', null, plainDate);
+		return calendarDate ? `${calendarDate}T00:00` : formatDateTimeForInput(value);
+	}
+
 	function formatDateTimeForInput(date: Date | string | null): string {
 		if (!date) return '';
 		try {
@@ -600,8 +616,12 @@
 				priority = loadedTask.priority || 3;
 				stateKey = loadedTask.state_key || 'todo';
 				typeKey = loadedTask.type_key || 'task.default';
-				startAt = loadedTask.start_at ? formatDateTimeForInput(loadedTask.start_at) : '';
-				dueAt = loadedTask.due_at ? formatDateTimeForInput(loadedTask.due_at) : '';
+				startAt = loadedTask.start_at
+					? startInputValue(loadedTask.start_at, loadedTask.start_date)
+					: '';
+				dueAt = loadedTask.due_at
+					? dueInputValue(loadedTask.due_at, loadedTask.due_date)
+					: '';
 				completedAt = loadedTask.completed_at || '';
 				assigneeActorIds = Array.isArray(loadedTask.assignees)
 					? loadedTask.assignees

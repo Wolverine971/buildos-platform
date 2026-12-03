@@ -11,6 +11,7 @@
 	import { preloadProjectEntityModal } from '$lib/components/project/project-entity-modal-loader';
 	import { formatActivityDay, getDashboardChatPresentation } from './dashboard-presentation';
 	import type { UserDashboardAnalytics } from '$lib/types/dashboard-analytics';
+	import { isTaskDuePast, taskDateForDisplay } from '$lib/utils/date-only-semantics';
 
 	type ActivityItem =
 		| {
@@ -117,17 +118,15 @@
 	}
 
 	function formatDueDate(value: string | null): string {
-		if (!value) return 'No due date';
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return 'No due date';
+		const date = taskDateForDisplay(value);
+		if (!date) return 'No due date';
 		return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
 
 	function isOverdue(item: ActivityItem): boolean {
 		if (item.kind !== 'task' || !item.due_at) return false;
 		if (item.state_key === 'done' || item.state_key === 'completed') return false;
-		const due = Date.parse(item.due_at);
-		return !Number.isNaN(due) && due < Date.now();
+		return isTaskDuePast(item.due_at);
 	}
 
 	/** Only the two states that need a look get color; everything else stays quiet gray. */

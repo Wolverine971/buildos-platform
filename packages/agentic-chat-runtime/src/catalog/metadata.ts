@@ -248,12 +248,13 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 		category: 'search'
 	},
 	get_document_tree: {
-		summary: 'Get the hierarchical document tree structure for a project.',
+		summary:
+			"Read a project's whole document tree in one call, optionally with each document's headings.",
 		capabilities: [
-			'Returns tree structure with parent-child relationships',
+			'Returns every document with its folder nesting',
 			'Include document metadata + unlinked docs when include_documents=true',
-			'Supports structure-only mode for low-token usage',
-			'Supports metadata-only mode (omit document bodies)'
+			'detail=skeleton shows what many documents contain (headings, section sizes) without opening them',
+			'Use before organizing, grouping or auditing documents'
 		],
 		contexts: ['project'],
 		category: 'read'
@@ -346,6 +347,18 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 			'Starts a quick duplicate check of the two projects'
 		],
 		contexts: ['global'],
+		category: 'read'
+	},
+	propose_document_tree: {
+		summary:
+			"Propose reorganizing a project's documents: create folders and move many documents in one step; the user approves on a card and can undo.",
+		capabilities: [
+			'For asks to organize, group, tidy, sort or restructure documents, or to make folders',
+			'One call covers new folders (nested too) and every move, instead of one move per document',
+			'Checks the plan against the current tree and explains what is wrong with it',
+			'Nothing moves until the user clicks the card'
+		],
+		contexts: ['project'],
 		category: 'read'
 	},
 	propose_project_combine: {

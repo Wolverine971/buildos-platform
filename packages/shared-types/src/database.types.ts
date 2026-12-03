@@ -18939,6 +18939,7 @@ export type Database = {
           deleted_at: string | null
           description: string | null
           due_at: string | null
+          due_date: string | null
           id: string
           milestone: string | null
           project_id: string
@@ -18958,6 +18959,7 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           due_at?: string | null
+          due_date?: string | null
           id?: string
           milestone?: string | null
           project_id: string
@@ -18976,6 +18978,7 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           due_at?: string | null
+          due_date?: string | null
           id?: string
           milestone?: string | null
           project_id?: string
@@ -20636,6 +20639,7 @@ export type Database = {
           deleted_at: string | null
           description: string | null
           due_at: string | null
+          due_date: string | null
           facet_scale: string | null
           id: string
           idempotency_key: string | null
@@ -20644,6 +20648,7 @@ export type Database = {
           props: NonNullable<Json>
           search_vector: unknown
           start_at: string | null
+          start_date: string | null
           state_key: Database["public"]["Enums"]["task_state"]
           title: string
           type_key: string
@@ -20658,6 +20663,7 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           due_at?: string | null
+          due_date?: string | null
           facet_scale?: never
           id?: string
           idempotency_key?: string | null
@@ -20666,6 +20672,7 @@ export type Database = {
           props?: NonNullable<Json>
           search_vector?: never
           start_at?: string | null
+          start_date?: string | null
           state_key?: Database["public"]["Enums"]["task_state"]
           title: string
           type_key?: string
@@ -20679,6 +20686,7 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           due_at?: string | null
+          due_date?: string | null
           facet_scale?: never
           id?: string
           idempotency_key?: string | null
@@ -20687,6 +20695,7 @@ export type Database = {
           props?: NonNullable<Json>
           search_vector?: never
           start_at?: string | null
+          start_date?: string | null
           state_key?: Database["public"]["Enums"]["task_state"]
           title?: string
           type_key?: string
@@ -31316,6 +31325,24 @@ export type Database = {
         Args: { p_goal_id: string; p_relationship_plan?: Json; p_updates: Json }
         Returns: Json
       }
+      onto_is_past_due: {
+        Args: {
+          p_as_of: string
+          p_due_at: string
+          p_due_date: string
+          p_zone: string
+        }
+        Returns: boolean
+      }
+      onto_is_start_ahead: {
+        Args: {
+          p_as_of: string
+          p_start_at: string
+          p_start_date: string
+          p_zone: string
+        }
+        Returns: boolean
+      }
       onto_jsonb_extract: {
         Args: { p_json: Json; p_path: string }
         Returns: Json
@@ -31336,6 +31363,10 @@ export type Database = {
         Args: { p_project_ids: string[] }
         Returns: number
       }
+      onto_mark_plain_dates_supplied: {
+        Args: { p_payload: Json }
+        Returns: undefined
+      }
       onto_organize_apply_atomic: {
         Args: {
           p_batch_id: string
@@ -31349,6 +31380,11 @@ export type Database = {
       onto_organize_preview: {
         Args: { p_inverse_of?: string; p_plan: Json; p_user_id: string }
         Returns: Json
+      }
+      onto_plain_due_date: { Args: { p_due: string }; Returns: string }
+      onto_plain_start_date: {
+        Args: { p_start: string; p_zone: string }
+        Returns: string
       }
       onto_plan_create_atomic: {
         Args: { p_plan: Json; p_relationship_plan: Json }
@@ -31366,6 +31402,18 @@ export type Database = {
           p_expected_version: number
           p_next_structure: Json
           p_project_id: string
+        }
+        Returns: Json
+      }
+      onto_project_doc_tree_plan_apply_atomic: {
+        Args: {
+          p_changed_by?: string
+          p_children_updates?: Json
+          p_create_folders?: Json
+          p_expected_version: number
+          p_next_structure: Json
+          p_project_id: string
+          p_remove_folder_ids?: string[]
         }
         Returns: Json
       }

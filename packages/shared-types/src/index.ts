@@ -8,6 +8,7 @@ export * from './attention.types';
 
 // Export queue types with correct enums
 export * from './queue-types';
+export * from './background-work';
 export * from './validation';
 export * from './user-data-export';
 export * from './api-types';

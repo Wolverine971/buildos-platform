@@ -349,4 +349,27 @@ describe('OntologyProjectEditModal', () => {
 		).toBeInTheDocument();
 		expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
 	});
+
+	it('opens on Status and Timeline, folds the rarely used labels, and has no comments box', async () => {
+		const fetchMock = vi.fn(async () => commentsResponse());
+		vi.stubGlobal('fetch', fetchMock);
+
+		render(OntologyProjectEditModal, {
+			props: { isOpen: true, project: project() }
+		});
+
+		expect(await screen.findByLabelText('Status')).toBeVisible();
+		const more = screen.getByText('More details').closest('details');
+		expect(more).not.toBeNull();
+		expect(more).not.toHaveAttribute('open');
+		// What is set still shows on the folded row.
+		expect(more).toHaveTextContent('Client · Small · Execution');
+		expect(more?.querySelector('#facet-stage')).not.toBeNull();
+
+		// Comments live in the project's Team section, not here.
+		expect(screen.queryByRole('heading', { name: /comments/i })).not.toBeInTheDocument();
+		expect(
+			fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/onto/comments'))
+		).toBe(false);
+	});
 });

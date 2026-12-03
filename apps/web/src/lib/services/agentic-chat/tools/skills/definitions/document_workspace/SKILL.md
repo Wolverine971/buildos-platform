@@ -22,7 +22,7 @@ path: apps/web/src/lib/services/agentic-chat/tools/skills/definitions/document_w
   The acting worker renders Activation, the Procedure steps, Policy, Contract, and one Example under a one-line
   heading, with no follow-up skill calls. Every tool named in those blocks must be mounted on the project worker
   surface (search_project, list_onto_documents, get_document_tree, get_document_outline, read_document_section,
-  create_onto_document, update_onto_document, move_document_in_tree, link_onto_entities). Related Tools stays in
+  create_onto_document, update_onto_document, move_document_in_tree, propose_document_tree, link_onto_entities). Related Tools stays in
   dotted op ids: it is the external gateway contract and the source of materialized_tools. Examples open with the
   update-by-exact-id case (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 F71).
   The turn-contract shapes in Procedure step 8 are checked against the worker's real contract validator by
@@ -46,7 +46,7 @@ Project document hierarchy playbook: create, update, place, and reorganize proje
 2. To change part of an existing body, use edits, never a resent body: find the exact text this turn with get_document_outline (pass find with a word from the target) or read_document_section, then send `edits: [{ old_text, new_text }]` with old_text copied exactly from that result, never from memory or an earlier turn, and kept to the smallest unique span, usually one line, one edit per changed line, never a whole block (empty new_text deletes), or section_edits for a whole section by its anchor exactly as the outline lists it. content is only for a whole-body rewrite (update_strategy "replace", the default) or adding at the end ("append", non-empty content). A title-only or description-only update needs no content at all.
 3. For a create, call create_onto_document with project_id, title, and description; pass content when the user gave it, and parent_id (plus optional position) only when a read already returned that parent. When no project clearly fits, use the user's Workspace project_id (loose notes and docs, not a project; a quick note takes type_key document.note) and say it went there.
 4. The hierarchy lives in the document tree, not in entity edges. Use move_document_in_tree to place, nest, or rehome an existing document: prefer new_parent_title for grouping, and pass new_parent_id only for a parent UUID a read returned.
-5. For reorganization or unlinked docs, call get_document_tree once with include_documents true, plan every move from that result, then issue the moves; read the tree again only if a move fails.
+5. To reorganize three or more documents, or when a new folder is needed, call get_document_tree once (detail "skeleton" if titles do not say what a document is), then propose_document_tree once with every new folder and move, using ids from that read. It returns a card the user approves and writes nothing, so it needs no turn contract: say what the card will do, then stop. If its result lists problems, fix them and call again.
 6. Claim "nested under X" or "placed in" only after the create returned without a tree placement error or the move returned success.
 7. Use link_onto_entities only for a real relationship between a document and another entity, never to represent folder structure.
 8. Declare a turn contract only when the system holds your writes and asks for one (it does for a move or organize, more than three writes, text the user asked you to preserve, or a document picked from broad context instead of the focus or a read). Name every document you will touch with its exact UUID and the fields that change, then write only those: an edit to any other document is rejected as outside the approved contract. Shapes:
@@ -59,7 +59,7 @@ After a document write, report:
 
 - What changed: document title, type, and the content action (created, edited, replaced, or appended), using the receipt's lines added/removed.
 - Placement: the parent it is nested under, or that it is unlinked — stated only after the create or move response confirmed it.
-- For reorganization: which documents moved and where, derived from the single tree read.
+- For a proposed reorganization: what the card will do, and that nothing moves until the user approves it.
 
 ## Policy
 
@@ -99,11 +99,11 @@ After a document write, report:
 - To nest it afterwards, or to rehome an existing document, call `move_document_in_tree({ project_id, document_id, new_parent_title: "Research" })`.
 - Report the document as nested or placed only after the create returned without a tree placement error or the move returned success.
 
-### Organize unlinked project documents
+### Organize project documents
 
-- Call `get_document_tree({ project_id, include_documents: true })` once.
-- Identify unlinked or misplaced documents from that result and decide every move before writing.
-- Issue one `move_document_in_tree({ project_id, document_id, new_parent_title })` per document, reusing the exact same new_parent_title for every document in a category; read the tree again only if a move fails.
+- Call `get_document_tree({ project_id })` once and decide the whole arrangement from it: group only documents that belong together, and never put one in two places.
+- Call `propose_document_tree({ project_id, folders: [{ ref: "sops", title: "How we do things", top_level: true }], placements: [{ document_id: "<UUID>", parent_ref: "sops" }, { document_id: "<UUID>", parent_id: "<existing folder UUID>" }] })` once, listing only what changes.
+- Tell the user what the card will do and that nothing moves until they approve it.
 
 ## Provenance
 

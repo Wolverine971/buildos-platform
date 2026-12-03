@@ -351,7 +351,8 @@ const PROPOSAL_PROJECT_KEYS = [
 const PROPOSAL_CARD_KINDS_WITH_PROJECTS = new Set([
 	'project_parent',
 	'project_combine',
-	'workspace_file'
+	'workspace_file',
+	'document_tree'
 ]);
 
 // create_onto_* tool name → the entity kind it produces.
@@ -1499,6 +1500,19 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 				action: 'Combining projects',
 				target:
 					source && destination ? `${source} → ${destination}` : (source ?? destination)
+			};
+		},
+		// The rearrange card: a proposal, never "Moved".
+		propose_document_tree: (args) => {
+			const moves = arrayCount(args?.placements);
+			const folders = arrayCount(args?.folders);
+			const parts = [
+				moves > 0 ? plural(moves, 'document') : null,
+				folders > 0 ? plural(folders, 'new folder') : null
+			].filter(Boolean);
+			return {
+				action: 'Proposing a document rearrangement',
+				target: parts.length > 0 ? parts.join(', ') : undefined
 			};
 		},
 		// Workspace cards (tasker 146): "Needs your choice to sort workspace items into a

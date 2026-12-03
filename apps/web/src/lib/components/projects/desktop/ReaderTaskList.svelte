@@ -11,6 +11,7 @@
 	import './desktop-colors.css';
 	import { taskBucket } from './desktop-signals';
 	import type { TaskGroup } from './reader-task-groups';
+	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 
 	let {
 		groups,
@@ -26,12 +27,9 @@
 
 	const now = Date.now();
 
-	function shortDate(value: string | null | undefined): string {
-		if (!value) return '';
-		const date = new Date(value);
-		return Number.isNaN(date.getTime())
-			? ''
-			: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+	function shortDate(value: string | null | undefined, plainDate?: string | null): string {
+		const date = taskDateForDisplay(value, 'end', null, plainDate);
+		return !date ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
 </script>
 
@@ -67,7 +65,8 @@
 					now
 				)}
 				{@const selected = selectedId === task.id}
-				{@const date = task.state_key === 'done' ? '' : shortDate(task.due_at)}
+				{@const date =
+					task.state_key === 'done' ? '' : shortDate(task.due_at, task.due_date)}
 				<button
 					type="button"
 					class="row"

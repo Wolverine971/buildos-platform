@@ -15,6 +15,10 @@
 //
 // State lives in cell_meta, so a retried job resumes: it only answers cells still pending for
 // this run. A cell someone edited meanwhile lost its pending mark and is left alone.
+//
+// Spend limit: one fill may spend at most TABLE_AI_FILL_MAX_SPEND_USD on web search and model
+// calls. The job keeps a running total; when the next row no longer fits, the rows it never
+// started are marked with TABLE_AI_FILL_SPEND_LIMIT_REASON and the job ends as a success.
 import {
 	type TableCellMeta,
 	type TableColumn,
@@ -38,8 +42,10 @@ import { SmartLLMService } from '../../lib/services/smart-llm-service';
 import { supabase as defaultSupabase } from '../../lib/supabase';
 import {
 	createAgentRunWebResearchPort,
+	estimateWebSearchCharge,
 	readPaidToolCharge,
-	resolveTavilyCreditCostUsd
+	resolveTavilyCreditCostUsd,
+	resolveWebSearchProviders
 } from '../agent-run/webResearchPort';
 import {
 	TABLE_AI_FILL_PROMPT_VERSION,
@@ -63,6 +69,19 @@ export const TABLE_AI_FILL_CONCURRENCY = 3;
  * the default 10 min queue timeout would cut big runs off. A timeout still resumes on retry.
  */
 export const TABLE_AI_FILL_WORKER_TIMEOUT_MS = 30 * 60 * 1000;
+/**
+ * The most one fill (one click, one job) may spend on web search and model calls, in USD.
+ * Owner's decision: a 200-row research fill cost about $3 per click with nothing to stop it.
+ */
+export const TABLE_AI_FILL_MAX_SPEND_USD = 1.0;
+/** What a cell says when the fill stopped at the spend limit before reaching its row. */
+export const TABLE_AI_FILL_SPEND_LIMIT_REASON =
+	'Stopped at the $1 limit for one fill. Run it again to continue.';
+/**
+ * Room kept under the limit for one row's model call while the row is in flight. The price is
+ * only known after the call; an answer on the cheap lane costs a fraction of a cent.
+ */
+const MODEL_CALL_HOLD_USD = 0.005;
 
 /** SmartLLM's code-default cheap JSON lane (DeepSeek V4 Flash → GPT-6 Luna → …). No env pin. */
 const LLM_PROFILE = 'fast' as const;
@@ -159,6 +178,11 @@ export interface TableAiFillJsonCaller {
 
 export interface TableAiFillSearch {
 	search(args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
+	/**
+	 * The most one search can cost, in USD. That much room is kept under the fill's spend limit
+	 * while a search is in flight, and it is what a failed search counts as.
+	 */
+	maxCostUsd?: number;
 }
 
 export interface TableAiFillDeps {
@@ -259,9 +283,10 @@ function createDefaultSearch(): TableAiFillSearch | null {
 	const durable = ['1', 'true', 'yes'].includes(
 		(process.env.NATIVE_SEARCH_DURABLE_CACHE_ENABLED ?? '').trim().toLowerCase()
 	);
+	const tavilyCreditCostUsd = resolveTavilyCreditCostUsd();
 	const port = createAgentRunWebResearchPort({
 		purpose: 'table_fill',
-		tavilyCreditCostUsd: resolveTavilyCreditCostUsd(),
+		tavilyCreditCostUsd,
 		searchCacheStores: durable
 			? createSupabaseNativeSearchDiscoveryCacheStores(
 					defaultSupabase as unknown as NativeSearchCacheRpcClient
@@ -269,7 +294,13 @@ function createDefaultSearch(): TableAiFillSearch | null {
 			: undefined
 	});
 	const search = port.search;
-	return search ? { search: (args, signal) => search(args, signal) } : null;
+	if (!search) return null;
+	const maxCostUsd = estimateWebSearchCharge(
+		{ search_depth: SEARCH_DEPTH },
+		resolveWebSearchProviders('table_fill'),
+		{ tavilyCreditCostUsd }
+	).cost_usd;
+	return { search: (args, signal) => search(args, signal), maxCostUsd };
 }
 
 let sharedLlm: SmartLLMService | null = null;
@@ -546,6 +577,67 @@ function isRowLevelWriteError(error: unknown): error is TableAiFillWriteError {
 }
 
 // ---------------------------------------------------------------------------
+// Spend limit
+// ---------------------------------------------------------------------------
+
+function positiveUsd(value: unknown): number {
+	return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function roundUsd(usd: number): number {
+	return Math.round(usd * 1_000_000) / 1_000_000;
+}
+
+/**
+ * Spend an earlier attempt of this job saved with its progress (queue_jobs.metadata.progress),
+ * so a retry carries on from that total instead of from zero.
+ */
+function readCarriedSpendUsd(data: unknown): number {
+	return positiveUsd(asRecord(asRecord(data)?.progress)?.spent_usd);
+}
+
+/**
+ * Running total for one fill. `held` is room kept for paid calls that are in flight, so rows
+ * answered at the same time cannot each take the last of the budget.
+ */
+class SpendMeter {
+	private spent: number;
+	private held = 0;
+
+	constructor(
+		private readonly limitUsd: number,
+		carriedUsd: number
+	) {
+		this.spent = positiveUsd(carriedUsd);
+	}
+
+	get spentUsd(): number {
+		return this.spent;
+	}
+
+	/** True when `usd` more still fits under the limit. */
+	hasRoomFor(usd: number): boolean {
+		return this.spent + this.held + usd <= this.limitUsd;
+	}
+
+	/** Keeps room for a call about to start. The returned function gives it back (once). */
+	hold(usd: number): () => void {
+		this.held += usd;
+		let released = false;
+		return () => {
+			if (released) return;
+			released = true;
+			this.held -= usd;
+		};
+	}
+
+	/** Counts what a call cost. Anything that is not a positive number counts as nothing. */
+	add(usd: unknown): void {
+		this.spent += positiveUsd(usd);
+	}
+}
+
+// ---------------------------------------------------------------------------
 // Processor
 // ---------------------------------------------------------------------------
 
@@ -556,10 +648,17 @@ export interface TableAiFillJobResult {
 	runId: string;
 	total: number;
 	filled: number;
+	/** Cells marked as not filled, including the `notReached` ones. */
 	failed: number;
 	skipped: number;
 	/** Why the run stopped early, when it did. */
 	stopped?: string;
+	/** True when it stopped because the fill reached TABLE_AI_FILL_MAX_SPEND_USD. */
+	stoppedAtSpendLimit?: boolean;
+	/** Rows the run never started, marked with the `stopped` reason. */
+	notReached?: number;
+	/** Web search and model spend counted for this fill so far, in USD. */
+	spentUsd?: number;
 }
 
 function errorMessage(error: unknown): string {
@@ -609,6 +708,7 @@ export async function processTableAiFillJob(
 		return { ...result, skipped: leftRun };
 	}
 
+	const meter = new SpendMeter(TABLE_AI_FILL_MAX_SPEND_USD, readCarriedSpendUsd(job.data));
 	let progressAt = 0;
 	const writer = new CellWriter({
 		store,
@@ -623,14 +723,20 @@ export async function processTableAiFillJob(
 				await job.updateProgress({
 					current: writer.written,
 					total: targets.length,
-					message: `Filled ${writer.counts.filled}, failed ${writer.counts.failed}`
+					message: `Filled ${writer.counts.filled}, failed ${writer.counts.failed}`,
+					// Read back by a retry of this job (readCarriedSpendUsd).
+					spent_usd: roundUsd(meter.spentUsd)
 				});
 			} catch {
 				// Progress is cosmetic; cell_meta is the source of truth.
 			}
 		}
 	});
-	const finish = async (stopped?: string): Promise<TableAiFillJobResult> => {
+	let notReached = 0;
+	const finish = async (
+		stopped?: string,
+		atSpendLimit = false
+	): Promise<TableAiFillJobResult> => {
 		await writer.drain();
 		if (signal.aborted) throw new Error('table_ai_fill aborted (timeout or shutdown)');
 		const summary = {
@@ -638,14 +744,18 @@ export async function processTableAiFillJob(
 			filled: writer.counts.filled,
 			failed: writer.counts.failed,
 			skipped: writer.counts.skipped + leftRun,
-			...(stopped ? { stopped } : {})
+			spentUsd: roundUsd(meter.spentUsd),
+			...(notReached > 0 ? { notReached } : {}),
+			...(stopped ? { stopped } : {}),
+			...(atSpendLimit ? { stoppedAtSpendLimit: true } : {})
 		};
 		await job.log(
-			`Filled ${summary.filled}, failed ${summary.failed}, skipped ${summary.skipped} of ${summary.total}${stopped ? ` (stopped: ${stopped})` : ''}`
+			`Filled ${summary.filled}, failed ${summary.failed}, skipped ${summary.skipped} of ${summary.total}, spent $${summary.spentUsd.toFixed(4)}${stopped ? ` (stopped: ${stopped})` : ''}`
 		);
 		return summary;
 	};
 	const failAll = (rows: TableRow[], reason: string) => {
+		notReached += rows.length;
 		for (const row of rows)
 			writer.add(errorWrite(row, spec.columnId, spec.runId, now(), reason));
 	};
@@ -671,16 +781,29 @@ export async function processTableAiFillJob(
 			`Filling ${targets.length} rows of "${column.name}"${research ? ' with web research' : ''}`
 		);
 
-		const fillRow = async (row: TableRow): Promise<TableAiFillCellWrite | null> => {
+		// What starting one row keeps under the limit: its search at full price (a search has
+		// a known top price) plus a small allowance for its model call.
+		const searchHoldUsd = research ? positiveUsd(search?.maxCostUsd) : 0;
+		const rowHoldUsd = searchHoldUsd + MODEL_CALL_HOLD_USD;
+
+		const answerRow = async (
+			row: TableRow,
+			releaseSearchHold: () => void
+		): Promise<TableAiFillCellWrite | null> => {
 			let evidence: TableAiFillEvidence | null = null;
 			if (research && search) {
 				const query = buildTableAiFillSearchQuery(table.schema, column, row);
 				const startedAt = Date.now();
+				let searchCounted = false;
 				try {
 					const payload = await search.search(
 						{ query, search_depth: SEARCH_DEPTH, max_results: SEARCH_MAX_RESULTS },
 						signal
 					);
+					// A search served from cache carries no charge and counts as nothing.
+					meter.add(readPaidToolCharge(payload)?.cost_usd);
+					searchCounted = true;
+					releaseSearchHold();
 					evidence = readTableAiFillEvidence(query, payload);
 					await logSearchCharge(resolved, payload, {
 						spec,
@@ -690,6 +813,8 @@ export async function processTableAiFillJob(
 					});
 				} catch (error) {
 					if (signal.aborted) return null;
+					// A search that failed or timed out may still be billed: count its top price.
+					if (!searchCounted) meter.add(searchHoldUsd);
 					await job.log(`Search failed for r${row.row_number}: ${errorMessage(error)}`);
 					return errorWrite(row, spec.columnId, spec.runId, now(), SEARCH_FAILED, {
 						systemFailure: true
@@ -716,6 +841,8 @@ export async function processTableAiFillJob(
 					signal,
 					operationType: TABLE_AI_FILL_OPERATION,
 					projectId: table.document.project_id,
+					// Every billed attempt reports here (fallbacks and failed attempts too).
+					onUsage: (event) => meter.add(event.totalCost),
 					metadata: {
 						documentId: spec.documentId,
 						columnId: spec.columnId,
@@ -741,14 +868,32 @@ export async function processTableAiFillJob(
 			}
 			return buildTableAiFillWrite(row, column, spec.runId, now(), normalized.answer);
 		};
+		const fillRow = async (row: TableRow): Promise<TableAiFillCellWrite | null> => {
+			// Taken before anything awaits, so rows answered at the same time see it.
+			const releaseSearchHold = meter.hold(searchHoldUsd);
+			const releaseModelHold = meter.hold(MODEL_CALL_HOLD_USD);
+			try {
+				return await answerRow(row, releaseSearchHold);
+			} finally {
+				releaseSearchHold();
+				releaseModelHold();
+			}
+		};
 
 		let next = 0;
 		let consecutiveFailures = 0;
 		let stopReason: string | null = null;
+		let atSpendLimit = false;
 		const lane = async () => {
 			while (!signal.aborted && !stopReason && !writer.failed) {
 				const row = targets[next];
 				if (!row) return;
+				if (!meter.hasRoomFor(rowHoldUsd)) {
+					// Rows already started finish; the rest are marked below.
+					stopReason = TABLE_AI_FILL_SPEND_LIMIT_REASON;
+					atSpendLimit = true;
+					return;
+				}
 				next += 1;
 				const write = await fillRow(row);
 				if (!write || signal.aborted) return;
@@ -763,7 +908,7 @@ export async function processTableAiFillJob(
 			Array.from({ length: Math.min(resolved.concurrency, targets.length) }, lane)
 		);
 		if (stopReason && !signal.aborted) failAll(targets.slice(next), stopReason);
-		return await finish(stopReason ?? undefined);
+		return await finish(stopReason ?? undefined, atSpendLimit);
 	} catch (error) {
 		if (
 			!signal.aborted &&

@@ -15,6 +15,7 @@
 	} from '$lib/icons/lucide';
 	import { resolve } from '$app/paths';
 	import { relativeDay } from '$lib/components/projects/desktop/desktop-model';
+	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 	import {
 		DISPLAY_KIND_LABEL,
 		displayKind,
@@ -47,8 +48,8 @@
 	const done = $derived(isDone(item));
 	const due = $derived.by(() => {
 		if (!item.due_at || done) return '';
-		const date = new Date(item.due_at);
-		return Number.isNaN(date.getTime())
+		const date = taskDateForDisplay(item.due_at);
+		return !date
 			? ''
 			: `due ${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 	});

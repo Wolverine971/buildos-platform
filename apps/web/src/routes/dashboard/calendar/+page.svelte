@@ -5,6 +5,7 @@
 	import { format } from 'date-fns';
 	import { ArrowLeft, SlidersHorizontal } from '$lib/icons/lucide';
 	import CalendarView from '$lib/components/scheduling/CalendarView.svelte';
+	import type { CalendarViewMode } from '$lib/utils/calendar-zoom';
 	import CalendarItemPanel, {
 		type CalendarPanelAction
 	} from '$lib/components/scheduling/CalendarItemPanel.svelte';
@@ -417,7 +418,9 @@
 		void loadCalendarItems();
 	}
 
-	function handleViewModeChange(mode: ViewMode) {
+	function handleViewModeChange(mode: CalendarViewMode) {
+		// This page keeps day/week/month only (CalendarView's zoomLevels is off here).
+		if (mode !== 'day' && mode !== 'week' && mode !== 'month') return;
 		viewMode = mode;
 		saveDashboardCalendarState({ viewMode: mode });
 		void loadCalendarItems();

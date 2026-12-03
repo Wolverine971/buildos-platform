@@ -682,7 +682,7 @@ describe('ProjectWorkspace edge states', () => {
 			'Tasks',
 			'Docs',
 			'Activity',
-			'People'
+			'Mentioned'
 		]);
 
 		expect(container.querySelector('[aria-label="Project focus"]')).not.toBeInTheDocument();
@@ -845,6 +845,8 @@ describe('ProjectWorkspace edge states', () => {
 			}
 		});
 
+		// Edit project lives only in the menu now, not beside the Overview search bar.
+		expect(screen.queryByRole('button', { name: 'Edit project' })).not.toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'Project options' }));
 		const menu = await screen.findByRole('menu', { name: 'Project options' });
 		expect(menu).toBeInTheDocument();

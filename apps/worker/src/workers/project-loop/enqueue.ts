@@ -13,6 +13,7 @@ import { supabase } from '../../lib/supabase';
 import { PROJECT_LOOPS_ENABLED } from '../../config/projectLoops';
 import { getSafeTimezone } from '../../http/timezone';
 import { mapProjectLoopOwnerUserIds } from './ownerResolution';
+import { readAllPages, readByIdChunks } from '../../lib/utils/readAll';
 
 // Re-exported so existing importers (and the enqueue tests) keep resolving it
 // from this module while the definition lives in @buildos/shared-agent-ops.
@@ -114,11 +115,37 @@ async function loadProjectLoopActivity(
 		fn: string,
 		args: Record<string, unknown>
 	) => PromiseLike<{ data: ProjectLoopActivityRow[] | null; error: { message: string } | null }>;
-	const { data, error } = await rpc.call(supabase, 'project_loop_activity', {
-		p_since: sinceIso,
-		p_project_ids: projectIds ?? null
-	});
-	return error ? { data: [], errorMessage: error.message } : { data: data ?? [] };
+	if (projectIds) {
+		const { data, error } = await rpc.call(supabase, 'project_loop_activity', {
+			p_since: sinceIso,
+			p_project_ids: projectIds
+		});
+		return error ? { data: [], errorMessage: error.message } : { data: data ?? [] };
+	}
+	// The whole-system scan grows with every active project: read it page by page,
+	// because one request stops at 1,000 rows and the rest would get no review.
+	const pagedRpc = supabase.rpc as unknown as (
+		fn: string,
+		args: Record<string, unknown>
+	) => {
+		order: (column: string) => {
+			range: (
+				from: number,
+				to: number
+			) => PromiseLike<{ data: ProjectLoopActivityRow[] | null; error: unknown }>;
+		};
+	};
+	const { data, error } = await readAllPages<ProjectLoopActivityRow>((from, to) =>
+		pagedRpc
+			.call(supabase, 'project_loop_activity', { p_since: sinceIso, p_project_ids: null })
+			.order('project_id')
+			.range(from, to)
+	);
+	if (error) {
+		const message = (error as { message?: string }).message ?? String(error);
+		return { data: [], errorMessage: message };
+	}
+	return { data };
 }
 
 /** Time-based triggers; activity-driven and manual runs always pass. */
@@ -591,9 +618,16 @@ async function loadEndOfDayCandidateProjects(
 
 async function loadUserTimezones(userIds: string[]): Promise<Map<string, string | null>> {
 	if (userIds.length === 0) return new Map();
-	const { data, error } = await supabase.from('users').select('id, timezone').in('id', userIds);
+	const { data, error } = await readByIdChunks<{ id: string; timezone: string | null }>(
+		userIds,
+		(ids, from, to) =>
+			supabase.from('users').select('id, timezone').in('id', ids).order('id').range(from, to)
+	);
 	if (error) {
-		console.error('[ProjectLoops] failed to load project owner timezones:', error.message);
+		console.error(
+			'[ProjectLoops] failed to load project owner timezones:',
+			(error as { message?: string }).message ?? error
+		);
 		return new Map();
 	}
 	const timezoneByUserId = new Map<string, string | null>();

@@ -13,6 +13,8 @@ import {
 	type CleanupAutoApplyWriters,
 	buildCleanupAutoApplyRequest,
 	cleanupAutoApplyEnabled,
+	cleanupAutoApplyHeldBackBy,
+	cleanupAutoCheckRecord,
 	describeCleanupAutoApply,
 	passesCleanupAutoApplyGate,
 	planDocumentArchiveUndo,
@@ -189,12 +191,123 @@ describe('gate, kill switch and request', () => {
 				'archive_onto_document'
 			])
 		).toBe(false);
-		const base = { about: 0.85, wanted: 0.75, review: 0.65, safe: 0.85 };
+		// "Fits the project" is 0.80 for a move since 2026-12-02 (0.85 for an archive).
+		const base = { about: 0.8, wanted: 0.75, review: 0.65, safe: 0.85 };
 		expect(passesCleanupAutoApplyGate(base, move)).toBe(true);
 		expect(passesCleanupAutoApplyGate({ ...base, wanted: 0.74 }, move)).toBe(false);
 		expect(passesCleanupAutoApplyGate({ ...base, review: 0.66 }, move)).toBe(false);
 		expect(passesCleanupAutoApplyGate({ ...base, safe: 0.84 }, move)).toBe(false);
-		expect(passesCleanupAutoApplyGate({ ...base, about: 0.84 }, move)).toBe(false);
+		expect(passesCleanupAutoApplyGate({ ...base, about: 0.79 }, move)).toBe(false);
+		// Real moves held back in November that now go through, and two that still wait.
+		for (const scores of [
+			{ about: 0.81, wanted: 0.84, review: 0.34, safe: 0.95 },
+			{ about: 0.8, wanted: 0.85, review: 0.3, safe: 0.93 },
+			{ about: 0.83, wanted: 0.79, review: 0.36, safe: 0.94 }
+		])
+			expect(passesCleanupAutoApplyGate(scores, move)).toBe(true);
+		for (const scores of [
+			{ about: 0.79, wanted: 0.85, review: 0.3, safe: 0.92 },
+			{ about: 0.85, wanted: 0.7, review: 0.46, safe: 0.93 }
+		])
+			expect(passesCleanupAutoApplyGate(scores, move)).toBe(false);
+		// The same scores as an archive still wait: its bar did not move.
+		expect(
+			passesCleanupAutoApplyGate({ about: 0.81, wanted: 0.84, review: 0.2, safe: 0.95 }, [
+				'archive_onto_document'
+			])
+		).toBe(false);
+	});
+
+	it('names what held a change back from its scores alone, biggest miss first', () => {
+		const archive = ['archive_onto_document'];
+		const move = ['move_document_in_tree'];
+		const clear = { about: 0.95, wanted: 0.92, review: 0.1, safe: 0.97 };
+		expect(cleanupAutoApplyHeldBackBy(clear, archive)).toEqual([]);
+		// One check each, exactly at the bar (clears) and a hair past it (held).
+		expect(cleanupAutoApplyHeldBackBy({ ...clear, safe: 0.9 }, archive)).toEqual([]);
+		expect(cleanupAutoApplyHeldBackBy({ ...clear, safe: 0.899 }, archive)).toEqual(['safe']);
+		expect(cleanupAutoApplyHeldBackBy({ ...clear, review: 0.3 }, archive)).toEqual([]);
+		expect(cleanupAutoApplyHeldBackBy({ ...clear, review: 0.301 }, archive)).toEqual([
+			'review'
+		]);
+		expect(cleanupAutoApplyHeldBackBy({ ...clear, wanted: 0.799 }, archive)).toEqual([
+			'wanted'
+		]);
+		expect(cleanupAutoApplyHeldBackBy({ ...clear, about: 0.849 }, archive)).toEqual(['about']);
+		// The same scores held as an archive clear the looser bar for a move.
+		const middling = { about: 0.9, wanted: 0.78, review: 0.5, safe: 0.87 };
+		expect(cleanupAutoApplyHeldBackBy(middling, move)).toEqual([]);
+		// Archive misses: review 0.20, safe 0.03, wanted 0.02.
+		expect(cleanupAutoApplyHeldBackBy(middling, archive)).toEqual(['review', 'safe', 'wanted']);
+		// Equal misses keep the fixed order: safe, review, wanted, about.
+		expect(
+			cleanupAutoApplyHeldBackBy(
+				{ about: 0.75, wanted: 0.7, review: 0.4, safe: 0.8 },
+				archive
+			)
+		).toEqual(['safe', 'review', 'wanted', 'about']);
+	});
+
+	it('holds a change back exactly when the gate does not pass it', () => {
+		const steps = [0, 0.3, 0.301, 0.65, 0.651, 0.75, 0.8, 0.849, 0.85, 0.899, 0.9, 1];
+		const allowed = new Set(['safe', 'review', 'wanted', 'about']);
+		for (const tools of [['move_document_in_tree'], ['archive_onto_task']]) {
+			for (const about of steps) {
+				for (const wanted of steps) {
+					for (const review of steps) {
+						for (const safe of steps) {
+							const scores = { about, wanted, review, safe };
+							const heldBy = cleanupAutoApplyHeldBackBy(scores, tools);
+							expect(heldBy.length === 0).toBe(
+								passesCleanupAutoApplyGate(scores, tools)
+							);
+							expect(heldBy.every((key) => allowed.has(key))).toBe(true);
+							expect(new Set(heldBy).size).toBe(heldBy.length);
+						}
+					}
+				}
+			}
+		}
+	});
+
+	it('keeps the same facts for a waiting change as for an applied one, plus what held it', () => {
+		const scores = { about: 0.95, wanted: 0.6, review: 0.45, safe: 0.97 };
+		expect(
+			cleanupAutoCheckRecord({
+				scores,
+				tools: ['archive_onto_document'],
+				passedOutcome: 'cap',
+				model: 'typesafe/jev-1.13',
+				runId: 'run-9',
+				at: '2026-10-29T12:00:00.000Z'
+			})
+		).toEqual({
+			scores,
+			bar: CLEANUP_AUTO_APPLY_POLICY.bars.archive,
+			// It missed a bar, so it is never recorded as only stopped by the cap.
+			outcome: 'below_bar',
+			held_back_by: ['wanted', 'review'],
+			at: '2026-10-29T12:00:00.000Z',
+			run_id: 'run-9',
+			model: 'typesafe/jev-1.13',
+			question_set_version: CLEANUP_AUTO_APPLY_QUESTION_SET_VERSION
+		});
+		const passed = cleanupAutoCheckRecord({
+			scores: { about: 0.95, wanted: 0.92, review: 0.1, safe: 0.97 },
+			tools: ['move_document_in_tree'],
+			passedOutcome: 'changed',
+			model: null,
+			runId: 'run-9',
+			at: '2026-10-29T12:00:00.000Z'
+		});
+		expect(passed).toMatchObject({
+			bar: CLEANUP_AUTO_APPLY_POLICY.bars.move,
+			outcome: 'changed',
+			held_back_by: []
+		});
+		// A rating is not an applied result: nothing in it reads as "applied".
+		expect(passed).not.toHaveProperty('applied_via');
+		expect(passed).not.toHaveProperty('status');
 	});
 
 	it('is on by default and off only for off/false/0', () => {
@@ -739,6 +852,7 @@ describe('runCleanupAutoApply', () => {
 		]);
 		const rows = await pendingRows(candidates);
 		rows.task!.rollup = { first_seen_at: '2026-10-28T00:00:00.000Z', section: 'safe_cleanup' };
+		rows.archive!.rollup = { first_seen_at: '2026-10-28T00:00:00.000Z' };
 		const db = fakeDb({ rows });
 		await run({ candidates, db, jev: decider([HIGH, LOW]), write: writers() });
 
@@ -751,15 +865,125 @@ describe('runCleanupAutoApply', () => {
 					scores: LOW,
 					bar: CLEANUP_AUTO_APPLY_POLICY.bars.archive,
 					outcome: 'below_bar',
-					at: '2026-10-29T12:00:00.000Z'
+					held_back_by: ['wanted'],
+					at: '2026-10-29T12:00:00.000Z',
+					run_id: 'run-9',
+					model: 'typesafe/jev-1.13',
+					question_set_version: CLEANUP_AUTO_APPLY_QUESTION_SET_VERSION
 				}
 			}
 		});
-		// The applied one records the bar it met beside its scores.
+		// A waiting change's rating never makes it look applied.
+		expect(rows.task).not.toHaveProperty('result');
+		expect(rows.task).not.toHaveProperty('applied_at');
+		// The applied one records the bar it met beside its scores, and only there.
 		expect(rows.archive).toMatchObject({
 			status: 'applied',
 			result: { auto_apply: { scores: HIGH, bar: CLEANUP_AUTO_APPLY_POLICY.bars.archive } }
 		});
+		expect(rows.archive!.rollup).toEqual({ first_seen_at: '2026-10-28T00:00:00.000Z' });
+	});
+
+	it('keeps the rating of a change that cleared the bar but was left for the owner', async () => {
+		const stamped = { first_seen_at: '2026-10-28T00:00:00.000Z', section: 'safe_cleanup' };
+		// A record it touches was edited after the review proposed it.
+		const edited = setup([row({ id: 'archive' })]);
+		const editedRows = await pendingRows(edited);
+		editedRows.archive!.rollup = { ...stamped };
+		await run({
+			candidates: edited,
+			db: fakeDb({
+				rows: editedRows,
+				documents: { [DOC_A]: { updated_at: '2026-10-28T09:30:00.000Z' } }
+			}),
+			jev: decider([HIGH])
+		});
+		expect(editedRows.archive).toMatchObject({
+			status: 'pending',
+			undo_operations: [{ tool: 'old' }],
+			rollup: {
+				...stamped,
+				auto_check: { scores: HIGH, outcome: 'changed', held_back_by: [], run_id: 'run-9' }
+			}
+		});
+
+		// The write failed and the row went back to the card; a row the owner already decided
+		// is never written to.
+		const candidates = setup([
+			row({ id: 'decided', created_at: '2026-09-01T00:00:00.000Z' }),
+			row({
+				id: 'fails',
+				operations: [
+					{
+						tool: 'archive_onto_document',
+						args: { project_id: P, document_id: DOC_C, children: 'archive_children' }
+					}
+				]
+			})
+		]);
+		const rows = await pendingRows(candidates);
+		rows.decided!.status = 'rejected';
+		rows.decided!.rollup = { ...stamped };
+		rows.fails!.rollup = { ...stamped };
+		await run({
+			candidates,
+			db: fakeDb({ rows }),
+			jev: decider([HIGH, HIGH]),
+			write: writers({
+				runReviewedDocumentArchive: vi.fn(async () => ({
+					ok: false,
+					error: {
+						code: 'VALIDATION_ERROR' as const,
+						message: 'document_archive_review_changed'
+					}
+				}))
+			})
+		});
+		expect(rows.fails).toMatchObject({
+			status: 'pending',
+			rollup: { auto_check: { scores: HIGH, outcome: 'not_applied', held_back_by: [] } }
+		});
+		expect(rows.decided).toMatchObject({ status: 'rejected', rollup: stamped });
+		expect(rows.decided!.rollup).not.toHaveProperty('auto_check');
+	});
+
+	it('finishes the pass when a rating cannot be saved', async () => {
+		const candidates = setup([
+			row({ id: 'archive', created_at: '2026-09-01T00:00:00.000Z' }),
+			row({
+				id: 'task',
+				title: 'Archive task "Old call"',
+				operations: [{ tool: 'archive_onto_task', args: { project_id: P, task_id: TASK } }]
+			})
+		]);
+		const rows = await pendingRows(candidates);
+		rows.archive!.rollup = { first_seen_at: '2026-10-28T00:00:00.000Z' };
+		const db = fakeDb({ rows });
+		// The held change is scored first; saving its rating throws.
+		const refusing = {
+			queries: db.queries,
+			from(table: string) {
+				const builder = db.from(table) as Record<string, (...args: never[]) => unknown>;
+				const update = builder.update!;
+				builder.update = ((values: Record<string, unknown>) => {
+					if ('rollup' in values) throw new Error('rollup write refused');
+					return (update as (values: Record<string, unknown>) => unknown)(values);
+				}) as never;
+				return builder;
+			}
+		} as unknown as ReturnType<typeof fakeDb>;
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const summary = await run({ candidates, db: refusing, jev: decider([LOW, HIGH]) });
+		expect(warn).toHaveBeenCalledWith(
+			'[cleanupAutoApply] could not record held scores:',
+			'rollup write refused'
+		);
+		warn.mockRestore();
+
+		expect(summary).toMatchObject({ status: 'ran', scored: 2, applied: 1, held: 1, failed: 0 });
+		expect(rows.archive).toMatchObject({ status: 'pending' });
+		expect(rows.archive!.rollup).not.toHaveProperty('auto_check');
+		expect(rows.task).toMatchObject({ status: 'applied', result: { applied_via: 'auto' } });
 	});
 
 	it('archives a task through the gateway without touching its calendar', async () => {
@@ -1000,6 +1224,30 @@ describe('runCleanupAutoApply', () => {
 		expect(
 			summary.outcomes.filter((outcome) => outcome.detail === 'per-pass cap')
 		).toHaveLength(2);
+	});
+
+	it('rates a change the per-pass cap stopped as clearing every bar', async () => {
+		const ids = Array.from({ length: 9 }, (_, index) => `r${index}`);
+		const candidates = setup(
+			ids.map((id, index) =>
+				row({
+					id,
+					operations: [
+						{
+							tool: 'archive_onto_document',
+							args: { project_id: P, document_id: uuid(300 + index) }
+						}
+					]
+				})
+			)
+		);
+		const rows = await pendingRows(candidates);
+		rows.r8!.rollup = { first_seen_at: '2026-10-28T00:00:00.000Z' };
+		await run({ candidates, db: fakeDb({ rows }), jev: decider(ids.map(() => HIGH)) });
+		expect(rows.r8).toMatchObject({
+			status: 'pending',
+			rollup: { auto_check: { scores: HIGH, outcome: 'cap', held_back_by: [] } }
+		});
 	});
 });
 

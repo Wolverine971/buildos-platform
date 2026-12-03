@@ -15,6 +15,7 @@ import type {
 	ProjectCleanupAutoApplyScores,
 	ProjectCleanupAutoCheck,
 	ProjectCleanupGroup,
+	ProjectCleanupHeldBackKey,
 	ProjectCleanupItem,
 	ProjectCleanupItemRow,
 	ProjectCleanupSection,
@@ -491,17 +492,39 @@ function readAutoBar(value: unknown): ProjectCleanupAutoApplyBar | null {
 	return { minAbout, minWanted, minSafe, maxReview };
 }
 
-/** `rollup.auto_check` as the card reads it; null when absent or malformed. */
+const AUTO_CHECK_OUTCOMES: readonly ProjectCleanupAutoCheck['outcome'][] = [
+	'below_bar',
+	'cap',
+	'changed',
+	'not_applied'
+];
+
+const HELD_BACK_KEYS: readonly ProjectCleanupHeldBackKey[] = ['safe', 'review', 'wanted', 'about'];
+
+/**
+ * `rollup.auto_check` as the card reads it; null when absent or malformed. Carries the rating
+ * and what held the change back, not the worker's tuning facts (model, question set).
+ */
 function readAutoCheck(value: unknown): ProjectCleanupAutoCheck | null {
 	const record = asRecord(value);
 	const scores = readAutoScores(record?.scores);
 	const bar = readAutoBar(record?.bar);
 	const at = asString(record?.at);
 	if (!record || !scores || !bar || !at) return null;
+	// Known keys only, in the stored order (biggest miss first), each once.
+	const stored = Array.isArray(record.held_back_by) ? (record.held_back_by as unknown[]) : null;
+	const heldBackBy = stored
+		? stored.filter(
+				(key, index): key is ProjectCleanupHeldBackKey =>
+					HELD_BACK_KEYS.includes(key as ProjectCleanupHeldBackKey) &&
+					stored.indexOf(key) === index
+			)
+		: null;
 	return {
 		scores,
 		bar,
-		outcome: record.outcome === 'cap' ? 'cap' : 'below_bar',
+		outcome: AUTO_CHECK_OUTCOMES.find((outcome) => outcome === record.outcome) ?? 'below_bar',
+		...(heldBackBy ? { held_back_by: heldBackBy } : {}),
 		at,
 		run_id: asString(record.run_id)
 	};

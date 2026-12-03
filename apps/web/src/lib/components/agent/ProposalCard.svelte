@@ -4,7 +4,8 @@
 	the user's click is the only consent. One frame and state machine for every
 	card kind: pending → working → applied / cancelled / stale / unknown /
 	expired, then Undo (confirmed, once, for 7 days). The body is per kind (nest,
-	combine, and the Workspace's file / start-a-project cards). Resolves in place
+	combine, the Workspace's file / start-a-project cards, and rearranging a
+	project's documents). Resolves in place
 	and stays resolved after reload: the server mirrors the outcome onto the
 	card's tool result.
 	INKPRINT: Frame texture (a decision), card weight.
@@ -29,6 +30,7 @@
 		isProposalCardExpired,
 		proposalCardSpec,
 		proposalCardVisibleDigest,
+		type DocumentTreeProposalPayloadV1,
 		type ProposalCardEnvelopeV1,
 		type ProposalCardResolutionV1,
 		type ProposalCardUndoV1,
@@ -44,6 +46,7 @@
 	import ProjectParentProposalBody from './ProjectParentProposalBody.svelte';
 	import ProjectCombineProposalBody from './ProjectCombineProposalBody.svelte';
 	import WorkspaceProposalBody from './WorkspaceProposalBody.svelte';
+	import DocumentTreeProposalBody from './DocumentTreeProposalBody.svelte';
 	import DuplicateCheckStrip from './DuplicateCheckStrip.svelte';
 	import {
 		PROPOSAL_CARD_CLOSED_CODES,
@@ -51,6 +54,7 @@
 		combineBlockedReason,
 		combineChoiceFor,
 		combineMembersKey,
+		documentTreeActions,
 		namesLine,
 		parseCombineUndoView,
 		parseProposalCardView,
@@ -109,7 +113,13 @@
 		card.kind === 'workspace_project' ? (payload as WorkspaceProjectProposalPayloadV1) : null
 	);
 
-	type Busy = 'apply' | 'cancel' | 'check' | 'undo_preview' | 'undo';
+	const tree = $derived(
+		card.kind === 'document_tree' ? (payload as DocumentTreeProposalPayloadV1) : null
+	);
+	/** The rearrange card's buttons follow what a teammate changed since the proposal. */
+	const treeActions = $derived(tree ? documentTreeActions(tree) : null);
+
+	type Busy = 'apply' | 'apply_all' | 'cancel' | 'check' | 'undo_preview' | 'undo';
 	let busy = $state<Busy | null>(null);
 	let error = $state<string | null>(null);
 	/** Information, not a failure (the view changed, Check again found nothing new). */
@@ -188,7 +198,7 @@
 			? 'apply'
 			: combine
 				? combineChoiceFor(combine, memberChoice)
-				: null
+				: (treeActions?.main?.choice ?? null)
 	);
 	const mainLabel = $derived.by(() => {
 		if (nest)
@@ -197,6 +207,7 @@
 				: 'Take it out';
 		if (fileCard) return fileCard.items.length === 1 ? 'File it' : 'File them';
 		if (startCard) return 'Start the project';
+		if (tree) return treeActions?.main?.label ?? 'Move documents';
 		if (!combine) return 'Apply';
 		const count = combine.members_missing_total;
 		if (count > 0 && memberChoice === 'remove') return `Remove ${count} and combine`;
@@ -212,11 +223,14 @@
 				? 'Filing…'
 				: startCard
 					? 'Starting…'
-					: 'Combining…'
+					: tree
+						? 'Rearranging…'
+						: 'Combining…'
 	);
 	const locked = $derived(busy !== null || turnActive);
 	const hint = $derived.by(() => {
 		if (turnActive) return 'You can choose when the reply finishes.';
+		if (treeActions?.hint) return treeActions.hint;
 		if (combineBlocked === 'blocked')
 			return 'Clear what’s listed above, then Check again. Nothing changes until you choose.';
 		if (combineBlocked === 'member_choice') {
@@ -278,7 +292,7 @@
 		error = result.message;
 	}
 
-	async function choose(choice: ProposalCardChoice, key: 'apply' | 'cancel') {
+	async function choose(choice: ProposalCardChoice, key: 'apply' | 'apply_all' | 'cancel') {
 		if (busy || resolution || turnActive || expired || closedMessage) return;
 		if (key === 'apply' && combineBlocked) return;
 		busy = key;
@@ -463,6 +477,8 @@
 			startsProject
 			{uid}
 		/>
+	{:else if tree}
+		<DocumentTreeProposalBody payload={tree} {uid} />
 	{/if}
 
 	{#if showStrip && duplicateCheck}
@@ -524,6 +540,14 @@
 							Move {fileCard.items.length === 1 ? 'it' : 'these items'} back to your Workspace?
 						</p>
 						<p class="mt-0.5 text-muted-foreground">You can only undo once.</p>
+					{:else if tree}
+						<p id="{uid}-undo-title" class="font-semibold [overflow-wrap:anywhere]">
+							Put these documents back where they were?
+						</p>
+						<p class="mt-0.5 text-muted-foreground">
+							New folders that are still empty are removed. Anything a teammate moved
+							since stays where they put it. You can only undo once.
+						</p>
 					{:else if startCard}
 						<p id="{uid}-undo-title" class="font-semibold [overflow-wrap:anywhere]">
 							Move the items back to your Workspace?
@@ -672,6 +696,23 @@
 						{mainLabel}
 					{/if}
 				</button>
+				{#if treeActions?.secondary}
+					{@const secondary = treeActions.secondary}
+					<button
+						type="button"
+						class={outlineButton}
+						disabled={locked}
+						onclick={() => choose(secondary.choice, 'apply_all')}
+						data-testid="proposal-card-apply-all"
+					>
+						{#if busy === 'apply_all'}
+							{@render spinner()}
+							Rearranging…
+						{:else}
+							{secondary.label}
+						{/if}
+					</button>
+				{/if}
 				{#if spec.hasPreview}
 					<button
 						type="button"

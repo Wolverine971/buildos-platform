@@ -82,12 +82,15 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 
 	// STREAMED: Full project data loaded in background
 	// Skeletons will be hydrated when this resolves
-	const projects = loadProjectListSummaries(locals.supabase, actorId, locals.serverTiming).catch(
-		(err) => {
-			console.error('[Ontology Dashboard] Failed to load project summaries', err);
-			throw err;
-		}
-	);
+	const projects = loadProjectListSummaries(
+		locals.supabase,
+		actorId,
+		locals.serverTiming,
+		user.timezone ?? null
+	).catch((err) => {
+		console.error('[Ontology Dashboard] Failed to load project summaries', err);
+		throw err;
+	});
 
 	// STREAMED: the Today row's overdue count and the recent activity / chats panels
 	// under the desktop (what the old dashboard showed). One RPC, never blocks the tiles.

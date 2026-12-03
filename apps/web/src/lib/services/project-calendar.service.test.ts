@@ -334,4 +334,66 @@ describe('ProjectCalendarService sync health and retries', () => {
 			eventUpdatedAt: '2026-02-28T09:00:00.000Z'
 		});
 	});
+	it('queues the project’s upcoming dates onto a newly created calendar', async () => {
+		const soon = new Date(Date.now() + 86_400_000).toISOString();
+		const longAgo = new Date(Date.now() - 60 * 86_400_000).toISOString();
+		const { supabase } = createSupabaseMock({
+			tables: {
+				onto_events: [
+					{
+						id: 'upcoming',
+						project_id: 'project-1',
+						start_at: soon,
+						deleted_at: null,
+						updated_at: soon,
+						created_at: soon
+					},
+					{
+						id: 'deleted',
+						project_id: 'project-1',
+						start_at: soon,
+						deleted_at: soon,
+						updated_at: soon,
+						created_at: soon
+					},
+					{
+						id: 'old',
+						project_id: 'project-1',
+						start_at: longAgo,
+						deleted_at: null,
+						updated_at: longAgo,
+						created_at: longAgo
+					},
+					{
+						id: 'other-project',
+						project_id: 'project-2',
+						start_at: soon,
+						deleted_at: null,
+						updated_at: soon,
+						created_at: soon
+					}
+				]
+			}
+		});
+		const { supabase: adminSupabase, rpc: adminRpc } = createSupabaseMock({ tables: {} });
+		adminSupabaseState.current = adminSupabase;
+
+		const service = new ProjectCalendarService(supabase as any);
+		const result = await service.queueExistingEventsForCalendar('project-1', 'user-1');
+
+		expect(result).toEqual({ queued: 1, failed: 0 });
+		expect(adminRpc).toHaveBeenCalledTimes(1);
+		const args = adminRpc.mock.calls[0]?.[1] as Record<string, any>;
+		expect(args.p_user_id).toBe('user-1');
+		expect(args.p_dedup_key).toBe('onto-project-event-sync:calendar-backfill:upcoming:user-1');
+		// Only this person's copy is written; teammates' mappings are left alone.
+		expect(args.p_metadata).toMatchObject({
+			kind: 'onto_project_event_sync',
+			action: 'upsert',
+			eventId: 'upcoming',
+			targetUserId: 'user-1',
+			restrictToTargetUser: true,
+			createCalendarIfMissing: false
+		});
+	});
 });

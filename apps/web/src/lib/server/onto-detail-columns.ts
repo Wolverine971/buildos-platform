@@ -19,7 +19,7 @@ export const DOCUMENT_DETAIL_COLUMNS =
 	'id, project_id, title, description, content, content_hash, outline, digest, children, props, state_key, type_key, created_at, created_by, updated_at, archived_at, deleted_at' as const;
 
 export const TASK_DETAIL_COLUMNS =
-	'id, project_id, title, description, state_key, type_key, priority, start_at, due_at, completed_at, facet_scale, idempotency_key, props, created_at, created_by, updated_at, archived_at, deleted_at' as const;
+	'id, project_id, title, description, state_key, type_key, priority, start_at, due_at, start_date, due_date, completed_at, facet_scale, idempotency_key, props, created_at, created_by, updated_at, archived_at, deleted_at' as const;
 
 export const GOAL_DETAIL_COLUMNS =
 	'id, project_id, name, goal, description, state_key, type_key, target_date, completed_at, props, created_at, created_by, updated_at, archived_at, deleted_at' as const;

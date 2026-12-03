@@ -367,6 +367,40 @@ describe('TableController AI fills', () => {
 		controller.dispose();
 	});
 
+	it('says a fill stopped at its $1 limit, and how many rows it filled', async () => {
+		vi.useFakeTimers();
+		const limitReason = 'Stopped at the $1 limit for one fill. Run it again to continue.';
+		const client = mockClient({
+			startAiFill: vi.fn(async () => ({ run_id: 'run-limit', row_count: 6 })),
+			getAiFillStatus: vi.fn(async () => ({
+				status: 'done' as const,
+				filled: 2,
+				// One row had no answer; three were never reached.
+				failed: 4,
+				total: 6,
+				stopped: limitReason,
+				stopped_at_limit: true,
+				not_reached: 3
+			}))
+		});
+		const { controller, notify } = setup(client);
+
+		expect(await controller.startAiFill(COL.manager)).toBe(true);
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(controller.aiFill).toMatchObject({
+			status: 'done',
+			filled: 2,
+			stopped: limitReason,
+			not_reached: 3
+		});
+		expect(notify.success).toHaveBeenCalledWith(
+			`Filled 2 of 6 · 1 couldn't be found · ${limitReason}`
+		);
+		expect(notify.error).not.toHaveBeenCalled();
+		controller.dispose();
+	});
+
 	it('tells you when there is nothing to fill', async () => {
 		const client = mockClient({
 			startAiFill: vi.fn(async () => ({ run_id: 'run-2', row_count: 0 }))

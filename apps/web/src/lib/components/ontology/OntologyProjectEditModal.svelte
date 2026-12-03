@@ -27,6 +27,7 @@
 	import {
 		Copy,
 		CalendarRange,
+		ChevronDown,
 		Compass,
 		FileText,
 		X,
@@ -42,7 +43,6 @@
 	} from '$lib/icons/lucide';
 	import ProjectDeleteConfirmModal from '$lib/components/project/ProjectDeleteConfirmModal.svelte';
 	import TagsDisplay from './TagsDisplay.svelte';
-	import EntityCommentsSection from './EntityCommentsSection.svelte';
 	import EntityModalDetailsDrawer from './EntityModalDetailsDrawer.svelte';
 	import EntityModalHeader from './EntityModalHeader.svelte';
 	import { PROJECT_STATES, type Project, type Document } from '$lib/types/onto';
@@ -605,6 +605,11 @@
 			.join(' ');
 	}
 
+	// The folded "More details" row shows what is set, so nothing hides silently.
+	const facetSummary = $derived(
+		[facetContext, facetScale, facetStage].filter(Boolean).map(facetLabel).join(' · ')
+	);
+
 	// Generate next step via AI
 	async function handleGenerateNextStep() {
 		if (!project || isGeneratingNextStep) return;
@@ -1062,99 +1067,6 @@
 									</div>
 								</section>
 
-								<!-- Facets -->
-								<section class="px-3 py-3 sm:px-4">
-									<div class="flex items-center gap-2">
-										<Compass class="h-4 w-4 text-muted-foreground" />
-										<p class="text-xs font-medium text-muted-foreground">
-											Facets
-										</p>
-									</div>
-									<div class="mt-2 space-y-2">
-										<div
-											class="grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[4.5rem_minmax(0,1fr)]"
-										>
-											<label
-												for="facet-context"
-												class="text-xs font-medium text-muted-foreground"
-											>
-												Context
-											</label>
-											<div class="min-w-0">
-												<Select
-													id="facet-context"
-													form={projectEditFormId}
-													bind:value={facetContext}
-													size="sm"
-													disabled={isSaving}
-													class="min-w-0 max-w-full"
-												>
-													<option value="">Not set</option>
-													{#each FACET_CONTEXT_OPTIONS as option (option)}
-														<option value={option}
-															>{facetLabel(option)}</option
-														>
-													{/each}
-												</Select>
-											</div>
-										</div>
-										<div
-											class="grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[4.5rem_minmax(0,1fr)]"
-										>
-											<label
-												for="facet-scale"
-												class="text-xs font-medium text-muted-foreground"
-											>
-												Scale
-											</label>
-											<div class="min-w-0">
-												<Select
-													id="facet-scale"
-													form={projectEditFormId}
-													bind:value={facetScale}
-													size="sm"
-													disabled={isSaving}
-													class="min-w-0 max-w-full"
-												>
-													<option value="">Not set</option>
-													{#each FACET_SCALE_OPTIONS as option (option)}
-														<option value={option}
-															>{facetLabel(option)}</option
-														>
-													{/each}
-												</Select>
-											</div>
-										</div>
-										<div
-											class="grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[4.5rem_minmax(0,1fr)]"
-										>
-											<label
-												for="facet-stage"
-												class="text-xs font-medium text-muted-foreground"
-											>
-												Stage
-											</label>
-											<div class="min-w-0">
-												<Select
-													id="facet-stage"
-													form={projectEditFormId}
-													bind:value={facetStage}
-													size="sm"
-													disabled={isSaving}
-													class="min-w-0 max-w-full"
-												>
-													<option value="">Not set</option>
-													{#each FACET_STAGE_OPTIONS as option (option)}
-														<option value={option}
-															>{facetLabel(option)}</option
-														>
-													{/each}
-												</Select>
-											</div>
-										</div>
-									</div>
-								</section>
-
 								<!-- Timeline -->
 								<section class="px-3 py-3 sm:px-4">
 									<div class="flex items-center gap-2">
@@ -1250,6 +1162,113 @@
 									</div>
 								</section>
 
+								<!-- Rarely used labels, folded so the panel opens on Status and Timeline -->
+								<details class="group px-3 py-3 sm:px-4">
+									<summary
+										class="flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+									>
+										<Compass class="h-4 w-4 shrink-0 text-muted-foreground" />
+										<span class="text-xs font-medium text-muted-foreground">
+											More details
+										</span>
+										{#if facetSummary}
+											<span
+												class="min-w-0 flex-1 truncate text-xs text-muted-foreground/80"
+											>
+												{facetSummary}
+											</span>
+										{:else}
+											<span class="flex-1"></span>
+										{/if}
+										<ChevronDown
+											class="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
+										/>
+									</summary>
+									<div class="mt-2 space-y-2">
+										<div
+											class="grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[4.5rem_minmax(0,1fr)]"
+										>
+											<label
+												for="facet-context"
+												class="text-xs font-medium text-muted-foreground"
+											>
+												Context
+											</label>
+											<div class="min-w-0">
+												<Select
+													id="facet-context"
+													form={projectEditFormId}
+													bind:value={facetContext}
+													size="sm"
+													disabled={isSaving}
+													class="min-w-0 max-w-full"
+												>
+													<option value="">Not set</option>
+													{#each FACET_CONTEXT_OPTIONS as option (option)}
+														<option value={option}
+															>{facetLabel(option)}</option
+														>
+													{/each}
+												</Select>
+											</div>
+										</div>
+										<div
+											class="grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[4.5rem_minmax(0,1fr)]"
+										>
+											<label
+												for="facet-scale"
+												class="text-xs font-medium text-muted-foreground"
+											>
+												Scale
+											</label>
+											<div class="min-w-0">
+												<Select
+													id="facet-scale"
+													form={projectEditFormId}
+													bind:value={facetScale}
+													size="sm"
+													disabled={isSaving}
+													class="min-w-0 max-w-full"
+												>
+													<option value="">Not set</option>
+													{#each FACET_SCALE_OPTIONS as option (option)}
+														<option value={option}
+															>{facetLabel(option)}</option
+														>
+													{/each}
+												</Select>
+											</div>
+										</div>
+										<div
+											class="grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[4.5rem_minmax(0,1fr)]"
+										>
+											<label
+												for="facet-stage"
+												class="text-xs font-medium text-muted-foreground"
+											>
+												Stage
+											</label>
+											<div class="min-w-0">
+												<Select
+													id="facet-stage"
+													form={projectEditFormId}
+													bind:value={facetStage}
+													size="sm"
+													disabled={isSaving}
+													class="min-w-0 max-w-full"
+												>
+													<option value="">Not set</option>
+													{#each FACET_STAGE_OPTIONS as option (option)}
+														<option value={option}
+															>{facetLabel(option)}</option
+														>
+													{/each}
+												</Select>
+											</div>
+										</div>
+									</div>
+								</details>
+
 								<!-- Quiet read-only metadata -->
 								{#if createdDateLong || updatedDateLong}
 									<section class="px-3 py-3 sm:px-4">
@@ -1321,12 +1340,6 @@
 					<p class="text-sm text-destructive">{error}</p>
 				</div>
 			{/if}
-
-			<EntityCommentsSection
-				projectId={project.id}
-				entityType="project"
-				entityId={project.id}
-			/>
 		</div>
 	{/if}
 

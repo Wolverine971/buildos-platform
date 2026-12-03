@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import ProjectCalendarSettingsModal from './ProjectCalendarSettingsModal.svelte';
 
-const { fetchCalendarItemsMock } = vi.hoisted(() => ({
-	fetchCalendarItemsMock: vi.fn()
+const { fetchCalendarItemsMock, fetchConnectedEventsMock } = vi.hoisted(() => ({
+	fetchCalendarItemsMock: vi.fn(),
+	fetchConnectedEventsMock: vi.fn()
 }));
 
 vi.mock('$lib/services/calendar-items.service', () => ({
-	fetchCalendarItems: fetchCalendarItemsMock
+	fetchCalendarItems: fetchCalendarItemsMock,
+	fetchConnectedGoogleCalendarEvents: fetchConnectedEventsMock
 }));
 
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
@@ -118,6 +120,7 @@ describe('ProjectCalendarSettingsModal sync coverage and health', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		fetchCalendarItemsMock.mockResolvedValue([]);
+		fetchConnectedEventsMock.mockResolvedValue({ events: [], partial: false });
 		Object.defineProperty(window, 'scrollTo', {
 			configurable: true,
 			writable: true,
@@ -241,7 +244,7 @@ describe('ProjectCalendarSettingsModal sync coverage and health', () => {
 		}) as any;
 	});
 
-	it('renders pending invitees in Team Sync Coverage', async () => {
+	it('lists who has the calendar, pending invites included', async () => {
 		render(ProjectCalendarSettingsModal, {
 			props: {
 				isOpen: true,
@@ -252,14 +255,20 @@ describe('ProjectCalendarSettingsModal sync coverage and health', () => {
 		await fireEvent.click(screen.getByRole('tab', { name: /settings/i }));
 
 		await waitFor(() => {
-			expect(screen.getByText('Team sync coverage')).toBeInTheDocument();
+			expect(screen.getByText('Who gets it on their calendar')).toBeInTheDocument();
 		});
 		expect(screen.getByText('pending@example.com')).toBeInTheDocument();
-		expect(screen.getByText('Pending invite')).toBeInTheDocument();
-		expect(screen.getByText('Not linked')).toBeInTheDocument();
+		expect(screen.getByText('Invited, hasn’t joined yet')).toBeInTheDocument();
+		expect(screen.getByText('On your calendar')).toBeInTheDocument();
+		// Saved as "everyone on the project" in the fixture.
+		expect(screen.getByRole('radio', { name: /everyone on the project/i })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
+		expect(screen.queryByText(/member fanout|actor projection/i)).not.toBeInTheDocument();
 	});
 
-	it('shows event sync health and allows retry', async () => {
+	it('shows a date that failed to copy and tries it again', async () => {
 		render(ProjectCalendarSettingsModal, {
 			props: {
 				isOpen: true,
@@ -270,12 +279,12 @@ describe('ProjectCalendarSettingsModal sync coverage and health', () => {
 		await fireEvent.click(screen.getByRole('tab', { name: /settings/i }));
 
 		await waitFor(() => {
-			expect(screen.getByText('Event sync health')).toBeInTheDocument();
+			expect(screen.getByText(/1 date didn’t make it to Google/)).toBeInTheDocument();
 		});
-		expect(screen.getByText('Kickoff Call')).toBeInTheDocument();
-		expect(screen.getByText('Attempts: 2/3')).toBeInTheDocument();
+		expect(screen.getByText(/“Kickoff Call”.*isn’t on your calendar yet/)).toBeInTheDocument();
+		expect(screen.getByText('Tried 2 of 3 times')).toBeInTheDocument();
 
-		await fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+		await fireEvent.click(screen.getByRole('button', { name: /try again/i }));
 
 		await waitFor(() => {
 			expect(global.fetch).toHaveBeenCalledWith(
@@ -287,7 +296,7 @@ describe('ProjectCalendarSettingsModal sync coverage and health', () => {
 		});
 	});
 
-	it('links a project to a calendar from a second Google account', async () => {
+	it('without a calendar, sets one up by linking a calendar from a second Google account', async () => {
 		global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
 			const method = init?.method || 'GET';
@@ -339,17 +348,21 @@ describe('ProjectCalendarSettingsModal sync coverage and health', () => {
 			}
 		});
 		await fireEvent.click(screen.getByRole('tab', { name: /settings/i }));
-		await waitFor(() => {
-			expect(screen.getByText('Google Calendar target')).toBeInTheDocument();
+		const createButton = await screen.findByRole('button', {
+			name: /create project calendar/i
 		});
+		await fireEvent.click(createButton);
 
-		const setupSelect = screen.getAllByRole('combobox')[0]!;
-		await fireEvent.change(setupSelect, { target: { value: 'link' } });
-		const sourceSelect = screen.getAllByRole('combobox')[1]!;
+		await fireEvent.click(
+			await screen.findByRole('radio', { name: /a google calendar you already use/i })
+		);
+		const sourceSelect = screen.getByRole('combobox');
 		await fireEvent.change(sourceSelect, {
 			target: { value: '55555555-5555-4555-8555-555555555555' }
 		});
-		await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+		// Next: which of your own calendars sit behind it, then create.
+		await fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Create calendar' }));
 
 		await waitFor(() => {
 			const createCall = vi
@@ -364,5 +377,6 @@ describe('ProjectCalendarSettingsModal sync coverage and health', () => {
 			expect(payload.calendarSourceId).toBe('55555555-5555-4555-8555-555555555555');
 			expect(payload.connectionId).toBeUndefined();
 		});
+		expect(await screen.findByText('Launch Plan has a calendar')).toBeInTheDocument();
 	});
 });

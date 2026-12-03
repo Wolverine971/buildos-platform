@@ -11,6 +11,8 @@ import {
 	captureDocTreePlanBasis,
 	computeDocTreePlan,
 	detectDocTreePlanConflicts,
+	planForCurrentTree,
+	planWithoutConflicts,
 	verifyDocTreeIntegrity,
 	type DocTreePlan,
 	type DocTreePlanOptions
@@ -870,5 +872,120 @@ describe('verifyDocTreeIntegrity: the alarm', () => {
 		marketing.children = [...(marketing.children ?? []), take(after, 'gear-forms')];
 		// gear-forms keeps its old top-level order (9) in slot 3.
 		expect(codes(verifyDocTreeIntegrity(before(), after))).toContain('order_not_sequential');
+	});
+});
+
+describe('planWithoutConflicts ("Apply the rest")', () => {
+	const plan: DocTreePlan = {
+		folders: [
+			{ ref: 'how', title: 'How we do things', top_level: true },
+			{ ref: 'gear', title: 'Gear', parent_ref: 'how' }
+		],
+		placements: [
+			{ document_id: 'gear-forms', parent_ref: 'gear' },
+			{ document_id: 'portraits-guide', parent_ref: 'how' },
+			{ document_id: 'webinars', parent_id: 'marketing' }
+		]
+	};
+
+	it('leaves a document a teammate moved where they put it and applies everything else', () => {
+		const root = project();
+		const basis = captureDocTreePlanBasis(root, 1, plan);
+		put(root, take(root, 'portraits-guide'), 'ideas');
+		const rest = planWithoutConflicts(plan, detectDocTreePlanConflicts(basis, root, plan));
+		const result = run(root, rest);
+
+		expect(result.ok).toBe(true);
+		expect(parentMap(result.root).get('portraits-guide')).toBe('ideas'); // untouched
+		expect(parentMap(result.root).get('gear-forms')).toBe('new-gear');
+		expect(parentMap(result.root).get('webinars')).toBe('marketing');
+	});
+
+	it('does not create a folder that would end up with nothing in it', () => {
+		const root = project();
+		const basis = captureDocTreePlanBasis(root, 1, plan);
+		take(root, 'gear-forms'); // deleted meanwhile
+		const rest = planWithoutConflicts(plan, detectDocTreePlanConflicts(basis, root, plan));
+
+		expect(rest.folders?.map((folder) => folder.ref)).toEqual(['how']);
+		expect(run(root, rest).warnings.map((w) => w.code)).not.toContain('folder_empty');
+	});
+
+	it('drops everything aimed at a folder that is gone', () => {
+		const root = project();
+		const basis = captureDocTreePlanBasis(root, 1, plan);
+		const marketing = take(root, 'marketing');
+		for (const child of marketing.children ?? []) root.push(child);
+		const rest = planWithoutConflicts(plan, detectDocTreePlanConflicts(basis, root, plan));
+
+		expect(rest.placements?.map((p) => p.document_id)).toEqual([
+			'gear-forms',
+			'portraits-guide'
+		]);
+		expect(run(root, rest).ok).toBe(true);
+	});
+
+	it('leaves an empty plan when every placement conflicts', () => {
+		const root = project();
+		const basis = captureDocTreePlanBasis(root, 1, plan);
+		for (const id of ['gear-forms', 'portraits-guide', 'webinars']) take(root, id);
+		const rest = planWithoutConflicts(plan, detectDocTreePlanConflicts(basis, root, plan));
+		expect(rest).toEqual({});
+	});
+});
+
+describe('planForCurrentTree (best-effort undo)', () => {
+	it('skips documents that are gone or whose old folder is gone, and undoes the rest', () => {
+		const root = project();
+		const forward = run(root, {
+			folders: [{ ref: 'how', title: 'How we do things', top_level: true }],
+			placements: [
+				{ document_id: 'gear-forms', parent_ref: 'how' },
+				{ document_id: 'portraits-guide', parent_ref: 'how' },
+				{ document_id: 'webinars', parent_ref: 'how' }
+			]
+		});
+		const later = clone(forward.root);
+		take(later, 'gear-forms'); // deleted since
+		const ideas = take(later, 'ideas'); // webinars' old folder was dissolved
+		for (const child of ideas.children ?? []) later.push(child);
+
+		const { plan: undoPlan, skipped } = planForCurrentTree(
+			buildInverseDocTreePlan(forward),
+			later
+		);
+		const back = run(later, undoPlan);
+
+		expect(skipped.sort()).toEqual(['gear-forms', 'webinars']);
+		expect(back.ok).toBe(true);
+		expect(parentMap(back.root).get('portraits-guide')).toBe('instructors');
+		expect(parentMap(back.root).get('webinars')).toBe('new-how'); // left where it is
+		expect(back.warnings.map((w) => w.code)).toEqual(['removal_skipped']); // folder still in use
+	});
+});
+
+describe('a document that cannot be placed says why', () => {
+	it('tells an unlinked document apart from an archived one and from an unknown id', () => {
+		const root = project();
+		const live = new Set(allIds(root));
+		live.delete('webinars'); // archived, still in the tree
+		live.add('loose-draft'); // live, but not placed in the tree
+		const result = computeDocTreePlan(
+			root,
+			{
+				placements: [
+					{ document_id: 'loose-draft', parent_id: 'marketing' },
+					{ document_id: 'webinars', parent_id: 'marketing' },
+					{ document_id: 'no-such-doc', parent_id: 'marketing' }
+				]
+			},
+			{ folderId, liveDocumentIds: live }
+		);
+		expect(result.ok).toBe(false);
+		const [unlinked, archived, unknown] = result.errors.map((issue) => issue.message);
+		expect(unlinked).toContain('not placed in the tree yet');
+		expect(unlinked).toContain('move_document_in_tree');
+		expect(archived).toContain('is archived');
+		expect(unknown).toContain("not a document in this project's tree");
 	});
 });

@@ -50,6 +50,9 @@ import {
 import { removeProjectMember } from '$lib/server/project-members/remove-member';
 import { ensureWorkspaceProjectId } from '@buildos/shared-agent-ops/ontology/ontology-projects.service';
 import { loadWorkspaceItemsV1 } from '@buildos/agentic-chat-runtime/tools';
+import { createSupabaseDocTreePlanStore } from '@buildos/shared-agent-ops/ontology/doc-tree-plan.store';
+import { ErrorLoggerService } from '$lib/services/errorLogger.service';
+import { loadRemovableDocTreeFolderIds } from './document-tree.handler';
 import {
 	graduateItems,
 	loadOwnSuggestion,
@@ -103,6 +106,32 @@ const DEFAULT_DEPS: ProposalCardDeps = {
 	undoWorkspaceGraduate: undoGraduate,
 	loadWorkspaceSuggestion: loadOwnSuggestion,
 	markWorkspaceSuggestion: markSuggestion,
+	docTreePlanStore: (client) => createSupabaseDocTreePlanStore(client),
+	docTreeRemovableFolderIds: loadRemovableDocTreeFolderIds,
+	reportDocTreeIntegrity: ({ admin, phase, cardId, projectId, userId, violations }) => {
+		// Nothing was saved. This means the plan engine produced a tree that lost, duplicated
+		// or invented a document: a bug to look at, never a user mistake.
+		console.error('[doc-tree-plan] integrity check failed; nothing saved', {
+			phase,
+			cardId,
+			projectId,
+			violations
+		});
+		void ErrorLoggerService.getInstance(admin)
+			.logError(
+				new Error(`Document rearrange ${phase} stopped by the integrity check`),
+				{
+					userId,
+					projectId,
+					operationType: `doc_tree_plan_${phase}`,
+					tableName: 'onto_projects',
+					recordId: projectId,
+					metadata: { card_id: cardId, violations: violations.slice(0, 20) }
+				},
+				'critical'
+			)
+			.catch(() => undefined);
+	},
 	sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 	now: () => new Date()
 };

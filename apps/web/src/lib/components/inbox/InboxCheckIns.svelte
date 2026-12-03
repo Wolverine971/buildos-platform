@@ -32,6 +32,7 @@
 	} from './check-ins';
 	import { buildEntityHref } from '@buildos/shared-types';
 	import { flyToPile } from './pile-fly';
+	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 
 	type RowAnswer = 'done' | 'move' | 'drop';
 
@@ -178,8 +179,8 @@
 	}
 
 	function dueLabel(dueAt: string): string | null {
-		const date = new Date(dueAt);
-		if (Number.isNaN(date.getTime())) return null;
+		const date = taskDateForDisplay(dueAt);
+		if (!date) return null;
 		return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
 

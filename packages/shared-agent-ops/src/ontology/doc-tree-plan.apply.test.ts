@@ -228,6 +228,59 @@ describe('applyDocTreePlan: the tree changed while the preview card was waiting'
 		expect(parentMap(store.root).get('portraits-guide')).toBe('new-how');
 	});
 
+	it('a second, newer conflict after the person confirmed the first one stops the save again', async () => {
+		const store = new MemoryDocTreeStore(tree());
+		const { basis } = await preview(store);
+		store.otherWriter((root) => put(root, take(root, 'portraits-guide'), 'marketing'));
+		// The person saw exactly one conflict (portraits-guide) and clicked "Apply anyway".
+		const sawOnlyPortraits = (conflicts: Array<{ document_id: string }>) =>
+			conflicts.map((c) => c.document_id).join() === 'portraits-guide';
+
+		// Before their click lands, someone moves another planned document.
+		store.otherWriter((root) => put(root, take(root, 'gear-forms'), 'instructors'));
+		const stopped = await applyDocTreePlan(
+			store,
+			args({ basis, acceptConflicts: sawOnlyPortraits })
+		);
+		expect(stopped.status).toBe('conflict');
+		expect(
+			stopped.status === 'conflict' && stopped.conflicts.map((c) => c.document_id)
+		).toEqual(['gear-forms', 'portraits-guide']);
+		expect(store.commits).toBe(0);
+	});
+
+	it('applies when the conflicts are exactly the ones the person confirmed', async () => {
+		const store = new MemoryDocTreeStore(tree());
+		const { basis } = await preview(store);
+		store.otherWriter((root) => put(root, take(root, 'portraits-guide'), 'marketing'));
+		const outcome = await applyDocTreePlan(
+			store,
+			args({ basis, acceptConflicts: (conflicts) => conflicts.length === 1 })
+		);
+		expect(outcome.status).toBe('applied');
+	});
+
+	it('recognizes a lost race thrown by another copy of the error class', async () => {
+		// The built package bundles each entry point separately, so the database store throws
+		// its own copy of the class. The loop must still retry instead of crashing.
+		class CopyFromAnotherBundle extends Error {
+			readonly docTreeCode = 'doc_tree_version_conflict';
+		}
+		const store = new MemoryDocTreeStore(tree());
+		const commit = store.commit.bind(store);
+		let first = true;
+		store.commit = async (input) => {
+			if (first) {
+				first = false;
+				throw new CopyFromAnotherBundle('stale');
+			}
+			return commit(input);
+		};
+		const outcome = await applyDocTreePlan(store, args());
+		expect(outcome.status).toBe('applied');
+		expect(outcome.status === 'applied' && outcome.attempts).toBe(2);
+	});
+
 	it('does not call it a conflict when the teammate put the document exactly where the plan wants it', async () => {
 		const store = new MemoryDocTreeStore(tree());
 		const movePlan: DocTreePlan = {

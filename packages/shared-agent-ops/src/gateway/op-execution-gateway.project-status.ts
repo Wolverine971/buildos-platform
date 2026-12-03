@@ -12,6 +12,11 @@ import { ExternalToolGatewayError } from './op-execution-gateway.responses';
 import type { ToolExecutionContext } from './op-execution-gateway.types';
 import { loadProjectStartHereExcerpt } from '../ontology/start-here.service';
 import { START_HERE_PROMPT_MAX_CHARS } from '../ontology/start-here';
+import { isPastDue } from '../dates/civil-date';
+import { resolveGatewayCivilTimezone } from './op-execution-gateway.normalization';
+
+/** Any bare date: asks resolveGatewayCivilTimezone for the user's zone. */
+const CIVIL_DAY_PROBE = '2000-01-01';
 
 function clampInteger(value: unknown, fallback: number, min: number, max: number): number {
 	if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
@@ -62,6 +67,8 @@ function serializeProjectStatusTask(row: Record<string, unknown>) {
 		state_key: typeof row.state_key === 'string' ? row.state_key : null,
 		priority: typeof row.priority === 'number' ? row.priority : null,
 		due_at: typeof row.due_at === 'string' ? row.due_at : null,
+		/** Plain due date (YYYY-MM-DD, no time): the day every teammate sees. */
+		due_date: typeof row.due_date === 'string' ? row.due_date : null,
 		updated_at: typeof row.updated_at === 'string' ? row.updated_at : null
 	};
 }
@@ -237,7 +244,9 @@ async function loadProjectStatusTasks(params: {
 	const horizonIso = addDays(params.now, params.dueSoonDays).toISOString();
 	const request = params.context.admin
 		.from('onto_tasks')
-		.select('id, project_id, title, state_key, priority, due_at, completed_at, updated_at')
+		.select(
+			'id, project_id, title, state_key, priority, due_at, due_date, completed_at, updated_at'
+		)
 		.eq('project_id', params.projectId)
 		.is('deleted_at', null)
 		.is('archived_at', null)
@@ -256,6 +265,17 @@ async function loadProjectStatusTasks(params: {
 
 	const nowMs = params.now.getTime();
 	const horizonMs = addDays(params.now, params.dueSoonDays).getTime();
+	// A plain due date is overdue once its day ends on the user's clock.
+	const timezone = await resolveGatewayCivilTimezone(params.context, [CIVIL_DAY_PROBE]);
+	const pastDue = (row: Record<string, unknown>) =>
+		isPastDue(
+			{
+				due_at: typeof row.due_at === 'string' ? row.due_at : null,
+				due_date: typeof row.due_date === 'string' ? row.due_date : null
+			},
+			nowMs,
+			timezone
+		);
 	const activeDueTasks = ((data ?? []) as Array<Record<string, unknown>>)
 		.filter((row) => !isProjectStatusTaskComplete(row))
 		.filter((row) => {
@@ -265,17 +285,11 @@ async function loadProjectStatusTasks(params: {
 
 	return {
 		overdue_tasks: activeDueTasks
-			.filter((row) => {
-				const dueMs = parseDateMs(row.due_at);
-				return dueMs !== null && dueMs < nowMs;
-			})
+			.filter((row) => pastDue(row))
 			.slice(0, params.taskLimit)
 			.map(serializeProjectStatusTask),
 		due_soon_tasks: activeDueTasks
-			.filter((row) => {
-				const dueMs = parseDateMs(row.due_at);
-				return dueMs !== null && dueMs >= nowMs;
-			})
+			.filter((row) => !pastDue(row))
 			.slice(0, params.taskLimit)
 			.map(serializeProjectStatusTask)
 	};

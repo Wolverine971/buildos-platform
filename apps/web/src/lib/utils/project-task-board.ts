@@ -1,4 +1,5 @@
 // apps/web/src/lib/utils/project-task-board.ts
+import { isPastDue, isStartAhead } from '@buildos/shared-agent-ops/dates/civil-date';
 import type { Task } from '$lib/types/onto';
 import {
 	PROJECT_ACTIVE_TASK_BUCKET_KEYS,
@@ -15,6 +16,8 @@ type BucketableTask = Pick<
 	| 'deleted_at'
 	| 'due_at'
 	| 'start_at'
+	| 'due_date'
+	| 'start_date'
 	| 'completed_at'
 	| 'priority'
 	| 'updated_at'
@@ -48,21 +51,24 @@ function compareNullableTimestamp(
 	return 0;
 }
 
+/**
+ * A plain due date (no time) is overdue once that day ends on the viewer's
+ * clock, so `timezone` is the viewer's (the browser's when left out). Must
+ * agree with get_project_full_v2_initial's bucket CASE.
+ */
 export function getProjectTaskBoardBucket(
 	task: BucketableTask,
-	nowMs = Date.now()
+	nowMs = Date.now(),
+	timezone?: string | null
 ): ProjectTaskBoardBucketKey {
 	if (task.deleted_at) return 'archived';
 	if (task.state_key === 'done') return 'done';
 
-	const dueMs = timestamp(task.due_at);
-	if (dueMs !== null && dueMs < nowMs) return 'overdue';
+	const hasDue = Boolean(task.due_date || task.due_at);
+	if (hasDue && isPastDue(task, nowMs, timezone)) return 'overdue';
 
 	if (task.state_key === 'todo') {
-		const startMs = timestamp(task.start_at);
-		return (dueMs !== null && dueMs >= nowMs) || (startMs !== null && startMs >= nowMs)
-			? 'scheduled'
-			: 'backlog';
+		return hasDue || isStartAhead(task, nowMs, timezone) ? 'scheduled' : 'backlog';
 	}
 	if (task.state_key === 'in_progress') return 'in_progress';
 	if (task.state_key === 'blocked') return 'blocked';

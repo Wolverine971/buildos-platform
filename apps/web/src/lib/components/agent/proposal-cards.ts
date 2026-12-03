@@ -32,14 +32,21 @@ import type {
 	ProjectCombineProposalPayloadV1,
 	ProjectCombineUndoViewV1
 } from '@buildos/shared-agent-ops/chat-cards/project-combine-card';
-import type {
-	WorkspaceCardChoice,
-	WorkspaceFileProposalPayloadV1,
-	WorkspaceProjectProposalPayloadV1
+import {
+	documentTreeSummary,
+	type DocumentTreeChoice,
+	type DocumentTreeProposalPayloadV1,
+	type WorkspaceCardChoice,
+	type WorkspaceFileProposalPayloadV1,
+	type WorkspaceProjectProposalPayloadV1
 } from '@buildos/shared-agent-ops/chat-cards/proposal-card';
 import type { ActivityEntry, ThinkingBlockMessage, UIMessage } from './agent-chat.types';
 
-export type ProposalCardChoice = ProjectParentChoice | ProjectCombineChoice | WorkspaceCardChoice;
+export type ProposalCardChoice =
+	| ProjectParentChoice
+	| ProjectCombineChoice
+	| WorkspaceCardChoice
+	| DocumentTreeChoice;
 
 /** A card was decided or undone by the user's click (open views refresh). */
 export type ProposalCardResolvedEvent = {
@@ -416,6 +423,10 @@ export function proposalCardTitle(card: ProposalCardEnvelopeV1, payload: unknown
 		const start = payload as WorkspaceProjectProposalPayloadV1;
 		return `Start ${start.name} from ${plural(start.items.length, 'Workspace item')}`;
 	}
+	if (card.kind === 'document_tree') {
+		const tree = payload as DocumentTreeProposalPayloadV1;
+		return `Rearrange ${documentTreeSummary(tree.view.counts)} in ${tree.project.name}`;
+	}
 	if (card.kind === 'project_parent') {
 		const nest = payload as ProjectParentProposalPayloadV1;
 		return nest.action === 'attach'
@@ -424,6 +435,77 @@ export function proposalCardTitle(card: ProposalCardEnvelopeV1, payload: unknown
 	}
 	const combine = payload as ProjectCombineProposalPayloadV1;
 	return `Combine ${combine.source.name} into ${combine.destination.name}`;
+}
+
+// ---------------------------------------------------------------------------
+// The rearrange card (document_tree).
+
+/** The rearrange card's sentences, from its counts. */
+export function documentTreeBodyLines(payload: DocumentTreeProposalPayloadV1): {
+	heading: string;
+	stays: string;
+	/** Under the list of teammate changes: what the buttons below would do. */
+	conflictChoice: string | null;
+} {
+	const { counts, conflicts, errors, rest } = payload.view;
+	const stays =
+		counts.stays > 0
+			? `${plural(counts.stays, 'other document')} ${counts.stays === 1 ? 'stays' : 'stay'} exactly where ${counts.stays === 1 ? 'it is' : 'they are'}.`
+			: 'Nothing else in this project moves.';
+	const those = conflicts.length === 1 ? 'that one' : 'those';
+	const conflictChoice =
+		conflicts.length === 0
+			? null
+			: !rest
+				? errors.length > 0
+					? 'Nothing else in this plan can be applied. Ask for a new plan.'
+					: 'You can still apply the plan as written, or leave it.'
+				: errors.length > 0
+					? `The rest of the plan (${documentTreeSummary(rest)}) can still be applied.`
+					: `Apply everything anyway, or apply the rest (${documentTreeSummary(rest)}) and leave ${those} as ${conflicts.length === 1 ? 'it is' : 'they are'} now.`;
+	return { heading: 'What changes', stays, conflictChoice };
+}
+
+/** Which buttons the rearrange card offers right now, and what they say. */
+export function documentTreeActions(payload: DocumentTreeProposalPayloadV1): {
+	main: { choice: DocumentTreeChoice; label: string } | null;
+	/** With teammate changes and a plan that still computes: apply all of it anyway. */
+	secondary: { choice: DocumentTreeChoice; label: string } | null;
+	hint: string | null;
+} {
+	const { counts, conflicts, errors, rest } = payload.view;
+	const blocked = errors.length > 0;
+	const all =
+		counts.moves > 0 ? `Move ${plural(counts.moves, 'document')}` : 'Create the folders';
+	if (conflicts.length === 0) {
+		return blocked
+			? {
+					main: null,
+					secondary: null,
+					hint: 'These documents changed and this plan no longer fits. Ask for a new one. Nothing has changed.'
+				}
+			: { main: { choice: 'apply', label: all }, secondary: null, hint: null };
+	}
+	const anyway = counts.moves > 0 ? `Move all ${counts.moves} anyway` : 'Apply everything anyway';
+	const hint =
+		'A teammate changed some of these since. Nothing changes until you choose. You can undo for 7 days.';
+	if (rest) {
+		return {
+			main: {
+				choice: 'apply_rest',
+				label: rest.moves > 0 ? `Move the other ${rest.moves}` : 'Apply the rest'
+			},
+			secondary: blocked ? null : { choice: 'apply', label: anyway },
+			hint
+		};
+	}
+	return blocked
+		? {
+				main: null,
+				secondary: null,
+				hint: 'Nothing in this plan can still be applied. Ask for a new one. Nothing has changed.'
+			}
+		: { main: { choice: 'apply', label: anyway }, secondary: null, hint };
 }
 
 /** The nest card's plain lines: nothing moves, who sees what. */

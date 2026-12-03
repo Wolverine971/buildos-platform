@@ -174,6 +174,65 @@ describe('buildProjectCleanupView', () => {
 	});
 });
 
+describe("a waiting change's rating", () => {
+	const scores = { about: 0.95, wanted: 0.6, review: 0.45, safe: 0.97 };
+	const bar = { minAbout: 0.85, minWanted: 0.8, minSafe: 0.9, maxReview: 0.3 };
+	const check = (extra: Record<string, unknown>) =>
+		buildProjectCleanupView({
+			projectId: 'p1',
+			rows: [
+				row({
+					id: 'a1',
+					lineage_id: 'lin-a',
+					rollup: {
+						first_seen_at: '2026-12-01T00:00:00.000Z',
+						last_confirmed_at: '2026-12-02T00:00:00.000Z',
+						seen_run_ids: ['r1'],
+						passes_since_confirmed: 0,
+						auto_check: {
+							scores,
+							bar,
+							outcome: 'below_bar',
+							at: '2026-12-02T05:01:00.000Z',
+							run_id: 'r1',
+							...extra
+						} as never
+					}
+				})
+			]
+		});
+
+	it('reaches the card with what held it back, and stays a waiting item', () => {
+		const view = check({
+			held_back_by: ['wanted', 'review'],
+			model: 'typesafe/jev-1.13',
+			question_set_version: 'cleanup_auto_apply.v2+abc'
+		});
+		expect(view.items).toHaveLength(1);
+		expect(view.auto_applied).toEqual([]);
+		// The card gets the rating; the worker's tuning facts stay on the row.
+		expect(view.items[0]?.auto_check).toEqual({
+			scores,
+			bar,
+			outcome: 'below_bar',
+			held_back_by: ['wanted', 'review'],
+			at: '2026-12-02T05:01:00.000Z',
+			run_id: 'r1'
+		});
+	});
+
+	it('keeps only the fixed keys and outcomes, and reads older ratings without keys', () => {
+		expect(
+			check({ held_back_by: ['review', 'made up', 'review', 'safe'], outcome: 'changed' })
+				.items[0]?.auto_check
+		).toMatchObject({ outcome: 'changed', held_back_by: ['review', 'safe'] });
+		expect(check({ outcome: 'not_applied' }).items[0]?.auto_check?.outcome).toBe('not_applied');
+		const older = check({ outcome: 'something else' }).items[0]?.auto_check;
+		expect(older?.outcome).toBe('below_bar');
+		expect(older).not.toHaveProperty('held_back_by');
+	});
+});
+
 describe('cleanupAskKind', () => {
 	it('sorts items by what they ask of the user, from structure only', () => {
 		expect(cleanupAskKind({ source: 'audit', section: 'needs_call', executable: false })).toBe(

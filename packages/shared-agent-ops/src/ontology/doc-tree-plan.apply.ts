@@ -34,6 +34,8 @@ export interface DocTreeSnapshot {
 	liveDocumentIds: ReadonlySet<string>;
 	pinnedDocumentIds: ReadonlySet<string>;
 	sharedFolderId: string | null;
+	/** Current titles by document id, for previews. The tree's cached titles can lag a rename. */
+	titles?: ReadonlyMap<string, string>;
 }
 
 export interface DocTreeCommit {
@@ -48,8 +50,30 @@ export interface DocTreeCommit {
 	actorId: string | null;
 }
 
+/**
+ * How the document-tree errors are recognized: by this marker, never by `instanceof`.
+ * The package is built one bundle per entry point, so the save loop and the store each carry
+ * their own copy of every class, and an `instanceof` across them is always false.
+ */
+export type DocTreeErrorCode =
+	| 'doc_tree_version_conflict'
+	| 'doc_tree_project_unavailable'
+	| 'doc_tree_write_access'
+	| 'doc_tree_save_rejected';
+
+export function docTreeErrorCode(error: unknown): DocTreeErrorCode | null {
+	const code = (error as { docTreeCode?: unknown } | null | undefined)?.docTreeCode;
+	return code === 'doc_tree_version_conflict' ||
+		code === 'doc_tree_project_unavailable' ||
+		code === 'doc_tree_write_access' ||
+		code === 'doc_tree_save_rejected'
+		? code
+		: null;
+}
+
 /** Thrown by a store when the tree changed between load and commit. */
 export class DocTreeVersionConflictError extends Error {
+	readonly docTreeCode = 'doc_tree_version_conflict' as const;
 	constructor(message = 'The document tree changed before this save.') {
 		super(message);
 		this.name = 'DocTreeVersionConflictError';
@@ -69,8 +93,12 @@ export interface ApplyDocTreePlanArgs {
 	actorId?: string | null;
 	/** What the preview was computed against. Omitted: no drift check (direct, unpreviewed use). */
 	basis?: DocTreePlanBasis | null;
-	/** The person has seen the conflicts in a refreshed preview and said go ahead. */
-	acceptConflicts?: boolean;
+	/**
+	 * True: the person has seen the conflicts in a refreshed preview and said go ahead.
+	 * A function: go ahead only if the conflicts are exactly the ones they saw; a conflict that
+	 * appeared after their click stops the save again.
+	 */
+	acceptConflicts?: boolean | ((conflicts: DocTreePlanConflict[]) => boolean);
 	maxAttempts?: number;
 	/** Called for every integrity violation, so it can be logged where someone will see it. */
 	onIntegrityViolation?: (
@@ -129,14 +157,17 @@ export async function applyDocTreePlan(
 		const snapshot = await store.load(args.projectId);
 		const result = previewDocTreePlan(snapshot, args.plan, args.folderId);
 
-		if (args.basis && !args.acceptConflicts) {
+		if (args.basis && args.acceptConflicts !== true) {
 			const conflicts = detectDocTreePlanConflicts(
 				args.basis,
 				snapshot.root,
 				args.plan,
-				snapshot.liveDocumentIds
+				snapshot.liveDocumentIds,
+				snapshot.titles
 			);
-			if (conflicts.length > 0) {
+			const accepted =
+				typeof args.acceptConflicts === 'function' && args.acceptConflicts(conflicts);
+			if (conflicts.length > 0 && !accepted) {
 				return {
 					status: 'conflict',
 					conflicts,
@@ -191,7 +222,7 @@ export async function applyDocTreePlan(
 				attempts: attempt
 			};
 		} catch (error) {
-			if (error instanceof DocTreeVersionConflictError) continue;
+			if (docTreeErrorCode(error) === 'doc_tree_version_conflict') continue;
 			throw error;
 		}
 	}

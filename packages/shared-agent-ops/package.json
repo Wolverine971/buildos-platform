@@ -77,6 +77,21 @@
 			"import": "./dist/ontology/auto-organizer.service.mjs",
 			"require": "./dist/ontology/auto-organizer.service.js"
 		},
+		"./ontology/doc-tree-plan": {
+			"types": "./dist/ontology/doc-tree-plan.d.ts",
+			"import": "./dist/ontology/doc-tree-plan.mjs",
+			"require": "./dist/ontology/doc-tree-plan.js"
+		},
+		"./ontology/doc-tree-plan.apply": {
+			"types": "./dist/ontology/doc-tree-plan.apply.d.ts",
+			"import": "./dist/ontology/doc-tree-plan.apply.mjs",
+			"require": "./dist/ontology/doc-tree-plan.apply.js"
+		},
+		"./ontology/doc-tree-plan.store": {
+			"types": "./dist/ontology/doc-tree-plan.store.d.ts",
+			"import": "./dist/ontology/doc-tree-plan.store.mjs",
+			"require": "./dist/ontology/doc-tree-plan.store.js"
+		},
 		"./ontology/doc-structure.service": {
 			"types": "./dist/ontology/doc-structure.service.d.ts",
 			"import": "./dist/ontology/doc-structure.service.mjs",
@@ -156,6 +171,11 @@
 			"types": "./dist/chat-cards/project-parent-card.d.ts",
 			"import": "./dist/chat-cards/project-parent-card.mjs",
 			"require": "./dist/chat-cards/project-parent-card.js"
+		},
+		"./chat-cards/document-tree-card": {
+			"types": "./dist/chat-cards/document-tree-card.d.ts",
+			"import": "./dist/chat-cards/document-tree-card.mjs",
+			"require": "./dist/chat-cards/document-tree-card.js"
 		},
 		"./chat-cards/project-combine-card": {
 			"types": "./dist/chat-cards/project-combine-card.d.ts",

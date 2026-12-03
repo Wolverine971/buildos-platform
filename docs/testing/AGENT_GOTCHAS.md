@@ -2,7 +2,7 @@
 
 # Agent gotchas
 
-> Last updated: 2026-12-01
+> Last updated: 2026-12-02
 
 - **Status:** Active reference
 - **Scope:** Traps that have cost a coding agent (Claude Code, Codex) real time or money in this
@@ -64,6 +64,15 @@
   to be dropped into the repo's gitignored `tmp/` folder.
 
 ## Browser and layout checks
+
+- **`replaceState` on first load throws** "Cannot call replaceState(...) before router is
+  initialized" from an `$effect`, `onMount` or even `afterNavigate`: the router starts after
+  components mount. To tidy query params on arrival, act on `window.location` right away and
+  retry the `replaceState` on a short timer (`tidyCalendarParams` in
+  `ProjectWorkspaceOptionsMenu.svelte`).
+- **Headless Chromium "Page crashed"** when one tab navigates twice on the dev server: the
+  unbundled dev build is heavy. Open a fresh tab per step and launch with
+  `--js-flags=--max-old-space-size=4096` (`apps/web/scripts/project-calendar-e2e.mjs`).
 
 - `resize_window` in Chrome automation changes nothing after the first call, and the user's
   Chrome may be zoomed (a 1024px iframe can measure 1023.x and miss `lg`; use 1026).
@@ -196,6 +205,11 @@
   Rebuild the package (`pnpm exec tsup` in it) before a paid run that exercises a `src` change,
   and grep `dist/` for a string from the edit. Vitest reads `src`, so tests pass while the script
   runs old code.
+- `packages/shared-agent-ops` builds one bundle per entry point (`splitting: false`), so a class
+  exported from one entry (`doc-tree-plan.apply`) and thrown by another (`doc-tree-plan.store`)
+  is two different classes in `dist/`: `instanceof` across entry points is always false in
+  production while Vitest (which reads `src`) passes. Recognize such errors by a field on the
+  error (`docTreeErrorCode(error)`), and prove it against `dist/` with a small node script.
 - Never run repo scripts with guessed flags: `scripts/labelFilePaths.ts` has no `--help`, and any
   run without `--changed` rewrites path comments repo-wide.
 
@@ -204,6 +218,9 @@
 - A Vercel env change does not reach running functions until a redeploy. Run `vercel env` from
   the repo root, not `apps/web/` (wrong project).
 - Vercel's root directory is `apps/web`, so crons belong in `apps/web/vercel.json`.
+- The database API returns at most 1,000 rows per request and does not say when it cut the
+  result. A worker read that grows with users (a scheduler scan, a long `.in()` list) must go
+  through `readAllPages` / `readByIdChunks` in `apps/worker/src/lib/utils/readAll.ts`.
 - `RAILWAY_GIT_COMMIT_SHA` exists only at runtime, not during Railway build steps.
 - Railway project `queue-worker` has three services: `daily-brief-worker`,
   `agentic-chat-worker`, `libri-worker`. `railway status --json` lists each one's deployed commit.

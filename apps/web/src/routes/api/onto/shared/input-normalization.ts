@@ -2,6 +2,7 @@
 import {
 	CivilDateError,
 	hasCivilTimezoneSensitiveValue,
+	isDateOnlyValue,
 	normalizeDateOnlyInput,
 	resolveUserCivilTimezone
 } from '@buildos/shared-agent-ops';
@@ -170,6 +171,15 @@ export function normalizePriorityInput(
  * time on the user's clock. Passing no timezone falls back to UTC,
  * which is what this route did for every user before timezones were threaded in.
  */
+/**
+ * The plain date (no time) a date input names: the day for a bare YYYY-MM-DD,
+ * null for a clock time or a cleared date. Sent next to the instant as
+ * `due_date` / `start_date`, so every teammate sees the same day.
+ */
+export function plainDateInput(value: unknown): string | null {
+	return typeof value === 'string' && isDateOnlyValue(value) ? value.trim() : null;
+}
+
 export function normalizeDateTimeInput(
 	value: unknown,
 	field: string,

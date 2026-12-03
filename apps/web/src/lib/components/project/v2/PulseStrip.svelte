@@ -31,6 +31,7 @@
 	import { fetchProjectLogs } from '$lib/components/project/project-page-data-controller';
 	import { getEventStartMs, isEventPast } from '$lib/components/project/project-event-filters';
 	import { handleRovingTabKeydown } from '$lib/components/project/v2/board-a11y';
+	import { isTaskDuePast, plainDayOf, taskDateForDisplay } from '$lib/utils/date-only-semantics';
 
 	type UpcomingKind = 'task' | 'milestone' | 'goal' | 'event';
 
@@ -41,6 +42,8 @@
 		date: Date;
 		state?: string | null;
 		isOverdue: boolean;
+		/** A plain date with no time: labeled in days, never hours. */
+		allDay?: boolean;
 	};
 
 	let {
@@ -51,7 +54,8 @@
 		events,
 		loadActivity = true,
 		mode = 'pulse',
-		onOpenEntity
+		onOpenEntity,
+		onOpenCalendar
 	}: {
 		projectId: string;
 		tasks: Task[];
@@ -61,6 +65,8 @@
 		loadActivity?: boolean;
 		mode?: 'pulse' | 'workspace';
 		onOpenEntity: (kind: ProjectLogEntityType, id: string) => void;
+		/** Set when the project has a linked calendar: adds "Open calendar" to Schedule. */
+		onOpenCalendar?: () => void;
 	} = $props();
 
 	let logs = $state.raw<ProjectLogEntryWithMeta[]>([]);
@@ -202,17 +208,20 @@
 		for (const t of tasks) {
 			if (t.state_key === 'done') continue;
 			const ref = t.due_at || t.start_at;
-			if (!ref) continue;
-			const date = new Date(ref);
-			const dateMs = date.getTime();
-			if (!Number.isFinite(dateMs)) continue;
+			const boundary = t.due_at ? 'end' : 'start';
+			const plain = t.due_at ? t.due_date : t.start_date;
+			const date = taskDateForDisplay(ref, boundary, null, plain);
+			if (!date) continue;
 			items.push({
 				id: t.id,
 				kind: 'task',
 				title: t.title,
 				date,
 				state: t.state_key,
-				isOverdue: dateMs < nowMs
+				isOverdue: t.due_at
+					? isTaskDuePast(t.due_at, nowMs, null, t.due_date)
+					: date.getTime() < nowMs,
+				allDay: plainDayOf(ref, boundary, null, plain) !== null
 			});
 		}
 
@@ -220,16 +229,16 @@
 			const state = m.effective_state_key ?? m.state_key;
 			if (state === 'completed') continue;
 			if (!m.due_at) continue;
-			const date = new Date(m.due_at);
-			const dateMs = date.getTime();
-			if (!Number.isFinite(dateMs)) continue;
+			const date = taskDateForDisplay(m.due_at, 'end', null, m.due_date);
+			if (!date) continue;
 			items.push({
 				id: m.id,
 				kind: 'milestone',
 				title: m.title,
 				date,
 				state,
-				isOverdue: dateMs < nowMs
+				isOverdue: isTaskDuePast(m.due_at, nowMs, null, m.due_date),
+				allDay: plainDayOf(m.due_at, 'end', null, m.due_date) !== null
 			});
 		}
 
@@ -317,7 +326,21 @@
 		return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
 
-	function relativeFuture(date: Date): { label: string; isOverdue: boolean } {
+	function relativeFuture(item: UpcomingItem): { label: string; isOverdue: boolean } {
+		const date = item.date;
+		if (item.allDay) {
+			const today = new Date();
+			const todayNoon = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
+			const diffDay = Math.round((date.getTime() - todayNoon.getTime()) / 86_400_000);
+			if (item.isOverdue) return { label: `${Math.max(1, -diffDay)}d late`, isOverdue: true };
+			if (diffDay <= 0) return { label: 'today', isOverdue: false };
+			if (diffDay === 1) return { label: 'tomorrow', isOverdue: false };
+			if (diffDay < 14) return { label: `in ${diffDay}d`, isOverdue: false };
+			return {
+				label: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+				isOverdue: false
+			};
+		}
 		const diffMs = date.getTime() - Date.now();
 		const diffMin = Math.round(diffMs / 60000);
 		if (diffMin === 0) return { label: 'now', isOverdue: false };
@@ -394,6 +417,17 @@
 	}
 </script>
 
+<!-- Shown in Schedule when the project has a linked calendar; opens its month view. -->
+{#snippet openCalendarLink()}
+	<button
+		type="button"
+		onclick={() => onOpenCalendar?.()}
+		class="inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+	>
+		Open calendar
+	</button>
+{/snippet}
+
 <!-- Mobile layout (< sm): segmented tabs, one list visible at a time -->
 <section
 	class="overflow-hidden sm:hidden {mode === 'workspace'
@@ -465,6 +499,9 @@
 			aria-labelledby="pulse-tab-next"
 			class={mode === 'workspace' ? 'activity-workspace-list' : 'space-y-2 p-2'}
 		>
+			{#if onOpenCalendar}
+				<div class="flex justify-end px-1 pb-1">{@render openCalendarLink()}</div>
+			{/if}
 			{#if upcomingItems.length === 0}
 				<p class="text-xs text-muted-foreground px-2 py-4 text-center">
 					No scheduled work yet
@@ -477,7 +514,7 @@
 						</h3>
 					{/if}
 					{@const Icon = entityIcon(item.kind)}
-					{@const future = relativeFuture(item.date)}
+					{@const future = relativeFuture(item)}
 					<button
 						{@attach staggerIn()}
 						type="button"
@@ -775,11 +812,16 @@
 				<Calendar class="w-4 h-4 shrink-0 text-muted-foreground" />
 				<p class="text-xs sm:text-sm font-medium text-foreground">Schedule</p>
 			</div>
-			{#if mode !== 'workspace' && upcomingItems.length > 0}
-				<span class="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-					{upcomingItems.length}
-				</span>
-			{/if}
+			<div class="flex shrink-0 items-center gap-3">
+				{#if mode !== 'workspace' && upcomingItems.length > 0}
+					<span class="font-mono text-xs tabular-nums text-muted-foreground">
+						{upcomingItems.length}
+					</span>
+				{/if}
+				{#if onOpenCalendar}
+					{@render openCalendarLink()}
+				{/if}
+			</div>
 		</header>
 
 		<div class={mode === 'workspace' ? 'activity-workspace-list' : 'space-y-2 p-2 sm:p-3'}>
@@ -793,7 +835,7 @@
 						</h3>
 					{/if}
 					{@const Icon = entityIcon(item.kind)}
-					{@const future = relativeFuture(item.date)}
+					{@const future = relativeFuture(item)}
 					<button
 						{@attach staggerIn()}
 						type="button"

@@ -249,6 +249,9 @@ const PROJECT_DIRECT_TOOL_NAMES = [
 	// Tasker 112 (2026-09-29): the nightly Project cleanup change set. A cleanup or
 	// "what's out of date?" turn starts from it instead of re-deriving it with ~18 reads.
 	'get_project_cleanup',
+	// Rearranging documents (2026-12-03): one proposal creates folders and moves many
+	// documents; the person approves on a card. Project-only, like the tree read it follows.
+	'propose_document_tree',
 	// BuildOS Tables (2026-10-04): table writes are project-only, like the
 	// document writes. Row batches are one call; column changes are reviewed.
 	'create_onto_table',

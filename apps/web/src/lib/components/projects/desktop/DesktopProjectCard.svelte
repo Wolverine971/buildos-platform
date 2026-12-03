@@ -17,6 +17,7 @@
 </script>
 
 <script lang="ts">
+	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import ProjectPeopleTab from '$lib/components/knowledge/ProjectPeopleTab.svelte';
 	import {
@@ -245,8 +246,8 @@
 						? `${chats.rows.length}${chats.hasMore ? '+' : ''}`
 						: null
 			},
-			// Everyone the project's tasks and docs name, and who knows them (tasker 168).
-			...(workspace ? [] : [{ key: 'people' as const, label: 'People', count: null }])
+			// People, organizations and places the project's tasks and docs name (tasker 168).
+			...(workspace ? [] : [{ key: 'people' as const, label: 'Mentioned', count: null }])
 		];
 		if (!canHold) return list;
 		const nested = { key: 'inside' as const, label: 'Nested projects', count: inside.length };
@@ -394,11 +395,13 @@
 		return panes?.handleKey(event) ?? false;
 	}
 
-	function shortDate(value: string): string {
-		const date = new Date(value);
-		return Number.isNaN(date.getTime())
-			? ''
-			: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+	function shortDate(
+		value: string,
+		plainDate?: string | null,
+		boundary: 'start' | 'end' = 'end'
+	): string {
+		const date = taskDateForDisplay(value, boundary, null, plainDate);
+		return !date ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
 
 	/** A goal's stored state (`draft`, `in_progress`) as a label: "Draft", "In progress". */
@@ -978,7 +981,11 @@
 								: undefined}
 					>
 						{#if locked}<Lock class="h-3.5 w-3.5" />{/if}
-						{shortDate(task.due_at ?? task.start_at ?? '')}
+						{shortDate(
+							task.due_at ?? task.start_at ?? '',
+							task.due_at ? task.due_date : task.start_date,
+							task.due_at ? 'end' : 'start'
+						)}
 					</span>
 				{/if}
 				{#if movable}

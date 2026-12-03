@@ -83,7 +83,9 @@ export async function loadOrganizeSnapshot(
 			readAll((from, to) =>
 				client
 					.from('onto_tasks')
-					.select('id, title, state_key, updated_at, start_at, due_at')
+					.select(
+						'id, title, state_key, updated_at, start_at, due_at, start_date, due_date'
+					)
 					.eq('project_id', projectId)
 					.is('deleted_at', null)
 					.is('archived_at', null)

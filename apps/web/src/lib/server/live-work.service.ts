@@ -6,7 +6,10 @@
 //   - background agents (agent_runs),
 //   - BuildOS chat working on a project (chat_turn_runs),
 //   - connected agents such as Claude Code (agent_call_tool_executions + project logs),
-//   - automatic work (Project Review passes and Complete Project Audits).
+//   - automatic work (Project Review passes and Complete Project Audits),
+//   - every other background job, read from the job queue and named by the catalog
+//     in @buildos/shared-types (background-work.ts): agent work shows while it runs,
+//     quick helpers leave one "just happened" line, plumbing never shows.
 //
 // Reads with the admin client because other members' rows are private to their
 // owners. Everything is scoped to projects the viewer is a member of, and a
@@ -17,6 +20,13 @@
 // screens that read the cards do not change.
 
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
+import {
+	BACKGROUND_WORK,
+	backgroundWorkByKey,
+	backgroundWorkDid,
+	backgroundWorkForJobType,
+	projectIdFromJobMetadata
+} from '@buildos/shared-types';
 import type {
 	LiveWorkCard,
 	LiveWorkItem,
@@ -45,7 +55,30 @@ const CHAT_MAX_AGE_MS = 30 * 60_000;
 const AUTOMATIC_MAX_AGE_MS = 30 * 60_000;
 /** "Finished in the last hour" on the project panel. */
 const RECENT_WINDOW_MS = 60 * 60_000;
-const RECENT_LIMIT = 6;
+const RECENT_LIMIT = 8;
+/** A queue job still marked running after this long is a leftover, not live work. */
+const QUEUE_MAX_AGE_MS = 45 * 60_000;
+
+/**
+ * Queue job types the live view reads from the queue itself. Work with its own
+ * record (chat replies, background agents, reviews) is read from that record
+ * instead, and plumbing is never shown.
+ */
+const QUEUE_KINDS = BACKGROUND_WORK.filter(
+	(kind) =>
+		kind.scope === 'project' &&
+		kind.visibility !== 'hidden' &&
+		kind.jobTypes.length > 0 &&
+		kind.project.from !== 'own_record'
+);
+const QUEUE_LIVE_JOB_TYPES = QUEUE_KINDS.filter((kind) => kind.visibility === 'live').flatMap(
+	(kind) => [...kind.jobTypes]
+);
+const QUEUE_ALL_JOB_TYPES = QUEUE_KINDS.flatMap((kind) => [...kind.jobTypes]);
+/** Work that is not a queue job but logs each model call with its project. */
+const USAGE_LOG_KINDS = BACKGROUND_WORK.filter(
+	(kind) => kind.visibility !== 'hidden' && kind.project.from === 'ai_usage_log'
+);
 
 const ACTIVE_RUN_STATUSES = ['queued', 'running', 'paused', 'needs_input', 'proposal_ready'];
 const FINISHED_RUN_STATUSES = ['completed', 'partial', 'failed'];
@@ -115,6 +148,19 @@ export interface LiveAutomaticRow {
 	suggestion_count: number;
 }
 
+/** One background job from the queue (or one logged model call), tied to its project. */
+export interface LiveBackgroundRow {
+	id: string;
+	/** Catalog key: 'chat_memory', 'task_details', ... */
+	kind: string;
+	project_id: string;
+	/** Whose job it is. Null for work nobody started (a sweep). */
+	user_id: string | null;
+	running: boolean;
+	started_at: string | null;
+	finished_at: string | null;
+}
+
 export interface LiveWorkRows {
 	members: LiveMemberRow[];
 	presence: LivePresenceRow[];
@@ -122,6 +168,8 @@ export interface LiveWorkRows {
 	turns: LiveTurnRow[];
 	touches: LiveAgentTouchRow[];
 	automatic: LiveAutomaticRow[];
+	/** Optional so older callers and tests need not pass it. */
+	background?: LiveBackgroundRow[];
 }
 
 // ---------------------------------------------------------------------------
@@ -360,6 +408,72 @@ export function assembleLiveWork(
 		});
 	}
 
+	// Everything else BuildOS does in the background, named by the catalog. Agent work
+	// shows while it runs. Finished work folds into one "just happened" line per kind:
+	// your own jobs, and sweeps nobody started. A teammate's helpers are left out.
+	const trail = new Map<string, { row: LiveBackgroundRow; count: number }>();
+	for (const row of rows.background ?? []) {
+		const kind = backgroundWorkByKey(row.kind);
+		if (!kind || kind.visibility === 'hidden') continue;
+		const member = row.user_id
+			? memberByProjectUser.get(`${row.project_id}|${row.user_id}`)
+			: undefined;
+		if (row.user_id && !member) continue;
+		const mine = row.user_id === viewerUserId;
+		if (row.running) {
+			if (kind.visibility !== 'live') continue;
+			if (!(now - ms(row.started_at) <= QUEUE_MAX_AGE_MS)) continue;
+			cards.push({
+				id: `background:${row.id}`,
+				kind: 'background',
+				projectId: row.project_id,
+				who: kind.doing,
+				actorId: member?.actor_id ?? null,
+				actorName: member?.name ?? null,
+				mine,
+				runsOn: 'BuildOS',
+				doing: mine
+					? 'BuildOS · for you'
+					: member
+						? `BuildOS · for ${firstName(member.name)}`
+						: 'BuildOS',
+				item: null,
+				state: 'working',
+				startedAt: row.started_at,
+				lastSeenAt: row.started_at,
+				open: null
+			});
+			continue;
+		}
+		if (row.user_id && !mine) continue;
+		const key = `${row.project_id}|${row.kind}`;
+		const current = trail.get(key);
+		if (!current) trail.set(key, { row, count: 1 });
+		else {
+			current.count += 1;
+			if (ms(row.finished_at) > ms(current.row.finished_at)) current.row = row;
+		}
+	}
+	for (const { row, count } of trail.values()) {
+		const kind = backgroundWorkByKey(row.kind)!;
+		cards.push({
+			id: `trail:${row.project_id}:${row.kind}`,
+			kind: 'background',
+			projectId: row.project_id,
+			who: backgroundWorkDid(kind, count),
+			actorId: null,
+			actorName: null,
+			mine: row.user_id === viewerUserId,
+			runsOn: 'BuildOS',
+			doing: 'BuildOS · automatic',
+			item: null,
+			state: 'done',
+			startedAt: row.started_at,
+			lastSeenAt: row.finished_at,
+			open: null
+		});
+	}
+
 	cards.sort((a, b) => {
 		const order = STATE_ORDER[a.state] - STATE_ORDER[b.state];
 		if (order !== 0) return order;
@@ -408,6 +522,118 @@ function latest(...values: Array<string | null | undefined>): string | null {
 		if (value && (!best || ms(value) > ms(best))) best = value;
 	}
 	return best;
+}
+
+interface QueueJobRow {
+	id: string;
+	job_type: string;
+	user_id: string;
+	status: string;
+	started_at: string | null;
+	completed_at: string | null;
+	metadata: unknown;
+}
+
+function metadataText(metadata: unknown, key: string): string | null {
+	if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null;
+	const value = (metadata as Record<string, unknown>)[key];
+	return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Ties each queue job to its project, the way the catalog says that kind keeps it:
+ * on the job itself, or through the chat, document or merge the job is about. Jobs
+ * outside `scopeIds` (not the viewer's projects) are dropped.
+ */
+async function resolveBackgroundRows(
+	db: any,
+	jobs: QueueJobRow[],
+	scopeIds: string[]
+): Promise<LiveBackgroundRow[]> {
+	if (jobs.length === 0) return [];
+	const sessionIds = new Set<string>();
+	const documentIds = new Set<string>();
+	const mergeIds = new Set<string>();
+	for (const job of jobs) {
+		const from = backgroundWorkForJobType(job.job_type)?.project.from;
+		const add = (set: Set<string>, key: string) => {
+			const value = metadataText(job.metadata, key);
+			if (value) set.add(value);
+		};
+		if (from === 'chat_session') add(sessionIds, 'sessionId');
+		else if (from === 'document') add(documentIds, 'documentId');
+		else if (from === 'consolidation_run') add(mergeIds, 'runId');
+	}
+	const [sessions, documents, merges] = await Promise.all([
+		sessionIds.size > 0
+			? db
+					.from('chat_turn_runs')
+					.select('session_id, project_id, created_at')
+					.in('session_id', [...sessionIds])
+					.not('project_id', 'is', null)
+					.order('created_at', { ascending: false })
+					.limit(1000)
+			: Promise.resolve({ data: [] }),
+		documentIds.size > 0
+			? db
+					.from('onto_documents')
+					.select('id, project_id')
+					.in('id', [...documentIds])
+			: Promise.resolve({ data: [] }),
+		mergeIds.size > 0
+			? db
+					.from('consolidation_runs')
+					.select('id, root_project_id')
+					.in('id', [...mergeIds])
+			: Promise.resolve({ data: [] })
+	]);
+	// Newest turn first, so the first project seen for a chat is its current one.
+	const projectBySession = new Map<string, string>();
+	for (const row of (sessions.data ?? []) as Array<Record<string, string>>) {
+		if (!projectBySession.has(row.session_id!))
+			projectBySession.set(row.session_id!, row.project_id!);
+	}
+	const projectByDocument = new Map<string, string>(
+		((documents.data ?? []) as Array<Record<string, string>>).map((row) => [
+			row.id!,
+			row.project_id!
+		])
+	);
+	const projectByMerge = new Map<string, string>(
+		((merges.data ?? []) as Array<Record<string, string>>).map((row) => [
+			row.id!,
+			row.root_project_id!
+		])
+	);
+
+	const scope = new Set(scopeIds);
+	const rows: LiveBackgroundRow[] = [];
+	for (const job of jobs) {
+		const kind = backgroundWorkForJobType(job.job_type);
+		if (!kind) continue;
+		const from = kind.project.from;
+		const projectId =
+			from === 'metadata'
+				? projectIdFromJobMetadata(kind, job.metadata)
+				: from === 'chat_session'
+					? projectBySession.get(metadataText(job.metadata, 'sessionId') ?? '')
+					: from === 'document'
+						? projectByDocument.get(metadataText(job.metadata, 'documentId') ?? '')
+						: from === 'consolidation_run'
+							? projectByMerge.get(metadataText(job.metadata, 'runId') ?? '')
+							: null;
+		if (!projectId || !scope.has(projectId)) continue;
+		rows.push({
+			id: job.id,
+			kind: kind.key,
+			project_id: projectId,
+			user_id: job.user_id,
+			running: job.status === 'processing',
+			started_at: job.started_at,
+			finished_at: job.completed_at
+		});
+	}
+	return rows;
 }
 
 export async function loadLiveWork(params: {
@@ -565,6 +791,75 @@ export async function loadLiveWork(params: {
 	note('connected-agents', callersResult);
 	const callers = (callersResult.data ?? []) as TeamCallerRow[];
 	const callerIds = callers.map((caller) => caller.id);
+
+	// Background jobs from the queue: running agent work always, and (for one project's
+	// panel) what finished in the last hour. Read by owner because the queue has no
+	// project column; each row's project is worked out below.
+	const queueSelect = 'id, job_type, user_id, status, started_at, completed_at, metadata';
+	const [queueLiveResult, queueRecentResult, usageResult] = await Promise.all([
+		memberUserIds.length > 0 && QUEUE_LIVE_JOB_TYPES.length > 0
+			? db
+					.from('queue_jobs')
+					.select(queueSelect)
+					.in('user_id', memberUserIds)
+					.in('job_type', QUEUE_LIVE_JOB_TYPES)
+					.eq('status', 'processing')
+					.gte('started_at', iso(QUEUE_MAX_AGE_MS))
+					.limit(200)
+			: Promise.resolve({ data: [], error: null }),
+		params.includeRecent && QUEUE_ALL_JOB_TYPES.length > 0
+			? db
+					.from('queue_jobs')
+					.select(queueSelect)
+					.eq('user_id', viewerUserId)
+					.in('job_type', QUEUE_ALL_JOB_TYPES)
+					.eq('status', 'completed')
+					.gte('completed_at', iso(RECENT_WINDOW_MS))
+					.order('completed_at', { ascending: false })
+					.limit(400)
+			: Promise.resolve({ data: [], error: null }),
+		params.includeRecent && USAGE_LOG_KINDS.length > 0
+			? db
+					.from('llm_usage_logs')
+					.select('id, project_id, operation_type, created_at')
+					.in('project_id', scopeIds)
+					.in(
+						'operation_type',
+						USAGE_LOG_KINDS.map((kind) =>
+							kind.project.from === 'ai_usage_log' ? kind.project.operation : ''
+						)
+					)
+					.eq('status', 'success')
+					.gte('created_at', iso(RECENT_WINDOW_MS))
+					.order('created_at', { ascending: false })
+					.limit(400)
+			: Promise.resolve({ data: [], error: null })
+	]);
+	note('background', queueLiveResult);
+	note('background', queueRecentResult);
+	note('background', usageResult);
+	const queueRows = [
+		...((queueLiveResult.data ?? []) as QueueJobRow[]),
+		...((queueRecentResult.data ?? []) as QueueJobRow[])
+	];
+	const background = await resolveBackgroundRows(db, queueRows, scopeIds);
+	for (const row of (usageResult.data ?? []) as Array<Record<string, string | null>>) {
+		const kind = USAGE_LOG_KINDS.find(
+			(candidate) =>
+				candidate.project.from === 'ai_usage_log' &&
+				candidate.project.operation === row.operation_type
+		);
+		if (!kind || !row.id || !row.project_id || !row.created_at) continue;
+		background.push({
+			id: `usage:${row.id}`,
+			kind: kind.key,
+			project_id: row.project_id,
+			user_id: null,
+			running: false,
+			started_at: row.created_at,
+			finished_at: row.created_at
+		});
+	}
 
 	const turnRows = (turnsResult.data ?? []) as Array<Record<string, string | null>>;
 	const ownSessionIds = [
@@ -730,6 +1025,7 @@ export async function loadLiveWork(params: {
 				: []
 		),
 		touches,
+		background,
 		automatic: [
 			...((reviewsResult.data ?? []) as Array<Record<string, any>>).map(
 				(row): LiveAutomaticRow => ({

@@ -26,6 +26,7 @@ import {
 	needsCivilTimezone,
 	normalizeCalendarSyncInput,
 	normalizeDateTimeInput,
+	plainDateInput,
 	normalizeOptionalString,
 	normalizePriorityInput,
 	normalizeRequiredString,
@@ -308,6 +309,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			priority: taskPriority,
 			start_at: taskStartAt,
 			due_at: taskDueAt,
+			start_date: plainDateInput(start_at),
+			due_date: plainDateInput(due_at),
 			created_by: actorId,
 			props: {
 				...taskProps,

@@ -333,8 +333,32 @@ function mergeStatuses(merges: MergeDraftView[]): Map<string, MergeStatus> {
  */
 const STALE_APPLY_MS = 3 * 60 * 1000;
 const STALE_SURVEY_MS = 20 * 60 * 1000;
+/**
+ * A plan nobody answered or applied for a week is closed. A project allows one open
+ * run, so without this a forgotten plan blocked the owner (sent back into a weeks-old
+ * plan) and every teammate ("Someone else is consolidating") for good.
+ */
+const STALE_UNANSWERED_MS = 7 * 24 * 60 * 60 * 1000;
 async function recoverStale(admin: Client, run: ConsolidationRunRow): Promise<ConsolidationRunRow> {
 	const age = Date.now() - Date.parse(run.updated_at);
+	if ((run.status === 'waiting' || run.status === 'review') && age >= STALE_UNANSWERED_MS) {
+		const error =
+			'This plan sat for a week without an answer, so it was closed. Start a new one.';
+		const now = new Date().toISOString();
+		const closed = await patchRun(
+			admin,
+			run.id,
+			{ status: 'cancelled', error, finished_at: now },
+			['waiting', 'review']
+		);
+		if (closed)
+			await admin
+				.from('consolidation_questions')
+				.update({ status: 'withdrawn', updated_at: now })
+				.eq('run_id', run.id)
+				.eq('status', 'open');
+		return { ...run, status: 'cancelled', error };
+	}
 	if (run.status === 'surveying' && age >= STALE_SURVEY_MS) {
 		const error = 'The survey stopped before it finished. Start a new one.';
 		await patchRun(
@@ -484,27 +508,25 @@ export async function startConsolidationRun(params: {
 			.in('status', OPEN_STATUSES)
 			.maybeSingle();
 		if (open?.id) {
-			const mine = await admin
+			const found = await admin
 				.from('consolidation_runs')
 				.select(RUN_COLUMNS)
 				.eq('id', open.id)
-				.eq('user_id', userId)
 				.maybeSingle();
-			if (mine.data) {
-				const recovered = await recoverStale(
-					admin,
-					asRun(mine.data as Record<string, unknown>)
-				);
-				if (OPEN_STATUSES.includes(recovered.status)) {
-					if (scope && !sameProjects(scope, recovered.project_ids))
-						throw new ConsolidationError(
-							'This project already has a consolidation open on other projects. Finish or cancel it first.',
-							409,
-							{ open_run_id: open.id }
-						);
-					return { run_id: open.id, existing: true };
-				}
+			const openRun = found.data ? asRun(found.data as Record<string, unknown>) : null;
+			// Anyone's stalled or week-old run is closed here, so a teammate's forgotten
+			// plan can no longer lock the project.
+			const recovered = openRun ? await recoverStale(admin, openRun) : null;
+			if (recovered && !OPEN_STATUSES.includes(recovered.status))
 				return startConsolidationRun(params);
+			if (recovered && openRun?.user_id === userId) {
+				if (scope && !sameProjects(scope, recovered.project_ids))
+					throw new ConsolidationError(
+						'This project already has a consolidation open on other projects. Finish or cancel it first.',
+						409,
+						{ open_run_id: open.id }
+					);
+				return { run_id: open.id, existing: true };
 			}
 			throw new ConsolidationError(
 				'Someone else is consolidating this project right now.',

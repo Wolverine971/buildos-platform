@@ -90,6 +90,11 @@ export interface AiFillStatusResult {
 	filled: number;
 	failed: number;
 	total: number;
+	/** Why a finished fill ended early, in words the user reads (for example its $1 limit). */
+	stopped?: string;
+	stopped_at_limit?: boolean;
+	/** Rows the fill never got to. They are counted in `failed`. */
+	not_reached?: number;
 }
 
 export interface CreatedTaskSummary {

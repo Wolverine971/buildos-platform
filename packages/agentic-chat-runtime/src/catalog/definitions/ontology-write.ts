@@ -525,7 +525,7 @@ Examples: document.knowledge.research, document.spec.technical, document.notes.m
 		function: {
 			name: 'move_document_in_tree',
 			description:
-				'Move, nest, or reorder an existing document in a project tree. Prefer new_parent_title to reuse or create a named parent. Use new_parent_id only with an exact UUID from a read; never pass a title or invented ID. Omit both parent fields to move to root.',
+				'Move, nest, or reorder ONE existing document in a project tree (for 3 or more, or a new folder, use propose_document_tree). Prefer new_parent_title to reuse or create a named parent. Use new_parent_id only with an exact UUID from a read; never pass a title or invented ID. Omit both parent fields to move to root.',
 			parameters: {
 				type: 'object',
 				properties: {

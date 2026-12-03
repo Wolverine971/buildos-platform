@@ -185,6 +185,34 @@ describe('Saved Operative scheduler', () => {
 		expect(schedulerMocks.queueAdd).not.toHaveBeenCalled();
 	});
 
+	it('gives a saved agent with no spend cap the default one, so its run can make a model call', async () => {
+		const operative = scheduledOperative();
+		const runInsert = query({
+			data: { id: '22222222-2222-4222-8222-222222222222' },
+			error: null
+		});
+		schedulerMocks.supabaseFrom
+			.mockReturnValueOnce(query({ data: [operative], error: null }))
+			.mockReturnValueOnce(query({ data: operative, error: null }))
+			.mockReturnValueOnce(query({ count: 0, error: null }))
+			.mockReturnValueOnce(runInsert)
+			.mockReturnValue(query({ error: null }));
+		schedulerMocks.queueAdd.mockResolvedValueOnce({ id: 'job-1' });
+
+		await checkAndScheduleAgentOperatives(new Date('2026-08-26T10:00:00.000Z'));
+
+		// The run worker fails any run without max_cost_usd before its first model call.
+		expect(runInsert.insert).toHaveBeenCalledWith(
+			expect.objectContaining({ budgets: { max_cost_usd: 0.5 } })
+		);
+		expect(schedulerMocks.queueAdd).toHaveBeenCalledWith(
+			'agent_run',
+			operative.user_id,
+			expect.objectContaining({ budgets: { max_cost_usd: 0.5 } }),
+			expect.anything()
+		);
+	});
+
 	it('marks the run failed and releases the schedule lock when queue admission fails', async () => {
 		const operative = scheduledOperative();
 		const runId = '22222222-2222-4222-8222-222222222222';

@@ -71,6 +71,18 @@ describe('digestInput', () => {
 		const body = input.split('\n[The document continues')[0]!;
 		expect(body.trimEnd().endsWith('word')).toBe(true);
 	});
+
+	it('measures the cut in bytes, so Japanese or emoji text is not sent three times over the limit', () => {
+		// 24,000 characters is the cap; these are 3 bytes each, so only a third may go.
+		const paragraphs = Array.from({ length: 40 }, () => '計画'.repeat(250)).join('\n\n');
+		expect(paragraphs.length).toBeLessThan(24_000);
+		const input = digestInput(paragraphs, extractOutline(paragraphs), 'Plan');
+		expect(Buffer.byteLength(input, 'utf8')).toBeLessThanOrEqual(24_000);
+		expect(input.length).toBeGreaterThan(6_000);
+		// Plain text of the same length still goes whole.
+		const plain = 'word '.repeat(4_000);
+		expect(digestInput(plain, extractOutline(plain), 'Plain')).toBe(plain);
+	});
 });
 
 it('cleanSummary trims, folds whitespace and caps length', () => {

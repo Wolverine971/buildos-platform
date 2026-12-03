@@ -254,3 +254,70 @@ describe('CalendarView audit regressions', () => {
 		expect(screen.getByText('No events scheduled for this month')).toBeInTheDocument();
 	});
 });
+
+describe('CalendarView zoom levels', () => {
+	const events = [
+		{
+			summary: 'Deploy the app',
+			start: { dateTime: '2026-12-15T23:29:00' },
+			end: { dateTime: '2026-12-15T23:59:00' },
+			itemKind: 'due'
+		},
+		{
+			summary: 'Dentist',
+			start: { dateTime: '2026-12-15T14:00:00' },
+			end: { dateTime: '2026-12-15T15:00:00' },
+			muted: true
+		}
+	];
+
+	it('keeps day/week/month only unless zoom levels are turned on', () => {
+		render(CalendarView, {
+			props: { viewMode: 'month', currentDate: new Date(2026, 11, 2), workingHours, events }
+		});
+		expect(screen.queryByRole('button', { name: 'Year' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Zoom out' })).not.toBeInTheDocument();
+	});
+
+	it('zooms out to 3 months, then drills into a day’s week', async () => {
+		const onviewModeChange = vi.fn();
+		render(CalendarView, {
+			props: {
+				zoomLevels: true,
+				viewMode: 'month',
+				currentDate: new Date(2026, 11, 2),
+				workingHours,
+				events,
+				onviewModeChange
+			}
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+		expect(onviewModeChange).toHaveBeenLastCalledWith('quarter');
+		expect(screen.getByText('Nov 2026 – Jan 2027')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'November 2026' })).toBeInTheDocument();
+
+		const dec15 = screen.getByRole('button', { name: /Tue, Dec 15: Deploy the app, Dentist/ });
+		await fireEvent.click(dec15);
+		expect(onviewModeChange).toHaveBeenLastCalledWith('week');
+	});
+
+	it('zooms with the - and + keys while focus is inside the calendar', async () => {
+		const onviewModeChange = vi.fn();
+		render(CalendarView, {
+			props: {
+				zoomLevels: true,
+				viewMode: 'year',
+				currentDate: new Date(2026, 11, 2),
+				workingHours,
+				events,
+				onviewModeChange
+			}
+		});
+		const today = screen.getByRole('button', { name: 'Today' });
+		await fireEvent.keyDown(today, { key: '+' });
+		expect(onviewModeChange).toHaveBeenLastCalledWith('half');
+		await fireEvent.keyDown(today, { key: '-' });
+		expect(onviewModeChange).toHaveBeenLastCalledWith('year');
+	});
+});

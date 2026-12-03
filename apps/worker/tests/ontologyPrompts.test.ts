@@ -267,6 +267,25 @@ describe('OntologyAnalysisPrompt task lists', () => {
 		expect(todaySection).toMatch(/File receipts.*\| Bookkeeping/);
 	});
 
+	it("shows a teammate's plain due date on the day they set, not the reader's clock day", () => {
+		// Set as "Dec 17" in Denver: 23:59:59 Mountain is 1:59 AM Dec 18 in New York.
+		const todaysTasks = [
+			createTask({
+				id: 'task-phil',
+				title: 'Send the deck',
+				due_at: '2025-12-18T06:59:59.000Z'
+			})
+		];
+		const prompt = OntologyAnalysisPrompt.buildUserPrompt({
+			date: '2025-12-17',
+			timezone: 'America/New_York',
+			briefData: createBriefData(createEmptyCalendarSection(), { todaysTasks })
+		});
+		const line = prompt.split('\n').find((entry) => entry.includes('Send the deck')) ?? '';
+		expect(line).toContain('due Dec 17');
+		expect(line).not.toContain('Dec 18');
+	});
+
 	it('no longer asks the model to avoid repeating a summary it never sees', () => {
 		expect(OntologyAnalysisPrompt.getSystemPrompt()).not.toContain('executive summary');
 	});

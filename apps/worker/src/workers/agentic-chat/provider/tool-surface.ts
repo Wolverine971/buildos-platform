@@ -350,6 +350,7 @@ function workerReadOpForToolName(toolName: string): string {
 		// Proposal cards: reads that return a card; never a `.set`/`.move` op.
 		propose_project_parent: 'onto.project.parent.propose',
 		propose_project_combine: 'onto.project.combine.propose',
+		propose_document_tree: 'onto.document.tree.propose',
 		// Workspace (tasker 146): one read and two cards; never a write op.
 		list_workspace_suggestions: 'onto.workspace.suggestions.list',
 		propose_workspace_filing: 'onto.workspace.file.propose',

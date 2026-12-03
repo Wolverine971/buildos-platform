@@ -113,13 +113,13 @@
 	import {
 		Activity,
 		AlertTriangle,
+		AtSign,
 		ChevronRight,
 		FileText,
 		Flag,
 		LayoutDashboard,
 		ListChecks,
 		LoaderCircle,
-		Pencil,
 		Plus,
 		Target,
 		UserPlus,
@@ -130,6 +130,7 @@
 	import ProjectTeamSection from '$lib/components/project/ProjectTeamSection.svelte';
 	import ProjectStatusPill from '$lib/components/project/ProjectStatusPill.svelte';
 	import ProjectCalendarButton from '$lib/components/project/ProjectCalendarButton.svelte';
+	import type { ProjectCalendarSummary } from '$lib/components/project/project-calendar-summary';
 	import ProjectLiveWork from '$lib/components/live-work/ProjectLiveWork.svelte';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import ProjectRecentChats from './ProjectRecentChats.svelte';
@@ -305,6 +306,8 @@
 	let optionsMenu = $state<ReturnType<typeof ProjectWorkspaceOptionsMenu> | null>(null);
 	// Re-checks the header's Calendar button after the calendar is created, changed or removed.
 	let calendarRefreshKey = $state(0);
+	// Filled in by the header's Calendar button; the Activity tab reuses it.
+	let projectCalendar = $state<ProjectCalendarSummary | null>(null);
 	let showProjectBriefModal = $state(false);
 	let showMemoryUpdateChatModal = $state(false);
 	let selectedRecentChatSessionId = $state<string | null>(null);
@@ -1466,7 +1469,10 @@
 						<ProjectCalendarButton
 							projectId={project.id}
 							refreshKey={calendarRefreshKey}
+							bind:calendar={projectCalendar}
+							{canEdit}
 							onOpen={() => optionsMenu?.openCalendar()}
+							onCreate={() => optionsMenu?.openCalendarSetup()}
 						/>
 					{/if}
 					{#if access.canViewLogs && !shareInTeamSection}
@@ -1595,8 +1601,8 @@
 						onkeydown={(event) => handleTabKeydown(event, 4)}
 						class="workspace-tab {activeTab === 'people' ? 'workspace-tab-active' : ''}"
 					>
-						<Users class="hidden h-4 w-4 sm:block" />
-						People
+						<AtSign class="hidden h-4 w-4 sm:block" />
+						Mentioned
 					</button>
 				</div>
 			</nav>
@@ -1669,15 +1675,6 @@
 					{#if !isHydrating}
 						<ProjectOverviewAddMenu onAdd={addFromOverview} />
 					{/if}
-					<Button
-						variant="outline"
-						size="sm"
-						icon={Pencil}
-						onclick={() => openEntity('project', project.id)}
-					>
-						<span class="hidden sm:inline">Edit project</span>
-						<span class="sr-only sm:hidden">Edit project</span>
-					</Button>
 				{:else if canEdit && activeTab === 'docs'}
 					<Button
 						variant="outline"
@@ -2401,7 +2398,9 @@
 							aria-labelledby="workspace-tab-people"
 							tabindex="0"
 						>
-							<h2 class="sr-only">People in this project</h2>
+							<h2 class="sr-only">
+								People, organizations and places mentioned in this project
+							</h2>
 							<div class="mx-auto max-w-5xl py-2">
 								<ProjectPeopleTab
 									projectId={project.id}
@@ -2443,6 +2442,9 @@
 										loadActivity={true}
 										mode="workspace"
 										onOpenEntity={(type, id) => openEntity(type, id)}
+										onOpenCalendar={projectCalendar
+											? () => optionsMenu?.openCalendar()
+											: undefined}
 									/>
 								</div>
 							{/if}

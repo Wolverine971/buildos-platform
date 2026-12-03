@@ -28,6 +28,8 @@ import type {
 	undoMoveBatch
 } from '$lib/server/workspace/workspace.service';
 import type { loadWorkspaceItemsV1 } from '@buildos/agentic-chat-runtime/tools';
+import type { DocTreeIntegrityViolation } from '@buildos/shared-agent-ops/ontology/doc-tree-plan';
+import type { DocTreePlanStore } from '@buildos/shared-agent-ops/ontology/doc-tree-plan.apply';
 
 export type Client = SupabaseClient<Database>;
 
@@ -97,6 +99,23 @@ export type ProposalCardDeps = {
 	undoWorkspaceGraduate: typeof undoGraduate;
 	loadWorkspaceSuggestion: typeof loadOwnSuggestion;
 	markWorkspaceSuggestion: typeof markSuggestion;
+	// Rearrange card: the document tree as the user sees it, and its one-transaction save.
+	docTreePlanStore: (client: Client) => DocTreePlanStore;
+	/** Of these new folders, the ones still empty shells that Undo may remove. */
+	docTreeRemovableFolderIds: (
+		client: Client,
+		projectId: string,
+		folderIds: readonly string[]
+	) => Promise<Set<string>>;
+	/** The alarm: a computed tree failed its safety check, so nothing was saved. */
+	reportDocTreeIntegrity: (report: {
+		admin: Client;
+		phase: 'apply' | 'undo';
+		cardId: string;
+		projectId: string;
+		userId: string;
+		violations: DocTreeIntegrityViolation[];
+	}) => void;
 	sleep: (ms: number) => Promise<void>;
 	now: () => Date;
 };

@@ -55,13 +55,17 @@ type TaskRow = {
 	state_key: string | null;
 	start_at: string | null;
 	due_at: string | null;
+	start_date: string | null;
+	due_date: string | null;
 	completed_at: string | null;
 };
 
 export async function loadProjectSignals(
 	client: Client,
 	projectIds: readonly string[],
-	now = Date.now()
+	now = Date.now(),
+	/** The viewer's timezone (users.timezone), for when a plain due date turns overdue. */
+	viewerTimezone?: string | null
 ): Promise<Map<string, ProjectSignals>> {
 	const signals = new Map(projectIds.map((id) => [id, emptySignals()]));
 	if (projectIds.length === 0) return signals;
@@ -73,7 +77,9 @@ export async function loadProjectSignals(
 			(from, to) =>
 				client
 					.from('onto_tasks')
-					.select('project_id, state_key, start_at, due_at, completed_at')
+					.select(
+						'project_id, state_key, start_at, due_at, start_date, due_date, completed_at'
+					)
 					.in('project_id', ids)
 					.is('deleted_at', null)
 					.is('archived_at', null)
@@ -116,7 +122,7 @@ export async function loadProjectSignals(
 	for (const task of taskRows) {
 		const entry = signals.get(task.project_id);
 		if (!entry) continue;
-		const bucket = taskBucket(task, now);
+		const bucket = taskBucket(task, now, viewerTimezone);
 		if (bucket === 'done') entry.done_recent += 1;
 		else entry[bucket] += 1;
 	}

@@ -31,12 +31,14 @@
 		Check
 	} from 'lucide-svelte';
 	import Card from '$lib/components/ui/Card.svelte';
+	import { isTaskDuePast, taskDateForDisplay } from '$lib/utils/date-only-semantics';
 
 	interface Milestone {
 		id: string;
 		title?: string;
 		name?: string;
 		due_at?: string | null;
+		due_date?: string | null;
 		state_key?: string | null;
 	}
 
@@ -137,18 +139,19 @@
 		if (!m.due_at) return false;
 		const state = m.state_key || 'pending';
 		if (state === 'completed') return false;
-		const dueDate = new Date(m.due_at);
-		return dueDate < new Date();
+		return isTaskDuePast(m.due_at, Date.now(), null, m.due_date);
 	}
 
 	// Format due date
-	function formatDueDate(dateString: string | null | undefined): string {
-		if (!dateString) return '';
-		const date = new Date(dateString);
-		if (isNaN(date.getTime())) return '';
+	function formatDueDate(
+		dateString: string | null | undefined,
+		plainDate?: string | null
+	): string {
+		const date = taskDateForDisplay(dateString, 'end', null, plainDate);
+		if (!date) return '';
 
 		const now = new Date();
-		const diffDays = Math.ceil((date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+		const diffDays = Math.round((date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 
 		if (diffDays === 0) return 'Today';
 		if (diffDays === 1) return 'Tomorrow';
@@ -281,7 +284,7 @@
 											? 'text-destructive'
 											: 'text-muted-foreground'}"
 									>
-										{formatDueDate(m.due_at)}
+										{formatDueDate(m.due_at, m.due_date)}
 									</p>
 								{/if}
 							</div>

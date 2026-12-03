@@ -18,6 +18,7 @@ import type {
 } from './ontologyBriefTypes.js';
 import { differenceInDays, format, parseISO } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
+import { endOfDayCalendarDate } from '@buildos/shared-agent-ops/dates/civil-date';
 import { getWorkMode } from './ontologyBriefDataLoader.js';
 import { formatOthersActivityForPrompt } from './othersActivityBriefSection.js';
 
@@ -84,8 +85,12 @@ function formatTaskDateForPrompt(
 	const parsed = parseISO(timestamp);
 	if (Number.isNaN(parsed.getTime())) return null;
 
-	const localDate = formatInTimeZone(parsed, context.timezone, 'yyyy-MM-dd');
-	const displayDate = formatInTimeZone(parsed, context.timezone, 'MMM d');
+	// A plain due date keeps the day it was set for, even from another timezone.
+	const plainDay = label === 'due' ? endOfDayCalendarDate(timestamp) : null;
+	const localDate = plainDay ?? formatInTimeZone(parsed, context.timezone, 'yyyy-MM-dd');
+	const displayDate = plainDay
+		? format(parseISO(`${plainDay}T12:00:00`), 'MMM d')
+		: formatInTimeZone(parsed, context.timezone, 'MMM d');
 
 	if (context.stableDates) {
 		if (localDate === context.briefDate) return `${label} ${displayDate} — today`;

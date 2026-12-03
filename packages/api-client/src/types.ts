@@ -1507,7 +1507,8 @@ export type ProposalCardKind =
 	| 'project_parent'
 	| 'project_combine'
 	| 'workspace_file'
-	| 'workspace_project';
+	| 'workspace_project'
+	| 'document_tree';
 
 export type ProposalCardOutcome = 'applied' | 'cancelled' | 'stale' | 'unknown';
 

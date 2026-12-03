@@ -9,6 +9,7 @@
 // Pure: the server loader counts with `taskBucket`, the client classifies and
 // patches with the rest. Every color means one thing everywhere (see desktop-colors.css).
 import { PROJECT_STATE_META, normalizeProjectState } from '$lib/config/project-states';
+import { isPastDue, isStartAhead } from '@buildos/shared-agent-ops/dates/civil-date';
 
 /** A finished task inside this window makes a project "moving"; a change inside it, "being shaped". */
 export const RECENT_DAYS = 14;
@@ -53,6 +54,9 @@ type TaskFacts = {
 	state_key: string | null;
 	start_at: string | null;
 	due_at: string | null;
+	/** Plain dates (no time), when the row carries them. */
+	start_date?: string | null;
+	due_date?: string | null;
 	completed_at?: string | null;
 };
 
@@ -67,14 +71,18 @@ function time(value: string | null | undefined): number | null {
  * then in progress; blocked tasks wait with the backlog; a future start or due
  * date makes the rest scheduled.
  */
-export function taskBucket(task: TaskFacts, now: number): TaskBucket | 'done' {
+export function taskBucket(
+	task: TaskFacts,
+	now: number,
+	/** The viewer's timezone: a plain due date is overdue once that day ends there. */
+	timezone?: string | null
+): TaskBucket | 'done' {
 	if (task.state_key === 'done') return 'done';
-	const due = time(task.due_at);
-	if (due !== null && due < now) return 'overdue';
+	const hasDue = Boolean(task.due_date || task.due_at);
+	if (hasDue && isPastDue(task, now, timezone)) return 'overdue';
 	if (task.state_key === 'in_progress') return 'in_progress';
 	if (task.state_key === 'blocked') return 'backlog';
-	const start = time(task.start_at);
-	if ((start !== null && start >= now) || (due !== null && due >= now)) return 'scheduled';
+	if (hasDue || isStartAhead(task, now, timezone)) return 'scheduled';
 	return 'backlog';
 }
 

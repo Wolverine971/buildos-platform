@@ -22,7 +22,9 @@ type Timing = App.Locals['serverTiming'];
 export async function loadProjectListSummaries(
 	supabase: SupabaseClient<Database>,
 	actorId: string,
-	timing?: Timing
+	timing?: Timing,
+	/** The viewer's timezone, for when a plain due date counts as overdue. */
+	viewerTimezone?: string | null
 ): Promise<ProjectListSummary[]> {
 	const measure = <T>(name: string, fn: () => Promise<T> | T) =>
 		timing ? timing.measure(name, fn) : fn();
@@ -44,10 +46,12 @@ export async function loadProjectListSummaries(
 			measure('db.project_parents', () => loadVisibleParentIds(supabase, projectIds)),
 			// Desktop tiles: last real change and the open-task mix per project.
 			measure('db.project_desktop_signals', () =>
-				loadProjectSignals(supabase, projectIds).catch((err) => {
-					console.error('[Projects] Failed to load desktop signals:', err);
-					return null;
-				})
+				loadProjectSignals(supabase, projectIds, Date.now(), viewerTimezone).catch(
+					(err) => {
+						console.error('[Projects] Failed to load desktop signals:', err);
+						return null;
+					}
+				)
 			),
 			// Tile emojis (picked automatically or by the owner); without one, initials.
 			measure('db.project_emojis', () =>

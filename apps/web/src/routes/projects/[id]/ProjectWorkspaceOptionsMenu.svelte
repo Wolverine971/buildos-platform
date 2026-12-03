@@ -1,7 +1,10 @@
 <!-- apps/web/src/routes/projects/[id]/ProjectWorkspaceOptionsMenu.svelte -->
 <!-- Project-level controls restored from the original project workspace. -->
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll, replaceState } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { portal } from '$lib/attachments/portal';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ProjectDeleteConfirmModal from '$lib/components/project/ProjectDeleteConfirmModal.svelte';
@@ -66,6 +69,9 @@
 	let menuTrigger = $state<HTMLButtonElement | null>(null);
 	let showProjectEditModal = $state(false);
 	let showProjectCalendarModal = $state(false);
+	let showCalendarSetup = $state(false);
+	let calendarSetupResumed = $state(false);
+	let calendarSetupGoogleError = $state<string | null>(null);
 	let showCollaborationModal = $state(false);
 	let showDeleteProjectModal = $state(false);
 	let showParentPickerModal = $state(false);
@@ -252,6 +258,50 @@
 		closeMenu(false);
 		showProjectCalendarModal = true;
 	}
+
+	/** Starts "Create project calendar" (the header button when no calendar exists yet). */
+	export function openCalendarSetup() {
+		if (!canEdit) return;
+		closeMenu(false);
+		calendarSetupResumed = false;
+		calendarSetupGoogleError = null;
+		showCalendarSetup = true;
+	}
+
+	// Google sign-in returns to ?calendar=setup (mid setup) or ?calendar=open (from the calendar).
+	// Pick up where the person left off, then tidy the address bar. replaceState throws until
+	// SvelteKit's router has started, which is after this mounts on a first load, so the tidy
+	// retries for a moment instead of crashing the page.
+	function tidyCalendarParams(attempt = 0) {
+		const next = new URL(window.location.href);
+		for (const key of ['calendar', 'success', 'connection', 'error']) {
+			next.searchParams.delete(key);
+		}
+		try {
+			replaceState(
+				resolve(`${next.pathname}${next.search}${next.hash}` as `/projects/${string}`),
+				{ ...page.state }
+			);
+		} catch {
+			if (attempt < 40) setTimeout(() => tidyCalendarParams(attempt + 1), 50);
+		}
+	}
+
+	onMount(() => {
+		const params = new URL(window.location.href).searchParams;
+		const intent = params.get('calendar');
+		if (intent !== 'setup' && intent !== 'open') return;
+		const googleError = params.get('error');
+		if (intent === 'setup' && canEdit) {
+			calendarSetupResumed = true;
+			calendarSetupGoogleError = googleError;
+			showCalendarSetup = true;
+		} else {
+			if (googleError) toastService.error('Google sign-in didn’t finish. Try again.');
+			showProjectCalendarModal = true;
+		}
+		tidyCalendarParams();
+	});
 
 	export function openCollaboration() {
 		if (!canOpenCollaboration) return;
@@ -475,6 +525,19 @@
 			onCalendarCreated={() => onCalendarChanged?.()}
 			onCalendarUpdated={() => onCalendarChanged?.()}
 			onCalendarDeleted={() => onCalendarChanged?.()}
+		/>
+	{/await}
+{/if}
+
+{#if showCalendarSetup}
+	{#await import('$lib/components/project/ProjectCalendarSetup.svelte') then { default: ProjectCalendarSetup }}
+		<ProjectCalendarSetup
+			bind:isOpen={showCalendarSetup}
+			{project}
+			resumedFromGoogle={calendarSetupResumed}
+			googleError={calendarSetupGoogleError}
+			onCreated={() => onCalendarChanged?.()}
+			onOpenCalendar={() => (showProjectCalendarModal = true)}
 		/>
 	{/await}
 {/if}

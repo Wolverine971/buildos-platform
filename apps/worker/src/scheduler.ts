@@ -5,6 +5,7 @@ import cron from 'node-cron';
 import { format } from 'date-fns';
 
 import { supabase } from './lib/supabase';
+import { readAllPages, readByIdChunks } from './lib/utils/readAll';
 import { queueConfig } from './config/queueConfig';
 import { cleanupStaleJobs } from './lib/utils/queueCleanup';
 import { queue } from './lib/queue';
@@ -41,6 +42,7 @@ import {
 	agentRunStrandedSweepEnabled,
 	runAgentRunStrandedSweep
 } from './workers/agent-run/agentRunStrandedSweep';
+import { expireUnreviewedProposals } from './workers/agent-run/agentRunProposalExpiry';
 import { SMS_SENDING_DISABLED_REASON, SMS_SENDING_ENABLED } from './config/sms';
 import { CYCLE_COORDINATOR_ENABLED, CYCLE_DAILY_BRIEF_SHADOW_ENABLED } from './config/cycles';
 import { runDueCycleCoordinator } from './workers/cycle/cycleCoordinator';
@@ -220,6 +222,12 @@ export async function runScheduledAgentRunStrandedSweep(): Promise<boolean> {
 
 	agentRunStrandedSweepInFlight = (async () => {
 		const summary = await runAgentRunStrandedSweep();
+		// Reviews nobody answered in 14 days are closed so they stop holding agent slots.
+		const proposals = await expireUnreviewedProposals();
+		if (proposals.error)
+			console.error('🩺 Unreviewed proposal expiry failed:', proposals.error);
+		else if (proposals.expired > 0)
+			console.log(`🩺 Closed ${proposals.expired} agent run(s) unreviewed for 14 days`);
 		if (
 			summary.requeuedContinuations > 0 ||
 			summary.retiredCancelled > 0 ||
@@ -697,10 +705,19 @@ export async function loadSchedulingUserProfiles(userIds: string[]): Promise<{
 	timezoneByUserId: Map<string, string>;
 	deletionPendingUserIds: Set<string>;
 } | null> {
-	const { data: users, error } = await supabase
-		.from('users')
-		.select('id, timezone, deletion_status')
-		.in('id', userIds);
+	// Chunked and paged: one request stops at 1,000 rows and would silently drop people.
+	const { data: users, error } = await readByIdChunks<{
+		id: string;
+		timezone: string | null;
+		deletion_status: string | null;
+	}>(userIds, (ids, from, to) =>
+		supabase
+			.from('users')
+			.select('id, timezone, deletion_status')
+			.in('id', ids)
+			.order('id')
+			.range(from, to)
+	);
 	if (error) {
 		console.error('Failed to load user timezones for scheduling:', error);
 		return null;
@@ -734,11 +751,16 @@ async function scheduleBriefs() {
 		const now = new Date();
 		const oneHourFromNow = addHours(now, 1);
 
-		// Get all active user preferences
-		const { data: preferences, error } = await supabase
-			.from('user_brief_preferences')
-			.select('*')
-			.eq('is_active', true);
+		// Every active brief setting, read page by page: one request stops at 1,000
+		// rows and anyone past that would silently get no brief.
+		const { data: preferences, error } = await readAllPages((from, to) =>
+			supabase
+				.from('user_brief_preferences')
+				.select('*')
+				.eq('is_active', true)
+				.order('id')
+				.range(from, to)
+		);
 
 		if (error) {
 			console.error('Error fetching user preferences:', error);
@@ -981,13 +1003,19 @@ async function scheduleBriefs() {
 				const userIds = Array.from(
 					new Set(schedules.map(({ preference }) => preference.user_id))
 				);
-				const { data, error: existingJobsError } = await supabase
-					.from('queue_jobs')
-					.select('user_id, status, metadata')
-					.in('user_id', userIds)
-					.eq('job_type', 'generate_daily_brief')
-					.in('status', BRIEF_SCHEDULE_BLOCKING_STATUSES)
-					.contains('metadata', { briefDate });
+				const { data, error: existingJobsError } = await readByIdChunks(
+					userIds,
+					(ids, from, to) =>
+						supabase
+							.from('queue_jobs')
+							.select('id, user_id, status, metadata')
+							.in('user_id', ids)
+							.eq('job_type', 'generate_daily_brief')
+							.in('status', BRIEF_SCHEDULE_BLOCKING_STATUSES)
+							.contains('metadata', { briefDate })
+							.order('id')
+							.range(from, to)
+				);
 
 				return { data, error: existingJobsError, briefDate };
 			})

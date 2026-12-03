@@ -55,6 +55,7 @@ async function sweep() {
 		.in('user_id', [owner.userId, mate.userId])
 		.like('label', `${PREFIX}%`);
 	await admin.from('external_agent_callers').delete().like('caller_key', 'plive:%');
+	await admin.from('queue_jobs').delete().like('queue_job_id', 'plive-%');
 	await admin
 		.from('onto_projects')
 		.delete()
@@ -75,29 +76,27 @@ async function makeProject(name, withMate) {
 		.select('id, name')
 		.single();
 	if (error) throw new Error(`project: ${error.message}`);
-	await admin
-		.from('onto_project_members')
-		.upsert(
-			[
-				{
-					project_id: data.id,
-					actor_id: owner.actorId,
-					role_key: 'owner',
-					access: 'admin'
-				},
-				...(withMate
-					? [
-							{
-								project_id: data.id,
-								actor_id: mate.actorId,
-								role_key: 'editor',
-								access: 'write'
-							}
-						]
-					: [])
-			],
-			{ onConflict: 'project_id,actor_id' }
-		);
+	await admin.from('onto_project_members').upsert(
+		[
+			{
+				project_id: data.id,
+				actor_id: owner.actorId,
+				role_key: 'owner',
+				access: 'admin'
+			},
+			...(withMate
+				? [
+						{
+							project_id: data.id,
+							actor_id: mate.actorId,
+							role_key: 'editor',
+							access: 'write'
+						}
+					]
+				: [])
+		],
+		{ onConflict: 'project_id,actor_id' }
+	);
 	return data;
 }
 const project = await makeProject('Launch plan', true);
@@ -281,7 +280,86 @@ try {
 		check('it counts as an agent working', withAgent?.working === 2, withAgent);
 	}
 
+	// 6b. Background jobs from the queue, named by the catalog: agent work shows while
+	// it runs, quick helpers fold into one "just happened" line, plumbing never shows.
+	// The running row is deleted within seconds, long before a worker would reclaim it.
+	const { data: fixtureDoc, error: docError } = await admin
+		.from('onto_documents')
+		.insert({
+			project_id: project.id,
+			title: 'Vendor comparison',
+			type_key: 'document.default',
+			created_by: mate.actorId
+		})
+		.select('id')
+		.single();
+	check('fixture document inserted', !docError && Boolean(fixtureDoc?.id), docError);
+	await dropQueuedJobs(admin, owner.userId, startedAt);
+	await dropQueuedJobs(admin, mate.userId, startedAt);
+	const nowIso = () => new Date().toISOString();
+	const queueRow = (suffix, jobType, status, metadata, userId = mate.userId) => ({
+		queue_job_id: `plive-${Date.now()}-${suffix}`,
+		user_id: userId,
+		job_type: jobType,
+		status,
+		metadata,
+		scheduled_for: nowIso(),
+		started_at: nowIso(),
+		completed_at: status === 'completed' ? nowIso() : null
+	});
+	const { error: queueError } = await admin
+		.from('queue_jobs')
+		.insert([
+			queueRow('fill', 'table_ai_fill', 'processing', { documentId: fixtureDoc?.id }),
+			queueRow('t1', 'extract_task_entities', 'completed', { projectId: project.id }),
+			queueRow('t2', 'extract_task_entities', 'completed', { projectId: project.id }),
+			queueRow('t3', 'extract_task_entities', 'completed', { projectId: project.id }),
+			queueRow('emoji', 'pick_project_emoji', 'completed', { projectId: project.id }),
+			queueRow('search', 'embed_onto_entity', 'completed', { projectId: project.id }),
+			queueRow(
+				'theirs',
+				'extract_task_entities',
+				'completed',
+				{ projectId: project.id },
+				owner.userId
+			)
+		]);
+	check('fixture queue jobs inserted', !queueError, queueError);
+	const withJobs = (await live(mate))?.projects?.[project.id];
+	const whos = (withJobs?.cards ?? []).map((card) => card.who);
+	check(
+		'a running table fill shows live, found through its document',
+		withJobs?.cards?.some(
+			(card) => card.who === 'Filling a table column' && card.state === 'working'
+		),
+		whos
+	);
+	check(
+		'three task reads fold into one "just happened" line',
+		whos.includes('Read 3 tasks for people, dates and links'),
+		whos
+	);
+	check('a one-off helper gets its own line', whos.includes('Picked the tile emoji'), whos);
+	check('plumbing never shows', !whos.some((who) => /search/i.test(who)), whos);
+	const ownerSees = (await live(owner))?.projects?.[project.id];
+	const ownerWhos = (ownerSees?.cards ?? []).map((card) => card.who);
+	check(
+		'a teammate sees the running job, marked as for its owner',
+		ownerSees?.cards?.some(
+			(card) =>
+				card.who === 'Filling a table column' && card.doing === `BuildOS · for ${mateFirst}`
+		),
+		ownerSees?.cards
+	);
+	check(
+		'a teammate sees only their own trail (one task read), not yours',
+		ownerWhos.includes('Read a task for people, dates and links') &&
+			!ownerWhos.includes('Picked the tile emoji'),
+		ownerWhos
+	);
+
 	if (shotPrefix) await screenshots();
+	await admin.from('queue_jobs').delete().like('queue_job_id', 'plive-%');
 
 	// 7. "Hide me" removes the teammate at once, and check-ins stop counting.
 	const hide = await mate.call('PATCH', '/api/live-work', { hidden: true });

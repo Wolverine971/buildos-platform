@@ -36,6 +36,7 @@
 		sortOverdueProjectBatches
 	} from '$lib/utils/overdue-task-batches';
 	import { resolveNextOverdueProjectSelection } from '$lib/utils/overdue-triage-selection';
+	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 
 	type ReschedulePreset = 'today' | 'tomorrow' | 'plus3' | 'nextWeek';
 	type RescheduleSlot = {
@@ -187,9 +188,8 @@
 	}
 
 	function formatDueDate(value: string | null): string {
-		if (!value) return 'No due date';
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return 'No due date';
+		const date = taskDateForDisplay(value);
+		if (!date) return 'No due date';
 		return date.toLocaleDateString(undefined, {
 			month: 'short',
 			day: 'numeric'
@@ -203,8 +203,8 @@
 
 	function overdueLabel(dueAt: string | null): string {
 		if (!dueAt) return 'No due date';
-		const dueMs = Date.parse(dueAt);
-		if (Number.isNaN(dueMs)) return 'No due date';
+		const dueMs = taskDateForDisplay(dueAt)?.getTime();
+		if (dueMs === undefined) return 'No due date';
 		const diffDays = Math.max(1, Math.floor((Date.now() - dueMs) / (1000 * 60 * 60 * 24)));
 		return `${diffDays}d overdue`;
 	}
@@ -219,7 +219,8 @@
 
 	function toIsoEndOfDay(date: Date): string {
 		const local = new Date(date);
-		local.setHours(23, 59, 0, 0);
+		// 23:59:59 marks a plain date, so teammates in other zones see this day.
+		local.setHours(23, 59, 59, 0);
 		return local.toISOString();
 	}
 

@@ -61,6 +61,10 @@ export interface AiFillState {
 	filled: number;
 	failed: number;
 	total: number;
+	/** Why a finished fill ended early (for example its $1 limit). */
+	stopped?: string;
+	/** Rows the fill never got to. They are counted in `failed`. */
+	not_reached?: number;
 }
 
 export interface TableControllerOptions {
@@ -568,11 +572,16 @@ export class TableController {
 			this.aiFill = { ...fill, ...status };
 			if (this.inflight === 0) await this.refresh();
 			if (status.status === 'done' || status.status === 'error') {
-				const missed = status.failed > 0 ? ` · ${status.failed} couldn't be found` : '';
+				// Rows the fill never got to (it stopped early) were not looked for at all.
+				const notFound = Math.max(0, status.failed - (status.not_reached ?? 0));
+				const missed = notFound > 0 ? ` · ${notFound} couldn't be found` : '';
+				const stopped = status.stopped ? ` · ${status.stopped}` : '';
 				if (status.status === 'error' && status.filled === 0) {
 					this.#notify.error('The fill stopped before it found any answers.');
 				} else {
-					this.#notify.success(`Filled ${status.filled} of ${status.total}${missed}`);
+					this.#notify.success(
+						`Filled ${status.filled} of ${status.total}${missed}${stopped}`
+					);
 				}
 				this.#schedule('ai-clear', 6000, () => {
 					if (this.aiFill?.runId === fill.runId) this.aiFill = null;

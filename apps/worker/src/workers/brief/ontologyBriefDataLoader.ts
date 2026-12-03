@@ -9,6 +9,7 @@
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import type { Database } from '@buildos/shared-types';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
+import { endOfDayCalendarDate } from '@buildos/shared-agent-ops/dates/civil-date';
 import { addDays, differenceInDays, parseISO, subDays, subHours } from 'date-fns';
 import {
 	START_HERE_DOCUMENT_TYPE_KEY,
@@ -1113,7 +1114,11 @@ export function categorizeTasks(
 
 	for (const task of tasks) {
 		const dueAt = task.due_at ? parseISO(task.due_at) : null;
-		const dueDateStr = dueAt ? formatInTimeZone(dueAt, timezone, 'yyyy-MM-dd') : null;
+		// A plain due date keeps the day it was set for, even from another timezone.
+		const dueDateStr = dueAt
+			? (endOfDayCalendarDate(task.due_at!) ??
+				formatInTimeZone(dueAt, timezone, 'yyyy-MM-dd'))
+			: null;
 		const startAt = task.start_at ? parseISO(task.start_at) : null;
 		const startDateStr = startAt ? formatInTimeZone(startAt, timezone, 'yyyy-MM-dd') : null;
 		const updatedAt = parseMaybeDate(task.updated_at);
@@ -1422,7 +1427,9 @@ export function getMilestoneStatus(
 	}
 
 	// Format the milestone due date in user's timezone
-	const dueDateStr = formatInTimeZone(parseISO(milestone.due_at), timezone, 'yyyy-MM-dd');
+	const dueDateStr =
+		endOfDayCalendarDate(milestone.due_at) ??
+		formatInTimeZone(parseISO(milestone.due_at), timezone, 'yyyy-MM-dd');
 
 	// Calculate days away using date strings to avoid timezone confusion
 	// This gives calendar day difference, not 24-hour periods
@@ -3084,7 +3091,9 @@ export class OntologyBriefDataLoader {
 		// Count milestones this week (already pre-filtered to exclude completed/missed at DB level)
 		const milestonesThisWeek = allMilestones.filter((m) => {
 			if (!m.due_at) return false;
-			const dueDateStr = formatInTimeZone(parseISO(m.due_at), timezone, 'yyyy-MM-dd');
+			const dueDateStr =
+				endOfDayCalendarDate(m.due_at) ??
+				formatInTimeZone(parseISO(m.due_at), timezone, 'yyyy-MM-dd');
 			return dueDateStr >= briefDate && dueDateStr <= weekEndStr;
 		}).length;
 

@@ -253,6 +253,107 @@ describe('assembleLiveWork', () => {
 	});
 });
 
+describe('background jobs from the queue', () => {
+	const job = (
+		over: Partial<NonNullable<LiveWorkRows['background']>[number]>
+	): NonNullable<LiveWorkRows['background']>[number] => ({
+		id: 'job-1',
+		kind: 'chat_memory',
+		project_id: SHARED,
+		user_id: DJ.user,
+		running: true,
+		started_at: ago(4_000),
+		finished_at: null,
+		...over
+	});
+
+	it('shows agent work while it runs, to you and (by owner) to a teammate', () => {
+		const data = rows({ background: [job({})] });
+		const mine = assembleLiveWork(data, asDj)[SHARED]!;
+		expect(mine.working).toBe(1);
+		expect(mine.cards[0]).toMatchObject({
+			kind: 'background',
+			who: 'Saving a chat into project memory',
+			doing: 'BuildOS · for you',
+			state: 'working',
+			open: null
+		});
+		expect(assembleLiveWork(data, asPhil)[SHARED]!.cards[0]!.doing).toBe('BuildOS · for DJ');
+	});
+
+	it('never shows a quick helper as running, and never shows plumbing at all', () => {
+		const data = rows({
+			background: [
+				job({ id: 'a', kind: 'task_details' }),
+				job({ id: 'b', kind: 'search_index' }),
+				job({ id: 'c', kind: 'search_index', running: false, finished_at: ago(60_000) })
+			]
+		});
+		expect(assembleLiveWork(data, asDj)[SHARED]).toBeUndefined();
+	});
+
+	it('folds finished helpers into one "just happened" line per kind, newest time kept', () => {
+		const done = (id: string, secondsAgo: number) =>
+			job({
+				id,
+				kind: 'task_details',
+				running: false,
+				started_at: ago(secondsAgo * 1000 + 1_000),
+				finished_at: ago(secondsAgo * 1000)
+			});
+		const data = rows({ background: [done('a', 600), done('b', 120), done('c', 300)] });
+		const project = assembleLiveWork(data, asDj)[SHARED]!;
+		expect(project.cards).toHaveLength(1);
+		expect(project.cards[0]).toMatchObject({
+			state: 'done',
+			who: 'Read 3 tasks for people, dates and links',
+			lastSeenAt: ago(120_000)
+		});
+		expect(project.working).toBe(0);
+	});
+
+	it('keeps a teammate\u2019s finished helpers out of your trail, but shows sweeps nobody started', () => {
+		const data = rows({
+			background: [
+				job({
+					id: 'a',
+					kind: 'task_details',
+					user_id: PHIL.user,
+					running: false,
+					finished_at: ago(30_000)
+				}),
+				job({
+					id: 'b',
+					kind: 'document_summary',
+					user_id: null,
+					running: false,
+					finished_at: ago(40_000)
+				}),
+				job({
+					id: 'c',
+					kind: 'document_summary',
+					user_id: null,
+					running: false,
+					finished_at: ago(90_000)
+				})
+			]
+		});
+		const project = assembleLiveWork(data, asDj)[SHARED]!;
+		expect(project.cards.map((card) => card.who)).toEqual(['Summarized 2 changed documents']);
+	});
+
+	it('drops jobs by people who are not on the project and leftovers still marked running', () => {
+		const data = rows({
+			background: [
+				job({ id: 'a', project_id: SOLO, user_id: PHIL.user }),
+				job({ id: 'b', started_at: ago(3 * 3_600_000) })
+			]
+		});
+		expect(assembleLiveWork(data, asDj)[SOLO]).toBeUndefined();
+		expect(assembleLiveWork(data, asDj)[SHARED]).toBeUndefined();
+	});
+});
+
 describe('presenceHidden', () => {
 	it('is on only when the preference is exactly true', () => {
 		expect(presenceHidden({ hide_presence: true })).toBe(true);

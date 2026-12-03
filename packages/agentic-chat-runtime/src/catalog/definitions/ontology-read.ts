@@ -796,9 +796,7 @@ Use when you need the full risk before updating it.`,
 		type: 'function',
 		function: {
 			name: 'get_document_tree',
-			description: `Get the hierarchical document tree structure for a project.
-Returns the tree structure; set include_documents to include document metadata and unlinked docs.
-Documents are organized in a wiki-like tree structure with folders (documents that have children) and leaf documents.`,
+			description: `Read a project's whole document tree in one call: every document as "- Title [id]", indented under its folder (a folder is a document with others under it). include_documents: true adds descriptions, types and unlinked docs. detail: "skeleton" adds each document's headings and section sizes, to judge or organize many documents without opening them.`,
 			parameters: {
 				type: 'object',
 				properties: {
@@ -817,6 +815,23 @@ Documents are organized in a wiki-like tree structure with folders (documents th
 						default: false,
 						description:
 							'Include full document content bodies. Only applies when include_documents is true.'
+					},
+					detail: {
+						type: 'string',
+						enum: ['titles', 'skeleton'],
+						default: 'titles',
+						description:
+							'"skeleton" adds headings and section word counts (no body text).'
+					},
+					document_ids: {
+						type: 'array',
+						items: { type: 'string' },
+						description:
+							'With "skeleton": headings only for these ids. The tree still lists every document.'
+					},
+					root_document_id: {
+						type: 'string',
+						description: 'Read only this folder and everything under it.'
 					}
 				},
 				required: ['project_id']

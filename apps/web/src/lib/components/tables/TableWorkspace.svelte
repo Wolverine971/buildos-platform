@@ -666,6 +666,7 @@
 
 		{#if aiFill && aiFillColumn}
 			{@const done = aiFill.filled + aiFill.failed}
+			{@const notFound = Math.max(0, aiFill.failed - (aiFill.not_reached ?? 0))}
 			<div
 				class="flex items-center gap-3 rounded-lg border border-accent/30 bg-accent/5 px-3 py-2 text-sm tx tx-bloom tx-weak"
 				role="status"
@@ -677,15 +678,15 @@
 						: ''}"
 				/>
 				<div class="min-w-0 flex-1">
-					<p class="truncate text-foreground">
+					<p class="{aiFill.stopped ? '' : 'truncate'} text-foreground">
 						{#if aiFillRunning}
 							Filling <span class="font-semibold">{aiFillColumn.name}</span> · {done} of
 							{aiFill.total}
 						{:else if aiFill.status === 'done'}
 							Filled <span class="font-semibold">{aiFill.filled}</span> of {aiFill.total}
-							in {aiFillColumn.name}{aiFill.failed
-								? ` · ${aiFill.failed} couldn't be found`
-								: ''}
+							in {aiFillColumn.name}{notFound
+								? ` · ${notFound} couldn't be found`
+								: ''}{aiFill.stopped ? ` · ${aiFill.stopped}` : ''}
 						{:else}
 							The fill stopped · {aiFill.filled} of {aiFill.total} filled
 						{/if}

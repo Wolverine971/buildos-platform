@@ -115,6 +115,14 @@ export const POST: RequestHandler = async ({ params, request, locals, url }) => 
 		calendarSourceId,
 		connectionId
 	});
+	// Copy the project's existing upcoming dates onto the new calendar; without this only
+	// dates set after today would ever reach Google.
+	if (response.ok) {
+		runAfterResponse(
+			service.queueExistingEventsForCalendar(projectId, access.userId),
+			'project calendar backfill'
+		);
+	}
 	// Tasker 154: watch the new project calendar now instead of at the next hourly run, so
 	// edits made in Google flow back. Google only accepts https webhook URLs.
 	if (response.ok && url.protocol === 'https:') {

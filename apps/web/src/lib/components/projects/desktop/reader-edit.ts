@@ -5,6 +5,7 @@
 // requests; this owns the values.
 import type { ReaderKind } from './reader-model';
 import type { RemovalRequest } from './reader-removals.svelte';
+import { isDateOnlyTaskTimestamp, taskDateForDisplay } from '$lib/utils/date-only-semantics';
 
 export type ChipOption<T extends string | number> = { value: T; label: string; note?: string };
 
@@ -66,11 +67,22 @@ export function localDay(date: Date): string {
 	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** The local day of a stored timestamp, for a date input ('' when unset). */
-export function dayOf(value: string | null | undefined): string {
-	if (!value) return '';
-	const date = new Date(value);
-	return Number.isNaN(date.getTime()) ? '' : localDay(date);
+/**
+ * The day of a stored timestamp, for a date input ('' when unset): a plain
+ * date keeps the day it was set for, even when a teammate set it from another
+ * timezone; a clock time reads as the local day.
+ */
+export function dayOf(value: string | null | undefined, plainDate?: string | null): string {
+	const date = taskDateForDisplay(value, 'end', null, plainDate);
+	return date ? localDay(date) : '';
+}
+
+function viewerTimezone(): string | undefined {
+	try {
+		return Intl.DateTimeFormat().resolvedOptions().timeZone;
+	} catch {
+		return undefined;
+	}
 }
 
 /**
@@ -78,8 +90,15 @@ export function dayOf(value: string | null | undefined): string {
  * it on the new day; otherwise a bare YYYY-MM-DD goes, and the server closes
  * (due, target) or opens (start) that day in the user's timezone.
  */
-export function valueForDay(day: string, current: string | null | undefined): string {
+export function valueForDay(
+	day: string,
+	current: string | null | undefined,
+	currentPlainDate?: string | null
+): string {
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+	// A plain date stays a plain date. Moving its stored instant would carry the
+	// setter's end-of-day into this viewer's clock and land a day off.
+	if (currentPlainDate || isDateOnlyTaskTimestamp(current, viewerTimezone())) return day;
 	const existing = current ? new Date(current) : null;
 	if (!existing || Number.isNaN(existing.getTime())) return day;
 	const [year, month, date] = day.split('-').map(Number) as [number, number, number];
@@ -105,7 +124,7 @@ export function optimisticTimestamp(value: string | null, edge: 'start' | 'end')
 	const [year, month, date] = value.split('-').map(Number) as [number, number, number];
 	const local =
 		edge === 'end'
-			? new Date(year, month - 1, date, 23, 59, 0)
+			? new Date(year, month - 1, date, 23, 59, 59)
 			: new Date(year, month - 1, date, 0, 0, 0);
 	return local.toISOString();
 }

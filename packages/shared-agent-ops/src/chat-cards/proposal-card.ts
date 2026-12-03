@@ -19,6 +19,7 @@ import { code, isRecord, PROPOSAL_CARD_TTL_MS, text, timestamp, uuid } from './c
 import { PROJECT_PARENT_CARD_SPEC } from './project-parent-card';
 import { PROJECT_COMBINE_CARD_SPEC } from './project-combine-card';
 import { WORKSPACE_FILE_CARD_SPEC, WORKSPACE_PROJECT_CARD_SPEC } from './workspace-card';
+import { DOCUMENT_TREE_CARD_SPEC } from './document-tree-card';
 
 export {
 	PROPOSAL_CARD_TTL_MS,
@@ -37,7 +38,9 @@ export const PROPOSAL_CARD_KIND_NAMES = [
 	'project_combine',
 	// Tasker 146: file loose Workspace items into a project, or start one from them.
 	'workspace_file',
-	'workspace_project'
+	'workspace_project',
+	// Rearrange a project's document tree: new folders and moves, previewed before anything changes.
+	'document_tree'
 ] as const;
 export type ProposalCardKind = (typeof PROPOSAL_CARD_KIND_NAMES)[number];
 
@@ -143,7 +146,8 @@ export const PROPOSAL_CARD_KINDS = {
 	project_parent: PROJECT_PARENT_CARD_SPEC,
 	project_combine: PROJECT_COMBINE_CARD_SPEC,
 	workspace_file: WORKSPACE_FILE_CARD_SPEC,
-	workspace_project: WORKSPACE_PROJECT_CARD_SPEC
+	workspace_project: WORKSPACE_PROJECT_CARD_SPEC,
+	document_tree: DOCUMENT_TREE_CARD_SPEC
 } as const satisfies Record<ProposalCardKind, AnySpec>;
 
 export function isProposalCardKind(value: unknown): value is ProposalCardKind {
@@ -451,3 +455,23 @@ export {
 	type WorkspaceProjectReceiptV1,
 	type WorkspaceProjectUndoReceiptV1
 } from './workspace-card';
+export {
+	DOCUMENT_TREE_CARD_SPEC,
+	DOCUMENT_TREE_TOOL_NAME,
+	DOCUMENT_TREE_CHOICES,
+	DOCUMENT_TREE_CARD_LIMITS,
+	buildDocumentTreeCardView,
+	documentTreeDigest,
+	documentTreeFolderId,
+	documentTreePlanFingerprint,
+	documentTreeSummary,
+	parseDocumentTreePayload,
+	parseDocumentTreeView,
+	readDocTreePlan,
+	type DocumentTreeChoice,
+	type DocumentTreeCardLineV1,
+	type DocumentTreeCardViewV1,
+	type DocumentTreeProposalPayloadV1,
+	type DocumentTreeReceiptV1,
+	type DocumentTreeUndoReceiptV1
+} from './document-tree-card';

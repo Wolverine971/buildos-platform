@@ -71,6 +71,7 @@
 	import FreshnessBadge from '$lib/components/project/freshness/FreshnessBadge.svelte';
 	import { getProjectFreshnessContext } from '$lib/components/project/freshness/freshness-context.svelte';
 	import type { Task, TaskState } from '$lib/types/onto';
+	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 	import type {
 		ProjectActiveTaskBucketKey,
 		ProjectTasksCoverage
@@ -721,8 +722,13 @@
 
 	function dueLabel(task: Task): { label: string; isOverdue: boolean } | null {
 		const ref = task.due_at || task.start_at;
-		if (!ref) return null;
-		const date = new Date(ref);
+		const date = taskDateForDisplay(
+			ref,
+			task.due_at ? 'end' : 'start',
+			null,
+			task.due_at ? task.due_date : task.start_date
+		);
+		if (!date) return null;
 		const diffMs = date.getTime() - Date.now();
 		const diffDay = Math.round(diffMs / (1000 * 60 * 60 * 24));
 		if (task.state_key === 'done' || task.deleted_at) {

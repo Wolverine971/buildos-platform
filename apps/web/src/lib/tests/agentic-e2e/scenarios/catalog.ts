@@ -5,6 +5,7 @@ import type { Scenario } from '../harness/types';
 import { documentCreateScenario } from './document-create.scenario';
 import { documentEditContextScenario } from './document-edit-context.scenario';
 import { projectOrganizeScenario } from './project-organize.scenario';
+import { documentTreeGroupSopsScenario } from './document-tree-group-sops.scenario';
 import { taskCreateScenario } from './task-create.scenario';
 import { emailReadScenario } from './email-read.scenario';
 // Tier 1 breadth, added 2026-07-25 from DJ's failure-mode interview.
@@ -55,6 +56,7 @@ export const scenarioCatalog: Scenario[] = [
 	documentCreateScenario,
 	documentEditContextScenario,
 	projectOrganizeScenario,
+	documentTreeGroupSopsScenario,
 	taskCreateScenario,
 	emailReadScenario,
 	taskCompleteColdReferenceScenario,

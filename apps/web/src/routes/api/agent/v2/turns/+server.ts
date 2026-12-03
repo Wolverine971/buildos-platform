@@ -283,7 +283,11 @@ export const POST: RequestHandler = async ({ request, locals: { safeGetSession, 
 				retryAfterSeconds: result.retryAfterSeconds
 			});
 			const response = ApiResponse.error(
-				'Too many worker turns are already waiting for this account',
+				// 'max_running' is the everyday limit (3 replies in progress per person);
+				// the other reasons are the emergency ceiling on waiting replies.
+				result.capacityReason === 'max_running'
+					? 'You already have 3 replies in progress. Send this again when one finishes.'
+					: 'Too many replies are already waiting for this account. Try again in a moment.',
 				HttpStatus.TOO_MANY_REQUESTS,
 				'WORKER_CAPACITY_EXCEEDED'
 			);

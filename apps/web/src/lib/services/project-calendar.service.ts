@@ -10,6 +10,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@buildos/shared-types';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
 import { resolveQueueJobPublicId } from '$lib/server/queue-job-id';
+
 import { CalendarService } from './calendar-service';
 import { ApiResponse } from '$lib/utils/api-response';
 import {
@@ -35,6 +36,10 @@ type OntoEventSync = Database['public']['Tables']['onto_event_sync']['Row'];
 type QueueJob = Database['public']['Tables']['queue_jobs']['Row'];
 export type { ProjectCalendarSyncMode } from '@buildos/shared-agent-ops/calendar/project-calendar-read.service';
 import type { ProjectCalendarSyncMode } from '@buildos/shared-agent-ops/calendar/project-calendar-read.service';
+
+/** Recent past included so this week's dates show on the new calendar too. */
+const BACKFILL_LOOKBACK_MS = 7 * 86_400_000;
+const BACKFILL_MAX_EVENTS = 250;
 type ProjectEventSyncAction = 'upsert' | 'delete';
 const DEFAULT_SYNC_HEALTH_LIMIT = 20;
 const MAX_SYNC_HEALTH_LIMIT = 50;
@@ -798,6 +803,61 @@ export class ProjectCalendarService extends SharedProjectCalendarService {
 			console.error('Error retrying project calendar sync target:', error);
 			return ApiResponse.error('Failed to retry project calendar sync target', 500);
 		}
+	}
+
+	/**
+	 * A calendar made today only receives dates set from now on, so the project's existing
+	 * upcoming tasks and events never reached Google. Queue one sync per event (the same job a
+	 * manual retry queues) so creating or linking a calendar fills it right away. Only this
+	 * person's copy is written; teammates' calendars keep their own mappings.
+	 */
+	async queueExistingEventsForCalendar(
+		projectId: string,
+		userId: string
+	): Promise<{ queued: number; failed: number }> {
+		const since = new Date(Date.now() - BACKFILL_LOOKBACK_MS).toISOString();
+		const { data: events, error } = await this.supabase
+			.from('onto_events')
+			.select('id, updated_at, created_at')
+			.eq('project_id', projectId)
+			.is('deleted_at', null)
+			.gte('start_at', since)
+			.order('start_at', { ascending: true })
+			.limit(BACKFILL_MAX_EVENTS);
+		if (error) throw new Error(error.message);
+
+		const admin = createAdminSupabaseClient();
+		let queued = 0;
+		let failed = 0;
+		for (const event of events ?? []) {
+			const metadata = {
+				kind: 'onto_project_event_sync',
+				action: 'upsert',
+				eventId: event.id,
+				projectId,
+				targetUserId: userId,
+				triggeredByUserId: userId,
+				createCalendarIfMissing: false,
+				restrictToTargetUser: true,
+				eventUpdatedAt: event.updated_at ?? event.created_at ?? new Date().toISOString()
+			};
+			const { error: queueError } = await admin.rpc('add_queue_job', {
+				p_user_id: userId,
+				p_job_type: 'sync_calendar',
+				p_metadata: metadata as unknown as Json,
+				p_priority: 6,
+				p_scheduled_for: new Date().toISOString(),
+				p_dedup_key: [
+					'onto-project-event-sync',
+					'calendar-backfill',
+					event.id,
+					userId
+				].join(':')
+			});
+			if (queueError) failed += 1;
+			else queued += 1;
+		}
+		return { queued, failed };
 	}
 
 	/**

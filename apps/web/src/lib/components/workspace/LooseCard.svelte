@@ -17,6 +17,7 @@
 	} from '$lib/icons/lucide';
 	import { relativeDay, shortName } from '$lib/components/projects/desktop/desktop-model';
 	import type { LooseItem, WorkspaceSuggestion } from './workspace-model';
+	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 
 	let {
 		item,
@@ -63,8 +64,8 @@
 	const label = $derived(item.kind === 'note' ? 'Note' : item.kind === 'task' ? 'Task' : 'Doc');
 	const stamp = $derived.by(() => {
 		if (item.kind === 'task' && item.due_at) {
-			const due = new Date(item.due_at);
-			if (!Number.isNaN(due.getTime()))
+			const due = taskDateForDisplay(item.due_at);
+			if (due)
 				return `Due ${due.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 		}
 		const when = relativeDay(item.created_at);

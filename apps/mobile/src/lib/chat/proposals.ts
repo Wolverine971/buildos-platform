@@ -31,7 +31,8 @@ const KINDS: readonly ProposalCardKind[] = [
 	'project_parent',
 	'project_combine',
 	'workspace_file',
-	'workspace_project'
+	'workspace_project',
+	'document_tree'
 ];
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -136,6 +137,8 @@ export function proposalTitle(card: ProposalCard): string {
 		}
 		case 'project_combine':
 			return `Combine ${name(p.source) ?? 'a project'} into ${name(p.destination) ?? 'another'}`;
+		case 'document_tree':
+			return `Rearrange documents in ${name(p.project) ?? 'this project'}`;
 	}
 }
 
@@ -183,6 +186,20 @@ export function proposalLines(card: ProposalCard): string[] {
 			lines.push('Combining has a preview and member choices; review it on the web.');
 			break;
 		}
+		case 'document_tree': {
+			const counts = record(record(p.view)?.counts);
+			const moves = typeof counts?.moves === 'number' ? counts.moves : 0;
+			const folders = typeof counts?.folders === 'number' ? counts.folders : 0;
+			const parts = [
+				moves > 0 ? `${plural(moves, 'document')} ${moves === 1 ? 'moves' : 'move'}` : null,
+				folders > 0 ? plural(folders, 'new folder') : null
+			].filter(Boolean);
+			if (parts.length) lines.push(`${parts.join(', ')}.`);
+			const note = text(p.note);
+			if (note) lines.push(note);
+			lines.push('Rearranging has a before and after preview; review it on the web.');
+			break;
+		}
 	}
 	return lines;
 }
@@ -200,6 +217,8 @@ export function proposalMainLabel(card: ProposalCard): string | null {
 				? 'Take it out'
 				: `Move under ${name(p.to_parent) ?? 'parent'}`;
 		case 'project_combine':
+		// The preview decides which choices exist, so the click happens on the web.
+		case 'document_tree':
 			return null;
 	}
 }

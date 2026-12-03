@@ -403,7 +403,9 @@ describe('resolveOperationalPlaybookCandidates', () => {
 			'organize'
 		);
 		expect(block).toContain('move_document_in_tree');
-		expect(block).toContain('- Organize unlinked project documents');
+		expect(block).toContain('- Organize project documents');
+		// 2026-12-03: organizing several documents is one approve-first proposal.
+		expect(block).toContain('propose_document_tree');
 	});
 
 	// 2026-10-23: create_onto_document joined global for Workspace saves, but the
@@ -465,7 +467,7 @@ describe('resolveOperationalPlaybookCandidates', () => {
 		expect(tasks!.examples.create).toContain('- Create a task for a real follow-up');
 		expect(tasks!.examples.create).not.toContain('- Update an existing task by its exact id');
 		expect(docs!.examples.update).toContain('- Update an existing document by its exact id');
-		expect(docs!.examples.organize).toContain('- Organize unlinked project documents');
+		expect(docs!.examples.organize).toContain('- Organize project documents');
 		// The rendered block shows the hinted example only.
 		const create = renderOperationalPlaybook(
 			'task_management',

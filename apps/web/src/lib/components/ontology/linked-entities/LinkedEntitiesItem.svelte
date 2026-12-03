@@ -9,6 +9,7 @@
 	import { X } from 'lucide-svelte';
 	import type { LinkedEntity, EntityKind } from './linked-entities.types';
 	import { getEntityDisplayName, formatRelationshipLabel } from './linked-entities.types';
+	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 	import {
 		RELATIONSHIP_DIRECTIONS,
 		getRelationshipLabel,
@@ -73,7 +74,7 @@
 			{#if entity.due_at}
 				<span class="text-muted-foreground/60 hidden sm:inline">·</span>
 				<span class="hidden sm:inline">
-					{new Date(entity.due_at).toLocaleDateString(undefined, {
+					{taskDateForDisplay(entity.due_at)?.toLocaleDateString(undefined, {
 						month: 'short',
 						day: 'numeric'
 					})}

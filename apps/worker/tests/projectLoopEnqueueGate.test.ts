@@ -31,6 +31,7 @@ function queryResult(result: { data: unknown; error: unknown }) {
 		not: vi.fn(() => builder),
 		gt: vi.fn(() => builder),
 		order: vi.fn(() => builder),
+		range: vi.fn(() => builder),
 		limit: vi.fn(() => builder),
 		maybeSingle: vi.fn(async () => result),
 		single: vi.fn(async () => result),
@@ -330,11 +331,12 @@ describe('end-of-day scan candidates (tasker 108)', () => {
 
 	it('takes candidates from user activity, not the project row timestamp', async () => {
 		const now = new Date('2026-07-05T04:15:00.000Z');
-		mocks.rpc.mockImplementation(async (fn: string, args: Record<string, unknown>) => {
+		mocks.rpc.mockImplementation((fn: string, args: Record<string, unknown>) => {
 			if (fn === 'project_loop_activity' && args.p_project_ids === null) {
 				// A task edit yesterday evening (New York) on a project whose row
-				// was last touched weeks ago.
-				return {
+				// was last touched weeks ago. The whole-system scan is read page by
+				// page (`.order().range()`), so it is never cut at 1,000 projects.
+				const page = {
 					data: [
 						{
 							project_id: 'task-edited',
@@ -344,8 +346,9 @@ describe('end-of-day scan candidates (tasker 108)', () => {
 					],
 					error: null
 				};
+				return { order: () => ({ range: async () => page }) };
 			}
-			return { data: [], error: null };
+			return Promise.resolve({ data: [], error: null });
 		});
 		const enqueuedProjectIds: string[] = [];
 		mocks.from.mockImplementation((table: string) => {

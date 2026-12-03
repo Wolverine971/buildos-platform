@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	CivilDateError,
 	civilDateBoundaryInstant,
+	endOfDayCalendarDate,
+	isPastDue,
+	isStartAhead,
 	hasCivilTimezoneSensitiveValue,
 	hasDateOnlyValue,
 	instantToZonedIso,
@@ -298,5 +301,63 @@ describe('timezone-sensitive value detection', () => {
 		expect(hasCivilTimezoneSensitiveValue([null, '2026-09-23T17:00:00'])).toBe(true);
 		expect(hasCivilTimezoneSensitiveValue(['2026-09-23'])).toBe(true);
 		expect(hasCivilTimezoneSensitiveValue(['2026-09-23T17:00:00.000Z', undefined])).toBe(false);
+	});
+});
+
+describe('endOfDayCalendarDate', () => {
+	it('reads a date-only due as the day it was set for, from any timezone', () => {
+		// "Dec 2" set in Denver, New York, India, Hawaii and New Zealand summer.
+		expect(
+			endOfDayCalendarDate(civilDateBoundaryInstant('2026-12-02', 'end', 'America/Denver'))
+		).toBe('2026-12-02');
+		expect(
+			endOfDayCalendarDate(civilDateBoundaryInstant('2026-12-02', 'end', 'America/New_York'))
+		).toBe('2026-12-02');
+		expect(
+			endOfDayCalendarDate(civilDateBoundaryInstant('2026-12-02', 'end', 'Asia/Calcutta'))
+		).toBe('2026-12-02');
+		expect(
+			endOfDayCalendarDate(civilDateBoundaryInstant('2026-12-02', 'end', 'Pacific/Honolulu'))
+		).toBe('2026-12-02');
+		expect(
+			endOfDayCalendarDate(civilDateBoundaryInstant('2026-12-02', 'end', 'Pacific/Auckland'))
+		).toBe('2026-12-02');
+		expect(endOfDayCalendarDate('2026-12-02T23:59:59Z')).toBe('2026-12-02');
+	});
+
+	it('leaves clock times alone', () => {
+		expect(endOfDayCalendarDate('2026-12-03T04:59:00.000Z')).toBeNull();
+		expect(endOfDayCalendarDate('2026-12-02T15:30:00.000Z')).toBeNull();
+		expect(endOfDayCalendarDate('2026-12-03T06:59:59.250Z')).toBeNull();
+		expect(endOfDayCalendarDate('2026-12-03T06:58:59.000Z')).toBeNull();
+		expect(endOfDayCalendarDate('not a date')).toBeNull();
+	});
+});
+
+describe('plain date deadlines', () => {
+	it('keeps a plain due date due through the end of that day where the viewer is', () => {
+		// Dec 2 in New York ends at 05:00Z Dec 3; in Denver at 07:00Z.
+		const task = { due_at: '2026-12-03T06:59:59.000Z', due_date: '2026-12-02' };
+		expect(isPastDue(task, Date.parse('2026-12-03T04:59:00Z'), 'America/New_York')).toBe(false);
+		expect(isPastDue(task, Date.parse('2026-12-03T05:00:01Z'), 'America/New_York')).toBe(true);
+		expect(isPastDue(task, Date.parse('2026-12-03T06:00:00Z'), 'America/Denver')).toBe(false);
+		expect(
+			isPastDue(
+				{ due_at: '2026-12-02T15:00:00Z', due_date: null },
+				Date.parse('2026-12-02T15:01:00Z')
+			)
+		).toBe(true);
+		expect(isPastDue({ due_at: null, due_date: null })).toBe(false);
+	});
+
+	it('treats a plain start date as begun from that day’s first moment where the viewer is', () => {
+		const task = { start_at: '2026-12-02T05:00:00.000Z', start_date: '2026-12-02' };
+		expect(isStartAhead(task, Date.parse('2026-12-02T06:00:00Z'), 'America/Denver')).toBe(true);
+		expect(isStartAhead(task, Date.parse('2026-12-02T07:00:00Z'), 'America/Denver')).toBe(
+			false
+		);
+		expect(
+			isStartAhead({ start_at: '2026-12-02T15:00:00Z' }, Date.parse('2026-12-02T14:00:00Z'))
+		).toBe(true);
 	});
 });

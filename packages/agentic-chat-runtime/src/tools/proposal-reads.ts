@@ -26,6 +26,7 @@ import {
 	classifyFoldBlocker,
 	parseFoldImpactV1,
 	projectCombinePayloadFromImpact,
+	DOCUMENT_TREE_TOOL_NAME,
 	PROJECT_COMBINE_TOOL_NAME,
 	PROJECT_PARENT_TOOL_NAME,
 	WORKSPACE_FILE_TOOL_NAME,
@@ -49,7 +50,9 @@ export const AGENTIC_CHAT_PROPOSAL_TOOL_NAMES_V1 = Object.freeze([
 	PROJECT_COMBINE_TOOL_NAME,
 	// Tasker 146: the Workspace cards (workspace-reads.ts).
 	WORKSPACE_FILE_TOOL_NAME,
-	WORKSPACE_PROJECT_TOOL_NAME
+	WORKSPACE_PROJECT_TOOL_NAME,
+	// Rearranging a project's documents (document-tree-proposal.ts).
+	DOCUMENT_TREE_TOOL_NAME
 ] as const);
 
 export function isAgenticChatProposalToolNameV1(value: unknown): boolean {
@@ -113,7 +116,7 @@ type ProjectRefV1 = { id: string; name: string };
 // ---------------------------------------------------------------------------
 // Shared helpers.
 
-function requireProposalContext(
+export function requireProposalContext(
 	context: AgenticChatSharedReadContextV1,
 	toolName: string
 ): AgenticChatProposalCardContextV1 {
@@ -129,6 +132,11 @@ function requiredUuid(value: unknown, field: string): string {
 		throw new Error(`${field} must be a project UUID.`);
 	}
 	return value.toLowerCase();
+}
+
+/** The optional one-line reason on a card, trimmed and capped. */
+export function cleanProposalNote(value: unknown): string | null {
+	return cleanNote(value);
 }
 
 function cleanNote(value: unknown): string | null {

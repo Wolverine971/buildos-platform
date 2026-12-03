@@ -187,7 +187,7 @@ created_at `string` · created_by `string` · definition `string?` · id `string
 
 ### onto_milestones
 
-archived_at `string?` · completed_at `string?` · created_at `string` · created_by `string` · deleted_at `string?` · description `string?` · due_at `string?` · id `string` · milestone `string?` · project_id `string` · props `NonNullable<Json>` · search_vector `unknown` · state_key `string` · title `string` · type_key `string?` · updated_at `string?`
+archived_at `string?` · completed_at `string?` · created_at `string` · created_by `string` · deleted_at `string?` · description `string?` · due_at `string?` · due_date `string?` · id `string` · milestone `string?` · project_id `string` · props `NonNullable<Json>` · search_vector `unknown` · state_key `string` · title `string` · type_key `string?` · updated_at `string?`
 
 ### onto_organize_batches
 
@@ -287,7 +287,7 @@ entity_count `number` · error `string?` · extracted_at `string` · extractor_v
 
 ### onto_tasks
 
-archived_at `string?` · completed_at `string?` · created_at `string` · created_by `string` · deleted_at `string?` · description `string?` · due_at `string?` · facet_scale `string?` · id `string` · idempotency_key `string?` · priority `number?` · project_id `string` · props `NonNullable<Json>` · search_vector `unknown` · start_at `string?` · state_key `string` · title `string` · type_key `string` · updated_at `string`
+archived_at `string?` · completed_at `string?` · created_at `string` · created_by `string` · deleted_at `string?` · description `string?` · due_at `string?` · due_date `string?` · facet_scale `string?` · id `string` · idempotency_key `string?` · priority `number?` · project_id `string` · props `NonNullable<Json>` · search_vector `unknown` · start_at `string?` · start_date `string?` · state_key `string` · title `string` · type_key `string` · updated_at `string`
 
 ---
 

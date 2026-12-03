@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto';
 import {
 	type ProjectCleanupAutoApplyScores,
 	type ProjectCleanupAutoCheck,
+	type ProjectCleanupHeldBackKey,
 	type ProjectCleanupSection,
 	isValidUUID
 } from '@buildos/shared-types';
@@ -58,9 +59,15 @@ export const CLEANUP_AUTO_APPLY_POLICY = Object.freeze({
 	 * well but its "wanted" topped out near 0.81 on Wayne Strategies, so one 0.85 bar never
 	 * fired. A move loses nothing and undoes exactly, so it gets a looser bar; anything that
 	 * archives keeps a strict one.
+	 *
+	 * Moves: "fits the project" lowered from 0.85 to 0.80 (DJ, 2026-12-02). Of 16 real moves
+	 * held back since 2026-11-09, most missed only this bar, five of them at 0.80 to 0.83, and
+	 * every one scored 0.89 to 0.95 on "nothing is lost". Archives were tested the same way and
+	 * left alone: the 11 the owner approved scored lower on "safe" (0.61 to 0.82) than the 8
+	 * left untouched, so their rating does not yet predict a yes.
 	 */
 	bars: Object.freeze({
-		move: Object.freeze({ minAbout: 0.85, minWanted: 0.75, minSafe: 0.85, maxReview: 0.65 }),
+		move: Object.freeze({ minAbout: 0.8, minWanted: 0.75, minSafe: 0.85, maxReview: 0.65 }),
 		archive: Object.freeze({ minAbout: 0.85, minWanted: 0.8, minSafe: 0.9, maxReview: 0.3 })
 	}),
 	/** At most this many changes are applied without asking in one pass. */
@@ -110,6 +117,66 @@ export function passesCleanupAutoApplyGate(
 		scores.safe >= bar.minSafe &&
 		scores.review <= bar.maxReview
 	);
+}
+
+/** Fixed order of the four checks; ties in the size of a miss keep this order. */
+const HELD_BACK_ORDER: readonly ProjectCleanupHeldBackKey[] = ['safe', 'review', 'wanted', 'about'];
+
+/**
+ * Which of the four answers kept a change from being applied without asking, biggest miss
+ * first: a fixed set of keys, decided only by comparing each score with the bar for the
+ * change's kind. Empty exactly when passesCleanupAutoApplyGate is true.
+ * - safe: it could lose information or reach outside the project
+ * - review: the owner would want to look first
+ * - wanted: not sure the owner wants it
+ * - about: it does not fit where the project is now
+ */
+export function cleanupAutoApplyHeldBackBy(
+	scores: ProjectCleanupAutoApplyScores,
+	tools: readonly string[]
+): ProjectCleanupHeldBackKey[] {
+	const bar = cleanupAutoApplyBar(tools);
+	const missed: Record<ProjectCleanupHeldBackKey, boolean> = {
+		safe: !(scores.safe >= bar.minSafe),
+		review: !(scores.review <= bar.maxReview),
+		wanted: !(scores.wanted >= bar.minWanted),
+		about: !(scores.about >= bar.minAbout)
+	};
+	// How far past its bar each answer is, in thousandths (scores carry three decimals).
+	const by = (gap: number) => Math.round(gap * 1000);
+	const size: Record<ProjectCleanupHeldBackKey, number> = {
+		safe: by(bar.minSafe - scores.safe),
+		review: by(scores.review - bar.maxReview),
+		wanted: by(bar.minWanted - scores.wanted),
+		about: by(bar.minAbout - scores.about)
+	};
+	return HELD_BACK_ORDER.filter((key) => missed[key]).sort((a, b) => size[b] - size[a]);
+}
+
+/**
+ * The rating kept on a scored change that is still waiting for the owner: the same facts an
+ * applied change keeps in `result.auto_apply`, plus what held it back. `passedOutcome` names
+ * why a change that cleared every bar was left anyway; a change that missed is 'below_bar'.
+ */
+export function cleanupAutoCheckRecord(params: {
+	scores: ProjectCleanupAutoApplyScores;
+	tools: readonly string[];
+	passedOutcome: 'cap' | 'changed' | 'not_applied';
+	model: string | null;
+	runId: string;
+	at: string;
+}): ProjectCleanupAutoCheck {
+	const heldBackBy = cleanupAutoApplyHeldBackBy(params.scores, params.tools);
+	return {
+		scores: params.scores,
+		bar: { ...cleanupAutoApplyBar(params.tools) },
+		outcome: heldBackBy.length ? 'below_bar' : params.passedOutcome,
+		held_back_by: heldBackBy,
+		at: params.at,
+		run_id: params.runId,
+		model: params.model,
+		question_set_version: CLEANUP_AUTO_APPLY_QUESTION_SET_VERSION
+	};
 }
 
 /** The card's "why it was done" line, written by code from the change's tools. */
@@ -788,10 +855,12 @@ export interface CleanupAutoApplyWriters {
 }
 
 /**
- * Keeps the scores of a change that was asked about instead of applied on its rows'
- * `rollup.auto_check`, so the inbox card can say why it asked (tasker 156). The roll-up
- * rebuilds `rollup` each pass, so a stale check never outlives its pass. Best effort: a
- * failed write only costs the card that line.
+ * Keeps the rating of a scored change that was left for the owner on its rows'
+ * `rollup.auto_check`, so the inbox card can say why it asked (tasker 156) and the bar can be
+ * tuned from what it held back. Not `result`: approving a row replaces `result`, and "Done
+ * for you" and Undo read it as what was applied. Only rows still pending are written, and
+ * status is never touched. The roll-up rebuilds `rollup` each pass, so a stale check never
+ * outlives its pass. Best effort: a failed write only costs the card that line.
  */
 async function recordHeldAutoCheck(
 	db: AutoApplyDb,
@@ -1493,15 +1562,18 @@ export async function runCleanupAutoApply(params: {
 			) {
 				summary.held += 1;
 				if (candidateScores) {
-					await recordHeldAutoCheck(params.db, candidate, {
-						scores: candidateScores,
-						bar: { ...cleanupAutoApplyBar(candidate.tools) },
-						outcome: passesCleanupAutoApplyGate(candidateScores, candidate.tools)
-							? 'cap'
-							: 'below_bar',
-						at: now().toISOString(),
-						run_id: params.runId
-					});
+					await recordHeldAutoCheck(
+						params.db,
+						candidate,
+						cleanupAutoCheckRecord({
+							scores: candidateScores,
+							tools: candidate.tools,
+							passedOutcome: 'cap',
+							model,
+							runId: params.runId,
+							at: now().toISOString()
+						})
+					);
 				}
 				summary.outcomes.push({
 					lineageId: candidate.lineageId,
@@ -1518,6 +1590,7 @@ export async function runCleanupAutoApply(params: {
 			}
 			if (params.signal?.aborted) break;
 			let allApplied = true;
+			let changedSince = false;
 			for (const row of candidate.rows) {
 				let outcome: CleanupAutoApplyOutcome;
 				try {
@@ -1546,10 +1619,26 @@ export async function runCleanupAutoApply(params: {
 				summary.outcomes.push(outcome);
 				if (outcome.status !== 'applied') allApplied = false;
 				if (outcome.status === 'failed') summary.failed += 1;
+				if (outcome.reason === 'changed_since_proposed') changedSince = true;
 			}
 			if (allApplied) {
 				summary.applied += 1;
 				summary.appliedLineageIds.push(candidate.lineageId);
+			} else {
+				// It cleared the bar but is still waiting: its rating is kept like a held one.
+				// Rows that were applied or decided meanwhile are not pending, so not written.
+				await recordHeldAutoCheck(
+					params.db,
+					candidate,
+					cleanupAutoCheckRecord({
+						scores: candidateScores,
+						tools: candidate.tools,
+						passedOutcome: changedSince ? 'changed' : 'not_applied',
+						model,
+						runId: params.runId,
+						at: now().toISOString()
+					})
+				);
 			}
 		}
 		return summary;

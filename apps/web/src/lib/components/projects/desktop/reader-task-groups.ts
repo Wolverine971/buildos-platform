@@ -11,6 +11,8 @@ export type ReaderTask = {
 	state_key: string;
 	due_at?: string | null;
 	start_at?: string | null;
+	due_date?: string | null;
+	start_date?: string | null;
 	priority?: number | null;
 	completed_at?: string | null;
 	updated_at?: string | null;
@@ -75,6 +77,8 @@ function normalize(task: ReaderTask): Comparable {
 		state_key: task.state_key as Comparable['state_key'],
 		due_at: task.due_at ?? null,
 		start_at: task.start_at ?? null,
+		due_date: task.due_date ?? null,
+		start_date: task.start_date ?? null,
 		completed_at: task.completed_at ?? null,
 		priority: task.priority ?? null,
 		updated_at: task.updated_at ?? '',

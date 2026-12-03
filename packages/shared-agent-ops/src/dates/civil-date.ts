@@ -312,3 +312,102 @@ export async function resolveUserCivilTimezone(
 		return null;
 	}
 }
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+const END_OF_DAY_MS = DAY_MS - 1000; // 23:59:59
+// Real offsets run from UTC-12 to UTC+14 in 15-minute steps. Where two readings
+// are 24 hours apart, keep the inhabited one: +12 (New Zealand) over -12,
+// +13 (Tonga, New Zealand summer) over -11, and -10 (Hawaii) over +14.
+const MIN_OFFSET_MINUTES = -10 * 60;
+const MAX_OFFSET_MINUTES = 13 * 60;
+
+/**
+ * The calendar date of an instant that reads 23:59:59 at some real UTC
+ * offset: how civilDateBoundaryInstant stores a date-only due date for
+ * whoever set it, wherever they are. Readers in other timezones use this to
+ * show the day it was set for instead of their own clock's day. Real clock
+ * times are picked to the minute, so a :59 second never comes from one
+ * (checked on production tasks 2026-12-02: every due at mm:59 was an
+ * end-of-day boundary).
+ */
+export function endOfDayCalendarDate(value: string): string | null {
+	const ms = Date.parse(value);
+	if (Number.isNaN(ms) || ms % 1000 !== 0) return null;
+	const timeOfDay = ((ms % DAY_MS) + DAY_MS) % DAY_MS;
+	let offsetMs = (END_OF_DAY_MS - timeOfDay + DAY_MS) % DAY_MS;
+	if (offsetMs % (15 * MINUTE_MS) !== 0) return null;
+	if (offsetMs / MINUTE_MS > MAX_OFFSET_MINUTES) offsetMs -= DAY_MS;
+	if (offsetMs / MINUTE_MS < MIN_OFFSET_MINUTES) return null;
+	return new Date(ms + offsetMs).toISOString().slice(0, 10);
+}
+
+function runtimeTimezone(): string | undefined {
+	try {
+		return Intl.DateTimeFormat().resolvedOptions().timeZone;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Whether a plain date (YYYY-MM-DD, no time) has ended on the viewer's clock.
+ * A plain due date is due through the whole of that day wherever the viewer
+ * is. No timezone means the runtime's own (the browser's, in the app).
+ */
+export function plainDateHasEnded(
+	day: string,
+	nowMs: number = Date.now(),
+	timezone?: string | null
+): boolean {
+	try {
+		const zone = isValidIanaTimezone(timezone) ? timezone : runtimeTimezone();
+		return Date.parse(civilDateBoundaryInstant(day, 'end', zone)) < nowMs;
+	} catch {
+		return false;
+	}
+}
+
+/** Whether a plain start date's day has begun on the viewer's clock. */
+export function plainDateHasBegun(
+	day: string,
+	nowMs: number = Date.now(),
+	timezone?: string | null
+): boolean {
+	try {
+		const zone = isValidIanaTimezone(timezone) ? timezone : runtimeTimezone();
+		return Date.parse(civilDateBoundaryInstant(day, 'start', zone)) <= nowMs;
+	} catch {
+		return false;
+	}
+}
+
+type DueFacts = { due_at?: string | null; due_date?: string | null };
+type StartFacts = { start_at?: string | null; start_date?: string | null };
+
+/**
+ * Whether a task or milestone is past due for this viewer: a plain due date
+ * once its day has ended where they are, a clock time once it has passed.
+ */
+export function isPastDue(
+	item: DueFacts,
+	nowMs: number = Date.now(),
+	timezone?: string | null
+): boolean {
+	if (item.due_date) return plainDateHasEnded(item.due_date, nowMs, timezone);
+	if (!item.due_at) return false;
+	const ms = Date.parse(item.due_at);
+	return Number.isFinite(ms) && ms < nowMs;
+}
+
+/** Whether a task's start is still ahead for this viewer. */
+export function isStartAhead(
+	item: StartFacts,
+	nowMs: number = Date.now(),
+	timezone?: string | null
+): boolean {
+	if (item.start_date) return !plainDateHasBegun(item.start_date, nowMs, timezone);
+	if (!item.start_at) return false;
+	const ms = Date.parse(item.start_at);
+	return Number.isFinite(ms) && ms >= nowMs;
+}

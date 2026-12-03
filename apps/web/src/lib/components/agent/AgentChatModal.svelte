@@ -2987,6 +2987,16 @@
 				{ result: { project: { id: projectId } } },
 				{ turnId: null }
 			);
+			// A rearrange changes the document tree, so open document views refresh too.
+			if (event.card.kind === 'document_tree') {
+				presenter.recordDataMutation(
+					'move_document_in_tree',
+					{ project_id: projectId },
+					true,
+					{ result: { project_id: projectId } },
+					{ turnId: null }
+				);
+			}
 		}
 	}
 

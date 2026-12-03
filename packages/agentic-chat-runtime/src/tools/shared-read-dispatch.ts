@@ -45,6 +45,7 @@ import { listTaskDocuments } from './ontology-task-documents';
 import { getFieldInfo, getProjectOverview, getWorkspaceOverview } from './overview-reads';
 import { getProjectCleanup } from './project-cleanup-reads';
 import { proposeProjectCombine, proposeProjectParent } from './proposal-reads';
+import { proposeDocumentTree } from './document-tree-proposal';
 import { getOntoTableDetails, readTableRows } from './table-reads';
 import {
 	getKnowledgeEntity,
@@ -122,6 +123,8 @@ const AGENTIC_CHAT_SHARED_READ_TOOL_REGISTRY_V1 = Object.freeze({
 	// throw without it.
 	propose_project_parent: proposeProjectParent,
 	propose_project_combine: proposeProjectCombine,
+	// Rearrange a project's documents: new folders and moves, approved on a card.
+	propose_document_tree: proposeDocumentTree,
 	// Workspace (tasker 146): the open suggestions for the user's loose items, and the
 	// filing / start-a-project cards. The cards need `context.proposal` like the two
 	// above; only the user's click on the web moves or creates anything.

@@ -52,6 +52,7 @@
 		type DashboardCalendarAttendee
 	} from '$lib/services/dashboard-calendar-items';
 	import { safeHref } from '$lib/components/tables/table-cell-format';
+	import { plainDayOf, taskDateForDisplay } from '$lib/utils/date-only-semantics';
 	import type {
 		CalendarItem,
 		CalendarItemDetail,
@@ -290,6 +291,19 @@
 		if (!date) return null;
 		const sameYear = date.getFullYear() === new Date().getFullYear();
 		return format(date, sameYear ? "EEE, MMM d 'at' h:mm a" : "EEE, MMM d, yyyy 'at' h:mm a");
+	}
+
+	/** A plain due date reads as its day, the same for every teammate; a clock time keeps its time. */
+	function formatDue(
+		value: string | null | undefined,
+		plainDate?: string | null,
+		boundary: 'start' | 'end' = 'end'
+	): string | null {
+		if (!value || !plainDayOf(value, boundary, null, plainDate)) return formatDateTime(value);
+		const date = taskDateForDisplay(value, boundary, null, plainDate);
+		if (!date) return null;
+		const sameYear = date.getFullYear() === new Date().getFullYear();
+		return format(date, sameYear ? 'EEE, MMM d' : 'EEE, MMM d, yyyy');
 	}
 
 	function stateLabel(value: string | null | undefined): string {
@@ -587,11 +601,13 @@
 				</dd>
 				{#if task.start_at}
 					{@render detailRow('Starts', CalendarDays)}
-					<dd class="text-foreground">{formatDateTime(task.start_at)}</dd>
+					<dd class="text-foreground">
+						{formatDue(task.start_at, task.start_date, 'start')}
+					</dd>
 				{/if}
 				{#if task.due_at}
 					{@render detailRow('Due', Target)}
-					<dd class="text-foreground">{formatDateTime(task.due_at)}</dd>
+					<dd class="text-foreground">{formatDue(task.due_at, task.due_date)}</dd>
 				{/if}
 				{#if task.completed_at}
 					{@render detailRow('Completed', CheckCircle2)}
@@ -780,7 +796,11 @@
 										>
 										{#if entity.due_at}
 											<span class="shrink-0 text-xs text-muted-foreground">
-												{format(new Date(entity.due_at), 'MMM d')}
+												{format(
+													taskDateForDisplay(entity.due_at) ??
+														new Date(entity.due_at),
+													'MMM d'
+												)}
 											</span>
 										{:else if entity.state_key}
 											<span

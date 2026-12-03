@@ -51,10 +51,12 @@ describe('GET /api/projects/summaries', () => {
 		expect(response.status).toBe(200);
 		expect(json).toMatchObject({ success: true, data: { projects: tiles } });
 		expect(mocks.ensureActorId).toHaveBeenCalledWith(viewerClient, 'user-1');
+		// No timezone on the session user: plain due dates fall back to the server's clock.
 		expect(mocks.loadProjectListSummaries).toHaveBeenCalledWith(
 			viewerClient,
 			'actor-1',
-			undefined
+			undefined,
+			null
 		);
 	});
 

@@ -100,12 +100,13 @@
 </div>
 
 <!-- Reserve only the drawer's width. Keeping the content out of normal desktop flow prevents a
-	 tall closed rail from making the modal body or comments region unnecessarily long. -->
+	 tall closed rail from making the modal body or comments region unnecessarily long. While open,
+	 also reserve the handle's width (ml-11 = w-11) so it never covers the main column's buttons. -->
 <div
 	aria-hidden="true"
-	class="hidden lg:col-start-2 lg:row-start-1 lg:block lg:w-80 xl:w-96 transition-[margin-right] duration-[280ms] ease-out motion-reduce:transition-none {open
-		? 'lg:mr-0'
-		: 'lg:-mr-80 xl:-mr-96'}"
+	class="hidden lg:col-start-2 lg:row-start-1 lg:block lg:w-80 xl:w-96 transition-[margin] duration-[280ms] ease-out motion-reduce:transition-none {open
+		? 'lg:ml-11 lg:mr-0'
+		: 'lg:ml-0 lg:-mr-80 xl:-mr-96'}"
 ></div>
 
 <aside

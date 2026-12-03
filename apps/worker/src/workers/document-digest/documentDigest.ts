@@ -37,8 +37,19 @@ export const DIGEST_PER_USER_PER_SWEEP = 5;
 const SCAN_LIMIT = 400;
 /** The model reads whole sections up to this many chars, never a cut mid-section. */
 const INPUT_MAX_CHARS = 24_000;
+/**
+ * The same limit in bytes. The spend check counts bytes, not characters, so text in
+ * Chinese, Japanese or emoji (2 to 4 bytes each) blew past it at a third of the length
+ * and such documents never got a summary.
+ */
+const INPUT_MAX_BYTES = 24_000;
 const SUMMARY_MAX_CHARS = 280;
-const MAX_COST_PER_CALL_USD = 0.005;
+/**
+ * A ceiling, not the price: a call costs about $0.0004. At $0.005 the spend check
+ * allowed about 23,000 bytes, less than the 24,000 the job sends, so every document
+ * in that gap failed before the call was made and was retried for three days.
+ */
+const MAX_COST_PER_CALL_USD = 0.01;
 
 export const DOCUMENT_DIGEST_SYSTEM_PROMPT = `You write the one-line preview for a document in a person's workspace.
 Return JSON {"summary": string}.
@@ -91,17 +102,30 @@ export function digestDue(doc: DigestCandidate, now = Date.now()): boolean {
 
 /** The text the model reads: everything when it fits, else whole sections up to the cap,
  * plus the full heading list so the summary knows what the rest covers. */
+/** How many leading characters of `text` fit in `maxBytes` of UTF-8. */
+function charsWithinBytes(text: string, maxBytes: number): number {
+	if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text.length;
+	let low = 0;
+	let high = Math.min(text.length, maxBytes);
+	while (low < high) {
+		const mid = Math.ceil((low + high) / 2);
+		if (Buffer.byteLength(text.slice(0, mid), 'utf8') <= maxBytes) low = mid;
+		else high = mid - 1;
+	}
+	return low;
+}
+
 export function digestInput(content: string, outline: unknown, title: string | null): string {
-	if (content.length <= INPUT_MAX_CHARS) return content;
+	const cap = Math.min(INPUT_MAX_CHARS, charsWithinBytes(content, INPUT_MAX_BYTES));
+	if (content.length <= cap) return content;
 	const nodes = (outline as { nodes?: { char_start: number; char_end: number }[] } | null)?.nodes;
 	let end = 0;
 	for (const node of Array.isArray(nodes) ? nodes : []) {
-		if (node.char_end > INPUT_MAX_CHARS) break;
+		if (node.char_end > cap) break;
 		end = node.char_end;
 	}
 	// No section boundary fits (one giant section): fall back to the last paragraph break.
-	if (end === 0)
-		end = Math.max(content.lastIndexOf('\n\n', INPUT_MAX_CHARS), 0) || INPUT_MAX_CHARS;
+	if (end === 0) end = Math.max(content.lastIndexOf('\n\n', cap), 0) || cap;
 	const topics = outlineTopics(outline, title, 40);
 	return [
 		content.slice(0, end).trimEnd(),

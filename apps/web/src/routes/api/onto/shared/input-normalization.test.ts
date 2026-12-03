@@ -5,6 +5,7 @@ import {
 	normalizeCalendarSyncInput,
 	normalizeDateTimeInput,
 	normalizePriorityInput,
+	plainDateInput,
 	toTaskCalendarSyncReceipt
 } from './input-normalization';
 
@@ -166,5 +167,16 @@ describe('normalizePriorityInput word scale', () => {
 			ok: false,
 			error: 'priority must be a number from 1 to 5'
 		});
+	});
+});
+
+describe('plainDateInput', () => {
+	it('names the day for a bare date and nothing for a clock time or a cleared date', () => {
+		expect(plainDateInput('2026-12-02')).toBe('2026-12-02');
+		expect(plainDateInput(' 2026-12-02 ')).toBe('2026-12-02');
+		expect(plainDateInput('2026-12-02T17:00:00Z')).toBeNull();
+		expect(plainDateInput('2026-12-02T17:00')).toBeNull();
+		expect(plainDateInput(null)).toBeNull();
+		expect(plainDateInput(undefined)).toBeNull();
 	});
 });

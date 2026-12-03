@@ -5,7 +5,15 @@
 // screen (Projects tiles, the project header, the Team section) reads only the card.
 // An agent on someone's own machine later becomes one more source: only `runsOn` changes.
 
-export type LiveWorkKind = 'person' | 'agent_run' | 'chat' | 'connected_agent' | 'automatic';
+export type LiveWorkKind =
+	| 'person'
+	| 'agent_run'
+	| 'chat'
+	| 'connected_agent'
+	/** Project Review passes and Complete Project Audits. */
+	| 'automatic'
+	/** Any other background job, named by the catalog in @buildos/shared-types. */
+	| 'background';
 
 export type LiveWorkState =
 	/** A person has the project open. */

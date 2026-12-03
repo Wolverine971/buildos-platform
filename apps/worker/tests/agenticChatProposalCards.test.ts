@@ -717,3 +717,46 @@ describe('a proposal card ends the turn as a read-only answer', () => {
 		});
 	});
 });
+
+// 2026-12-03: rearranging a project's documents rides the same rail, on the project surface.
+describe('The rearrange-documents proposal around the turn', () => {
+	const TOOL = 'propose_document_tree';
+
+	it('is a read that is never replayed from the memo and that no MCP connector can reach', () => {
+		expect(READ_MEMO_ELIGIBLE_TOOL_NAMES.has(TOOL)).toBe(false);
+		const catalog = getAgenticChatLoopToolCatalog();
+		expect(catalog.byToolName[TOOL]).toMatchObject({
+			op: 'onto.document.tree.propose',
+			kind: 'read'
+		});
+		expect(isLikelyWriteToolName(TOOL)).toBe(false);
+		expect(isPureReadToolName(TOOL)).toBe(true);
+		expect(
+			(EXTERNAL_OP_HANDLERS as Record<string, unknown>)['onto.document.tree.propose']
+		).toBeUndefined();
+	});
+
+	it('comes along whenever the single-document move is picked, with the tree read it needs', () => {
+		const tools = extractTools([
+			TOOL,
+			'move_document_in_tree',
+			'get_document_tree',
+			'list_onto_documents',
+			'search_onto_documents',
+			'create_onto_task'
+		]);
+		const fromMove = selectJevToolDefinitions(tools as never, {
+			move_document_in_tree: 0.9
+		}).map((tool) => tool.function.name);
+		expect(fromMove).toEqual(
+			expect.arrayContaining(['move_document_in_tree', TOOL, 'get_document_tree'])
+		);
+		expect(fromMove).not.toContain('create_onto_task');
+
+		const direct = selectJevToolDefinitions(tools as never, { [TOOL]: 0.9 }).map(
+			(tool) => tool.function.name
+		);
+		expect(direct).toEqual(expect.arrayContaining([TOOL, 'get_document_tree']));
+		expect(direct).not.toContain('create_onto_task');
+	});
+});

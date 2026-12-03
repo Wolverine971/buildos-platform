@@ -213,6 +213,8 @@ describe('three stable surfaces (one-engine stage S6, 2026-09-04)', () => {
 			'unlink_onto_edge',
 			'update_onto_asset',
 			'get_project_cleanup',
+			// 2026-12-03: rearrange documents on an approve-first card.
+			'propose_document_tree',
 			// 2026-10-04 (Tables tool suite): table writes are project-scoped.
 			'create_onto_table',
 			'update_onto_table',

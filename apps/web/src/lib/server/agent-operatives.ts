@@ -3,6 +3,7 @@ import { addDays, isBefore, setHours, setMinutes, setSeconds } from 'date-fns';
 import { fromZonedTime, toZonedTime } from 'date-fns-tz';
 import { validateAgentRunMetadata, type AgentOperativeRowShape } from '@buildos/shared-types';
 import { normalizeAgentRunAllowedOps } from './agent-runs/normalization';
+import { resolveAgentRunEffortBudgets } from './agent-runs/dispatch';
 
 export { normalizeAgentRunAllowedOps };
 
@@ -357,7 +358,12 @@ export async function dispatchOperativeRun({
 	| { ok: true; run: unknown }
 	| { ok: false; status: number; message: string; code?: string; detail?: string }
 > {
-	const budgets = isRecord(operative.budgets) ? operative.budgets : {};
+	// A saved agent stores no spend cap, and the worker refuses to run without one
+	// ("The run has no cost budget"), so add the same default a chat hand-off gets.
+	const { budgets } = resolveAgentRunEffortBudgets(
+		'standard',
+		isRecord(operative.budgets) ? (operative.budgets as Record<string, number>) : {}
+	);
 	const scheduledAt = scheduledFor ?? new Date();
 
 	const { data: run, error: runError } = await admin

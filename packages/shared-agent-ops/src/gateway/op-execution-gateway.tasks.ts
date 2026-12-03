@@ -1,5 +1,9 @@
 // packages/shared-agent-ops/src/gateway/op-execution-gateway.tasks.ts
-import { isValidIanaTimezone, resolveUserCivilTimezone } from '../dates/civil-date';
+import {
+	isDateOnlyValue,
+	isValidIanaTimezone,
+	resolveUserCivilTimezone
+} from '../dates/civil-date';
 import { buildFieldChanges } from './field-changes';
 import { reconcileLegacyTaskEstimate } from './task-estimate';
 import {
@@ -61,6 +65,15 @@ import {
 	rowHandle,
 	TABLE_ROW_EDGE_ROLE
 } from '../tables/table-types';
+
+/**
+ * The plain date (no time) an agent's date input names: the day for a bare
+ * YYYY-MM-DD, null for a clock time or a cleared date. Saved next to the
+ * instant so teammates in every timezone see the same day.
+ */
+function plainDateArg(value: unknown): string | null {
+	return typeof value === 'string' && isDateOnlyValue(value) ? value.trim() : null;
+}
 
 type AtomicTaskUpdateResult = {
 	task?: Record<string, unknown>;
@@ -316,7 +329,7 @@ export async function listTasks(context: ToolExecutionContext, args: Record<stri
 	let query = context.admin
 		.from('onto_tasks')
 		.select(
-			'id, project_id, title, description, type_key, state_key, priority, start_at, due_at, completed_at, archived_at, updated_at',
+			'id, project_id, title, description, type_key, state_key, priority, start_at, due_at, start_date, due_date, completed_at, archived_at, updated_at',
 			{ count: 'exact' }
 		)
 		.in('project_id', projectIds)
@@ -366,7 +379,7 @@ export async function getTask(context: ToolExecutionContext, args: Record<string
 	let query = context.admin
 		.from('onto_tasks')
 		.select(
-			'id, project_id, title, description, type_key, state_key, priority, start_at, due_at, completed_at, props, created_at, updated_at, archived_at'
+			'id, project_id, title, description, type_key, state_key, priority, start_at, due_at, start_date, due_date, completed_at, props, created_at, updated_at, archived_at'
 		)
 		.eq('id', taskId)
 		.in(
@@ -519,6 +532,8 @@ export async function createTask(context: ToolExecutionContext, args: Record<str
 		created_by: actorId,
 		start_at: startAt ?? null,
 		due_at: dueAt ?? null,
+		start_date: plainDateArg(args.start_at),
+		due_date: plainDateArg(args.due_at),
 		props: withGuestTaskCalendarUser(
 			{
 				...(props ?? {}),
@@ -699,7 +714,7 @@ async function updateTaskAttempt(
 	let existingTaskQuery = context.admin
 		.from('onto_tasks')
 		.select(
-			'id, project_id, title, description, type_key, state_key, priority, start_at, due_at, completed_at, props, created_by, created_at, updated_at, archived_at, deleted_at'
+			'id, project_id, title, description, type_key, state_key, priority, start_at, due_at, start_date, due_date, completed_at, props, created_by, created_at, updated_at, archived_at, deleted_at'
 		)
 		.eq('id', taskId)
 		.in(
@@ -799,6 +814,7 @@ async function updateTaskAttempt(
 	});
 	if (startAt !== undefined) {
 		updateData.start_at = startAt;
+		updateData.start_date = plainDateArg(args.start_at);
 		changedFieldCount += 1;
 		changedFields.push('start_at');
 	}
@@ -809,6 +825,7 @@ async function updateTaskAttempt(
 	});
 	if (dueAt !== undefined) {
 		updateData.due_at = dueAt;
+		updateData.due_date = plainDateArg(args.due_at);
 		changedFieldCount += 1;
 		changedFields.push('due_at');
 	}
@@ -993,7 +1010,7 @@ async function updateTaskAttempt(
 		if (guardsProps) updateQuery = updateQuery.eq('updated_at', existingTask.updated_at);
 		const { data: updatedTask, error } = await updateQuery
 			.select(
-				'id, project_id, title, description, type_key, state_key, priority, start_at, due_at, completed_at, props, created_at, updated_at, archived_at'
+				'id, project_id, title, description, type_key, state_key, priority, start_at, due_at, start_date, due_date, completed_at, props, created_at, updated_at, archived_at'
 			)
 			.single();
 

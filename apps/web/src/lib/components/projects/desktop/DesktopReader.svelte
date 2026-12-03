@@ -80,6 +80,7 @@
 		valueForDay
 	} from './reader-edit';
 	import { removeWithUndo } from './reader-removals.svelte';
+	import { isTaskDuePast, taskDateForDisplay } from '$lib/utils/date-only-semantics';
 	import {
 		KIND_WORD,
 		TASK_STATES,
@@ -107,6 +108,9 @@
 		priority: number | null;
 		due_at: string | null;
 		start_at: string | null;
+		/** Plain dates (no time), the day every teammate sees. */
+		due_date?: string | null;
+		start_date?: string | null;
 		updated_at: string;
 		created_at?: string;
 		completed_at?: string | null;
@@ -772,10 +776,15 @@
 	}
 
 	function setDate(field: 'start_at' | 'due_at' | 'target_date', value: string | null) {
-		void patchFacts(
-			{ [field]: value },
-			{ [field]: optimisticTimestamp(value, field === 'start_at' ? 'start' : 'end') }
-		);
+		const shown: Record<string, unknown> = {
+			[field]: optimisticTimestamp(value, field === 'start_at' ? 'start' : 'end')
+		};
+		// Tasks keep the plain day next to the instant; show it until the server answers.
+		if (field !== 'target_date') {
+			shown[field === 'start_at' ? 'start_date' : 'due_date'] =
+				value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+		}
+		void patchFacts({ [field]: value }, shown);
 	}
 
 	async function setTaskState(next: string) {
@@ -962,12 +971,13 @@
 	}
 	const pageHref = $derived(fullPageHref(item));
 
-	function shortDate(value: string | null | undefined): string {
-		if (!value) return '';
-		const date = new Date(value);
-		return Number.isNaN(date.getTime())
-			? ''
-			: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+	function shortDate(
+		value: string | null | undefined,
+		plainDate?: string | null,
+		boundary: 'start' | 'end' = 'end'
+	): string {
+		const date = taskDateForDisplay(value, boundary, null, plainDate);
+		return !date ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
 
 	function stateLabel(value: string): string {
@@ -980,7 +990,7 @@
 		Boolean(
 			current?.task?.due_at &&
 				current.task.state_key !== 'done' &&
-				Date.parse(current.task.due_at) < Date.now()
+				isTaskDuePast(current.task.due_at, Date.now(), null, current.task.due_date)
 		)
 	);
 
@@ -1070,7 +1080,7 @@
 			<div class="meta">
 				{#if current?.doc}<span>Updated {shortDate(current.doc.updated_at)}</span>{/if}
 				{#if current?.task?.due_at}<span class:due-late={overdue}
-						>Due {shortDate(current.task.due_at)}</span
+						>Due {shortDate(current.task.due_at, current.task.due_date)}</span
 					>{/if}
 				{#if projectName}
 					<a
@@ -1356,15 +1366,18 @@
 					{#if canWrite || task.start_at}
 						<ReaderChip
 							label={task.start_at
-								? `Starts ${shortDate(task.start_at)}`
+								? `Starts ${shortDate(task.start_at, task.start_date, 'start')}`
 								: '+ Start date'}
 							empty={!task.start_at}
 							title="Start date"
 							editable={canWrite}
 						>
 							{#snippet picker(close: () => void)}
-								{@render datePicker(close, task.start_at, (value) =>
-									setDate('start_at', value)
+								{@render datePicker(
+									close,
+									task.start_at,
+									task.start_date,
+									(value) => setDate('start_at', value)
 								)}
 							{/snippet}
 						</ReaderChip>
@@ -1372,7 +1385,7 @@
 					{#if canWrite || task.due_at}
 						<ReaderChip
 							label={task.due_at
-								? `Due ${shortDate(task.due_at)}${overdue ? ' · overdue' : ''}`
+								? `Due ${shortDate(task.due_at, task.due_date)}${overdue ? ' · overdue' : ''}`
 								: '+ Due date'}
 							empty={!task.due_at}
 							late={overdue}
@@ -1380,7 +1393,7 @@
 							editable={canWrite}
 						>
 							{#snippet picker(close: () => void)}
-								{@render datePicker(close, task.due_at, (value) =>
+								{@render datePicker(close, task.due_at, task.due_date, (value) =>
 									setDate('due_at', value)
 								)}
 							{/snippet}
@@ -1543,7 +1556,7 @@
 						editable={canWrite}
 					>
 						{#snippet picker(close: () => void)}
-							{@render datePicker(close, goal.target_date, (value) =>
+							{@render datePicker(close, goal.target_date, null, (value) =>
 								setDate('target_date', value)
 							)}
 						{/snippet}
@@ -1823,16 +1836,21 @@
 	</div>
 {/snippet}
 
-{#snippet datePicker(close: () => void, value: string | null, apply: (next: string | null) => void)}
+{#snippet datePicker(
+	close: () => void,
+	value: string | null,
+	plain: string | null | undefined,
+	apply: (next: string | null) => void
+)}
 	{#each DATE_PRESETS as preset (preset.key)}
 		{@const day = presetDay(preset.key)}
 		<button
 			type="button"
 			class="opt"
-			aria-pressed={dayOf(value) === day}
+			aria-pressed={dayOf(value, plain) === day}
 			onclick={() => {
 				close();
-				if (dayOf(value) !== day) apply(valueForDay(day, value));
+				if (dayOf(value, plain) !== day) apply(valueForDay(day, value, plain));
 			}}>{preset.label}<span class="opt-note">{shortDate(`${day}T12:00:00`)}</span></button
 		>
 	{/each}
@@ -1844,10 +1862,10 @@
 			const day = new FormData(event.currentTarget).get('day');
 			if (typeof day !== 'string' || !day) return;
 			close();
-			if (day !== dayOf(value)) apply(valueForDay(day, value));
+			if (day !== dayOf(value, plain)) apply(valueForDay(day, value, plain));
 		}}
 	>
-		<input type="date" name="day" value={dayOf(value)} aria-label="Pick a day" />
+		<input type="date" name="day" value={dayOf(value, plain)} aria-label="Pick a day" />
 		<button type="submit" class="set">Set</button>
 	</form>
 	{#if value}

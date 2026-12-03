@@ -120,17 +120,29 @@ async function disableOperativeSchedule(operativeId: string, message: string) {
 	}
 }
 
+/**
+ * Spend cap for a scheduled run of a saved agent that has none of its own. Matches
+ * DEFAULT_STANDARD_AGENT_RUN_COST_USD in apps/web/src/lib/server/agent-runs/dispatch.ts.
+ */
+export const DEFAULT_SCHEDULED_AGENT_RUN_COST_USD = 0.5;
+
 async function enqueueScheduledOperativeRun(
 	operative: AgentOperativeRow,
 	scheduledFor: Date,
 	nextRunAt: Date
 ): Promise<{ runId?: string; error?: string }> {
-	const budgets =
+	const savedBudgets =
 		operative.budgets &&
 		typeof operative.budgets === 'object' &&
 		!Array.isArray(operative.budgets)
-			? operative.budgets
+			? (operative.budgets as Record<string, Json | undefined>)
 			: {};
+	// A saved agent stores no spend cap, and the run worker refuses to make a model
+	// call without one, so every scheduled run failed at its first step.
+	const budgets: Record<string, Json | undefined> =
+		savedBudgets.max_cost_usd === undefined
+			? { ...savedBudgets, max_cost_usd: DEFAULT_SCHEDULED_AGENT_RUN_COST_USD }
+			: savedBudgets;
 	const metadata = {
 		run_id: randomUUID(),
 		trigger: 'scheduled' as const,

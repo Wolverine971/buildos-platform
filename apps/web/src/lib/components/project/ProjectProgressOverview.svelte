@@ -5,6 +5,7 @@
 	import OnTrackGauge from '$lib/components/project/freshness/OnTrackGauge.svelte';
 	import { getProjectFreshnessContext } from '$lib/components/project/freshness/freshness-context.svelte';
 	import type { ProjectTasksCoverage } from '$lib/types/project-full-data';
+	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 
 	type TaskSegment = {
 		key: 'not_started' | 'in_progress' | 'attention' | 'done';
@@ -26,6 +27,7 @@
 		OntoMilestone,
 		'id' | 'title' | 'state_key' | 'due_at' | 'deleted_at'
 	> & {
+		due_date?: string | null;
 		effective_state_key?: string | null;
 	};
 
@@ -212,8 +214,8 @@
 
 		for (const milestone of liveMilestones) {
 			if (!milestone.due_at) continue;
-			const date = new Date(milestone.due_at);
-			if (!Number.isFinite(date.getTime())) continue;
+			const date = taskDateForDisplay(milestone.due_at, 'end', null, milestone.due_date);
+			if (!date) continue;
 			points.push({
 				key: `milestone-${milestone.id}`,
 				kind: 'milestone',
@@ -234,8 +236,8 @@
 
 	function formatDate(value: string | Date | null | undefined): string {
 		if (!value) return 'Not set';
-		const date = value instanceof Date ? value : new Date(value);
-		if (!Number.isFinite(date.getTime())) return 'Not set';
+		const date = value instanceof Date ? value : taskDateForDisplay(value);
+		if (!date || !Number.isFinite(date.getTime())) return 'Not set';
 		return date.toLocaleDateString(undefined, {
 			month: 'short',
 			day: 'numeric',
@@ -334,11 +336,11 @@
 			<button
 				type="button"
 				class={['next-milestone', nextMilestoneLate && 'text-destructive']}
-				aria-label={`Open milestone ${nextMilestone.title}, ${milestoneStateLabel(nextMilestone)}${nextMilestone.due_at ? `, ${formatDate(nextMilestone.due_at)}` : ''}${gauge ? `, ${GAUGE_WORDS[gauge.gauge]} (model estimate)` : ''}`}
+				aria-label={`Open milestone ${nextMilestone.title}, ${milestoneStateLabel(nextMilestone)}${nextMilestone.due_at ? `, ${formatDate(taskDateForDisplay(nextMilestone.due_at, 'end', null, nextMilestone.due_date))}` : ''}${gauge ? `, ${GAUGE_WORDS[gauge.gauge]} (model estimate)` : ''}`}
 				onclick={() => onOpenMilestone(nextMilestone.id)}
 			>
 				{nextMilestoneLate ? 'Late' : 'Next'}: {nextMilestone.title}{nextMilestone.due_at
-					? ` · ${formatDate(nextMilestone.due_at)}`
+					? ` · ${formatDate(taskDateForDisplay(nextMilestone.due_at, 'end', null, nextMilestone.due_date))}`
 					: ''}
 			</button>
 		</p>

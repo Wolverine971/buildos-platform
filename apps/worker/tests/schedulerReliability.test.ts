@@ -112,9 +112,13 @@ describe('Scheduler Reliability', () => {
 
 	describe('loadSchedulingUserProfiles (fail closed on user lookup errors)', () => {
 		function usersQuery(result: { data: unknown; error: unknown }) {
+			// The lookup is paged (`.in().order().range()`), so one request can no longer
+			// cut the list at 1,000 people.
 			const builder: any = {
 				select: vi.fn(() => builder),
-				in: vi.fn(async () => result)
+				in: vi.fn(() => builder),
+				order: vi.fn(() => builder),
+				range: vi.fn(async () => result)
 			};
 			return builder;
 		}

@@ -452,10 +452,17 @@ export function computeDocTreePlan(
 		const id = typeof placement?.document_id === 'string' ? placement.document_id : '';
 		const node = id ? index.get(id) : undefined;
 		if (!node || node.isNew || !isLive(id)) {
+			// Say which of the three it is, so the plan can be fixed in one try.
+			const unlinked = Boolean(id) && !node && options.liveDocumentIds?.has(id) === true;
+			const archived = Boolean(node) && !node!.isNew && !isLive(id);
 			errors.push({
 				code: 'document_not_found',
 				document_id: id || undefined,
-				message: `${id ? `Document ${id}` : 'A placement'} is not a document in this project's tree. Use an id from a tree or document read.`
+				message: unlinked
+					? `Document ${id} exists but is not placed in the tree yet (it is listed as unlinked). Place it with move_document_in_tree first, or leave it out of this plan.`
+					: archived
+						? `${label(node!)} is archived, so it cannot be moved. Leave it out of this plan.`
+						: `${id ? `Document ${id}` : 'A placement'} is not a document in this project's tree. Use an id from a tree or document read.`
 			});
 			continue;
 		}
@@ -736,13 +743,20 @@ export function detectDocTreePlanConflicts(
 	basis: DocTreePlanBasis,
 	currentRoot: readonly DocTreeNode[],
 	plan: DocTreePlan,
-	liveDocumentIds?: ReadonlySet<string>
+	liveDocumentIds?: ReadonlySet<string>,
+	/** Current titles by id. The tree's cached titles can lag a rename and miss deleted rows. */
+	knownTitles?: ReadonlyMap<string, string>
 ): DocTreePlanConflict[] {
 	const parents = parentsOf(currentRoot);
 	const titles = titlesOf(currentRoot);
 	const present = (id: string) =>
 		parents.has(id) && (!liveDocumentIds || liveDocumentIds.has(id));
-	const name = (id: string) => (titles.has(id) ? `"${titles.get(id)}"` : `document ${id}`);
+	// These messages are read by people on the card: a title, never a raw id.
+	const titleOf = (id: string) => knownTitles?.get(id) ?? titles.get(id) ?? null;
+	const name = (id: string, fallback: string) => {
+		const title = titleOf(id);
+		return title ? `"${title}"` : fallback;
+	};
 	const conflicts: DocTreePlanConflict[] = [];
 	const goneParents = new Set<string>();
 
@@ -753,7 +767,7 @@ export function detectDocTreePlanConflicts(
 			conflicts.push({
 				code: 'document_gone',
 				document_id: id,
-				message: `${name(id)} was archived or deleted after this plan was drawn up.`
+				message: `${name(id, 'One document')} was archived or deleted after this plan was drawn up.`
 			});
 			continue;
 		}
@@ -770,7 +784,7 @@ export function detectDocTreePlanConflicts(
 				code: 'document_moved',
 				document_id: id,
 				current_parent_id: now,
-				message: `${name(id)} was moved to ${now ? name(now) : 'the top level'} after this plan was drawn up.`
+				message: `${name(id, 'One document')} was moved to ${now ? name(now, 'another folder') : 'the top level'} after this plan was drawn up.`
 			});
 		}
 	}
@@ -782,7 +796,7 @@ export function detectDocTreePlanConflicts(
 		conflicts.push({
 			code: 'parent_gone',
 			document_id: parent,
-			message: `A folder this plan fills (${parent}) was archived or deleted after the plan was drawn up.`
+			message: `${name(parent, 'A folder this plan fills')} was archived or deleted after this plan was drawn up, so nothing can go into it.`
 		});
 	}
 	return conflicts;
@@ -922,4 +936,103 @@ export function verifyDocTreeIntegrity(
 	checkOrder(after, '');
 
 	return violations;
+}
+
+// ---------------------------------------------------------------------------------------
+// Narrowing a plan to what can still be done
+// ---------------------------------------------------------------------------------------
+
+function pruneUnusedFolders(plan: DocTreePlan): DocTreePlan {
+	let folders = plan.folders ?? [];
+	const placements = plan.placements ?? [];
+	// A new folder is worth creating only while something still goes into it.
+	for (;;) {
+		const used = new Set<string>();
+		for (const placement of placements) {
+			if (typeof placement.parent_ref === 'string') used.add(placement.parent_ref);
+		}
+		for (const folder of folders) {
+			if (typeof folder.parent_ref === 'string') used.add(folder.parent_ref);
+		}
+		const kept = folders.filter((folder) => used.has(folder.ref));
+		if (kept.length === folders.length) break;
+		folders = kept;
+	}
+	return {
+		...(folders.length ? { folders } : {}),
+		...(placements.length ? { placements } : {}),
+		...(plan.removals?.length ? { removals: plan.removals } : {})
+	};
+}
+
+/**
+ * "Apply the rest": the plan minus everything a conflict touches. Documents someone else moved
+ * or removed are left where that person put them; folders that would end up unused are not
+ * created.
+ */
+export function planWithoutConflicts(
+	plan: DocTreePlan,
+	conflicts: readonly DocTreePlanConflict[]
+): DocTreePlan {
+	const skipDocuments = new Set(
+		conflicts.filter((c) => c.code !== 'parent_gone').map((c) => c.document_id)
+	);
+	const goneParents = new Set(
+		conflicts.filter((c) => c.code === 'parent_gone').map((c) => c.document_id)
+	);
+	const targetsGone = (target: DocTreePlanTarget) =>
+		typeof target.parent_id === 'string' && goneParents.has(target.parent_id);
+
+	let folders = (plan.folders ?? []).filter((folder) => !targetsGone(folder));
+	// A folder whose own parent folder was dropped goes too.
+	for (;;) {
+		const refs = new Set(folders.map((folder) => folder.ref));
+		const kept = folders.filter(
+			(folder) => typeof folder.parent_ref !== 'string' || refs.has(folder.parent_ref)
+		);
+		if (kept.length === folders.length) break;
+		folders = kept;
+	}
+	const refs = new Set(folders.map((folder) => folder.ref));
+	const placements = (plan.placements ?? []).filter(
+		(placement) =>
+			!skipDocuments.has(placement.document_id) &&
+			!targetsGone(placement) &&
+			(typeof placement.parent_ref !== 'string' || refs.has(placement.parent_ref))
+	);
+	return pruneUnusedFolders({
+		folders,
+		placements,
+		...(plan.removals?.length ? { removals: plan.removals } : {})
+	});
+}
+
+/**
+ * Undo is best effort by design: a document that has since been archived, or whose original
+ * folder is gone, is left where it is instead of failing the whole undo.
+ */
+export function planForCurrentTree(
+	plan: DocTreePlan,
+	currentRoot: readonly DocTreeNode[],
+	liveDocumentIds?: ReadonlySet<string>
+): { plan: DocTreePlan; skipped: string[] } {
+	const parents = parentsOf(currentRoot);
+	const present = (id: string) =>
+		parents.has(id) && (!liveDocumentIds || liveDocumentIds.has(id));
+	const skipped: string[] = [];
+	const placements = (plan.placements ?? []).filter((placement) => {
+		const ok =
+			present(placement.document_id) &&
+			(typeof placement.parent_id !== 'string' || present(placement.parent_id));
+		if (!ok) skipped.push(placement.document_id);
+		return ok;
+	});
+	return {
+		plan: {
+			...(plan.folders?.length ? { folders: plan.folders } : {}),
+			...(placements.length ? { placements } : {}),
+			...(plan.removals?.length ? { removals: plan.removals } : {})
+		},
+		skipped
+	};
 }

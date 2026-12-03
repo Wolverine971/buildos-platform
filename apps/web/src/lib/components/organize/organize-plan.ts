@@ -25,6 +25,9 @@ export interface OrganizeTask {
 	updated_at: string;
 	start_at: string | null;
 	due_at: string | null;
+	/** Plain dates (no time), the day every teammate sees. */
+	start_date?: string | null;
+	due_date?: string | null;
 }
 
 export interface OrganizeProject {

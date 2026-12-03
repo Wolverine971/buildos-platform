@@ -23,6 +23,7 @@
 		ChevronRight
 	} from 'lucide-svelte';
 	import type { FocusEntitySummary } from '@buildos/shared-types';
+	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 	import {
 		DEFAULT_PROJECT_ENTITY_RESULT_LIMIT,
 		MAX_PROJECT_ENTITY_RESULT_LIMIT,
@@ -425,13 +426,12 @@
 								<!-- Due date (tasks, milestones, goals) -->
 								{#if entity.metadata?.due_at}
 									<span class="text-2xs font-medium text-muted-foreground">
-										Due {new Date(entity.metadata.due_at).toLocaleDateString(
-											'en-US',
-											{
-												month: 'short',
-												day: 'numeric'
-											}
-										)}
+										Due {taskDateForDisplay(
+											entity.metadata.due_at
+										)?.toLocaleDateString('en-US', {
+											month: 'short',
+											day: 'numeric'
+										})}
 									</span>
 								{/if}
 							</div>

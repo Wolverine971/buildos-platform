@@ -22,7 +22,8 @@ export const GET: RequestHandler = async ({ locals }) => {
 		const projects = await loadProjectListSummaries(
 			locals.supabase,
 			actorId,
-			locals.serverTiming
+			locals.serverTiming,
+			user.timezone ?? null
 		);
 		return ApiResponse.success({ projects });
 	} catch (err) {

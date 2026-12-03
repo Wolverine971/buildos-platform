@@ -43,6 +43,18 @@ const DOCUMENT_READ_TOOL_NAMES: ReadonlySet<string> = new Set([
 	'get_document_outline',
 	'read_document_section'
 ]);
+// The document tree is the one read that must arrive whole: a model that sees only the first
+// few branches plans a reorganization around a tree that does not exist (two production chats
+// on 2026-12-02 did). The tree compactor renders one short line per document and fits itself
+// under this budget by trading detail (headings, descriptions) before it hides any document.
+const MAX_MODEL_TREE_PAYLOAD_CHARS = 24000;
+const TREE_COMPACT_TARGET_CHARS = MAX_MODEL_TREE_PAYLOAD_CHARS - TOOL_PAYLOAD_NOTICE_MARGIN_CHARS;
+// Document lists show up to MAX_DOCUMENT_LIST_ROWS one-line rows.
+const DOCUMENT_LIST_TOOL_NAMES: ReadonlySet<string> = new Set([
+	'list_onto_documents',
+	'search_onto_documents'
+]);
+const MAX_DOCUMENT_LIST_ROWS = 50;
 const MAX_WEB_VISIT_CONTENT_CHARS = 8000;
 const MIN_WEB_VISIT_CONTENT_CHARS = 1500;
 const MAX_WEB_SEARCH_SNIPPET_CHARS = 1600;
@@ -269,6 +281,10 @@ function resolvePayloadBudget(toolName: string | undefined): number {
 	// would need a second round trip. Table reads fit themselves by whole rows.
 	if (TABLE_READ_TOOL_NAMES.has(toolName?.trim().toLowerCase() ?? ''))
 		return MAX_MODEL_WEB_PAYLOAD_CHARS;
+	if (toolName?.trim().toLowerCase() === 'get_document_tree') return MAX_MODEL_TREE_PAYLOAD_CHARS;
+	// 50 one-line rows are ~10K; at 6K a 42-document project listed fewer than half.
+	if (DOCUMENT_LIST_TOOL_NAMES.has(toolName?.trim().toLowerCase() ?? ''))
+		return MAX_MODEL_WEB_PAYLOAD_CHARS;
 	return MAX_MODEL_TOOL_PAYLOAD_CHARS;
 }
 
@@ -377,7 +393,7 @@ function compactDirectToolPayload(toolName: string, payload: unknown): unknown {
 		return compactDocumentMutationReceipt(payload);
 	}
 	if (normalizedToolName === 'get_document_tree') {
-		return compactDocumentTreeGatewayPayload(payload);
+		return compactDocumentTreePayload(payload);
 	}
 	if (normalizedToolName === 'web_visit' || normalizedToolName === 'util.web.visit') {
 		return compactWebVisitPayload(payload);
@@ -389,7 +405,7 @@ function compactDirectToolPayload(toolName: string, payload: unknown): unknown {
 		normalizedToolName === 'list_onto_documents' ||
 		normalizedToolName === 'search_onto_documents'
 	) {
-		return compactDocumentCollectionGatewayPayload(payload);
+		return compactDocumentCollectionPayload(payload);
 	}
 	if (GUIDED_SEARCH_TOOL_NAMES.has(normalizedToolName)) {
 		return compactGuidedSearchPayload(payload);
@@ -1515,124 +1531,271 @@ function compactStructuredDataOffers(value: unknown): unknown {
 	});
 }
 
-function compactDocumentTreeGatewayPayload(payload: unknown): unknown {
-	if (!payload || typeof payload !== 'object') {
-		return payload;
-	}
+/**
+ * A tool result arrives bare on the worker ({ structure, documents, ... }) and wrapped on the
+ * external gateway ({ op, ok, result: {...}, meta }). Both compactors below read either.
+ */
+function unwrapToolResult(
+	payload: unknown,
+	isBare: (record: Record<string, any>) => boolean
+): { body: Record<string, any>; rewrap: (body: Record<string, unknown>) => unknown } | null {
+	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
 	const record = payload as Record<string, any>;
-	const treeResult = record.result && typeof record.result === 'object' ? record.result : null;
-	if (!treeResult) {
-		return applyToolPayloadSizeGuard(payload, TOOL_COMPACT_TARGET_CHARS);
+	if (isBare(record)) return { body: record, rewrap: (body) => body };
+	const inner = record.result;
+	if (inner && typeof inner === 'object' && !Array.isArray(inner) && isBare(inner)) {
+		return {
+			body: inner as Record<string, any>,
+			rewrap: (body) => ({ op: record.op, ok: record.ok, result: body, meta: record.meta })
+		};
 	}
-
-	const structure =
-		treeResult.structure && typeof treeResult.structure === 'object'
-			? treeResult.structure
-			: {};
-	const root = Array.isArray((structure as Record<string, any>).root)
-		? ((structure as Record<string, any>).root as Array<Record<string, any>>)
-		: [];
-	const documents =
-		treeResult.documents && typeof treeResult.documents === 'object'
-			? (treeResult.documents as Record<string, any>)
-			: {};
-	const unlinkedRaw = Array.isArray(treeResult.unlinked) ? treeResult.unlinked : [];
-
-	const rootSummary = root.slice(0, MAX_TOOL_LIST_ITEMS).map((node) => ({
-		id: typeof node?.id === 'string' ? node.id : null,
-		title: typeof node?.title === 'string' ? node.title : null,
-		children_count: Array.isArray(node?.children) ? node.children.length : 0
-	}));
-
-	const unlinkedSummary = unlinkedRaw.slice(0, MAX_TOOL_LIST_ITEMS).map((item: any) => {
-		if (typeof item === 'string') {
-			const doc = documents[item];
-			return {
-				id: item,
-				title: typeof doc?.title === 'string' ? doc.title : null
-			};
-		}
-		if (item && typeof item === 'object') {
-			return {
-				id: typeof item.id === 'string' ? item.id : null,
-				title: typeof item.title === 'string' ? item.title : null
-			};
-		}
-		return { id: null, title: null };
-	});
-
-	const compactPayload: Record<string, unknown> = {
-		op: record.op,
-		ok: record.ok,
-		result: {
-			message: typeof treeResult.message === 'string' ? treeResult.message : null,
-			counts: {
-				root_count: root.length,
-				document_count: Object.keys(documents).length,
-				unlinked_count: unlinkedRaw.length
-			},
-			root: rootSummary,
-			unlinked: unlinkedSummary
-		},
-		meta: record.meta
-	};
-	if (root.length > rootSummary.length) {
-		(compactPayload.result as Record<string, unknown>).root_truncated =
-			root.length - rootSummary.length;
-	}
-	if (unlinkedRaw.length > unlinkedSummary.length) {
-		(compactPayload.result as Record<string, unknown>).unlinked_truncated =
-			unlinkedRaw.length - unlinkedSummary.length;
-	}
-
-	return applyToolPayloadSizeGuard(compactPayload, TOOL_COMPACT_TARGET_CHARS);
+	return null;
 }
 
-function compactDocumentCollectionGatewayPayload(payload: unknown): unknown {
-	if (!payload || typeof payload !== 'object') {
-		return payload;
-	}
-	const record = payload as Record<string, any>;
-	const listResult = record.result && typeof record.result === 'object' ? record.result : null;
-	if (!listResult) {
-		return applyToolPayloadSizeGuard(payload, TOOL_COMPACT_TARGET_CHARS);
-	}
+type DocumentTreeDetailLevel = {
+	/** Headings shown per document (skeleton reads only). */
+	headings: number;
+	headingDepth: number;
+	/** Characters of each description; 0 hides descriptions. */
+	description: number;
+	/** Levels listed in full; deeper folders collapse to a count. Infinity lists everything. */
+	listedDepth: number;
+};
 
-	const documentsRaw = Array.isArray(listResult.documents) ? listResult.documents : [];
-	const summary = documentsRaw.slice(0, MAX_TOOL_LIST_ITEMS).map((doc: any) => ({
-		id: typeof doc?.id === 'string' ? doc.id : null,
-		title: typeof doc?.title === 'string' ? doc.title : null,
-		type_key: typeof doc?.type_key === 'string' ? doc.type_key : null,
-		state_key: typeof doc?.state_key === 'string' ? doc.state_key : null,
-		updated_at: typeof doc?.updated_at === 'string' ? doc.updated_at : null,
-		content_length:
-			typeof doc?.content_length === 'number'
-				? doc.content_length
-				: typeof doc?.content === 'string'
-					? doc.content.length
-					: 0,
-		description_preview: toTextPreview(doc?.description, 180),
-		markdown_outline: compactMarkdownOutline(doc?.markdown_outline)
-	}));
-	const total =
-		typeof listResult.total === 'number' ? listResult.total : Math.max(documentsRaw.length, 0);
+const DOCUMENT_TREE_READING_NOTE =
+	'One line per document: "- Title [document id]". Indentation shows nesting: a document with lines indented under it is a folder holding them. Lines starting with "#" are that document\'s headings (words in the section).';
 
-	const compactPayload: Record<string, unknown> = {
-		op: record.op,
-		ok: record.ok,
-		result: {
-			message: typeof listResult.message === 'string' ? listResult.message : null,
-			total,
-			documents: summary
-		},
-		meta: record.meta
+function shortDocumentType(typeKey: unknown): string | null {
+	if (typeof typeKey !== 'string' || !typeKey || typeKey === 'document.default') return null;
+	return typeKey.startsWith('document.') ? typeKey.slice('document.'.length) : typeKey;
+}
+
+function renderDocumentTreeOutline(
+	root: Array<Record<string, any>>,
+	documents: Record<string, any>,
+	skeletons: Record<string, unknown>,
+	level: DocumentTreeDetailLevel
+): { text: string; collapsed: number } {
+	const lines: string[] = [];
+	let collapsed = 0;
+	const countAll = (nodes: unknown): number =>
+		Array.isArray(nodes)
+			? nodes.reduce((sum: number, node: any) => sum + 1 + countAll(node?.children), 0)
+			: 0;
+	const walk = (nodes: Array<Record<string, any>>, depth: number) => {
+		for (const node of nodes) {
+			if (!node || typeof node.id !== 'string') continue;
+			const doc = documents[node.id] ?? {};
+			const indent = '  '.repeat(depth);
+			const title =
+				(typeof doc.title === 'string' && doc.title.trim()) ||
+				(typeof node.title === 'string' && node.title.trim()) ||
+				'(untitled)';
+			const type = shortDocumentType(doc.type_key);
+			const children = Array.isArray(node.children) ? node.children : [];
+			const hide = children.length > 0 && depth + 1 >= level.listedDepth;
+			const inside = hide ? countAll(children) : 0;
+			if (hide) collapsed += inside;
+			lines.push(
+				`${indent}- ${title} [${node.id}]${type ? ` (${type})` : ''}${
+					hide ? ` (folder: ${inside} inside, not listed)` : ''
+				}`
+			);
+			if (level.description > 0) {
+				const about = toTextPreview(doc.description ?? node.description, level.description);
+				if (about) lines.push(`${indent}  about: ${about.replace(/\s+/g, ' ')}`);
+			}
+			const headings = Array.isArray(skeletons[node.id])
+				? (skeletons[node.id] as unknown[])
+				: [];
+			if (level.headings > 0 && headings.length > 0) {
+				const shown = headings
+					.filter(
+						(entry): entry is [number, string, number] =>
+							Array.isArray(entry) &&
+							typeof entry[0] === 'number' &&
+							typeof entry[1] === 'string' &&
+							entry[0] <= level.headingDepth
+					)
+					.slice(0, level.headings);
+				for (const [headingLevel, text, words] of shown) {
+					lines.push(
+						`${indent}  ${'#'.repeat(Math.max(1, Math.min(6, headingLevel)))} ${text}${
+							typeof words === 'number' && words > 0 ? ` (${words}w)` : ''
+						}`
+					);
+				}
+				if (headings.length > shown.length) {
+					lines.push(`${indent}  (+${headings.length - shown.length} more headings)`);
+				}
+			}
+			if (!hide && children.length > 0) walk(children, depth + 1);
+		}
 	};
-	if (documentsRaw.length > summary.length) {
-		(compactPayload.result as Record<string, unknown>).documents_truncated =
-			documentsRaw.length - summary.length;
+	walk(root, 0);
+	return { text: lines.join('\n'), collapsed };
+}
+
+/**
+ * The whole tree as an indented outline. It always lists every document when that fits, and
+ * gives up detail in this order to make it fit: headings, descriptions, then the deepest
+ * folders (collapsed to a count, never silently dropped).
+ */
+function compactDocumentTreePayload(payload: unknown): unknown {
+	const unwrapped = unwrapToolResult(
+		payload,
+		(record) => Boolean(record.structure) && typeof record.structure === 'object'
+	);
+	if (!unwrapped) return applyToolPayloadSizeGuard(payload, TREE_COMPACT_TARGET_CHARS);
+	const { body, rewrap } = unwrapped;
+
+	const structure = body.structure as Record<string, any>;
+	const root = Array.isArray(structure.root)
+		? (structure.root as Array<Record<string, any>>)
+		: [];
+	const documents =
+		body.documents && typeof body.documents === 'object'
+			? (body.documents as Record<string, any>)
+			: {};
+	const skeletons =
+		body.skeletons && typeof body.skeletons === 'object'
+			? (body.skeletons as Record<string, unknown>)
+			: {};
+	const wantsSkeleton = body.detail === 'skeleton' && Object.keys(skeletons).length > 0;
+	const unlinkedRaw = Array.isArray(body.unlinked) ? body.unlinked : [];
+	const unlinked = unlinkedRaw.slice(0, MAX_TOOL_LIST_ITEMS).map((item: any) => {
+		const id = typeof item === 'string' ? item : typeof item?.id === 'string' ? item.id : null;
+		const title =
+			typeof item?.title === 'string'
+				? item.title
+				: id && typeof documents[id]?.title === 'string'
+					? documents[id].title
+					: null;
+		return { id, title };
+	});
+	const countNodes = (nodes: unknown): number =>
+		Array.isArray(nodes)
+			? nodes.reduce((sum: number, node: any) => sum + 1 + countNodes(node?.children), 0)
+			: 0;
+	const total = countNodes(root);
+
+	const all = Number.POSITIVE_INFINITY;
+	const ladder: DocumentTreeDetailLevel[] = [
+		...(wantsSkeleton
+			? [
+					{ headings: 14, headingDepth: 3, description: 160, listedDepth: all },
+					{ headings: 8, headingDepth: 2, description: 120, listedDepth: all },
+					{ headings: 5, headingDepth: 2, description: 0, listedDepth: all }
+				]
+			: []),
+		{ headings: 0, headingDepth: 0, description: 120, listedDepth: all },
+		{ headings: 0, headingDepth: 0, description: 0, listedDepth: all },
+		{ headings: 0, headingDepth: 0, description: 0, listedDepth: 4 },
+		{ headings: 0, headingDepth: 0, description: 0, listedDepth: 3 },
+		{ headings: 0, headingDepth: 0, description: 0, listedDepth: 2 },
+		{ headings: 0, headingDepth: 0, description: 0, listedDepth: 1 }
+	];
+
+	for (const level of ladder) {
+		const { text, collapsed } = renderDocumentTreeOutline(root, documents, skeletons, level);
+		const notes: string[] = [];
+		if (wantsSkeleton && level.headings === 0) {
+			notes.push(
+				'Headings were left out to fit. Ask again with document_ids for the documents whose headings you need.'
+			);
+		}
+		if (collapsed > 0) {
+			notes.push(
+				`${collapsed} documents sit inside folders marked "not listed". Read one with get_document_tree and root_document_id set to that folder's id.`
+			);
+		}
+		const compact: Record<string, unknown> = {
+			message: typeof body.message === 'string' ? body.message : null,
+			counts: {
+				documents: total,
+				top_level: root.length,
+				unlinked: unlinkedRaw.length
+			},
+			tree_version: typeof structure.version === 'number' ? structure.version : undefined,
+			detail: level.headings > 0 ? 'skeleton' : 'titles',
+			how_to_read: DOCUMENT_TREE_READING_NOTE,
+			outline: text,
+			...(unlinked.length > 0 ? { unlinked } : {}),
+			...(unlinkedRaw.length > unlinked.length
+				? { unlinked_truncated: unlinkedRaw.length - unlinked.length }
+				: {}),
+			...(notes.length > 0 ? { notes } : {}),
+			...(typeof body.repeat_read_notice === 'string'
+				? { repeat_read_notice: body.repeat_read_notice }
+				: {})
+		};
+		const wrapped = rewrap(compact);
+		const length = serializedLength(wrapped);
+		if (length !== null && length <= TREE_COMPACT_TARGET_CHARS) return wrapped;
 	}
 
-	return applyToolPayloadSizeGuard(compactPayload, TOOL_COMPACT_TARGET_CHARS);
+	// A top level too long to list even as bare titles: the generic guard trims it and says so.
+	return applyToolPayloadSizeGuard(payload, TREE_COMPACT_TARGET_CHARS);
+}
+
+function compactDocumentCollectionPayload(payload: unknown): unknown {
+	const unwrapped = unwrapToolResult(payload, (record) => Array.isArray(record.documents));
+	if (!unwrapped) return applyToolPayloadSizeGuard(payload, WEB_COMPACT_TARGET_CHARS);
+	const { body, rewrap } = unwrapped;
+
+	const documentsRaw = body.documents as any[];
+	const total = typeof body.total === 'number' ? body.total : documentsRaw.length;
+	const build = (rows: number, descriptionChars: number): unknown => {
+		const documents = documentsRaw.slice(0, rows).map((doc: any) => {
+			const outline = compactMarkdownOutline(doc?.markdown_outline);
+			const contentLength =
+				typeof doc?.content_length === 'number'
+					? doc.content_length
+					: typeof doc?.content === 'string'
+						? doc.content.length
+						: undefined;
+			return {
+				id: typeof doc?.id === 'string' ? doc.id : null,
+				title: typeof doc?.title === 'string' ? doc.title : null,
+				project_id: typeof doc?.project_id === 'string' ? doc.project_id : undefined,
+				type_key: typeof doc?.type_key === 'string' ? doc.type_key : null,
+				state_key: typeof doc?.state_key === 'string' ? doc.state_key : null,
+				updated_at: typeof doc?.updated_at === 'string' ? doc.updated_at : null,
+				archived: doc?.archived === true ? true : undefined,
+				content_length: contentLength,
+				description_preview:
+					descriptionChars > 0
+						? (toTextPreview(doc?.description, descriptionChars) ?? undefined)
+						: undefined,
+				markdown_outline: outline ?? undefined
+			};
+		});
+		return rewrap({
+			message: typeof body.message === 'string' ? body.message : null,
+			total,
+			documents,
+			...(documentsRaw.length > documents.length
+				? { documents_truncated: documentsRaw.length - documents.length }
+				: {}),
+			...(typeof body.repeat_read_notice === 'string'
+				? { repeat_read_notice: body.repeat_read_notice }
+				: {})
+		});
+	};
+
+	// Keep every row as long as possible: shorten descriptions before dropping documents.
+	for (const [rows, descriptionChars] of [
+		[MAX_DOCUMENT_LIST_ROWS, 140],
+		[MAX_DOCUMENT_LIST_ROWS, 70],
+		[MAX_DOCUMENT_LIST_ROWS, 0],
+		[30, 0],
+		[MAX_TOOL_LIST_ITEMS, 0]
+	] as const) {
+		const candidate = build(rows, descriptionChars);
+		const length = serializedLength(candidate);
+		if (length !== null && length <= WEB_COMPACT_TARGET_CHARS) return candidate;
+	}
+	return applyToolPayloadSizeGuard(build(MAX_TOOL_LIST_ITEMS, 0), WEB_COMPACT_TARGET_CHARS);
 }
 
 // Overview payloads are what the prompt steers a global turn toward, so

@@ -17,6 +17,12 @@ export interface SharedGetDocumentTreeArgs {
 	project_id: string;
 	include_documents?: boolean;
 	include_content?: boolean;
+	/** 'skeleton' adds each document's headings (from the saved outline, no body read). */
+	detail?: 'titles' | 'skeleton';
+	/** With detail 'skeleton': only these documents get headings. The tree still lists all. */
+	document_ids?: string[];
+	/** Read one folder's branch instead of the whole tree. */
+	root_document_id?: string;
 }
 
 export interface SharedGetDocumentPathArgs {
@@ -33,12 +39,86 @@ export type OntoProjectGraphPayload = {
 	};
 };
 
+/** One heading of a document skeleton: [level 1-6, text, words in the section]. */
+export type DocumentSkeletonHeading = [number, string, number];
+
 export type AgentDocumentTreePayload = {
 	structure: GetDocTreeResponse['structure'];
 	documents: Record<string, any>;
 	unlinked: any[];
 	message: string;
+	detail?: 'titles' | 'skeleton';
+	/** Headings per document id, present for detail 'skeleton'. */
+	skeletons?: Record<string, DocumentSkeletonHeading[]>;
 };
+
+const MAX_SKELETON_HEADINGS_PER_DOCUMENT = 40;
+
+const HEADING_ENTITIES: Record<string, string> = {
+	'&amp;': '&',
+	'&lt;': '<',
+	'&gt;': '>',
+	'&quot;': '"',
+	'&#39;': "'"
+};
+
+/** Flattens a saved `onto_documents.outline` into [level, text, words] rows, in reading order. */
+export function skeletonFromOutline(outline: unknown): DocumentSkeletonHeading[] {
+	const nodes =
+		outline && typeof outline === 'object' && Array.isArray((outline as any).nodes)
+			? ((outline as any).nodes as unknown[])
+			: [];
+	const rows: DocumentSkeletonHeading[] = [];
+	const walk = (list: unknown[]) => {
+		for (const raw of list) {
+			if (rows.length >= MAX_SKELETON_HEADINGS_PER_DOCUMENT) return;
+			if (!raw || typeof raw !== 'object') continue;
+			const node = raw as Record<string, unknown>;
+			const text =
+				typeof node.text === 'string'
+					? node.text
+							.replace(
+								/&(?:amp|lt|gt|quot|#39);/g,
+								(entity) => HEADING_ENTITIES[entity] ?? entity
+							)
+							.trim()
+					: '';
+			if (text) {
+				rows.push([
+					typeof node.level === 'number' ? node.level : 1,
+					text.length > 140 ? `${text.slice(0, 137)}...` : text,
+					typeof node.word_count === 'number' ? node.word_count : 0
+				]);
+			}
+			if (Array.isArray(node.children)) walk(node.children);
+		}
+	};
+	walk(nodes);
+	return rows;
+}
+
+function findTreeNode(nodes: unknown, id: string): Record<string, unknown> | null {
+	if (!Array.isArray(nodes)) return null;
+	for (const node of nodes) {
+		if (!node || typeof node !== 'object') continue;
+		const record = node as Record<string, unknown>;
+		if (record.id === id) return record;
+		const found = findTreeNode(record.children, id);
+		if (found) return found;
+	}
+	return null;
+}
+
+function collectTreeNodeIds(nodes: unknown, into: Set<string>): Set<string> {
+	if (!Array.isArray(nodes)) return into;
+	for (const node of nodes) {
+		if (!node || typeof node !== 'object') continue;
+		const record = node as Record<string, unknown>;
+		if (typeof record.id === 'string') into.add(record.id);
+		collectTreeNodeIds(record.children, into);
+	}
+	return into;
+}
 
 function countDocumentTreeNodes(nodes: unknown): number {
 	if (!Array.isArray(nodes)) return 0;
@@ -171,7 +251,7 @@ export async function getDocumentTree(
 			.filter((doc: any) => isArchivedOrDeletedRecord(doc ?? {}, 'document'))
 			.map((doc: any) => String(doc.id))
 	]);
-	const structure =
+	let structure =
 		archivedIds.size > 0 && tree.structure
 			? {
 					...tree.structure,
@@ -181,6 +261,16 @@ export async function getDocumentTree(
 					) as typeof tree.structure.root
 				}
 			: tree.structure;
+	const branchId = typeof args.root_document_id === 'string' ? args.root_document_id.trim() : '';
+	if (branchId) {
+		const branch = findTreeNode(structure?.root, branchId);
+		if (!branch) {
+			throw new Error(
+				"root_document_id is not a document in this project's tree. Use an id from a tree read."
+			);
+		}
+		structure = { ...structure, root: [branch] as unknown as typeof tree.structure.root };
+	}
 	const documents = includeDocuments
 		? Object.fromEntries(
 				Object.entries(tree.documents ?? {}).filter(([id]) => !archivedIds.has(id))
@@ -200,12 +290,32 @@ export async function getDocumentTree(
 	const archivedMessage =
 		archivedIds.size > 0 ? ` ${archivedIds.size} archived documents are hidden.` : '';
 
-	return {
+	const payload: AgentDocumentTreePayload = {
 		structure,
 		documents,
 		unlinked,
 		message: `Document tree loaded with ${documentCount} nodes. ${unlinkedMessage}${archivedMessage}`
 	};
+	if (args.detail !== 'skeleton') return payload;
+
+	// Skeletons come from the saved outline column: no document body is read.
+	const shownIds = collectTreeNodeIds(structure?.root, new Set<string>());
+	const wanted = Array.isArray(args.document_ids)
+		? new Set(args.document_ids.filter((id): id is string => typeof id === 'string'))
+		: null;
+	const { data: outlineRows, error: outlineError } = await (context.client as any)
+		.from('onto_documents')
+		.select('id, outline')
+		.eq('project_id', args.project_id)
+		.is('deleted_at', null);
+	if (outlineError) throw outlineError;
+	const skeletons: Record<string, DocumentSkeletonHeading[]> = {};
+	for (const row of (outlineRows ?? []) as Array<{ id: string; outline: unknown }>) {
+		if (!shownIds.has(row.id) || (wanted && !wanted.has(row.id))) continue;
+		const headings = skeletonFromOutline(row.outline);
+		if (headings.length > 0) skeletons[row.id] = headings;
+	}
+	return { ...payload, detail: 'skeleton', skeletons };
 }
 
 export async function getDocumentPath(

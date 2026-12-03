@@ -39,6 +39,7 @@ export { default as Calendar } from 'lucide-svelte/icons/calendar';
 export { default as CalendarCheck } from 'lucide-svelte/icons/calendar-check';
 export { default as CalendarClock } from 'lucide-svelte/icons/calendar-clock';
 export { default as CalendarDays } from 'lucide-svelte/icons/calendar-days';
+export { default as CalendarPlus } from 'lucide-svelte/icons/calendar-plus';
 export { default as CalendarRange } from 'lucide-svelte/icons/calendar-range';
 export { default as CalendarX2 } from 'lucide-svelte/icons/calendar-x-2';
 export { default as Check } from 'lucide-svelte/icons/check';

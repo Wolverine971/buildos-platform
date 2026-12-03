@@ -254,6 +254,12 @@ export interface ProjectCleanupAutoApplyBar {
 }
 
 /**
+ * Which of the four answers kept a change from being applied without asking. The keys are the
+ * score names; code sets them by comparing each score with its bar, never from wording.
+ */
+export type ProjectCleanupHeldBackKey = keyof ProjectCleanupAutoApplyScores;
+
+/**
  * The latest auto-apply check on a change that was asked about instead of applied (tasker
  * 156). Lives on the row's `rollup.auto_check`; the roll-up rebuilds `rollup` each pass, so
  * this is always from the newest pass or absent.
@@ -261,10 +267,22 @@ export interface ProjectCleanupAutoApplyBar {
 export interface ProjectCleanupAutoCheck {
 	scores: ProjectCleanupAutoApplyScores;
 	bar: ProjectCleanupAutoApplyBar;
-	/** below_bar: an answer missed its bar. cap: it passed, but the pass had applied its limit. */
-	outcome: 'below_bar' | 'cap';
+	/**
+	 * below_bar: an answer missed its bar. cap: it passed, but the pass had applied its limit.
+	 * changed: it passed, but a record it touches changed after the review proposed it.
+	 * not_applied: it passed, but the pass could not apply it (or took it back).
+	 */
+	outcome: 'below_bar' | 'cap' | 'changed' | 'not_applied';
+	/**
+	 * The answers that missed their bar, biggest miss first; empty when every answer cleared.
+	 * Absent on checks recorded before 2026-12-02 (readers derive it from scores and bar).
+	 */
+	held_back_by?: ProjectCleanupHeldBackKey[];
 	at: string;
 	run_id: string | null;
+	/** Kept on the row for tuning the bar; the card's read does not carry these. */
+	model?: string | null;
+	question_set_version?: string | null;
 }
 
 /**

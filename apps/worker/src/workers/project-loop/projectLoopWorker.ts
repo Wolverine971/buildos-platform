@@ -1417,6 +1417,7 @@ async function processCompleteProjectAuditJob(
  * Records with an open freshness-radar concern for this user (tasker 106). Fail-open: without
  * the list the loop may repeat a radar item, which is noise, not harm.
  */
+const RADAR_CONCERN_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 async function loadOpenRadarConcerns(
 	projectId: string,
 	userId: string
@@ -1429,6 +1430,9 @@ async function loadOpenRadarConcerns(
 			.eq('project_id', projectId)
 			.eq('user_id', userId)
 			.eq('status', 'open')
+			// The out-of-date check that used to expire these after 14 days is switched
+			// off, so an old item would hide its record from Project Review forever.
+			.gte('last_evidence_at', new Date(Date.now() - RADAR_CONCERN_MAX_AGE_MS).toISOString())
 			.limit(200);
 		if (error || !Array.isArray(data)) return [];
 		return (data as Array<Record<string, unknown>>)

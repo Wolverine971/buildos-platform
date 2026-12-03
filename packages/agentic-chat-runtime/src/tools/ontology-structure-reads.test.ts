@@ -284,3 +284,149 @@ describe('chat structure reads keep to the present', () => {
 		expect(result.graph.edges).toEqual([{ src_id: PROJECT_ID, dst_id: 'task-live' }]);
 	});
 });
+
+describe('get_document_tree: skeletons and single-folder reads', () => {
+	const FOLDER = '60000000-0000-4000-8000-000000000006';
+	const GUIDE = '70000000-0000-4000-8000-000000000007';
+	const TRACKER = '80000000-0000-4000-8000-000000000008';
+	const LOOSE = '90000000-0000-4000-8000-000000000009';
+
+	const tree = () => ({
+		structure: {
+			version: 7,
+			root: [
+				{
+					id: FOLDER,
+					order: 0,
+					title: 'Instructors',
+					children: [
+						{ id: GUIDE, order: 0, title: 'Portraits guide' },
+						{ id: TRACKER, order: 1, title: 'SEO tracker' }
+					]
+				},
+				{ id: LOOSE, order: 1, title: 'Work update' }
+			]
+		},
+		documents: {
+			[FOLDER]: { id: FOLDER, title: 'Instructors', state_key: 'ready' },
+			[GUIDE]: { id: GUIDE, title: 'Portraits guide', state_key: 'ready' },
+			[TRACKER]: { id: TRACKER, title: 'SEO tracker', state_key: 'ready' },
+			[LOOSE]: { id: LOOSE, title: 'Work update', state_key: 'ready' }
+		},
+		unlinked: [],
+		archived: []
+	});
+
+	/** A client whose onto_documents query resolves to the saved outlines. */
+	function outlineClient(rows: Array<{ id: string; outline: unknown }>) {
+		const builder: Record<string, any> = {};
+		for (const method of ['select', 'eq', 'is']) builder[method] = vi.fn(() => builder);
+		builder.then = (resolve: (value: unknown) => unknown) =>
+			resolve({ data: rows, error: null });
+		const from = vi.fn(() => builder);
+		return { client: { from }, builder, from };
+	}
+
+	const outlines = [
+		{
+			id: GUIDE,
+			outline: {
+				version: 1,
+				nodes: [
+					{ text: 'The look we&#39;re matching', level: 2, word_count: 101 },
+					{
+						text: 'Photographing a new instructor',
+						level: 2,
+						word_count: 11,
+						children: [{ text: 'Who shoots it', level: 3, word_count: 130 }]
+					}
+				]
+			}
+		},
+		{
+			id: TRACKER,
+			outline: {
+				version: 1,
+				nodes: [{ text: 'Follow-up rhythm', level: 2, word_count: 103 }]
+			}
+		},
+		{ id: LOOSE, outline: { version: 1, nodes: [] } },
+		{
+			id: 'not-in-this-tree',
+			outline: { version: 1, nodes: [{ text: 'Hidden', level: 1, word_count: 5 }] }
+		}
+	];
+
+	beforeEach(() => {
+		sharedOps.getDocTree.mockReset();
+		sharedOps.getDocTree.mockResolvedValue(tree());
+	});
+
+	it('does not touch the outlines for an ordinary tree read', async () => {
+		const { client, from } = outlineClient(outlines);
+		const { context } = contextWith(client);
+		const payload = await getDocumentTree(context, {
+			project_id: PROJECT_ID,
+			include_documents: true
+		});
+		expect(from).not.toHaveBeenCalled();
+		expect(payload.skeletons).toBeUndefined();
+	});
+
+	it('skeleton detail returns headings in reading order, from the saved outline, without document bodies', async () => {
+		const { client, builder } = outlineClient(outlines);
+		const { context } = contextWith(client);
+		const payload = await getDocumentTree(context, {
+			project_id: PROJECT_ID,
+			include_documents: true,
+			detail: 'skeleton'
+		});
+
+		expect(builder.select).toHaveBeenCalledWith('id, outline'); // never `content`
+		expect(payload.detail).toBe('skeleton');
+		expect(payload.skeletons).toEqual({
+			[GUIDE]: [
+				[2, "The look we're matching", 101],
+				[2, 'Photographing a new instructor', 11],
+				[3, 'Who shoots it', 130]
+			],
+			[TRACKER]: [[2, 'Follow-up rhythm', 103]]
+		});
+	});
+
+	it('document_ids limits headings to the documents asked for; the tree still lists everything', async () => {
+		const { client } = outlineClient(outlines);
+		const { context } = contextWith(client);
+		const payload = await getDocumentTree(context, {
+			project_id: PROJECT_ID,
+			detail: 'skeleton',
+			document_ids: [TRACKER]
+		});
+		expect(Object.keys(payload.skeletons ?? {})).toEqual([TRACKER]);
+		expect(payload.structure.root).toHaveLength(2);
+	});
+
+	it('root_document_id returns just that folder and what is under it', async () => {
+		const { client } = outlineClient(outlines);
+		const { context } = contextWith(client);
+		const payload = await getDocumentTree(context, {
+			project_id: PROJECT_ID,
+			root_document_id: FOLDER,
+			detail: 'skeleton'
+		});
+		expect(payload.structure.root.map((node: any) => node.id)).toEqual([FOLDER]);
+		expect((payload.structure.root[0] as any).children.map((node: any) => node.id)).toEqual([
+			GUIDE,
+			TRACKER
+		]);
+		expect(Object.keys(payload.skeletons ?? {}).sort()).toEqual([GUIDE, TRACKER].sort());
+	});
+
+	it('refuses a root_document_id that is not in the tree, in plain words', async () => {
+		const { client } = outlineClient(outlines);
+		const { context } = contextWith(client);
+		await expect(
+			getDocumentTree(context, { project_id: PROJECT_ID, root_document_id: 'made-up' })
+		).rejects.toThrow("root_document_id is not a document in this project's tree");
+	});
+});

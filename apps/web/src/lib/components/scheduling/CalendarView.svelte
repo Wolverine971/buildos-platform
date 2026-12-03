@@ -9,8 +9,24 @@
 		ChevronRight,
 		Clock,
 		ExternalLink,
-		RefreshCw
+		RefreshCw,
+		ZoomIn,
+		ZoomOut
 	} from '$lib/icons/lucide';
+	import CalendarMultiMonth, { type MultiMonthDayEvent } from './CalendarMultiMonth.svelte';
+	import {
+		calendarZoomGestures,
+		type ZoomDirection
+	} from '$lib/attachments/calendar-zoom-gestures';
+	import {
+		BASIC_VIEW_MODES,
+		ZOOM_VIEW_MODES,
+		formatMultiMonthLabel,
+		isMultiMonthMode,
+		shiftAnchor,
+		stepZoom,
+		type CalendarViewMode
+	} from '$lib/utils/calendar-zoom';
 	import Button from '$lib/components/ui/Button.svelte';
 	import {
 		formatTime,
@@ -40,6 +56,8 @@
 		all_day?: boolean | null;
 		itemType?: string | null;
 		itemKind?: string | null;
+		/** Drawn faint behind the main items, e.g. your own calendar under a project's. */
+		muted?: boolean | null;
 		calendarItem?: any;
 	}
 
@@ -94,14 +112,22 @@
 	const HOUR_HEIGHT_PX = 48;
 	const MONTH_LANE_PX = 22;
 	const MONTH_MAX_LANES = 3;
-	const VIEW_MODES = [
-		{ mode: 'day', label: 'Day' },
-		{ mode: 'week', label: 'Week' },
-		{ mode: 'month', label: 'Month' }
-	] as const;
+	const PERIOD_NOUN: Record<CalendarViewMode, string> = {
+		day: 'day',
+		week: 'week',
+		month: 'month',
+		quarter: '3 months',
+		half: '6 months',
+		year: 'year'
+	};
 
 	interface Props {
-		viewMode?: 'day' | 'week' | 'month';
+		viewMode?: CalendarViewMode;
+		/**
+		 * Adds 3 months, 6 months and Year, zoom buttons, and pinch / ctrl-scroll / -,+ keys.
+		 * Off by default so calendars that only know day/week/month never get the extra modes.
+		 */
+		zoomLevels?: boolean;
 		currentDate?: Date;
 		events?: CalendarViewEvent[];
 		proposedSchedules?: any[];
@@ -122,7 +148,7 @@
 		/** Full-width row between the toolbar and the grid (filters, notices). */
 		subbar?: Snippet;
 		ondateChange?: (date: Date) => void;
-		onviewModeChange?: (mode: 'day' | 'week' | 'month') => void;
+		onviewModeChange?: (mode: CalendarViewMode) => void;
 		onrefresh?: () => void;
 		oneventClick?: (event: any) => void;
 		/** Pointer or focus rests on an event: a cue to warm its details. */
@@ -131,6 +157,7 @@
 
 	let {
 		viewMode = 'week',
+		zoomLevels = false,
 		currentDate = new Date(),
 		events = [],
 		proposedSchedules = [],
@@ -177,20 +204,10 @@
 		)
 	);
 
-	function navigatePeriod(direction: 1 | -1) {
-		const newDate = new Date(internalDate);
+	let viewModes = $derived(zoomLevels ? ZOOM_VIEW_MODES : BASIC_VIEW_MODES);
 
-		switch (viewMode) {
-			case 'day':
-				newDate.setDate(newDate.getDate() + direction);
-				break;
-			case 'week':
-				newDate.setDate(newDate.getDate() + 7 * direction);
-				break;
-			case 'month':
-				newDate.setMonth(newDate.getMonth() + direction);
-				break;
-		}
+	function navigatePeriod(direction: 1 | -1) {
+		const newDate = shiftAnchor(internalDate, viewMode, direction);
 
 		// Constrain to phase boundaries if provided
 		if (effectivePhaseStart && newDate < effectivePhaseStart) {
@@ -223,9 +240,35 @@
 		onrefresh?.();
 	}
 
-	function changeViewMode(mode: 'day' | 'week' | 'month') {
+	function changeViewMode(mode: CalendarViewMode) {
+		if (mode === viewMode) return;
 		viewMode = mode;
 		onviewModeChange?.(mode);
+	}
+
+	function zoom(direction: ZoomDirection) {
+		changeViewMode(stepZoom(viewMode, direction, viewModes));
+	}
+
+	/** Zoomed-out levels drill in: a month name opens the month, a day opens its week. */
+	function openPeriod(date: Date, mode: CalendarViewMode) {
+		internalDate = new Date(date);
+		ondateChange?.(internalDate);
+		changeViewMode(mode);
+	}
+
+	function getMultiMonthDayEvents(date: Date): MultiMonthDayEvent[] {
+		return getEventsForDay(date)
+			.map((event) => ({
+				// The color already says due / start, so the label leads with the task's name.
+				title: event.title.replace(/^(Due|Start): /, ''),
+				allDay: event.allDay,
+				start: event.start,
+				muted: Boolean(event.originalEvent?.muted),
+				markerKind: getTaskMarkerKind(event),
+				accentColor: event.accentColor
+			}))
+			.sort((a, b) => Number(a.muted) - Number(b.muted));
 	}
 
 	function openDayView(date: Date) {
@@ -779,6 +822,7 @@
 			}
 			return `${format(first, 'MMM d')} – ${format(last, 'd, yyyy')}`;
 		}
+		if (isMultiMonthMode(viewMode)) return formatMultiMonthLabel(internalDate, viewMode);
 		return format(internalDate, 'MMMM yyyy');
 	}
 
@@ -843,7 +887,7 @@
 	</span>
 {/snippet}
 
-<div class="flex h-full flex-col">
+<div class="flex h-full flex-col" {@attach zoomLevels && calendarZoomGestures(zoom)}>
 	<!-- Toolbar -->
 	<div
 		class="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-border px-3 py-2.5 sm:gap-x-3"
@@ -870,7 +914,7 @@
 				size="sm"
 				class="shrink-0 p-1.5"
 				disabled={!canNavigateBack}
-				aria-label={`Previous ${viewMode}`}
+				aria-label={`Previous ${PERIOD_NOUN[viewMode]}`}
 			>
 				<ChevronLeft class="h-4 w-4 shrink-0" />
 			</Button>
@@ -880,7 +924,7 @@
 				size="sm"
 				class="shrink-0 p-1.5"
 				disabled={!canNavigateForward}
-				aria-label={`Next ${viewMode}`}
+				aria-label={`Next ${PERIOD_NOUN[viewMode]}`}
 			>
 				<ChevronRight class="h-4 w-4 shrink-0" />
 			</Button>
@@ -894,20 +938,33 @@
 			<span class="sm:hidden">{@render refreshButton()}</span>
 		</div>
 
-		<div class="ml-auto flex shrink-0 items-center gap-1.5">
+		<div class="ml-auto flex min-w-0 max-w-full items-center gap-1.5">
 			<span class="hidden sm:inline-flex">{@render refreshButton()}</span>
 
+			{#if zoomLevels}
+				<Button
+					onclick={() => zoom(-1)}
+					variant="ghost"
+					size="sm"
+					class="hidden shrink-0 p-1.5 sm:inline-flex"
+					disabled={viewMode === viewModes[0]?.mode}
+					aria-label="Zoom in"
+					title="Zoom in (+, or pinch out)"
+				>
+					<ZoomIn class="h-4 w-4 shrink-0" />
+				</Button>
+			{/if}
 			<div
-				class="flex items-center rounded-md border border-border bg-muted p-0.5"
+				class="flex min-w-0 items-center overflow-x-auto rounded-md border border-border bg-muted p-0.5"
 				role="group"
 				aria-label="Calendar view"
 			>
-				{#each VIEW_MODES as option (option.mode)}
+				{#each viewModes as option (option.mode)}
 					<button
 						type="button"
 						onclick={() => changeViewMode(option.mode)}
 						aria-pressed={viewMode === option.mode}
-						class="rounded px-2 py-1 text-xs font-medium transition-colors sm:px-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none {viewMode ===
+						class="shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs font-medium transition-colors sm:px-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none {viewMode ===
 						option.mode
 							? 'bg-card text-foreground shadow-ink'
 							: 'text-muted-foreground hover:text-foreground'}"
@@ -916,6 +973,19 @@
 					</button>
 				{/each}
 			</div>
+			{#if zoomLevels}
+				<Button
+					onclick={() => zoom(1)}
+					variant="ghost"
+					size="sm"
+					class="hidden shrink-0 p-1.5 sm:inline-flex"
+					disabled={viewMode === viewModes[viewModes.length - 1]?.mode}
+					aria-label="Zoom out"
+					title="Zoom out (−, or pinch in)"
+				>
+					<ZoomOut class="h-4 w-4 shrink-0" />
+				</Button>
+			{/if}
 
 			{#if toolbarEnd}
 				{@render toolbarEnd()}
@@ -929,7 +999,11 @@
 
 	<!-- Calendar Content -->
 	<div
-		class="relative flex-1 {viewMode === 'day' ? 'p-3' : 'p-3 md:p-0'}"
+		class="relative flex-1 {viewMode === 'day'
+			? 'p-3'
+			: isMultiMonthMode(viewMode)
+				? ''
+				: 'p-3 md:p-0'}"
 		aria-busy={loading || refreshing}
 	>
 		{#if loading}
@@ -1270,6 +1344,14 @@
 					</div>
 				{/each}
 			</div>
+		{:else if isMultiMonthMode(viewMode)}
+			<CalendarMultiMonth
+				mode={viewMode}
+				anchor={internalDate}
+				getDayEvents={getMultiMonthDayEvents}
+				onopenMonth={(date) => openPeriod(date, 'month')}
+				onopenWeek={(date) => openPeriod(date, 'week')}
+			/>
 		{:else}
 			<!-- Month View - Desktop: Grid -->
 			<div class="hidden md:block">

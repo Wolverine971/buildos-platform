@@ -466,6 +466,71 @@ describe('getTableAiFillStatus', () => {
 		});
 	});
 
+	it('says a finished fill stopped at the spend limit, and how many rows it filled', async () => {
+		// What the worker leaves behind: 2 rows filled, 3 marked with the limit reason.
+		const limitReason = 'Stopped at the $1 limit for one fill. Run it again to continue.';
+		const { client, queries } = fakeClient({
+			queue_jobs: () => ({
+				data: {
+					id: 'q',
+					status: 'completed',
+					metadata: jobMetadata,
+					error_message: null,
+					result: {
+						success: true,
+						filled: 2,
+						failed: 3,
+						notReached: 3,
+						stopped: limitReason,
+						stoppedAtSpendLimit: true,
+						spentUsd: 0.99
+					}
+				},
+				error: null
+			}),
+			onto_document_rows: () => ({
+				data: [
+					{ id: 'a', deleted_at: null, meta: { state: 'filled' } },
+					{ id: 'b', deleted_at: null, meta: { state: 'filled' } },
+					{ id: 'c', deleted_at: null, meta: { state: 'error', error: limitReason } },
+					{ id: 'd', deleted_at: null, meta: { state: 'error', error: limitReason } },
+					{ id: 'e', deleted_at: null, meta: { state: 'error', error: limitReason } }
+				],
+				error: null
+			})
+		});
+		const status = await getTableAiFillStatus(client, { documentId: DOC_ID, runId: RUN_ID });
+		// A success, not an error: the filled rows stay and the rest say why.
+		expect(status).toEqual({
+			status: 'done',
+			filled: 2,
+			failed: 3,
+			pending: 0,
+			skipped: 0,
+			total: 5,
+			column_id: 'c_hm000001',
+			stopped: limitReason,
+			stopped_at_limit: true,
+			not_reached: 3
+		});
+		expect(queries.find((query) => query.table === 'queue_jobs')!.select).toContain('result');
+	});
+
+	it('adds nothing about stopping when the fill ran to the end', async () => {
+		const { client } = statusClient({
+			id: 'q',
+			status: 'completed',
+			metadata: jobMetadata,
+			error_message: null,
+			result: { success: true, filled: 1, failed: 1, spentUsd: 0.03 }
+		});
+		const status = await getTableAiFillStatus(client, { documentId: DOC_ID, runId: RUN_ID });
+		expect(status.status).toBe('done');
+		expect(status).not.toHaveProperty('stopped');
+		expect(status).not.toHaveProperty('stopped_at_limit');
+		expect(status).not.toHaveProperty('not_reached');
+	});
+
 	it('reports queued before any cell finished', async () => {
 		const { client } = fakeClient({
 			queue_jobs: () => ({

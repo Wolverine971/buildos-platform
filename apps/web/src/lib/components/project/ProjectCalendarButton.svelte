@@ -1,11 +1,11 @@
 <!-- apps/web/src/lib/components/project/ProjectCalendarButton.svelte -->
 <!--
-	Header shortcut to the project's own calendar. Shows only when the project has one linked;
-	projects without one set it up from the ⋯ menu.
+	Header shortcut to the project's calendar. With a calendar linked it opens it; without one,
+	people who can edit the project see "Create project calendar", which starts the setup flow.
 -->
 <script lang="ts">
 	import Button from '$lib/components/ui/Button.svelte';
-	import { Calendar } from '$lib/icons/lucide';
+	import { Calendar, CalendarPlus } from '$lib/icons/lucide';
 	import {
 		fetchProjectCalendarSummary,
 		type ProjectCalendarSummary
@@ -14,15 +14,22 @@
 	let {
 		projectId,
 		refreshKey = 0,
-		onOpen
+		canEdit = false,
+		onOpen,
+		onCreate,
+		calendar = $bindable(null)
 	}: {
 		projectId: string;
 		/** Bump after the calendar is created, changed or removed to re-check it. */
 		refreshKey?: number;
+		canEdit?: boolean;
 		onOpen: () => void;
+		onCreate?: () => void;
+		/** The linked calendar once loaded, so the page can reuse it (Activity's Schedule box). */
+		calendar?: ProjectCalendarSummary | null;
 	} = $props();
 
-	let calendar = $state<ProjectCalendarSummary | null>(null);
+	let loaded = $state(false);
 	let requestId = 0;
 
 	async function load(id: string) {
@@ -33,6 +40,8 @@
 		} catch {
 			// A missing shortcut is fine; the ⋯ menu still opens the calendar.
 			if (request === requestId) calendar = null;
+		} finally {
+			if (request === requestId) loaded = true;
 		}
 	}
 
@@ -62,5 +71,17 @@
 			Calendar
 		</span>
 		<span class="sr-only sm:hidden">Open project calendar</span>
+	</Button>
+{:else if loaded && canEdit && onCreate}
+	<Button
+		variant="outline"
+		size="sm"
+		icon={CalendarPlus}
+		class="rounded-lg shadow-none"
+		title="Put this project's dates on a calendar"
+		onclick={onCreate}
+	>
+		<span class="hidden sm:inline">Create project calendar</span>
+		<span class="sr-only sm:hidden">Create project calendar</span>
 	</Button>
 {/if}

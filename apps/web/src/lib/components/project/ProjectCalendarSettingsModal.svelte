@@ -1,50 +1,47 @@
 <!-- apps/web/src/lib/components/project/ProjectCalendarSettingsModal.svelte -->
+<!--
+	A project's calendar window. Calendar tab: the zoomable calendar with your own events
+	behind it. Settings tab: the linked Google calendar in plain words (name, color, who gets
+	it, anything that failed to copy, unlink). With no calendar yet, both tabs offer
+	"Create project calendar", which runs the setup flow.
+-->
 <script lang="ts">
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import TabNav from '$lib/components/ui/TabNav.svelte';
 	import type { Tab } from '$lib/components/ui/TabNav.svelte';
 	import FormField from '$lib/components/ui/FormField.svelte';
 	import TextInput from '$lib/components/ui/TextInput.svelte';
-	import Textarea from '$lib/components/ui/Textarea.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ProjectCalendarPanel from '$lib/components/project/ProjectCalendarPanel.svelte';
+	import ProjectCalendarSetup from '$lib/components/project/ProjectCalendarSetup.svelte';
 	import { toastService } from '$lib/stores/toast.store';
 	import { notifyDataMutation } from '$lib/stores/projectDataMutations';
 	import type { CalendarItem } from '$lib/types/calendar-items';
 	import {
 		Calendar,
+		CalendarPlus,
 		Check,
 		AlertCircle,
 		LoaderCircle,
 		Trash2,
-		Palette,
-		Settings,
-		Users
+		Settings
 	} from '$lib/icons/lucide';
 	import type { Database } from '@buildos/shared-types';
 	import type { Component } from 'svelte';
+	import { format } from 'date-fns';
 	import {
 		GOOGLE_CALENDAR_COLORS,
 		type GoogleColorId,
 		DEFAULT_CALENDAR_COLOR
 	} from '$lib/config/calendar-colors';
 	import type { Project } from '$lib/types/onto';
-	import type {
-		GoogleCalendarConnectionsPayload,
-		GoogleCalendarSourceSummary
-	} from '$lib/types/google-calendar-integration';
+	import { fetchGoogleCalendarConnections } from '$lib/services/google-calendar-connect';
+	import type { GoogleCalendarConnectionsPayload } from '$lib/types/google-calendar-integration';
 
 	type ProjectCalendar = Database['public']['Tables']['project_calendars']['Row'];
 	type CalendarModalTab = 'calendar' | 'settings';
 	type LazyComponent = Component<any, any, any> | null;
 	type ProjectCalendarSyncMode = 'actor_projection' | 'member_fanout';
-	type CalendarTargetMode = 'create' | 'link';
-
-	interface WritableProjectCalendarSource extends GoogleCalendarSourceSummary {
-		connectionId: string;
-		accountLabel: string;
-		emailAddress: string;
-	}
 
 	interface CollaborationMember {
 		actor_id: string;
@@ -100,23 +97,21 @@
 		targets: EventSyncHealthTarget[];
 	}
 
-	interface EventSyncHealthSummary {
-		total_events: number;
-		total_targets: number;
-		failed_targets: number;
-		active_queue_targets: number;
-	}
-
 	interface EventSyncHealthPayload {
 		events: EventSyncHealthEvent[];
-		summary: EventSyncHealthSummary;
+		summary: {
+			total_events: number;
+			total_targets: number;
+			failed_targets: number;
+			active_queue_targets: number;
+		};
 	}
 
 	interface Props {
 		isOpen: boolean;
 		project: Project | null;
 		onClose?: () => void;
-		onCalendarCreated?: (calendar: ProjectCalendar) => void;
+		onCalendarCreated?: () => void;
 		onCalendarUpdated?: (calendar: ProjectCalendar) => void;
 		onCalendarDeleted?: () => void;
 	}
@@ -130,27 +125,37 @@
 		onCalendarDeleted
 	}: Props = $props();
 
+	const SWATCHES: GoogleColorId[] = [
+		'4',
+		'8',
+		'16',
+		'23',
+		'6',
+		'2',
+		'7',
+		'19',
+		'1',
+		'11',
+		'14',
+		'22'
+	];
+	const ACTIVE_QUEUE = new Set(['pending', 'processing', 'retrying']);
+
 	let loading = $state(false);
 	let saving = $state(false);
 	let deleting = $state(false);
+	let confirmingDelete = $state(false);
 	let errors = $state<string[]>([]);
 
 	let calendarExists = $state(false);
 	let providerResourceManaged = $state(false);
 	let currentCalendarSourceId = $state<string | null>(null);
-	let calendarConnectionsLoading = $state(false);
-	let calendarConnectionsError = $state<string | null>(null);
 	let calendarConnections = $state.raw<GoogleCalendarConnectionsPayload | null>(null);
-	let calendarTargetMode = $state<CalendarTargetMode>('create');
-	let selectedConnectionId = $state('');
-	let selectedCalendarSourceId = $state('');
-	let collaborationLoading = $state(false);
-	let collaborationError = $state<string | null>(null);
 	let collaborationSummary = $state<CollaborationSummary | null>(null);
-	let syncHealthLoading = $state(false);
-	let syncHealthError = $state<string | null>(null);
+	let collaborationError = $state<string | null>(null);
 	let syncHealthPayload = $state<EventSyncHealthPayload | null>(null);
 	let retryingTargetKeys = $state<string[]>([]);
+	let showSetup = $state(false);
 
 	let activeTab = $state<CalendarModalTab>('calendar');
 
@@ -167,82 +172,64 @@
 
 	let formData = $state({
 		calendarName: '',
-		calendarDescription: '',
 		selectedColorId: DEFAULT_CALENDAR_COLOR as GoogleColorId,
 		syncEnabled: true,
 		syncMode: 'actor_projection' as ProjectCalendarSyncMode
 	});
 
-	let defaultColorId = $derived.by(() => {
-		const projectProps = (project?.props as Record<string, unknown> | null) ?? {};
-		const calendarProps = (projectProps.calendar as Record<string, unknown> | null) ?? {};
-		return (calendarProps.color_id || DEFAULT_CALENDAR_COLOR) as GoogleColorId;
+	let currentSource = $derived.by(() => {
+		if (!calendarConnections || !currentCalendarSourceId) return null;
+		for (const connection of calendarConnections.connections) {
+			const source = connection.sources.find((item) => item.id === currentCalendarSourceId);
+			if (source) return { source, emailAddress: connection.emailAddress };
+		}
+		return null;
 	});
 
-	let writableProjectCalendarSources = $derived.by(() => {
-		if (!calendarConnections) return [];
-		const writableRoles = new Set(['writerWithoutPrivateAccess', 'writer', 'owner']);
-		return calendarConnections.connections
-			.filter((connection) => connection.status === 'active')
-			.flatMap((connection) =>
-				connection.sources
-					.filter(
-						(source) =>
-							writableRoles.has(source.accessRole) && !source.providerDeletedAt
-					)
-					.map(
-						(source): WritableProjectCalendarSource => ({
-							...source,
-							connectionId: connection.id,
-							accountLabel: connection.accountLabel,
-							emailAddress: connection.emailAddress
-						})
-					)
-			);
-	});
+	let colorHex = $derived(GOOGLE_CALENDAR_COLORS[formData.selectedColorId]?.hex ?? '#888888');
 
-	let writableConnections = $derived.by(() => {
-		const connectionIds = new Set(
-			writableProjectCalendarSources.map((source) => source.connectionId)
-		);
-		return (calendarConnections?.connections ?? []).filter(
-			(connection) => connection.status === 'active' && connectionIds.has(connection.id)
-		);
-	});
-
-	let currentCalendarSource = $derived(
-		writableProjectCalendarSources.find((source) => source.id === currentCalendarSourceId) ??
-			null
+	/** Targets that failed or are still being retried: the only sync detail worth showing. */
+	let problems = $derived(
+		(syncHealthPayload?.events ?? []).flatMap((event) =>
+			event.targets
+				.filter(
+					(target) =>
+						target.sync_status === 'failed' ||
+						target.queue_status === 'failed' ||
+						ACTIVE_QUEUE.has(target.queue_status ?? '')
+				)
+				.map((target) => ({ event, target }))
+		)
+	);
+	let failedCount = $derived(
+		problems.filter(({ target }) => !ACTIVE_QUEUE.has(target.queue_status ?? '')).length
 	);
 
-	let calendarTargetReady = $derived(
-		calendarExists ||
-			(!calendarConnectionsLoading &&
-				!calendarConnectionsError &&
-				(!calendarConnections ||
-					(calendarTargetMode === 'link'
-						? Boolean(selectedCalendarSourceId)
-						: Boolean(selectedConnectionId))))
-	);
+	let statusLine = $derived.by(() => {
+		const account = currentSource?.emailAddress;
+		const sync = !formData.syncEnabled
+			? 'copying to Google is paused'
+			: failedCount > 0
+				? `${failedCount} ${failedCount === 1 ? 'date' : 'dates'} didn’t copy`
+				: problems.length > 0
+					? 'catching up'
+					: 'all copied';
+		return account ? `${account} · ${sync}` : `Google Calendar · ${sync}`;
+	});
 
 	$effect(() => {
 		if (!isOpen) {
 			activeTab = 'calendar';
 			calendarConnections = null;
-			calendarConnectionsError = null;
-			calendarTargetMode = 'create';
-			selectedConnectionId = '';
-			selectedCalendarSourceId = '';
 			currentCalendarSourceId = null;
 			providerResourceManaged = false;
 			collaborationSummary = null;
 			collaborationError = null;
 			syncHealthPayload = null;
-			syncHealthError = null;
 			retryingTargetKeys = [];
+			confirmingDelete = false;
 			return;
 		}
-
 		if (project) {
 			void loadCalendarConnections();
 			void loadCalendarSettings();
@@ -278,23 +265,13 @@
 			editingEventId = null;
 			return;
 		}
-
 		if (item.event_id) {
 			await loadEventEditModal();
 			editingEventId = item.event_id;
 			editingTaskId = null;
 			return;
 		}
-
 		toastService.warning('This calendar item cannot be edited');
-	}
-
-	function closeTaskEditor() {
-		editingTaskId = null;
-	}
-
-	function closeEventEditor() {
-		editingEventId = null;
 	}
 
 	function handleEditorUpdated(
@@ -315,67 +292,22 @@
 	}
 
 	async function loadCalendarConnections() {
-		calendarConnectionsLoading = true;
-		calendarConnectionsError = null;
-
 		try {
-			const response = await fetch('/api/integrations/google-calendar/connections');
-			if (response.status === 403) {
-				calendarConnections = null;
-				return;
-			}
-
-			const result = await response.json().catch(() => null);
-			if (!response.ok || !result?.success || !result.data) {
-				throw new Error(
-					result?.error || result?.message || 'Failed to load Google calendars'
-				);
-			}
-
-			const payload = result.data as GoogleCalendarConnectionsPayload;
-			calendarConnections = payload;
-			const writableRoles = new Set(['writerWithoutPrivateAccess', 'writer', 'owner']);
-			const sources = payload.connections
-				.filter((connection) => connection.status === 'active')
-				.flatMap((connection) =>
-					connection.sources
-						.filter(
-							(source) =>
-								writableRoles.has(source.accessRole) && !source.providerDeletedAt
-						)
-						.map((source) => ({ ...source, connectionId: connection.id }))
-				);
-			const preferred =
-				sources.find((source) => source.id === payload.defaultWriteCalendarSourceId) ??
-				sources[0];
-			if (preferred) {
-				selectedCalendarSourceId ||= preferred.id;
-				selectedConnectionId ||= preferred.connectionId;
-			}
-		} catch (error) {
-			console.error('Error loading connected Google calendars:', error);
+			const result = await fetchGoogleCalendarConnections();
+			calendarConnections = result.kind === 'multi' ? result.payload : null;
+		} catch {
+			// Only used to name the linked account; the rest of the window works without it.
 			calendarConnections = null;
-			calendarConnectionsError =
-				error instanceof Error ? error.message : 'Failed to load Google calendars';
-		} finally {
-			calendarConnectionsLoading = false;
 		}
-	}
-
-	function getCalendarSourceLabel(source: WritableProjectCalendarSource): string {
-		return `${source.accountLabel} — ${source.summaryOverride || source.summary}`;
 	}
 
 	async function loadCalendarSettings() {
 		if (!project?.id) return;
-
 		loading = true;
 		errors = [];
-
 		try {
 			const response = await fetch(`/api/onto/projects/${project.id}/calendar`);
 			const result = await response.json();
-
 			if (result.success && result.data) {
 				const calendar = result.data;
 				calendarExists = true;
@@ -383,7 +315,6 @@
 				currentCalendarSourceId = calendar.calendar_source_id ?? null;
 				formData = {
 					calendarName: calendar.calendar_name,
-					calendarDescription: '',
 					selectedColorId: (calendar.color_id || DEFAULT_CALENDAR_COLOR) as GoogleColorId,
 					syncEnabled: calendar.sync_enabled ?? true,
 					syncMode: (calendar.sync_mode || 'actor_projection') as ProjectCalendarSyncMode
@@ -392,28 +323,11 @@
 				calendarExists = false;
 				providerResourceManaged = false;
 				currentCalendarSourceId = null;
-				formData = {
-					calendarName: `${project.name} - Tasks`,
-					calendarDescription:
-						project.description || `Tasks and events for ${project.name}`,
-					selectedColorId: defaultColorId,
-					syncEnabled: true,
-					syncMode: collaborationSummary?.sync_mode ?? 'actor_projection'
-				};
 			}
 		} catch (error) {
 			console.error('Error loading calendar settings:', error);
-			errors = ['Failed to load calendar settings'];
+			errors = ['Could not load this calendar’s settings'];
 			calendarExists = false;
-			providerResourceManaged = false;
-			currentCalendarSourceId = null;
-			formData = {
-				calendarName: `${project.name} - Tasks`,
-				calendarDescription: project.description || `Tasks and events for ${project.name}`,
-				selectedColorId: defaultColorId,
-				syncEnabled: true,
-				syncMode: collaborationSummary?.sync_mode ?? 'actor_projection'
-			};
 		} finally {
 			loading = false;
 		}
@@ -421,309 +335,193 @@
 
 	async function loadCollaborationSummary() {
 		if (!project?.id) return;
-
-		collaborationLoading = true;
 		collaborationError = null;
-
 		try {
 			const response = await fetch(`/api/onto/projects/${project.id}/calendar/collaboration`);
 			const result = await response.json();
-
 			if (result.success && result.data) {
 				collaborationSummary = result.data as CollaborationSummary;
 				formData.syncMode = collaborationSummary.sync_mode;
 			} else {
 				collaborationSummary = null;
-				collaborationError = result.error || 'Failed to load collaboration sync status';
+				collaborationError = result.error || 'Could not load who has this calendar';
 			}
 		} catch (error) {
 			console.error('Error loading collaboration sync status:', error);
 			collaborationSummary = null;
-			collaborationError = 'Failed to load collaboration sync status';
-		} finally {
-			collaborationLoading = false;
+			collaborationError = 'Could not load who has this calendar';
 		}
-	}
-
-	function makeRetryTargetKey(eventId: string, userId: string | null): string {
-		return `${eventId}:${userId || 'legacy'}`;
-	}
-
-	function isRetryingTarget(eventId: string, userId: string | null): boolean {
-		return retryingTargetKeys.includes(makeRetryTargetKey(eventId, userId));
-	}
-
-	function getSyncTargetBadge(target: EventSyncHealthTarget): {
-		label: string;
-		className: string;
-	} {
-		if (
-			target.queue_status === 'pending' ||
-			target.queue_status === 'processing' ||
-			target.queue_status === 'retrying'
-		) {
-			return {
-				label: `Retrying (${target.queue_attempts ?? 0}/${target.queue_max_attempts ?? '?'})`,
-				className: 'bg-warning'
-			};
-		}
-		if (target.sync_status === 'failed' || target.queue_status === 'failed') {
-			return {
-				label: 'Failed',
-				className: 'bg-destructive'
-			};
-		}
-		if (target.sync_status === 'synced') {
-			return {
-				label: 'Synced',
-				className: 'bg-success'
-			};
-		}
-		if (target.sync_status === 'cancelled') {
-			return {
-				label: 'Deleted',
-				className: 'bg-muted-foreground/50'
-			};
-		}
-		return {
-			label: 'Pending',
-			className: 'bg-muted-foreground/50'
-		};
 	}
 
 	async function loadSyncHealth() {
 		if (!project?.id) return;
-
-		syncHealthLoading = true;
-		syncHealthError = null;
-
 		try {
 			const response = await fetch(
 				`/api/onto/projects/${project.id}/calendar/sync-health?limit=12`
 			);
 			const result = await response.json();
-
-			if (result.success && result.data) {
-				syncHealthPayload = result.data as EventSyncHealthPayload;
-			} else {
-				syncHealthPayload = null;
-				syncHealthError = result.error || 'Failed to load event sync health';
-			}
+			syncHealthPayload =
+				result.success && result.data ? (result.data as EventSyncHealthPayload) : null;
 		} catch (error) {
 			console.error('Error loading event sync health:', error);
 			syncHealthPayload = null;
-			syncHealthError = 'Failed to load event sync health';
-		} finally {
-			syncHealthLoading = false;
 		}
+	}
+
+	function retryKey(eventId: string, userId: string | null): string {
+		return `${eventId}:${userId || 'legacy'}`;
 	}
 
 	async function retrySyncTarget(eventId: string, target: EventSyncHealthTarget) {
 		if (!project?.id || !target.user_id) return;
-		const retryKey = makeRetryTargetKey(eventId, target.user_id);
-		if (retryingTargetKeys.includes(retryKey)) return;
-
-		retryingTargetKeys = [...retryingTargetKeys, retryKey];
+		const key = retryKey(eventId, target.user_id);
+		if (retryingTargetKeys.includes(key)) return;
+		retryingTargetKeys = [...retryingTargetKeys, key];
 		try {
 			const response = await fetch(`/api/onto/projects/${project.id}/calendar/sync-health`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					eventId,
-					targetUserId: target.user_id,
-					action: target.retry_action
-				})
+				body: JSON.stringify({ eventId, targetUserId: target.user_id })
 			});
 			const result = await response.json();
-			if (!result.success) {
-				throw new Error(result.error || 'Failed to queue sync retry');
-			}
-
-			toastService.success(`Queued sync retry for ${target.display_name}`);
+			if (!result.success) throw new Error(result.error || 'Could not try again');
+			toastService.success(`Trying again for ${target.display_name}`);
 			await Promise.all([loadSyncHealth(), loadCollaborationSummary()]);
 		} catch (error) {
 			console.error('Failed to retry sync target:', error);
-			toastService.error(error instanceof Error ? error.message : 'Failed to retry sync');
+			toastService.error(error instanceof Error ? error.message : 'Could not try again');
 		} finally {
-			retryingTargetKeys = retryingTargetKeys.filter((key) => key !== retryKey);
+			retryingTargetKeys = retryingTargetKeys.filter((item) => item !== key);
 		}
 	}
 
-	async function persistProjectSyncMode(projectId: string, syncMode: ProjectCalendarSyncMode) {
-		const response = await fetch(`/api/onto/projects/${projectId}/calendar`, {
-			method: 'PATCH',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ syncMode })
-		});
-
-		const result = await response.json();
-		if (!result.success) {
-			throw new Error(result.error || 'Failed to update sync mode');
-		}
-	}
-
-	function getMemberSyncBadge(member: CollaborationMember): {
-		label: string;
-		className: string;
-	} {
-		if (!member.has_calendar) {
-			return {
-				label: 'Not linked',
-				className: 'bg-muted-foreground/50'
-			};
-		}
-
-		if (!member.sync_enabled) {
-			return {
-				label: 'Sync off',
-				className: 'bg-warning'
-			};
-		}
-
+	function memberStatus(member: CollaborationMember): { label: string; tone: string } {
+		if (!member.has_calendar)
+			return { label: 'Hasn’t linked a calendar', tone: 'text-muted-foreground' };
+		if (!member.sync_enabled) return { label: 'Copying paused', tone: 'text-warning' };
 		return {
-			label: 'Synced',
-			className: 'bg-success'
+			label: member.is_current_user ? 'On your calendar' : 'On their calendar',
+			tone: 'text-success'
 		};
 	}
 
-	async function handleSubmit(e: Event) {
-		e.preventDefault();
-		// In-flight guard: a second Enter must not create the calendar twice.
-		if (!project?.id || saving) return;
+	function problemText(event: EventSyncHealthEvent, target: EventSyncHealthTarget): string {
+		const when = event.start_at ? ` (${format(new Date(event.start_at), 'MMM d')})` : '';
+		const whose = target.display_name === 'You' ? 'your' : `${target.display_name}’s`;
+		if (ACTIVE_QUEUE.has(target.queue_status ?? '')) {
+			return `“${event.title}”${when} is still being copied to ${whose} calendar.`;
+		}
+		return `“${event.title}”${when} isn’t on ${whose} calendar yet.`;
+	}
 
+	async function handleSubmit(e?: Event) {
+		e?.preventDefault();
+		// In-flight guard: a second Enter must not save twice.
+		if (!project?.id || saving || !calendarExists) return;
 		saving = true;
 		errors = [];
-
 		try {
-			if (!calendarExists) {
-				if (!calendarTargetReady) {
-					throw new Error('Choose a writable Google Calendar target');
-				}
-				const response = await fetch(`/api/onto/projects/${project.id}/calendar`, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({
-						name: formData.calendarName,
-						description: formData.calendarDescription,
-						colorId: formData.selectedColorId,
-						...(calendarConnections
-							? calendarTargetMode === 'link'
-								? { calendarSourceId: selectedCalendarSourceId }
-								: { connectionId: selectedConnectionId }
-							: {})
-					})
-				});
-
-				const result = await response.json();
-				if (result.success) {
-					calendarExists = true;
-					providerResourceManaged = result.data?.provider_resource_managed === true;
-					currentCalendarSourceId = result.data?.calendar_source_id ?? null;
-					if (formData.syncMode !== 'actor_projection') {
-						try {
-							await persistProjectSyncMode(project.id, formData.syncMode);
-						} catch (syncModeError) {
-							console.error(
-								'Failed to update project sync mode after calendar create:',
-								syncModeError
-							);
-							toastService.warning(
-								'Calendar was created, but we could not update the project sync mode'
-							);
-						}
-					}
-					toastService.success('Project calendar created successfully');
-					onCalendarCreated?.(result.data);
-				} else {
-					throw new Error(result.error || 'Failed to create calendar');
-				}
-			} else {
-				const response = await fetch(`/api/onto/projects/${project.id}/calendar`, {
-					method: 'PATCH',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({
-						name: formData.calendarName,
-						colorId: formData.selectedColorId,
-						syncEnabled: formData.syncEnabled,
-						syncMode: formData.syncMode
-					})
-				});
-
-				const result = await response.json();
-				if (result.success) {
-					toastService.success('Calendar settings updated');
-					onCalendarUpdated?.(result.data);
-				} else {
-					throw new Error(result.error || 'Failed to update calendar');
-				}
-			}
-
+			const response = await fetch(`/api/onto/projects/${project.id}/calendar`, {
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					name: formData.calendarName,
+					colorId: formData.selectedColorId,
+					syncEnabled: formData.syncEnabled,
+					syncMode: formData.syncMode
+				})
+			});
+			const result = await response.json();
+			if (!result.success) throw new Error(result.error || 'Could not save');
+			toastService.success('Calendar saved');
+			onCalendarUpdated?.(result.data);
 			void loadCollaborationSummary();
 			void loadSyncHealth();
 		} catch (error: unknown) {
 			console.error('Error saving calendar:', error);
-			const message =
-				error instanceof Error ? error.message : 'Failed to save calendar settings';
-			errors = [message];
+			errors = [error instanceof Error ? error.message : 'Could not save'];
 		} finally {
 			saving = false;
 		}
 	}
 
 	async function deleteCalendar() {
-		if (!project?.id) return;
-
-		const confirmation = providerResourceManaged
-			? 'Delete this project calendar from Google? This cannot be undone.'
-			: 'Unlink this Google calendar from the project? The Google calendar and its events will not be deleted.';
-		if (!confirm(confirmation)) {
-			return;
-		}
-
+		if (!project?.id || deleting) return;
 		deleting = true;
 		try {
 			const response = await fetch(`/api/onto/projects/${project.id}/calendar`, {
 				method: 'DELETE'
 			});
-
 			const result = await response.json();
-			if (result.success) {
-				calendarExists = false;
-				toastService.success(
-					providerResourceManaged
-						? 'Project calendar deleted successfully'
-						: 'Google calendar unlinked from project'
-				);
-				onCalendarDeleted?.();
-				handleClose();
-			} else {
-				toastService.error(result.error || 'Failed to delete calendar');
-			}
+			if (!result.success) throw new Error(result.error || 'Could not remove the calendar');
+			calendarExists = false;
+			toastService.success(
+				providerResourceManaged
+					? 'Calendar deleted from Google'
+					: 'Calendar unlinked. It’s still in Google.'
+			);
+			onCalendarDeleted?.();
+			handleClose();
 		} catch (error) {
 			console.error('Error deleting calendar:', error);
-			toastService.error('Failed to delete calendar');
+			toastService.error(
+				error instanceof Error ? error.message : 'Could not remove the calendar'
+			);
 		} finally {
 			deleting = false;
+			confirmingDelete = false;
 		}
+	}
+
+	function handleSetupCreated() {
+		void loadCalendarSettings();
+		void loadCollaborationSummary();
+		void loadSyncHealth();
+		calendarRefreshKey += 1;
+		onCalendarCreated?.();
 	}
 
 	function handleClose() {
 		isOpen = false;
 		onClose?.();
 	}
-
-	function selectColor(colorId: string) {
-		formData.selectedColorId = colorId as GoogleColorId;
-	}
 </script>
 
-<Modal bind:isOpen onClose={handleClose} size="xl">
+{#snippet createCallout(compact: boolean)}
+	<div
+		class="flex flex-col gap-3 rounded-lg border border-accent/30 bg-accent/5 p-4 sm:flex-row sm:items-center"
+	>
+		<div class="min-w-0 flex-1">
+			<p class="text-sm font-semibold text-foreground">
+				Put {project?.name || 'this project'} on your Google Calendar
+			</p>
+			<p class="mt-0.5 text-sm text-muted-foreground">
+				{compact
+					? 'Its dates show up on your phone, next to your own events.'
+					: 'Every task with a date goes on it, new ones show up on their own, and your own events can sit behind it here.'}
+			</p>
+		</div>
+		<Button variant="primary" size="sm" icon={CalendarPlus} onclick={() => (showSetup = true)}>
+			Create project calendar
+		</Button>
+	</div>
+{/snippet}
+
+<Modal bind:isOpen onClose={handleClose} size="full">
 	{#snippet header()}
 		<div
 			class="flex-shrink-0 bg-muted border-b border-border px-3 py-2 sm:px-4 sm:py-3 flex items-center justify-between gap-2 tx tx-strip tx-weak"
 		>
 			<div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-				<Calendar class="w-5 h-5 shrink-0 text-muted-foreground" />
+				{#if calendarExists}
+					<span
+						class="h-3 w-3 shrink-0 rounded-full"
+						style:background-color={colorHex}
+						aria-hidden="true"
+					></span>
+				{:else}
+					<Calendar class="w-5 h-5 shrink-0 text-muted-foreground" />
+				{/if}
 				<div class="min-w-0 flex-1">
 					<h2
 						class="text-sm sm:text-base font-medium leading-tight truncate text-foreground"
@@ -741,7 +539,13 @@
 				class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring tx tx-grain tx-weak"
 				aria-label="Close modal"
 			>
-				<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+				<svg
+					class="w-5 h-5"
+					fill="none"
+					stroke="currentColor"
+					viewBox="0 0 24 24"
+					aria-hidden="true"
+				>
 					<path
 						stroke-linecap="round"
 						stroke-linejoin="round"
@@ -756,7 +560,7 @@
 	<!-- dvh (not vh) so the fixed pane never exceeds the visible iOS viewport;
 	     subtract --keyboard-height so internal scroll stays usable while typing -->
 	<div
-		class="calendar-settings-body flex h-[calc(72dvh-var(--keyboard-height,0px))] max-h-[calc(72dvh-var(--keyboard-height,0px))] flex-col bg-background tx tx-frame tx-weak"
+		class="calendar-settings-body flex h-[calc(80dvh-var(--keyboard-height,0px))] max-h-[calc(80dvh-var(--keyboard-height,0px))] flex-col bg-background tx tx-frame tx-weak"
 	>
 		<div class="px-3 sm:px-4 pt-2 border-b border-border">
 			<TabNav
@@ -769,632 +573,345 @@
 
 		{#if activeTab === 'calendar'}
 			<div class="flex-1 overflow-y-auto p-2 sm:p-3 space-y-2">
+				{#if !loading && !calendarExists}
+					{@render createCallout(true)}
+				{/if}
 				<ProjectCalendarPanel
 					projectId={project?.id ?? null}
+					projectCalendarSourceId={currentCalendarSourceId}
 					refreshKey={calendarRefreshKey}
 					onItemSelect={handleCalendarItemSelect}
 				/>
 			</div>
 		{:else}
-			<div class="flex-1 overflow-y-auto bg-background tx tx-frame tx-weak">
+			<div class="flex-1 overflow-y-auto bg-background">
 				{#if loading}
 					<div class="flex items-center justify-center py-12">
 						<LoaderCircle class="h-6 w-6 animate-spin text-muted-foreground" />
 					</div>
+				{:else if !calendarExists}
+					<div class="mx-auto max-w-2xl space-y-4 p-4 sm:p-6">
+						{#if errors.length > 0}
+							<p class="text-sm text-destructive" role="alert">{errors[0]}</p>
+						{/if}
+						{@render createCallout(false)}
+					</div>
 				{:else}
-					<div class="p-4 space-y-3 sm:p-5 sm:space-y-4">
+					<form
+						onsubmit={handleSubmit}
+						class="mx-auto grid max-w-5xl gap-4 p-4 sm:p-5 lg:grid-cols-2"
+					>
 						{#if errors.length > 0}
 							<div
-								class="p-3 bg-destructive/10 border border-destructive/30 rounded-lg tx tx-static tx-weak"
+								class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 lg:col-span-2"
+								role="alert"
 							>
-								<div class="flex items-start gap-2">
-									<AlertCircle
-										class="h-4 w-4 text-destructive mt-0.5 flex-shrink-0"
-									/>
-									<div class="flex-1">
-										<h3 class="text-xs font-medium text-destructive">
-											Error with calendar settings
-										</h3>
-										<div class="mt-1 text-xs text-destructive/80">
-											<ul class="list-disc space-y-1 pl-4">
-												{#each errors as error (error)}
-													<li>{error}</li>
-												{/each}
-											</ul>
-										</div>
-									</div>
-								</div>
+								<AlertCircle class="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+								<p class="text-sm text-destructive">{errors[0]}</p>
 							</div>
 						{/if}
 
-						<form onsubmit={handleSubmit} class="space-y-3 sm:space-y-4">
-							<div class="bg-card rounded-xl border border-border p-3 sm:p-4">
-								<div class="flex items-center justify-between gap-2">
-									<div class="flex items-center gap-2 sm:gap-3">
-										<Settings class="h-4 w-4 shrink-0 text-muted-foreground" />
-										<div>
-											<p class="text-sm font-medium text-foreground">
-												Calendar status
-											</p>
-											<p class="text-xs text-muted-foreground">
-												{calendarExists
-													? currentCalendarSource
-														? getCalendarSourceLabel(
-																currentCalendarSource
-															)
-														: 'Linked to Google Calendar'
-													: 'No calendar created yet'}
-											</p>
-										</div>
-									</div>
-									{#if calendarExists}
-										<div
-											class="flex items-center gap-2 text-xs text-muted-foreground"
-										>
-											<span class="h-1.5 w-1.5 rounded-full bg-success"
-											></span>
-											<span class="hidden sm:inline">Connected</span>
-										</div>
-									{:else}
-										<div
-											class="flex items-center gap-2 text-xs text-muted-foreground"
-										>
-											<span
-												class="h-1.5 w-1.5 rounded-full bg-muted-foreground/50"
-											></span>
-											<span class="hidden sm:inline">Not connected</span>
-										</div>
-									{/if}
-								</div>
-							</div>
-
-							{#if !calendarExists && (calendarConnectionsLoading || calendarConnectionsError || calendarConnections)}
-								<div class="bg-card rounded-xl border border-border p-3 sm:p-4">
-									<div class="flex items-center gap-2 mb-2">
-										<Calendar class="w-4 h-4 shrink-0 text-muted-foreground" />
-										<div>
-											<p class="text-sm font-medium text-foreground">
-												Google Calendar target
-											</p>
-											<p class="text-xs text-muted-foreground">
-												Choose the account and calendar this project should
-												use
-											</p>
-										</div>
-									</div>
-
-									{#if calendarConnectionsLoading}
-										<div
-											class="flex items-center gap-2 py-3 text-xs text-muted-foreground"
-										>
-											<LoaderCircle class="h-4 w-4 animate-spin" />
-											Loading connected calendars…
-										</div>
-									{:else if calendarConnectionsError}
-										<p class="text-xs text-destructive">
-											{calendarConnectionsError}
+						<div class="space-y-4">
+							<section class="space-y-4 rounded-lg border border-border bg-card p-4">
+								<div class="flex items-center gap-3">
+									<span
+										class="h-10 w-10 shrink-0 rounded-lg"
+										style:background-color={colorHex}
+										aria-hidden="true"
+									></span>
+									<div class="min-w-0 flex-1">
+										<p class="truncate text-base font-semibold text-foreground">
+											“{formData.calendarName}” in Google Calendar
 										</p>
-									{:else if writableProjectCalendarSources.length === 0}
-										<div
-											class="rounded-lg border border-dashed border-border bg-muted/30 p-3"
-										>
-											<p class="text-xs text-muted-foreground">
-												No writable calendars are available. Connect or
-												refresh a Google account in Calendar settings first.
-											</p>
-											<a
-												href="/profile?tab=calendar"
-												class="mt-2 inline-flex text-xs font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
-											>
-												Open Calendar settings
-											</a>
-										</div>
-									{:else}
-										<div class="space-y-3">
-											<FormField
-												label="Setup"
-												hint="Create a dedicated project calendar or link one you already use"
-											>
-												<select
-													bind:value={calendarTargetMode}
-													class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-												>
-													<option value="create"
-														>Create a new project calendar</option
-													>
-													<option value="link"
-														>Link an existing calendar</option
-													>
-												</select>
-											</FormField>
-
-											{#if calendarTargetMode === 'create'}
-												<FormField
-													label="Google account"
-													hint="The new calendar will be owned by this account"
-												>
-													<select
-														bind:value={selectedConnectionId}
-														class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-													>
-														{#each writableConnections as connection (connection.id)}
-															<option value={connection.id}>
-																{connection.accountLabel} — {connection.emailAddress}
-															</option>
-														{/each}
-													</select>
-												</FormField>
-											{:else}
-												<FormField
-													label="Existing calendar"
-													hint="Unlinking later will not delete this calendar from Google"
-												>
-													<select
-														bind:value={selectedCalendarSourceId}
-														class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-													>
-														{#each writableProjectCalendarSources as source (source.id)}
-															<option value={source.id}
-																>{getCalendarSourceLabel(
-																	source
-																)}</option
-															>
-														{/each}
-													</select>
-												</FormField>
-											{/if}
-										</div>
-									{/if}
-								</div>
-							{/if}
-
-							<div class="bg-card rounded-xl border border-border p-3 sm:p-4">
-								<div class="flex items-center justify-between gap-2 mb-2">
-									<div>
-										<p class="text-sm font-medium text-foreground">
-											Event sync health
+										<p class="truncate text-sm text-muted-foreground">
+											{statusLine}
 										</p>
-										{#if syncHealthPayload}
-											<p class="text-xs text-muted-foreground">
-												{syncHealthPayload.summary.failed_targets} failed
-												{syncHealthPayload.summary.failed_targets === 1
-													? 'sync'
-													: 'syncs'}
-												{#if syncHealthPayload.summary.active_queue_targets > 0}
-													· {syncHealthPayload.summary
-														.active_queue_targets} active
-													{syncHealthPayload.summary
-														.active_queue_targets === 1
-														? 'retry'
-														: 'retries'}
-												{/if}
-											</p>
-										{:else}
-											<p class="text-xs text-muted-foreground">
-												Recent per-target event sync status and retry
-												controls
-											</p>
-										{/if}
 									</div>
-									{#if syncHealthLoading}
-										<LoaderCircle
-											class="h-4 w-4 animate-spin text-muted-foreground"
-										/>
-									{/if}
+									<a
+										href="https://calendar.google.com"
+										target="_blank"
+										rel="noopener noreferrer"
+										class="shrink-0 text-sm font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+									>
+										Open Google
+									</a>
 								</div>
-
-								{#if syncHealthError}
-									<p class="text-xs text-destructive">{syncHealthError}</p>
-								{:else if syncHealthPayload}
-									<div class="max-h-64 overflow-y-auto space-y-2 pr-1">
-										{#if syncHealthPayload.events.length === 0}
-											<p class="text-xs text-muted-foreground">
-												No project events yet
-											</p>
-										{:else}
-											{#each syncHealthPayload.events as event (event.event_id)}
-												<div
-													class="rounded-lg border border-border/70 bg-background/70 px-3 py-2"
-												>
-													<p
-														class="text-xs font-medium text-foreground truncate"
-													>
-														{event.title}
-													</p>
-													<div class="mt-2 space-y-2">
-														{#if event.targets.length === 0}
-															<p
-																class="text-2xs text-muted-foreground"
-															>
-																No sync targets recorded yet
-															</p>
-														{:else}
-															{#each event.targets as target (target.user_id ?? `${target.email ?? target.display_name}:${target.retry_action}`)}
-																{@const statusBadge =
-																	getSyncTargetBadge(target)}
-																<div
-																	class="flex items-start justify-between gap-2 rounded-lg border border-border/70 bg-background px-2 py-2"
-																>
-																	<div class="min-w-0 flex-1">
-																		<p
-																			class="text-2xs font-medium text-foreground truncate"
-																		>
-																			{target.display_name}
-																		</p>
-																		{#if target.sync_error || target.queue_error}
-																			<p
-																				class="text-2xs text-destructive truncate"
-																			>
-																				{target.sync_error ||
-																					target.queue_error}
-																			</p>
-																		{/if}
-																		{#if target.queue_max_attempts !== null && target.queue_attempts !== null}
-																			<p
-																				class="text-2xs text-muted-foreground"
-																			>
-																				Attempts: {target.queue_attempts}/{target.queue_max_attempts}
-																			</p>
-																		{/if}
-																	</div>
-																	<div
-																		class="flex flex-col items-end gap-1"
-																	>
-																		<span
-																			class="inline-flex shrink-0 items-center gap-2 text-2xs text-muted-foreground"
-																		>
-																			<span
-																				class={`h-1.5 w-1.5 rounded-full ${statusBadge.className}`}
-																			></span>
-																			{statusBadge.label}
-																		</span>
-																		{#if target.can_retry && target.user_id}
-																			<button
-																				type="button"
-																				class="inline-flex items-center rounded-lg px-2 py-1 text-2xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
-																				disabled={isRetryingTarget(
-																					event.event_id,
-																					target.user_id
-																				)}
-																				onclick={() =>
-																					retrySyncTarget(
-																						event.event_id,
-																						target
-																					)}
-																			>
-																				{#if isRetryingTarget(event.event_id, target.user_id)}
-																					<LoaderCircle
-																						class="mr-1 h-3 w-3 animate-spin"
-																					/>
-																					Retrying
-																				{:else}
-																					Retry
-																				{/if}
-																			</button>
-																		{/if}
-																	</div>
-																</div>
-															{/each}
-														{/if}
-													</div>
-												</div>
-											{/each}
-										{/if}
-									</div>
-								{/if}
-							</div>
-
-							<div class="bg-card rounded-xl border border-border p-3 sm:p-4">
-								<div class="flex items-center justify-between gap-2 mb-2">
-									<div class="flex items-center gap-2 sm:gap-3">
-										<Users class="h-4 w-4 shrink-0 text-muted-foreground" />
-										<div>
-											<p class="text-sm font-medium text-foreground">
-												Team sync coverage
-											</p>
-											{#if collaborationSummary}
-												<p class="text-xs text-muted-foreground">
-													{collaborationSummary.active_sync_members} of
-													{collaborationSummary.total_members} members actively
-													syncing
-													{#if collaborationSummary.pending_invite_count > 0}
-														· {collaborationSummary.pending_invite_count}
-														pending invite{collaborationSummary.pending_invite_count ===
-														1
-															? ''
-															: 's'}
-													{/if}
-												</p>
-											{:else}
-												<p class="text-xs text-muted-foreground">
-													Shows who has linked a project calendar
-												</p>
-											{/if}
-										</div>
-									</div>
-									{#if collaborationLoading}
-										<LoaderCircle
-											class="h-4 w-4 animate-spin text-muted-foreground"
-										/>
-									{/if}
-								</div>
-
-								{#if collaborationError}
-									<p class="text-xs text-destructive">{collaborationError}</p>
-								{:else if collaborationSummary}
-									<div class="space-y-2">
-										<div
-											class="flex items-center justify-between rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs"
-										>
-											<span class="text-muted-foreground"
-												>Project sync mode</span
-											>
-											<span class="font-medium text-foreground">
-												{collaborationSummary.sync_mode === 'member_fanout'
-													? 'Member fanout'
-													: 'Actor projection'}
-											</span>
-										</div>
-										<div class="max-h-44 overflow-y-auto space-y-2 pr-1">
-											{#each collaborationSummary.members as member (member.actor_id)}
-												{@const badge = getMemberSyncBadge(member)}
-												<div
-													class="flex items-start justify-between gap-2 rounded-lg border border-border/80 bg-background/70 px-3 py-2"
-												>
-													<div class="min-w-0">
-														<p
-															class="text-xs font-medium text-foreground truncate"
-														>
-															{member.display_name}
-															{#if member.is_current_user}
-																<span
-																	class="text-muted-foreground font-normal"
-																>
-																	(You)
-																</span>
-															{/if}
-														</p>
-														<p
-															class="text-2xs text-muted-foreground truncate"
-														>
-															{member.calendar_name ||
-																'No calendar linked'}
-														</p>
-													</div>
-													<span
-														class="inline-flex shrink-0 items-center gap-2 text-2xs text-muted-foreground"
-													>
-														<span
-															class={`h-1.5 w-1.5 rounded-full ${badge.className}`}
-														></span>
-														{badge.label}
-													</span>
-												</div>
-											{/each}
-											{#each collaborationSummary.pending_invites as invite (invite.invitee_email)}
-												<div
-													class="flex items-start justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2"
-												>
-													<div class="min-w-0">
-														<p
-															class="text-xs font-medium text-foreground truncate"
-														>
-															{invite.invitee_email}
-														</p>
-														<p
-															class="text-2xs text-muted-foreground truncate"
-														>
-															Invite pending, not linked yet
-														</p>
-													</div>
-													<div class="flex flex-col items-end gap-1">
-														<span
-															class="inline-flex shrink-0 items-center gap-2 text-2xs text-muted-foreground"
-														>
-															<span
-																class="h-1.5 w-1.5 rounded-full bg-muted-foreground/50"
-															></span>
-															Pending invite
-														</span>
-														<span
-															class="shrink-0 text-2xs text-muted-foreground"
-															>Not linked</span
-														>
-													</div>
-												</div>
-											{/each}
-										</div>
-									</div>
-								{/if}
-							</div>
-
-							<div class="bg-card rounded-xl border border-border p-3 sm:p-4">
-								<FormField label="Calendar name" required>
+								<FormField label="Name" required>
 									<TextInput
 										bind:value={formData.calendarName}
-										placeholder="{project?.name} - Tasks"
 										required
 										class="w-full"
 									/>
 								</FormField>
-							</div>
-
-							{#if !calendarExists}
-								<div class="bg-card rounded-xl border border-border p-3 sm:p-4">
-									<FormField label="Calendar description">
-										<Textarea
-											bind:value={formData.calendarDescription}
-											placeholder="Tasks and events for {project?.name}"
-											rows={3}
-											class="w-full font-sans"
-										/>
-									</FormField>
+								<div class="space-y-1.5">
+									<p class="text-sm font-medium text-foreground">Color</p>
+									<div
+										class="flex flex-wrap gap-2"
+										role="radiogroup"
+										aria-label="Calendar color"
+									>
+										{#each SWATCHES as swatch (swatch)}
+											{@const info = GOOGLE_CALENDAR_COLORS[swatch]}
+											<button
+												type="button"
+												role="radio"
+												aria-checked={formData.selectedColorId === swatch}
+												aria-label={info.name}
+												title={info.name}
+												onclick={() => (formData.selectedColorId = swatch)}
+												class="aspect-square h-9 w-9 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring {formData.selectedColorId ===
+												swatch
+													? 'ring-2 ring-foreground ring-offset-2 ring-offset-card'
+													: ''}"
+												style:background-color={info.hex}
+											></button>
+										{/each}
+									</div>
 								</div>
-							{/if}
+								<label class="flex cursor-pointer items-center gap-2">
+									<input
+										type="checkbox"
+										bind:checked={formData.syncEnabled}
+										class="h-4 w-4 rounded border-border-strong text-accent focus:ring-accent/50 focus:ring-offset-0"
+									/>
+									<span class="text-sm text-foreground"
+										>Copy new and changed dates to Google</span
+									>
+								</label>
+							</section>
 
-							<div class="bg-card rounded-xl border border-border p-3 sm:p-4">
-								<div class="flex items-center gap-2 mb-2">
-									<Palette class="w-4 h-4 shrink-0 text-muted-foreground" />
-									<p class="text-sm font-medium text-foreground">
-										Calendar color
-									</p>
-								</div>
-								<p class="text-xs text-muted-foreground mb-3">
-									Choose a color to identify this calendar
-								</p>
-								<div class="grid grid-cols-6 gap-2 sm:grid-cols-8 md:grid-cols-12">
-									{#each Object.entries(GOOGLE_CALENDAR_COLORS) as [colorId, colorInfo] (colorId)}
+							<section class="space-y-3 rounded-lg border border-border bg-card p-4">
+								<h3 class="text-sm font-semibold text-foreground">
+									Who gets it on their calendar
+								</h3>
+								<div
+									class="grid gap-2 sm:grid-cols-2"
+									role="radiogroup"
+									aria-label="Who gets it"
+								>
+									{#each [{ id: 'actor_projection', title: 'Just me', body: 'Teammates still see it here.' }, { id: 'member_fanout', title: 'Everyone on the project', body: 'Once each person links Google.' }] as option (option.id)}
+										{@const on = formData.syncMode === option.id}
 										<button
 											type="button"
-											onclick={() => selectColor(colorId)}
-											class="group relative aspect-square w-full rounded-lg border-2 transition-colors {formData.selectedColorId ===
-											colorId
-												? 'border-foreground ring-2 ring-accent ring-offset-1 ring-offset-card'
-												: 'border-border hover:border-foreground/20'}"
-											style="background-color: {colorInfo.hex}"
-											title={colorInfo.name}
-											aria-label="Select {colorInfo.name} color"
+											role="radio"
+											aria-checked={on}
+											onclick={() =>
+												(formData.syncMode =
+													option.id as ProjectCalendarSyncMode)}
+											class="flex items-start gap-2.5 rounded-lg border p-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring {on
+												? 'border-accent bg-accent/5'
+												: 'border-border hover:border-border-strong'}"
 										>
-											{#if formData.selectedColorId === colorId}
-												<Check
-													class="absolute inset-0 m-auto h-3 w-3 sm:h-4 sm:w-4 {colorInfo.text ===
-													'text-white'
-														? 'text-white'
-														: 'text-foreground'}"
-												/>
-											{/if}
-											<span class="sr-only">{colorInfo.name}</span>
+											<span
+												class="mt-0.5 h-4 w-4 shrink-0 rounded-full {on
+													? 'border-[5px] border-accent'
+													: 'border-2 border-border-strong'}"
+												aria-hidden="true"
+											></span>
+											<span>
+												<span
+													class="block text-sm font-semibold text-foreground"
+													>{option.title}</span
+												>
+												<span class="block text-xs text-muted-foreground"
+													>{option.body}</span
+												>
+											</span>
 										</button>
 									{/each}
 								</div>
-								<div class="mt-2 text-center">
-									<p class="text-xs text-muted-foreground">
-										Selected: <span class="font-medium text-foreground"
-											>{GOOGLE_CALENDAR_COLORS[formData.selectedColorId]
-												?.name}</span
-										>
-									</p>
-								</div>
-							</div>
+								{#if collaborationError}
+									<p class="text-xs text-destructive">{collaborationError}</p>
+								{:else if collaborationSummary}
+									<ul class="divide-y divide-border">
+										{#each collaborationSummary.members as member (member.actor_id)}
+											{@const status = memberStatus(member)}
+											<li class="flex items-center gap-2 py-2 text-sm">
+												<span
+													class="min-w-0 flex-1 truncate text-foreground"
+												>
+													{member.display_name}{member.is_current_user
+														? ' (you)'
+														: ''}
+												</span>
+												<span class="shrink-0 text-xs {status.tone}"
+													>{status.label}</span
+												>
+											</li>
+										{/each}
+										{#each collaborationSummary.pending_invites as invite (invite.invitee_email)}
+											<li class="flex items-center gap-2 py-2 text-sm">
+												<span
+													class="min-w-0 flex-1 truncate text-foreground"
+													>{invite.invitee_email}</span
+												>
+												<span class="shrink-0 text-xs text-muted-foreground"
+													>Invited, hasn’t joined yet</span
+												>
+											</li>
+										{/each}
+									</ul>
+								{/if}
+							</section>
+						</div>
 
-							<div class="bg-card rounded-xl border border-border p-3 sm:p-4">
-								<FormField
-									label="Project sync mode"
-									hint="Choose how project event changes are projected to member calendars"
+						<div class="space-y-4">
+							{#if problems.length > 0}
+								<section
+									class="space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4"
 								>
-									<select
-										bind:value={formData.syncMode}
-										class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-									>
-										<option value="actor_projection">Actor projection</option>
-										<option value="member_fanout">Member fanout</option>
-									</select>
-								</FormField>
-								<p class="mt-2 text-xs text-muted-foreground">
-									Actor projection updates only the editor's linked calendar.
-									Member fanout updates all members with linked, enabled
-									calendars.
-								</p>
-							</div>
-
-							{#if calendarExists}
-								<div class="bg-card rounded-xl border border-border p-3 sm:p-4">
-									<FormField label="Sync">
-										<label class="flex items-center gap-2 cursor-pointer">
-											<input
-												type="checkbox"
-												bind:checked={formData.syncEnabled}
-												class="h-4 w-4 rounded border-border text-accent focus:ring-accent/50 focus:ring-offset-0"
-											/>
-											<span class="text-sm text-foreground">
-												Automatically sync events to this calendar
-											</span>
-										</label>
-									</FormField>
-								</div>
+									<h3 class="text-sm font-semibold text-foreground">
+										{#if failedCount > 0}
+											{failedCount}
+											{failedCount === 1 ? 'date' : 'dates'} didn’t make it to
+											Google
+										{:else}
+											Still copying {problems.length}
+											{problems.length === 1 ? 'date' : 'dates'}
+										{/if}
+									</h3>
+									<ul class="space-y-2">
+										{#each problems as { event, target } (retryKey(event.event_id, target.user_id) + target.retry_action)}
+											{@const busy = retryingTargetKeys.includes(
+												retryKey(event.event_id, target.user_id)
+											)}
+											<li
+												class="flex items-start gap-3 rounded-lg border border-border bg-card p-3"
+											>
+												<div class="min-w-0 flex-1">
+													<p class="text-sm text-foreground">
+														{problemText(event, target)}
+													</p>
+													{#if target.sync_error || target.queue_error}
+														<p
+															class="mt-0.5 truncate text-xs text-muted-foreground"
+														>
+															Google said: {target.sync_error ||
+																target.queue_error}
+														</p>
+													{/if}
+													{#if target.queue_attempts !== null && target.queue_max_attempts !== null}
+														<p class="text-xs text-muted-foreground">
+															Tried {target.queue_attempts} of {target.queue_max_attempts}
+															times
+														</p>
+													{/if}
+												</div>
+												{#if target.can_retry && target.user_id}
+													<Button
+														variant="outline"
+														size="sm"
+														loading={busy}
+														onclick={() =>
+															retrySyncTarget(event.event_id, target)}
+													>
+														Try again
+													</Button>
+												{/if}
+											</li>
+										{/each}
+									</ul>
+								</section>
 							{/if}
-						</form>
-					</div>
+
+							<section class="space-y-3 rounded-lg border border-border bg-card p-4">
+								<h3 class="text-sm font-semibold text-foreground">
+									Stop using this calendar
+								</h3>
+								{#if confirmingDelete}
+									<p class="text-sm text-foreground">
+										{providerResourceManaged
+											? `Delete “${formData.calendarName}” from Google? Its events go too. This can’t be undone.`
+											: 'Unlink it from this project? The calendar and its events stay in Google.'}
+									</p>
+									<div class="flex flex-wrap gap-2">
+										<Button
+											variant="danger"
+											size="sm"
+											loading={deleting}
+											onclick={deleteCalendar}
+										>
+											{providerResourceManaged
+												? 'Delete from Google'
+												: 'Unlink'}
+										</Button>
+										<Button
+											variant="outline"
+											size="sm"
+											onclick={() => (confirmingDelete = false)}
+										>
+											Keep it
+										</Button>
+									</div>
+								{:else}
+									<p class="text-sm text-muted-foreground">
+										{providerResourceManaged
+											? 'BuildOS made this calendar, so removing it deletes it from Google.'
+											: 'You linked a calendar you already had, so unlinking leaves it in Google.'}
+									</p>
+									<Button
+										variant="outline"
+										size="sm"
+										icon={Trash2}
+										onclick={() => (confirmingDelete = true)}
+									>
+										{providerResourceManaged
+											? 'Delete calendar'
+											: 'Unlink calendar'}
+									</Button>
+								{/if}
+							</section>
+						</div>
+					</form>
 				{/if}
 			</div>
 		{/if}
 	</div>
 
 	{#snippet footer()}
-		<div class="calendar-settings-body border-t border-border px-4 py-3 bg-card sm:px-5">
-			{#if activeTab === 'settings'}
-				<div class="flex items-center justify-between gap-2">
-					{#if calendarExists}
-						<Button
-							type="button"
-							onclick={deleteCalendar}
-							disabled={deleting}
-							variant="ghost"
-							size="sm"
-							class="text-muted-foreground hover:text-destructive hover:bg-muted/50"
-						>
-							{#if deleting}
-								<LoaderCircle class="mr-2 h-3.5 w-3.5 animate-spin" />
-							{:else}
-								<Trash2 class="mr-2 h-3.5 w-3.5" />
-							{/if}
-							<span class="hidden sm:inline"
-								>{providerResourceManaged
-									? 'Delete calendar'
-									: 'Unlink calendar'}</span
-							>
-							<span class="sm:hidden"
-								>{providerResourceManaged ? 'Delete' : 'Unlink'}</span
-							>
-						</Button>
-					{:else}
-						<div></div>
-					{/if}
-
-					<div class="flex gap-2">
-						<Button
-							type="button"
-							onclick={handleClose}
-							variant="outline"
-							disabled={saving || deleting}
-							size="sm"
-						>
-							Cancel
-						</Button>
-						<Button
-							onclick={handleSubmit}
-							variant="primary"
-							disabled={saving || !formData.calendarName || !calendarTargetReady}
-							size="sm"
-						>
-							{#if saving}
-								<LoaderCircle class="mr-2 h-3.5 w-3.5 animate-spin" />
-								Saving…
-							{:else if calendarExists}
-								Update
-							{:else}
-								Create
-							{/if}
-						</Button>
-					</div>
-				</div>
-			{:else}
-				<div class="flex justify-end">
-					<Button type="button" onclick={handleClose} variant="outline" size="sm">
-						Close
-					</Button>
-				</div>
+		<div
+			class="calendar-settings-body flex justify-end gap-2 border-t border-border bg-card px-4 py-3 sm:px-5"
+		>
+			<Button
+				type="button"
+				onclick={handleClose}
+				variant="outline"
+				size="sm"
+				disabled={saving}
+			>
+				Close
+			</Button>
+			{#if activeTab === 'settings' && calendarExists && !loading}
+				<Button
+					onclick={() => handleSubmit()}
+					variant="primary"
+					size="sm"
+					icon={Check}
+					loading={saving}
+					disabled={!formData.calendarName.trim()}
+				>
+					Save
+				</Button>
 			{/if}
 		</div>
 	{/snippet}
 </Modal>
+
+{#if showSetup && project}
+	<ProjectCalendarSetup
+		bind:isOpen={showSetup}
+		{project}
+		onCreated={handleSetupCreated}
+		onOpenCalendar={() => (activeTab = 'calendar')}
+	/>
+{/if}
 
 {#if editingTaskId && project?.id}
 	{#await loadTaskEditModal() then TaskEditModal}
 		<TaskEditModal
 			taskId={editingTaskId}
 			projectId={project.id}
-			onClose={closeTaskEditor}
+			onClose={() => (editingTaskId = null)}
 			onUpdated={() => handleEditorUpdated('task', editingTaskId, 'update')}
 			onDeleted={() => handleEditorUpdated('task', editingTaskId, 'delete')}
 		/>
@@ -1406,7 +923,7 @@
 		<EventEditModal
 			eventId={editingEventId}
 			projectId={project.id}
-			onClose={closeEventEditor}
+			onClose={() => (editingEventId = null)}
 			onUpdated={() => handleEditorUpdated('event', editingEventId, 'update')}
 			onDeleted={() => handleEditorUpdated('event', editingEventId, 'delete')}
 		/>

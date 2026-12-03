@@ -282,9 +282,15 @@ describe('Agentic Chat worker-projected surface budget', () => {
 		// global 70 tools / 79,355 B (+1,526), project 80 tools / 94,499 B (+744),
 		// project_create unchanged. Jev mounts them only on turns about files. Caps at
 		// measured + ~0.1%.
+		// RE-BASELINED 2026-12-03 (rearrange documents): propose_document_tree joined the
+		// project surface (new folders plus every move in one approve-first call), and
+		// get_document_tree gained detail / document_ids / root_document_id. Descriptions
+		// trimmed first. Measured project 81 tools / 96,058 B (+1,559); global unchanged.
+		// Jev mounts the proposal only on turns about organizing or moving documents. Caps
+		// at measured + ~0.1%.
 		expect(global.openingBytes).toBeLessThanOrEqual(79_440);
-		expect(project.openingBytes).toBeLessThanOrEqual(94_600);
-		expect(project.admittedBytes).toBeLessThanOrEqual(94_600);
+		expect(project.openingBytes).toBeLessThanOrEqual(96_160);
+		expect(project.admittedBytes).toBeLessThanOrEqual(96_160);
 		expect(projectCreate.admittedBytes).toBeLessThanOrEqual(9_730);
 	});
 

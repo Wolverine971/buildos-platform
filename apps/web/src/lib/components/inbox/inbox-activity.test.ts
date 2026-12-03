@@ -199,7 +199,9 @@ describe('buildInboxActivity', () => {
 		expect(archive?.summary).toBe('Archive the historical outreach week plan.');
 		expect(archive?.steps.map((step) => step.key)).toEqual(['seen', 'confirmed', 'check']);
 		expect(archive?.steps[1]?.detail).toBe('Seen in 2 reviews');
-		expect(archive?.steps[2]?.detail).toMatch(/^Asked first:/);
+		expect(archive?.steps[2]?.detail).toBe(
+			'Safe to do: 91%. Left for you: you may want to look at it first.'
+		);
 	});
 
 	it('keeps your note and the close reason on the last step', () => {
