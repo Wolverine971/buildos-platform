@@ -1,7 +1,8 @@
 <!-- apps/web/src/lib/components/projects/desktop/ProjectDesktop.svelte -->
 <!--
-	The Projects desktop: every project as a compact tile, folders for projects
-	that hold others. Clicking a tile opens its card in place (the rest dock);
+	The Projects desktop: every project as a compact tile. A project that holds
+	others gets a tinted box two tiles wide: itself, then a section with its
+	nested projects drawn smaller. Clicking a tile opens its card in place (the rest dock);
 	dragging puts projects inside each other and moves docs and tasks between
 	projects. Every drop asks first and offers Undo after. The no-drag path
 	(Move buttons, right-click, the M key) opens the same rules as a list.
@@ -13,14 +14,16 @@
 	sends it back there.
 -->
 <script lang="ts">
+	import { gridColumns } from '$lib/attachments/grid-columns';
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { registerWorkspaceChatProject } from '$lib/components/layout/reader-chat-context';
-	import { ArrowUpRight, ChevronDown, ChevronRight, Circle, FileText } from '$lib/icons/lucide';
+	import { ChevronDown, ChevronRight, ChevronUp, Circle, FileText } from '$lib/icons/lucide';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import { toastService, TOAST_DURATION } from '$lib/stores/toast.store';
 	import { dataMutationEvents, mutationAffectsProject } from '$lib/stores/projectDataMutations';
@@ -29,7 +32,6 @@
 	import type { ProjectListSummary } from '../project-list';
 	import './desktop-colors.css';
 	import DesktopTile from './DesktopTile.svelte';
-	import DesktopTaskMix from './DesktopTaskMix.svelte';
 	import DesktopKey from './DesktopKey.svelte';
 	import DesktopHoverCard from './DesktopHoverCard.svelte';
 	import DesktopDock from './DesktopDock.svelte';
@@ -40,6 +42,7 @@
 		type PopoverView
 	} from './DesktopMovePopover.svelte';
 	import {
+		familyRow,
 		groupDesktop,
 		indexProjects,
 		isOnDesktop,
@@ -183,6 +186,15 @@
 	let sort = $state<DesktopSort>('recent');
 	let completedOpen = $state(false);
 	const expandedFolders = new SvelteSet<string>();
+	/** How many tiles fit across, so a parent's box never asks for more room than there is. */
+	let columns = $state(0);
+	const trackColumns = gridColumns((count) => (columns = count));
+	/** Nested projects revealed by opening a parent's box unfold one by one. */
+	const revealIn =
+		(parentId: string): Attachment<HTMLElement> =>
+		(node) => {
+			if (untrack(() => expandedFolders.has(parentId))) staggerIn()(node);
+		};
 	/** Narrow screens: which side shows. Wide screens show both. */
 	let show = $state<'workspace' | 'projects'>('workspace');
 	function setShow(next: 'workspace' | 'projects') {
@@ -510,8 +522,23 @@
 		hoverTimer = null;
 	}
 
+	// Opening or closing a parent's box slides a different tile under a pointer that hasn't
+	// moved; its hover card would cover what was just revealed.
+	let hoverQuietUntil = 0;
+	async function toggleFamily(id: string) {
+		if (!expandedFolders.delete(id)) expandedFolders.add(id);
+		hoverQuietUntil = performance.now() + 600;
+		tileLeave();
+		// The control that opens a box and the one that closes it are different elements.
+		await tick();
+		root?.querySelector<HTMLElement>(`[data-family-toggle="${id}"]`)?.focus({
+			preventScroll: true
+		});
+	}
+
 	function tileEnter(event: PointerEvent, id: string) {
 		if (event.pointerType !== 'mouse' || drag.dragging || pending) return;
+		if (performance.now() < hoverQuietUntil) return;
 		clearHoverTimer();
 		const element = event.currentTarget as HTMLElement;
 		hoverTimer = setTimeout(() => {
@@ -1174,6 +1201,7 @@
 
 				{#if loadingCount !== null}
 					<div
+						{@attach trackColumns}
 						class="grid-tiles"
 						role="status"
 						aria-label="Loading projects"
@@ -1203,7 +1231,7 @@
 									<span class="section-count">{group.projects.length}</span>
 								</h2>
 							{/if}
-							<div class="grid-tiles">
+							<div class="grid-tiles" {@attach trackColumns}>
 								{#each group.projects as project (project.id)}
 									{@render tile(project, visibleIds)}
 								{/each}
@@ -1228,7 +1256,7 @@
 							Completed <span class="section-count">{completedTiles.length}</span>
 						</button>
 						{#if completedOpen}
-							<div class="grid-tiles">
+							<div class="grid-tiles" {@attach trackColumns}>
 								{#each completedTiles as project (project.id)}
 									{@render tile(project, completedIds)}
 								{/each}
@@ -1249,58 +1277,70 @@
 {#snippet tile(project: ProjectListSummary, matchingIds: ReadonlySet<string>)}
 	{@const inside = childrenOf(project.id)}
 	{#if !searching && inside.length}
-		{@const preview = inside.filter((child) => matchingIds.has(child.id)).slice(0, 4)}
 		{@const expanded = expandedFolders.has(project.id)}
-		{@const shown = expanded ? inside : preview}
+		{@const row = familyRow(
+			inside,
+			(child) => matchingIds.has(child.id),
+			columns || 6,
+			expanded
+		)}
 		{@const countLabel = `${inside.length} ${inside.length === 1 ? 'project' : 'projects'}`}
 		{@const pulse = looks.get(project.id)?.pulse}
 		<ErrorBoundary area="project-folder">
 			<section
 				{@attach staggerIn()}
 				class={[
-					'project-folder',
+					'family',
 					dropClass(`project:${project.id}`),
-					{ expanded, lifted: drag.lifted === `project:${project.id}` }
+					{ lifted: drag.lifted === `project:${project.id}` }
 				]}
-				style:--folder-ink={pulse ? `var(--desk-${pulse})` : 'var(--border-strong)'}
+				style:--family-ink={pulse ? `var(--desk-${pulse})` : 'var(--border-strong)'}
+				style:grid-column={row.span ? `span ${row.span}` : '1 / -1'}
 				aria-label={`Projects inside ${project.name}`}
 				data-drop-kind="project"
 				data-drop-id={project.id}
 			>
-				<div class="folder-header">
-					{@render tileLink(project, 'parent')}
+				{@render tileLink(project, 'parent')}
+				{#if expanded}
+					{#each row.shown as child (child.id)}
+						{@render tileLink(child, 'child')}
+					{/each}
 					<button
 						type="button"
-						class="folder-toggle"
-						aria-expanded={expanded}
-						aria-controls={`folder-children-${project.id}`}
-						onclick={() =>
-							expanded
-								? expandedFolders.delete(project.id)
-								: expandedFolders.add(project.id)}
+						class="tile-link less"
+						aria-expanded="true"
+						aria-label="Show fewer projects"
+						data-family-toggle={project.id}
+						onclick={() => toggleFamily(project.id)}
 					>
-						<ChevronDown
-							class="size-3.5 shrink-0 {expanded ? 'rotate-180' : ''}"
-							aria-hidden="true"
-						/>
-						{#if expanded}
-							Collapse folder
-						{:else if preview.length < inside.length}
-							Show all {countLabel}
-						{:else}
-							Expand {countLabel}
-						{/if}
+						<span class="less-face">
+							<ChevronUp class="size-4" aria-hidden="true" />
+						</span>
+						<span class="label">Show less</span>
 					</button>
-				</div>
-				<div class="folder-children" id={`folder-children-${project.id}`}>
-					{#each shown as child (child.id)}
-						{@render tileLink(child, 'child', expanded)}
-					{:else}
-						<p class="col-span-full px-1 text-xs text-muted-foreground">
-							No nested projects match this view.
-						</p>
-					{/each}
-				</div>
+				{:else if inside.length === 1 && row.shown.length === 1}
+					<!-- One nested project has room for its name. -->
+					{@render tileLink(row.shown[0]!, 'child')}
+				{:else}
+					<div class="nest">
+						<div class="nest-face">
+							{#each row.shown as child (child.id)}
+								{@render tileLink(child, 'mini')}
+							{/each}
+						</div>
+						<button
+							type="button"
+							class="nest-count"
+							aria-expanded="false"
+							aria-label={`Show all ${countLabel}`}
+							data-family-toggle={project.id}
+							onclick={() => toggleFamily(project.id)}
+						>
+							{countLabel}
+							<ChevronDown class="size-3 shrink-0" aria-hidden="true" />
+						</button>
+					</div>
+				{/if}
 			</section>
 		</ErrorBoundary>
 	{:else}
@@ -1308,16 +1348,15 @@
 	{/if}
 {/snippet}
 
-{#snippet tileLink(
-	project: ProjectListSummary,
-	placement: 'single' | 'parent' | 'child',
-	detailed = false
-)}
+{#snippet tileLink(project: ProjectListSummary, placement: 'single' | 'parent' | 'child' | 'mini')}
 	{@const inside = childrenOf(project.id)}
 	{@const parent = searching ? parentOf(project) : null}
-	{@const look = looks.get(project.id)}
 	<a
-		{@attach placement === 'single' ? staggerIn() : undefined}
+		{@attach placement === 'single'
+			? staggerIn()
+			: placement === 'child' && project.parent_project_id
+				? revealIn(project.parent_project_id)
+				: undefined}
 		href={resolve('/projects/[id]', { id: project.id })}
 		class={[
 			'tile-link',
@@ -1332,40 +1371,21 @@
 		data-drop-kind={placement !== 'parent' ? 'project' : undefined}
 		data-drop-id={placement !== 'parent' ? project.id : undefined}
 		aria-label={tileLabel(project)}
-		aria-describedby={detailed ? `folder-tasks-${project.id}` : undefined}
 		onclick={(event) => tileClick(event, project)}
 		oncontextmenu={(event) => tileMenu(event, project)}
 		onpointerenter={(event) => tileEnter(event, project.id)}
 		onpointerleave={tileLeave}
 	>
+		<!-- Nested projects are drawn a size down from their parent, so the two never read as equals. -->
 		<DesktopTile
 			{project}
-			inside={placement === 'single' ? inside : []}
-			size={placement === 'parent' ? 'xs' : 'lg'}
+			size={placement === 'mini' ? 'xs' : placement === 'child' ? 'md' : 'lg'}
+			bar={placement === 'child'}
 		/>
-		{#if detailed}
-			<span class="child-heading">
-				<span class="label">{project.name}</span>
-				{#if look?.pulse}
-					<span class="text-xs text-muted-foreground">{PULSE_META[look.pulse].label}</span
-					>
-				{/if}
-			</span>
-			<div class="child-tasks" id={`folder-tasks-${project.id}`}>
-				{#if project.signals && look}
-					<DesktopTaskMix mix={look.mix} showBar={false} />
-				{:else}
-					<span class="text-xs text-muted-foreground"
-						>{project.task_count} {project.task_count === 1 ? 'task' : 'tasks'}</span
-					>
-				{/if}
-			</div>
-		{:else}
+		{#if placement !== 'mini'}
 			<span class="label">{project.name}</span>
 		{/if}
-		{#if placement === 'parent'}
-			<ArrowUpRight class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-		{:else if placement === 'single' && (inside.length || parent)}
+		{#if placement === 'single' && (inside.length || parent)}
 			<span class="meta">
 				{#if inside.length}<span>{inside.length} nested</span>{/if}
 				{#if parent && !inside.length}<span>in {shortName(parent.name, 24)}</span>{/if}
@@ -1535,88 +1555,37 @@
 		font-variant-numeric: tabular-nums;
 		color: hsl(var(--muted-foreground));
 	}
+	/* Every tile, nested or not, sits on this one grid. `dense` lets a later tile fill the
+	   gap a wide parent box leaves at the end of a row. */
 	.grid-tiles {
+		--cell-min: 100px;
+		--cell-gap: 8px;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-		gap: 8px 4px;
+		grid-template-columns: repeat(auto-fill, minmax(var(--cell-min), 1fr));
+		grid-auto-flow: row dense;
+		gap: var(--cell-gap);
 	}
 	@media (max-width: 639px) {
-		.grid-tiles:not(:has(.project-folder)) {
-			grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-			gap: 4px;
+		.grid-tiles {
+			--cell-min: 76px;
 		}
 	}
-	.project-folder {
-		--folder-fill: color-mix(in srgb, hsl(var(--folder-ink)) 9%, hsl(var(--card)));
-		--folder-edge: color-mix(in srgb, hsl(var(--folder-ink)) 44%, hsl(var(--card)));
-		grid-column: span 2;
-		grid-row: span 2;
-		display: flex;
-		flex-direction: column;
-		position: relative;
-		min-width: 0;
-		min-height: 194px;
-		gap: 6px;
-		margin: 12px 2px 4px;
-		padding: 5px 8px 8px;
-		border: 1px solid var(--folder-edge);
-		border-radius: 0 12px 12px 12px;
-		background: var(--folder-fill);
-	}
-	.project-folder::before {
-		content: '';
-		position: absolute;
-		left: -1px;
-		top: -9px;
-		width: 36%;
-		height: 10px;
-		border: 1px solid var(--folder-edge);
-		border-bottom: 0;
-		border-radius: 6px 8px 0 0;
-		background: var(--folder-fill);
-		transform: skewX(15deg);
-		transform-origin: bottom left;
-	}
-	.folder-children {
+	/* A parent and its nested projects: a tinted box over a run of grid cells (subgrid), so
+	   the tiles inside line up with the ones outside. Two cells wide until opened; the
+	   width is set inline from familyRow. */
+	.family {
+		--family-fill: color-mix(in srgb, hsl(var(--family-ink)) 7%, hsl(var(--card)));
+		--family-edge: color-mix(in srgb, hsl(var(--family-ink)) 30%, hsl(var(--border)));
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 5px;
-	}
-	.project-folder.expanded {
-		container: expanded-folder / inline-size;
-		grid-column: 1 / -1;
-		grid-row: auto;
-		min-height: auto;
-		padding: 8px 12px 12px;
-	}
-	.project-folder.expanded::before {
-		max-width: 100px;
-	}
-	.expanded .folder-header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0 12px;
-	}
-	.expanded .folder-children {
-		grid-template-columns: repeat(auto-fill, minmax(min(196px, 100%), 1fr));
-		gap: 8px;
-	}
-	.folder-toggle {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		min-height: 30px;
-		padding: 2px 4px;
-		border-radius: 5px;
-		color: hsl(var(--muted-foreground));
-		font-size: 12px;
-		font-weight: 500;
-	}
-	.folder-toggle:hover {
-		color: hsl(var(--foreground));
-		text-decoration: underline;
+		grid-template-columns: subgrid;
+		row-gap: 4px;
+		min-width: 0;
+		/* The border sits just outside the cells, so tiles inside and outside stay level. */
+		margin: -1px;
+		border: 1px solid var(--family-edge);
+		border-radius: 16px;
+		background: var(--family-fill);
+		transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
 	.tile-link {
 		display: flex;
@@ -1639,69 +1608,105 @@
 	.tile-link:hover {
 		background: hsl(var(--foreground) / 0.05);
 	}
-	.tile-link:focus-visible,
-	.folder-toggle:focus-visible {
+	.tile-link:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 1px;
 	}
+	.family .tile-link {
+		border-radius: 14px;
+	}
+	/* The parent leads its box: a bolder name, and a hairline before what it holds. */
 	.tile-link.parent {
-		flex-direction: row;
-		gap: 6px;
-		min-height: 44px;
-		padding: 4px;
-		border-radius: 7px;
+		position: relative;
 	}
-	.tile-link.child {
-		gap: 4px;
-		padding: 4px 2px;
-	}
-	.expanded .tile-link.child {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		align-content: start;
-		align-items: center;
-		gap: 8px 10px;
-		padding: 10px;
-		border-color: hsl(var(--border));
-		border-radius: 8px;
-		background: hsl(var(--card));
-	}
-	.expanded .tile-link.child:hover {
-		border-color: hsl(var(--border-strong));
-	}
-	.child-heading {
-		display: grid;
-		gap: 3px;
-		min-width: 0;
-	}
-	.child-tasks {
-		grid-column: 1 / -1;
-	}
-	@container expanded-folder (max-width: 408px) {
-		.expanded .folder-children {
-			grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
-		}
-		.expanded .tile-link.child {
-			display: flex;
-			align-items: flex-start;
-			gap: 6px;
-			padding: 8px;
-		}
-	}
-	.parent .label,
-	.child-heading .label {
-		text-align: left;
-		font-weight: 500;
+	.tile-link.parent::after {
+		content: '';
+		position: absolute;
+		top: 14px;
+		bottom: 14px;
+		right: calc(var(--cell-gap) / -2 - 1px);
+		width: 1px;
+		background: var(--family-edge);
 	}
 	.parent .label {
-		flex: 1;
-		font-size: 14px;
 		font-weight: 600;
 	}
-	@media (pointer: coarse) {
-		.folder-toggle {
-			min-height: 44px;
-		}
+	/* A nested project with its name: a size smaller than its parent, centered on the same
+	   line so the names still sit level. */
+	.tile-link.child,
+	.tile-link.less {
+		gap: 15px;
+		padding-top: 19px;
+	}
+	.child .label {
+		color: hsl(var(--muted-foreground));
+	}
+	.tile-link.child:hover .label {
+		color: hsl(var(--foreground));
+	}
+	/* The nested section of a closed box: up to four small tiles, and a count that opens it. */
+	.nest {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		padding: 12px 4px 8px;
+	}
+	.nest-face {
+		display: grid;
+		grid-template-columns: repeat(2, 28px);
+		place-content: center;
+		gap: 6px;
+		width: 62px;
+		height: 62px;
+	}
+	.tile-link.mini {
+		gap: 0;
+		padding: 0;
+		border-radius: 8px;
+	}
+	.tile-link.mini:hover {
+		background: none;
+	}
+	.tile-link.mini:hover :global(.tile) {
+		transform: scale(1.1);
+	}
+	.nest-count {
+		display: inline-flex;
+		align-items: flex-start;
+		gap: 2px;
+		min-height: 32px;
+		padding: 0 4px;
+		border-radius: 6px;
+		font-size: 12px;
+		line-height: 16px;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		color: hsl(var(--muted-foreground));
+		transition: color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	.nest-count :global(svg) {
+		margin-top: 2px;
+	}
+	.nest-count:hover,
+	.tile-link.less:hover {
+		color: hsl(var(--foreground));
+	}
+	.nest-count:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 1px;
+	}
+	.tile-link.less {
+		color: hsl(var(--muted-foreground));
+	}
+	.less-face {
+		display: grid;
+		place-items: center;
+		width: 48px;
+		height: 48px;
+		border: 1px dashed var(--family-edge);
+		border-radius: 11px;
 	}
 	.label {
 		max-width: 100%;
@@ -1734,7 +1739,7 @@
 	.drop-ok {
 		background: hsl(var(--accent) / 0.08);
 	}
-	.project-folder.drop-ok {
+	.family.drop-ok {
 		outline: 2px solid hsl(var(--accent));
 		outline-offset: 2px;
 	}
@@ -1798,8 +1803,13 @@
 		pointer-events: none !important;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.tile-link {
+		.tile-link,
+		.family,
+		.nest-count {
 			transition: none;
+		}
+		.tile-link.mini:hover :global(.tile) {
+			transform: none;
 		}
 		.drop-ok :global(.tile) {
 			transform: none;

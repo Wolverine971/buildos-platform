@@ -92,3 +92,67 @@ describe('AgentKeysTab project scope', () => {
 		expect(screen.queryByText(FREEZE_WARNING)).toBeNull();
 	});
 });
+
+describe('table permission on existing connections', () => {
+	it.each([
+		{ name: 'OAuth connection', oauth: true, enabled: false },
+		{ name: 'static key', oauth: false, enabled: true }
+	])('updates only table creation on a $name', async ({ oauth, enabled }) => {
+		const caller = {
+			id: 'caller-1',
+			provider: 'claude-code',
+			caller_key: oauth ? 'oauth:test:client' : 'claude:test:key',
+			metadata: {
+				installation_name: 'Research agent',
+				...(oauth && { auth_scheme: 'oauth' })
+			},
+			status: 'trusted',
+			scope_mode: 'read_write',
+			project_scope_mode: 'selected',
+			allowed_ops: enabled ? ['onto.table.create'] : ['onto.edge.link'],
+			allowed_project_ids: ['p-1'],
+			unavailable_project_count: 1,
+			created_at: new Date().toISOString()
+		};
+		const patch = vi.fn();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_url, init) => {
+				if (init?.method === 'PATCH') {
+					patch(JSON.parse(init.body));
+					return jsonResponse({ success: true, data: { enabled: !enabled } });
+				}
+				return jsonResponse({
+					success: true,
+					data: {
+						buildos_agent: {
+							id: 'agent-1',
+							handle: 'buildos:user:1',
+							status: 'active'
+						},
+						callers: [caller],
+						available_projects: [project('p-1', 'Research project')]
+					}
+				});
+			})
+		);
+		render(AgentKeysTab);
+		const summary = (await screen.findByText('Research agent')).closest('summary')!;
+		await fireEvent.click(summary);
+		await fireEvent.click(screen.getByRole('button', { name: oauth ? 'Edit access' : 'Edit' }));
+		await fireEvent.click(await screen.findByRole('button', { name: /Advanced permissions/i }));
+		const table = screen.getByRole('checkbox', {
+			name: /Create or import a table/i
+		}) as HTMLInputElement;
+		expect(table.checked).toBe(enabled);
+		await fireEvent.click(table);
+		await fireEvent.click(screen.getByRole('button', { name: 'Save access' }));
+		await waitFor(() =>
+			expect(patch).toHaveBeenCalledExactlyOnceWith({
+				caller_id: 'caller-1',
+				allow_table_create: !enabled
+			})
+		);
+		expect(screen.queryByText('Editing rotates the key.')).toBeNull();
+	});
+});

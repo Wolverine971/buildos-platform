@@ -9,6 +9,13 @@
 // Every filter is a structured value the chat model or the page supplies. Nothing here reads
 // meaning out of a sentence.
 import { KNOWLEDGE_UUID_PATTERN } from './normalize';
+import {
+	expandOrgIds,
+	readEntryNames,
+	readOrgPeople,
+	readOrgsMatching,
+	type KnowledgeOrgTie
+} from './org-tree';
 import type { KnowledgeDataClient } from './types';
 
 export const KNOWLEDGE_CONNECTION_FACETS = [
@@ -50,9 +57,20 @@ export interface KnowledgeConnectionFilters {
 	via?: string;
 	/** Which jobs count for every company test. Default current. */
 	employment?: KnowledgeConnectionEmployment;
-	/** Employer names: a whole-word match, or the same name once "The" and punctuation fold. */
+	/**
+	 * Employer names: a whole-word match, or the same name once "The" and punctuation fold.
+	 * Organizations filed under a match count too (a job at 1st Force Recon is a job "at"
+	 * Recon), and so does one of its "also known as" spellings.
+	 */
 	company?: string[];
 	company_ids?: string[];
+	/**
+	 * Organizations by name or id: everyone tied to one of them or to anything filed under it,
+	 * by any tie (works or worked there, was part of it, studied there), at any time. The
+	 * employment filter does not narrow this. Each person comes back with `connected`.
+	 */
+	connected_to?: string[];
+	connected_to_ids?: string[];
 	/** Job-title words; a word start matches ("engineer" finds "Engineering Manager"). */
 	title?: string[];
 	/** Employer industry words; a word start matches. */
@@ -117,6 +135,8 @@ export interface KnowledgeConnectionPerson {
 	email?: string[];
 	phone?: string[];
 	bridge?: KnowledgeConnectionBridge[];
+	/** connected_to only: how this person is tied to the organizations asked about. */
+	connected?: KnowledgeOrgTie[];
 }
 
 export interface KnowledgeConnectionGroup {
@@ -231,7 +251,8 @@ function oneOf<T extends string>(
 /** The filters as the database function reads them: validated, trimmed, empties dropped. */
 export function knowledgeConnectionFilterPayload(
 	filters: KnowledgeConnectionFilters,
-	options: Pick<KnowledgeConnectionOptions, 'contacts' | 'addresses'> = {}
+	options: Pick<KnowledgeConnectionOptions, 'contacts' | 'addresses'> = {},
+	resolved: KnowledgeConnectionResolved = {}
 ): Record<string, unknown> {
 	const records = filters.in_records?.length
 		? [
@@ -265,7 +286,113 @@ export function knowledgeConnectionFilterPayload(
 		...(options.contacts ? { contacts: true } : {}),
 		...(options.addresses === false ? { addresses: false } : {})
 	};
+	// connected_to is answered before the database call (see rollUp); validate it all the same.
+	terms(filters.connected_to, 'connected_to');
+	ids(filters.connected_to_ids, 'connected_to_ids');
+	for (const [key, value] of Object.entries(resolved))
+		if (value !== undefined) payload[key] = value;
 	return Object.fromEntries(Object.entries(payload).filter(([, value]) => value !== undefined));
+}
+
+/**
+ * Filter values worked out on the server from the caller's own (organizations expanded to
+ * everything filed under them, connected_to turned into the people it means). They replace
+ * the caller's values and are not held to the caller's id limit.
+ */
+interface KnowledgeConnectionResolved {
+	scope?: KnowledgeConnectionScope;
+	person_ids?: string[];
+	company_ids?: string[];
+	bridge_to_ids?: string[];
+}
+
+function emptyResult(): KnowledgeConnectionsResult {
+	return {
+		people: [],
+		total: 0,
+		facets: {},
+		coverage: emptyCoverage(),
+		gaps: { companies_without_place: [], companies_without_industry: [] }
+	};
+}
+
+/**
+ * Follow nesting before the database call. Organizations named by a company or bridge filter
+ * grow to include everything filed under them. connected_to becomes the people tied to those
+ * organizations by any tie. When the tree functions are not in the database yet, the company
+ * and bridge filters behave exactly as they did before nesting existed.
+ */
+async function rollUp(
+	db: KnowledgeDataClient,
+	userId: string,
+	filters: KnowledgeConnectionFilters
+): Promise<{
+	resolved: KnowledgeConnectionResolved;
+	/** connected_to matched nobody: the answer is empty (an empty id list would mean "no filter"). */
+	nobody: boolean;
+	ties: Map<string, KnowledgeOrgTie[]> | null;
+}> {
+	const resolved: KnowledgeConnectionResolved = {};
+	const under = async (
+		names: readonly string[] | undefined,
+		given: readonly string[] | undefined
+	): Promise<string[] | null> => {
+		const named = names?.length ? await readOrgsMatching(db, userId, names) : [];
+		if (!named) return null;
+		const roots = [...new Set([...(given ?? []), ...named.map((org) => org.org_id)])];
+		return roots.length ? expandOrgIds(db, userId, roots) : [];
+	};
+
+	const [company, bridge] = await Promise.all([
+		filters.company?.length || filters.company_ids?.length
+			? under(terms(filters.company, 'company'), ids(filters.company_ids, 'company_ids'))
+			: null,
+		filters.bridge_to?.length || filters.bridge_to_ids?.length
+			? under(
+					terms(filters.bridge_to, 'bridge_to'),
+					ids(filters.bridge_to_ids, 'bridge_to_ids')
+				)
+			: null
+	]);
+	if (company?.length) resolved.company_ids = company;
+	if (bridge?.length) resolved.bridge_to_ids = bridge;
+
+	const names = terms(filters.connected_to, 'connected_to');
+	const given = ids(filters.connected_to_ids, 'connected_to_ids');
+	if (!names && !given) return { resolved, nobody: false, ties: null };
+
+	const orgs = await under(names, given);
+	const links = orgs ? await readOrgPeople(db, userId, orgs) : null;
+	if (!orgs || !links)
+		throw new KnowledgeConnectionsError(
+			'Looking inside organizations is not switched on yet.',
+			'UNAVAILABLE'
+		);
+	const narrowed = filters.person_ids?.length
+		? new Set(ids(filters.person_ids, 'person_ids'))
+		: null;
+	const orgNames = await readEntryNames(db, userId, [...new Set(links.map((l) => l.org_id))]);
+	const ties = new Map<string, KnowledgeOrgTie[]>();
+	for (const link of links) {
+		if (narrowed && !narrowed.has(link.person_id)) continue;
+		const org = orgNames.get(link.org_id);
+		if (!org) continue;
+		ties.set(link.person_id, [
+			...(ties.get(link.person_id) ?? []),
+			{
+				how: link.predicate,
+				org_id: link.org_id,
+				org: org.name,
+				current: link.is_current,
+				...(link.title ? { title: link.title } : {})
+			}
+		]);
+	}
+	if (!ties.size) return { resolved, nobody: true, ties };
+	resolved.person_ids = [...ties.keys()];
+	// "Connected" counts everyone the user can see, as the organization's card does.
+	if (!filters.scope) resolved.scope = 'all';
+	return { resolved, nobody: false, ties };
 }
 
 type RawPerson = Partial<KnowledgeConnectionPerson> & { id: string; name: string };
@@ -298,8 +425,18 @@ export async function readKnowledgeConnections(
 	const facets = [...new Set(options.facets ?? [])].map(
 		(facet) => oneOf(facet, KNOWLEDGE_CONNECTION_FACETS, 'facets')!
 	);
+	// Validate what the caller sent before any read.
+	knowledgeConnectionFilterPayload(filters, options);
+	const { resolved, nobody, ties } = await rollUp(db, userId, filters).catch((error) => {
+		if (error instanceof KnowledgeConnectionsError) throw error;
+		throw new KnowledgeConnectionsError(
+			`Find connections: ${error instanceof Error ? error.message : 'failed'}`,
+			'DB'
+		);
+	});
+	if (nobody) return emptyResult();
 	const { data, error } = await db.rpc('knowledge_connections', {
-		p_filters: knowledgeConnectionFilterPayload(filters, options),
+		p_filters: knowledgeConnectionFilterPayload(filters, options, resolved),
 		p_facets: facets.length ? facets : null,
 		p_limit: Math.min(Math.max(options.limit ?? 50, 0), KNOWLEDGE_CONNECTION_LIMIT_MAX),
 		p_offset: Math.max(options.offset ?? 0, 0),
@@ -343,7 +480,8 @@ export async function readKnowledgeConnections(
 			projects: Number(person.projects ?? 0),
 			...(person.email?.length ? { email: person.email } : {}),
 			...(person.phone?.length ? { phone: person.phone } : {}),
-			...(person.bridge?.length ? { bridge: person.bridge } : {})
+			...(person.bridge?.length ? { bridge: person.bridge } : {}),
+			...(ties?.get(person.id)?.length ? { connected: ties.get(person.id) } : {})
 		})),
 		total: Number(raw.total ?? 0),
 		facets: Object.fromEntries(

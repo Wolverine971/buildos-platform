@@ -281,6 +281,22 @@ function dbError(context: string, error: unknown): KnowledgeStoreError {
 	return new KnowledgeStoreError(`${context}: ${message}`, 'DB', error);
 }
 
+/**
+ * The database refuses a "part of" link that would make an entry part of itself (SQLSTATE from
+ * the loop guard in 20261203020100_knowledge_org_tree.sql). It is the caller's to fix, never a
+ * database failure.
+ */
+const PART_OF_LOOP_CODE = 'KLOOP';
+export const PART_OF_LOOP_MESSAGE =
+	'One of these already sits under the other, so this would make an entry part of itself.';
+function isPartOfLoop(error: unknown): boolean {
+	return Boolean(
+		error &&
+			typeof error === 'object' &&
+			(error as { code?: unknown }).code === PART_OF_LOOP_CODE
+	);
+}
+
 /** "Don't save" on an entry that is no longer (or never was) only a web search's find. */
 function notPartOfTheFind(): KnowledgeStoreError {
 	return new KnowledgeStoreError(
@@ -1591,7 +1607,17 @@ export class KnowledgeStore {
 		// Values a reactivated old fact replaces ("A, then B, then A again" keeps one current).
 		const supersedeAfterReactivation: string[] = [];
 		const newSummaries: Array<{ entityId: string; value: string }> = [];
-		const priorUpdates: Array<{ id: string; patch: Record<string, unknown> }> = [];
+		const priorUpdates: Array<{ id: string; index: number; patch: Record<string, unknown> }> =
+			[];
+		// A refused "part of" loop names the two entries, in the order the caller gave them.
+		const loopProblem = (index: number): string => {
+			const fact = facts[index];
+			const child = fact ? entityFor(fact.subject) : null;
+			const parent = fact?.object ? entityFor(fact.object) : null;
+			return child && parent
+				? `"${parent.name}" already sits under "${child.name}", so "${child.name}" can't be filed under it.`
+				: PART_OF_LOOP_MESSAGE;
+		};
 		const activeOthers = (entityId: string, predicate: string, exceptId?: string) =>
 			(singleValued.get(`${entityId}|${predicate}`) ?? [])
 				.filter((row) => row.status === 'active' && row.id !== exceptId)
@@ -1619,6 +1645,7 @@ export class KnowledgeStore {
 				) {
 					priorUpdates.push({
 						id: prior.id,
+						index: plan.index,
 						patch: {
 							qualifiers: merged,
 							observed_at: new Date().toISOString(),
@@ -1685,13 +1712,21 @@ export class KnowledgeStore {
 			receipt.facts.superseded += distinct.length;
 		};
 
-		await inParallel(priorUpdates, async ({ id, patch }) => {
+		await inParallel(priorUpdates, async ({ id, index, patch }) => {
 			const { error } = await this.db
 				.from('knowledge_facts')
 				.update(patch)
 				.eq('id', id)
 				.eq('owner_user_id', this.userId);
-			if (error) throw dbError('Update facts', error);
+			if (!error) return;
+			// Waking an old "part of" link that would now close a loop: say so, keep the rest.
+			if (isPartOfLoop(error)) {
+				receipt.problems.push({ fact: index, message: loopProblem(index) });
+				receipt.facts.existing--;
+				factIdFor.delete(index);
+				return;
+			}
+			throw dbError('Update facts', error);
 		});
 
 		await supersedeIds(supersedeAfterReactivation);
@@ -1735,7 +1770,12 @@ export class KnowledgeStore {
 						factIdFor.set(plan.index, saved.data.id);
 						receipt.facts.existing++;
 					} else {
-						receipt.problems.push({ fact: plan.index, message: single.error.message });
+						receipt.problems.push({
+							fact: plan.index,
+							message: isPartOfLoop(single.error)
+								? loopProblem(plan.index)
+								: single.error.message
+						});
 					}
 					continue;
 				}
@@ -2081,6 +2121,8 @@ export class KnowledgeStore {
 			.eq('id', factId)
 			.eq('owner_user_id', this.userId)
 			.select('id, entity_id, predicate, object_entity_id');
+		if (error && isPartOfLoop(error))
+			throw new KnowledgeStoreError(PART_OF_LOOP_MESSAGE, 'INVALID', error);
 		if (error) throw dbError('Update fact', error);
 		const fact = (data ?? [])[0] as
 			| { id: string; entity_id: string; predicate: string; object_entity_id: string | null }
@@ -2130,6 +2172,20 @@ export class KnowledgeStore {
 			// a lost connection) stays a database failure rather than "the merge was refused".
 			if (error.code === 'KDIFF')
 				throw new KnowledgeStoreError(error.message, 'INVALID', error);
+			// One sits under the other through an entry in between: merging would make that
+			// entry part of itself. Filing one under the other is the answer, so say that.
+			if (isPartOfLoop(error)) {
+				const names = await this.getSummaries([keepId, mergeId]).catch(() => null);
+				const keep = names?.get(keepId)?.name;
+				const merge = names?.get(mergeId)?.name;
+				throw new KnowledgeStoreError(
+					keep && merge
+						? `"${merge}" and "${keep}" can't be merged: one sits under the other. File one under the other instead, or remove that link first.`
+						: `These can't be merged: one sits under the other. File one under the other instead, or remove that link first.`,
+					'INVALID',
+					error
+				);
+			}
 			const reason = await this.whyMergeFailed(keepId, mergeId);
 			if (reason) throw new KnowledgeStoreError(reason, 'INVALID', error);
 			throw dbError('Merge entries', error);
@@ -3060,7 +3116,7 @@ export class KnowledgeStore {
 				'Load attached people',
 				() =>
 					own(this.db.from('knowledge_facts').select('entity_id, object_entity_id'))
-						.in('predicate', ['works_at', 'educated_at'])
+						.in('predicate', ['works_at', 'educated_at', 'member_of'])
 						.in('status', VISIBLE_FACT_STATUSES)
 						.not('object_entity_id', 'is', null)
 						.order('id')

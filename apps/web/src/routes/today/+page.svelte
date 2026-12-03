@@ -601,8 +601,8 @@
 	);
 	let lastPickDone = $state<string | null>(null);
 
-	// A hidden close-out lasts for the day (this browser only), so reopening Today doesn't
-	// bring back what you already said no to.
+	// A hidden close-out and the card you were on in the deck last for the day (this browser
+	// only), so reopening Today doesn't bring back what you already moved past.
 	const dayKey = (name: string) => `buildos:today:${name}:${feed?.date ?? ''}`;
 	function readDayFlag(name: string): boolean {
 		try {
@@ -661,7 +661,31 @@
 		closeHidden = readDayFlag('closeout-hidden');
 	});
 
+	// Which card in the deck people act on, and how far they browse: tells us whether the
+	// ranking earns its keep or everyone only ever touches card 1. IDs and positions only.
+	function trackDeck(
+		action: string,
+		pick: TodayPick | null,
+		extra: Record<string, string | number> = {}
+	) {
+		trackLoopEvent('loop_decision_made', 'today', {
+			source_type: 'pick_deck',
+			action,
+			deck_size: picks.length,
+			...(pick
+				? {
+						deck_position: picks.findIndex((entry) => entry.key === pick.key) + 1,
+						pick_kind: pick.kind,
+						source_ref_id: pick.task?.id ?? pick.waiting?.id ?? null,
+						project_id: pick.projectId
+					}
+				: {}),
+			...extra
+		});
+	}
+
 	function openPick(pick: TodayPick) {
+		trackDeck('open', pick);
 		if (pick.task) openTask(pick.task);
 		else if (pick.waiting) openWaiting(pick.waiting);
 	}
@@ -675,6 +699,7 @@
 	// The pick's status menu. Done runs the same path as the row circle; any other status is
 	// saved in place (a blocked task leaves the picks, so the next one moves up).
 	async function setPickTaskState(pick: TodayPick, state: string) {
+		trackDeck(`state_${state}`, pick);
 		if (state === 'done') {
 			await completePick(pick);
 			return;
@@ -716,6 +741,7 @@
 	// An ask with no task behind it: handled or not needed, either way it leaves the picks.
 	async function setPickAskStatus(pick: TodayPick, status: 'resolved' | 'dismissed') {
 		if (!pick.waiting) return;
+		trackDeck(status, pick);
 		if (status === 'resolved') lastPickDone = pick.title;
 		await setWaitingStatus(pick.waiting, status);
 	}
@@ -1845,9 +1871,12 @@
 						{picks}
 						time={dayPart}
 						lastDone={lastPickDone}
+						rememberKey={feed?.date ? dayKey('deck') : null}
 						onOpen={openPick}
 						onTaskState={(pick, state) => void setPickTaskState(pick, state)}
 						onAskStatus={(pick, status) => void setPickAskStatus(pick, status)}
+						onBrowse={({ position, via }) =>
+							trackDeck('browse', null, { deck_position: position, via })}
 					/>
 				</ErrorBoundary>
 			{/if}

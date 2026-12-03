@@ -101,6 +101,13 @@ class FakeDb {
 				error: null
 			});
 		}
+		// Organizations filed under organizations (tasker 174): this graph has none, and the
+		// reads behind it answer "not in this database", so people filters behave as before.
+		if (fn.startsWith('knowledge_org'))
+			return Promise.resolve({
+				data: null,
+				error: { code: 'PGRST202', message: `no function ${fn}` }
+			});
 		return Promise.resolve({ data: null, error: { message: `rpc ${fn} not faked` } });
 	}
 }

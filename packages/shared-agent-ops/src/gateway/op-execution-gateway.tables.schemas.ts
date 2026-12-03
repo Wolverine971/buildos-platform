@@ -393,7 +393,7 @@ export const TABLE_EXTERNAL_CUSTOM_OPS: Partial<Record<BuildosAgentAllowedOp, Re
 		'create_onto_table',
 		'write',
 		'create',
-		'Create a table in a project from columns plus optional rows (up to 200), or from pasted CSV text. The table is filed in the project documents.',
+		'Create or import a table in a project. Pass spreadsheet data as CSV or tab-separated text, or supply columns and up to 200 initial rows. The table is saved in Docs.',
 		TABLE_EXTERNAL_WRITE_OP_SCHEMAS['onto.table.create']!
 	),
 	'onto.table.update': tableOp(

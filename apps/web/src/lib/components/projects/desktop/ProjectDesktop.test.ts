@@ -352,7 +352,7 @@ describe('ProjectDesktop', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('opens a nested project directly from its folder on the grid', async () => {
+	it("opens a nested project directly from its parent's box on the grid", async () => {
 		renderDesktop();
 
 		expect(
@@ -386,7 +386,7 @@ describe('ProjectDesktop', () => {
 		await waitFor(() => expect(document.activeElement).toBe(child));
 	});
 
-	it('expands all nine children with their own activity and task counts, then restores the filtered preview', async () => {
+	it('shows four nested projects as small tiles, opens all nine with their names, then restores the filtered preview', async () => {
 		const parent = PROJECTS[0]!;
 		const kids = Array.from({ length: 9 }, (_, i) =>
 			project(`child-${i}`, `Child ${i}`, {
@@ -411,46 +411,58 @@ describe('ProjectDesktop', () => {
 		const folder = within(
 			screen.getByRole('region', { name: 'Projects inside Wayne Strategies' })
 		);
-		expect(
-			folder.getAllByRole('link', { name: /^Child/ }).map((link) => link.getAttribute('href'))
-		).toEqual([
+		const hrefs = () =>
+			folder
+				.getAllByRole('link', { name: /^Child/ })
+				.map((link) => link.getAttribute('href'));
+		const preview = [
 			'/projects/child-1',
 			'/projects/child-2',
 			'/projects/child-3',
 			'/projects/child-4'
-		]);
+		];
+		expect(hrefs()).toEqual(preview);
 
+		// Closed, nested projects are small tiles without names; the parent keeps its own.
 		const previewChild = folder.getByRole('link', { name: /^Child 1,/ });
-		expect(previewChild.querySelector('.pulse-moving .seg.overdue')).toBeTruthy();
-		const toggle = folder.getByRole('button', { name: 'Show all 9 projects' });
-		expect(toggle.getAttribute('aria-expanded')).toBe('false');
-		await fireEvent.click(toggle);
+		expect(previewChild.querySelector('.pulse-moving')).toBeTruthy();
+		expect(previewChild.querySelector('.label')).toBeNull();
+		const open = folder.getByRole('button', { name: 'Show all 9 projects' });
+		expect(open.textContent?.trim()).toBe('9 projects');
+		expect(open.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(open);
 		expect(page.state.desktopCard).toBeUndefined();
 		expect(pushState).not.toHaveBeenCalled();
-		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		const close = await folder.findByRole('button', { name: 'Show fewer projects' });
+		expect(close.getAttribute('aria-expanded')).toBe('true');
+		await waitFor(() => expect(document.activeElement).toBe(close));
 		expect(folder.getAllByRole('link', { name: /^Child/ })).toHaveLength(9);
-		expect(
-			screen.getByRole('button', { name: 'Expand 1 project' }).getAttribute('aria-expanded')
-		).toBe('false');
+		// One nested project sits beside its parent with its name; there is nothing to open.
+		const lone = within(screen.getByRole('region', { name: 'Projects inside Other parent' }));
+		expect(lone.queryByRole('button')).toBeNull();
+		expect(lone.getByRole('link', { name: /^Other child/ }).textContent).toContain(
+			'Other child'
+		);
 		expect(
 			folder.getByRole('link', { name: /^Child 0,/ }).querySelector('.pulse-shaping')
 		).toBeTruthy();
 		const last = folder.getByRole('link', { name: /^Child 8,/ });
+		expect(last.textContent).toContain('Child 8');
 		for (const bucket of ['overdue', 'in_progress', 'scheduled', 'backlog']) {
 			expect(last.querySelector(`.track .seg.${bucket}`)).toBeTruthy();
 		}
-		const counts = document.getElementById(last.getAttribute('aria-describedby')!)!;
-		expect(counts.textContent?.replace(/\s+/g, ' ')).toContain('8 overdue');
-		expect(counts.textContent?.replace(/\s+/g, ' ')).toContain('2 in progress');
+		expect(last.getAttribute('aria-label')).toContain('8 overdue');
 		await fireEvent.click(last);
 		expect(page.state.desktopCard).toBe('child-8');
 		page.state = {};
 		await waitFor(() => expect(document.activeElement).toBe(last));
-		await fireEvent.click(folder.getByRole('button', { name: 'Collapse folder' }));
-		expect(toggle.getAttribute('aria-expanded')).toBe('false');
-		expect(folder.getAllByRole('link', { name: /^Child/ })).toHaveLength(4);
-		expect(folder.queryByRole('link', { name: /^Child 0,/ })).toBeNull();
-		expect(folder.getByRole('link', { name: /^Child 1,/ })).toBe(previewChild);
+		await fireEvent.click(close);
+		expect(
+			(await folder.findByRole('button', { name: 'Show all 9 projects' })).getAttribute(
+				'aria-expanded'
+			)
+		).toBe('false');
+		expect(hrefs()).toEqual(preview);
 	});
 
 	it('shows search matches as individual tiles and keeps the parent name on matching children', () => {
@@ -464,7 +476,7 @@ describe('ProjectDesktop', () => {
 		expect(screen.getAllByRole('link', { name: /^Redline/ })).toHaveLength(1);
 	});
 
-	it('previews completed children under a folder in the Completed group', async () => {
+	it('previews completed children beside their parent in the Completed group', async () => {
 		const family = PROJECTS.slice(0, 2).map((p) => ({ ...p, state_key: 'completed' as const }));
 		renderDesktop({ projects: family, visible: [], completed: family });
 		await fireEvent.click(screen.getByRole('button', { name: /Completed/ }));

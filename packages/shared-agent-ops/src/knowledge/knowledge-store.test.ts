@@ -61,6 +61,28 @@ function withGenerated(table: string, row: Row): Row {
 	return out;
 }
 
+/**
+ * The database's "part of" loop guard (20261203020100_knowledge_org_tree.sql), enough of it for
+ * the store's handling: a link whose parent already sits under its child is refused.
+ */
+function closesPartOfLoop(facts: Row[], row: Row): boolean {
+	if (row.predicate !== 'part_of' || !row.object_entity_id) return false;
+	const live = (f: Row) =>
+		f.predicate === 'part_of' &&
+		f.id !== row.id &&
+		['active', 'suggested', 'disputed'].includes(f.status ?? 'active');
+	const seen = new Set<string>();
+	const frontier: string[] = [row.object_entity_id];
+	while (frontier.length) {
+		const at = frontier.pop()!;
+		if (at === row.entity_id) return true;
+		if (seen.has(at)) continue;
+		seen.add(at);
+		for (const f of facts) if (live(f) && f.entity_id === at) frontier.push(f.object_entity_id);
+	}
+	return false;
+}
+
 class FakeDb {
 	tables = new Map<string, Row[]>();
 	/**
@@ -402,6 +424,14 @@ class FakeQuery implements PromiseLike<{ data: any; error: any }> {
 					}
 					return { data: null, error: { code: '23505', message: 'duplicate key' } };
 				}
+				if (
+					this.table === 'knowledge_facts' &&
+					closesPartOfLoop([...all, ...accepted], row)
+				)
+					return {
+						data: null,
+						error: { code: 'KLOOP', message: 'That would make an entry part of itself' }
+					};
 				if (k) taken.add(k);
 				accepted.push(row);
 			}
@@ -736,6 +766,77 @@ describe('KnowledgeStore.record', () => {
 			'"nope" is not a valid email for email.',
 			'Unknown predicate "invented".'
 		]);
+	});
+});
+
+describe('filing one organization under another', () => {
+	it('saves the link, and refuses the one that would close a loop in plain words', async () => {
+		const { db, store } = setup();
+		const first = await store.record(
+			{
+				entities: [
+					{ ref: 'mc', kind: 'org', name: 'Marine Corps' },
+					{ ref: 'recon', kind: 'org', name: 'Recon' },
+					{ ref: 'brc', kind: 'org', name: 'BRC' }
+				],
+				facts: [
+					{ subject: 'recon', predicate: 'part_of', object: 'mc' },
+					{ subject: 'brc', predicate: 'part_of', object: 'recon' }
+				]
+			},
+			{ via: 'manual' }
+		);
+		expect(first.problems).toEqual([]);
+		expect(first.facts.added).toBe(2);
+		const [mc, , brc] = first.entities.map((e) => e.id);
+		const loop = await store.record(
+			{
+				entities: [],
+				facts: [
+					{ subject: mc!, predicate: 'part_of', object: brc! },
+					{ subject: mc!, predicate: 'alias', value: 'USMC' }
+				]
+			},
+			{ via: 'manual' }
+		);
+		// The loop is the caller's to fix; the other detail in the same save still lands.
+		expect(loop.problems).toEqual([
+			{
+				fact: 0,
+				message:
+					'"BRC" already sits under "Marine Corps", so "Marine Corps" can\'t be filed under it.'
+			}
+		]);
+		expect(loop.facts.added).toBe(1);
+		expect(db.rows('knowledge_facts').filter((f) => f.predicate === 'part_of')).toHaveLength(2);
+	});
+
+	it('"Was part of" ties a person to a unit without touching their employer', async () => {
+		const { db, store } = setup();
+		const receipt = await store.record(
+			{
+				entities: [
+					{ ref: 'steve', kind: 'person', name: 'Steve Holland' },
+					{ ref: 'cadre', kind: 'org', name: 'The Cadre' },
+					{ ref: 'force', kind: 'org', name: '1st Force Recon' }
+				],
+				facts: [
+					{ subject: 'steve', predicate: 'works_at', object: 'cadre' },
+					{ subject: 'steve', predicate: 'member_of', object: 'force' },
+					{ subject: 'force', predicate: 'member_of', object: 'cadre' }
+				]
+			},
+			{ via: 'manual' }
+		);
+		// An organization cannot be "part of" another this way: that is what "Part of" is for.
+		expect(receipt.problems).toHaveLength(1);
+		expect(receipt.problems[0]!.fact).toBe(2);
+		expect(
+			db
+				.rows('knowledge_facts')
+				.map((f) => f.predicate)
+				.sort()
+		).toEqual(['member_of', 'works_at']);
 	});
 });
 
@@ -1241,6 +1342,26 @@ describe('KnowledgeStore identity', () => {
 					error: expect.stringContaining('is an organization and "Craig" is a person')
 				}
 			]);
+		});
+
+		it('refuses to merge an entry with one it sits under, and says to file it instead', async () => {
+			const { db, store } = setup();
+			const { a, b } = await twoCraigs(store);
+			const rpc = db.rpc.bind(db);
+			db.rpc = async (fn: string, args: Row) =>
+				fn === 'knowledge_merge_entities'
+					? {
+							data: null,
+							error: {
+								code: 'KLOOP',
+								message: 'That would make an entry part of itself'
+							}
+						}
+					: rpc(fn, args);
+			const failure = await store.merge(a, b).catch((error) => error);
+			expect(failure).toMatchObject({ code: 'INVALID' });
+			expect(failure.message).toContain("can't be merged: one sits under the other");
+			expect(failure.message).toContain('File one under the other');
 		});
 
 		it('reports a failure the entries do not explain as a database error, not a refusal', async () => {

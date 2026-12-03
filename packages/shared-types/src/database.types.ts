@@ -30799,6 +30799,32 @@ export type Database = {
         Args: { p_keep: string; p_merge: string; p_viewer?: string }
         Returns: Json
       }
+      knowledge_org_people: {
+        Args: { p_org_ids: string[]; p_viewer?: string }
+        Returns: {
+          is_current: boolean
+          org_id: string
+          person_id: string
+          predicate: string
+          title: string
+        }[]
+      }
+      knowledge_org_tree: {
+        Args: { p_roots: string[]; p_up?: boolean; p_viewer?: string }
+        Returns: {
+          depth: number
+          org_id: string
+          parent_id: string
+          root_id: string
+        }[]
+      }
+      knowledge_orgs_matching: {
+        Args: { p_terms: string[]; p_viewer?: string }
+        Returns: {
+          name: string
+          org_id: string
+        }[]
+      }
       knowledge_place_parts: { Args: { p_name: string }; Returns: string[] }
       knowledge_project_lens: {
         Args: {
@@ -32807,6 +32833,15 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      set_connector_table_create_permission: {
+        Args: {
+          p_caller_id: string
+          p_default_key_ops: Json
+          p_enabled: boolean
+          p_user_id: string
+        }
+        Returns: string
       }
       set_default_calendar_source: {
         Args: { p_calendar_source_id: string; p_user_id: string }

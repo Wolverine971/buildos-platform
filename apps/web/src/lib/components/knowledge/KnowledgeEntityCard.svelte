@@ -9,6 +9,11 @@
 	"Not this one" (tasker 164): when research latched onto a different entity with the same name,
 	one action retracts everything that research run added and remembers what this entry is not,
 	so the next research skips it.
+	Filing (tasker 174): an organization can be filed under another ("File under…") and a person
+	can have been part of one ("Was part of…"). An organization's card then shows the way up as a
+	breadcrumb, one People list for it and everything filed under it, saved contacts whose name
+	carries its name, and "Show connections" (the map). All of that comes from one extra read
+	(the tree); when it is missing or fails the card shows exactly what it did before.
 -->
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
@@ -20,6 +25,7 @@
 		Copy,
 		Eye,
 		EyeOff,
+		FolderTree,
 		GitMerge,
 		Globe,
 		Info,
@@ -27,13 +33,18 @@
 		Loader2,
 		Lock,
 		MessageSquare,
+		Network,
 		Pencil,
 		Plus,
 		Share2,
 		Sparkles,
 		Trash2,
+		Users,
 		X
 	} from '$lib/icons/lucide';
+	import { staggerIn } from '$lib/attachments/stagger-in';
+	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
+	import Modal from '$lib/components/ui/Modal.svelte';
 	import { toastService } from '$lib/stores/toast.store';
 	import { safeHref } from '$lib/components/tables/table-cell-format';
 	import {
@@ -53,7 +64,9 @@
 		qualifierNote,
 		type KnowledgeEntityPayload,
 		type KnowledgeFactView,
-		type KnowledgeKind
+		type KnowledgeKind,
+		type KnowledgeOrgContext,
+		type KnowledgeOrgContextPerson
 	} from './knowledge-client';
 	import { isActiveTarget, researchStatusLine, type ResearchTarget } from './research-tray';
 	import KnowledgeConnectionChips from './KnowledgeConnectionChips.svelte';
@@ -61,6 +74,7 @@
 	import KnowledgeSharePanel from './KnowledgeSharePanel.svelte';
 	import KnowledgeSimilarPeople from './KnowledgeSimilarPeople.svelte';
 	import KnowledgeAddDetail from './KnowledgeAddDetail.svelte';
+	import KnowledgeAddLink from './KnowledgeAddLink.svelte';
 	import KnowledgeCompanyQuestion from './KnowledgeCompanyQuestion.svelte';
 	import { companyLocate } from './company-locate.svelte';
 	import type { CompanyQuestionChoice } from './company-locate-client';
@@ -134,6 +148,23 @@
 	let nameDraft = $state('');
 	/** The add form is open, on this choice ("email", "profile_url:linkedin"). */
 	let adding = $state<string | null>(null);
+	/** The "File under…" / "Was part of…" form is open (instead of the add form). */
+	let linking = $state(false);
+	/**
+	 * What sits around this entry: for an organization the ways up, what is filed under it and
+	 * everyone in any of it; for a person the organizations they are tied to. Null until it
+	 * loads and whenever it can't be read, and then the card shows what it always did.
+	 */
+	let tree = $state.raw<KnowledgeOrgContext | null>(null);
+	let loadingPeople = $state(false);
+	/** The last "Show more" brought nobody new: stop offering it. */
+	let peopleDone = $state(false);
+	/** "Not these" on the name suggestions: hidden until the card is opened again. */
+	let namesDismissed = $state(false);
+	/** Suggested contacts already answered "Yes" on this card. */
+	let namesAnswered = $state.raw<Set<string>>(new Set());
+	let namesBusy = $state(false);
+	let mapOpen = $state(false);
 	let confirmDelete = $state(false);
 	let confirmNotThis = $state(false);
 	let rejecting = $state(false);
@@ -193,7 +224,47 @@
 	const ownedFact = $derived(
 		(detail?.incoming ?? []).find((f) => f.predicate === 'owns' && f.entity?.is_self) ?? null
 	);
-	const incoming = $derived(group((detail?.incoming ?? []).filter((f) => !f.entity?.is_self)));
+	/** How a person is tied to an organization; the People section lists these. */
+	const ORG_TIES = ['works_at', 'educated_at', 'member_of'];
+	const orgTree = $derived(entity?.kind === 'org' ? tree : null);
+	/** One People list for this organization and everything filed under it is showing. */
+	const rolledUp = $derived(
+		Boolean(orgTree && orgTree.people_total > 0 && orgTree.people.length)
+	);
+	/** Something is filed under this organization, so People covers more than this card. */
+	const hasFiledUnder = $derived.by(() => {
+		const around = orgTree;
+		return around ? around.links.some((link) => link.parent_id === around.center.id) : false;
+	});
+	// While People shows, the same people are left out of the groups below it.
+	const incoming = $derived(
+		group(
+			(detail?.incoming ?? []).filter(
+				(f) => !f.entity?.is_self && !(rolledUp && ORG_TIES.includes(f.predicate))
+			)
+		)
+	);
+	const nameSuggestions = $derived(
+		orgTree && !namesDismissed
+			? orgTree.suggestions.filter((person) => !namesAnswered.has(person.id))
+			: []
+	);
+	/** There is something to draw on the map. */
+	const mapContext = $derived(
+		tree &&
+			(entity?.kind === 'org' || entity?.kind === 'person') &&
+			(tree.orgs.length > 1 || tree.people_total > 0 || tree.ties.length > 0)
+			? tree
+			: null
+	);
+	/** "File under…" for organizations and places, "Was part of…" for people. */
+	const linkMode = $derived(
+		entity?.kind === 'person'
+			? ('member_of' as const)
+			: entity?.kind === 'org' || entity?.kind === 'place'
+				? ('part_of' as const)
+				: null
+	);
 	/** A person with no LinkedIn yet: offer to find theirs among the LinkedIn people. */
 	const needsLinkedIn = $derived(
 		entity?.kind === 'person' &&
@@ -201,11 +272,59 @@
 			!visibleFacts.some((f) => profileOf(f)?.platform === 'linkedin')
 	);
 
+	let treeSeq = 0;
+	/** Never blocks the card; a failure only means the card looks the way it did before. */
+	async function loadTree(id: string, kind: KnowledgeKind) {
+		const seq = ++treeSeq;
+		if (kind !== 'org' && kind !== 'person') {
+			tree = null;
+			return;
+		}
+		try {
+			const next = await knowledgeApi.tree(id);
+			if (seq !== treeSeq) return;
+			tree = next.unavailable ? null : next;
+			peopleDone = false;
+		} catch {
+			if (seq === treeSeq) tree = null;
+		}
+	}
+
+	/** "Show more" under People: the next page, added to the ones already showing. */
+	async function morePeople() {
+		const current = tree;
+		if (!current || loadingPeople) return;
+		loadingPeople = true;
+		try {
+			const next = await knowledgeApi.tree(current.center.id, current.people.length);
+			// The tree was reloaded meanwhile: that answer is the fresh one.
+			if (tree !== current) return;
+			const have = new Set(current.people.map((person) => person.id));
+			const fresh = next.people.filter((person) => !have.has(person.id));
+			peopleDone = fresh.length === 0;
+			tree = { ...current, people: [...current.people, ...fresh] };
+		} catch (error) {
+			toastService.error(
+				error instanceof Error ? error.message : 'Could not load more people'
+			);
+		} finally {
+			loadingPeople = false;
+		}
+	}
+
 	async function load(id: string, quiet = false) {
-		if (!quiet) loading = true;
+		if (!quiet) {
+			loading = true;
+			// Another entry: its surroundings are not this one's.
+			treeSeq += 1;
+			tree = null;
+		}
 		loadError = null;
 		try {
-			detail = await knowledgeApi.get(id);
+			const next = await knowledgeApi.get(id);
+			detail = next;
+			// Reloaded with the entry, so a link added, removed or undone shows up here too.
+			void loadTree(id, next.entity.kind);
 		} catch (error) {
 			loadError = error instanceof Error ? error.message : 'Could not load this entry';
 		} finally {
@@ -333,6 +452,65 @@
 		}
 	}
 
+	/** A link was added from the form, or taken back with Undo. */
+	function linkSaved() {
+		linking = false;
+		void load(entityId, true);
+		onChanged?.();
+	}
+
+	/** "Yes" on saved contacts whose name carries this organization's name. */
+	async function confirmNames(people: Array<{ id: string; name: string }>) {
+		if (!entity || namesBusy || !people.length) return;
+		const id = entity.id;
+		namesBusy = true;
+		try {
+			for (const person of people) {
+				await knowledgeApi.addFacts(person.id, [{ predicate: 'member_of', object_id: id }]);
+				namesAnswered = new Set([...namesAnswered, person.id]);
+			}
+		} catch (error) {
+			toastService.error(error instanceof Error ? error.message : 'Could not save that');
+		} finally {
+			namesBusy = false;
+		}
+		// The last one is answered: show them under People.
+		if (!nameSuggestions.length) {
+			void load(id, true);
+			onChanged?.();
+		}
+	}
+
+	function dismissNames() {
+		namesDismissed = true;
+		if (!namesAnswered.size) return;
+		void load(entityId, true);
+		onChanged?.();
+	}
+
+	const TIE_HERE = {
+		works_at: 'Works here',
+		member_of: 'Was part of this',
+		educated_at: 'Studied here'
+	} as const;
+	const TIE_AT = {
+		works_at: 'Works at',
+		member_of: 'Was part of',
+		educated_at: 'Studied at'
+	} as const;
+	/** "Works here · Engineer", "Was part of Recon · past +1": how a person is tied in. */
+	function tieNote(person: KnowledgeOrgContextPerson, centerId: string): string | null {
+		const tie =
+			(person.direct ? person.ties.find((t) => t.org_id === centerId) : undefined) ??
+			person.ties[0];
+		if (!tie) return person.summary ?? null;
+		let note = person.direct ? TIE_HERE[tie.how] : `${TIE_AT[tie.how]} ${tie.org}`;
+		if (tie.title) note += ` · ${tie.title}`;
+		if (!tie.current) note += ' · past';
+		if (person.ties.length > 1) note += ` +${person.ties.length - 1}`;
+		return note;
+	}
+
 	async function notThisOne() {
 		if (!entity || !researchRun || rejecting) return;
 		rejecting = true;
@@ -438,6 +616,10 @@
 		'flex min-h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm text-foreground pressable hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-8';
 	const iconButton =
 		'inline-grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted-foreground pressable hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+	const footerLink =
+		'inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground pressable hover:bg-muted hover:text-foreground';
+	const quietAnswer =
+		'inline-flex min-h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-foreground pressable hover:bg-muted disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 </script>
 
 {#snippet sourceToggle(fact: KnowledgeFactView)}
@@ -610,6 +792,33 @@
 		{/if}
 	</div>
 
+	{#if entity && orgTree?.paths.length}
+		<!-- What this organization is filed under: each way up, top first. -->
+		<nav
+			class="-mt-2 flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground"
+			aria-label="Filed under"
+		>
+			{#each orgTree.paths.slice(0, 2) as path, index (index)}
+				<p class="flex min-w-0 flex-wrap items-center gap-x-1">
+					{#each path as crumb (crumb.id)}
+						<button
+							type="button"
+							class="max-w-full truncate rounded font-medium underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							onclick={() => onOpen(crumb.id)}>{crumb.name}</button
+						>
+						<span aria-hidden="true">›</span>
+					{/each}
+					<span class="min-w-0 truncate text-foreground" aria-current="page"
+						>{entity.name}</span
+					>
+				</p>
+			{/each}
+			{#if orgTree.paths.length > 2}
+				<p>+{orgTree.paths.length - 2} more ways up</p>
+			{/if}
+		</nav>
+	{/if}
+
 	{#if entity && isOwn}
 		<!-- Tags still spelling another full name (after a rename or a fold, tasker 167). -->
 		<KnowledgeNameUpdates entityId={entity.id} name={entity.name} />
@@ -694,6 +903,16 @@
 						onAskChat?.({ id: entity.id, name: entity.name, kind: entity.kind })}
 				>
 					<MessageSquare class="h-4 w-4" aria-hidden="true" /> Ask in chat
+				</button>
+			{/if}
+			{#if mapContext}
+				<button
+					type="button"
+					class="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground pressable hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					aria-haspopup="dialog"
+					onclick={() => (mapOpen = true)}
+				>
+					<Network class="h-4 w-4" aria-hidden="true" /> Show connections
 				</button>
 			{/if}
 			{#if Icon}
@@ -800,6 +1019,65 @@
 			</section>
 		{/if}
 
+		{#if nameSuggestions.length}
+			{@const count = nameSuggestions.length}
+			<!-- Saved contacts named after this organization ("Sam Recon") and not tied to it yet. -->
+			<section
+				class="flex min-w-0 flex-col gap-1 rounded-md border border-accent/30 bg-accent/5 p-2"
+				aria-label="Contacts named after {entity.name}"
+				aria-busy={namesBusy}
+			>
+				<p class="px-1 text-sm text-foreground">
+					{count === 1 ? '1 saved contact has' : `${count} saved contacts have`}
+					"{entity.name}" in their name. Were they part of it?
+				</p>
+				<ul class="flex max-h-56 min-w-0 flex-col gap-0.5 overflow-y-auto">
+					{#each nameSuggestions as person (person.id)}
+						<li class="flex min-w-0 items-center gap-1 px-1">
+							<span class="min-w-0 flex-1 truncate text-sm text-foreground"
+								>{person.name}</span
+							>
+							<button
+								type="button"
+								class={quietAnswer}
+								aria-label="Yes, {person.name} was part of {entity.name}"
+								disabled={namesBusy}
+								onclick={() => void confirmNames([person])}
+							>
+								Yes
+							</button>
+						</li>
+					{/each}
+				</ul>
+				<div class="flex flex-wrap items-center gap-1 px-1">
+					{#if count > 1}
+						<button
+							type="button"
+							class="{quietAnswer} border border-border bg-card"
+							disabled={namesBusy}
+							onclick={() => void confirmNames(nameSuggestions)}
+						>
+							{#if namesBusy}
+								<Loader2
+									class="mr-1 h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+									aria-hidden="true"
+								/>
+							{/if}
+							Yes, all {count}
+						</button>
+					{/if}
+					<button
+						type="button"
+						class="{quietAnswer} text-muted-foreground"
+						disabled={namesBusy}
+						onclick={dismissNames}
+					>
+						Not these
+					</button>
+				</div>
+			</section>
+		{/if}
+
 		{#if contacts.length}
 			<section class="flex min-w-0 flex-col gap-1" aria-label="Contact">
 				<ul class="-mx-2 flex min-w-0 flex-col gap-0.5">
@@ -885,6 +1163,65 @@
 			{/key}
 		{/if}
 
+		{#if rolledUp && orgTree}
+			<!-- Everyone tied to this organization or to anything filed under it, direct ties first. -->
+			<ErrorBoundary area="knowledge card people">
+				<section class="flex min-w-0 flex-col gap-1">
+					<p class="micro-label text-muted-foreground">
+						People · {orgTree.people_total}
+					</p>
+					{#if hasFiledUnder}
+						<p class="text-xs text-muted-foreground">
+							Here and in everything filed under it
+						</p>
+					{/if}
+					<ul class="-mx-2 flex min-w-0 flex-col gap-0.5">
+						{#each orgTree.people as person (person.id)}
+							{@const PersonIcon = KIND_ICON.person}
+							{@const note = tieNote(person, orgTree.center.id)}
+							<li {@attach staggerIn()}>
+								<button
+									type="button"
+									class={rowClass}
+									onclick={() => onOpen(person.id)}
+								>
+									<PersonIcon
+										class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+										aria-hidden="true"
+									/>
+									<span class="min-w-0 flex-1 truncate">{person.name}</span>
+									{#if note}<span
+											class="max-w-[55%] shrink truncate text-xs text-muted-foreground"
+											>{note}</span
+										>{/if}
+									<ChevronRight
+										class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+										aria-hidden="true"
+									/>
+								</button>
+							</li>
+						{/each}
+					</ul>
+					{#if !peopleDone && orgTree.people.length < orgTree.people_total}
+						<button
+							type="button"
+							class="{footerLink} w-fit disabled:opacity-60"
+							disabled={loadingPeople}
+							onclick={() => void morePeople()}
+						>
+							{#if loadingPeople}
+								<Loader2
+									class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+									aria-hidden="true"
+								/>
+							{/if}
+							Show more
+						</button>
+					{/if}
+				</section>
+			</ErrorBoundary>
+		{/if}
+
 		{#each [...outgoing, ...incoming] as section (section.label)}
 			<section class="flex min-w-0 flex-col gap-1">
 				<p class="micro-label text-muted-foreground">{section.label}</p>
@@ -915,7 +1252,11 @@
 			</section>
 		{/each}
 		{#if detail.incoming_truncated}
-			<p class="text-xs text-muted-foreground">Showing the 200 most recent connections.</p>
+			<p class="text-xs text-muted-foreground">
+				{rolledUp
+					? 'Showing the 200 most recent other connections.'
+					: 'Showing the 200 most recent connections.'}
+			</p>
 		{/if}
 
 		{#if notes.length}
@@ -965,7 +1306,16 @@
 			/>
 		{/if}
 
-		{#if adding}
+		{#if linking && linkMode}
+			{#key linkMode}
+				<KnowledgeAddLink
+					entity={{ id: entity.id, name: entity.name, kind: entity.kind }}
+					mode={linkMode}
+					onSaved={linkSaved}
+					onCancel={() => (linking = false)}
+				/>
+			{/key}
+		{:else if adding}
 			{#key adding}
 				<KnowledgeAddDetail
 					entity={{ id: entity.id, name: entity.name, kind: entity.kind }}
@@ -996,7 +1346,10 @@
 			<button
 				type="button"
 				class="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground pressable hover:bg-muted hover:text-foreground"
-				onclick={() => (adding = addDetailOptions(entity.kind)[0]?.key ?? null)}
+				onclick={() => {
+					linking = false;
+					adding = addDetailOptions(entity.kind)[0]?.key ?? null;
+				}}
 			>
 				<Plus class="h-3.5 w-3.5" aria-hidden="true" /> Add detail
 			</button>
@@ -1005,7 +1358,10 @@
 					type="button"
 					class="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground pressable hover:bg-muted hover:text-foreground"
 					title="Find them among your LinkedIn people, or paste their link"
-					onclick={() => (adding = 'profile_url:linkedin')}
+					onclick={() => {
+						linking = false;
+						adding = 'profile_url:linkedin';
+					}}
 				>
 					<Linkedin class="h-3.5 w-3.5" aria-hidden="true" /> LinkedIn…
 				</button>
@@ -1033,6 +1389,25 @@
 						<Globe class="h-3.5 w-3.5" aria-hidden="true" /> Just a mention
 					</button>
 				{/if}
+			{/if}
+			{#if linkMode}
+				<button
+					type="button"
+					class={footerLink}
+					title={linkMode === 'part_of'
+						? 'Put it inside a bigger one, like a team inside its company'
+						: 'A group they belonged to: a team, a unit, a club'}
+					onclick={() => {
+						adding = null;
+						linking = true;
+					}}
+				>
+					{#if linkMode === 'part_of'}
+						<FolderTree class="h-3.5 w-3.5" aria-hidden="true" /> File under…
+					{:else}
+						<Users class="h-3.5 w-3.5" aria-hidden="true" /> Was part of…
+					{/if}
+				</button>
 			{/if}
 			{#if isOwn}
 				{#if onMerge && !entity.is_self}
@@ -1091,5 +1466,54 @@
 				/>
 			{/key}
 		{/if}
+
+		{#if mapOpen && mapContext}
+			<!-- The map: this entry, what it is filed under, what is filed under it, and the people. -->
+			<Modal
+				isOpen={true}
+				onClose={() => (mapOpen = false)}
+				title="Connections of {entity.name}"
+				size="lg"
+				enableGestures={false}
+				customClasses="knowledge-map-modal"
+			>
+				<div class="h-[60vh] min-h-80">
+					{#await import('./KnowledgeNeighborhood.svelte')}
+						<p
+							class="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground"
+						>
+							<Loader2
+								class="h-4 w-4 animate-spin motion-reduce:animate-none"
+								aria-hidden="true"
+							/> Drawing the map…
+						</p>
+					{:then { default: KnowledgeNeighborhood }}
+						<ErrorBoundary area="knowledge connections map">
+							<KnowledgeNeighborhood
+								context={mapContext}
+								onOpen={(id) => {
+									mapOpen = false;
+									onOpen(id);
+								}}
+							/>
+						</ErrorBoundary>
+					{:catch}
+						<p
+							class="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground"
+						>
+							The map did not load. Close this and try again.
+						</p>
+					{/await}
+				</div>
+			</Modal>
+		{/if}
 	{/if}
 </div>
+
+<style>
+	/* The card can sit in a floating popover, which is layered above dialogs (z-index 10001).
+	   The map opens from inside that popover, so its dialog has to sit above it. */
+	:global(body > .modal-root:has(.knowledge-map-modal)) {
+		z-index: 10002;
+	}
+</style>

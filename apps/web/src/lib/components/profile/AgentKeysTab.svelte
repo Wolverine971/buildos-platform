@@ -103,9 +103,9 @@
 		},
 		{
 			op: 'onto.table.create',
-			label: 'Create tables',
+			label: 'Create or import a table',
 			description:
-				'Allow the agent to create tables, with columns and rows, in permitted projects.'
+				'Create a new table from columns and rows, CSV, or pasted spreadsheet data.'
 		},
 		{
 			op: 'onto.table.update',
@@ -303,6 +303,37 @@
 
 	let activeBundleId = $derived(detectBundleId(scopeMode, selectedWriteOps));
 	let selectedProfile = $derived(getAgentClientProfile(selectedProfileId));
+
+	function sameSelection(left: string[], right: string[]) {
+		return left.length === right.length && left.every((item) => right.includes(item));
+	}
+
+	// A table-only edit has its own narrow PATCH. Preserve existing grants, including
+	// limited read permissions and project exceptions the editor does not display.
+	const tableOnlyEdit = $derived.by(() => {
+		const caller = editingCaller;
+		if (!caller || caller.status !== 'trusted' || caller.scope_mode !== 'read_write')
+			return false;
+		const before = enabledWriteOps(caller);
+		const otherWrites = (ops: BuildosAgentAllowedOp[]) =>
+			ops.filter((op) => op !== 'onto.table.create');
+		return (
+			scopeMode === caller.scope_mode &&
+			installationName.trim() === installationDisplayName(caller) &&
+			projectScopeMode === caller.project_scope_mode &&
+			shareContacts === (caller.allowed_ops ?? []).includes('knowledge.contacts') &&
+			sameSelection(
+				selectedProjectIds,
+				filterAvailableProjectIds(caller.allowed_project_ids ?? [])
+			) &&
+			before.includes('onto.table.create') !==
+				selectedWriteOps.includes('onto.table.create') &&
+			sameSelection(otherWrites(before), otherWrites(selectedWriteOps))
+		);
+	});
+	const editInPlace = $derived(
+		Boolean(editingCaller && (isOAuthConnectorCaller(editingCaller) || tableOnlyEdit))
+	);
 
 	function detectBundleId(
 		mode: BuildosAgentScopeMode,
@@ -1041,7 +1072,7 @@
 			const availableSelectedProjectIds = filterAvailableProjectIds(selectedProjectIds);
 			allowedProjectIds = availableSelectedProjectIds;
 
-			if (scopeMode === 'read_write' && selectedWriteOps.length === 0) {
+			if (!tableOnlyEdit && scopeMode === 'read_write' && selectedWriteOps.length === 0) {
 				throw new Error(
 					'Choose at least one write permission or switch the key to read only'
 				);
@@ -1058,42 +1089,52 @@
 		saving = true;
 
 		try {
-			const editingOAuthConnector = existingCaller && isOAuthConnectorCaller(existingCaller);
+			const updateInPlace = editInPlace;
+			const body =
+				tableOnlyEdit && existingCaller
+					? {
+							caller_id: existingCaller.id,
+							allow_table_create: selectedWriteOps.includes('onto.table.create')
+						}
+					: {
+							...(updateInPlace && existingCaller
+								? { caller_id: existingCaller.id }
+								: {}),
+							provider,
+							caller_key: callerKey,
+							scope_mode: scopeMode,
+							allowed_ops: allowedOps,
+							project_scope_mode: projectScopeMode,
+							allowed_project_ids: allowedProjectIds,
+							metadata
+						};
 			const response = await fetch('/api/agent-call/callers', {
-				method: editingOAuthConnector ? 'PATCH' : 'POST',
+				method: updateInPlace ? 'PATCH' : 'POST',
 				headers: {
 					'Content-Type': 'application/json'
 				},
-				body: JSON.stringify({
-					...(editingOAuthConnector ? { caller_id: existingCaller.id } : {}),
-					provider,
-					caller_key: callerKey,
-					scope_mode: scopeMode,
-					allowed_ops: allowedOps,
-					project_scope_mode: projectScopeMode,
-					allowed_project_ids: allowedProjectIds,
-					metadata
-				})
+				body: JSON.stringify(body)
 			});
 
-			if (!editingOAuthConnector) {
+			if (!updateInPlace) {
 				latestProvisioned =
 					await parseResponse<BuildosAgentCallerProvisionResponse>(response);
 			} else {
-				await parseResponse<{ caller: BuildosAgentCallerSummary }>(response);
+				await parseResponse(response);
 			}
 			await loadCallers();
 			await refreshAgentConnectionStatus();
 
-			const message = editingOAuthConnector
-				? `Updated connector permissions for ${installationDisplayName(existingCaller)}.`
-				: existingCaller
-					? `Updated permissions and rotated the BuildOS key for ${installationDisplayName(existingCaller)}.`
-					: 'Generated a new BuildOS agent key.';
+			const message =
+				updateInPlace && existingCaller
+					? `Updated connector permissions for ${installationDisplayName(existingCaller)}.`
+					: existingCaller
+						? `Updated permissions and rotated the BuildOS key for ${installationDisplayName(existingCaller)}.`
+						: 'Generated a new BuildOS agent key.';
 			toastService.success(message);
 			onsuccess?.({ message });
 			showGenerateModal = false;
-			showKeyCreatedModal = !editingOAuthConnector;
+			showKeyCreatedModal = !updateInPlace;
 		} catch (error) {
 			const message =
 				error instanceof Error ? error.message : 'Failed to provision agent key';
@@ -1929,12 +1970,12 @@
 		showGenerateModal = false;
 		clearForm();
 	}}
-	title={editingCaller ? 'Edit and rotate agent key' : 'Generate a BuildOS key'}
+	title={editingCaller ? 'Edit connection access' : 'Generate a BuildOS key'}
 	size="md"
 >
 	{#if showGenerateModal}
 		<div class="p-4 sm:p-6 space-y-5">
-			{#if editingCaller}
+			{#if editingCaller && !editInPlace}
 				<div
 					class="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground"
 				>
@@ -2296,7 +2337,11 @@
 				onclick={provisionCaller}
 				class="w-full sm:w-auto"
 			>
-				{editingCaller ? 'Save and show new key' : 'Generate key'}
+				{editInPlace
+					? 'Save access'
+					: editingCaller
+						? 'Save and show new key'
+						: 'Generate key'}
 			</Button>
 		</div>
 	{/snippet}

@@ -5,6 +5,9 @@
 // if there's room left, the next-best items from the same projects fill the rest.
 import type { TodayTask, TodayWaitingItem } from '$lib/types/today';
 
+/** How the person moved through the Today deck (analytics only). */
+export type DeckVia = 'swipe' | 'button' | 'key';
+
 export type TodayPickKind = 'due' | 'start' | 'waiting' | 'new' | 'agent' | 'progress';
 
 export interface TodayPick {

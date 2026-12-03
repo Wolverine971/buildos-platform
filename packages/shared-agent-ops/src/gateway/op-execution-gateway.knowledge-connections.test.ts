@@ -41,7 +41,30 @@ const THE_ACME = '55555555-5555-4555-8555-555555555555';
 const ANNAPOLIS = '66666666-6666-4666-8666-666666666666';
 
 const rpc = vi.fn();
-const admin = { from: vi.fn(), rpc };
+// Organizations filed under organizations (tasker 174) are read by three other functions
+// before the people read. Unless a test fills `tree`, they answer "not in this database", so
+// every older test still sees only the people read; the reader's own behavior is covered in
+// knowledge/connections.test.ts.
+let tree: Record<string, unknown> | null = null;
+let names: Array<Record<string, unknown>> = [];
+const TREE_FUNCTIONS = ['knowledge_orgs_matching', 'knowledge_org_tree', 'knowledge_org_people'];
+function nameQuery() {
+	const query: Record<string, unknown> = {};
+	for (const method of ['select', 'in', 'eq', 'or']) query[method] = () => query;
+	query.then = (resolve: (value: unknown) => unknown) => resolve({ data: names, error: null });
+	return query;
+}
+const admin = {
+	from: vi.fn(nameQuery),
+	rpc: (fn: string, args: unknown) =>
+		TREE_FUNCTIONS.includes(fn)
+			? Promise.resolve(
+					tree && fn in tree
+						? { data: tree[fn], error: null }
+						: { data: null, error: { code: 'PGRST202', message: 'no function' } }
+				)
+			: rpc(fn, args)
+};
 
 const COVERAGE = {
 	people: 767,
@@ -108,6 +131,9 @@ function sent(): { filters: Record<string, unknown>; call: Record<string, unknow
 beforeEach(() => {
 	vi.clearAllMocks();
 	rpc.mockResolvedValue(answer());
+	admin.from.mockImplementation(nameQuery);
+	tree = null;
+	names = [];
 });
 
 describe('which calls take the people path', () => {
@@ -431,6 +457,47 @@ describe('nobody matches', () => {
 		expect(result.notes).toEqual([
 			"Nobody in the user's world is recorded at Anduril now, and nobody shares another employer, a task, a document or a project with someone there, or is recorded there as a past job. Past jobs are often missing; research on a contact adds them."
 		]);
+	});
+
+	it('8. everyone connected to an organization or anything filed under it', async () => {
+		tree = {
+			knowledge_orgs_matching: [{ org_id: ACME, name: 'Recon' }],
+			knowledge_org_tree: [
+				{ root_id: ACME, org_id: ACME, parent_id: null, depth: 0 },
+				{ root_id: ACME, org_id: THE_ACME, parent_id: ACME, depth: 1 }
+			],
+			knowledge_org_people: [
+				{
+					person_id: SAM,
+					org_id: THE_ACME,
+					predicate: 'member_of',
+					is_current: true,
+					title: null
+				}
+			]
+		};
+		names = [{ id: THE_ACME, kind: 'org', name: 'BRC', summary: null }];
+		rpc.mockResolvedValueOnce(
+			answer({ people: [{ id: SAM, name: 'Sam Lee', known: false }], total: 1 })
+		);
+		const result = await run(chat(), { start: {}, where: { connected_to: ['Recon'] } });
+		// No scope of its own: the reader looks at everyone the organization's card counts.
+		expect(sent().filters).toEqual({ scope: 'all', person_ids: [SAM], contacts: true });
+		expect(result.people[0].connected).toEqual([
+			{ how: 'was part of', org: 'BRC', org_id: THE_ACME }
+		]);
+	});
+
+	it("says who is missing in the caller's words when nobody is connected", async () => {
+		tree = {
+			knowledge_orgs_matching: [],
+			knowledge_org_tree: [],
+			knowledge_org_people: []
+		};
+		const result = await run(chat(), { start: {}, where: { connected_to: ['Recon'] } });
+		expect(rpc).not.toHaveBeenCalled();
+		expect(result.total).toBe(0);
+		expect(result.notes[0]).toMatch(/is tied to Recon or anything filed under it/);
 	});
 
 	it('never says nobody works there when contacts do: they are the way in', async () => {

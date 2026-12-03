@@ -156,7 +156,7 @@ describe('OAuth connector helpers', () => {
 				token_endpoint_auth_methods_supported: ['none', 'private_key_jwt']
 			})
 		);
-		const authorize = async (resource: string) => {
+		const authorize = async (resource: string, allowTableCreate = false) => {
 			const url = new URL('/oauth/authorize', origin);
 			url.search = new URLSearchParams({
 				resource,
@@ -176,11 +176,18 @@ describe('OAuth connector helpers', () => {
 				admin,
 				userId: 'test-member',
 				authorizationRequest,
-				scopeMode: 'read_write'
+				scopeMode: 'read_write',
+				allowTableCreate
 			});
 		};
-		const actions = await authorize(base);
-		const reads = await authorize(dataUrl);
+		expect((await authorize(base)).grant.allowed_ops).not.toContain('onto.table.create');
+		const actions = await authorize(base, true);
+		expect(actions.grant.allowed_ops).toEqual([
+			...BUILDOS_OAUTH_READ_WRITE_OPS,
+			'onto.table.create'
+		]);
+		const reads = await authorize(dataUrl, true);
+		expect(reads.grant.allowed_ops).not.toContain('onto.table.create');
 		expect(getIdentity).toHaveBeenCalledTimes(1);
 		expect(reads.grant).toMatchObject({
 			resource: dataUrl,

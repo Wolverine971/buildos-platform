@@ -21,6 +21,7 @@ import {
 	getKnowledgePredicate,
 	isKnowledgeKind,
 	normalizeKnowledgeValue,
+	readOrgContext,
 	startKnowledgeEnrichment,
 	type KnowledgeDataClient,
 	type KnowledgeEntityDetail,
@@ -322,7 +323,47 @@ export async function runKnowledgeGet(
 	const store = new KnowledgeStore(client, userId);
 	const detail = await guard(() => store.getEntity(id));
 	if (!detail) throw new ExternalToolGatewayError('NOT_FOUND', 'Knowledge entry not found');
-	return compactKnowledgeEntityDetail(detail, options);
+	return {
+		...compactKnowledgeEntityDetail(detail, options),
+		...(detail.entity.kind === 'org'
+			? await nestingSummary(client, userId, detail.entity.id)
+			: {})
+	};
+}
+
+/**
+ * An organization that sits in a tree: what it is filed under, how many organizations are
+ * filed under it, and how many people are tied to it or to anything under it (the same count
+ * its card shows). `incoming` above lists direct ties only, so without this the model would
+ * report the smaller number. Nothing is added for an organization outside any tree, or when
+ * the tree cannot be read.
+ */
+async function nestingSummary(
+	client: KnowledgeDataClient,
+	userId: string,
+	id: string
+): Promise<Record<string, unknown>> {
+	try {
+		const context = await readOrgContext(client, userId, id, { limit: 1, suggestions: false });
+		if (!context || context.unavailable || context.orgs.length <= 1) return {};
+		const above = new Set(context.paths.flat().map((org) => org.id));
+		const under = context.orgs.filter((org) => org.id !== id && !above.has(org.id));
+		return {
+			...(context.paths.length
+				? { filed_under: context.paths.map((path) => path.map((org) => org.name)) }
+				: {}),
+			...(under.length
+				? {
+						includes_organizations: under.length,
+						people_connected: context.people_total,
+						people_connected_note:
+							"people_connected counts everyone tied to this organization or to anything filed under it. To list them: query_knowledge where {connected_to: ['<name>']}."
+					}
+				: {})
+		};
+	} catch {
+		return {};
+	}
 }
 
 function parseQuerySpec(args: Record<string, unknown>): KnowledgeQuerySpec {
@@ -762,9 +803,13 @@ async function waitForKnowledgeRun(
 	return {
 		status: finished.status,
 		targets: new Map(
-			((targetRows ?? []) as Array<{ entity_id: string; status: string; summary: string | null }>).map(
-				(row) => [row.entity_id, { status: row.status, summary: row.summary }]
-			)
+			(
+				(targetRows ?? []) as Array<{
+					entity_id: string;
+					status: string;
+					summary: string | null;
+				}>
+			).map((row) => [row.entity_id, { status: row.status, summary: row.summary }])
 		),
 		found: facts
 			.filter((f) => f.status === 'active' || f.status === 'suggested')

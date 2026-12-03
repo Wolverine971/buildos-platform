@@ -239,6 +239,24 @@
 								</span>
 							</span>
 						</label>
+						{#if scopeMode === 'read_write'}
+							<label class="flex cursor-pointer items-start gap-3 px-4 py-2">
+								<input
+									type="checkbox"
+									name="allow_table_create"
+									class="mt-1 h-4 w-4 shrink-0 accent-foreground"
+								/>
+								<span>
+									<span class="block text-sm font-medium"
+										>Create or import a table</span
+									>
+									<span class="block text-sm text-muted-foreground">
+										Create a new table from columns and rows, CSV, or pasted
+										spreadsheet data.
+									</span>
+								</span>
+							</label>
+						{/if}
 					{:else}
 						<p class="text-sm text-muted-foreground">
 							This client requested read-only access. To save work, start from a

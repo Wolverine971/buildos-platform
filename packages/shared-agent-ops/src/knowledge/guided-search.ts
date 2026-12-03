@@ -32,6 +32,7 @@ import {
 } from './enrichment';
 import type { KnowledgeStore } from './knowledge-store';
 import { KNOWLEDGE_UUID_PATTERN } from './normalize';
+import { readEntryNames, readOrgPeople, readOrgTree } from './org-tree';
 import type {
 	KnowledgeDataClient,
 	KnowledgeEntityDetail,
@@ -603,7 +604,79 @@ export async function readKnowledgeEntryFacts(
 			});
 		}
 	}
+	// Nesting (tasker 174). Best effort: when the tree cannot be read, each card keeps the
+	// direct answer above, which is what it said before organizations could be nested.
+	await rollUpNesting(client, userId, ids, out).catch(() => undefined);
 	return out;
+}
+
+/**
+ * Organizations filed under organizations: a card names everything it sits under (so a
+ * company filter for the top finds what is filed beneath it), and "people on file there"
+ * counts everyone tied to it or to anything under it, the way its card in the app does.
+ * Entries that are not organizations, or sit in no tree and have nobody tied in, are left
+ * exactly as they were.
+ */
+async function rollUpNesting(
+	client: KnowledgeDataClient,
+	userId: string,
+	ids: string[],
+	out: Map<string, GuidedEntryFacts>
+): Promise<void> {
+	const [down, up] = await Promise.all([
+		readOrgTree(client, userId, ids),
+		readOrgTree(client, userId, ids, true)
+	]);
+	if (!down || !up || !down.length) return;
+	const under = new Map<string, Set<string>>();
+	for (const node of down)
+		under.set(node.root_id, (under.get(node.root_id) ?? new Set<string>()).add(node.org_id));
+	const links = await readOrgPeople(client, userId, [
+		...new Set(down.map((node) => node.org_id))
+	]);
+	if (!links) return;
+	const shown = new Map<string, typeof links>();
+	for (const [rootId, orgs] of under) {
+		const facts = out.get(rootId);
+		if (!facts) continue;
+		const mine = links
+			.filter((link) => orgs.has(link.org_id))
+			// Tied straight to this organization first, then current before past.
+			.sort(
+				(a, b) =>
+					Number(b.org_id === rootId) - Number(a.org_id === rootId) ||
+					Number(b.is_current) - Number(a.is_current)
+			);
+		const seen = new Set<string>();
+		const people = mine.filter((link) => !seen.has(link.person_id) && seen.add(link.person_id));
+		shown.set(rootId, people.slice(0, ENTRY_PEOPLE_SHOWN));
+		facts.people_total = people.length;
+	}
+	const names = await readEntryNames(client, userId, [
+		...[...shown.values()].flatMap((rows) => rows.map((row) => row.person_id)),
+		...up.filter((node) => node.depth > 0).map((node) => node.org_id)
+	]);
+	for (const [rootId, rows] of shown) {
+		const facts = out.get(rootId)!;
+		facts.people = rows.flatMap((row) => {
+			const person = names.get(row.person_id);
+			return person
+				? [
+						{
+							id: row.person_id,
+							name: person.name,
+							...(row.title ? { title: row.title.slice(0, 120) } : {}),
+							current: row.is_current
+						}
+					]
+				: [];
+		});
+	}
+	// Nearest first, so the three a card shows are the closest ones.
+	for (const node of [...up].sort((a, b) => a.depth - b.depth)) {
+		if (node.depth === 0) continue;
+		pushUnique(out.get(node.root_id)?.part_of ?? [], names.get(node.org_id)?.name);
+	}
 }
 
 /** The part of the knowledge store the entry pool lists with. */

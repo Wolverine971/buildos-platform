@@ -8,6 +8,9 @@
 	says what the entries share and where they differ. The button says exactly what happens.
 	An entry that can't be merged says why
 	under it, before and after you try. Mount it only while open (the parent wraps it in {#if}).
+	"Not the same, but connected?" (tasker 174): two organizations (or two places) that look alike
+	are often one inside the other. "File under" keeps both, files the others under the kept one,
+	and stops the app asking about them again. It never merges, and its toast has Undo.
 -->
 <script lang="ts">
 	import Modal from '$lib/components/ui/Modal.svelte';
@@ -17,11 +20,13 @@
 		AlertTriangle,
 		ChevronDown,
 		ChevronRight,
+		FolderTree,
 		GitMerge,
 		Loader2,
 		Plus,
 		Search
 	} from '$lib/icons/lucide';
+	import { toastService } from '$lib/stores/toast.store';
 	import {
 		KIND_ICON,
 		KIND_LABEL,
@@ -70,6 +75,8 @@
 	/** Entries opened up ("Details"). */
 	let opened = $state.raw<Set<string>>(new Set());
 	let answering = $state(false);
+	/** "File under" is running. */
+	let filing = $state(false);
 
 	let query = $state('');
 	let results = $state<KnowledgeEntitySummary[]>([]);
@@ -102,6 +109,14 @@
 			ids.length >= 2 &&
 			entries.length === ids.length &&
 			entries.every((entry) => ids.includes(entry.id) && !left.has(entry.id))
+	);
+	/**
+	 * "Not the same, but connected?": the entries that would fold in can be filed under the kept
+	 * one instead. Organizations under an organization, places under a place (`folding` already
+	 * holds only entries of the kept one's kind).
+	 */
+	const canFile = $derived(
+		Boolean(keep && folding.length && (keep.kind === 'org' || keep.kind === 'place'))
 	);
 	const title = $derived(
 		entries.length < 2 && keep ? `Merge ${keep.name} with…` : 'Merge entries'
@@ -268,7 +283,7 @@
 
 	async function merge(event: SubmitEvent) {
 		event.preventDefault();
-		if (!keep || !folding.length || selectionConflicts || merging || loading) return;
+		if (!keep || !folding.length || selectionConflicts || merging || filing || loading) return;
 		merging = true;
 		error = null;
 		failures = {};
@@ -292,6 +307,81 @@
 		} finally {
 			merging = false;
 		}
+	}
+
+	/** Keep them apart and file the others under the kept one. Never merges. */
+	async function fileUnder() {
+		if (!keep || !canFile || filing || merging || loading) return;
+		// Held here: a parent may unmount this dialog from inside `onDifferent`.
+		const close = onClose;
+		const parent = { id: keep.id, name: keep.name };
+		const children = folding.map((entry) => ({ id: entry.id, name: entry.name }));
+		// The review's own "different" answer covers every entry it opened with: use it only when
+		// that is exactly what is being filed. Otherwise answer for these entries alone.
+		const answerReview =
+			canAnswerDifferent && children.length === entries.length - 1 ? onDifferent : undefined;
+		const quote = (names: string[]) => `"${names.join('", "')}"`;
+		/** Links made here, for Undo. */
+		const created: string[] = [];
+		const filed: string[] = [];
+		let added = 0;
+		filing = true;
+		error = null;
+		try {
+			for (const child of children) {
+				const result = await knowledgeApi.addFacts(child.id, [
+					{ predicate: 'part_of', object_id: parent.id }
+				]);
+				added += result.facts.added;
+				for (const link of result.links ?? []) created.push(link.fact_id);
+				filed.push(child.name);
+			}
+		} catch (err) {
+			// The server's reason reads as is ("that would make a loop"). Stay open.
+			const reason = err instanceof Error ? err.message : 'Could not file that.';
+			error = filed.length
+				? `${reason} ${quote(filed)} ${filed.length === 1 ? 'was' : 'were'} filed before this stopped.`
+				: reason;
+			filing = false;
+			return;
+		}
+		// What others are filed under is worth keeping on your list (fails harmlessly for a
+		// shared entry), and the app should not ask whether these are the same again.
+		await knowledgeApi.update(parent.id, { circle: 'inner' }).catch(() => {});
+		try {
+			if (answerReview) await answerReview();
+			else
+				await knowledgeApi.markDifferent([parent.id, ...children.map((child) => child.id)]);
+		} catch {
+			// The links are saved; at worst the question comes up once more.
+		}
+		const names = quote(children.map((child) => child.name));
+		if (added > 0) {
+			toastService.success(`Filed ${names} under "${parent.name}"`, {
+				duration: 8000,
+				...(created.length
+					? {
+							action: {
+								label: 'Undo',
+								onClick: () =>
+									void Promise.all(
+										created.map((id) => knowledgeApi.deleteFact(id))
+									).catch((err) =>
+										toastService.error(
+											err instanceof Error ? err.message : 'Could not undo'
+										)
+									)
+							}
+						}
+					: {})
+			});
+		} else {
+			toastService.info(
+				`${names} ${children.length === 1 ? 'is' : 'are'} already filed under "${parent.name}"`
+			);
+		}
+		filing = false;
+		close();
 	}
 
 	async function different() {
@@ -494,6 +584,34 @@
 				</button>
 			{/if}
 
+			{#if keep && canFile}
+				<!-- Its own bordered row, apart from the Merge button: this keeps every entry. -->
+				<div
+					class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-border p-3"
+				>
+					<p class="text-sm text-muted-foreground">Not the same, but connected?</p>
+					<button
+						type="button"
+						class="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-left text-sm font-medium text-foreground pressable hover:bg-muted disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+						disabled={filing || merging || answering || loading}
+						onclick={() => void fileUnder()}
+					>
+						{#if filing}
+							<Loader2 class="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+						{:else}
+							<FolderTree
+								class="h-4 w-4 shrink-0 text-muted-foreground"
+								aria-hidden="true"
+							/>
+						{/if}
+						<span class="min-w-0"
+							>{folding.length === 1
+								? `File ${folding[0]!.name} under ${keep.name}`
+								: `File under ${keep.name}`}</span
+						>
+					</button>
+				</div>
+			{/if}
 			{#if keep && folding.length}
 				<p
 					class="flex items-start gap-2 rounded-md bg-muted/60 p-3 text-sm text-foreground"
@@ -529,7 +647,7 @@
 				<button
 					type="button"
 					class="mr-auto rounded-md border border-border px-3 py-2 text-sm text-foreground pressable hover:bg-muted disabled:opacity-60"
-					disabled={answering || merging || loading}
+					disabled={answering || merging || filing || loading}
 					onclick={() => void different()}
 					>{entries.length > 2
 						? 'All different'
@@ -546,7 +664,12 @@
 			<button
 				type="submit"
 				class="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium text-accent-foreground pressable disabled:opacity-60"
-				disabled={!keep || !folding.length || selectionConflicts || merging || loading}
+				disabled={!keep ||
+					!folding.length ||
+					selectionConflicts ||
+					merging ||
+					filing ||
+					loading}
 			>
 				{#if merging}
 					<Loader2 class="h-4 w-4 animate-spin" aria-hidden="true" />

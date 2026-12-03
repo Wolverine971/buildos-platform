@@ -45,7 +45,8 @@ export const KNOWLEDGE_CONNECTION_WHERE_KEYS = [
 	'in_records',
 	'via',
 	'related_to',
-	'bridge_to'
+	'bridge_to',
+	'connected_to'
 ] as const;
 
 type ReadOptions = { hideContacts?: boolean };
@@ -122,8 +123,17 @@ function parseConnectionQuery(args: Record<string, unknown>): ParsedConnectionQu
 		limit = parsed;
 	}
 
+	const connectedTo = textList(where.connected_to, 'where.connected_to');
+	const knownOnly = start.known_by_me === true || where.known_by_me === true;
 	const filters: KnowledgeConnectionFilters = {
-		scope: start.known_by_me === true || where.known_by_me === true ? 'known' : 'world',
+		// "Connected to" counts everyone the organization's card counts, so it sets no scope
+		// of its own (the reader then looks at every person the user can see).
+		...(knownOnly
+			? { scope: 'known' as const }
+			: connectedTo?.length
+				? {}
+				: { scope: 'world' as const }),
+		connected_to: connectedTo,
 		company: textList(where.company, 'where.company'),
 		employment: text(where.employment, 'where.employment') as
 			| KnowledgeConnectionFilters['employment']
@@ -239,9 +249,27 @@ function compactPerson(person: KnowledgeConnectionPerson): Record<string, unknow
 		...(person.projects ? { projects: person.projects } : {}),
 		...(person.email ? { email: person.email } : {}),
 		...(person.phone ? { phone: person.phone } : {}),
-		...(person.bridge ? { leads_via: person.bridge } : {})
+		...(person.bridge ? { leads_via: person.bridge } : {}),
+		// connected_to: why this person counts, in words the model can repeat.
+		...(person.connected?.length
+			? {
+					connected: person.connected.map((tie) => ({
+						how: TIE_WORDS[tie.how],
+						org: tie.org,
+						org_id: tie.org_id,
+						...(tie.title ? { title: tie.title } : {}),
+						...(tie.current ? {} : { past: true })
+					}))
+				}
+			: {})
 	};
 }
+
+const TIE_WORDS = {
+	works_at: 'works at',
+	member_of: 'was part of',
+	educated_at: 'studied at'
+} as const;
 
 /**
  * Why nobody is in the pool, in the terms the caller asked in, so the model says "nobody you
@@ -258,6 +286,10 @@ function nobodyNote(filters: KnowledgeConnectionFilters): string {
 	const asked: string[] = [];
 	if (filters.company?.length || filters.company_ids?.length)
 		asked.push(`is recorded at ${filters.company?.join(' or ') ?? 'that company'}${jobs}`);
+	if (filters.connected_to?.length || filters.connected_to_ids?.length)
+		asked.push(
+			`is tied to ${filters.connected_to?.join(' or ') ?? 'that organization'} or anything filed under it (a job there at any time, "was part of", or studied there)`
+		);
 	if (filters.title?.length) asked.push(`has a title with ${filters.title.join(' or ')}`);
 	if (filters.via) asked.push(`is known via ${filters.via}`);
 	if (filters.in_records?.length)

@@ -2,6 +2,10 @@
 import { requireTestValue } from '$lib/test-helpers/require-test-value';
 import { createHash } from 'crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BuildosRemoteMcpClient } from '../../../../../../packages/buildos-mcp-server/src/client';
+import { FakeDb } from './cross-user-isolation.test-helpers';
+import * as adminClient from '$lib/supabase/admin';
+import { PATCH as patchCaller } from '../../../routes/api/agent-call/callers/+server';
 
 // Spies for the two collaborators that touch the database. The connector test
 // owns the MCP protocol layer (auth dispatch, response shaping, error codes);
@@ -422,6 +426,113 @@ describe('BuildOS MCP connector endpoint helpers', () => {
 	});
 
 	describe('scope-based tool visibility', () => {
+		it('lets the same connected MCP client discover the import action after a grant and lose it after revocation', async () => {
+			const token = 'bo_at_table_import_fixture';
+			const callerId = '98a70786-71ab-4a48-8d53-c654deeec550';
+			const admin = new FakeDb({
+				users: [{ id: 'owner', deletion_status: null }],
+				external_agent_callers: [
+					{ id: callerId, user_id: 'owner', status: 'trusted', policy: {} }
+				],
+				agent_oauth_grants: [
+					{
+						id: 'grant',
+						status: 'active',
+						scope_mode: 'read_write',
+						allowed_ops: ['onto.edge.link']
+					}
+				],
+				agent_oauth_access_tokens: [
+					{
+						id: 'credential',
+						grant_id: 'grant',
+						external_agent_caller_id: callerId,
+						user_id: 'owner',
+						token_hash: createHash('sha256').update(token).digest('hex'),
+						resource: MCP_URL.href,
+						scope: 'buildos.read buildos.write',
+						expires_at: new Date(Date.now() + 3600000).toISOString()
+					}
+				]
+			});
+			const connect = (profile?: string) =>
+				new BuildosRemoteMcpClient(
+					{ baseUrl: MCP_URL.origin, token, profile },
+					(input, init) =>
+						handleBuildosMcpPost({
+							admin,
+							request: new Request(input, init),
+							url: new URL(input)
+						})
+				);
+			const client = connect();
+			const importAction = { name: 'create_onto_table' };
+			expect((await client.listTools()).tools).not.toContainEqual(
+				expect.objectContaining(importAction)
+			);
+			// The SQL operation itself is covered against Postgres by
+			// connector_table_create_permission.check.sql. Exercise both HTTP handlers here.
+			admin.rpcs.set_connector_table_create_permission = (args) => {
+				expect(args.p_caller_id).toBe(callerId);
+				expect(args.p_user_id).toBe('owner');
+				admin.table('agent_oauth_grants')[0]!.allowed_ops = args.p_enabled
+					? ['onto.edge.link', 'onto.table.create']
+					: ['onto.edge.link'];
+				return { data: 'saved', error: null };
+			};
+			const setPermission = async (enabled: boolean) => {
+				const spy = vi
+					.spyOn(adminClient, 'createAdminSupabaseClient')
+					.mockReturnValue(admin as never);
+				try {
+					const response = await patchCaller({
+						locals: { safeGetSession: async () => ({ user: { id: 'owner' } }) },
+						request: new Request(MCP_URL.origin + '/api/agent-call/callers', {
+							method: 'PATCH',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({
+								caller_id: callerId,
+								allow_table_create: enabled
+							})
+						})
+					} as unknown as Parameters<typeof patchCaller>[0]);
+					expect(response.status).toBe(200);
+					expect((await response.json()).data).toEqual({ enabled });
+				} finally {
+					spy.mockRestore();
+				}
+			};
+			await setPermission(true);
+			const tools = (await client.listTools()).tools;
+			expect(tools).toContainEqual(
+				expect.objectContaining({
+					...importAction,
+					title: 'Create or import a table',
+					inputSchema: expect.objectContaining({
+						properties: expect.objectContaining({
+							csv: expect.objectContaining({ type: 'string' })
+						})
+					}),
+					annotations: expect.objectContaining({ readOnlyHint: false })
+				})
+			);
+			expect(tools).toContainEqual(expect.objectContaining({ name: 'link_onto_entities' }));
+			expect(tools).not.toContainEqual(
+				expect.objectContaining({ name: 'update_onto_table_rows' })
+			);
+			expect((await connect('chatgpt_data_app').listTools()).tools).toHaveLength(2);
+			const credential = admin.table('agent_oauth_access_tokens')[0]!;
+			credential.scope = 'buildos.read';
+			expect((await client.listTools()).tools).not.toContainEqual(
+				expect.objectContaining(importAction)
+			);
+			credential.scope = 'buildos.read buildos.write';
+			await setPermission(false);
+			expect((await client.listTools()).tools).not.toContainEqual(
+				expect.objectContaining(importAction)
+			);
+		});
+
 		it('hides the write bundle from tools/list under a read-only grant', async () => {
 			const response = await mcpPost(
 				staticKeyAdmin({ scope_mode: 'read_only' }),

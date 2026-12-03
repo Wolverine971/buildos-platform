@@ -123,6 +123,18 @@ export const PATCH: RequestHandler = async (event) => {
 			undefined,
 			getSecurityEventLogOptions(platform)
 		);
+		if ('allow_table_create' in body) {
+			if (typeof body.allow_table_create !== 'boolean' || Object.keys(body).length !== 2) {
+				return ApiResponse.badRequest('Send caller_id and a boolean allow_table_create');
+			}
+			return ApiResponse.success(
+				await service.setTableCreatePermissionForUser(
+					user.id,
+					callerId,
+					body.allow_table_create
+				)
+			);
+		}
 		return ApiResponse.success(await service.updatePermissionsForUser(user.id, callerId, body));
 	} catch (error) {
 		return provisioningErrorResponse(event, error, 'agent_call.callers.permissions.update');

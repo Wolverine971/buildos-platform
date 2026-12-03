@@ -137,6 +137,13 @@
   `&& supabase migration repair` after a pipe: grep the output for `ERROR` first. A failed apply
   recorded as applied is undone with `supabase migration repair --status reverted <v> --linked`.
 - `db:rehearse` is schema-only: check SQL must seed its own vocabulary rows.
+- `pnpm db:rehearse` fails with `pg_dump … No route to host` when the network has no IPv6 route
+  (the direct database host is IPv6 only) and the 24 h snapshot has expired. Reuse the saved
+  one with `--max-age-hours 72`; the first line of output lists which newer migrations it lacks.
+  The production dry run (final `COMMIT` swapped for `ROLLBACK`) is then the proof that counts.
+- `supabase db query --linked` can answer `502 Bad gateway` for a minute (Supabase's API, not the
+  database). Wait and retry. If the 502 came from the query step of a real apply, check what
+  exists before running the file again: it may have run.
 - `supabase db query -f` with several statements prints only the last result. One SELECT per file.
 - The disposable rehearsal creates a bare `service_role`. In rollback-only fixtures that exercise it,
   use `ALTER ROLE service_role BYPASSRLS` inside the transaction to match hosted permissions.
@@ -175,6 +182,11 @@
   cost otherwise).
 - `packages/twilio-service` calls Twilio's REST API with `fetch` (no SDK). A real send and a
   signed webhook have not been exercised.
+- People filters (`readKnowledgeConnections`) read three more database functions first
+  (`knowledge_orgs_matching`, `knowledge_org_tree`, `knowledge_org_people`) whenever a company,
+  bridge or "connected to" filter is sent. A test fake that answers every `rpc` the same way, or
+  counts calls, needs them answered `{ code: 'PGRST202' }` ("not in this database"), which keeps
+  the old one-call path.
 - `apps/worker/scripts/*.ts` (tsx) import shared packages from their built `dist/`, not `src/`.
   Rebuild the package (`pnpm exec tsup` in it) before a paid run that exercises a `src` change,
   and grep `dist/` for a string from the edit. Vitest reads `src`, so tests pass while the script

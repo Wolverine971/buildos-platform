@@ -251,7 +251,16 @@ describe('tool surface size report', () => {
 		// RE-BASELINED 2026-11-29 (build requests): create_onto_project's build_request
 		// flag (see the per-tool note above). No new tool. Measured 78,578 -> 78,910
 		// chars (+332). Cap at measured + ~0.3%.
-		expect(global?.totalChars).toBeLessThanOrEqual(79_150);
+		// RE-BASELINED 2026-12-02 (tasker 174, organizations filed under organizations):
+		// query_knowledge gained where.connected_to (everyone tied to an organization or to
+		// anything filed under it, by any tie), and the "was part of" link (member_of) joined
+		// the three predicate lists (+197 chars together). No new tool. Measured 79,295 chars
+		// global and 89,122 project; the rest of the move from 78,910 is drift since the last
+		// note. Cap at measured + ~0.3%. The project cap below still holds.
+		process.stderr.write(
+			`WEB tool surface: global=${global?.totalChars} project=${project?.totalChars} project_create=${projectCreate?.totalChars}\n`
+		);
+		expect(global?.totalChars).toBeLessThanOrEqual(79_530);
 		// Reviewed 2026-09-05 against the previous signed snapshot: +838 for
 		// contract reference/null handling, +321 for typed task estimates, +396
 		// for get_onto_document_details, +1,190 for link_onto_entities. These

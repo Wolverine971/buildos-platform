@@ -37,6 +37,11 @@ import {
 	type ContactFileSummary,
 	type ParsedContactFile
 } from '@buildos/shared-agent-ops/knowledge';
+import type {
+	KnowledgeOrgContext,
+	KnowledgeOrgContextPerson,
+	KnowledgeOrgTie
+} from '@buildos/shared-agent-ops/knowledge';
 import { requireApiData } from '$lib/utils/api-client-helpers';
 import type { ResearchTrayPayload } from './research-tray';
 import type { EntityShares } from './sharing-types';
@@ -69,6 +74,7 @@ export type {
 	KnowledgeCleanupSimilar,
 	KnowledgeSource
 };
+export type { KnowledgeOrgContext, KnowledgeOrgContextPerson, KnowledgeOrgTie };
 export type KnowledgeMergeEntry = KnowledgeMergePreviewEntry;
 export interface KnowledgeNameMention {
 	id: string;
@@ -433,9 +439,21 @@ export const knowledgeApi = {
 			qualifiers?: Record<string, unknown>;
 		}>
 	) {
-		return call<{ facts: { added: number; existing: number } }>(
-			`/api/knowledge/entities/${id}/facts`,
-			json({ facts })
+		return call<{
+			facts: { added: number; existing: number };
+			problems?: Array<{ fact?: number; message: string }>;
+			/** Links to other entries that are saved now, with the ids Undo needs. */
+			links?: Array<{ predicate: string; object_id: string; fact_id: string }>;
+		}>(`/api/knowledge/entities/${id}/facts`, json({ facts }));
+	},
+	/**
+	 * What sits around an entry: for an organization the paths up, the tree down and everyone
+	 * tied to it or to anything under it; for a person the organizations they are tied to.
+	 */
+	tree(id: string, offset = 0, signal?: AbortSignal) {
+		return call<KnowledgeOrgContext>(
+			`/api/knowledge/entities/${id}/tree${offset ? `?offset=${offset}` : ''}`,
+			{ signal }
 		);
 	},
 	setFactStatus(id: string, status: 'active' | 'retracted' | 'disputed') {
@@ -828,6 +846,7 @@ export function addablePredicates(
 		{ key: 'alias', label: 'Also known as', kinds: KIND_ORDER, entity: null },
 		{ key: 'note', label: 'Note', kinds: KIND_ORDER, entity: null },
 		{ key: 'works_at', label: 'Works at', kinds: ['person'], entity: ['org'] },
+		{ key: 'member_of', label: 'Was part of', kinds: ['person'], entity: ['org'] },
 		{
 			key: 'owns',
 			label: 'Owns',

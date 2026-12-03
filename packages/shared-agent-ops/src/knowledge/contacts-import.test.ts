@@ -266,7 +266,8 @@ describe('vocabulary', () => {
 			'20261116230000_knowledge_graph.sql',
 			'20261118120000_knowledge_educated_at.sql',
 			'20261121231933_knowledge_linkedin_import.sql',
-			'20261201040007_knowledge_identity_evidence.sql'
+			'20261201040007_knowledge_identity_evidence.sql',
+			'20261203020000_knowledge_member_of.sql'
 		]
 			.map((file) =>
 				readFileSync(

@@ -8,6 +8,7 @@ import type { RequestHandler } from './$types';
 import { isKnowledgeKind, type KnowledgeWriteBatch } from '@buildos/shared-agent-ops/knowledge';
 import { ApiResponse } from '$lib/utils/api-response';
 import {
+	knowledgeDb,
 	knowledgeErrorResponse,
 	knowledgeStoreFor,
 	UUID_PATTERN
@@ -76,7 +77,35 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		if (receipt.problems.length && !receipt.facts.added && !receipt.facts.existing) {
 			return ApiResponse.badRequest(receipt.problems[0]!.message);
 		}
-		return ApiResponse.success({ facts: receipt.facts, problems: receipt.problems });
+		// Links to other entries come back with their ids, so the page can offer Undo and mark
+		// what was linked to as kept. `object_new` entries are named by the ref given above.
+		const created = new Map(receipt.entities.map((entity) => [entity.ref, entity.id]));
+		const objectIds = [
+			...new Set(
+				inputs.flatMap((fact, i) => {
+					const id = fact.object_new?.name?.trim()
+						? created.get(`new${i}`)
+						: fact.object_id;
+					return id && UUID_PATTERN.test(id) ? [id] : [];
+				})
+			)
+		];
+		let links: Array<{ predicate: string; object_id: string; fact_id: string }> = [];
+		if (objectIds.length) {
+			const { data } = await knowledgeDb(locals.supabase)
+				.from('knowledge_facts')
+				.select('id, predicate, object_entity_id')
+				.eq('entity_id', params.id)
+				.eq('owner_user_id', user.id)
+				.in('object_entity_id', objectIds)
+				.in('status', ['active', 'suggested', 'disputed']);
+			links = ((data ?? []) as Array<Record<string, string>>).map((row) => ({
+				predicate: row.predicate!,
+				object_id: row.object_entity_id!,
+				fact_id: row.id!
+			}));
+		}
+		return ApiResponse.success({ facts: receipt.facts, problems: receipt.problems, links });
 	} catch (error) {
 		return knowledgeErrorResponse(error, 'Could not save that');
 	}

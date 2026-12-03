@@ -319,6 +319,19 @@ export const KNOWLEDGE_PREDICATES: readonly KnowledgePredicateDefinition[] = [
 		205
 	),
 	p(
+		'member_of',
+		'Was part of',
+		'Members',
+		'The person belonged to this unit, course, team or group (an organization) without it being their employer. Use qualifiers for role and years.',
+		'entity',
+		['person'],
+		['org'],
+		'many',
+		[],
+		['role', 'start', 'end'],
+		207
+	),
+	p(
 		'knows',
 		'Knows',
 		'Known by',

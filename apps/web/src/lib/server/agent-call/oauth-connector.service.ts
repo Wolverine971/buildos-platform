@@ -322,9 +322,15 @@ function scopeModeFromScopes(scopes: readonly BuildosAgentOAuthScope[]): AgentCa
 	return scopes.includes('buildos.write') ? 'read_write' : 'read_only';
 }
 
-function allowedOpsForScopes(scopes: readonly BuildosAgentOAuthScope[]): BuildosAgentAllowedOp[] {
+function allowedOpsForScopes(
+	scopes: readonly BuildosAgentOAuthScope[],
+	allowTableCreate = false
+): BuildosAgentAllowedOp[] {
 	return scopeModeFromScopes(scopes) === 'read_write'
-		? [...BUILDOS_OAUTH_READ_WRITE_OPS]
+		? [
+				...BUILDOS_OAUTH_READ_WRITE_OPS,
+				...(allowTableCreate ? ['onto.table.create' as const] : [])
+			]
 		: [...BUILDOS_AGENT_READ_OPS];
 }
 
@@ -878,6 +884,7 @@ export async function approveOAuthAuthorization(params: {
 	userId: string;
 	authorizationRequest: OAuthAuthorizationRequest;
 	scopeMode: AgentCallScope['mode'];
+	allowTableCreate?: boolean;
 	allowedProjectIds?: string[];
 	projectScopeMode?: BuildosAgentProjectScopeMode;
 	securityEventOptions?: SecurityEventLogOptions;
@@ -914,7 +921,7 @@ export async function approveOAuthAuthorization(params: {
 
 	const scope: AgentCallScope = {
 		mode: scopeModeFromScopes(normalizedScopes),
-		allowed_ops: allowedOpsForScopes(normalizedScopes),
+		allowed_ops: allowedOpsForScopes(normalizedScopes, params.allowTableCreate),
 		...(allowedProjectIds === undefined ? {} : { project_ids: allowedProjectIds })
 	};
 	const caller = await createOrUpdateOAuthCaller({

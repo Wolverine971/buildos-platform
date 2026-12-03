@@ -25,12 +25,15 @@
 		project,
 		inside = [],
 		size = 'lg',
+		bar = false,
 		look: given
 	}: {
 		project: Pick<ProjectListSummary, 'id' | 'name' | 'emoji'>;
 		/** Sub-projects; any gives the tile a folder tab. */
 		inside?: readonly ProjectListSummary[];
 		size?: Size;
+		/** The task bar on a mid-size tile too (the full-size tile always carries it). */
+		bar?: boolean;
 		/** Defaults to the look ProjectDesktop computed for this project. */
 		look?: TileLook;
 	} = $props();
@@ -38,7 +41,7 @@
 	const lookUp = getDesktopLook();
 	const look = $derived(given ?? lookUp(project.id));
 	const folder = $derived(inside.length > 0);
-	const full = $derived(size === 'lg' && Boolean(look));
+	const full = $derived((size === 'lg' || (size === 'md' && bar)) && Boolean(look));
 	/** Two emojis read at tile sizes; the dock and pickers have room for one. */
 	const glyphs = $derived.by(() => {
 		const emoji = project.emoji;

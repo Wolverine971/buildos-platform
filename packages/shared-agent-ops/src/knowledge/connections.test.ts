@@ -132,6 +132,127 @@ describe('readKnowledgeConnections', () => {
 	});
 });
 
+// Organizations filed under organizations (tasker 174): the tree is read first, then the
+// people filters get the ids it found. The tree itself is proven by
+// supabase/tests/knowledge_org_tree.check.sql.
+describe('readKnowledgeConnections follows nesting', () => {
+	const CHILD = '55555555-5555-4555-8555-555555555555';
+	const MISSING = { code: 'PGRST202', message: 'Could not find the function' };
+
+	/** A database that answers each function by name, and names for `knowledge_entities`. */
+	function nested(answers: Record<string, unknown>, names: Array<Record<string, unknown>> = []) {
+		const table = () => {
+			const query: Record<string, unknown> = {};
+			for (const method of ['select', 'in', 'eq', 'or']) query[method] = vi.fn(() => query);
+			query.then = (resolve: (value: unknown) => unknown) =>
+				resolve({ data: names, error: null });
+			return query;
+		};
+		return {
+			from: vi.fn(table),
+			rpc: vi.fn(async (fn: string) =>
+				fn in answers ? { data: answers[fn], error: null } : { data: null, error: MISSING }
+			)
+		};
+	}
+	const filtersSent = (db: { rpc: ReturnType<typeof vi.fn> }) =>
+		db.rpc.mock.calls.find((call) => call[0] === 'knowledge_connections')?.[1].p_filters;
+	const TREE = [
+		{ root_id: ORG, org_id: ORG, parent_id: null, depth: 0 },
+		{ root_id: ORG, org_id: CHILD, parent_id: ORG, depth: 1 }
+	];
+
+	it('a company filter also looks inside everything filed under the company', async () => {
+		const db = nested({
+			knowledge_orgs_matching: [{ org_id: ORG, name: 'Recon' }],
+			knowledge_org_tree: TREE,
+			knowledge_connections: { people: [], total: 0 }
+		});
+		await readKnowledgeConnections(db, USER, { company: ['Recon'], employment: 'any' });
+		expect(filtersSent(db)).toEqual({
+			company: ['Recon'],
+			company_ids: [ORG, CHILD],
+			employment: 'any'
+		});
+		expect(db.rpc).toHaveBeenCalledWith('knowledge_org_tree', {
+			p_roots: [ORG],
+			p_viewer: USER,
+			p_up: false
+		});
+	});
+
+	it('a company filter is unchanged while the tree is not in the database', async () => {
+		const db = nested({ knowledge_connections: { people: [], total: 0 } });
+		await readKnowledgeConnections(db, USER, { company: ['Recon'], bridge_to_ids: [ORG] });
+		expect(filtersSent(db)).toEqual({ company: ['Recon'], bridge_to_ids: [ORG] });
+	});
+
+	it('connected_to becomes the people tied to the organization or anything under it', async () => {
+		const db = nested(
+			{
+				knowledge_orgs_matching: [{ org_id: ORG, name: 'Recon' }],
+				knowledge_org_tree: TREE,
+				knowledge_org_people: [
+					{
+						person_id: PERSON,
+						org_id: CHILD,
+						predicate: 'member_of',
+						is_current: true,
+						title: null
+					}
+				],
+				knowledge_connections: { people: [{ id: PERSON, name: 'Ben' }], total: 1 }
+			},
+			[{ id: CHILD, kind: 'org', name: 'BRC', summary: null }]
+		);
+		const result = await readKnowledgeConnections(db, USER, {
+			connected_to: ['Recon'],
+			employment: 'current'
+		});
+		// The caller's words never reach the function; the people they mean do, at every scope.
+		expect(filtersSent(db)).toEqual({
+			scope: 'all',
+			person_ids: [PERSON],
+			employment: 'current'
+		});
+		expect(db.rpc).toHaveBeenCalledWith('knowledge_org_people', {
+			p_org_ids: [ORG, CHILD],
+			p_viewer: USER
+		});
+		expect(result.people[0]!.connected).toEqual([
+			{ how: 'member_of', org_id: CHILD, org: 'BRC', current: true }
+		]);
+	});
+
+	it('connected_to that means nobody answers empty without asking for everyone', async () => {
+		const db = nested({
+			knowledge_orgs_matching: [],
+			knowledge_org_tree: [],
+			knowledge_org_people: [],
+			knowledge_connections: { people: [{ id: PERSON, name: 'Everyone' }], total: 1 }
+		});
+		const result = await readKnowledgeConnections(db, USER, { connected_to: ['Nowhere'] });
+		expect(result).toMatchObject({ people: [], total: 0 });
+		expect(filtersSent(db)).toBeUndefined();
+	});
+
+	it('connected_to says so plainly while the tree is not in the database', async () => {
+		const db = nested({ knowledge_connections: { people: [], total: 0 } });
+		await expect(
+			readKnowledgeConnections(db, USER, { connected_to_ids: [ORG] })
+		).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+		expect(filtersSent(db)).toBeUndefined();
+	});
+
+	it('refuses a bad connected_to id before any read', async () => {
+		const db = nested({});
+		await expect(
+			readKnowledgeConnections(db, USER, { connected_to_ids: ['nope'] })
+		).rejects.toMatchObject({ code: 'INVALID' });
+		expect(db.rpc).not.toHaveBeenCalled();
+	});
+});
+
 describe('describeKnowledgeConnectionGaps', () => {
 	it('says nothing when the question needs no thin data', () => {
 		expect(describeKnowledgeConnectionGaps(THIN, { filters: { scope: 'known' } })).toEqual([]);

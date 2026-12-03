@@ -114,3 +114,30 @@ export function relativeDay(value: string | null | undefined, now = Date.now()):
 	if (days < 730) return `${Math.round(days / 30)} months ago`;
 	return `${Math.round(days / 365)} years ago`;
 }
+
+/** How many nested projects a closed parent box shows as small tiles. */
+export const FAMILY_PEEK = 4;
+
+export type FamilyRow<T> = {
+	/** Nested projects drawn in the box, in order. */
+	shown: T[];
+	/** Tiles the box takes across the grid; `null` when it needs the full width and wraps inside. */
+	span: number | null;
+};
+
+/**
+ * A parent's box on the desktop. Closed, it is always two tiles wide: the parent, then one
+ * section holding up to four of its nested projects as small tiles (only those passing the
+ * current filters). Opened, every nested project gets a tile of its own, plus "Show less".
+ * `columns` is how many tiles fit across, so the box never asks for more room than there is.
+ */
+export function familyRow<T>(
+	inside: readonly T[],
+	matches: (child: T) => boolean,
+	columns: number,
+	expanded: boolean
+): FamilyRow<T> {
+	const fit = (tiles: number) => (tiles > columns ? null : tiles);
+	if (expanded) return { shown: [...inside], span: fit(inside.length + 2) };
+	return { shown: inside.filter(matches).slice(0, FAMILY_PEEK), span: fit(2) };
+}

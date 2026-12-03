@@ -279,6 +279,45 @@ async function entriesWithUserFacts(
 	return new Set(rows.filter((r) => !READER_VIA.has(r.created_via)).map((r) => r.entity_id));
 }
 
+/**
+ * Entries something else hangs from: another entry is filed under them ("part of"), a person
+ * was part of them, or someone the user placed works or studied there. Hiding one would cut a
+ * tree in half or strand a person, so losing its last mention never makes it an orphan. A
+ * reader's own "works at" guess does not count; a filing or a membership always does.
+ */
+const HOLDS_OTHERS = ['part_of', 'member_of', 'works_at', 'educated_at'];
+async function entriesOthersHangFrom(
+	db: KnowledgeDataClient,
+	userId: string,
+	ids: string[]
+): Promise<Set<string>> {
+	const rows = await inChunks(ids, async (group) => {
+		const { data, error } = await db
+			.from('knowledge_facts')
+			.select('object_entity_id, predicate, created_via')
+			.in('object_entity_id', group)
+			.eq('owner_user_id', userId)
+			.in('predicate', HOLDS_OTHERS)
+			.in('status', ['active', 'suggested']);
+		if (error) fail('Load incoming links', error);
+		return (data ?? []) as Array<{
+			object_entity_id: string;
+			predicate: string;
+			created_via: string;
+		}>;
+	});
+	return new Set(
+		rows
+			.filter(
+				(r) =>
+					r.predicate === 'part_of' ||
+					r.predicate === 'member_of' ||
+					!READER_VIA.has(r.created_via)
+			)
+			.map((r) => r.object_entity_id)
+	);
+}
+
 function readerOnly(entity: EntityInfo, invested: Set<string>): boolean {
 	return (
 		READER_VIA.has(entity.created_via) &&
@@ -889,6 +928,7 @@ export async function syncRecordMentions(
 	);
 	if (lost.length) {
 		const investedLost = await entriesWithUserFacts(db, userId, lost);
+		for (const id of await entriesOthersHangFrom(db, userId, lost)) investedLost.add(id);
 		const stillLinked = new Set(
 			(
 				await inChunks(lost, async (group) => {

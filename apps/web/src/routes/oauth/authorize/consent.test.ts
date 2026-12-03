@@ -36,6 +36,22 @@ function show(scope: string) {
 }
 
 describe('connector consent', () => {
+	it('adds the optional table permission only when selected for a writable connection', async () => {
+		show('buildos.read buildos.write offline_access');
+		const tableCheckbox = { name: /Create or import a table/i };
+		expect(screen.queryByRole('checkbox', tableCheckbox)).toBeNull();
+		await fireEvent.click(screen.getByRole('radio', { name: /Read and write/i }));
+		const checkbox = screen.getByRole('checkbox', tableCheckbox) as HTMLInputElement;
+		const submitted = () => new FormData(checkbox.form!);
+		expect(checkbox).not.toBeChecked();
+		expect(submitted().has('allow_table_create')).toBe(false);
+		await fireEvent.click(checkbox);
+		expect(submitted().get('allow_table_create')).toBe('on');
+		await fireEvent.click(screen.getByRole('radio', { name: /Read only/i }));
+		const approve = screen.getByRole('button', { name: 'Approve read-only access' });
+		expect(new FormData(approve.closest('form')!).has('allow_table_create')).toBe(false);
+	});
+
 	it('lets a collaborator approve writes for just the shared project they chose', async () => {
 		show('buildos.read buildos.write offline_access');
 		expect(
@@ -55,6 +71,7 @@ describe('connector consent', () => {
 
 	it('offers read-only approval when the client only requested reads', () => {
 		show('buildos.read offline_access');
+		expect(screen.queryByRole('checkbox', { name: /Create or import a table/i })).toBeNull();
 		expect(screen.queryByRole('radio', { name: /Read and write/i })).toBeNull();
 		expect(
 			screen.getByRole('button', { name: 'Approve read-only access' })

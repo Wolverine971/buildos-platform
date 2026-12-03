@@ -40,7 +40,9 @@ const FILTER_KEYS = [
 	'in_records',
 	'related_to',
 	'bridge_to',
-	'bridge_to_ids'
+	'bridge_to_ids',
+	'connected_to',
+	'connected_to_ids'
 ] as const satisfies ReadonlyArray<keyof KnowledgeConnectionFilters>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {

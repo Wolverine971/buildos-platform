@@ -321,7 +321,8 @@ function toMcpTool(tool: ReturnType<typeof getPublicBuildosAgentTools>[number]) 
 		// Tasker 168: ask a project member to share more of one knowledge entry.
 		tool.name === 'request_knowledge_access';
 	const write = asks || requiredScopeMode === 'read_write' || isWriteOp(op);
-	const title = titleFromToolName(tool.name);
+	const title =
+		op === 'onto.table.create' ? 'Create or import a table' : titleFromToolName(tool.name);
 
 	return {
 		name: tool.name,

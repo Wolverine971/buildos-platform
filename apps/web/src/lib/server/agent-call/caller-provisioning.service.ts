@@ -1166,6 +1166,57 @@ export class CallerProvisioningService {
 		};
 	}
 
+	async setTableCreatePermissionForUser(userId: string, callerId: string, enabled: boolean) {
+		if (!isValidUUID(callerId)) throw new CallerProvisioningError('Invalid connection id', 400);
+		const { data, error } = await this.admin.rpc('set_connector_table_create_permission', {
+			p_user_id: userId,
+			p_caller_id: callerId,
+			p_enabled: enabled,
+			p_default_key_ops: defaultAllowedOpsForMode('read_write')
+		});
+		if (error)
+			throw new CallerProvisioningError('Failed to save table access', 500, error.message);
+		switch (data) {
+			case 'saved':
+				break;
+			case 'not_found':
+				throw new CallerProvisioningError('Connector not found', 404);
+			case 'inactive':
+				throw new CallerProvisioningError('This connection is inactive.', 409);
+			case 'reconnect':
+				throw new CallerProvisioningError(
+					'Reconnect this OAuth connection and approve write access to grant table creation.',
+					409
+				);
+			case 'write_required':
+				throw new CallerProvisioningError(
+					'Enable write access on this key to grant table creation.',
+					409
+				);
+			default:
+				throw new CallerProvisioningError(
+					'Could not update this connection’s permission list.',
+					500
+				);
+		}
+		await logSecurityEvent(
+			{
+				eventType: 'agent.caller.permissions_updated',
+				category: 'agent',
+				outcome: 'success',
+				severity: 'medium',
+				actorType: 'user',
+				actorUserId: userId,
+				externalAgentCallerId: callerId,
+				targetType: 'external_agent_caller',
+				targetId: callerId,
+				metadata: { op: 'onto.table.create', enabled }
+			},
+			{ ...this.securityEventOptions, supabase: this.admin }
+		);
+		return { enabled };
+	}
+
 	async updatePermissionsForUser(
 		userId: string,
 		callerId: string,

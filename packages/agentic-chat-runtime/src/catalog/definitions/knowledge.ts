@@ -37,6 +37,7 @@ export const KNOWLEDGE_TOOL_PREDICATES = [
 	'note',
 	'works_at',
 	'educated_at',
+	'member_of',
 	'knows',
 	'connected_on',
 	'part_of',
@@ -57,6 +58,7 @@ export const KNOWLEDGE_TOOL_PREDICATES = [
 export const KNOWLEDGE_TOOL_RELATIONSHIP_PREDICATES = [
 	'works_at',
 	'educated_at',
+	'member_of',
 	'knows',
 	'part_of',
 	'located_in',
@@ -219,6 +221,11 @@ export const KNOWLEDGE_TOOL_DEFINITIONS: ChatToolDefinition[] = [
 							bridge_to: {
 								...WORDS,
 								description: 'Company names: people who lead to someone there.'
+							},
+							connected_to: {
+								...WORDS,
+								description:
+									'Organization names: anyone ever tied to it or to what is filed under it.'
 							}
 						}
 					},

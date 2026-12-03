@@ -677,6 +677,52 @@ describe('syncRecordMentions', () => {
 		expect(db.rows('knowledge_mentions')).toHaveLength(0);
 	});
 
+	it('never hides an entry that something else is filed under or was part of', async () => {
+		for (const [predicate, createdVia, kept] of [
+			['part_of', 'manual', true],
+			['member_of', 'chat', true],
+			['works_at', 'import', true],
+			// A reader's own "works at" guess is not a reason to keep the employer.
+			['works_at', 'task', false]
+		] as const) {
+			const { db, user, doc, person, link, record } = setup();
+			const valeo = person('Phil Valeo');
+			link(
+				valeo,
+				doc,
+				'…client, referred by Phil Valeo from thecadretraining.com. Key decisions…'
+			);
+			db.rows('knowledge_facts').push({
+				id: randomUUID(),
+				entity_id: randomUUID(),
+				object_entity_id: valeo.id,
+				predicate,
+				owner_user_id: user,
+				status: 'active',
+				created_via: createdVia
+			});
+			await syncRecordMentions(
+				db,
+				user,
+				{ record, fields: { content: DOC_BEFORE }, reader: [], readerComplete: false },
+				{ via: 'system' }
+			);
+			const cut = DOC_BEFORE.replace(
+				', referred by Phil Valeo from thecadretraining.com',
+				''
+			);
+			const report = await syncRecordMentions(
+				db,
+				user,
+				{ record, fields: { content: cut }, reader: [], readerComplete: false },
+				{ via: 'system' }
+			);
+			expect(report.linksRemoved.map((l) => l.name)).toEqual(['Phil Valeo']);
+			expect(report.hidden.map((h) => h.name)).toEqual(kept ? [] : ['Phil Valeo']);
+			expect(valeo.status).toBe(kept ? 'active' : 'hidden');
+		}
+	});
+
 	it('keeps an entry the user invested in, and a link the user made', async () => {
 		const { db, user, doc, person, record } = setup();
 		const valeo = person('Phil Valeo', { created_via: 'manual' });

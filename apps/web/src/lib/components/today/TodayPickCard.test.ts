@@ -94,9 +94,16 @@ const secondPick: TodayPick = {
 	task: { ...task, id: 'task-2', title: 'Email the beta list' }
 };
 
-function renderDeck(picks: TodayPick[]) {
-	const handlers = { onOpen: vi.fn(), onTaskState: vi.fn(), onAskStatus: vi.fn() };
-	const view = render(TodayPickCard, { props: { picks, time: 'afternoon', ...handlers } });
+function renderDeck(picks: TodayPick[], rememberKey: string | null = null) {
+	const handlers = {
+		onOpen: vi.fn(),
+		onTaskState: vi.fn(),
+		onAskStatus: vi.fn(),
+		onBrowse: vi.fn()
+	};
+	const view = render(TodayPickCard, {
+		props: { picks, time: 'afternoon', rememberKey, ...handlers }
+	});
 	return { ...view, handlers };
 }
 
@@ -189,7 +196,7 @@ describe('TodayPickCard', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Next suggestion' }));
 		expect(shownTitle()).toBe('Email the beta list');
 		expect(screen.getByText('2 of 3')).toBeInTheDocument();
-		expect(screen.getByText('Also today')).toBeInTheDocument();
+		expect(screen.getByText('Or this')).toBeInTheDocument();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Next suggestion' }));
 		expect(shownTitle()).toBe(askPick.title);
@@ -231,6 +238,59 @@ describe('TodayPickCard', () => {
 		// A reorder keeps you on the same item.
 		await rerender({ picks: [askPick, taskPick] });
 		expect(shownTitle()).toBe(askPick.title);
+	});
+
+	it('reports each step with its position and how it was reached', async () => {
+		const { handlers } = renderDeck([taskPick, secondPick, askPick]);
+		const card = screen.getByRole('region', { name: 'What to work on' });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Next suggestion' }));
+		await swipeBy(card, -120);
+		await fireEvent.keyDown(screen.getByRole('button', { name: 'Previous suggestion' }), {
+			key: 'ArrowLeft'
+		});
+		expect(handlers.onBrowse.mock.calls.map(([step]) => step)).toEqual([
+			{ position: 2, total: 3, via: 'button' },
+			{ position: 3, total: 3, via: 'swipe' },
+			{ position: 2, total: 3, via: 'key' }
+		]);
+	});
+
+	it('comes back to the card you were on today', async () => {
+		localStorage.clear();
+		renderDeck([taskPick, secondPick, askPick], 'deck:2026-12-02');
+		await fireEvent.click(screen.getByRole('button', { name: 'Next suggestion' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Next suggestion' }));
+		cleanup();
+
+		renderDeck([taskPick, secondPick, askPick], 'deck:2026-12-02');
+		await tick();
+		expect(shownTitle()).toBe(askPick.title);
+		cleanup();
+
+		// The saved card was finished elsewhere: land on the card that took its place.
+		renderDeck([taskPick, secondPick], 'deck:2026-12-02');
+		await tick();
+		expect(shownTitle()).toBe('Email the beta list');
+		cleanup();
+
+		// A new day starts on card 1.
+		renderDeck([taskPick, secondPick, askPick], 'deck:2026-12-03');
+		await tick();
+		expect(shownTitle()).toBe('Write launch plan');
+		localStorage.clear();
+	});
+
+	it('shows the next card peeking out only while there is a next card', async () => {
+		const { container } = renderDeck([taskPick, secondPick]);
+		const peek = () => container.querySelector('.deck-peek');
+		expect(peek()).toHaveClass('shown');
+		await fireEvent.click(screen.getByRole('button', { name: 'Next suggestion' }));
+		expect(peek()).not.toHaveClass('shown');
+		cleanup();
+
+		const single = renderDeck([taskPick]);
+		expect(single.container.querySelector('.deck-peek')).toBeNull();
 	});
 
 	it('renders nothing when there is no pick and nothing was just done', () => {

@@ -160,6 +160,7 @@ export const actions: Actions = {
 					userId: user.id,
 					authorizationRequest,
 					scopeMode,
+					allowTableCreate: form.get('allow_table_create') === 'on',
 					allowedProjectIds,
 					projectScopeMode: projectScope,
 					securityEventOptions: getSecurityEventLogOptions(platform),

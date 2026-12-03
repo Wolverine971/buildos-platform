@@ -58,6 +58,8 @@ The MCP endpoint supports three profiles:
 | `chatgpt_data_app` | `/mcp/buildos?profile=chatgpt_data_app` | Read-only `search` and `fetch` only, even if the underlying grant allows writes.                                            |
 | `local_admin`      | `/mcp/buildos?profile=local_admin`      | Full scoped surface including `skill_load`, `tool_search`, and `tool_schema`. Use only for local/admin clients you control. |
 
+To let an agent import spreadsheets into your projects, select **Create or import a table** when approving a writable connection. For an existing writable connection, go to **Profile → People & agents**, choose **Edit access** (or **Edit** for a key), open **Advanced permissions**, and save that permission. A client that refreshes its tool list will see `create_onto_table`. A connection originally approved for read-only OAuth access needs a new write approval in the AI app.
+
 ## Generate an agent key
 
 1. Go to [Profile → People & agents](/profile?tab=people#agents) and choose **Generate a key**.
@@ -290,6 +292,7 @@ Project creation is its own write op: `onto.project.create` requires `read_write
 - `onto.task.docs.create_or_attach`
 - `onto.document.create`, `onto.document.update`
 - `onto.document.tree.move`
+- `onto.table.create` exposes **Create or import a table** (`create_onto_table`) when granted.
 - `onto.project.create`, `onto.project.update`
 - `onto.goal.create`, `onto.goal.update`
 - `onto.plan.create`, `onto.plan.update`
