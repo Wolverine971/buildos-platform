@@ -501,7 +501,15 @@ describe('ProjectWorkspace edge states', () => {
 			// Back after a real absence: the snapshot catches up.
 			await fireEvent.blur(window);
 			clock.mockReturnValue(start + 61_000);
-			vi.mocked(fetch).mockResolvedValueOnce(apiResponse({ document: refreshed }));
+			// Route by URL: the Overview's Team section refreshes on return too.
+			const defaultFetch = vi.mocked(fetch).getMockImplementation();
+			vi.mocked(fetch).mockImplementation(async (input, init) =>
+				String(input).startsWith(`/api/onto/documents/${contextDocument().id}`)
+					? apiResponse({ document: refreshed })
+					: defaultFetch
+						? defaultFetch(input, init)
+						: apiResponse({})
+			);
 			await fireEvent.focus(window);
 			await waitFor(() =>
 				expect(screen.queryByText(/Out of date · last refreshed/)).not.toBeInTheDocument()

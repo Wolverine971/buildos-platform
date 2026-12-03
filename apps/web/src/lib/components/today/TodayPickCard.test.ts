@@ -2,8 +2,29 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tick } from 'svelte';
 import TodayPickCard from './TodayPickCard.svelte';
 import type { TodayPick } from './today-picks';
+
+// jsdom has no Web Animations; the card's slide-in needs a stub that finishes at once.
+Element.prototype.animate = vi.fn(() => {
+	let finish: ((event: AnimationPlaybackEvent) => void) | null = null;
+	return {
+		cancel: vi.fn(),
+		currentTime: 0,
+		finished: Promise.resolve(),
+		playState: 'finished',
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+		get onfinish() {
+			return finish;
+		},
+		set onfinish(handler: ((event: AnimationPlaybackEvent) => void) | null) {
+			finish = handler;
+			if (handler) setTimeout(() => handler({} as AnimationPlaybackEvent), 0);
+		}
+	} as unknown as Animation;
+});
 
 afterEach(() => {
 	cleanup();
@@ -60,12 +81,46 @@ function renderCard(pick: TodayPick) {
 	const handlers = {
 		onOpen: vi.fn(),
 		onTaskState: vi.fn(),
-		onAskStatus: vi.fn(),
-		onSkip: vi.fn(),
-		onShowSkipped: vi.fn()
+		onAskStatus: vi.fn()
 	};
 	render(TodayPickCard, { props: { picks: [pick], time: 'afternoon', ...handlers } });
 	return handlers;
+}
+
+const secondPick: TodayPick = {
+	...taskPick,
+	key: 'task:task-2',
+	title: 'Email the beta list',
+	task: { ...task, id: 'task-2', title: 'Email the beta list' }
+};
+
+function renderDeck(picks: TodayPick[]) {
+	const handlers = { onOpen: vi.fn(), onTaskState: vi.fn(), onAskStatus: vi.fn() };
+	const view = render(TodayPickCard, { props: { picks, time: 'afternoon', ...handlers } });
+	return { ...view, handlers };
+}
+
+const shownTitle = () => screen.getByRole('heading', { level: 2 }).textContent?.trim();
+
+/** A finger drag across the card, as a phone sends it. */
+async function swipeBy(element: HTMLElement, dx: number) {
+	const at = (type: string, x: number, time: number) => {
+		const event = new Event(type, { bubbles: true, cancelable: true });
+		Object.assign(event, {
+			pointerId: 1,
+			pointerType: 'touch',
+			isPrimary: true,
+			clientX: x,
+			clientY: 100
+		});
+		Object.defineProperty(event, 'timeStamp', { value: time });
+		element.dispatchEvent(event);
+	};
+	at('pointerdown', 200, 0);
+	at('pointermove', 200 + dx / 2, 150);
+	at('pointermove', 200 + dx, 300);
+	at('pointerup', 200 + dx, 300);
+	await tick();
 }
 
 describe('TodayPickCard', () => {
@@ -123,25 +178,65 @@ describe('TodayPickCard', () => {
 		expect(handlers.onTaskState).not.toHaveBeenCalled();
 	});
 
-	it('renders nothing when there is no pick and nothing was passed on or just done', () => {
-		const handlers = {
-			onOpen: vi.fn(),
-			onTaskState: vi.fn(),
-			onAskStatus: vi.fn(),
-			onSkip: vi.fn(),
-			onShowSkipped: vi.fn()
-		};
+	it('steps through the deck with Next and Previous, with no "Not this" button', async () => {
+		renderDeck([taskPick, secondPick, askPick]);
+
+		expect(screen.queryByRole('button', { name: 'Not this' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Previous suggestion' })).toBeNull();
+		expect(screen.getByText('1 of 3')).toBeInTheDocument();
+		expect(shownTitle()).toBe('Write launch plan');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Next suggestion' }));
+		expect(shownTitle()).toBe('Email the beta list');
+		expect(screen.getByText('2 of 3')).toBeInTheDocument();
+		expect(screen.getByText('Also today')).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Next suggestion' }));
+		expect(shownTitle()).toBe(askPick.title);
+		expect(screen.getByRole('button', { name: 'Next suggestion' })).toBeDisabled();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Previous suggestion' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Previous suggestion' }));
+		expect(shownTitle()).toBe('Write launch plan');
+		expect(screen.queryByRole('button', { name: 'Previous suggestion' })).toBeNull();
+	});
+
+	it('swipes left for the next card and right to go back, and a short drag stays put', async () => {
+		renderDeck([taskPick, secondPick]);
+		const card = screen.getByRole('region', { name: 'What to work on' });
+
+		await swipeBy(card, -20);
+		expect(shownTitle()).toBe('Write launch plan');
+
+		await swipeBy(card, -120);
+		expect(shownTitle()).toBe('Email the beta list');
+
+		// Nothing past the last card: the drag springs back.
+		await swipeBy(card, -120);
+		expect(shownTitle()).toBe('Email the beta list');
+
+		await swipeBy(card, 120);
+		expect(shownTitle()).toBe('Write launch plan');
+	});
+
+	it('moves to the card that took its place when the shown one leaves the deck', async () => {
+		const { rerender } = renderDeck([taskPick, secondPick, askPick]);
+		await fireEvent.click(screen.getByRole('button', { name: 'Next suggestion' }));
+		expect(shownTitle()).toBe('Email the beta list');
+
+		await rerender({ picks: [taskPick, askPick] });
+		expect(shownTitle()).toBe(askPick.title);
+		expect(screen.getByText('2 of 2')).toBeInTheDocument();
+
+		// A reorder keeps you on the same item.
+		await rerender({ picks: [askPick, taskPick] });
+		expect(shownTitle()).toBe(askPick.title);
+	});
+
+	it('renders nothing when there is no pick and nothing was just done', () => {
+		const handlers = { onOpen: vi.fn(), onTaskState: vi.fn(), onAskStatus: vi.fn() };
 		render(TodayPickCard, { props: { picks: [], time: 'afternoon', ...handlers } });
 		expect(screen.queryByRole('region', { name: 'What to work on' })).toBeNull();
-		cleanup();
-
-		render(TodayPickCard, {
-			props: { picks: [], time: 'afternoon', skippedCount: 2, ...handlers }
-		});
-		expect(screen.getByRole('region', { name: 'What to work on' })).toBeInTheDocument();
-		expect(
-			screen.getByRole('button', { name: 'Show the suggestions again' })
-		).toBeInTheDocument();
 		cleanup();
 
 		render(TodayPickCard, {

@@ -51,6 +51,8 @@ export interface ProjectTeamActivity {
 	projectName: string | null;
 	at: string;
 	isNew: boolean;
+	/** An agent's reads while it was also editing: left out of the everyone view. */
+	quiet: boolean;
 }
 
 export interface ProjectTeamComment {
@@ -77,6 +79,8 @@ export interface ProjectTeamSince {
 	/** Counts by item type, e.g. { document: 31, task: 18 }. */
 	byType: Record<string, number>;
 	newComments: number;
+	/** The visit predates the loaded window, so counts cover only that window. */
+	windowLimited: boolean;
 	joined: string[];
 }
 

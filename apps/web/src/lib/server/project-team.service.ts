@@ -10,6 +10,7 @@
 // is also a member of. Other members' idle agents are never listed.
 
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
+import { commentPlainText } from '$lib/utils/comment-plain-text';
 import type {
 	ProjectTeamActivity,
 	ProjectTeamAgent,
@@ -22,7 +23,14 @@ import type {
 
 export const TEAM_WINDOW_DAYS = 30;
 const LOG_LIMIT = 1500;
-const READ_LIMIT = 500;
+/** Recent project-level reads kept per agent: enough for its last look and a few lines. */
+const READS_PER_AGENT = 60;
+/** Recent single-item reads per agent, across all its projects, before matching to this one. */
+const ITEM_READS_PER_AGENT = 150;
+/** Lines kept per person, so a quiet teammate still has a history when picked. */
+const PERSON_ACTIVITY_LIMIT = 15;
+/** Comments kept per author, for the same reason. */
+const PERSON_COMMENT_LIMIT = 5;
 const COMMENT_LIMIT = 100;
 const ACTIVITY_LIMIT = 8;
 const COMMENT_SHOWN = 5;
@@ -75,6 +83,11 @@ export interface TeamReadRow {
 	user_id: string;
 	project_id: string;
 	created_at: string;
+	/** What was read, in plain words: 'the project status', 'task “Book the venue”'. */
+	label: string;
+	/** Set when the read was one item, so the line can open it. */
+	entity_type: string | null;
+	entity_id: string | null;
 }
 
 export interface TeamCallerRow {
@@ -84,6 +97,7 @@ export interface TeamCallerRow {
 	caller_key: string;
 	metadata: unknown;
 	status: string | null;
+	last_used_at: string | null;
 }
 
 interface MemberRow {
@@ -139,6 +153,47 @@ export function verbForAction(action: string): Exclude<ProjectTeamVerb, 'looked'
 
 export function isReadOp(op: string): boolean {
 	return READ_OP_SUFFIXES.some((suffix) => op.endsWith(suffix));
+}
+
+const ITEM_WORDS: Record<string, [string, string]> = {
+	task: ['task', 'tasks'],
+	document: ['doc', 'docs'],
+	plan: ['plan', 'plans'],
+	goal: ['goal', 'goals'],
+	milestone: ['milestone', 'milestones'],
+	risk: ['risk', 'risks'],
+	event: ['event', 'events']
+};
+
+/** The one item a read call was about, from its recorded entity or a document_id argument. */
+export function readItem(
+	row: Record<string, string | null>
+): { entity_type: string; entity_id: string } | null {
+	if (row.entity_id && row.entity_kind && ITEM_WORDS[row.entity_kind]) {
+		return { entity_type: row.entity_kind, entity_id: row.entity_id };
+	}
+	if (row.document_id) return { entity_type: 'document', entity_id: row.document_id };
+	return null;
+}
+
+/**
+ * A read in plain words. Op names are a structured namespace (onto.task.list,
+ * onto.project.status.get), so reading their parts is safe.
+ */
+export function readLabel(op: string, item: { type: string; title: string | null } | null): string {
+	if (item) {
+		const word = ITEM_WORDS[item.type]?.[0] ?? item.type;
+		return item.title ? `${word} “${item.title}”` : `a ${word}`;
+	}
+	if (op.endsWith('.status.get')) return 'the project status';
+	if (op.endsWith('.graph.get')) return 'the project map';
+	if (op.endsWith('.tree.get')) return 'the doc tree';
+	const parts = op.split('.');
+	const kind = parts.at(-2) ?? '';
+	if (op.endsWith('.list') && ITEM_WORDS[kind]) return `the ${ITEM_WORDS[kind][0]} list`;
+	if (op.endsWith('.search') && ITEM_WORDS[kind]) return `a search of ${ITEM_WORDS[kind][1]}`;
+	if (op.endsWith('.search')) return 'a search of the project';
+	return 'the project';
 }
 
 function ms(value: string | null | undefined): number {
@@ -206,6 +261,7 @@ export function groupActivity(
 			projectName: context.projectName(log.project_id),
 			at: log.created_at,
 			isNew: !ownEdit && Number.isFinite(context.sinceMs) && atMs > context.sinceMs,
+			quiet: false,
 			oldestMs: atMs,
 			entityIds: new Set([log.entity_id])
 		};
@@ -218,10 +274,14 @@ export function groupActivity(
 		const agentKey = `caller:${read.caller_id}`;
 		const key = ['look', agentKey, read.project_id].join('|');
 		const atMs = ms(read.created_at);
+		const thing = read.entity_id ?? read.label;
 		const current = open.get(key);
 		if (current && current.oldestMs - atMs <= GROUP_WINDOW_MS) {
 			current.oldestMs = atMs;
-			current.entityIds.add(`${current.entityIds.size}`);
+			if (!current.entityIds.has(thing)) {
+				current.entityIds.add(thing);
+				if (current.titles.length < 3) current.titles.push(read.label);
+			}
 			continue;
 		}
 		const draft: Draft = {
@@ -231,10 +291,11 @@ export function groupActivity(
 			actorName: context.actorName(read.actorId),
 			agentName: context.agentName(agentKey),
 			verb: 'looked',
-			entityType: 'project',
+			entityType: read.entity_type ?? 'project',
 			count: 1,
-			titles: [],
-			entityId: null,
+			titles: [read.label],
+			entityId: read.entity_id,
+			quiet: false,
 			projectId: read.project_id,
 			projectName: context.projectName(read.project_id),
 			at: read.created_at,
@@ -243,34 +304,56 @@ export function groupActivity(
 				Number.isFinite(context.sinceMs) &&
 				atMs > context.sinceMs,
 			oldestMs: atMs,
-			entityIds: new Set(['0'])
+			entityIds: new Set([thing])
 		};
 		open.set(key, draft);
 		lines.push(draft);
 	}
 
-	// An agent reading while it edits is just how it works; a look earns a line only
-	// when the same hand and agent made no edit within the window around it.
+	// An agent reading while it edits is just how it works: in the everyone view a look
+	// earns a line only when the same hand and agent made no edit around it. A person's
+	// own view still shows it ("what did Phil look at").
 	const editSpans = lines.filter((line) => line.verb !== 'looked');
-	const visible = lines.filter((line) => {
-		if (line.verb !== 'looked') return true;
+	for (const line of lines) {
+		if (line.verb !== 'looked') continue;
 		const agent = line.key.split('|')[1];
-		return !editSpans.some(
+		line.quiet = editSpans.some(
 			(edit) =>
 				edit.actorId === line.actorId &&
 				edit.key.split('|')[1] === agent &&
 				ms(edit.at) + GROUP_WINDOW_MS >= line.oldestMs &&
 				edit.oldestMs - GROUP_WINDOW_MS <= ms(line.at)
 		);
-	});
+	}
 
-	return visible
+	return lines
 		.map(({ oldestMs: _oldest, entityIds, key: _key, ...line }) => ({
 			...line,
 			count: entityIds.size,
-			entityId: line.verb !== 'looked' && entityIds.size === 1 ? line.entityId : null
+			entityId: entityIds.size === 1 ? line.entityId : null
 		}))
 		.sort((a, b) => ms(b.at) - ms(a.at));
+}
+
+/**
+ * Rows (newest first) the section needs for both views: the first `everyoneLimit` that
+ * show in the everyone view, plus each person's first `personLimit`. Order is kept.
+ */
+export function keepForViews<T>(
+	rows: T[],
+	personOf: (row: T) => string | null,
+	options: { everyone: (row: T) => boolean; everyoneLimit: number; personLimit: number }
+): T[] {
+	const keep = new Set<T>(rows.filter(options.everyone).slice(0, options.everyoneLimit));
+	const perPerson = new Map<string, number>();
+	for (const row of rows) {
+		const person = personOf(row) ?? '';
+		const count = perPerson.get(person) ?? 0;
+		if (count >= options.personLimit) continue;
+		perPerson.set(person, count + 1);
+		keep.add(row);
+	}
+	return rows.filter((row) => keep.has(row));
 }
 
 /** What changed since the viewer's last visit, leaving out their own hand edits. */
@@ -281,9 +364,12 @@ export function summarizeSince(params: {
 	viewerActorId: string;
 	comments: Array<{ created_by: string; created_at: string }>;
 	members: Array<{ actorId: string; name: string; joinedAt: string | null }>;
+	/** Changes before this weren't loaded; a visit older than it is counted from here. */
+	windowStart: string;
 }): ProjectTeamSince | null {
 	const sinceMs = ms(params.sinceAt);
 	if (!params.sinceAt || !Number.isFinite(sinceMs)) return null;
+	const windowLimited = sinceMs < ms(params.windowStart);
 	const byTypeIds = new Map<string, Set<string>>();
 	let edits = 0;
 	for (const log of params.logs) {
@@ -306,6 +392,7 @@ export function summarizeSince(params: {
 			(comment) =>
 				comment.created_by !== params.viewerActorId && ms(comment.created_at) > sinceMs
 		).length,
+		windowLimited,
 		joined: params.members
 			.filter(
 				(member) => member.actorId !== params.viewerActorId && ms(member.joinedAt) > sinceMs
@@ -329,11 +416,13 @@ const TITLE_TABLES: Record<string, { table: string; field: 'title' | 'name' }> =
 	event: { table: 'onto_events', field: 'title' }
 };
 
-async function loadEntityTitles(
+/** Titles (and projects) of items, keeping only those inside `scopeIds`. */
+async function loadEntities(
 	admin: TypedSupabaseClient,
-	items: Array<{ entity_type: string; entity_id: string }>
-): Promise<Map<string, string>> {
-	const titles = new Map<string, string>();
+	items: Array<{ entity_type: string; entity_id: string }>,
+	scopeIds: string[]
+): Promise<Map<string, { title: string | null; projectId: string }>> {
+	const found = new Map<string, { title: string | null; projectId: string }>();
 	const idsByType = new Map<string, Set<string>>();
 	for (const item of items) {
 		if (!TITLE_TABLES[item.entity_type]) continue;
@@ -346,15 +435,19 @@ async function loadEntityTitles(
 			const config = TITLE_TABLES[type]!;
 			const { data } = await (admin as any)
 				.from(config.table)
-				.select(`id, ${config.field}`)
-				.in('id', [...ids]);
+				.select(`id, project_id, ${config.field}`)
+				.in('id', [...ids])
+				.in('project_id', scopeIds);
 			for (const row of (data ?? []) as Array<Record<string, string | null>>) {
-				const value = row[config.field];
-				if (row.id && value) titles.set(`${type}:${row.id}`, value);
+				if (!row.id || !row.project_id) continue;
+				found.set(`${type}:${row.id}`, {
+					title: row[config.field] ?? null,
+					projectId: row.project_id
+				});
 			}
 		})
 	);
-	return titles;
+	return found;
 }
 
 /** The project plus sub-projects (to MAX_DESCENDANT_DEPTH) the viewer is also a member of. */
@@ -457,7 +550,7 @@ export async function loadProjectTeam(params: {
 		memberUserIds.length > 0
 			? db
 					.from('external_agent_callers')
-					.select('id, user_id, provider, caller_key, metadata, status')
+					.select('id, user_id, provider, caller_key, metadata, status, last_used_at')
 					.in('user_id', memberUserIds)
 			: Promise.resolve({ data: [], error: null }),
 		db
@@ -502,33 +595,69 @@ export async function loadProjectTeam(params: {
 	const callers = (callersResult.data ?? []) as TeamCallerRow[];
 	const callersById = new Map(callers.map((caller) => [caller.id, caller]));
 
-	let reads: TeamReadRow[] = [];
-	if (callers.length > 0) {
-		const { data, error } = await db
+	// What agents looked at. Each agent gets its own caps, so one busy agent can't push a
+	// teammate's off the list; agents unused in the window are skipped without a query.
+	// Two reads per agent: calls about this project (status, lists, searches) and calls
+	// about one item (a task, a doc), which count when that item lives in this project.
+	const activeCallers = callers.filter(
+		(caller) => caller.last_used_at && caller.last_used_at >= windowStart
+	);
+	const readSelect =
+		'external_agent_caller_id, user_id, op, entity_kind, entity_id, created_at, project_id:args->>project_id, document_id:args->>document_id';
+	const readQuery = (callerId: string) =>
+		db
 			.from('agent_call_tool_executions')
-			.select(
-				'external_agent_caller_id, user_id, op, status, created_at, project_id:args->>project_id'
-			)
-			.in(
-				'external_agent_caller_id',
-				callers.map((caller) => caller.id)
-			)
-			.in('args->>project_id', scopeIds)
+			.select(readSelect)
+			.eq('external_agent_caller_id', callerId)
+			.eq('status', 'succeeded')
+			.or('op.like.*.get,op.like.*.list,op.like.*.search')
 			.gte('created_at', windowStart)
-			.order('created_at', { ascending: false })
-			.limit(READ_LIMIT);
-		if (error) {
-			degraded.push('agent-reads');
-		} else {
-			reads = ((data ?? []) as Array<Record<string, string>>)
-				.filter((row) => row.status === 'succeeded' && isReadOp(row.op ?? ''))
-				.map((row) => ({
-					caller_id: row.external_agent_caller_id!,
-					user_id: row.user_id!,
-					project_id: row.project_id!,
-					created_at: row.created_at!
-				}));
+			.order('created_at', { ascending: false });
+	const readResults = await Promise.all(
+		activeCallers.flatMap((caller) => [
+			readQuery(caller.id).in('args->>project_id', scopeIds).limit(READS_PER_AGENT),
+			readQuery(caller.id).not('entity_id', 'is', null).limit(ITEM_READS_PER_AGENT)
+		])
+	);
+	const rawReads: Array<Record<string, string | null>> = [];
+	const seenReads = new Set<string>();
+	for (const result of readResults as Array<{ data: unknown; error: unknown }>) {
+		if (result.error) {
+			if (!degraded.includes('agent-reads')) degraded.push('agent-reads');
+			continue;
 		}
+		for (const row of (result.data ?? []) as Array<Record<string, string | null>>) {
+			if (!isReadOp(row.op ?? '')) continue;
+			const key = `${row.external_agent_caller_id}|${row.created_at}|${row.op}`;
+			if (seenReads.has(key)) continue;
+			seenReads.add(key);
+			rawReads.push(row);
+		}
+	}
+	const readItems = rawReads.flatMap((row) => {
+		const item = readItem(row);
+		return item ? [item] : [];
+	});
+	const readEntities = await loadEntities(admin, readItems, scopeIds);
+	const reads: TeamReadRow[] = [];
+	for (const row of rawReads) {
+		const item = readItem(row);
+		const entity = item ? readEntities.get(`${item.entity_type}:${item.entity_id}`) : undefined;
+		const projectId =
+			entity?.projectId ?? (scope.has(row.project_id ?? '') ? row.project_id : null);
+		if (!projectId) continue;
+		reads.push({
+			caller_id: row.external_agent_caller_id!,
+			user_id: row.user_id!,
+			project_id: projectId,
+			created_at: row.created_at!,
+			label: readLabel(
+				row.op ?? '',
+				entity && item ? { type: item.entity_type, title: entity.title } : null
+			),
+			entity_type: entity && item ? item.entity_type : null,
+			entity_id: entity && item ? item.entity_id : null
+		});
 	}
 
 	const resolveActor: ActorResolver = (log) =>
@@ -568,7 +697,7 @@ export async function loadProjectTeam(params: {
 	const sinceAt = viewerVisit?.prior ?? null;
 	const sinceMs = ms(sinceAt);
 
-	const activity = groupActivity(
+	const allActivity = groupActivity(
 		logs,
 		reads.map((read) => ({ ...read, actorId: actorByUser.get(read.user_id) ?? null })),
 		{
@@ -584,7 +713,12 @@ export async function loadProjectTeam(params: {
 			viewerActorId,
 			sinceMs
 		}
-	).slice(0, ACTIVITY_LIMIT);
+	);
+	const activity = keepForViews(allActivity, (line) => line.actorId, {
+		everyone: (line) => !line.quiet,
+		everyoneLimit: ACTIVITY_LIMIT,
+		personLimit: PERSON_ACTIVITY_LIMIT
+	});
 
 	// Members, each with the agents that did something here.
 	const members: ProjectTeamMember[] = memberRows.map((row) => {
@@ -677,20 +811,24 @@ export async function loadProjectTeam(params: {
 		const readAt = readByRoot.get(comment.root_id) ?? sinceAt ?? viewerJoinedAt;
 		return ms(comment.created_at) > (ms(readAt) || 0);
 	};
-	const shownComments = commentRows.slice(0, COMMENT_SHOWN);
-	const titles = await loadEntityTitles(admin, shownComments);
+	const shownComments = keepForViews(commentRows, (comment) => comment.created_by, {
+		everyone: () => true,
+		everyoneLimit: COMMENT_SHOWN,
+		personLimit: PERSON_COMMENT_LIMIT
+	});
+	const titles = await loadEntities(admin, shownComments, scopeIds);
 	const comments: ProjectTeamComment[] = shownComments.map((comment) => ({
 		id: comment.id,
 		rootId: comment.root_id,
 		authorActorId: comment.created_by,
 		authorName: actorNames.get(comment.created_by) ?? 'Someone',
-		body: comment.body,
+		body: commentPlainText(comment.body),
 		entityType: comment.entity_type,
 		entityId: comment.entity_id,
 		entityTitle:
 			comment.entity_type === 'project'
 				? null
-				: (titles.get(`${comment.entity_type}:${comment.entity_id}`) ?? null),
+				: (titles.get(`${comment.entity_type}:${comment.entity_id}`)?.title ?? null),
 		projectId: comment.project_id,
 		projectName: scope.get(comment.project_id) ?? null,
 		createdAt: comment.created_at,
@@ -707,7 +845,8 @@ export async function loadProjectTeam(params: {
 			actorId: member.actorId,
 			name: member.name,
 			joinedAt: member.joinedAt
-		}))
+		})),
+		windowStart
 	});
 
 	return {

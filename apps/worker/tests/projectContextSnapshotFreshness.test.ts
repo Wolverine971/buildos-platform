@@ -1,10 +1,17 @@
+// apps/worker/tests/projectContextSnapshotFreshness.test.ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	processProjectContextSnapshotJob,
 	queueProjectContextSnapshot
 } from '../src/workers/ontology/projectContextSnapshotWorker';
+import { classifyQueueError } from '../src/lib/queueErrors';
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+	from: vi.fn(),
+	rpc: vi.fn(),
+	projectRow: { state_key: 'active' } as Record<string, unknown> | null,
+	inserts: [] as Array<{ table: string; row: unknown }>
+}));
 vi.mock('../src/lib/supabase', () => ({ supabase: mocks }));
 
 describe('snapshot cache invalidation', () => {
@@ -25,19 +32,24 @@ describe('snapshot cache invalidation', () => {
 	});
 	beforeEach(() => {
 		vi.clearAllMocks();
+		mocks.projectRow = { state_key: 'active' };
+		mocks.inserts = [];
 		mocks.from.mockImplementation((table: string) => {
 			const query = {
 				select: vi.fn(),
 				eq: vi.fn(),
 				maybeSingle: vi.fn(),
-				insert: vi.fn().mockResolvedValue({ error: null })
+				insert: vi.fn((row: unknown) => {
+					mocks.inserts.push({ table, row });
+					return Promise.resolve({ error: null });
+				})
 			};
 			query.select.mockReturnValue(query);
 			query.eq.mockReturnValue(query);
 			query.maybeSingle.mockResolvedValue({
 				data:
 					table === 'onto_projects'
-						? { state_key: 'active' }
+						? mocks.projectRow
 						: { computed_at: new Date().toISOString() },
 				error: null
 			});
@@ -67,5 +79,36 @@ describe('snapshot cache invalidation', () => {
 		expect(mocks.rpc).toHaveBeenCalledWith('load_project_graph_context', {
 			p_project_id: 'project'
 		});
+	});
+	it('finishes quietly, without a retry, when the project was deleted after queueing', async () => {
+		mocks.projectRow = null;
+		const job = {
+			id: 'snapshot',
+			userId: 'user',
+			data: { projectId: 'deleted-project', force: true },
+			log: vi.fn()
+		} as unknown as Parameters<typeof processProjectContextSnapshotJob>[0];
+		await expect(processProjectContextSnapshotJob(job)).resolves.toMatchObject({
+			success: true,
+			skipped: true,
+			reason: 'project_not_found'
+		});
+		expect(mocks.rpc).not.toHaveBeenCalled();
+		// A metrics row would hit the deleted project's foreign key.
+		expect(mocks.inserts).toEqual([]);
+	});
+	it('fails a job with no project id once instead of retrying it', async () => {
+		const job = {
+			id: 'snapshot',
+			userId: 'user',
+			data: { force: false },
+			log: vi.fn()
+		} as unknown as Parameters<typeof processProjectContextSnapshotJob>[0];
+		const error = await processProjectContextSnapshotJob(job).catch((caught) => caught);
+		expect(classifyQueueError(error)).toMatchObject({
+			kind: 'permanent',
+			code: 'invalid_job_payload'
+		});
+		expect(mocks.from).not.toHaveBeenCalled();
 	});
 });

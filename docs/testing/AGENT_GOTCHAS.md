@@ -102,6 +102,9 @@
   Layout-shift harness: `apps/web/src/lib/tests/layout-shift/README.md`.
 - `replaceState` does not update `page.url`. Use `afterNavigate`, never an `$effect` on
   `page.url` (that loops during hydration; see `apps/web/src/lib/utils/one-time-url-params.ts`).
+  To add a query param on a page that rewrites its own address (the project page does on every
+  tab switch), build the new URL from `window.location.href`, not `page.url`, or you put back
+  params the page already removed (`ProjectPeopleTab.svelte` `remember()`).
   On first load `afterNavigate` has no route id; read `page.route.id`.
 - Route modules may export only known names or `_`-prefixed ones. svelte-check and vitest miss
   it; only `vite build` fails.
@@ -118,7 +121,8 @@
   If the migration profile still reports `database_write` missing, run the CLI from outside
   the repo with `--workdir /absolute/path/to/buildos-platform` and an absolute SQL file path.
 - `LegacyDbConfigLoadError: failed to parse environment file: .env` from any `supabase` command
-  means a line in the repo-root `.env` has no `KEY=` (2026-12-02: a bare `sbp_` token). `--workdir`
+  means a line in the repo-root `.env` has no `KEY=` (2026-12-02: a bare `sbp_` token, now
+  `SUPABASE_MIGRATIONS_ACCESS_TOKEN`). `--workdir`
   pointing at the repo still reads it. Work around it from a scratch folder holding only
   `supabase/.temp/*` (and `supabase/migrations/<file>` for `migration repair`), with
   `--workdir <scratch>`; tell DJ the line needs a name.
@@ -133,6 +137,7 @@
   `&& supabase migration repair` after a pipe: grep the output for `ERROR` first. A failed apply
   recorded as applied is undone with `supabase migration repair --status reverted <v> --linked`.
 - `db:rehearse` is schema-only: check SQL must seed its own vocabulary rows.
+- `supabase db query -f` with several statements prints only the last result. One SELECT per file.
 - The disposable rehearsal creates a bare `service_role`. In rollback-only fixtures that exercise it,
   use `ALTER ROLE service_role BYPASSRLS` inside the transaction to match hosted permissions.
 - PostgREST: `update` + `.or()` + `.select()` returns 42703, and an `or` filter applies to the
@@ -221,6 +226,9 @@
 
 - `error_logs.environment = 'development'` on worker rows comes from local runs against the prod
   database, not from Railway.
+- A 404 is logged only when a same-site page asked for the file (`metadata.sameOriginReferer`);
+  crawler hits on old URLs are noise. Generic 500s carry the route's real error since 2026-12-02
+  (`metadata.publicMessage`, `causeCode`); older "Request failed with status 500" rows don't.
 - SMS `notification_deliveries` stuck `pending` with 0 attempts: SMS is off by design unless
   `PRIVATE_SMS_SENDING_ENABLED=true` (`apps/worker/src/config/sms.ts`).
 - "Failed to fetch dynamically imported module" after a deploy is recovered by a reload

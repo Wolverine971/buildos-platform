@@ -14,6 +14,8 @@
 	model. Loads when the tab opens.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { browser } from '$app/environment';
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -51,9 +53,14 @@
 		projectName: string;
 		/** Open a task or doc in the project (its reader); without it mentions aren't links. */
 		onOpenRecord?: (kind: ProjectRecordKind, id: string) => void;
+		/**
+		 * Keep the picked name in the address bar (`?person=`), so a reload or a shared link opens
+		 * it. Only the project page owns its address; elsewhere (the desktop) leave it off.
+		 */
+		rememberInUrl?: boolean;
 	}
 
-	let { projectId, projectName, onOpenRecord }: Props = $props();
+	let { projectId, projectName, onOpenRecord, rememberInUrl = false }: Props = $props();
 
 	const SORT_KEY = 'buildos:project-people-sort';
 	const PERSON_PARAM = 'person';
@@ -110,8 +117,18 @@
 			others = data.others ?? [];
 			status = 'ready';
 			// Arriving from a link that names someone: open them.
-			const wanted = page.url.searchParams.get(PERSON_PARAM);
+			const wanted =
+				rememberInUrl && browser
+					? new URL(window.location.href).searchParams.get(PERSON_PARAM)
+					: null;
 			if (!quiet && wanted && !opened) opened = { key: wanted, anchor: null };
+			// A popover needs its row on screen: after a reload the row may be a new element (its
+			// type changed, so it moved group), and a link-opened name has none yet.
+			if (opened && !paned) {
+				await tick();
+				const row = rowButton(opened.key);
+				if (opened && !paned) opened = row ? { key: opened.key, anchor: row } : null;
+			}
 		} catch {
 			if (id === projectId && !quiet) status = 'error';
 		}
@@ -195,8 +212,13 @@
 			)
 		})).filter((group) => group.rows.length)
 	);
+	// A kind with nothing left in it (merged away, retyped, searched out) shows everything rather
+	// than an empty list with no button to undo it.
+	const activeFilter = $derived(
+		filter !== 'all' && groups.some((group) => group.kind === filter) ? filter : 'all'
+	);
 	const shownGroups = $derived(
-		filter === 'all' ? groups : groups.filter((group) => group.kind === filter)
+		activeFilter === 'all' ? groups : groups.filter((group) => group.kind === activeFilter)
 	);
 	const chips = $derived([
 		{ kind: 'all' as const, chip: 'All', count: matching.length },
@@ -208,24 +230,38 @@
 	const shownRows = $derived(shownGroups.flatMap((group) => group.rows));
 	const openRow = $derived.by(() => {
 		if (paned) return shownRows.find((r) => r.key === opened?.key) ?? shownRows[0] ?? null;
-		return opened ? (rows.find((r) => r.key === opened!.key) ?? null) : null;
+		// A popover hangs from its row: without one (the pane just narrowed) nothing is open.
+		return opened?.anchor ? (rows.find((r) => r.key === opened!.key) ?? null) : null;
 	});
 
+	const rowButton = (key: string) =>
+		listEl?.querySelector<HTMLButtonElement>(`[data-person-key="${CSS.escape(key)}"]`) ?? null;
+
+	// The address bar, written a beat after the last pick so holding ↓ doesn't flood history
+	// (Safari refuses after 100 writes in 10 seconds). Read from window.location: the project page
+	// rewrites the address without navigating, so `page.url` can be stale.
+	let rememberTimer: ReturnType<typeof setTimeout> | undefined;
 	function remember(key: string | null) {
-		const url = new URL(page.url);
-		if (key) url.searchParams.set(PERSON_PARAM, key);
-		else url.searchParams.delete(PERSON_PARAM);
-		if (url.search === page.url.search) return;
-		replaceState(resolve(`${url.pathname}${url.search}${url.hash}` as `/projects/${string}`), {
-			...page.state
-		});
+		if (!rememberInUrl || !browser) return;
+		clearTimeout(rememberTimer);
+		rememberTimer = setTimeout(() => {
+			const url = new URL(window.location.href);
+			if (key) url.searchParams.set(PERSON_PARAM, key);
+			else url.searchParams.delete(PERSON_PARAM);
+			if (url.search === window.location.search) return;
+			replaceState(
+				resolve(`${url.pathname}${url.search}${url.hash}` as `/projects/${string}`),
+				{ ...page.state }
+			);
+		}, 250);
 	}
+	$effect(() => () => clearTimeout(rememberTimer));
 
 	function pick(row: ProjectPeopleRow, anchor: HTMLElement) {
 		if (paned) {
 			opened = { key: row.key, anchor: null };
 			remember(row.key);
-		} else opened = opened?.key === row.key ? null : { key: row.key, anchor };
+		} else opened = openRow?.key === row.key ? null : { key: row.key, anchor };
 	}
 	const close = () => (opened = null);
 
@@ -235,7 +271,9 @@
 		const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
 		if (!keys.includes(event.key) || !shownRows.length) return;
 		event.preventDefault();
-		const at = shownRows.findIndex((r) => r.key === openRow?.key);
+		// From the row you're on (Tab may have moved you past the open one).
+		const focused = (document.activeElement as HTMLElement | null)?.dataset?.personKey;
+		const at = shownRows.findIndex((r) => r.key === (focused ?? openRow?.key));
 		const next =
 			event.key === 'Home'
 				? 0
@@ -248,9 +286,7 @@
 		const row = shownRows[next]!;
 		opened = { key: row.key, anchor: null };
 		remember(row.key);
-		listEl
-			?.querySelector<HTMLButtonElement>(`[data-person-key="${CSS.escape(row.key)}"]`)
-			?.focus();
+		rowButton(row.key)?.focus();
 	}
 
 	/** "/" jumps to Find a name, unless you're typing somewhere or a dialog is up. */
@@ -287,9 +323,15 @@
 		toastService.success(
 			result.merged.length === 1 ? 'Merged' : `Merged ${result.merged.length + 1} into one`
 		);
-		if (opened && result.merged.includes(opened.key))
-			opened = { key: result.kept, anchor: null };
+		followMerge(result);
 		void load(projectId, true);
+	}
+	/** The open name was merged away: open the one it became. */
+	function followMerge(result: { kept: string; merged: string[] }) {
+		const shown = openRow?.key;
+		if (!shown || !result.merged.includes(shown)) return;
+		opened = { key: result.kept, anchor: null };
+		remember(result.kept);
 	}
 
 	function askInChat(entity: { id: string; name: string; kind: string }) {
@@ -373,7 +415,7 @@
 		/>
 
 		<div class="mb-4 flex flex-wrap items-center gap-2">
-			{#if rows.length > 8}
+			{#if rows.length > 8 || query}
 				<label class="relative block w-full sm:w-64">
 					<span class="sr-only">Find a name</span>
 					<Search
@@ -407,8 +449,8 @@
 					{#each chips as chip (chip.kind)}
 						<button
 							type="button"
-							aria-pressed={filter === chip.kind}
-							class="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none {filter ===
+							aria-pressed={activeFilter === chip.kind}
+							class="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none {activeFilter ===
 							chip.kind
 								? 'border-foreground/20 bg-foreground text-background'
 								: 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'}"
@@ -473,6 +515,7 @@
 										aria-haspopup={paned ? undefined : 'dialog'}
 										aria-expanded={paned ? undefined : isOpen}
 										aria-current={paned && isOpen ? 'true' : undefined}
+										tabindex={paned && !isOpen ? -1 : undefined}
 										class="flex min-h-12 w-full min-w-0 items-center gap-3 rounded-lg px-2.5 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none {isOpen
 											? 'bg-accent/10 ring-1 ring-inset ring-accent/40'
 											: 'hover:bg-muted'}"
@@ -519,9 +562,10 @@
 										</span>
 										<span
 											class="flex shrink-0 flex-col items-end text-xs tabular-nums text-muted-foreground"
-											title={statsLine(row)}
 										>
-											<span aria-hidden="true">{row.records}</span>
+											<span aria-hidden="true" title={statsLine(row)}
+												>{row.records}</span
+											>
 											{#if row.last_at}
 												<span
 													class="text-[11px] opacity-80"
@@ -553,6 +597,7 @@
 								void load(projectId, true);
 							}}
 							onChanged={() => void load(projectId, true)}
+							onMerged={followMerge}
 						>
 							{#snippet lead()}
 								{@render mentionsOf(openRow)}
@@ -647,6 +692,7 @@
 		}}
 		onRemoved={() => void load(projectId, true)}
 		onChanged={() => void load(projectId, true)}
+		onMerged={followMerge}
 	>
 		{#snippet lead()}
 			{@render mentionsOf(openRow)}

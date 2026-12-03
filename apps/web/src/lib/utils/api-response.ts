@@ -12,6 +12,26 @@ export interface ApiError {
 	timestamp: string;
 }
 
+/**
+ * Lets the server hook keep the real cause of a 500 that a route answered with a
+ * generic message, so the admin error log shows it instead of "status 500".
+ * Installed once by hooks.server.ts; a no-op in tests and scripts.
+ */
+type InternalErrorReporter = (error: unknown, publicMessage: string) => void;
+let internalErrorReporter: InternalErrorReporter | null = null;
+
+export function setInternalErrorReporter(reporter: InternalErrorReporter | null): void {
+	internalErrorReporter = reporter;
+}
+
+function reportInternalError(error: unknown, publicMessage: string): void {
+	try {
+		internalErrorReporter?.(error, publicMessage);
+	} catch {
+		// Reporting must never change the response.
+	}
+}
+
 // Cache configuration interface
 export interface CacheConfig {
 	maxAge?: number; // in seconds, default 300 (5 minutes)
@@ -255,6 +275,7 @@ export class ApiResponse {
 	static internalError(error: unknown, message: string = 'Internal server error') {
 		// Log the actual error for debugging
 		console.error('Internal error:', error);
+		reportInternalError(error, message);
 
 		// Don't expose internal error details to client
 		return this.error(message, HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR);
@@ -262,6 +283,7 @@ export class ApiResponse {
 
 	static databaseError(error: any) {
 		console.error('Database error:', error);
+		reportInternalError(error, 'Database operation failed');
 
 		// Handle specific Supabase/PostgreSQL errors
 		if (error.code === '23505') {

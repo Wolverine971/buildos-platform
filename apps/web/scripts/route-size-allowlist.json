@@ -14,7 +14,6 @@
 		"src/routes/api/onto/documents/create/+server.ts",
 		"src/routes/api/onto/edges/+server.ts",
 		"src/routes/api/onto/edges/linked/+server.ts",
-		"src/routes/api/onto/entities/[entityType]/[entityId]/logs/+server.ts",
 		"src/routes/api/onto/goals/[id]/+server.ts",
 		"src/routes/api/onto/graph/+server.ts",
 		"src/routes/api/onto/milestones/[id]/+server.ts",

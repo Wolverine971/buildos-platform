@@ -130,18 +130,27 @@ async function extractResponseErrorMetadata(response: Response): Promise<Record<
 	}
 }
 
+function currentPageLocation(): { pathname: string; url: string } | undefined {
+	if (typeof window === 'undefined' || !window.location) return undefined;
+	const { origin, pathname } = window.location;
+	return { pathname, url: `${origin}${pathname}` };
+}
+
 export async function reportClientError(
 	report: ClientErrorReport,
 	transport: typeof fetch = fetch
 ): Promise<void> {
 	if (!browser) return;
 
+	// Boundary crashes have no request of their own; record the page they happened on
+	// (origin + path only, so query-string tokens never reach the log).
+	const page = currentPageLocation();
 	const payload = {
 		kind: report.kind,
 		error: normalizeClientError(report.error),
-		endpoint: report.endpoint,
+		endpoint: report.endpoint ?? page?.pathname,
 		method: report.method,
-		url: report.url,
+		url: report.url ?? page?.url,
 		status: report.status,
 		statusText: report.statusText,
 		metadata: sanitizeLogData(report.metadata ?? {})

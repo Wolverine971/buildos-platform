@@ -29,4 +29,10 @@ describe('updatePreview', () => {
 		expect(long.length).toBe(140);
 		expect(long.endsWith('…')).toBe(true);
 	});
+
+	it('shows mentions as @names, not markup', () => {
+		expect(updatePreview('[[user:2f3a-11|Ana]] can you send the list?')).toBe(
+			'@Ana can you send the list?'
+		);
+	});
 });

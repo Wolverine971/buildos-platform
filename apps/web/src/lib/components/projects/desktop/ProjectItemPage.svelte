@@ -29,7 +29,17 @@
 	import { TaskHold } from './reader-task-hold.svelte';
 	import type { ReaderItem, ReaderKind } from './reader-model';
 
-	let { data }: { data: ProjectItemPageData } = $props();
+	let { data: routeData }: { data: ProjectItemPageData } = $props();
+
+	// This page's data always names an item, so data without one belongs to some
+	// other route. In production the page (and the reader inside it) has rendered
+	// with such data and crashed reading the item (errors 2026-11-20 to 12-02).
+	// Keep the last item page's data until the page is swapped out.
+	let lastData = untrack(() => routeData);
+	const data = $derived.by(() => {
+		if (routeData?.item) lastData = routeData;
+		return lastData;
+	});
 
 	type RailTab = 'docs' | 'tasks';
 	type PanesApi = {

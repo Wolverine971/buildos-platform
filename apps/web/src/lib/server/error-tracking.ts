@@ -64,6 +64,20 @@ export function getClientIpFromHeaders(headers: Headers): string | undefined {
 	);
 }
 
+/** Origin + path of a same-site Referer, or null. Query strings are dropped. */
+export function getSameOriginReferer(headers: Headers, requestUrl: URL): string | null {
+	const referer = headers.get('referer');
+	if (!referer) return null;
+	try {
+		const refererUrl = new URL(referer);
+		return refererUrl.origin === requestUrl.origin
+			? `${refererUrl.origin}${refererUrl.pathname}`
+			: null;
+	} catch {
+		return null;
+	}
+}
+
 export async function logServerError(context: ServerErrorTrackingContext): Promise<void> {
 	try {
 		const metadata = (context.metadata ?? {}) as Record<string, unknown>;
@@ -82,7 +96,8 @@ export async function logServerError(context: ServerErrorTrackingContext): Promi
 				operation: context.operation,
 				pathname: context.endpoint,
 				status,
-				routeId
+				routeId,
+				sameOriginReferer: metadata.sameOriginReferer === true
 			})
 		) {
 			return;

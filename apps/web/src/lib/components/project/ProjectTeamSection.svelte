@@ -11,10 +11,13 @@
 	Data: GET /api/onto/projects/[id]/team (which also records this visit).
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { onFirstSeen } from '$lib/attachments/on-first-seen';
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { MessageSquare, RefreshCw, UserPlus, Users } from '$lib/icons/lucide';
 	import { formatRelativeTime } from '$lib/utils/date-utils';
+	import { onReturnAfterAway } from '$lib/utils/return-refresh';
 	import type {
 		ProjectTeamActivity,
 		ProjectTeamComment,
@@ -48,6 +51,9 @@
 		requirement: ['requirement', 'requirements'],
 		source: ['source', 'sources']
 	};
+	/** Lines in the everyone view; a picked person shows all of theirs that loaded. */
+	const EVERYONE_LINES = 8;
+	const COMMENTS_SHOWN = 5;
 	const VERB_WORDS = { created: 'added', updated: 'updated', deleted: 'deleted' } as const;
 	const ROLE_WORDS: Record<string, string> = {
 		owner: 'Owner',
@@ -55,26 +61,89 @@
 		viewer: 'Viewer'
 	};
 
-	let status = $state<'loading' | 'ready' | 'error'>('loading');
+	/** `hidden`: the viewer isn't a member (or the project is gone), so there is no team to show. */
+	let status = $state<'loading' | 'ready' | 'error' | 'hidden'>('loading');
 	let team = $state.raw<ProjectTeamPayload | null>(null);
 	let draft = $state('');
 	let posting = $state(false);
 	let postError = $state<string | null>(null);
+	/** Whose activity the feed shows; null is everyone, merged. */
+	let selectedActorId = $state<string | null>(null);
+	let feedPanel = $state<HTMLElement | null>(null);
 	let loadToken = 0;
+
+	const selectedMember = $derived(
+		team?.members.find((member) => member.actorId === selectedActorId) ?? null
+	);
+	const visibleActivity = $derived.by(() => {
+		if (!team) return [];
+		if (selectedMember) {
+			return team.activity.filter((line) => line.actorId === selectedMember.actorId);
+		}
+		return team.activity.filter((line) => !line.quiet).slice(0, EVERYONE_LINES);
+	});
+	const visibleComments = $derived.by(() => {
+		if (!team) return [];
+		if (selectedMember) {
+			return team.comments
+				.filter((comment) => comment.authorActorId === selectedMember.actorId)
+				.slice(0, COMMENTS_SHOWN);
+		}
+		return team.comments.slice(0, COMMENTS_SHOWN);
+	});
+
+	function selectMember(actorId: string | null, fromPeopleList = false) {
+		selectedActorId = selectedActorId === actorId ? null : actorId;
+		// On a phone the feed sits under the people list: bring it into view.
+		if (fromPeopleList && feedPanel) {
+			const panel = feedPanel;
+			void tick().then(() => {
+				if (panel.getBoundingClientRect().top > window.innerHeight * 0.6) {
+					const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+					panel.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+				}
+			});
+		}
+	}
+
+	/** First name, or the full name when two people share a first name. */
+	function chipName(member: ProjectTeamMember): string {
+		const first = firstName(member.name);
+		const shared = (team?.members ?? []).some(
+			(other) => other.actorId !== member.actorId && firstName(other.name) === first
+		);
+		return shared ? member.name : first;
+	}
+
+	function possessive(member: ProjectTeamMember): string {
+		return member.isMe ? 'your' : `${firstName(member.name)}'s`;
+	}
 
 	async function load(id: string, quiet = false) {
 		const token = ++loadToken;
-		if (!quiet) status = 'loading';
+		if (!quiet) {
+			status = 'loading';
+			// Never show the last project's team while this one loads.
+			team = null;
+			selectedActorId = null;
+		}
 		try {
 			const response = await fetch(`/api/onto/projects/${id}/team`);
 			const body = await response.json().catch(() => null);
 			if (token !== loadToken) return;
+			if (response.status === 403 || response.status === 404) {
+				team = null;
+				status = 'hidden';
+				return;
+			}
 			if (!response.ok || !body?.success || !body.data?.team) {
 				throw new Error(body?.error ?? 'Failed to load the team');
 			}
 			team = body.data.team as ProjectTeamPayload;
+			if (selectedActorId && !team.members.some((m) => m.actorId === selectedActorId)) {
+				selectedActorId = null;
+			}
 			status = 'ready';
-			markTeamUpdatesRead(id, team.comments);
 		} catch {
 			if (token !== loadToken) return;
 			if (!quiet || !team) status = 'error';
@@ -85,14 +154,21 @@
 		void load(projectId);
 	});
 
-	/** Team updates live on the overview, so seeing them here is reading them. */
-	function markTeamUpdatesRead(id: string, comments: ProjectTeamComment[]) {
-		const newestByRoot = new Map<string, ProjectTeamComment>();
-		for (const comment of comments) {
-			if (!comment.unread || comment.entityType !== 'project') continue;
-			if (!newestByRoot.has(comment.rootId)) newestByRoot.set(comment.rootId, comment);
-		}
-		for (const comment of newestByRoot.values()) {
+	// Agents keep working while you're away: coming back to the tab refreshes quietly.
+	$effect(() => {
+		const id = projectId;
+		return onReturnAfterAway(() => void load(id, true));
+	});
+
+	// Team updates live on the overview: one counts as read once it has been on screen.
+	// (Comments on tasks and docs are marked read when their thread opens.)
+	const markedRead = new Set<string>();
+
+	function markReadOnSight(comment: ProjectTeamComment): (() => void) | null {
+		if (!comment.unread || comment.entityType !== 'project') return null;
+		return () => {
+			if (markedRead.has(comment.id)) return;
+			markedRead.add(comment.id);
 			void fetch('/api/onto/comments/read', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -104,7 +180,7 @@
 					last_read_comment_id: comment.id
 				})
 			}).catch(() => undefined);
-		}
+		};
 	}
 
 	async function postUpdate(event: SubmitEvent) {
@@ -152,6 +228,11 @@
 		return count === 1 ? words[0] : words[1];
 	}
 
+	/** "a doc", "an event": the words come from TYPE_WORDS, never from user text. */
+	function withArticle(word: string): string {
+		return `${'aeiou'.includes(word[0] ?? '') ? 'an' : 'a'} ${word}`;
+	}
+
 	function who(line: ProjectTeamActivity): string {
 		return team && line.actorId === team.viewerActorId ? 'You' : firstName(line.actorName);
 	}
@@ -163,9 +244,10 @@
 	function activityText(line: ProjectTeamActivity): string {
 		if (line.verb === 'looked') {
 			const owner = who(line) === 'You' ? 'Your' : `${who(line)}'s`;
-			return line.count > 1
-				? `${owner} agent looked over the project (${line.count} reads)`
-				: `${owner} agent looked over the project`;
+			const agent = line.agentName ?? 'agent';
+			return line.count === 1 && line.titles[0]
+				? `${owner} ${agent} looked at ${line.titles[0]}`
+				: `${owner} ${agent} looked at ${line.count} things`;
 		}
 		const verb = VERB_WORDS[line.verb];
 		if (line.entityType === 'project') return `${who(line)} ${verb} the project details`;
@@ -175,12 +257,24 @@
 		return `${who(line)} ${verb} ${line.count} ${plural(line.entityType, line.count)}`;
 	}
 
+	/** Item kinds the workspace can open in place (see resolveEntityOpenAction). */
+	const OPENABLE_TYPES = new Set([
+		'task',
+		'plan',
+		'goal',
+		'note',
+		'document',
+		'milestone',
+		'risk',
+		'event'
+	]);
+
 	function canOpen(line: ProjectTeamActivity): boolean {
 		return Boolean(
 			line.entityId &&
 				!line.projectName &&
 				line.verb !== 'deleted' &&
-				line.entityType !== 'project'
+				OPENABLE_TYPES.has(line.entityType)
 		);
 	}
 
@@ -212,7 +306,7 @@
 
 	function memberDetail(member: ProjectTeamMember, windowDays: number): string {
 		if (member.ownEdits > 0) {
-			return `${member.ownEdits} ${member.ownEdits === 1 ? 'edit' : 'edits'} by hand in ${windowDays} days`;
+			return `${member.ownEdits} own ${member.ownEdits === 1 ? 'edit' : 'edits'} in ${windowDays} days`;
 		}
 		return member.agents.length > 0 ? 'Works through agents' : 'No edits here yet';
 	}
@@ -259,7 +353,9 @@
 				<span class="new-dot" aria-hidden="true"></span>
 				<span>
 					<span class="font-medium text-foreground"
-						>Since you last looked ({when(team.since.at)}):</span
+						>Since you last looked ({when(team.since.at)}{team.since.windowLimited
+							? `, counting the last ${windowDays} days`
+							: ''}):</span
 					>
 					{sinceLine}
 				</span>
@@ -287,39 +383,49 @@
 		{/if}
 
 		<div class="team-grid">
-			<div class="panel" aria-label="People and their agents">
+			<div class="panel">
+				<h3 class="sr-only">People and their agents</h3>
 				<ul class="people">
 					{#each team.members as member (member.actorId)}
 						<li class="person-block">
-							<div class="person">
+							<button
+								type="button"
+								class={[
+									'person',
+									selectedActorId === member.actorId && 'is-selected'
+								]}
+								aria-pressed={selectedActorId === member.actorId}
+								onclick={() => selectMember(member.actorId, true)}
+							>
+								<span class="sr-only">Show activity for</span>
 								<span class="avatar" aria-hidden="true"
 									>{initials(member.name)}</span
 								>
-								<div class="min-w-0">
-									<p class="truncate text-sm font-medium">
+								<span class="block min-w-0">
+									<span class="block truncate text-sm font-medium">
 										{member.name}
 										{#if member.isMe}<span
 												class="text-xs font-normal text-muted-foreground"
 												>(you)</span
 											>{/if}
-									</p>
-									<p class="truncate text-xs text-muted-foreground">
+									</span>
+									<span class="block truncate text-xs text-muted-foreground">
 										{ROLE_WORDS[member.role] ?? member.role}{joinedRecently(
 											member
 										)
 											? ` · joined ${when(member.joinedAt)}`
 											: ''}
-									</p>
-								</div>
-								<div class="person-stat">
-									<p class="text-xs font-medium text-foreground">
+									</span>
+								</span>
+								<span class="person-stat">
+									<span class="block text-xs font-medium text-foreground">
 										{memberStatus(member)}
-									</p>
-									<p class="text-xs text-muted-foreground">
+									</span>
+									<span class="block text-xs text-muted-foreground">
 										{memberDetail(member, windowDays)}
-									</p>
-								</div>
-							</div>
+									</span>
+								</span>
+							</button>
 							{#if member.agents.length > 0 || member.idleAgentCount > 0}
 								<ul class="agents" aria-label={`${member.name}'s connected agents`}>
 									{#each member.agents as agent (agent.key)}
@@ -332,8 +438,8 @@
 												<span class="block text-xs text-muted-foreground">
 													{#if agent.edits > 0}
 														{agent.edits}
-														{agent.edits === 1 ? 'edit' : 'edits'} here,
-														last {when(agent.lastEditAt)}
+														{agent.edits === 1 ? 'edit' : 'edits'}, last
+														{when(agent.lastEditAt)}
 													{/if}
 													{#if agent.edits > 0 && agent.lastLookAt}
 														·
@@ -365,22 +471,50 @@
 				{/if}
 			</div>
 
-			<div class="panel">
-				<h3 class="sr-only">Recent activity</h3>
-				{#if team.activity.length === 0}
+			<div class="panel" bind:this={feedPanel}>
+				<h3 class="sr-only">
+					{selectedMember ? `${possessive(selectedMember)} activity` : 'Recent activity'}
+				</h3>
+				<div class="filter-row" role="group" aria-label="Show activity for">
+					<button
+						type="button"
+						class="filter-chip"
+						aria-pressed={selectedActorId === null}
+						onclick={() => (selectedActorId = null)}>Everyone</button
+					>
+					{#each team.members as member (member.actorId)}
+						<button
+							type="button"
+							class="filter-chip"
+							aria-pressed={selectedActorId === member.actorId}
+							onclick={() => selectMember(member.actorId)}
+							>{member.isMe ? 'You' : chipName(member)}</button
+						>
+					{/each}
+				</div>
+				{#if visibleActivity.length === 0}
 					<p class="py-2 text-sm text-muted-foreground">
-						Nothing changed in the last {windowDays} days.
+						{selectedMember
+							? `${selectedMember.isMe ? 'You haven’t' : `${firstName(selectedMember.name)} hasn’t`} changed or looked at anything here in the last ${windowDays} days.`
+							: `Nothing changed in the last ${windowDays} days.`}
 					</p>
 				{:else}
 					<ul class="feed">
-						{#each team.activity as line (line.id)}
+						{#each visibleActivity as line (line.id)}
 							<li {@attach staggerIn()}>
 								<span class="feed-dot" aria-hidden="true"
 									>{initials(line.actorName)}</span
 								>
 								<span class="min-w-0">
-									{#if line.isNew}<span class="new-dot" aria-label="New"
-										></span>{/if}
+									{#snippet lineText()}
+										{#if line.isNew}<span class="new-dot" aria-hidden="true"
+											></span><span class="sr-only">New:</span
+											>{/if}{activityText(
+											line
+										)}{#if line.agentName && line.verb !== 'looked'}<span
+												class="via">via {line.agentName}</span
+											>{/if}
+									{/snippet}
 									{#if canOpen(line)}
 										<button
 											type="button"
@@ -388,13 +522,11 @@
 											onclick={() =>
 												onOpenEntity(line.entityType, line.entityId!)}
 										>
-											{activityText(line)}
+											<span class="feed-open-text">{@render lineText()}</span>
 										</button>
 									{:else}
-										<span class="text-sm">{activityText(line)}</span>
+										<span class="block text-sm">{@render lineText()}</span>
 									{/if}
-									{#if line.agentName}<span class="via">via {line.agentName}</span
-										>{/if}
 									{#if line.count > 1 && line.titles.length > 0}
 										<span class="feed-sub"
 											>{line.titles.join(', ')}{line.count >
@@ -428,16 +560,24 @@
 							<span class="unread-count">{team.unreadComments} unread</span>
 						{/if}
 					</div>
-					{#if team.comments.length === 0}
-						<p class="mt-1 text-xs text-muted-foreground">No comments yet.</p>
+					{#if visibleComments.length === 0}
+						<p class="mt-1 text-xs text-muted-foreground">
+							{selectedMember
+								? `No comments from ${selectedMember.isMe ? 'you' : firstName(selectedMember.name)} yet.`
+								: 'No comments yet.'}
+						</p>
 					{:else}
 						<ul class="mt-1">
-							{#each team.comments as comment (comment.id)}
+							{#each visibleComments as comment (comment.id)}
 								{@const opensItem =
 									comment.entityType !== 'project' && !comment.projectName}
-								<li class="comment" {@attach staggerIn()}>
-									{#if comment.unread}<span class="new-dot" aria-label="Unread"
-										></span>{/if}
+								<li
+									class="comment"
+									{@attach staggerIn()}
+									{@attach onFirstSeen(markReadOnSight(comment))}
+								>
+									{#if comment.unread}<span class="new-dot" aria-hidden="true"
+										></span><span class="sr-only">Unread:</span>{/if}
 									{#snippet commentBody()}
 										<span class="text-xs text-muted-foreground">
 											<span class="font-medium text-foreground"
@@ -447,7 +587,7 @@
 											>
 											{comment.entityType === 'project'
 												? 'posted an update'
-												: `on ${comment.entityTitle ? `“${comment.entityTitle}”` : `a ${plural(comment.entityType, 1)}`}`}{comment.projectName
+												: `on ${comment.entityTitle ? `“${comment.entityTitle}”` : withArticle(plural(comment.entityType, 1))}`}{comment.projectName
 												? ` in ${comment.projectName}`
 												: ''} · {when(comment.createdAt)}
 										</span>
@@ -565,10 +705,90 @@
 
 	.person {
 		display: grid;
+		width: calc(100% + 1rem);
 		grid-template-columns: 2rem minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 0.625rem;
-		padding: 0.5rem 0;
+		margin-inline: -0.5rem;
+		border-radius: 0.5rem;
+		padding: 0.5rem;
+		text-align: left;
+		transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.person:hover {
+		background: hsl(var(--muted) / 0.5);
+	}
+
+	/* The person whose activity the feed shows. */
+	.person.is-selected {
+		background: hsl(var(--muted) / 0.8);
+		box-shadow: inset 3px 0 0 hsl(var(--accent));
+	}
+
+	.person:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
+	}
+
+	.filter-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.25rem;
+		isolation: isolate;
+		margin: -0.25rem 0 0.25rem;
+		border-bottom: 1px solid hsl(var(--border));
+	}
+
+	/* 44px to tap, a smaller pill to see. */
+	.filter-chip {
+		position: relative;
+		display: inline-flex;
+		min-height: 44px;
+		align-items: center;
+		padding: 0 0.75rem;
+		font-size: 0.75rem;
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.filter-chip::before {
+		content: '';
+		position: absolute;
+		inset: 0.5rem 0;
+		z-index: -1;
+		border: 1px solid hsl(var(--border));
+		border-radius: 9999px;
+		transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.filter-chip:hover {
+		color: hsl(var(--foreground));
+	}
+
+	.filter-chip[aria-pressed='true'] {
+		color: hsl(var(--background));
+	}
+
+	.filter-chip[aria-pressed='true']::before {
+		border-color: hsl(var(--foreground));
+		background: hsl(var(--foreground));
+	}
+
+	.filter-chip:focus-visible {
+		outline: none;
+	}
+
+	.filter-chip:focus-visible::before {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 2px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.person,
+		.filter-chip::before {
+			transition: none;
+		}
 	}
 
 	.avatar,
@@ -588,8 +808,22 @@
 	}
 
 	.person-stat {
+		display: block;
 		text-align: right;
 		white-space: nowrap;
+	}
+
+	/* Narrow phones: the status drops under the name so the name keeps its room. */
+	@container (max-width: 26rem) {
+		.person {
+			grid-template-columns: 2rem minmax(0, 1fr);
+		}
+
+		.person-stat {
+			grid-column: 2;
+			text-align: left;
+			white-space: normal;
+		}
 	}
 
 	.agents {
@@ -638,17 +872,23 @@
 	}
 
 	.feed-open {
-		display: inline;
+		display: block;
+		min-height: 2.75rem;
+		width: 100%;
+		margin-block: -0.6875rem;
 		border-radius: 0.25rem;
 		text-align: left;
 		font-size: 0.875rem;
+	}
+
+	.feed-open:hover .feed-open-text {
+		text-decoration-color: currentColor;
+	}
+
+	.feed-open-text {
 		text-decoration: underline;
 		text-decoration-color: hsl(var(--border-strong));
 		text-underline-offset: 3px;
-	}
-
-	.feed-open:hover {
-		text-decoration-color: currentColor;
 	}
 
 	.feed-sub {

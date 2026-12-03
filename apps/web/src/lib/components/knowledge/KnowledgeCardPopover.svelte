@@ -48,6 +48,8 @@
 		onRemoved?: (id: string) => void;
 		/** The card renamed or combined entries: the host's highlights may have changed. */
 		onChanged?: () => void;
+		/** Entries were merged from inside the card (`kept` survives; `merged` are gone). */
+		onMerged?: (result: { kept: string; merged: string[] }) => void;
 		/**
 		 * Render in the host's layout (a side pane) instead of floating by `anchor`. Find more and
 		 * Merge then leave the card open behind their dialogs.
@@ -66,6 +68,7 @@
 		onAskChat,
 		onRemoved,
 		onChanged,
+		onMerged: onMergedHost,
 		inline = false
 	}: Props = $props();
 
@@ -87,12 +90,22 @@
 		toastService.success(
 			result.merged.length === 1 ? 'Merged' : `Merged ${result.merged.length + 1} into one`
 		);
+		onMergedHost?.({ kept: result.kept, merged: result.merged });
 		onChanged?.();
 	}
 
 	// Writable derived: back to the root whenever another name opens; drilling pushes onto it.
-	let stack = $derived<string[]>(rootId ? [rootId] : []);
+	// `root` settles the id first, so a host that re-renders with the same id (a list reload)
+	// keeps you where you drilled to.
+	const root = $derived(rootId);
+	let stack = $derived<string[]>(root ? [root] : []);
 	const top = $derived(stack.at(-1) ?? null);
+	// Inline, the first card leaves focus with the host (its list or search). After drilling in
+	// or going back, focus follows the card, since the button you pressed is gone.
+	let moved = $derived.by(() => {
+		void root;
+		return false;
+	});
 
 	let enrichEntries = $state<EnrichEntry[] | null>(null);
 	function findMore(entry: EnrichEntry) {
@@ -140,14 +153,22 @@
 		{#key top}
 			<KnowledgeEntityCard
 				entityId={top}
-				onOpen={(id) => (stack = [...stack, id])}
-				onBack={stack.length > 1 ? () => (stack = stack.slice(0, -1)) : undefined}
+				onOpen={(id) => {
+					moved = true;
+					stack = [...stack, id];
+				}}
+				onBack={stack.length > 1
+					? () => {
+							moved = true;
+							stack = stack.slice(0, -1);
+						}
+					: undefined}
 				onClose={inline ? undefined : onClose}
 				research={knowledgeResearch.byEntity.get(top) ?? null}
 				onFindMore={findMore}
 				{onAskChat}
 				lead={stack.length === 1 ? lead : undefined}
-				focusOnLoad={!inline || stack.length > 1}
+				focusOnLoad={!inline || moved}
 				{onChanged}
 				onMerge={openMerge}
 				onRemoved={(id) => {

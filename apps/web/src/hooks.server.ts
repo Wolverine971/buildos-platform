@@ -13,6 +13,7 @@ import {
 } from '$lib/server/session-verification';
 import { readUserBearerToken } from '$lib/server/bearer-auth';
 import { dev } from '$app/environment';
+import { getRequestEvent } from '$app/server';
 import type { ErrorSeverity } from '$lib/types/error-logging';
 import {
 	CONSUMPTION_AUTO_POWER_UPGRADE_ENABLED,
@@ -25,6 +26,7 @@ import {
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
 import {
 	getClientIpFromHeaders,
+	getSameOriginReferer,
 	getRequestIdFromHeaders,
 	getUserAgentFromHeaders,
 	logServerError
@@ -45,6 +47,7 @@ import { sanitizeLogData, sanitizeLogText } from '$lib/utils/logging-helpers';
 import { getLegacyRedirectPath } from '$lib/utils/legacy-redirects';
 import { describeServerRuntimeVersions } from '$lib/server/runtime-versions';
 import { routedPathname } from '$lib/server/routed-pathname';
+import { setInternalErrorReporter } from '$lib/utils/api-response';
 
 console.info(describeServerRuntimeVersions());
 
@@ -156,6 +159,48 @@ function isAdminPagePath(path: string | null | undefined): boolean {
 }
 
 // Main handle for Supabase and session management
+// Routes answer most failures with ApiResponse.internalError(error, 'Generic message').
+// Keep the real error on the request so the 500 log below can show it.
+setInternalErrorReporter((error, publicMessage) => {
+	try {
+		const event = getRequestEvent();
+		event.locals.serverErrorCause ??= { error, publicMessage };
+	} catch {
+		// Outside a request (scripts, background work): nothing to attach to.
+	}
+});
+
+function describeServerErrorCause(cause: { error: unknown; publicMessage: string }): {
+	error: Error;
+	metadata: Record<string, unknown>;
+} {
+	const raw = cause.error;
+	const detail =
+		raw instanceof Error
+			? raw.message
+			: raw && typeof raw === 'object' && 'message' in raw
+				? String((raw as { message?: unknown }).message ?? '')
+				: typeof raw === 'string'
+					? raw
+					: '';
+	const error = new Error(detail ? `${cause.publicMessage}: ${detail}` : cause.publicMessage);
+	if (raw instanceof Error && raw.stack) error.stack = raw.stack;
+
+	const metadata: Record<string, unknown> = { publicMessage: cause.publicMessage };
+	if (raw && typeof raw === 'object') {
+		const { code, details, hint } = raw as {
+			code?: unknown;
+			details?: unknown;
+			hint?: unknown;
+		};
+		if (code !== undefined) metadata.causeCode = code;
+		if (details) metadata.causeDetails = details;
+		if (hint) metadata.causeHint = hint;
+		if (raw instanceof Error && raw.name !== 'Error') metadata.causeName = raw.name;
+	}
+	return { error, metadata };
+}
+
 const handleSupabase: Handle = async ({ event, resolve }) => {
 	// Every path decision below reads the decoded path SvelteKit routes on. The raw
 	// `event.url.pathname` keeps percent-encoding, so `/%61dmin/users` would pass a raw prefix
@@ -681,9 +726,12 @@ const handleSupabase: Handle = async ({ event, resolve }) => {
 	}
 
 	if (shouldTrackServerResponseFailure(pathname, response.status)) {
+		const cause = event.locals.serverErrorCause
+			? describeServerErrorCause(event.locals.serverErrorCause)
+			: null;
 		void logHookError(
 			event,
-			new Error(`Request failed with status ${response.status}`),
+			cause?.error ?? new Error(`Request failed with status ${response.status}`),
 			'hooks.response_status',
 			{
 				severity: response.status >= 500 ? 'error' : 'warning',
@@ -691,7 +739,8 @@ const handleSupabase: Handle = async ({ event, resolve }) => {
 					status: response.status,
 					statusText: response.statusText,
 					redirected: response.redirected,
-					location: response.headers.get('location')
+					location: response.headers.get('location'),
+					...(cause?.metadata ?? {})
 				}
 			}
 		);
@@ -769,11 +818,13 @@ export const handleError: HandleServerError = async ({ error, event }) => {
 	const errorMessage = error instanceof Error ? error.message : String(error);
 	const status = getErrorStatus(error);
 	const routeId = event.route.id ?? null;
+	const sameOriginReferer = getSameOriginReferer(event.request.headers, event.url);
 	const shouldLogToConsole = shouldPersistGenericErrorEvent({
 		operation: 'hooks.handle_error',
 		pathname: event.url.pathname,
 		status,
-		routeId
+		routeId,
+		sameOriginReferer: sameOriginReferer !== null
 	});
 
 	await logServerError({
@@ -789,7 +840,8 @@ export const handleError: HandleServerError = async ({ error, event }) => {
 		metadata: {
 			errorId,
 			routeId,
-			params: event.params
+			params: event.params,
+			...(sameOriginReferer ? { sameOriginReferer: true, referer: sameOriginReferer } : {})
 		}
 	});
 

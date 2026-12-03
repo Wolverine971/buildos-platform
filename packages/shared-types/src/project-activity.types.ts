@@ -266,6 +266,16 @@ export interface ProjectLogEntryWithMeta extends ProjectLogEntry {
 	actor_display_name?: string | null;
 	/** Whether the actor display label refers to a user or an external agent */
 	actor_type?: 'user' | 'external_agent';
+	/** What the outside agent is: "Codex", "Claude Code", "ChatGPT" */
+	agent_kind?: string | null;
+	/** The name the owner gave the agent's connection, when it differs from agent_kind */
+	agent_connection_name?: string | null;
+	/** Who owns the outside agent */
+	agent_owner_name?: string | null;
+	/** True when the agent belongs to the person viewing the log */
+	agent_owner_is_viewer?: boolean;
+	/** The "via ..." note ("BuildOS chat", "brain dump"); null when the actor says it all */
+	source_label?: string | null;
 	/** Display name of the entity that was changed */
 	entity_name?: string;
 	/** Formatted date string */

@@ -184,7 +184,7 @@
 				action: log.action,
 				when: new Date(log.created_at),
 				actor: log.actor_display_name ?? log.changed_by_name ?? null,
-				source: log.change_source ?? null
+				source: log.source_label ?? fallbackSourceLabel(log.change_source ?? null)
 			});
 			if (mode === 'pulse' && out.length >= 6) break;
 		}
@@ -373,16 +373,16 @@
 		}
 	}
 
-	function sourceLabel(source: string | null): string {
+	// The server names the source ("BuildOS chat"); an outside agent is named in the
+	// actor itself ("Your Codex added"), so it gets no "via" note.
+	function fallbackSourceLabel(source: string | null): string | null {
 		switch (source) {
 			case 'chat':
-				return 'chat';
+				return 'BuildOS chat';
 			case 'brain_dump':
 				return 'brain dump';
-			case 'agent_call':
-				return 'agent call';
 			default:
-				return '';
+				return null;
 		}
 	}
 
@@ -610,9 +610,9 @@
 										<span class="mx-1 text-muted-foreground/50">·</span>
 										<span class="stamp">{relativeTime(tile.when)}</span>
 									{/if}
-									{#if mode === 'workspace' && sourceLabel(tile.source ?? null)}
+									{#if mode === 'workspace' && tile.source}
 										<span class="mx-1 text-muted-foreground/50">·</span><span
-											>via {sourceLabel(tile.source ?? null)}</span
+											>via {tile.source}</span
 										>
 									{/if}
 								</p>
@@ -734,9 +734,9 @@
 										<span class="mx-1 text-muted-foreground/50">·</span>
 										<span class="stamp">{relativeTime(tile.when)}</span>
 									{/if}
-									{#if tile.source && sourceLabel(tile.source)}
+									{#if tile.source}
 										<span class="mx-1 text-muted-foreground/50">·</span>
-										<span>via {sourceLabel(tile.source)}</span>
+										<span>via {tile.source}</span>
 									{/if}
 								</p>
 							</div>

@@ -6,6 +6,7 @@
 
 import { createTrackedInAppNotification } from '$lib/server/tracked-in-app-notification.service';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
+import { commentPlainText } from '$lib/utils/comment-plain-text';
 
 const PREVIEW_CHARS = 140;
 
@@ -30,7 +31,7 @@ export function memberWantsProjectActivity(
 }
 
 export function updatePreview(body: string): string {
-	const flat = body.replace(/\s+/g, ' ').trim();
+	const flat = commentPlainText(body).replace(/\s+/g, ' ').trim();
 	return flat.length > PREVIEW_CHARS ? `${flat.slice(0, PREVIEW_CHARS - 1).trimEnd()}…` : flat;
 }
 
@@ -75,10 +76,27 @@ export async function notifyProjectUpdatePosted(params: {
 		);
 		if (recipients.length === 0) return;
 
+		// Same global switch as batched project activity: an inactive subscription is a
+		// deliberate opt-out; no row means the default (on).
+		const { data: optedOut } = await admin
+			.from('notification_subscriptions')
+			.select('user_id')
+			.eq('event_type', 'project.activity.batched')
+			.eq('is_active', false)
+			.in(
+				'user_id',
+				recipients.map((row) => row.actor!.user_id!)
+			);
+		const mutedUserIds = new Set(
+			((optedOut ?? []) as Array<{ user_id: string }>).map((row) => row.user_id)
+		);
+		const reachable = recipients.filter((row) => !mutedUserIds.has(row.actor!.user_id!));
+		if (reachable.length === 0) return;
+
 		const projectName = project.name || 'your project';
 		const preview = updatePreview(params.body);
 		const results = await Promise.all(
-			recipients.map((row) =>
+			reachable.map((row) =>
 				createTrackedInAppNotification({
 					supabase: admin,
 					recipientUserId: row.actor!.user_id!,

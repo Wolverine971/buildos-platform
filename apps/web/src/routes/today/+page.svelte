@@ -39,6 +39,7 @@
 	import TodayCloseOut from '$lib/components/today/TodayCloseOut.svelte';
 	import TodayRepeatedSuggestions from '$lib/components/today/TodayRepeatedSuggestions.svelte';
 	import {
+		CLOSE_OUT_PICKS,
 		dueWords,
 		pickTodayFocus,
 		timeOfDay,
@@ -588,23 +589,20 @@
 	const waitingItems = $derived(
 		(attention?.waiting ?? []).filter((item) => !settledWaiting.has(item.id))
 	);
-	// Picks passed on with "Not this" today, oldest first (saved per day below).
-	let skippedPicks = $state<string[]>([]);
 	const picks = $derived(
 		feed
 			? pickTodayFocus({
 					tasks: withoutRemoved(feed.tasks),
 					waiting: waitingItems,
 					doneIds,
-					skipped: skippedPicks,
 					weekdayOf: dueWeekday
 				})
 			: []
 	);
 	let lastPickDone = $state<string | null>(null);
 
-	// A hidden close-out and the picks passed on with "Not this" last for the day (this
-	// browser only), so reopening Today doesn't bring back what you already said no to.
+	// A hidden close-out lasts for the day (this browser only), so reopening Today doesn't
+	// bring back what you already said no to.
 	const dayKey = (name: string) => `buildos:today:${name}:${feed?.date ?? ''}`;
 	function readDayFlag(name: string): boolean {
 		try {
@@ -662,39 +660,6 @@
 	onMount(() => {
 		closeHidden = readDayFlag('closeout-hidden');
 	});
-
-	function readSkippedPicks(): string[] {
-		try {
-			const saved: unknown = JSON.parse(localStorage.getItem(dayKey('skipped')) ?? '[]');
-			return Array.isArray(saved)
-				? saved.filter((key): key is string => typeof key === 'string')
-				: [];
-		} catch {
-			return [];
-		}
-	}
-	function writeSkippedPicks(keys: string[]) {
-		skippedPicks = keys;
-		try {
-			if (keys.length > 0) localStorage.setItem(dayKey('skipped'), JSON.stringify(keys));
-			else localStorage.removeItem(dayKey('skipped'));
-		} catch {
-			// Storage unavailable: the skips last until reload.
-		}
-	}
-	// Keyed to the feed's date, so a tab left open past midnight starts the new day clean.
-	$effect(() => {
-		if (!feed?.date) return;
-		skippedPicks = readSkippedPicks();
-	});
-
-	function skipPick(pick: TodayPick) {
-		writeSkippedPicks([...skippedPicks.filter((key) => key !== pick.key), pick.key]);
-		trackLoopEvent('loop_decision_made', 'today', {
-			source_type: 'pick',
-			action: 'not_this'
-		});
-	}
 
 	function openPick(pick: TodayPick) {
 		if (pick.task) openTask(pick.task);
@@ -817,7 +782,8 @@
 	}
 
 	async function openCloseOut() {
-		closePicks = picks.length > 0 ? picks : closePicks;
+		// The close-out asks about the top few only, so it stays a 30-second check.
+		closePicks = picks.length > 0 ? picks.slice(0, CLOSE_OUT_PICKS) : closePicks;
 		closeOpen = true;
 		seenYou = null;
 		seenAgents = [];
@@ -1878,13 +1844,10 @@
 					<TodayPickCard
 						{picks}
 						time={dayPart}
-						skippedCount={skippedPicks.length}
 						lastDone={lastPickDone}
 						onOpen={openPick}
 						onTaskState={(pick, state) => void setPickTaskState(pick, state)}
 						onAskStatus={(pick, status) => void setPickAskStatus(pick, status)}
-						onSkip={skipPick}
-						onShowSkipped={() => writeSkippedPicks([])}
 					/>
 				</ErrorBoundary>
 			{/if}

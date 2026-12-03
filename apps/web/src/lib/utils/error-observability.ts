@@ -226,6 +226,8 @@ export type GenericErrorEventFilterInput = {
 	pathname?: string | null;
 	status?: number;
 	routeId?: string | null;
+	/** True when the request came from one of our own pages (same-origin Referer). */
+	sameOriginReferer?: boolean;
 };
 
 export type PersistedErrorEventLike = {
@@ -485,7 +487,11 @@ export function shouldPersistGenericErrorEvent(input: GenericErrorEventFilterInp
 				return false;
 			}
 
+			// A missing asset is only our bug when one of our pages asked for it.
+			// Crawlers and scanners replaying old or guessed URLs send no same-site
+			// Referer, and they were most of the stored 404s.
 			return (
+				input.sameOriginReferer === true &&
 				looksLikeFirstPartyAssetPath(input.pathname) &&
 				!isIgnorableProbePath(input.pathname)
 			);
@@ -517,12 +523,21 @@ export function shouldDisplayPersistedErrorLog(entry: PersistedErrorEventLike): 
 		operation: entry.operation_type ?? entry.operationType ?? undefined,
 		pathname: getPersistedErrorPathname(entry),
 		status,
-		routeId
+		routeId,
+		sameOriginReferer: metadata.sameOriginReferer === true
 	});
 }
 
+/**
+ * Noise is anything the admin error page would never show. Deleting exactly that
+ * set keeps the summary counts (plain SQL counts) equal to what the list shows.
+ */
 export function isPurgeablePersistedErrorNoise(entry: PersistedErrorEventLike): boolean {
-	if (isPersistedClientNetworkNoise(entry) || isPersistedDevelopmentNoise(entry)) {
+	if (
+		isPersistedClientNetworkNoise(entry) ||
+		isPersistedDevelopmentNoise(entry) ||
+		!shouldDisplayPersistedErrorLog(entry)
+	) {
 		return true;
 	}
 

@@ -3,6 +3,11 @@
 // agent caller names for display. Extracted from /api/onto/projects/[id]/logs
 // so cross-project readers (e.g. the /today "what changed" feed) can reuse it.
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
+import {
+	DELETED_AGENT_LABEL,
+	loadAgentAttributions,
+	logSourceLabel
+} from '$lib/server/log-agent-attribution';
 
 export interface ProjectLogRowForEnrich {
 	id: string;
@@ -15,6 +20,7 @@ export interface ProjectLogRowForEnrich {
 	changed_by_actor_id?: string | null;
 	external_agent_caller_id?: string | null;
 	agent_call_session_id?: string | null;
+	chat_session_id?: string | null;
 	created_at: string;
 	change_source: string | null;
 }
@@ -26,14 +32,25 @@ export type EnrichedProjectLog<T extends ProjectLogRowForEnrich> = T & {
 	external_agent_provider: string | null;
 	actor_display_name: string | null;
 	actor_type: 'external_agent' | 'user';
+	/** What the agent is ("Codex", "Claude Code"), when an outside agent made the change. */
+	agent_kind: string | null;
+	/** The name the owner gave that agent's connection ("Codex-all-projects"), if it adds anything. */
+	agent_connection_name: string | null;
+	/** Who owns the agent. */
+	agent_owner_name: string | null;
+	agent_owner_is_viewer: boolean;
+	/** "BuildOS chat", "brain dump"... for the "via" note; null when the actor says it all. */
+	source_label: string | null;
 };
 
 /**
- * Enrich log entries with entity names for display
+ * Enrich log entries with entity names for display.
+ * Pass the viewer's user id so their own agents read "Your Codex".
  */
 export async function enrichLogsForDisplay<T extends ProjectLogRowForEnrich>(
 	supabase: any,
-	logs: T[]
+	logs: T[],
+	options: { viewerUserId?: string | null } = {}
 ): Promise<EnrichedProjectLog<T>[]> {
 	if (logs.length === 0) return [];
 
@@ -106,33 +123,17 @@ export async function enrichLogsForDisplay<T extends ProjectLogRowForEnrich>(
 		}
 	}
 
-	const externalAgentIds = Array.from(
-		new Set(
-			logs
-				.map((log) => log.external_agent_caller_id)
-				.filter((id): id is string => Boolean(id))
-		)
-	);
-
-	const externalAgentsById = new Map<string, { name: string; provider: string | null }>();
-	if (externalAgentIds.length > 0) {
-		const admin = createAdminSupabaseClient();
-		const { data: callers, error } = await admin
-			.from('external_agent_callers')
-			.select('id, provider, caller_key, metadata')
-			.in('id', externalAgentIds);
-
-		if (error) {
-			console.warn('[Project Logs] Failed to enrich external agent callers:', error);
-		}
-
-		for (const caller of callers || []) {
-			externalAgentsById.set(caller.id, {
-				name: resolveExternalAgentCallerName(caller),
-				provider: caller.provider ?? null
-			});
-		}
-	}
+	const externalAgentIds = logs
+		.map((log) => log.external_agent_caller_id)
+		.filter((id): id is string => Boolean(id));
+	const agentsById =
+		externalAgentIds.length > 0
+			? await loadAgentAttributions(
+					createAdminSupabaseClient(),
+					externalAgentIds,
+					options.viewerUserId
+				)
+			: new Map();
 
 	for (const [entityType, ids] of Object.entries(entityIdsByType)) {
 		const mapping = tableMapping[entityType];
@@ -159,22 +160,27 @@ export async function enrichLogsForDisplay<T extends ProjectLogRowForEnrich>(
 	// Enrich logs with entity + actor names
 	return logs.map((log) => {
 		const userActorName = resolveActorName(log, actorsById, actorByUserId);
-		const externalAgent = log.external_agent_caller_id
-			? externalAgentsById.get(log.external_agent_caller_id)
+		const agent = log.external_agent_caller_id
+			? agentsById.get(log.external_agent_caller_id)
 			: undefined;
-		const externalAgentName =
-			externalAgent?.name ?? (log.external_agent_caller_id ? 'API key' : null);
+		const agentLabel =
+			agent?.label ?? (log.external_agent_caller_id ? DELETED_AGENT_LABEL : null);
 
 		return {
 			...log,
 			entity_name: entityNames[log.entity_type]?.[log.entity_id] || getNameFromLogData(log),
 			changed_by_name: userActorName,
-			external_agent_caller_name: externalAgentName,
-			external_agent_provider: externalAgent?.provider ?? null,
-			actor_display_name: externalAgentName
-				? `Agent ${externalAgentName}`
-				: (userActorName ?? null),
-			actor_type: externalAgentName ? ('external_agent' as const) : ('user' as const)
+			external_agent_caller_name: agent
+				? (agent.connectionName ?? agent.kind)
+				: (agentLabel ?? null),
+			external_agent_provider: agent?.provider ?? null,
+			actor_display_name: agentLabel ?? userActorName ?? null,
+			actor_type: agentLabel ? ('external_agent' as const) : ('user' as const),
+			agent_kind: agent?.kind ?? null,
+			agent_connection_name: agent?.connectionName ?? null,
+			agent_owner_name: agent?.ownerName ?? null,
+			agent_owner_is_viewer: agent?.ownerIsViewer ?? false,
+			source_label: logSourceLabel(log)
 		};
 	});
 }
@@ -195,30 +201,6 @@ function resolveActorName(
 	}
 
 	return log.changed_by || null;
-}
-
-function resolveExternalAgentCallerName(caller: {
-	caller_key: string;
-	metadata?: unknown;
-}): string {
-	const metadata =
-		caller.metadata && typeof caller.metadata === 'object' && !Array.isArray(caller.metadata)
-			? (caller.metadata as Record<string, unknown>)
-			: null;
-	const metadataName =
-		metadata && typeof metadata.installation_name === 'string'
-			? metadata.installation_name
-			: metadata && typeof metadata.display_name === 'string'
-				? metadata.display_name
-				: metadata && typeof metadata.name === 'string'
-					? metadata.name
-					: null;
-
-	if (metadataName?.trim()) {
-		return metadataName.trim();
-	}
-
-	return caller.caller_key.split(':').at(-1)?.replace(/-/g, ' ') || caller.caller_key;
 }
 
 /**

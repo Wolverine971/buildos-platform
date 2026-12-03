@@ -9,7 +9,15 @@ const mocks = vi.hoisted(() => ({
 	adminRpc: vi.fn(),
 	upgrade: vi.fn(),
 	billingEnabled: false,
-	autoUpgrade: false
+	autoUpgrade: false,
+	currentEvent: null as RequestEvent | null
+}));
+
+vi.mock('$app/server', () => ({
+	getRequestEvent: () => {
+		if (!mocks.currentEvent) throw new Error('outside a request');
+		return mocks.currentEvent;
+	}
 }));
 // SvelteKit's sequence wrapper requires its HTTP tracing request store. Compose
 // the real application hooks here without the framework's tracing infrastructure.
@@ -57,10 +65,12 @@ vi.mock('$lib/server/error-tracking', () => ({
 	logServerError: mocks.logError,
 	getClientIpFromHeaders: () => null,
 	getRequestIdFromHeaders: () => null,
-	getUserAgentFromHeaders: () => null
+	getUserAgentFromHeaders: () => null,
+	getSameOriginReferer: () => null
 }));
 
 import { handle } from './hooks.server';
+import { ApiResponse } from '$lib/utils/api-response';
 
 function fixture(path = '/today', method = 'GET', headers: Record<string, string> = {}) {
 	const profile = {
@@ -545,5 +555,57 @@ describe('consumption billing through the real server hook', () => {
 		});
 		expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
 		expect(mocks.upgrade).not.toHaveBeenCalled();
+	});
+});
+
+describe('generic 500 responses keep their real cause in the error log', () => {
+	afterEach(() => {
+		mocks.currentEvent = null;
+	});
+
+	it('logs the error a route passed to ApiResponse.internalError', async () => {
+		const f = fixture('/api/admin/users/u1/activity');
+		mocks.currentEvent = f.event;
+		const cause = Object.assign(new Error('relation "public.x" does not exist'), {
+			code: '42P01'
+		});
+
+		const response = await handle({
+			event: f.event,
+			resolve: async () => ApiResponse.internalError(cause, 'Failed to fetch user activity')
+		});
+
+		expect(response.status).toBe(500);
+		const body = await response.json();
+		expect(JSON.stringify(body)).not.toContain('public.x');
+		await vi.waitFor(() =>
+			expect(mocks.logError).toHaveBeenCalledWith(
+				expect.objectContaining({ operation: 'hooks.response_status' })
+			)
+		);
+		const logged = mocks.logError.mock.calls.find(
+			([context]) => context.operation === 'hooks.response_status'
+		)?.[0];
+		expect(logged.error.message).toBe(
+			'Failed to fetch user activity: relation "public.x" does not exist'
+		);
+		expect(logged.metadata).toMatchObject({
+			status: 500,
+			publicMessage: 'Failed to fetch user activity',
+			causeCode: '42P01'
+		});
+	});
+
+	it('keeps the plain status message when no cause was reported', async () => {
+		const f = fixture('/api/admin/users/u1/activity');
+		await handle({
+			event: f.event,
+			resolve: async () => new Response('boom', { status: 502 })
+		});
+		await vi.waitFor(() => expect(mocks.logError).toHaveBeenCalled());
+		const logged = mocks.logError.mock.calls.find(
+			([context]) => context.operation === 'hooks.response_status'
+		)?.[0];
+		expect(logged.error.message).toBe('Request failed with status 502');
 	});
 });

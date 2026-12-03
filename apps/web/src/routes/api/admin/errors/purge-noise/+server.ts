@@ -31,13 +31,22 @@ export const POST: RequestHandler = async ({ request, locals: { supabase, safeGe
 
 	const body = await parseRequestBody(request);
 	const maxRows = clampNumericOption(body?.maxRows, 10_000, 1, 50_000);
-	const batchSize = clampNumericOption(body?.batchSize, 500, 1, 1000);
+	const batchSize = clampNumericOption(body?.batchSize, 1000, 1, 1000);
+	const before =
+		typeof body?.before === 'string' && !Number.isNaN(Date.parse(body.before))
+			? body.before
+			: null;
 	const adminSupabase = createAdminSupabaseClient();
 	const errorLogger = ErrorLoggerService.getInstance(adminSupabase);
 
 	try {
-		const result = await errorLogger.purgeNonActionableNoise({ maxRows, batchSize });
-		return ApiResponse.success(result);
+		// The page calls this in chunks to show progress; the first chunk also
+		// reports how many rows there are to scan.
+		const [result, totalRows] = await Promise.all([
+			errorLogger.purgeNonActionableNoise({ maxRows, batchSize, before }),
+			before ? Promise.resolve(undefined) : errorLogger.countStoredErrors()
+		]);
+		return ApiResponse.success({ ...result, totalRows });
 	} catch (error) {
 		return ApiResponse.internalError(error, 'Failed to purge scanner noise');
 	}

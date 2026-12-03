@@ -30,6 +30,8 @@ declare global {
 			_explicitlyCleared?: boolean;
 			getCalendarTokens(): Promise<CalendarTokens | null>;
 			csrfToken?: string;
+			/** The error behind this request's generic 500, kept for the error log. */
+			serverErrorCause?: { error: unknown; publicMessage: string };
 		}
 		interface PageState {
 			/** The visible pop-up chat owns this shallow history entry. */

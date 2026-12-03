@@ -2360,6 +2360,7 @@
 									projectId={project.id}
 									projectName={project.name}
 									onOpenRecord={(kind, id) => openEntity(kind, id)}
+									rememberInUrl
 								/>
 							</div>
 						</div>

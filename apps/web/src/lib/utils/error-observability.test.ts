@@ -174,14 +174,36 @@ describe('error observability filters', () => {
 			})
 		).toBe(false);
 
+		// A missing asset is ours to fix only when one of our pages asked for it.
 		expect(
 			shouldPersistGenericErrorEvent({
 				operation: 'hooks.handle_error',
 				pathname: '/brain-bolt-80.png',
 				status: 404,
-				routeId: null
+				routeId: null,
+				sameOriginReferer: true
 			})
 		).toBe(true);
+
+		// Crawlers replaying old or guessed URLs send no same-site referer.
+		expect(
+			shouldPersistGenericErrorEvent({
+				operation: 'hooks.handle_error',
+				pathname: '/images/skill-people/kane-kallaway.jpg',
+				status: 404,
+				routeId: null
+			})
+		).toBe(false);
+
+		expect(
+			shouldPersistGenericErrorEvent({
+				operation: 'hooks.handle_error',
+				pathname: '/keycloak.json',
+				status: 404,
+				routeId: null,
+				sameOriginReferer: false
+			})
+		).toBe(false);
 
 		expect(
 			shouldPersistGenericErrorEvent({
@@ -284,10 +306,22 @@ describe('error observability filters', () => {
 				error_message: 'Not found: /brain-bolt-80.png',
 				operation_type: 'hooks.handle_error',
 				metadata: {
-					routeId: null
+					routeId: null,
+					sameOriginReferer: true
 				}
 			})
 		).toBe(true);
+
+		expect(
+			shouldDisplayPersistedErrorLog({
+				endpoint: '/home/case-board-dark.jpg',
+				error_message: 'Not found: /home/case-board-dark.jpg',
+				operation_type: 'hooks.handle_error',
+				metadata: {
+					routeId: null
+				}
+			})
+		).toBe(false);
 	});
 
 	it('marks scanner probe rows as purgeable without deleting normal asset misses', () => {
@@ -336,7 +370,26 @@ describe('error observability filters', () => {
 				endpoint: '/brain-bolt-80.png',
 				error_message: 'Not found: /brain-bolt-80.png',
 				operation_type: 'hooks.handle_error',
+				metadata: { routeId: null, sameOriginReferer: true }
+			})
+		).toBe(false);
+
+		// Purge removes exactly what the page hides, so counts match the list.
+		expect(
+			isPurgeablePersistedErrorNoise({
+				endpoint: '/images/skill-people/kane-kallaway.jpg',
+				error_message: 'Not found: /images/skill-people/kane-kallaway.jpg',
+				operation_type: 'hooks.handle_error',
 				metadata: { routeId: null }
+			})
+		).toBe(true);
+
+		expect(
+			isPurgeablePersistedErrorNoise({
+				endpoint: '/api/cron/email-campaigns',
+				error_message: 'Request failed with status 500',
+				operation_type: 'hooks.response_status',
+				metadata: { status: 500 }
 			})
 		).toBe(false);
 	});

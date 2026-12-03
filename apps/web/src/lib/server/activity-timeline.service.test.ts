@@ -162,6 +162,14 @@ describe('loadActivityTimeline', () => {
 					entity_id: 'task-chat',
 					created_at: '2026-07-24T08:00:00.000Z'
 				}),
+				// BuildOS chat writes through the agent gateway, so it is stamped agent_call.
+				logRow('log-gateway-chat', {
+					change_source: 'agent_call',
+					chat_session_id: 'chat-1',
+					entity_id: 'task-gateway-chat',
+					project_id: 'project-2',
+					created_at: '2026-07-24T06:00:00.000Z'
+				}),
 				logRow('log-you', {
 					change_source: 'api',
 					entity_id: 'task-you',
@@ -173,7 +181,8 @@ describe('loadActivityTimeline', () => {
 		const page = await loadActivityTimeline({ supabase, ...BASE_ARGS });
 
 		expect(page.entries.map((entry) => [entry.lane, entry.actor, entry.actor_label])).toEqual([
-			['agent', 'external_agent', 'Connected agent'],
+			['agent', 'external_agent', 'Unnamed agent'],
+			['you', 'chat', 'BuildOS chat'],
 			['you', 'chat', 'BuildOS chat'],
 			['you', 'you', 'You']
 		]);

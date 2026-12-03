@@ -7,6 +7,7 @@ import {
 	parseProjectGraphContext
 } from '@buildos/shared-types';
 import type { ProcessingJob } from '../../lib/supabaseQueue';
+import { PermanentQueueError } from '../../lib/queueErrors';
 import { supabase } from '../../lib/supabase';
 import { ensureActorId } from '@buildos/shared-agent-ops/ontology/ontology-projects.service';
 import { isProjectOperationalState } from '@buildos/shared-agent-ops/ontology/onto';
@@ -489,7 +490,8 @@ export async function processProjectContextSnapshotJob(
 
 	try {
 		if (!projectId) {
-			throw new Error('projectId is required');
+			// Retrying the same payload cannot add a project id.
+			throw new PermanentQueueError('invalid_job_payload', 'projectId is required');
 		}
 
 		const { data: projectRow, error: projectError } = await supabase
@@ -503,7 +505,12 @@ export async function processProjectContextSnapshotJob(
 		}
 
 		if (!projectRow) {
-			throw new Error('Project not found or access denied');
+			// The worker reads with the service role, so a missing row means the project
+			// was hard-deleted after this job was queued. There is nothing left to snapshot,
+			// and retrying cannot bring it back: finish quietly. No metrics row either, since
+			// its project_id foreign key would reject a deleted project.
+			await job.log('Snapshot skipped: project no longer exists');
+			return { success: true, projectId, skipped: true, reason: 'project_not_found' };
 		}
 
 		const projectSkipReason =

@@ -658,19 +658,28 @@ function resolveLogActor(
 	log: {
 		changed_by: string | null;
 		change_source: string | null;
+		chat_session_id?: string | null;
 		external_agent_caller_name: string | null;
+		actor_display_name?: string | null;
+		actor_type?: 'external_agent' | 'user';
 		changed_by_name: string | null;
 	},
 	userId: string
 ): ResolvedLogActor {
 	if (log.external_agent_caller_name) {
-		return { lane: 'agent', actor: 'external_agent', label: log.external_agent_caller_name };
+		// "Your Codex (Codex-all-projects)": which agent, and whose.
+		const label =
+			log.actor_type === 'external_agent' && log.actor_display_name
+				? log.actor_display_name
+				: log.external_agent_caller_name;
+		return { lane: 'agent', actor: 'external_agent', label };
+	}
+	// BuildOS chat writes through the agent gateway too; its chat session gives it away.
+	if (log.change_source === 'chat' || log.chat_session_id) {
+		return { lane: 'you', actor: 'chat', label: 'BuildOS chat' };
 	}
 	if (log.change_source === 'agent_call') {
-		return { lane: 'agent', actor: 'external_agent', label: 'Connected agent' };
-	}
-	if (log.change_source === 'chat') {
-		return { lane: 'you', actor: 'chat', label: 'BuildOS chat' };
+		return { lane: 'agent', actor: 'external_agent', label: 'Unnamed agent' };
 	}
 	if (log.change_source === 'brain_dump') {
 		return { lane: 'you', actor: 'you', label: 'Brain dump' };
@@ -708,7 +717,7 @@ async function fetchProjectLogs(
 		supabase
 			.from('onto_project_logs')
 			.select(
-				'id, project_id, entity_type, entity_id, action, before_data, after_data, changed_by, changed_by_actor_id, external_agent_caller_id, agent_call_session_id, change_source, created_at'
+				'id, project_id, entity_type, entity_id, action, before_data, after_data, changed_by, changed_by_actor_id, external_agent_caller_id, agent_call_session_id, chat_session_id, change_source, created_at'
 			)
 			.in('project_id', projectIds)
 			// Edge (relationship) rows are structural plumbing, not user-legible activity.
@@ -726,7 +735,7 @@ async function fetchProjectLogs(
 	const rows = data ?? [];
 	if (rows.length === 0) return EMPTY_SOURCE;
 
-	const enriched = await enrichLogsForDisplay(supabase, rows);
+	const enriched = await enrichLogsForDisplay(supabase, rows, { viewerUserId: userId });
 
 	// Walk newest-first and start a new group whenever the project, the actor, or the
 	// 45-minute working window changes. This is what turns "I edited 6 tasks" from six

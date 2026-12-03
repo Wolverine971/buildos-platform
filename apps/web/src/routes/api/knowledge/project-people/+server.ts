@@ -24,6 +24,7 @@ import {
 import {
 	buildProjectPeople,
 	findLookAlikes,
+	PEOPLE_KINDS,
 	type CandidateRow,
 	type LinkRow,
 	type ProjectPeopleRecord
@@ -31,6 +32,8 @@ import {
 
 /** Ids per `in.(…)` filter, so the request URL stays short. */
 const ID_CHUNK = 100;
+/** Links read per chunk of 100 tasks and docs (about 20 names each before anything is cut). */
+const LINKS_PER_CHUNK = 2000;
 
 export const GET: RequestHandler = async ({ url, locals }) => {
 	const { user } = await locals.safeGetSession();
@@ -87,33 +90,40 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 				shared
 			});
 
-		const [links, taskLens, docLens] = await Promise.all([
-			db
+		// Your links from these tasks and docs to people, orgs and places (other kinds are left in
+		// the database, so they can't crowd the page size), in chunks so the URL stays short.
+		const readLinks = async (ids: string[]): Promise<LinkRow[]> => {
+			const { data, error } = await db
 				.from('knowledge_record_links')
 				.select(
-					'record_id, quote, entity:knowledge_entities(id, kind, name, summary, status, image_url, normalized_name, normalized_org_name)'
+					'record_id, quote, entity:knowledge_entities!inner(id, kind, name, summary, status, image_url, normalized_name, normalized_org_name)'
 				)
 				.eq('owner_user_id', user.id)
 				.in('record_kind', ['task', 'document'])
-				.in('record_id', recordIds)
-				.limit(1000),
-			shared && taskIds.length
-				? loadProjectLens(locals.supabase, {
-						projectId,
-						recordKind: 'task',
-						recordIds: taskIds
-					})
-				: Promise.resolve([] as LensEntry[]),
-			shared && docIds.length
-				? loadProjectLens(locals.supabase, {
-						projectId,
-						recordKind: 'document',
-						recordIds: docIds
-					})
-				: Promise.resolve([] as LensEntry[])
+				.in('record_id', ids)
+				.in('entity.kind', [...PEOPLE_KINDS])
+				.eq('entity.status', 'active')
+				.order('id')
+				.limit(LINKS_PER_CHUNK);
+			if (error) throw new Error(error.message);
+			return (data ?? []) as LinkRow[];
+		};
+		// What other members' People hold: extra, so a failed read only leaves it out.
+		const readLens = (recordKind: 'task' | 'document', recordIds: string[]) =>
+			shared && recordIds.length
+				? loadProjectLens(locals.supabase, { projectId, recordKind, recordIds }).catch(
+						() => [] as LensEntry[]
+					)
+				: Promise.resolve([] as LensEntry[]);
+		const chunks: string[][] = [];
+		for (let i = 0; i < recordIds.length; i += ID_CHUNK)
+			chunks.push(recordIds.slice(i, i + ID_CHUNK));
+		const [linkChunks, taskLens, docLens] = await Promise.all([
+			Promise.all(chunks.map(readLinks)),
+			readLens('task', taskIds),
+			readLens('document', docIds)
 		]);
-		if (links.error) throw new Error(links.error.message);
-		const linkRows = (links.data ?? []) as LinkRow[];
+		const linkRows = linkChunks.flat();
 		const mine = buildProjectPeople(linkRows, records);
 
 		// Duplicates-review pairs among these entries (pending ones to suggest, rejected ones to

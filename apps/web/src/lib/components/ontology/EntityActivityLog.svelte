@@ -42,6 +42,8 @@
 		actor_display_name?: string | null;
 		external_agent_caller_name?: string | null;
 		external_agent_provider?: string | null;
+		actor_type?: 'user' | 'external_agent';
+		source_label?: string | null;
 	}
 
 	interface LogsResponse {
@@ -212,18 +214,19 @@
 		}).format(date);
 	}
 
-	function getSourceBadge(source: string | null): string {
-		switch (source) {
+	function getSourceBadge(log: LogEntry): string {
+		// An outside agent is named in the actor ("Your Codex"), so it needs no badge.
+		if (log.actor_type === 'external_agent') return '';
+		if (log.source_label) return log.source_label;
+		switch (log.change_source) {
 			case 'chat':
-				return 'chat';
+				return 'BuildOS chat';
 			case 'form':
 				return 'form';
 			case 'brain_dump':
 				return 'captured context';
 			case 'api':
 				return 'API';
-			case 'agent_call':
-				return 'agent call';
 			default:
 				return '';
 		}
@@ -272,7 +275,7 @@
 				<!-- eslint-disable-next-line svelte/require-each-key -- Offset pages can overlap when a new activity arrives between requests. -->
 				{#each logs as log}
 					{@const ActionIcon = getActionIcon(log.action)}
-					{@const sourceBadge = getSourceBadge(log.change_source)}
+					{@const sourceBadge = getSourceBadge(log)}
 					{@const summary = buildActivityLogSummary(log)}
 					{@const actor = actorLabel(log)}
 					<div {@attach staggerIn()}>

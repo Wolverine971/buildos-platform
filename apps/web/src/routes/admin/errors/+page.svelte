@@ -55,11 +55,29 @@
 	let loadFailed = $state(false);
 	let sort = $state<ErrorLogSort>(initialErrorSort());
 	let currentRequest: AbortController | undefined;
-	onDestroy(() => currentRequest?.abort());
+	let destroyed = false;
+	onDestroy(() => {
+		destroyed = true;
+		currentRequest?.abort();
+		clearTimeout(purgeHideTimer);
+	});
 	let selectedError = $state<ErrorLogEntry | null>(null);
 	let selectedErrorIds = $state<string[]>([]);
 	let bulkProcessing = $state(false);
-	let purgeProcessing = $state(false);
+	type PurgeProgress = {
+		status: 'running' | 'done' | 'failed';
+		scanned: number;
+		deleted: number;
+		total: number;
+	};
+	let purge = $state<PurgeProgress | null>(null);
+	let purgeHideTimer: ReturnType<typeof setTimeout> | undefined;
+	let purgeProcessing = $derived(purge?.status === 'running');
+	let purgePercent = $derived(
+		purge && purge.total > 0
+			? Math.min(100, Math.round((purge.scanned / purge.total) * 100))
+			: 0
+	);
 
 	// Derived state for selection
 	let selectAll = $derived(
@@ -243,45 +261,54 @@
 		}
 	}
 
-	async function purgeScannerNoise() {
+	function purgeScannerNoise() {
 		purgeConfirmOpen = true;
 	}
 
+	type PurgeChunkResponse = {
+		success?: boolean;
+		error?: string;
+		data?: { scanned: number; deleted: number; nextCursor: string | null; totalRows?: number };
+	};
+
+	// Runs in chunks so the bottom pill can show progress; the page stays usable.
 	async function confirmPurgeScannerNoise() {
-		purgeProcessing = true;
+		purgeConfirmOpen = false;
+		clearTimeout(purgeHideTimer);
+		let progress: PurgeProgress = { status: 'running', scanned: 0, deleted: 0, total: 0 };
+		purge = progress;
+		let before: string | null = null;
+
 		try {
-			const response = await fetch('/api/admin/errors/purge-noise', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ maxRows: 50000 })
-			});
-			const result = await response.json();
+			do {
+				const response: Response = await fetch('/api/admin/errors/purge-noise', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ maxRows: 2000, before })
+				});
+				const result: PurgeChunkResponse = await response.json();
+				if (!response.ok || !result.success || !result.data) {
+					throw new Error(result.error || 'Failed to purge noise');
+				}
+				if (destroyed) return;
 
-			if (!response.ok || !result.success) {
-				throw new Error(result.error || 'Failed to purge scanner noise');
-			}
+				const chunk = result.data;
+				progress = {
+					status: 'running',
+					scanned: progress.scanned + chunk.scanned,
+					deleted: progress.deleted + chunk.deleted,
+					total: chunk.totalRows ?? progress.total
+				};
+				purge = progress;
+				before = chunk.nextCursor;
+			} while (before);
 
-			await loadErrors();
-
-			purgeConfirmOpen = false;
-			const { deleted = 0, scanned = 0, stoppedAtLimit = false } = result.data || {};
-			infoModal = {
-				isOpen: true,
-				title: 'Scanner Noise Purged',
-				message: stoppedAtLimit
-					? `Deleted ${deleted.toLocaleString()} scanner-noise row(s) after scanning ${scanned.toLocaleString()} row(s). Run it again to continue.`
-					: `Deleted ${deleted.toLocaleString()} scanner-noise row(s) after scanning ${scanned.toLocaleString()} row(s).`
-			};
+			purge = { ...progress, status: 'done' };
+			void loadErrors();
+			purgeHideTimer = setTimeout(() => (purge = null), 5000);
 		} catch (error) {
-			console.error('Failed to purge scanner noise:', error);
-			purgeConfirmOpen = false;
-			infoModal = {
-				isOpen: true,
-				title: 'Error',
-				message: 'Failed to purge scanner noise. Please try again.'
-			};
-		} finally {
-			purgeProcessing = false;
+			console.error('Failed to purge noise:', error);
+			if (!destroyed) purge = { ...progress, status: 'failed' };
 		}
 	}
 
@@ -684,6 +711,73 @@
 	{/if}
 </div>
 
+{#if purge}
+	<div
+		class="fixed bottom-4 left-1/2 z-40 w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 sm:left-auto sm:right-4 sm:translate-x-0"
+		role="status"
+		aria-live="polite"
+	>
+		<div
+			class="bg-card border border-border rounded-lg shadow-ink-strong p-3 tx tx-grain tx-weak"
+		>
+			<div class="flex items-center gap-2">
+				{#if purge.status === 'running'}
+					<RefreshCw class="w-4 h-4 shrink-0 text-accent animate-spin" />
+				{:else if purge.status === 'done'}
+					<Check class="w-4 h-4 shrink-0 text-success" />
+				{:else}
+					<CircleAlert class="w-4 h-4 shrink-0 text-destructive" />
+				{/if}
+				<p class="flex-1 min-w-0 text-sm font-medium text-foreground truncate">
+					{#if purge.status === 'running'}
+						Purging noise…
+					{:else if purge.status === 'done'}
+						Removed {purge.deleted.toLocaleString()} noise row{purge.deleted === 1
+							? ''
+							: 's'}
+					{:else}
+						Purge stopped. Removed {purge.deleted.toLocaleString()} so far.
+					{/if}
+				</p>
+				{#if purge.status !== 'running'}
+					<button
+						type="button"
+						class="p-1 -m-1 rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+						aria-label="Dismiss"
+						onclick={() => {
+							clearTimeout(purgeHideTimer);
+							purge = null;
+						}}
+					>
+						<X class="w-4 h-4" />
+					</button>
+				{/if}
+			</div>
+			{#if purge.status === 'running'}
+				<div class="mt-2 h-1 rounded-full bg-muted overflow-hidden">
+					<div
+						class="h-full bg-accent transition-[width] duration-300"
+						style:width="{purge.total > 0 ? purgePercent : 5}%"
+					></div>
+				</div>
+				<p class="mt-1.5 text-xs text-muted-foreground tabular-nums">
+					Checked {purge.scanned.toLocaleString()}{purge.total
+						? ` of ${purge.total.toLocaleString()}`
+						: ''} · removed {purge.deleted.toLocaleString()}
+				</p>
+			{:else if purge.status === 'failed'}
+				<button
+					type="button"
+					class="mt-1.5 text-xs font-medium text-accent hover:underline"
+					onclick={confirmPurgeScannerNoise}
+				>
+					Try again
+				</button>
+			{/if}
+		</div>
+	</div>
+{/if}
+
 <!-- Error Detail Modal -->
 <ErrorDetailsModal
 	error={selectedError}
@@ -708,16 +802,14 @@
 	confirmText="Delete noise"
 	confirmVariant="danger"
 	icon="danger"
-	loading={purgeProcessing}
-	loadingText="Purging…"
 	onconfirm={confirmPurgeScannerNoise}
 	oncancel={() => (purgeConfirmOpen = false)}
 >
 	{#snippet content()}
 		<p class="text-sm text-muted-foreground">
-			This deletes stored scanner/probe noise from <code class="text-foreground"
-				>error_logs</code
-			> — known credential/config 404 probes — and keeps actionable errors. This can't be undone.
+			Deletes the logged rows this page already hides: bot and crawler 404s, local dev errors,
+			and dropped network requests. Real errors stay. Runs in the background; this can't be
+			undone.
 		</p>
 	{/snippet}
 </ConfirmationModal>

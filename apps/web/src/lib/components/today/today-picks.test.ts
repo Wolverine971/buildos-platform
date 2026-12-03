@@ -55,11 +55,12 @@ describe('pickTodayFocus', () => {
 		expect(picks[1]!.why).toBe('Rod is waiting on you since Oct 4.');
 	});
 
-	it('keeps one pick per project and drops done and blocked tasks', () => {
+	it('spreads the top picks across projects, then fills with the rest, and drops done and blocked tasks', () => {
 		const picks = pickTodayFocus({
 			tasks: [
 				task('a', { project_id: 'same', due_in_days: 0 }),
 				task('b', { project_id: 'same', due_in_days: 1 }),
+				task('c', { due_in_days: 3 }),
 				task('done', { due_in_days: 0 }),
 				task('blocked', { state_key: 'blocked', due_in_days: 0 })
 			],
@@ -67,7 +68,17 @@ describe('pickTodayFocus', () => {
 			doneIds: new Set(['done']),
 			weekdayOf
 		});
-		expect(picks.map((pick) => pick.key)).toEqual(['task:a']);
+		expect(picks.map((pick) => pick.key)).toEqual(['task:a', 'task:c', 'task:b']);
+	});
+
+	it('stops at six picks', () => {
+		const picks = pickTodayFocus({
+			tasks: Array.from({ length: 9 }, (_, i) => task(`t${i}`, { due_in_days: i % 3 })),
+			waiting: [],
+			doneIds: new Set(),
+			weekdayOf
+		});
+		expect(picks).toHaveLength(6);
 	});
 
 	it('ranks agent-made new tasks below your own and ignores asks you are waiting on', () => {
@@ -97,35 +108,6 @@ describe('pickTodayFocus', () => {
 		expect(picks).toHaveLength(1);
 		expect(picks[0]!.kind).toBe('waiting');
 		expect(picks[0]!.task?.id).toBe('linked');
-	});
-
-	it('"Not this" drops a pick so the next-best one, even from the same project, moves up', () => {
-		const tasks = [
-			task('a', { project_id: 'same', due_in_days: 0 }),
-			task('b', { project_id: 'same', due_in_days: 1 }),
-			task('c', { due_in_days: 3 }),
-			task('d', { bucket: 'in_progress' })
-		];
-		const before = pickTodayFocus({ tasks, waiting: [], doneIds: new Set(), weekdayOf });
-		expect(before.map((pick) => pick.key)).toEqual(['task:a', 'task:c', 'task:d']);
-
-		const after = pickTodayFocus({
-			tasks,
-			waiting: [],
-			doneIds: new Set(),
-			skipped: ['task:a'],
-			weekdayOf
-		});
-		expect(after.map((pick) => pick.key)).toEqual(['task:b', 'task:c', 'task:d']);
-
-		const allSkipped = pickTodayFocus({
-			tasks,
-			waiting: [],
-			doneIds: new Set(),
-			skipped: ['task:a', 'task:b', 'task:c', 'task:d'],
-			weekdayOf
-		});
-		expect(allSkipped).toEqual([]);
 	});
 });
 

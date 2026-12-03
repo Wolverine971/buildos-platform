@@ -79,7 +79,9 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		const hasMore = offset + (logs?.length ?? 0) < total;
 
 		// Enrich logs with entity names by fetching them in batch
-		const enrichedLogs = await enrichLogsForDisplay(supabase, logs || []);
+		const enrichedLogs = await enrichLogsForDisplay(supabase, logs || [], {
+			viewerUserId: user.id
+		});
 
 		return ApiResponse.success({
 			logs: enrichedLogs,

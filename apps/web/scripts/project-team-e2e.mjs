@@ -97,6 +97,13 @@ try {
 		body: 'Venue is booked for Friday. Can you send the invite list?'
 	});
 	check('owner posts an update to the team', posted?.status < 300, posted);
+	const mentioned = await owner.call('POST', '/api/onto/comments', {
+		project_id: project.id,
+		entity_type: 'project',
+		entity_id: project.id,
+		body: `[[user:${mate.userId}|${mate.name}]] the caterer needs a headcount.`
+	});
+	check('owner posts an update that @mentions the teammate', mentioned?.status < 300, mentioned);
 	await dropQueuedJobs(admin, owner.userId, startedAt);
 
 	// 3. The teammate comes back.
@@ -108,10 +115,16 @@ try {
 	check('owner’s task shows in the feed as new', taskLine?.isNew === true, back?.activity);
 	check(
 		'since you last looked counts the task and the update',
-		back?.since?.byType?.task === 1 && back?.since?.newComments === 1,
+		back?.since?.byType?.task === 1 && back?.since?.newComments === 2,
 		back?.since
 	);
-	const update = back?.comments?.find((c) => c.entityType === 'project');
+	const update = back?.comments?.find((c) => /Venue/.test(c.body ?? ''));
+	const mentionUpdate = back?.comments?.find((c) => /caterer/.test(c.body ?? ''));
+	check(
+		'a mention reads as @name, not markup',
+		mentionUpdate?.body === `@${mate.name} the caterer needs a headcount.`,
+		mentionUpdate
+	);
 	check(
 		'update shows unread with its text',
 		update?.unread === true && /Venue/.test(update?.body ?? ''),
@@ -124,7 +137,18 @@ try {
 		.eq('user_id', mate.userId)
 		.eq('event_type', 'project.update.posted')
 		.gte('created_at', startedAt);
-	check('teammate got an in-app notification', (notes ?? []).length === 1, notes);
+	check(
+		'teammate got one update notification (the mention got its own)',
+		(notes ?? []).length === 1,
+		notes
+	);
+	const { data: mentionNotes } = await admin
+		.from('user_notifications')
+		.select('id')
+		.eq('user_id', mate.userId)
+		.eq('event_type', 'comment.mentioned')
+		.gte('created_at', startedAt);
+	check('teammate got the mention notification', (mentionNotes ?? []).length === 1, mentionNotes);
 	const { data: ownerNotes } = await admin
 		.from('user_notifications')
 		.select('id')
@@ -137,7 +161,22 @@ try {
 		ownerNotes
 	);
 
-	// 4. The owner sees when the teammate last opened it.
+	// The teammate does something of their own, for the owner's filtered view.
+	const mateTask = await mate.call('POST', '/api/onto/tasks/create', {
+		project_id: project.id,
+		title: 'Send the invite list to the caterer'
+	});
+	check('teammate adds a task', mateTask?.status < 300, mateTask);
+	await dropQueuedJobs(admin, mate.userId, startedAt);
+
+	// 4. The owner sees when the teammate last opened it, and the teammate's own lines.
+	const ownerTeam = await team(owner);
+	const mateLines = ownerTeam?.activity?.filter((a) => a.actorId === mate.actorId) ?? [];
+	check(
+		'the teammate\u2019s own work is there to filter to',
+		mateLines.some((a) => a.titles?.includes('Send the invite list to the caterer')),
+		ownerTeam?.activity
+	);
 	const ownerView = await team(owner);
 	const mateRow = ownerView?.members?.find((m) => !m.isMe);
 	check('owner sees the teammate’s last open', Boolean(mateRow?.lastOpenedAt), mateRow);
@@ -171,6 +210,23 @@ try {
 				await page.waitForTimeout(1500);
 				const section = page.locator('section[aria-labelledby="team-title"]');
 				await section.screenshot({ path: `${shotPrefix}-${label}-${name}.png` });
+				if (label === 'owner') {
+					// Click the teammate: the feed narrows to what they did.
+					await page
+						.getByRole('button', { name: new RegExp(`Show activity for ${mate.name}`) })
+						.click();
+					await page.waitForTimeout(600);
+					await section.screenshot({ path: `${shotPrefix}-owner-${name}-filtered.png` });
+					console.log(`saved ${shotPrefix}-owner-${name}-filtered.png`);
+					await page.getByRole('button', { name: 'Everyone' }).click();
+				}
+				if (label === 'owner' && name === 'wide') {
+					// The whole Overview: Team above Progress, counts on the Progress title line.
+					await page
+						.locator('#workspace-overview')
+						.screenshot({ path: `${shotPrefix}-owner-overview.png` });
+					console.log(`saved ${shotPrefix}-owner-overview.png`);
+				}
 				console.log(`saved ${shotPrefix}-${label}-${name}.png`);
 				await context.close();
 			}

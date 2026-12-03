@@ -1,7 +1,8 @@
 // apps/web/src/lib/components/today/today-picks.ts
-// The one thing Today puts on top ("Start here" / "Next up"), with two runners-up behind
-// "Not this". Plain rules, no model: due soonest, then what starts today, then someone
-// waiting on you, then what you just added. At most one per project so the picks spread out.
+// The short deck Today puts on top ("Start here" / "Next up"), browsed one card at a time.
+// Plain rules, no model: due soonest, then what starts today, then someone waiting on you,
+// then what you just added. The first pass takes one per project so the top cards spread out;
+// if there's room left, the next-best items from the same projects fill the rest.
 import type { TodayTask, TodayWaitingItem } from '$lib/types/today';
 
 export type TodayPickKind = 'due' | 'start' | 'waiting' | 'new' | 'agent' | 'progress';
@@ -26,7 +27,9 @@ export const PICK_TAGS: Record<TodayPickKind, string> = {
 	progress: 'In progress'
 };
 
-const MAX_PICKS = 3;
+const MAX_PICKS = 6;
+/** The evening close-out only asks about the top few, so it stays a 30-second check. */
+export const CLOSE_OUT_PICKS = 3;
 
 export function dueWords(days: number, weekday: string | null): string {
 	if (days < -1) return 'Overdue';
@@ -47,18 +50,12 @@ export function pickTodayFocus({
 	tasks,
 	waiting,
 	doneIds,
-	skipped = [],
 	weekdayOf
 }: {
 	tasks: readonly TodayTask[];
 	waiting: readonly TodayWaitingItem[];
 	/** Tasks finished this visit; they leave the picks at once. */
 	doneIds: ReadonlySet<string>;
-	/**
-	 * Pick keys the person passed on with "Not this" today. They drop out before the
-	 * one-per-project spread, so the next-best item (even from the same project) moves up.
-	 */
-	skipped?: readonly string[];
 	/** Short weekday of a due date ("Fri") in the person's timezone. */
 	weekdayOf: (dueAt: string) => string | null;
 }): TodayPick[] {
@@ -133,19 +130,23 @@ export function pickTodayFocus({
 		});
 	}
 
-	const skippedKeys = new Set(skipped);
-	const candidates = scored.filter(({ pick }) => !skippedKeys.has(pick.key));
-	candidates.sort((a, b) => b.score - a.score);
+	scored.sort((a, b) => b.score - a.score);
 	const picks: TodayPick[] = [];
+	const usedKeys = new Set<string>();
 	const usedProjects = new Set<string>();
 	const usedTasks = new Set<string>();
-	for (const { pick } of candidates) {
-		if (pick.projectId && usedProjects.has(pick.projectId)) continue;
-		if (pick.task && usedTasks.has(pick.task.id)) continue;
-		if (pick.projectId) usedProjects.add(pick.projectId);
-		if (pick.task) usedTasks.add(pick.task.id);
-		picks.push(pick);
-		if (picks.length === MAX_PICKS) break;
+	// Pass 1 spreads across projects; pass 2 fills what's left in plain score order.
+	for (const spread of [true, false]) {
+		for (const { pick } of scored) {
+			if (picks.length === MAX_PICKS) return picks;
+			if (usedKeys.has(pick.key)) continue;
+			if (pick.task && usedTasks.has(pick.task.id)) continue;
+			if (spread && pick.projectId && usedProjects.has(pick.projectId)) continue;
+			usedKeys.add(pick.key);
+			if (pick.projectId) usedProjects.add(pick.projectId);
+			if (pick.task) usedTasks.add(pick.task.id);
+			picks.push(pick);
+		}
 	}
 	return picks;
 }

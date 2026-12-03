@@ -245,7 +245,43 @@ describe('PulseStrip', () => {
 		expect((await screen.findAllByText('Discussed task')).length).toBeGreaterThan(0);
 		expect(screen.queryByText('2 changes')).not.toBeInTheDocument();
 		expect(screen.queryByText('1 item')).not.toBeInTheDocument();
-		expect(screen.getAllByText('via chat').length).toBeGreaterThan(0);
+		expect(screen.getAllByText('via BuildOS chat').length).toBeGreaterThan(0);
 		expect(screen.queryByText('via api')).not.toBeInTheDocument();
+	});
+
+	it('names the outside agent and its owner instead of "via agent call"', async () => {
+		vi.useRealTimers();
+		fetchProjectLogsMock.mockResolvedValue({
+			logs: [
+				createLog({
+					id: 'agent-log',
+					entity_name: 'Update welcome email',
+					action: 'created',
+					change_source: 'agent_call',
+					actor_display_name: 'Your Codex (Codex-all-projects)',
+					actor_type: 'external_agent',
+					source_label: null
+				}),
+				createLog({
+					id: 'gateway-chat-log',
+					entity_name: 'START HERE',
+					action: 'updated',
+					change_source: 'agent_call',
+					changed_by_name: 'DJ Wayne',
+					source_label: 'BuildOS chat'
+				})
+			],
+			total: 2,
+			hasMore: false
+		});
+
+		renderPulseStrip([], { mode: 'workspace' });
+
+		expect(
+			(await screen.findAllByText('Your Codex (Codex-all-projects) added')).length
+		).toBeGreaterThan(0);
+		expect(screen.getAllByText('DJ Wayne updated').length).toBeGreaterThan(0);
+		expect(screen.getAllByText('via BuildOS chat').length).toBeGreaterThan(0);
+		expect(screen.queryByText('via agent call')).not.toBeInTheDocument();
 	});
 });

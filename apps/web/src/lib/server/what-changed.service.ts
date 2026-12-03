@@ -36,15 +36,24 @@ function resolveActor(
 	log: {
 		changed_by: string | null;
 		change_source: string | null;
+		chat_session_id?: string | null;
 		external_agent_caller_name: string | null;
+		actor_display_name?: string | null;
+		actor_type?: 'external_agent' | 'user';
 		changed_by_name: string | null;
 	},
 	userId: string
 ): { kind: WhatChangedEntry['actor_kind']; label: string } {
 	if (log.external_agent_caller_name) {
-		return { kind: 'external_agent', label: log.external_agent_caller_name };
+		// "Your Codex (Codex-all-projects)": which agent, and whose.
+		const label =
+			log.actor_type === 'external_agent' && log.actor_display_name
+				? log.actor_display_name
+				: log.external_agent_caller_name;
+		return { kind: 'external_agent', label };
 	}
-	if (log.change_source === 'chat') {
+	// BuildOS chat writes through the agent gateway too; its chat session gives it away.
+	if (log.change_source === 'chat' || log.chat_session_id) {
 		return { kind: 'agent', label: 'Agent chat' };
 	}
 	if (log.change_source === 'agent_call') {
@@ -94,7 +103,7 @@ export async function getWhatChangedFeed({
 		supabase
 			.from('onto_project_logs')
 			.select(
-				'id, project_id, entity_type, entity_id, action, before_data, after_data, changed_by, changed_by_actor_id, external_agent_caller_id, agent_call_session_id, change_source, created_at'
+				'id, project_id, entity_type, entity_id, action, before_data, after_data, changed_by, changed_by_actor_id, external_agent_caller_id, agent_call_session_id, chat_session_id, change_source, created_at'
 			)
 			.in('project_id', projectIds)
 			.gte('created_at', sinceIso)
@@ -114,7 +123,9 @@ export async function getWhatChangedFeed({
 		return { since: sinceIso, entries: [], totalLogCount: 0, truncated: false };
 	}
 
-	const enriched = await measure('changes.enrich', () => enrichLogsForDisplay(supabase, logs));
+	const enriched = await measure('changes.enrich', () =>
+		enrichLogsForDisplay(supabase, logs, { viewerUserId: userId })
+	);
 
 	// Collapse to one entry per entity. Logs are newest-first, so the first log
 	// seen for an entity is the one whose actor/timestamp the entry keeps.

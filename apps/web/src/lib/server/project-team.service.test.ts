@@ -5,8 +5,12 @@ import {
 	agentKeyForLog,
 	groupActivity,
 	isReadOp,
+	keepForViews,
+	readItem,
+	readLabel,
 	summarizeSince,
-	type TeamLogRow
+	type TeamLogRow,
+	type TeamReadRow
 } from './project-team.service';
 
 const PROJECT = 'p-cadre';
@@ -27,6 +31,20 @@ function log(overrides: Partial<TeamLogRow>): TeamLogRow {
 		external_agent_caller_id: null,
 		created_at: '2026-12-02T20:36:00Z',
 		title: 'Doc',
+		...overrides
+	};
+}
+
+function read(overrides: Partial<TeamReadRow & { actorId: string | null }>) {
+	return {
+		caller_id: 'phil-claude',
+		user_id: 'u-phil',
+		project_id: PROJECT,
+		created_at: '2026-12-02T20:10:00Z',
+		label: 'the project status',
+		entity_type: null,
+		entity_id: null,
+		actorId: PHIL,
 		...overrides
 	};
 }
@@ -162,7 +180,7 @@ describe('groupActivity', () => {
 		expect(lines[0]).toMatchObject({ count: 1, isNew: false, entityId: 'doc-1' });
 	});
 
-	it('adds agent reads as "looked" lines and labels sub-project work', () => {
+	it('adds agent reads as "looked" lines naming what was read', () => {
 		const lines = groupActivity(
 			[
 				log({
@@ -173,31 +191,47 @@ describe('groupActivity', () => {
 				})
 			],
 			[
-				{
-					caller_id: 'phil-claude',
-					user_id: 'u-phil',
-					project_id: PROJECT,
-					created_at: '2026-12-02T20:10:00Z',
-					actorId: PHIL
-				},
-				{
-					caller_id: 'phil-claude',
-					user_id: 'u-phil',
-					project_id: PROJECT,
+				read({ created_at: '2026-12-02T20:10:00Z', label: 'the project status' }),
+				read({
 					created_at: '2026-12-02T20:09:00Z',
-					actorId: PHIL
-				}
+					label: 'doc “App features”',
+					entity_type: 'document',
+					entity_id: 'doc-9'
+				}),
+				read({ created_at: '2026-12-02T20:08:00Z', label: 'the project status' })
 			],
 			context
 		);
 		const looked = lines.find((line) => line.verb === 'looked');
-		expect(looked).toMatchObject({ actorId: PHIL, count: 2, entityId: null, isNew: true });
+		expect(looked).toMatchObject({
+			actorId: PHIL,
+			count: 2,
+			titles: ['the project status', 'doc “App features”'],
+			entityId: null,
+			isNew: true,
+			quiet: false
+		});
 		expect(lines.find((line) => line.id === 'child')?.projectName).toBe(
 			'Cadre Content Operations'
 		);
 	});
 
-	it('hides an agent\u2019s reads while that same agent was editing', () => {
+	it('lets a look at one item open it', () => {
+		const [looked] = groupActivity(
+			[],
+			[
+				read({
+					label: 'task “Book the venue”',
+					entity_type: 'task',
+					entity_id: 'task-7'
+				})
+			],
+			context
+		);
+		expect(looked).toMatchObject({ count: 1, entityType: 'task', entityId: 'task-7' });
+	});
+
+	it('marks an agent\u2019s reads while it was editing as quiet, not gone', () => {
 		const lines = groupActivity(
 			[
 				log({
@@ -208,25 +242,16 @@ describe('groupActivity', () => {
 				})
 			],
 			[
-				{
-					caller_id: 'codex',
-					user_id: 'u-dj',
-					project_id: PROJECT,
-					created_at: '2026-12-02T20:30:00Z',
-					actorId: DJ
-				},
-				{
-					caller_id: 'codex',
-					user_id: 'u-dj',
-					project_id: PROJECT,
-					created_at: '2026-12-02T10:00:00Z',
-					actorId: DJ
-				}
+				read({ caller_id: 'codex', actorId: DJ, created_at: '2026-12-02T20:30:00Z' }),
+				read({ caller_id: 'codex', actorId: DJ, created_at: '2026-12-02T10:00:00Z' })
 			],
 			context
 		);
-		expect(lines.map((line) => line.verb)).toEqual(['created', 'looked']);
-		expect(lines[1]!.at).toBe('2026-12-02T10:00:00Z');
+		expect(lines.map((line) => [line.verb, line.quiet])).toEqual([
+			['created', false],
+			['looked', true],
+			['looked', false]
+		]);
 	});
 
 	it('skips link (edge) rows', () => {
@@ -267,15 +292,30 @@ describe('summarizeSince', () => {
 			members: [
 				{ actorId: DJ, name: 'DJ Wayne', joinedAt: '2026-01-10T00:00:00Z' },
 				{ actorId: PHIL, name: 'Phillip Velayo', joinedAt: '2026-12-02T19:55:00Z' }
-			]
+			],
+			windowStart: '2026-11-02T00:00:00Z'
 		});
 		expect(since).toEqual({
 			at: '2026-12-02T18:11:00Z',
 			edits: 3,
 			byType: { document: 1, task: 1 },
 			newComments: 1,
+			windowLimited: false,
 			joined: ['Phillip Velayo']
 		});
+	});
+
+	it('says so when the last visit predates the loaded window', () => {
+		const since = summarizeSince({
+			sinceAt: '2026-09-01T00:00:00Z',
+			logs: [log({ changed_by_actor_id: PHIL })],
+			resolveActor: context.resolveActor,
+			viewerActorId: DJ,
+			comments: [],
+			members: [],
+			windowStart: '2026-11-02T00:00:00Z'
+		});
+		expect(since).toMatchObject({ edits: 1, windowLimited: true });
 	});
 
 	it('returns null on a first visit', () => {
@@ -286,8 +326,57 @@ describe('summarizeSince', () => {
 				resolveActor: context.resolveActor,
 				viewerActorId: DJ,
 				comments: [],
-				members: []
+				members: [],
+				windowStart: '2026-11-02T00:00:00Z'
 			})
 		).toBeNull();
+	});
+});
+
+describe('readLabel and readItem', () => {
+	it('names one item by its title, and project reads in plain words', () => {
+		expect(readLabel('onto.task.get', { type: 'task', title: 'Book the venue' })).toBe(
+			'task “Book the venue”'
+		);
+		expect(readLabel('onto.document.get', { type: 'document', title: null })).toBe('a doc');
+		expect(readLabel('onto.project.status.get', null)).toBe('the project status');
+		expect(readLabel('onto.document.tree.get', null)).toBe('the doc tree');
+		expect(readLabel('onto.task.list', null)).toBe('the task list');
+		expect(readLabel('onto.task.search', null)).toBe('a search of tasks');
+		expect(readLabel('onto.project.get', null)).toBe('the project');
+	});
+
+	it('finds the item from the recorded entity or a document_id argument', () => {
+		expect(readItem({ entity_kind: 'task', entity_id: 't1' })).toEqual({
+			entity_type: 'task',
+			entity_id: 't1'
+		});
+		expect(readItem({ entity_kind: 'project', entity_id: 'p1', document_id: 'd1' })).toEqual({
+			entity_type: 'document',
+			entity_id: 'd1'
+		});
+		expect(readItem({ entity_kind: 'project', entity_id: 'p1' })).toBeNull();
+	});
+});
+
+describe('keepForViews', () => {
+	it('keeps the everyone view plus each person\u2019s own recent rows', () => {
+		const rows = [
+			...Array.from({ length: 10 }, (_, index) => ({ id: `dj-${index}`, who: DJ })),
+			{ id: 'phil-0', who: PHIL }
+		];
+		const kept = keepForViews(rows, (row) => row.who, {
+			everyone: () => true,
+			everyoneLimit: 3,
+			personLimit: 5
+		});
+		expect(kept.map((row) => row.id)).toEqual([
+			'dj-0',
+			'dj-1',
+			'dj-2',
+			'dj-3',
+			'dj-4',
+			'phil-0'
+		]);
 	});
 });

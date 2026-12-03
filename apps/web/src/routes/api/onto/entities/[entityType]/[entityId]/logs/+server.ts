@@ -11,6 +11,11 @@ import { logOntologyApiError } from '../../../../shared/error-logging';
 import type { ProjectLogEntityType } from '@buildos/shared-types';
 import { randomUUID } from 'crypto';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
+import {
+	DELETED_AGENT_LABEL,
+	loadAgentAttributions,
+	logSourceLabel
+} from '$lib/server/log-agent-attribution';
 import { ensureActorId } from '$lib/services/ontology/ontology-projects.service';
 
 // Valid entity types that can have activity logs
@@ -178,7 +183,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		const hasMore = offset + (logs?.length ?? 0) < total;
 
 		// Enrich logs with actor names
-		const enrichedLogs = await enrichLogsWithActorNames(supabase, logs || []);
+		const enrichedLogs = await enrichLogsWithActorNames(supabase, logs || [], user.id);
 
 		return ApiResponse.success({
 			logs: enrichedLogs,
@@ -275,9 +280,11 @@ async function enrichLogsWithActorNames(
 		changed_by_actor_id?: string | null;
 		external_agent_caller_id?: string | null;
 		agent_call_session_id?: string | null;
+		chat_session_id?: string | null;
 		created_at: string;
 		change_source: string | null;
-	}>
+	}>,
+	viewerUserId: string
 ): Promise<any[]> {
 	if (logs.length === 0) return [];
 
@@ -324,52 +331,41 @@ async function enrichLogsWithActorNames(
 		}
 	}
 
-	const externalAgentIds = Array.from(
-		new Set(
-			logs
-				.map((log) => log.external_agent_caller_id)
-				.filter((id): id is string => Boolean(id))
-		)
-	);
+	const externalAgentIds = logs
+		.map((log) => log.external_agent_caller_id)
+		.filter((id): id is string => Boolean(id));
+	const agentsById =
+		externalAgentIds.length > 0
+			? await loadAgentAttributions(
+					createAdminSupabaseClient(),
+					externalAgentIds,
+					viewerUserId
+				)
+			: new Map();
 
-	const externalAgentsById = new Map<string, { name: string; provider: string | null }>();
-	if (externalAgentIds.length > 0) {
-		const admin = createAdminSupabaseClient();
-		const { data: callers, error } = await admin
-			.from('external_agent_callers')
-			.select('id, provider, caller_key, metadata')
-			.in('id', externalAgentIds);
-
-		if (error) {
-			console.warn('[Entity Logs API] Failed to enrich external agent callers:', error);
-		}
-
-		for (const caller of callers || []) {
-			externalAgentsById.set(caller.id, {
-				name: resolveExternalAgentCallerName(caller),
-				provider: caller.provider ?? null
-			});
-		}
-	}
-
-	// Enrich logs with actor names
+	// Enrich logs with actor names; an outside agent reads "Your Codex (Codex-all-projects)"
 	return logs.map((log) => {
 		const userActorName = resolveActorName(log, actorsById, actorByUserId);
-		const externalAgent = log.external_agent_caller_id
-			? externalAgentsById.get(log.external_agent_caller_id)
+		const agent = log.external_agent_caller_id
+			? agentsById.get(log.external_agent_caller_id)
 			: undefined;
-		const externalAgentName =
-			externalAgent?.name ?? (log.external_agent_caller_id ? 'API key' : null);
+		const agentLabel =
+			agent?.label ?? (log.external_agent_caller_id ? DELETED_AGENT_LABEL : null);
 
 		return {
 			...log,
 			changed_by_name: userActorName,
-			external_agent_caller_name: externalAgentName,
-			external_agent_provider: externalAgent?.provider ?? null,
-			actor_display_name: externalAgentName
-				? `Agent ${externalAgentName}`
-				: (userActorName ?? null),
-			actor_type: externalAgentName ? 'external_agent' : 'user'
+			external_agent_caller_name: agent
+				? (agent.connectionName ?? agent.kind)
+				: (agentLabel ?? null),
+			external_agent_provider: agent?.provider ?? null,
+			actor_display_name: agentLabel ?? userActorName ?? null,
+			actor_type: agentLabel ? 'external_agent' : 'user',
+			agent_kind: agent?.kind ?? null,
+			agent_connection_name: agent?.connectionName ?? null,
+			agent_owner_name: agent?.ownerName ?? null,
+			agent_owner_is_viewer: agent?.ownerIsViewer ?? false,
+			source_label: logSourceLabel(log)
 		};
 	});
 }
@@ -390,28 +386,4 @@ function resolveActorName(
 	}
 
 	return null;
-}
-
-function resolveExternalAgentCallerName(caller: {
-	caller_key: string;
-	metadata?: unknown;
-}): string {
-	const metadata =
-		caller.metadata && typeof caller.metadata === 'object' && !Array.isArray(caller.metadata)
-			? (caller.metadata as Record<string, unknown>)
-			: null;
-	const metadataName =
-		metadata && typeof metadata.installation_name === 'string'
-			? metadata.installation_name
-			: metadata && typeof metadata.display_name === 'string'
-				? metadata.display_name
-				: metadata && typeof metadata.name === 'string'
-					? metadata.name
-					: null;
-
-	if (metadataName?.trim()) {
-		return metadataName.trim();
-	}
-
-	return caller.caller_key.split(':').at(-1)?.replace(/-/g, ' ') || caller.caller_key;
 }

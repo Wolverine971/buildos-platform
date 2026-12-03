@@ -29,13 +29,70 @@ type ErrorLogFilters = {
 type PurgeNoiseOptions = {
 	batchSize?: number;
 	maxRows?: number;
+	/** Resume below this created_at (the previous call's nextCursor). */
+	before?: string | null;
 };
 
 export type PurgeNoiseResult = {
 	deleted: number;
 	scanned: number;
 	stoppedAtLimit: boolean;
+	/** Pass back as `before` to keep going; null when the table is fully scanned. */
+	nextCursor: string | null;
 };
+
+// Only these rows can ever be hidden by shouldDisplayPersistedErrorLog: generic
+// hook/client events (most of them with a non-5xx status) and local-dev rows.
+// Every other row is always shown, so the summary counts it with plain SQL.
+const NOISE_CANDIDATE_FILTER = [
+	'operation_type.in.(hooks.handle_error,client_fetch_network)',
+	'environment.ilike.development',
+	'metadata->>clientUrl.ilike.*localhost*',
+	'metadata->>clientUrl.ilike.*127.0.0.1*',
+	'metadata->>clientUrl.ilike.*0.0.0.0*',
+	'and(operation_type.in.(hooks.response_status,client_fetch_http),or(metadata->>status.lt.500,metadata->>status.is.null))'
+].join(',');
+
+// Just the fields the noise classifier reads, so scans move kilobytes, not stacks.
+const NOISE_CLASSIFIER_COLUMNS =
+	'id, created_at, endpoint, environment, error_message, operation_type, severity, resolved, ' +
+	'meta_status:metadata->status, meta_route_id:metadata->routeId, ' +
+	'meta_client_url:metadata->clientUrl, meta_report_kind:metadata->reportKind, ' +
+	'meta_same_origin_referer:metadata->sameOriginReferer';
+
+type NoiseClassifierRow = {
+	id: string;
+	created_at: string;
+	endpoint: string | null;
+	environment: string | null;
+	error_message: string | null;
+	operation_type: string | null;
+	severity: string | null;
+	resolved: boolean | null;
+	meta_status?: unknown;
+	meta_route_id?: unknown;
+	meta_client_url?: unknown;
+	meta_report_kind?: unknown;
+	meta_same_origin_referer?: unknown;
+};
+
+function toClassifierEntry(row: NoiseClassifierRow) {
+	const metadata: Record<string, unknown> = {};
+	if (row.meta_status !== undefined && row.meta_status !== null)
+		metadata.status = row.meta_status;
+	if (row.meta_route_id !== undefined) metadata.routeId = row.meta_route_id;
+	if (row.meta_client_url != null) metadata.clientUrl = row.meta_client_url;
+	if (row.meta_report_kind != null) metadata.reportKind = row.meta_report_kind;
+	if (row.meta_same_origin_referer != null)
+		metadata.sameOriginReferer = row.meta_same_origin_referer;
+	return {
+		endpoint: row.endpoint,
+		environment: row.environment,
+		error_message: row.error_message,
+		operation_type: row.operation_type,
+		metadata
+	};
+}
 
 const EMPTY_ERROR_SUMMARY: ErrorSummary = {
 	total_errors: 0,
@@ -854,22 +911,29 @@ export class ErrorLoggerService {
 		return true;
 	}
 
+	public async countStoredErrors(): Promise<number> {
+		const { count, error } = await this.supabase
+			.from('error_logs')
+			.select('id', { count: 'exact', head: true });
+		if (error) throw error;
+		return count ?? 0;
+	}
+
 	public async purgeNonActionableNoise(
 		options: PurgeNoiseOptions = {}
 	): Promise<PurgeNoiseResult> {
-		const batchSize = Math.min(Math.max(options.batchSize ?? 500, 1), 1000);
+		const batchSize = Math.min(Math.max(options.batchSize ?? 1000, 1), 1000);
 		const maxRows = Math.min(Math.max(options.maxRows ?? 10_000, batchSize), 50_000);
 		let scanned = 0;
 		let deleted = 0;
-		let lastCreatedAt: string | null = null;
+		let lastCreatedAt: string | null = options.before ?? null;
+		let exhausted = false;
 
 		while (scanned < maxRows) {
 			const limit = Math.min(batchSize, maxRows - scanned);
 			let query = this.supabase
 				.from('error_logs')
-				.select(
-					'id, created_at, endpoint, environment, error_message, metadata, operation_type'
-				)
+				.select(NOISE_CLASSIFIER_COLUMNS)
 				.order('created_at', { ascending: false })
 				.limit(limit);
 
@@ -882,16 +946,12 @@ export class ErrorLoggerService {
 				throw error;
 			}
 
-			if (!data || data.length === 0) {
-				break;
-			}
-
-			const rows = data as unknown as ErrorLogEntry[];
+			const rows = (data ?? []) as unknown as NoiseClassifierRow[];
 			scanned += rows.length;
 
 			const purgeIds = rows
-				.filter((row) => row.id && isPurgeablePersistedErrorNoise(row as any))
-				.map((row) => row.id!);
+				.filter((row) => row.id && isPurgeablePersistedErrorNoise(toClassifierEntry(row)))
+				.map((row) => row.id);
 
 			if (purgeIds.length > 0) {
 				const { count, error: deleteError } = await this.supabase
@@ -906,8 +966,9 @@ export class ErrorLoggerService {
 				deleted += count ?? purgeIds.length;
 			}
 
-			lastCreatedAt = rows[rows.length - 1]?.created_at ?? null;
-			if (!lastCreatedAt || rows.length < limit) {
+			lastCreatedAt = rows[rows.length - 1]?.created_at ?? lastCreatedAt;
+			if (rows.length < limit) {
+				exhausted = true;
 				break;
 			}
 		}
@@ -915,64 +976,114 @@ export class ErrorLoggerService {
 		return {
 			deleted,
 			scanned,
-			stoppedAtLimit: scanned >= maxRows
+			stoppedAtLimit: !exhausted,
+			nextCursor: exhausted ? null : lastCreatedAt
 		};
 	}
 
+	/**
+	 * Header counts for the admin error page. Plain SQL counts for every bucket,
+	 * minus the few rows the noise classifier hides. Only rows matching
+	 * NOISE_CANDIDATE_FILTER are fetched (narrow columns), so this stays fast no
+	 * matter how many real errors are stored.
+	 */
 	public async getErrorSummary(filters?: ErrorLogFilters): Promise<ErrorSummary> {
 		try {
-			const now = new Date();
-			const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-			const lastWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-			const { rows } = await this.getVisibleErrorRows(
-				'id, endpoint, environment, error_message, metadata, operation_type, severity, resolved, created_at',
-				filters,
-				Number.POSITIVE_INFINITY,
-				250
-			);
-
-			let totalErrors = 0;
-			let unresolvedErrors = 0;
-			let criticalErrors = 0;
-			let errorsLast24h = 0;
-			let errorsLastWeek = 0;
-
-			for (const error of rows) {
-				totalErrors += 1;
-
-				if (!error.resolved) {
-					unresolvedErrors += 1;
-					if (error.severity === 'critical') {
-						criticalErrors += 1;
-					}
-				}
-
-				const createdAt = error.created_at ? new Date(error.created_at) : null;
-				if (!createdAt || Number.isNaN(createdAt.getTime())) {
-					continue;
-				}
-
-				if (createdAt >= yesterday) {
-					errorsLast24h += 1;
-				} else if (createdAt >= lastWeek) {
-					errorsLastWeek += 1;
-				}
+			const resolvedUserId = await this.resolveUserFilter(filters?.userId);
+			if (resolvedUserId === null) {
+				return { ...EMPTY_ERROR_SUMMARY };
 			}
 
-			const weeklyAverage = errorsLastWeek / 7;
+			const now = Date.now();
+			const yesterday = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+			const lastWeek = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+			const scoped = <Q extends { eq: (column: string, value: unknown) => Q }>(query: Q) => {
+				let next = query;
+				if (resolvedUserId) next = next.eq('user_id', resolvedUserId);
+				if (filters?.projectId) next = next.eq('project_id', filters.projectId);
+				if (filters?.errorType) next = next.eq('error_type', filters.errorType);
+				if (filters?.severity) next = next.eq('severity', filters.severity);
+				return next;
+			};
+			const count = async (
+				narrow: (query: any) => any = (query) => query
+			): Promise<number> => {
+				const { count: value, error } = await narrow(
+					scoped(
+						this.supabase
+							.from('error_logs')
+							.select('id', { count: 'exact', head: true }) as any
+					)
+				);
+				if (error) throw error;
+				return value ?? 0;
+			};
+
+			const [total, unresolved, critical, last24h, lastWeekTotal, noiseRows] =
+				await Promise.all([
+					count(),
+					count((q) => q.not('resolved', 'is', true)),
+					count((q) => q.not('resolved', 'is', true).eq('severity', 'critical')),
+					count((q) => q.gte('created_at', yesterday)),
+					count((q) => q.gte('created_at', lastWeek).lt('created_at', yesterday)),
+					this.getHiddenNoiseRows(scoped)
+				]);
+
+			let hiddenUnresolved = 0;
+			let hiddenCritical = 0;
+			let hiddenLast24h = 0;
+			let hiddenLastWeek = 0;
+			for (const row of noiseRows) {
+				if (!row.resolved) {
+					hiddenUnresolved += 1;
+					if (row.severity === 'critical') hiddenCritical += 1;
+				}
+				if (row.created_at >= yesterday) hiddenLast24h += 1;
+				else if (row.created_at >= lastWeek) hiddenLastWeek += 1;
+			}
+
+			const errorsLast24h = last24h - hiddenLast24h;
+			const weeklyAverage = (lastWeekTotal - hiddenLastWeek) / 7;
 			const errorTrend =
 				weeklyAverage > 0 ? ((errorsLast24h - weeklyAverage) / weeklyAverage) * 100 : 0;
 
 			return {
-				total_errors: totalErrors,
-				unresolved_errors: unresolvedErrors,
-				critical_errors: criticalErrors,
+				total_errors: total - noiseRows.length,
+				unresolved_errors: unresolved - hiddenUnresolved,
+				critical_errors: critical - hiddenCritical,
 				errors_last_24h: errorsLast24h,
 				error_trend: Math.round(errorTrend)
 			};
 		} catch (error) {
 			console.error('Failed to fetch error summary:', error);
 			return { ...EMPTY_ERROR_SUMMARY };
+		}
+	}
+
+	private async getHiddenNoiseRows(
+		scoped: <Q extends { eq: (column: string, value: unknown) => Q }>(query: Q) => Q
+	): Promise<NoiseClassifierRow[]> {
+		const pageSize = 1000;
+		const hidden: NoiseClassifierRow[] = [];
+		for (let offset = 0; ; offset += pageSize) {
+			const { data, error } = await (
+				scoped(
+					this.supabase
+						.from('error_logs')
+						.select(NOISE_CLASSIFIER_COLUMNS)
+						.or(NOISE_CANDIDATE_FILTER) as any
+				) as any
+			)
+				.order('created_at', { ascending: false })
+				.order('id', { ascending: true })
+				.range(offset, offset + pageSize - 1);
+			if (error) throw error;
+			const rows = (data ?? []) as NoiseClassifierRow[];
+			for (const row of rows) {
+				if (!shouldDisplayPersistedErrorLog(toClassifierEntry(row))) hidden.push(row);
+			}
+			if (rows.length < pageSize) return hidden;
 		}
 	}
 

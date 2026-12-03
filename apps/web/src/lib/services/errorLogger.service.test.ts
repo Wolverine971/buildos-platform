@@ -37,10 +37,39 @@ class FakeQuery<T extends Record<string, any>>
 	private rangeStart: number | null = null;
 	private rangeEnd: number | null = null;
 	private isSingle = false;
+	private headCount = false;
+	private limitCount: number | null = null;
 
 	constructor(private readonly rows: T[]) {}
 
-	select(_columns: string) {
+	select(_columns: string, options?: { count?: string; head?: boolean }) {
+		this.headCount = Boolean(options?.head);
+		return this;
+	}
+
+	// The real filter is a superset of hideable rows; the classifier decides.
+	or(_filter: string) {
+		return this;
+	}
+
+	not(column: string, operator: string, value: unknown) {
+		expect(operator).toBe('is');
+		this.filters.push((row) => row[column] !== value);
+		return this;
+	}
+
+	gte(column: string, value: string) {
+		this.filters.push((row) => row[column] >= value);
+		return this;
+	}
+
+	lt(column: string, value: string) {
+		this.filters.push((row) => row[column] < value);
+		return this;
+	}
+
+	limit(count: number) {
+		this.limitCount = count;
 		return this;
 	}
 
@@ -88,6 +117,10 @@ class FakeQuery<T extends Record<string, any>>
 		if (this.rangeStart !== null && this.rangeEnd !== null) {
 			data = data.slice(this.rangeStart, this.rangeEnd + 1);
 		}
+		if (this.limitCount !== null) data = data.slice(0, this.limitCount);
+		if (this.headCount) {
+			return { data: null, count: data.length, error: null } as any;
+		}
 
 		return {
 			data: this.isSingle ? (data[0] ?? null) : data,
@@ -107,14 +140,42 @@ class FakeQuery<T extends Record<string, any>>
 
 class FakeSupabase {
 	constructor(
-		private readonly tables: {
+		private tables: {
 			error_logs: ErrorRow[];
 			users: UserRow[];
 		}
 	) {}
 
-	from(table: 'admin_error_log_list' | 'users') {
+	from(table: 'admin_error_log_list' | 'error_logs' | 'users') {
 		if (table === 'users') return new FakeQuery(this.tables.users);
+		if (table === 'error_logs') {
+			const tables = this.tables;
+			const deletable = {
+				delete: () => ({
+					in: async (_column: string, ids: string[]) => {
+						const before = tables.error_logs.length;
+						tables.error_logs = tables.error_logs.filter(
+							(row) => !ids.includes(row.id)
+						);
+						return { count: before - tables.error_logs.length, error: null };
+					}
+				})
+			};
+			// Mirror the json-path aliases the service selects for the classifier.
+			return Object.assign(
+				new FakeQuery(
+					this.tables.error_logs.map((row) => ({
+						...row,
+						meta_status: row.metadata?.status,
+						meta_route_id: row.metadata?.routeId,
+						meta_client_url: row.metadata?.clientUrl,
+						meta_report_kind: row.metadata?.reportKind,
+						meta_same_origin_referer: row.metadata?.sameOriginReferer
+					}))
+				),
+				deletable
+			);
+		}
 		expect(table).toBe('admin_error_log_list');
 		return new FakeQuery(
 			this.tables.error_logs.map((row) => ({
@@ -551,5 +612,37 @@ describe('ErrorLoggerService', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it('purges hidden rows in resumable chunks and keeps real errors', async () => {
+		const baseTime = Date.parse('2026-04-03T12:00:00.000Z');
+		const at = (index: number) => new Date(baseTime - index * 1000).toISOString();
+		const rows = [
+			makeVisibleError('real-1', at(0)),
+			makeNoiseError('noise-1', at(1)),
+			makeNoiseError('noise-2', at(2)),
+			makeVisibleError('real-2', at(3)),
+			makeNoiseError('noise-3', at(4))
+		];
+		const service = createService(rows);
+
+		const first = await service.purgeNonActionableNoise({ maxRows: 3, batchSize: 3 });
+		expect(first).toMatchObject({ scanned: 3, deleted: 2, stoppedAtLimit: true });
+		expect(first.nextCursor).toBe(at(2));
+
+		const second = await service.purgeNonActionableNoise({
+			maxRows: 3,
+			batchSize: 3,
+			before: first.nextCursor
+		});
+		expect(second).toMatchObject({
+			scanned: 2,
+			deleted: 1,
+			stoppedAtLimit: false,
+			nextCursor: null
+		});
+
+		const summary = await service.getErrorSummary();
+		expect(summary.total_errors).toBe(2);
 	});
 });
