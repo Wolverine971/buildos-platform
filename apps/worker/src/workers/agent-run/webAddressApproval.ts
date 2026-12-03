@@ -13,7 +13,8 @@
 // opens it exactly as the person typed it, never the model's copy (which could differ in
 // ways a site can read: extra slashes, an empty "?", http or www).
 //
-// Everything else gets no web while it works in a project: jobs made in the editor (a job
+// Everything else gets no web while it works in a project: runs across all projects
+// ("global"), jobs made in the editor (a job
 // whose chat was deleted looks the same, so neither can be trusted), one-off runs from the
 // agent-run form (its "Retry" re-sends text a model may have written), event-started
 // runs, child runs and runs from review suggestions.
@@ -30,6 +31,8 @@ const MAX_CHAT_MESSAGES_READ = 500;
 export type WebAddressApprovalRun = {
 	user_id: string;
 	trigger: string;
+	context_type: string;
+	project_id: string | null;
 	goal: string;
 	instructions: string | null;
 	expected_output: string | null;
@@ -167,6 +170,8 @@ export async function resolveApprovedWebAddresses(
 	if (jobAddresses.length === 0) return NONE;
 	const refuseAll = { approved: [], refused: jobAddresses };
 	if (run.depth > 0 || run.parent_run_id || run.source_suggestion_id) return refuseAll;
+	// One project only: a run across every project could carry one project's text into another.
+	if (run.context_type !== 'project' || !run.project_id) return refuseAll;
 	if (run.trigger !== 'chat' && run.trigger !== 'manual' && run.trigger !== 'scheduled') {
 		return refuseAll;
 	}

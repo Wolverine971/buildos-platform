@@ -162,6 +162,30 @@ describe('AgenticChatDelegateTaskMutationAdapter', () => {
 		});
 	});
 
+	it('starts a run that applies its changes directly when review is false', async () => {
+		const receipt = dispatchReceipt();
+		receipt.data.run.review_required = false;
+		const dispatch = vi.fn(async () => receipt);
+		const adapter = new AgenticChatDelegateTaskMutationAdapter({} as never, {
+			dispatch,
+			assertProjectWriteAccess: vi.fn(async () => undefined)
+		});
+
+		const input = mutationInput() as { arguments: Record<string, unknown> };
+		input.arguments.review = false;
+		await expect(adapter.execute(input as never)).resolves.toMatchObject({
+			ok: true,
+			run_ids: [RUN_ID],
+			review: false
+		});
+		expect(dispatch).toHaveBeenCalledWith(
+			expect.objectContaining({
+				p_run: expect.objectContaining({ review_required: false }),
+				p_job_metadata: expect.objectContaining({ review_required: false })
+			})
+		);
+	});
+
 	it('rejects a cross-project dispatch before access or database work', async () => {
 		const dispatch = vi.fn();
 		const assertProjectWriteAccess = vi.fn();
@@ -505,6 +529,54 @@ describe('delegate_task with a schedule (scheduled jobs, 2026-12-03)', () => {
 			when: 'every Monday at 9:00 AM',
 			next_run_local: 'Mon, Dec 7, 9:00 AM'
 		});
+	});
+
+	it('saves a job that updates the project on its own when the person said so', async () => {
+		const { store: scheduledJobs, inserted } = store();
+		const adapter = new AgenticChatDelegateTaskMutationAdapter({} as never, {
+			dispatch: vi.fn(),
+			assertProjectWriteAccess: vi.fn(async () => undefined),
+			scheduledJobs,
+			now: () => NOW
+		});
+		const input = scheduledInput({
+			frequency: 'weekly',
+			day_of_week: 1,
+			time_of_day: '09:00'
+		}) as {
+			arguments: Record<string, unknown>;
+		};
+		input.arguments.review = false;
+
+		const receipt = await adapter.execute(input as never);
+
+		expect(inserted).toEqual([expect.objectContaining({ review_required: false })]);
+		expect(receipt).toMatchObject({ review: false });
+		expect(String((receipt as { message: string }).message)).toContain(
+			'applies its changes without asking first'
+		);
+	});
+
+	it('keeps approval on when review is left out, and refuses a review that is not true or false', async () => {
+		const { store: scheduledJobs, inserted } = store();
+		const adapter = new AgenticChatDelegateTaskMutationAdapter({} as never, {
+			dispatch: vi.fn(),
+			assertProjectWriteAccess: vi.fn(async () => undefined),
+			scheduledJobs,
+			now: () => NOW
+		});
+		await adapter.execute(scheduledInput({ frequency: 'daily', time_of_day: '09:00' }));
+		expect(inserted).toEqual([expect.objectContaining({ review_required: true })]);
+
+		const input = scheduledInput({ frequency: 'daily', time_of_day: '09:00' }) as {
+			arguments: Record<string, unknown>;
+		};
+		input.arguments.review = 'no';
+		await expect(adapter.execute(input as never)).rejects.toMatchObject({
+			disposition: 'known_failed',
+			failureCode: 'mutation_arguments_not_admitted'
+		});
+		expect(inserted).toHaveLength(1);
 	});
 
 	it('saves a one-time check-back for a later day', async () => {

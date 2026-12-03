@@ -15,6 +15,8 @@ function run(patch: Partial<WebAddressApprovalRun> = {}): WebAddressApprovalRun 
 	return {
 		user_id: USER,
 		trigger: 'scheduled',
+		context_type: 'project',
+		project_id: 'project-1',
 		goal: 'Visit https://example.com and note the heading in the doc.',
 		instructions: 'Then check https://example.com/pricing too.',
 		expected_output: null,
@@ -204,6 +206,9 @@ describe('resolveApprovedWebAddresses', () => {
 	it.each([
 		['an event-started run', { trigger: 'event', parent_session_id: null }],
 		['a child run', { depth: 1 }],
+		// A job switched to all projects in the editor keeps its chat; it still gets no web.
+		['a run across all projects', { context_type: 'global', project_id: null }],
+		['a project run with no project', { project_id: null }],
 		['a run from a review suggestion', { source_suggestion_id: 's-1' }],
 		['a chat run with no chat', { trigger: 'chat', parent_session_id: null }],
 		// "Retry" re-sends an old run's text, which a model may have written, as a manual run.

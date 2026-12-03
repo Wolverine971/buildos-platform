@@ -94,6 +94,96 @@ function jsonResponse(data: unknown, status = 200): Response {
 	});
 }
 
+describe('LinkedEntities view and edit modes', () => {
+	afterEach(() => {
+		cleanup();
+	});
+
+	it('shows linked items as clickable rows and hides editing until Edit', async () => {
+		const onEntityClick = vi.fn();
+		render(LinkedEntities, {
+			props: {
+				sourceId: 'task-a',
+				sourceKind: 'task',
+				projectId: 'project-1',
+				initialLinkedEntities: {
+					...emptyLinkedEntities(),
+					documents: [
+						{ ...linkedTask('doc-1', 'Onboarding SOP'), edge_rel: 'references' }
+					],
+					goals: [
+						{ ...linkedTask('goal-1', 'Grow enrollment'), edge_rel: 'supports_goal' }
+					]
+				},
+				onEntityClick
+			}
+		});
+
+		const rows = await screen.findAllByRole('listitem');
+		// Goals read before documents.
+		expect(rows.map((row) => row.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			'Grow enrollment Goal',
+			'Onboarding SOP Document'
+		]);
+		expect(screen.getByText('2 linked')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /Remove link/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add goal' })).not.toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: /Onboarding SOP/ }));
+		expect(onEntityClick).toHaveBeenCalledWith('document', 'doc-1');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+		expect(
+			screen.getByRole('button', { name: 'Remove link to Grow enrollment' })
+		).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Add goal' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+	});
+
+	it('goes straight to the add buttons when nothing is linked, and never for read-only', async () => {
+		const view = render(LinkedEntities, {
+			props: {
+				sourceId: 'task-a',
+				sourceKind: 'task',
+				projectId: 'project-1',
+				initialLinkedEntities: emptyLinkedEntities()
+			}
+		});
+		expect(await screen.findByRole('button', { name: 'Add document' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+
+		await view.rerender({
+			sourceId: 'task-a',
+			sourceKind: 'task',
+			projectId: 'project-1',
+			initialLinkedEntities: emptyLinkedEntities(),
+			readOnly: true
+		});
+		expect(screen.queryByRole('button', { name: 'Add document' })).not.toBeInTheDocument();
+		expect(screen.getByText('Nothing linked yet')).toBeInTheDocument();
+	});
+
+	it('folds long lists behind Show more', async () => {
+		render(LinkedEntities, {
+			props: {
+				sourceId: 'task-a',
+				sourceKind: 'task',
+				projectId: 'project-1',
+				readOnly: true,
+				initialLinkedEntities: {
+					...emptyLinkedEntities(),
+					documents: Array.from({ length: 8 }, (_, i) =>
+						linkedTask(`doc-${i}`, `Doc ${i}`)
+					)
+				}
+			}
+		});
+		expect(await screen.findAllByRole('listitem')).toHaveLength(6);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
+		expect(screen.getAllByRole('listitem')).toHaveLength(8);
+	});
+});
+
 describe('LinkedEntities request ownership', () => {
 	let requests: PendingRequest[];
 
@@ -166,8 +256,6 @@ describe('LinkedEntities request ownership', () => {
 		requestFor('sourceId=task-b').response.resolve(
 			linkedResponse(withTask(linkedTask('linked-b', 'Linked to B')))
 		);
-		const tasksButton = await screen.findByRole('button', { name: /Tasks \(1\)/ });
-		await fireEvent.click(tasksButton);
 		expect(await screen.findByText('Linked to B')).toBeInTheDocument();
 		expect(onLoaded).toHaveBeenCalledTimes(1);
 
@@ -196,7 +284,7 @@ describe('LinkedEntities request ownership', () => {
 		});
 
 		expect(requireTestValue(obsoleteRequest).signal?.aborted).toBe(true);
-		expect(await screen.findByRole('button', { name: /Tasks \(0\)/ })).toBeInTheDocument();
+		expect(await screen.findByText('Nothing linked yet')).toBeInTheDocument();
 
 		requireTestValue(obsoleteRequest).response.resolve(
 			linkedResponse(withTask(linkedTask('linked-a', 'Obsolete link')))
@@ -270,7 +358,7 @@ describe('LinkedEntities request ownership', () => {
 			}
 		});
 
-		await fireEvent.click(await screen.findByRole('button', { name: /Tasks \(1\)/ }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
 		await fireEvent.click(
 			await screen.findByRole('button', { name: 'Remove link to Linked to A' })
 		);
@@ -283,7 +371,6 @@ describe('LinkedEntities request ownership', () => {
 			initialLinkedEntities: withTask(linkedTask('linked-b', 'Linked to B')),
 			onLinksChanged
 		});
-		await fireEvent.click(await screen.findByRole('button', { name: /Tasks \(1\)/ }));
 		expect(await screen.findByText('Linked to B')).toBeInTheDocument();
 
 		requireTestValue(requests[0]).response.resolve(
@@ -311,7 +398,7 @@ describe('LinkedEntities request ownership', () => {
 			}
 		});
 
-		await fireEvent.click(await screen.findByRole('button', { name: /Tasks \(2\)/ }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
 		await fireEvent.click(
 			await screen.findByRole('button', { name: 'Remove link to First link' })
 		);

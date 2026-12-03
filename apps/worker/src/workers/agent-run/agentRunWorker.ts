@@ -91,8 +91,10 @@ import {
 	createAgentRunWebUrlCapabilityLedger
 } from './webUrlCapabilityLedger';
 import {
+	documentHasPublicPage,
 	isAgentRunWebSearch,
 	pinAgentRunWebSearchArgs,
+	publicDocumentTarget,
 	resolveSegregatedAgentRunAllowedOps
 } from './webSecurityPolicy';
 import { resolveApprovedWebAddresses } from './webAddressApproval';
@@ -503,17 +505,14 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 	}
 	await emitEvent(runId, 'run.status', { status: 'running' });
 
-	// A run whose every write waits for approval may open web addresses the person typed
-	// themselves, and only those (webAddressApproval.ts, webSecurityPolicy.ts).
-	const writesWaitForApproval = run.review_required && run.scope_mode === 'read_write';
-	const webAddresses = writesWaitForApproval
-		? await resolveApprovedWebAddresses(supabase, run)
-		: { approved: [], refused: [] };
+	// A run that works in a project may open web addresses the person typed themselves,
+	// and only those (webAddressApproval.ts, webSecurityPolicy.ts).
+	const webAddresses = await resolveApprovedWebAddresses(supabase, run);
 	const segregatedScope = resolveSegregatedAgentRunAllowedOps({
 		mode: run.scope_mode === 'read_write' ? 'read_write' : 'read_only',
 		allowedOps: run.allowed_ops,
 		approvedWebAddresses: webAddresses.approved,
-		writesWaitForApproval
+		writesApplyDirectly: run.scope_mode === 'read_write' && !run.review_required
 	});
 	const fixedWebAddresses = segregatedScope.fixedWebAddresses;
 	const scope: AgentOpScope = {
@@ -628,7 +627,10 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 		buildSystemPrompt(runnableOps, run.effort === 'deep' ? 'deep' : 'standard', mutationMode),
 		buildFixedWebAddressRules({
 			approved: fixedWebAddresses ? webAddresses.approved : [],
-			refused: webAddresses.refused
+			// Only a run that works in a project is limited to typed addresses; a web-only
+			// run may open the addresses in its goal.
+			refused:
+				fixedWebAddresses || segregatedScope.webScopeRemoved ? webAddresses.refused : []
 		})
 	]
 		.filter(Boolean)
@@ -642,6 +644,14 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 	);
 	// A fixed-address run may open only the approved addresses (and where they redirect).
 	const fixedAddressesOpened = new Set<string>();
+	/** True when the op would rewrite a document that has a public page (or the check fails). */
+	const rewritesPublicDocument = async (
+		op: string,
+		args: Record<string, unknown>
+	): Promise<boolean> => {
+		const target = publicDocumentTarget(op, args);
+		return target ? documentHasPublicPage(supabase, target.documentId) : false;
+	};
 	const webUrlCapabilities = createAgentRunWebUrlCapabilityLedger(
 		fixedWebAddresses
 			? webAddresses.approved
@@ -1277,6 +1287,22 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 							code: 'FORBIDDEN',
 							message:
 								'This address was already opened in this run. Use what it returned.'
+						}
+					};
+				} else if (
+					fixedWebAddresses &&
+					mutationMode === 'commit' &&
+					(await rewritesPublicDocument(op, args))
+				) {
+					// Changes apply without review here, and page text read this run must not
+					// be able to steer project notes onto a public page.
+					result = {
+						ok: false,
+						op,
+						error: {
+							code: 'FORBIDDEN',
+							message:
+								'This document has a public page. A job that reads websites cannot change it on its own; say in your summary that the person should make this change.'
 						}
 					};
 				} else if (op === AGENT_OP_WEB_VISIT && !webUrlCapabilities.allowsVisit(args.url)) {

@@ -18,6 +18,9 @@
 		onEntityClick={(kind, id) => openModal(kind, id)}
 		onLinksChanged={() => refreshParent()}
 	/>
+
+	Shows what is linked first (clickable rows). "Edit" adds remove buttons and one
+	"+ Kind" button per linkable kind. With nothing linked, the add buttons show right away.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -35,9 +38,10 @@
 		linkEntities,
 		unlinkEntity
 	} from './linked-entities.service';
-	import { Check, ChevronDown, Pencil } from 'lucide-svelte';
-	import LinkedEntitiesSection from './LinkedEntitiesSection.svelte';
+	import { Check, ChevronDown, Loader, Pencil, Plus } from 'lucide-svelte';
+	import LinkedEntitiesItem from './LinkedEntitiesItem.svelte';
 	import LinkPickerModal from './LinkPickerModal.svelte';
+	import { ENTITY_KIND_ICONS } from './linked-entities-icons';
 
 	interface Props {
 		sourceId: string;
@@ -50,7 +54,6 @@
 		onLinksChanged?: () => void;
 		allowedEntityTypes?: EntityKind[];
 		readOnly?: boolean;
-		compactEditToggle?: boolean;
 		collapsible?: boolean;
 		defaultExpanded?: boolean;
 	}
@@ -65,7 +68,6 @@
 		onLinksChanged,
 		allowedEntityTypes,
 		readOnly = false,
-		compactEditToggle = false,
 		collapsible = false,
 		defaultExpanded = true
 	}: Props = $props();
@@ -129,6 +131,7 @@
 	let loadingAvailableKind = $state<EntityKind | null>(null);
 	let linksEditMode = $state(false);
 	let linkExpansionOverride = $state<boolean | null>(null);
+	let showAllLinks = $state(false);
 
 	// Link picker modal state
 	let showLinkPicker = $state(false);
@@ -253,6 +256,7 @@
 		loadingAvailableKind = null;
 		linksEditMode = false;
 		linkExpansionOverride = null;
+		showAllLinks = false;
 		showLinkPicker = false;
 	}
 
@@ -518,29 +522,62 @@
 
 	// Reactive getter for available entities (used by modal)
 	const availableForSelectedKind = $derived(availableEntitiesCache[linkPickerKind] || []);
-	const effectiveReadOnly = $derived(readOnly || (compactEditToggle && !linksEditMode));
 	const contentVisible = $derived(!collapsible || (linkExpansionOverride ?? defaultExpanded));
 	const linkedTotal = $derived.by(() => {
 		return visibleSections.reduce((total, section) => {
 			return total + (entitiesByKind[section.kind]?.length ?? 0);
 		}, 0);
 	});
+	// With nothing linked there is nothing to look at, so go straight to the add buttons.
+	const editing = $derived(!readOnly && (linksEditMode || linkedTotal === 0));
+
+	// Read top-down: what this serves (goals, milestones), how (plans, tasks), then references.
+	const VIEW_ORDER: EntityKind[] = [
+		'goal',
+		'milestone',
+		'plan',
+		'task',
+		'document',
+		'requirement',
+		'risk',
+		'event'
+	];
+	const COLLAPSED_LIMIT = 6;
+
+	const linkedRows = $derived.by(() => {
+		const rows: Array<{ entity: LinkedEntity; config: (typeof visibleSections)[number] }> = [];
+		for (const kind of VIEW_ORDER) {
+			const config = visibleSections.find((section) => section.kind === kind);
+			if (!config) continue;
+			for (const entity of entitiesByKind[kind] ?? []) rows.push({ entity, config });
+		}
+		return rows;
+	});
+	const shownRows = $derived(
+		showAllLinks || editing ? linkedRows : linkedRows.slice(0, COLLAPSED_LIMIT)
+	);
+	const hiddenRowCount = $derived(linkedRows.length - shownRows.length);
+
 	const linkedTypeSummary = $derived.by(() => {
 		if (error) return 'Links unavailable';
 
 		const summaries: string[] = [];
 
-		for (const section of visibleSections) {
+		for (const kind of VIEW_ORDER) {
+			const section = visibleSections.find((s) => s.kind === kind);
+			if (!section) continue;
 			const count = entitiesByKind[section.kind]?.length ?? 0;
 			if (count === 0) continue;
-			summaries.push(`${count} ${count === 1 ? section.label : section.labelPlural}`);
+			summaries.push(
+				`${count} ${(count === 1 ? section.label : section.labelPlural).toLowerCase()}`
+			);
 		}
 
-		if (summaries.length === 0) return 'No linked entities';
+		if (summaries.length === 0) return 'Nothing linked yet';
 
 		const visibleSummaries = summaries.slice(0, 3);
 		const extraCount = summaries.length - visibleSummaries.length;
-		return `${linkedTotal} linked · ${visibleSummaries.join(', ')}${extraCount > 0 ? ` +${extraCount} more` : ''}`;
+		return `${visibleSummaries.join(', ')}${extraCount > 0 ? ` +${extraCount} more` : ''}`;
 	});
 
 	function toggleContent() {
@@ -553,109 +590,144 @@
 	}
 </script>
 
-<div class="bg-card border border-border rounded-xl tx tx-frame tx-weak overflow-hidden">
-	<!-- Header -->
-	<div class="px-3 sm:px-4 py-2 sm:py-2.5 border-b border-border bg-muted">
-		<div class="flex items-center justify-between gap-2">
-			{#if collapsible}
-				<button
-					type="button"
-					class="min-w-0 flex-1 rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring pressable"
-					onclick={toggleContent}
-					aria-expanded={contentVisible}
-				>
-					<span class="flex min-w-0 items-center gap-1.5 sm:gap-2">
-						<ChevronDown
-							class="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform {contentVisible
-								? ''
-								: '-rotate-90'}"
-						/>
-						<span class="truncate text-xs font-medium text-muted-foreground">
-							Linked
-						</span>
-					</span>
-					<span class="mt-0.5 block truncate text-2xs text-muted-foreground">
-						{isLoading ? 'Loading links' : linkedTypeSummary}
-					</span>
-				</button>
-			{:else}
-				<h3 class="text-xs font-medium text-muted-foreground">Linked</h3>
-			{/if}
+<div class="overflow-hidden rounded-xl border border-border bg-card tx tx-frame tx-weak">
+	<!-- Header: what is linked, plus Edit/Done -->
+	<div class="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-1.5">
+		{#if collapsible}
+			<button
+				type="button"
+				class="flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring pressable"
+				onclick={toggleContent}
+				aria-expanded={contentVisible}
+			>
+				<ChevronDown
+					class="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform {contentVisible
+						? ''
+						: '-rotate-90'}"
+				/>
+				<span class="shrink-0 text-xs font-medium text-foreground">Linked</span>
+				<span class="truncate text-xs text-muted-foreground">
+					· {isLoading ? 'Loading' : linkedTypeSummary}
+				</span>
+			</button>
+		{:else}
+			<p class="min-w-0 truncate py-1 text-xs text-muted-foreground">
+				{#if isLoading}
+					Loading links
+				{:else if error || linkedTotal === 0}
+					{linkedTypeSummary}
+				{:else}
+					{linkedTotal} linked
+				{/if}
+			</p>
+		{/if}
 
-			{#if compactEditToggle && !readOnly && contentVisible}
-				<button
-					type="button"
-					class="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-					onclick={() => (linksEditMode = !linksEditMode)}
-					aria-pressed={linksEditMode}
-				>
-					{#if linksEditMode}
-						<Check class="h-3 w-3" />
-						Done
-					{:else}
-						<Pencil class="h-3 w-3" />
-						Edit
-					{/if}
-				</button>
-			{/if}
-		</div>
+		{#if !readOnly && contentVisible && !isLoading && !error && (linkedTotal > 0 || linksEditMode)}
+			<button
+				type="button"
+				class="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring pressable {linksEditMode
+					? 'bg-foreground text-background hover:bg-foreground/90'
+					: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+				onclick={() => (linksEditMode = !linksEditMode)}
+				aria-pressed={linksEditMode}
+			>
+				{#if linksEditMode}
+					<Check class="h-3 w-3" />
+					Done
+				{:else}
+					<Pencil class="h-3 w-3" />
+					Edit
+				{/if}
+			</button>
+		{/if}
 	</div>
 
-	<!-- Content -->
 	{#if contentVisible}
-		<div class="divide-y divide-border">
-			{#if isLoading}
-				<!-- Skeleton Loading State -->
-				{#each visibleSections as section, i (section.kind)}
-					<div
-						class="px-3 py-2 flex items-center justify-between tx tx-pulse tx-weak"
-						style="animation-delay: {i * 50}ms"
-					>
-						<div class="flex items-center gap-2">
-							<div
-								class="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded bg-muted animate-pulse"
-							></div>
-							<div
-								class="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded bg-muted animate-pulse"
-							></div>
-							<div
-								class="h-3 sm:h-4 w-14 sm:w-16 rounded bg-muted animate-pulse"
-							></div>
-							<div
-								class="h-2.5 sm:h-3 w-5 sm:w-6 rounded bg-muted animate-pulse"
-							></div>
-						</div>
-						<div class="w-4 h-4 sm:w-5 sm:h-5 rounded bg-muted animate-pulse"></div>
+		{#if isLoading}
+			<div class="space-y-1 p-1.5" aria-hidden="true">
+				{#each [0, 1, 2] as i (i)}
+					<div class="flex items-center gap-2.5 px-2.5 py-2">
+						<div class="h-4 w-4 shrink-0 animate-pulse rounded bg-muted"></div>
+						<div
+							class="h-3.5 animate-pulse rounded bg-muted"
+							style="width: {[62, 48, 70][i]}%"
+						></div>
 					</div>
 				{/each}
-			{:else if error}
-				<!-- Error State -->
-				<div class="px-3 sm:px-4 py-4 sm:py-6 text-center tx tx-static tx-weak">
-					<p class="text-xs sm:text-sm text-destructive">{error}</p>
+			</div>
+		{:else if error}
+			<div class="px-3 py-5 text-center">
+				<p class="text-sm text-destructive">{error}</p>
+				<button
+					type="button"
+					class="mt-2 text-xs text-accent hover:underline pressable"
+					onclick={() => loadData()}
+				>
+					Try again
+				</button>
+			</div>
+		{:else}
+			{#if linkedRows.length > 0}
+				<ul class="space-y-0.5 p-1.5">
+					{#each shownRows as row (row.entity.edge_id ?? row.entity.id)}
+						<LinkedEntitiesItem
+							entity={row.entity}
+							config={row.config}
+							{editing}
+							onRemove={handleRemoveLink}
+							onClick={onEntityClick}
+						/>
+					{/each}
+				</ul>
+				{#if hiddenRowCount > 0}
 					<button
 						type="button"
-						class="mt-2 text-2xs sm:text-xs text-accent hover:underline pressable"
-						onclick={() => loadData()}
+						class="w-full border-t border-border/60 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pressable"
+						onclick={() => (showAllLinks = true)}
 					>
-						Try again
+						Show {hiddenRowCount} more
 					</button>
-				</div>
-			{:else}
-				<!-- Loaded State -->
-				{#each visibleSections as section (section.kind)}
-					<LinkedEntitiesSection
-						config={section}
-						entities={entitiesByKind[section.kind]}
-						availableToLinkCount={availableCountByKind[section.kind]}
-						isLoadingAvailable={loadingAvailableKind === section.kind}
-						readOnly={effectiveReadOnly}
-						onAdd={handleAddClick}
-						onRemove={handleRemoveLink}
-						{onEntityClick}
-					/>
-				{/each}
+				{/if}
 			{/if}
-		</div>
+
+			{#if editing}
+				<div
+					class="px-3 pb-3 {linkedRows.length > 0
+						? 'border-t border-border/60 pt-2.5'
+						: 'pt-3'}"
+				>
+					<p class="mb-2 text-xs text-muted-foreground">
+						{linkedRows.length > 0 ? 'Link more' : 'Link this to'}
+					</p>
+					<div class="flex flex-wrap gap-1.5">
+						{#each visibleSections as section (section.kind)}
+							{@const KindIcon = ENTITY_KIND_ICONS[section.kind]}
+							{@const nothingLeft = availableCountByKind[section.kind] === 0}
+							<button
+								type="button"
+								class="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 pressable"
+								onclick={() => handleAddClick(section.kind)}
+								disabled={nothingLeft || loadingAvailableKind !== null}
+								aria-label="Add {section.label.toLowerCase()}"
+								title={nothingLeft
+									? `No ${section.labelPlural.toLowerCase()} left to link`
+									: `Link ${section.labelPlural.toLowerCase()}`}
+							>
+								{#if loadingAvailableKind === section.kind}
+									<Loader
+										class="h-3.5 w-3.5 animate-spin text-muted-foreground"
+									/>
+								{:else}
+									<Plus class="h-3 w-3 text-muted-foreground" />
+								{/if}
+								<KindIcon class="h-3.5 w-3.5 {section.iconColor}" />
+								{section.label}
+							</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
+		{/if}
 	{/if}
 </div>
 

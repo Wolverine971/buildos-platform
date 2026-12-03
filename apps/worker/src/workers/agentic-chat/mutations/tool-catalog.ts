@@ -1275,7 +1275,7 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 		// Project surface only (F25). The restraint sentence replaces the
 		// always-on review-delegation prompt rules (F01).
 		descriptionOverride:
-			'Prepare one reviewable project change proposal in a background Agent Run. Only delegate when the user asks for background or review-staged work; answer questions and brainstorming directly. For a broad multi-entity change or an explicit request to stage a change set, gather and read the relevant project entities, then call this tool in the same turn. Pass their exact UUIDs and the intended per-entity outcomes in instructions. A prose plan or proposal document is not a staged change set, and the user does not need to approve delegation when they already requested review-only staging. This worker path is deliberately narrow: it always runs project-scoped, read-write, and review-required, so it stages a change set and cannot apply ontology changes before user approval. Add schedule only for later or repeating work; each run stages changes and reports back here, with no memory of this chat, so put the site address, exact document id and what to change in instructions.',
+			'Hand one piece of project work to a background Agent Run. Only delegate when the user asks for background, later, repeating or review-staged work; answer questions and brainstorming directly. For a broad multi-entity change or an explicit request to stage a change set, gather and read the relevant project entities, then call this tool in the same turn. Pass their exact UUIDs and the intended per-entity outcomes in instructions. A prose plan or proposal document is not a staged change set, and the user does not need to approve delegation when they already requested review-only staging. It runs project-scoped and read-write; see review for whether changes wait for approval. Add schedule only for later or repeating work; each run reports back here with no memory of this chat, so put the site address, exact document id and what to change in instructions.',
 		requiredNames: ['goal', 'project_id'],
 		reviewedArgumentNames: [
 			'goal',
@@ -1285,9 +1285,16 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 			'project_id',
 			'max_tool_calls',
 			'max_cost_usd',
-			'schedule'
+			'schedule',
+			'review'
 		],
 		propertyOverrides: {
+			review: {
+				type: 'boolean',
+				default: true,
+				description:
+					'true (default): changes wait for the user to approve them. false: they apply on their own, only when the user said to update without asking first.'
+			},
 			project_id: {
 				type: 'string',
 				pattern:

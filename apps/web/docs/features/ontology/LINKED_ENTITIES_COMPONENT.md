@@ -60,7 +60,6 @@ A self-contained, reusable component for displaying and managing entity relation
 **Files Created:**
 
 - `src/lib/components/ontology/linked-entities/LinkedEntities.svelte` - Main container component
-- `src/lib/components/ontology/linked-entities/LinkedEntitiesSection.svelte` - Collapsible section
 - `src/lib/components/ontology/linked-entities/LinkedEntitiesItem.svelte` - Individual entity row
 - `src/lib/components/ontology/linked-entities/LinkPickerModal.svelte` - Multi-select link picker
 - `src/lib/components/ontology/linked-entities/linked-entities.types.ts` - TypeScript types
@@ -89,39 +88,30 @@ A self-contained, reusable component for displaying and managing entity relation
 
 ## Visual Design
 
-```
-┌─────────────────────────────────────────────┐
-│ ▪ Linked Entities                           │
-├─────────────────────────────────────────────┤
-│ ▸ Tasks (3)                           [+]   │  ← collapsed, expandable
-│ ▸ Plans (1)                           [+]   │
-│ ▾ Goals (2)                           [+]   │  ← expanded
-│   ├─ Launch MVP ────────────────── [×]      │  ← hover shows ×
-│   │  supports · active                      │
-│   └─ Q1 Revenue Target ─────────── [×]      │
-│      supports · draft                       │
-│ ▸ Milestones (0)                            │  ← disabled, no + button
-│ ▸ Documents (0)                             │  ← grayed out
-│ ▸ Outputs (0)                               │
-└─────────────────────────────────────────────┘
-```
-
-### Loading State (Skeleton)
+Updated 2026-12-03: the box shows what is linked first, so people can jump straight to the
+related goal, plan or doc. Editing is a separate mode.
 
 ```
-┌─────────────────────────────────────────────┐
-│ ▪ Linked Entities                           │
-├─────────────────────────────────────────────┤
-│ ▸ ████████████ (█)                    [░]   │  ← skeleton rows
-│ ▸ ████████ (█)                        [░]   │
-│ ▸ ██████████████ (█)                  [░]   │
-│ ▸ ████████████ (█)                    [░]   │
-│ ▸ ██████████ (█)                      [░]   │
-│ ▸ ████████ (█)                        [░]   │
-└─────────────────────────────────────────────┘
+View (default)                               Edit
+┌──────────────────────────────────────┐     ┌──────────────────────────────────────┐
+│ 1 goal, 1 plan, 2 documents   ✎ Edit │     │ 1 goal, 1 plan, 2 documents   ✓ Done │
+├──────────────────────────────────────┤     ├──────────────────────────────────────┤
+│ ◎ Grow course enrollment        Goal │     │ ◎ Grow course enrollment          ×  │
+│ ≋ Q1 launch plan                Plan │     │ ≋ Q1 launch plan                  ×  │
+│ ▤ Onboarding SOP            Document │     │ ▤ Onboarding SOP                  ×  │
+│ ▤ Pricing notes             Document │     │ ▤ Pricing notes                   ×  │
+└──────────────────────────────────────┘     ├──────────────────────────────────────┤
+                                             │ Link more                            │
+Rows run goals, milestones, plans, tasks,    │ (+Task) (+Plan) (+Goal) (+Milestone) │
+documents, risks, events. More than 6 rows   │ (+Document) (+Risk) (+Event)         │
+fold behind "Show N more". Done items are    └──────────────────────────────────────┘
+struck through.
 ```
 
-**Key:** Fixed height skeleton rows for each entity type prevent layout shift.
+- Nothing linked and the user can edit: the add buttons show right away ("Link this to").
+- Read-only: view mode only, no Edit button.
+- An add button greys out once the picker has confirmed nothing of that kind is left to link.
+- `collapsible` (Document modal rail) adds a chevron + "Linked ·" summary header.
 
 ---
 
@@ -340,7 +330,7 @@ Removes a single edge by ID.
 ```
 src/lib/components/ontology/linked-entities/
 ├── LinkedEntities.svelte           # Main container (self-fetching)
-├── LinkedEntitiesSection.svelte    # Collapsible section per entity type
+├── linked-entities-icons.ts        # One icon per kind (removed: LinkedEntitiesSection, 2026-12-03)
 ├── LinkedEntitiesItem.svelte       # Single linked item row
 ├── LinkPickerModal.svelte          # Multi-select dialog for adding links
 ├── linked-entities.types.ts        # Shared TypeScript types

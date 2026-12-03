@@ -215,7 +215,6 @@
 					sourceKind={kind as EntityKind}
 					{projectId}
 					readOnly={!canWrite}
-					compactEditToggle={true}
 					onEntityClick={onOpenLinked}
 					{onLinksChanged}
 				/>

@@ -52,7 +52,7 @@ export interface ScheduledJobInsert {
 	project_id: string;
 	scope_mode: 'read_write';
 	allowed_ops: null;
-	review_required: true;
+	review_required: boolean;
 	budgets: { max_tool_calls: number; max_cost_usd: number };
 	schedule_enabled: true;
 	schedule_frequency: DelegateSchedule['frequency'];
@@ -121,15 +121,18 @@ type ScheduledJobBrief = {
 	instructions: string | null;
 	expectedOutput: string | null;
 	budgets: { max_tool_calls: number; max_cost_usd: number };
+	/** True: changes wait for the person's approval. False: they apply as the run goes. */
+	review: boolean;
 };
 
 /**
- * Narrow worker bridge for the Phase 4 plan-then-approve path.
+ * Narrow worker bridge for background project work.
  *
- * It can dispatch only a focused-project, read-write Agent Run with
- * review_required=true. The Agent Run therefore stages ProposedChanges and
- * ends at proposal_ready; this adapter never applies ontology mutations.
- * Atomic DB admission keeps the run row and queue job in one transaction.
+ * It can dispatch only a focused-project, read-write Agent Run. By default the run
+ * has review_required=true, so it stages ProposedChanges and ends at proposal_ready;
+ * with review: false (the person said to go ahead without asking them) the run
+ * applies its changes as it goes. This adapter itself never applies ontology
+ * mutations. Atomic DB admission keeps the run row and queue job in one transaction.
  */
 export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutatingToolPortV1 {
 	private readonly dispatch: AtomicDispatch;
@@ -199,6 +202,7 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 			max_tool_calls: maxToolCalls,
 			max_cost_usd: maxCostUsd
 		};
+		const review = reviewChoice(input.arguments.review);
 
 		try {
 			await this.assertProjectWriteAccess(input.executionInput.claim.userId, projectId);
@@ -216,7 +220,8 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 				goal,
 				instructions,
 				expectedOutput,
-				budgets
+				budgets,
+				review
 			});
 		}
 
@@ -231,7 +236,7 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 			effort: 'standard' as const,
 			run_template: 'agent' as const,
 			allowed_ops: null,
-			review_required: true,
+			review_required: review,
 			budgets
 		};
 		try {
@@ -259,7 +264,7 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 					effort: 'standard',
 					run_template: 'agent',
 					allowed_ops: null,
-					review_required: true,
+					review_required: review,
 					budgets,
 					parent_run_id: null,
 					parent_session_id: input.executionInput.claim.sessionId,
@@ -288,7 +293,8 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 		const { runId, jobId } = requireDispatchReceipt(
 			dispatchResult.data,
 			input.executionInput.claim.userId,
-			projectId
+			projectId,
+			review
 		);
 		const receipt = canonicalMutationReceipt(
 			{
@@ -303,11 +309,13 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 				effort: 'standard',
 				run_template: 'agent',
 				max_cost_usd: maxCostUsd,
-				review: true,
+				review,
 				requires_user_action: false,
-				message:
-					`Dispatched background proposal agent "${label}". It can only stage changes; ` +
-					'nothing will be applied until the user approves the resulting change set.'
+				message: review
+					? `Dispatched background proposal agent "${label}". It can only stage changes; ` +
+						'nothing will be applied until the user approves the resulting change set.'
+					: `Dispatched background agent "${label}". It applies its changes to the project ` +
+						'as it works, without asking first, and reports back here when done.'
 			},
 			TOOL_NAME
 		);
@@ -318,7 +326,7 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 	/**
 	 * A hand-off with a schedule: save it as a job the worker timer starts at each run
 	 * time, instead of starting it now. Same narrow shape as the immediate path
-	 * (project-scoped, read-write, every run stages changes for review), plus the chat
+	 * (project-scoped, read-write, review as the person chose), plus the chat
 	 * it came from so each run reports back there. The job id is the effect id, so even
 	 * if this effect were ever retried it could not save a second job (the executor
 	 * makes one attempt today: delegate_task has no downstream idempotency).
@@ -366,7 +374,7 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 			project_id: brief.projectId,
 			scope_mode: 'read_write',
 			allowed_ops: null,
-			review_required: true,
+			review_required: brief.review,
 			budgets: brief.budgets,
 			schedule_enabled: true,
 			schedule_frequency: schedule.frequency,
@@ -410,12 +418,14 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 				project_id: brief.projectId,
 				scope_mode: 'read_write',
 				max_cost_usd: brief.budgets.max_cost_usd,
-				review: true,
+				review: brief.review,
 				requires_user_action: false,
 				message:
 					`Saved scheduled job "${brief.label}", ${when} (${schedule.timezone}). ` +
 					`${schedule.frequency === 'once' ? 'It runs' : 'First run'} ${firstRun}, ${runsIn} from now. ` +
-					'Each run stages its changes for the user to approve and reports back in this chat. ' +
+					(brief.review
+						? 'Each run stages its changes for the user to approve and reports back in this chat. '
+						: 'Each run applies its changes without asking first and reports back in this chat. ') +
 					'The user can change or stop it in Inbox, Agents.'
 			},
 			TOOL_NAME
@@ -465,7 +475,8 @@ export function classifyDispatchError(error: {
 function requireDispatchReceipt(
 	value: unknown,
 	userId: string,
-	projectId: string
+	projectId: string,
+	review: boolean
 ): { runId: string; jobId: string } {
 	if (!isRecord(value) || !isRecord(value.run)) {
 		throw uncertainFailure(
@@ -480,7 +491,7 @@ function requireDispatchReceipt(
 		run.project_id !== projectId ||
 		run.context_type !== 'project' ||
 		run.scope_mode !== 'read_write' ||
-		run.review_required !== true ||
+		run.review_required !== review ||
 		run.status !== 'queued'
 	) {
 		throw uncertainFailure(
@@ -495,6 +506,15 @@ function requireDispatchReceipt(
 		);
 	}
 	return { runId: run.id, jobId: value.job_id };
+}
+
+/** Changes wait for approval unless the call says review: false. */
+function reviewChoice(value: unknown): boolean {
+	if (value === undefined || value === null) return true;
+	if (typeof value !== 'boolean') {
+		throw knownFailure('mutation_arguments_not_admitted', 'review must be true or false');
+	}
+	return value;
 }
 
 function requiredText(value: unknown, label: string, maxLength: number): string {

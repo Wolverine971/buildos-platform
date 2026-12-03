@@ -2,7 +2,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildAgentRunOpCatalog, executeAgentOp } from '@buildos/shared-agent-ops';
 import {
+	documentHasPublicPage,
 	pinAgentRunWebSearchArgs,
+	publicDocumentTarget,
 	resolveSegregatedAgentRunAllowedOps
 } from '../src/workers/agent-run/webSecurityPolicy';
 
@@ -105,12 +107,11 @@ describe('Agent Run web security policy', () => {
 	describe('fixed addresses', () => {
 		const typed = ['https://example.com/'];
 
-		it('keeps only the visit op when every write waits for approval and the person typed an address', () => {
+		it('keeps only the visit op when the person typed an address', () => {
 			const fixed = resolveSegregatedAgentRunAllowedOps({
 				mode: 'read_write',
 				allowedOps: null,
-				approvedWebAddresses: typed,
-				writesWaitForApproval: true
+				approvedWebAddresses: typed
 			});
 			expect(fixed.fixedWebAddresses).toBe(true);
 			expect(fixed.webScopeRemoved).toBe(false);
@@ -122,23 +123,53 @@ describe('Agent Run web security policy', () => {
 			expect(fixed.allowedOps).not.toContain('knowledge.request_access');
 		});
 
-		it('falls back to no web when writes would land without approval', () => {
+		it('without review, also drops what shows on public pages and the cross-project knowledge graph', () => {
 			const direct = resolveSegregatedAgentRunAllowedOps({
 				mode: 'read_write',
 				allowedOps: null,
 				approvedWebAddresses: typed,
-				writesWaitForApproval: false
+				writesApplyDirectly: true
 			});
-			expect(direct.fixedWebAddresses).toBe(false);
-			expect(direct.allowedOps).not.toContain('util.web.visit');
+			expect(direct.fixedWebAddresses).toBe(true);
+			expect(direct.allowedOps).toContain('util.web.visit');
+			expect(direct.allowedOps).toContain('onto.document.update');
+			expect(direct.allowedOps).toContain('onto.task.create');
+			// Reading the project, its goals and milestones stays; only changing them goes.
+			expect(direct.allowedOps).toContain('onto.project.get');
+			expect(direct.allowedOps).toContain('onto.goal.list');
+			expect(direct.allowedOps).not.toContain('onto.goal.update');
+			expect(direct.allowedOps).not.toContain('onto.milestone.create');
+			expect(direct.allowedOps).not.toContain('onto.project.update');
+			expect(direct.allowedOps.filter((op) => op.startsWith('knowledge.'))).toEqual([]);
+
+			const staged = resolveSegregatedAgentRunAllowedOps({
+				mode: 'read_write',
+				allowedOps: null,
+				approvedWebAddresses: typed,
+				writesApplyDirectly: false
+			});
+			expect(staged.allowedOps).toContain('onto.goal.update');
+			expect(staged.allowedOps).toContain('onto.milestone.update');
+		});
+
+		it('names the document an op would rewrite, tables included', () => {
+			expect(publicDocumentTarget('onto.document.update', { document_id: 'd-1' })).toEqual({
+				documentId: 'd-1'
+			});
+			expect(publicDocumentTarget('onto.table.rows.update', { table_id: 't-1' })).toEqual({
+				documentId: 't-1'
+			});
+			expect(publicDocumentTarget('onto.table.update', { table_id: 't-2' })).toEqual({
+				documentId: 't-2'
+			});
+			expect(publicDocumentTarget('onto.task.update', { task_id: 'x' })).toBeUndefined();
 		});
 
 		it('falls back to no web when the person typed no address', () => {
 			const none = resolveSegregatedAgentRunAllowedOps({
 				mode: 'read_write',
 				allowedOps: null,
-				approvedWebAddresses: [],
-				writesWaitForApproval: true
+				approvedWebAddresses: []
 			});
 			expect(none.fixedWebAddresses).toBe(false);
 			expect(none.allowedOps).not.toContain('util.web.visit');
@@ -148,11 +179,58 @@ describe('Agent Run web security policy', () => {
 			const noVisit = resolveSegregatedAgentRunAllowedOps({
 				mode: 'read_write',
 				allowedOps: ['onto.document.update', 'util.web.search'],
-				approvedWebAddresses: typed,
-				writesWaitForApproval: true
+				approvedWebAddresses: typed
 			});
 			expect(noVisit.allowedOps).toEqual(['onto.document.update']);
 			expect(noVisit.fixedWebAddresses).toBe(false);
+		});
+	});
+
+	describe('documents with a public page', () => {
+		function admin(result: { data?: unknown; error?: unknown } | Error) {
+			const calls: Array<[string, unknown]> = [];
+			const chain: any = {
+				select: () => chain,
+				eq: (column: string, value: unknown) => (calls.push([column, value]), chain),
+				in: (column: string, value: unknown) => (calls.push([column, value]), chain),
+				limit: async () => {
+					if (result instanceof Error) throw result;
+					return result;
+				}
+			};
+			return { client: { from: () => chain }, calls };
+		}
+		const docId = '217f0d70-50a6-433e-9984-4ede817c350c';
+
+		it('says public when the document has a live or pending public page', async () => {
+			const live = admin({ data: [{ id: 'p1' }], error: null });
+			expect(await documentHasPublicPage(live.client, docId)).toBe(true);
+			expect(live.calls).toEqual([
+				['document_id', docId],
+				['public_status', ['live', 'pending_confirmation']]
+			]);
+		});
+
+		it('says private when it has none', async () => {
+			expect(
+				await documentHasPublicPage(admin({ data: [], error: null }).client, docId)
+			).toBe(false);
+		});
+
+		it('counts a failed lookup or a missing id as public', async () => {
+			expect(
+				await documentHasPublicPage(
+					admin({ data: null, error: { message: 'x' } }).client,
+					docId
+				)
+			).toBe(true);
+			expect(await documentHasPublicPage(admin(new Error('down')).client, docId)).toBe(true);
+			expect(await documentHasPublicPage(admin({ data: [], error: null }).client, '')).toBe(
+				true
+			);
+			expect(await documentHasPublicPage(admin({ data: [], error: null }).client, 42)).toBe(
+				true
+			);
 		});
 	});
 
