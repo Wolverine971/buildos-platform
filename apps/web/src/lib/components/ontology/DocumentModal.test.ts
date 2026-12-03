@@ -343,14 +343,19 @@ describe('DocumentModal document loading', () => {
 		expect(button.closest('.document-modal-header')).not.toBeNull();
 		expect(button.querySelector('img')).toHaveAttribute('src', '/brain-bolt.webp');
 		await fireEvent.click(button);
+		// The header's path ends on the document; the step before it widens to the whole project.
 		await waitFor(() =>
-			expect(screen.getByRole('button', { name: 'Document A' })).toBeInTheDocument()
+			expect(
+				screen.getByRole('button', { name: /^Document A: pick something else/ })
+			).toBeInTheDocument()
 		);
-		expect(screen.getByRole('button', { name: 'Clear focus' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /^Widen to all of / })).toBeInTheDocument();
 		expect(screen.queryByLabelText('Document interaction')).not.toBeInTheDocument();
 		await view.rerender({ projectId: 'project-1', documentId: 'document-a', isOpen: false });
 		await waitFor(() =>
-			expect(screen.queryByRole('button', { name: 'Clear focus' })).not.toBeInTheDocument()
+			expect(
+				screen.queryByRole('button', { name: /^Widen to all of / })
+			).not.toBeInTheDocument()
 		);
 	}, 10_000);
 

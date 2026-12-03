@@ -159,7 +159,7 @@
 
 <div class="border-b border-border bg-card px-3 py-2 tx tx-frame tx-weak sm:px-4">
 	<div
-		class="grid grid-cols-4 gap-1 sm:flex sm:overflow-x-auto"
+		class="mx-auto grid max-w-3xl grid-cols-4 gap-1 sm:flex sm:overflow-x-auto"
 		role="tablist"
 		aria-label="Agent chat views"
 	>

@@ -37,7 +37,17 @@ export interface AgentChatShellRouterDeps {
 	stopVoice(): void;
 	isStreaming(): boolean;
 	logFocusActivity(label: string, focus: ProjectFocus): void;
+	/** The chat has a conversation in it: going up a step then never empties it. */
+	hasMessages?(): boolean;
 }
+
+/** Where "up one step" goes from the screen on now (see upOneStep). */
+export type ChatStepUp =
+	| { to: 'people' }
+	| { to: 'start'; revealProjectId?: string | null }
+	| { to: 'project'; projectId: string; projectName: string }
+	| { to: 'close-picker' }
+	| null;
 
 export class AgentChatShellRouter {
 	selectedContextType = $state<ChatContextType | null>(null);
@@ -52,9 +62,7 @@ export class AgentChatShellRouter {
 	showFocusSelector = $state(false);
 	showProjectActionSelector = $state(false);
 	showContextSelection = $state(true);
-	contextSelectionView = $state<'primary' | 'project-selection' | 'knowledge-selection'>(
-		'primary'
-	);
+	contextSelectionView = $state<'primary' | 'knowledge-selection'>('primary');
 	contextSelectionRef = $state<any>(null);
 	autoInitDismissed = $state(false);
 	lastAutoInitProjectId = $state<string | null>(null);
@@ -122,27 +130,67 @@ export class AgentChatShellRouter {
 		}
 	}
 
-	handleBackNavigation(): void {
-		if (this.deps.isStreaming()) return;
-		this.deps.stopVoice();
+	/**
+	 * Where Back goes: always exactly one step up the path (Everything › folder › project ›
+	 * the one thing in it), never further. An empty project chat goes back to its project,
+	 * a person's chat to the people list. A chat with a conversation in it has no Back (the
+	 * path's steps take you out); only an open picker over it closes.
+	 */
+	upOneStep(): ChatStepUp {
+		if (this.showContextSelection) {
+			return this.contextSelectionView === 'primary' ? null : { to: 'start' };
+		}
+		if (this.showFocusSelector) return { to: 'close-picker' };
+		if (this.showProjectActionSelector) {
+			return { to: 'start', revealProjectId: this.selectedEntityId ?? null };
+		}
+		if (this.deps.hasMessages?.()) return null;
+		if (this.selectedContextType === 'project' && this.selectedEntityId) {
+			return {
+				to: 'project',
+				projectId: this.selectedEntityId,
+				projectName:
+					this.projectFocus?.projectName ?? this.selectedContextLabel ?? 'Project'
+			};
+		}
+		if (this.knowledgeFocus) return { to: 'people' };
+		// Including a saved chat that failed to load: Back still leads somewhere.
+		return { to: 'start' };
+	}
 
-		if (this.showContextSelection && this.contextSelectionView !== 'primary') {
-			this.contextSelectionRef?.handleBackNavigation?.();
-		} else if (this.showFocusSelector) {
-			this.showFocusSelector = false;
-		} else if (this.showProjectActionSelector) {
-			this.autoInitDismissed = true;
-			this.showProjectActionSelector = false;
-			this.deps.resetConversation({ preserveContext: false });
-			this.showContextSelection = true;
-		} else {
-			this.changeContext();
+	/** Apply one step up (the state change only; the modal wraps it in its zoom). */
+	applyStepUp(step: ChatStepUp): void {
+		if (!step) return;
+		switch (step.to) {
+			case 'close-picker':
+				this.showFocusSelector = false;
+				return;
+			case 'project':
+				this.autoInitDismissed = true;
+				this.primeProjectContext(step.projectId, step.projectName);
+				return;
+			case 'people':
+				this.changeContext();
+				this.contextSelectionRef?.openPeople?.();
+				return;
+			case 'start':
+				if (this.showContextSelection) {
+					this.contextSelectionRef?.handleBackNavigation?.();
+					return;
+				}
+				this.changeContext();
+				void this.contextSelectionRef?.revealProject?.(step.revealProjectId ?? null);
+				return;
 		}
 	}
 
-	handleContextSelectionNavChange(
-		view: 'primary' | 'project-selection' | 'knowledge-selection'
-	): void {
+	handleBackNavigation(): void {
+		if (this.deps.isStreaming()) return;
+		this.deps.stopVoice();
+		this.applyStepUp(this.upOneStep());
+	}
+
+	handleContextSelectionNavChange(view: 'primary' | 'knowledge-selection'): void {
 		this.contextSelectionView = view;
 	}
 

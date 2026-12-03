@@ -265,6 +265,43 @@ export async function fetchChatProjectTiles(
 	return bindAbortSignal(request, params.signal);
 }
 
+/**
+ * The Workspace page already holds this list: hand it over so the chat's start screen
+ * draws its tiles at once instead of a skeleton (same shape, same endpoint's data).
+ */
+export function seedChatProjectTiles(projects: readonly ProjectListSummary[]): void {
+	if (!projects.length) return;
+	const fresh = chatTilesCache;
+	if (fresh?.promise && !fresh.data) return; // a fetch is already on its way
+	chatTilesCache = { data: [...projects], timestamp: Date.now() };
+}
+
+/** The list if it is already here (fresh), so a screen can draw it before any fetch. */
+export function cachedChatProjectTiles(): ProjectListSummary[] | null {
+	const cached = chatTilesCache;
+	return cached?.data && isFresh(cached.timestamp) ? cached.data : null;
+}
+
+const TILE_COUNT_KEY = 'chat-start-tile-count';
+
+/** How many tiles the start screen showed last time, so its skeleton holds that many. */
+export function lastChatTileCount(): number | null {
+	try {
+		const saved = Number(localStorage.getItem(TILE_COUNT_KEY));
+		return Number.isFinite(saved) && saved > 0 ? Math.min(saved, 48) : null;
+	} catch {
+		return null;
+	}
+}
+
+export function rememberChatTileCount(count: number): void {
+	try {
+		localStorage.setItem(TILE_COUNT_KEY, String(count));
+	} catch {
+		// Storage can be unavailable (private mode); the skeleton falls back to a guess.
+	}
+}
+
 export function rememberPickedProject(project: ProjectListSummary): void {
 	pickedProjects.set(project.id, project);
 }

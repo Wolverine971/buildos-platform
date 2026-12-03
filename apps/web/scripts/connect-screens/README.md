@@ -29,6 +29,10 @@ can still find it after a redesign. A step with no screenshot shows a simplified
 4. If a screen moved, update the step's words and `place` address in `connect-guides.ts` to
    match what the agent saw, then check `/integrations` in the browser.
 
+5. Close the reminder: mark DJ's "Refresh agent connect screenshots (monthly)" task done in his
+   BuildOS Workspace and create the same task due one month later (BuildOS tasks don't repeat on
+   their own). The first one is due 2027-01-03.
+
 ## Rules for the agent taking third-party screenshots
 
 - Never generate images. Only capture real screenshots.

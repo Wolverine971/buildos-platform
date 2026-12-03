@@ -972,7 +972,8 @@ describe('ProjectWorkspace edge states', () => {
 		});
 
 		const title = screen.getByRole('heading', { level: 1, name: LONG_NAME });
-		expect(title).toHaveClass('min-w-0', 'truncate');
+		// One line on wider screens; phones give long names two lines.
+		expect(title).toHaveClass('min-w-0', 'sm:truncate', 'max-sm:line-clamp-2');
 		expect(document.title).toBe(`${LONG_NAME} · BuildOS`);
 
 		const overview = screen.getByRole('tabpanel', { name: 'Overview' });

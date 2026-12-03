@@ -1,3 +1,5 @@
+<!-- docs/reports/buildos-password-oauth-mcp-review-2026-12-03.md -->
+
 # BuildOS password, OAuth, and MCP security review
 
 December 3, 2026. Source review, read-only hosted configuration and database catalog checks, and offline tests with synthetic accounts and projects.
@@ -6,10 +8,10 @@ December 3, 2026. Source review, read-only hosted configuration and database cat
 
 The tenth invalid password for one account within a rolling 15 minutes creates a high-severity finding in Admin → Security. It shows the account ID and time. Different IPs contribute to the same count. A continuing burst emits one finding until the count falls below ten. Signing in successfully remains available to the owner. Unconfirmed email, throttling, and provider errors do not contribute.
 
-| Password path | When it contributes |
-| --- | --- |
-| BuildOS web login and current-password check | After the password migration and web release |
-| Mobile app using the hosted BuildOS API | After the same web release and installation of the updated mobile build |
+| Password path                                                                   | When it contributes                                                     |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| BuildOS web login and current-password check                                    | After the password migration and web release                            |
+| Mobile app using the hosted BuildOS API                                         | After the same web release and installation of the updated mobile build |
 | Older mobile builds, direct Supabase clients, and local HTTP mobile development | After activation of the provider-wide hook on an eligible Supabase plan |
 
 The current Pro configuration uses the BuildOS server to observe the result of a password exchange. Only the server can record it. Unknown email addresses create no counter. PostgreSQL serializes updates per account and retains the latest ten timestamps. The finding preserves the account ID without recording the submitted password or email. The dashboard reads these findings independently of the general event feed.
@@ -20,13 +22,13 @@ For a provider-wide rollout, configure the Password Verification Attempt hook to
 
 ## OAuth and MCP findings
 
-| Finding | Change |
-| --- | --- |
+| Finding                                                                                                                                                            | Change                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A confidential OAuth client could disconnect a grant without proving its identity. Independent database updates could also report success after a partial failure. | Identified clients use the same authentication as token exchange. A database transaction verifies client ownership, revokes the grant and its credentials together, and protects a later reconnection from an old disconnect. Token-only disconnects remain available for public clients. |
-| A legacy Google callback accepted loosely validated return paths. Other integration callbacks used different local-path checks. | Gmail and Calendar callbacks now use the shared same-origin validator. The legacy Gmail callback also drops raw OAuth state from error metadata. |
-| A malformed consent submission could default to approving access to all standard projects. | Base consent now requires an explicit approval action and a recognized project selection. Registered OAuth redirects containing credentials or fragments are refused. |
-| Authenticating a legacy task-only OpenClaw key could silently add document creation and editing inside its existing projects. | Authentication preserves the stored operation list. Production's retained security events contained zero recorded automatic upgrades. |
-| MCP resource listing had a permissive fallback if its resolved project list was missing. | An absent or empty project list produces no resources. Both static keys and OAuth connections normally receive a resolved list. |
+| A legacy Google callback accepted loosely validated return paths. Other integration callbacks used different local-path checks.                                    | Gmail and Calendar callbacks now use the shared same-origin validator. The legacy Gmail callback also drops raw OAuth state from error metadata.                                                                                                                                          |
+| A malformed consent submission could default to approving access to all standard projects.                                                                         | Base consent now requires an explicit approval action and a recognized project selection. Registered OAuth redirects containing credentials or fragments are refused.                                                                                                                     |
+| Authenticating a legacy task-only OpenClaw key could silently add document creation and editing inside its existing projects.                                      | Authentication preserves the stored operation list. Production's retained security events contained zero recorded automatic upgrades.                                                                                                                                                     |
+| MCP resource listing had a permissive fallback if its resolved project list was missing.                                                                           | An absent or empty project list produces no resources. Both static keys and OAuth connections normally receive a resolved list.                                                                                                                                                           |
 
 ## Project boundaries checked
 

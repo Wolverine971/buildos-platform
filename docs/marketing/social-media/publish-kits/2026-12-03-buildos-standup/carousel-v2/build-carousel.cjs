@@ -54,21 +54,27 @@ const SLIDES = [
 		src: 'terminal',
 		maxW: 1000,
 		maxH: 900,
-		comments: ['70 tests. all green.', "claude didn't trust it either."]
+		comments: [
+			'70 tests passing.',
+			'now claude plants bugs on purpose to see if the tests catch them.',
+			'attagirl... or boy... atta ai.'
+		]
 	},
 	{
-		name: '05-claude-usage',
-		src: 'usage',
-		maxW: 980,
-		maxH: 900,
-		comments: ['18% of my weekly limit.', 'rookie numbers.']
-	},
-	{
-		name: '06-seven-signups',
+		name: '05-seven-signups',
 		src: 'signups',
 		maxW: 980,
 		maxH: 900,
 		comments: ['70 tests. 7 signups. 10 tests per signup.', 'finally, a metric i can optimize.']
+	},
+	{
+		// Usage screenshot, comments, then the cans offset to the right underneath.
+		name: '06-the-boys',
+		stack: [
+			{ src: 'usage', x: 40, w: 860 },
+			{ src: 'cans-cutout.png', x: 150, w: 900, bare: true }
+		],
+		comments: ['okay. i got limit resets available.', 'time to start lining up the boys.']
 	}
 ];
 
@@ -111,10 +117,68 @@ function arrow(ctx, pts, tx, ty) {
 
 (async () => {
 	fs.mkdirSync(OUT, { recursive: true });
-	for (const f of fs.readdirSync(OUT)) fs.unlinkSync(path.join(OUT, f));
+	// Only clear our own images: slides/07-more-to-come.mp4 comes from ../reel-more-to-come/build-reel.py.
+	for (const f of fs.readdirSync(OUT)) if (f.endsWith('.jpg')) fs.unlinkSync(path.join(OUT, f));
 	const files = [];
+	const save = (name, c) => {
+		const out = path.join(OUT, name + '.jpg');
+		fs.writeFileSync(out, c.toBuffer('image/jpeg', 95));
+		files.push(out);
+	};
+	const drawShot = (ctx, im, x, y, w, h, bare = false) => {
+		const scaled = createCanvas(w, h);
+		const sc = scaled.getContext('2d');
+		sc.imageSmoothingQuality = 'high';
+		sc.drawImage(im, 0, 0, w, h);
+		ctx.drawImage(scaled, x, y);
+		if (bare) return;
+		ctx.strokeStyle = '#2e3135';
+		ctx.lineWidth = 2;
+		ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
+	};
 	for (const s of SLIDES) {
-		const im = await loadImage(path.join(SRC, s.src + '.png'));
+		if (s.stack) {
+			const c = createCanvas(W, H);
+			const ctx = c.getContext('2d');
+			ctx.fillStyle = BG;
+			ctx.fillRect(0, 0, W, H);
+			ctx.font = FONT;
+			const [top, bottom] = await Promise.all(
+				s.stack.map(async (it) => {
+					const im = await loadImage(
+						path.join(SRC, it.src.includes('.') ? it.src : it.src + '.png')
+					);
+					return { ...it, im, h: Math.round((it.w * im.height) / im.width) };
+				})
+			);
+			const lines = s.comments.map((t) => wrap(ctx, t, TEXT_W));
+			const textH =
+				lines.reduce((n, b) => n + b.length * LINE, 0) + PARA * (lines.length - 1);
+			const gap2 = 52;
+			let y = Math.round((H - (top.h + GAP + textH + gap2 + bottom.h)) / 2);
+			drawShot(ctx, top.im, top.x, y, top.w, top.h);
+			let ty = y + top.h + GAP + 44;
+			ctx.fillStyle = INK;
+			for (const b of lines) {
+				for (const line of b) {
+					ctx.fillText(line, top.x, ty);
+					ty += LINE;
+				}
+				ty += PARA;
+			}
+			drawShot(
+				ctx,
+				bottom.im,
+				bottom.x,
+				y + top.h + GAP + textH + gap2,
+				bottom.w,
+				bottom.h,
+				bottom.bare
+			);
+			save(s.name, c);
+			continue;
+		}
+		const im = await loadImage(path.join(SRC, s.src.includes('.') ? s.src : s.src + '.png'));
 		const [cx, cy, cw, ch] = s.crop || [0, 0, im.width, im.height];
 		const scale = Math.min(s.maxW / cw, s.maxH / ch);
 		const w = Math.round(cw * scale),
@@ -175,7 +239,39 @@ function arrow(ctx, pts, tx, ty) {
 		files.push(out);
 	}
 
-	// Review sheet
+	// Review sheet. The carousel's video slide shows as a frame with a play mark.
+	const video = path.join(OUT, '07-more-to-come.mp4');
+	if (fs.existsSync(video)) {
+		const thumb = path.join(require('node:os').tmpdir(), 'carousel-video-thumb.jpg');
+		require('node:child_process').execFileSync('ffmpeg', [
+			'-v',
+			'error',
+			'-y',
+			'-ss',
+			'6',
+			'-i',
+			video,
+			'-frames:v',
+			'1',
+			thumb
+		]);
+		const t = await loadImage(thumb);
+		const c = createCanvas(W, H);
+		const ctx = c.getContext('2d');
+		ctx.drawImage(t, 0, 0, W, H);
+		ctx.fillStyle = 'rgba(0,0,0,0.45)';
+		ctx.beginPath();
+		ctx.arc(W / 2, H / 2, 110, 0, Math.PI * 2);
+		ctx.fill();
+		ctx.fillStyle = '#fff';
+		ctx.beginPath();
+		ctx.moveTo(W / 2 - 35, H / 2 - 55);
+		ctx.lineTo(W / 2 + 60, H / 2);
+		ctx.lineTo(W / 2 - 35, H / 2 + 55);
+		ctx.fill();
+		fs.writeFileSync(thumb, c.toBuffer('image/jpeg', 90));
+		files.push(thumb);
+	}
 	const tw = 300,
 		th = 400,
 		g = 16;

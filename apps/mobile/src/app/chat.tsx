@@ -3,6 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+	Animated,
 	FlatList,
 	type NativeScrollEvent,
 	type NativeSyntheticEvent,
@@ -12,12 +13,15 @@ import {
 	View
 } from 'react-native';
 
+import type { DesktopProject } from '@buildos/api-client';
+
 import { ChangesBlock } from '@/components/chat/changes-row';
 import { ChatActionsContext } from '@/components/chat/chat-actions';
+import { ChatPath } from '@/components/chat/chat-path';
 import { ContinueChip } from '@/components/chat/continue-chip';
 import { Composer } from '@/components/chat/composer';
 import { ContextPicker, EarlierChats } from '@/components/chat/context-picker';
-import { FocusSheet } from '@/components/chat/focus-sheet';
+import { FocusSheet, ProjectPicker } from '@/components/chat/focus-sheet';
 import { HistorySheet } from '@/components/chat/history-sheet';
 import { PendingChangeStrip } from '@/components/chat/pending-change-strip';
 import { ProposalCardRow } from '@/components/chat/proposal-card';
@@ -26,29 +30,37 @@ import {
 	BoltMark,
 	BoltSpinner,
 	ChevronDown,
-	ChevronRight,
 	Clock,
-	MicroLabel,
 	NavBar,
 	NavKey,
 	playHaptic,
+	ProjectTile,
 	RoundKey,
 	Sheet,
 	SquarePen
 } from '@/components/kit';
 import { useChat, useChatSessions } from '@/hooks/use-chat';
 import { useDesktop } from '@/hooks/use-desktop';
+import { useZoom, type ZoomOrigin } from '@/hooks/use-zoom';
 import { api } from '@/lib/api';
 import { type CreatedEntity, entityWebPath } from '@/lib/chat/changes';
 import {
 	type ChatFocus,
 	type ChatTarget,
 	describeTarget,
-	focusLabel,
 	GLOBAL_TARGET,
 	parseTargetParams,
 	targetLabel
 } from '@/lib/chat/context';
+import {
+	aboutChat,
+	chatPath,
+	folderOf,
+	folderToReveal,
+	nowAbout,
+	type PathStep,
+	upOneStep
+} from '@/lib/chat/zoom';
 import { demoChats, demoHasSession, parseDemoParam } from '@/lib/chat/demo';
 import { FOLLOW_THRESHOLD, showJumpToLatest } from '@/lib/chat/list-follow';
 import { type ChatStage, initialStage } from '@/lib/chat/opening';
@@ -62,8 +74,35 @@ import { spacing, typeScale, withAlpha } from '@/theme';
 
 const DEV = typeof __DEV__ !== 'undefined' && __DEV__;
 
-function renderRow({ item }: { item: ChatRow }) {
+/** "Now about …": where the chat widened or narrowed mid-conversation. On screen only. */
+type MarkRow = { kind: 'mark'; id: string; text: string };
+type ListRow = ChatRow | MarkRow;
+type FocusMark = {
+	id: string;
+	text: string;
+	/** Rows in the chat when it was made. */ atCount: number;
+};
+
+function MarkLine({ text }: { text: string }) {
+	const { colors } = useInk();
+	return (
+		<View style={styles.mark} accessibilityRole="text">
+			<View style={[styles.markRule, { backgroundColor: colors.border }]} />
+			<Text
+				maxFontSizeMultiplier={1.3}
+				style={[typeScale.small, { color: colors.mutedForeground }]}
+			>
+				{text}
+			</Text>
+			<View style={[styles.markRule, { backgroundColor: colors.border }]} />
+		</View>
+	);
+}
+
+function renderRow({ item }: { item: ListRow }) {
 	switch (item.kind) {
+		case 'mark':
+			return <MarkLine text={item.text} />;
 		case 'user':
 			return <UserBubble row={item} />;
 		case 'work':
@@ -77,17 +116,36 @@ function renderRow({ item }: { item: ChatRow }) {
 	}
 }
 
-const keyOf = (row: ChatRow) => row.id;
+const keyOf = (row: ListRow) => row.id;
+
+/** The chat's rows with the "Now about …" lines placed where they were made. */
+function withMarks(rows: readonly ChatRow[], marks: readonly FocusMark[]): ListRow[] {
+	if (!marks.length) return [...rows];
+	const list: ListRow[] = [];
+	const placed = (count: number) =>
+		marks
+			.filter((mark) => mark.atCount === count)
+			.forEach((mark) => list.push({ kind: 'mark', id: mark.id, text: mark.text }));
+	rows.forEach((row, index) => {
+		list.push(row);
+		placed(index + 1);
+	});
+	marks
+		.filter((mark) => mark.atCount > rows.length)
+		.forEach((mark) => list.push({ kind: 'mark', id: mark.id, text: mark.text }));
+	return list;
+}
 
 /**
  * Chat with BuildOS, full screen over whatever was open, the way the website's phone view
- * does it. It always knows what it is about, as the website's chat does: opened from Today or
- * the Workspace it first asks (Workspace chat, or one project: the web's context picker);
- * opened from a project page that project is already chosen; opened from the reader the task
- * or doc is the focus. The strip under the nav bar always says what the chat is about, and is
- * how you change it: before the first message it goes back to the picker (a new draft, as the
- * web's back button does); in a project chat with messages it opens the focus sheet, which
- * narrows the same session to one item, as the web's focus selector does.
+ * does it. It always knows what it is about, and moving between what it is about reads as one
+ * zoom, as on the website: the opening screen (Everything, or a project's tile; a folder opens
+ * in place), a project's "what in it" screen, then the chat. The path under the nav bar says
+ * where you are (Everything › Folder › Project › one thing in it): an earlier step zooms out
+ * to it, the step you are on opens what is inside, and the key in front goes up exactly one
+ * step. Inside a project, widening or narrowing keeps the same chat (the server never lets a
+ * chat change project, only its focus); zooming out past the project starts a new one, and
+ * the opening screen links back to the one you left.
  *
  * Layout: the list is inverted (offset 0 = the newest row), so when the keyboard lifts the
  * composer and the list shrinks, the newest messages stay in view with no scroll math; new
@@ -135,6 +193,17 @@ export default function ChatScreen() {
 	);
 	const [focusOpen, setFocusOpen] = useState(demo === 'focus');
 	const [query, setQuery] = useState('');
+	const [openFolderId, setOpenFolderId] = useState<string | null>(null);
+	/** A chat left by zooming out of it: the opening screen offers one tap back into it. */
+	const [leftChat, setLeftChat] = useState<{
+		sessionId: string;
+		target: ChatTarget;
+		title: string;
+	} | null>(null);
+	const [marks, setMarks] = useState<FocusMark[]>([]);
+	const { zoom, style: zoomStyle, stageRef, onLayout: onStageLayout } = useZoom();
+	/** Where each project's tile was tapped, so zooming back out settles toward it. */
+	const tappedAt = useRef(new Map<string, ZoomOrigin>());
 	// Opened again with other params while mounted (a deep link): start over from them.
 	useEffect(() => {
 		setTarget(openedWith);
@@ -152,15 +221,31 @@ export default function ChatScreen() {
 		if (DEV && typeof params.history === 'string') setHistory(params.history === '1');
 	}, [params.history]);
 	const [jump, setJump] = useState(false);
-	const listRef = useRef<FlatList<ChatRow>>(null);
+	const listRef = useRef<FlatList<ListRow>>(null);
 	const label = targetLabel(target);
 	const from =
 		typeof params.from === 'string' && params.from ? params.from : targetLabel(openedWith);
 	const streaming = chat.activeTurn !== null;
-	const focus = focusLabel(target);
 	const described = describeTarget(target);
 	const empty = chat.rows.length === 0;
-	const newestFirst = useMemo(() => [...chat.rows].reverse(), [chat.rows]);
+	// A new chat has none of the old one's "Now about" lines.
+	useEffect(() => setMarks([]), [chat.sessionId]);
+	const newestFirst = useMemo(() => withMarks(chat.rows, marks).reverse(), [chat.rows, marks]);
+	const projects = desktop.data?.projects;
+	const tileOf = useCallback(
+		(id: string): DesktopProject | null =>
+			projects?.find((project) => project.id === id) ?? null,
+		[projects]
+	);
+	const leadTile = target.type === 'project' ? tileOf(target.projectId) : null;
+	// A saved chat counts as a conversation even before its rows load: going up never empties it.
+	const hasConversation = !empty || Boolean(chat.sessionId);
+	const zoomState = { stage, target, hasMessages: hasConversation, pickerOpen: focusOpen };
+	const path = chatPath(
+		zoomState,
+		target.type === 'project' ? folderOf(projects, target.projectId) : null
+	);
+	const stepUp = upOneStep(zoomState);
 	const { chooseProposal, undoProposal, undoChange } = chat;
 	// Website pages open signed in (a one-time handoff code); a plain open is the fallback.
 	const openOnWeb = useCallback((path: string) => {
@@ -257,69 +342,166 @@ export default function ChatScreen() {
 	}, []);
 	const jumpToLatest = () => listRef.current?.scrollToOffset({ offset: 0, animated: true });
 
-	const choose = (next: ChatTarget) => {
-		setTarget(next);
+	// ---------- The zoom ----------
+
+	const chooseEverything = (origin: ZoomOrigin) => {
+		setLeftChat(null);
+		setTarget(GLOBAL_TARGET);
 		setQuery('');
 		setStage('chat');
+		zoom('in', origin);
 	};
-	// The web's back-to-picker: a fresh draft; a chat with messages stays under Earlier chats.
-	const changeContext = () => {
-		if (!empty) chat.startNew();
+	const chooseProject = (project: DesktopProject, origin: ZoomOrigin) => {
+		setLeftChat(null);
+		tappedAt.current.set(project.id, origin);
+		setTarget({ type: 'project', projectId: project.id, projectName: project.name });
+		setQuery('');
+		setStage('project');
+		zoom('in', origin);
+	};
+	/** From a project's "what in it" screen into the chat about it (or one thing in it). */
+	const enterChat = (focus: ChatFocus | null, origin: ZoomOrigin) => {
+		if (target.type !== 'project') return;
+		setTarget({ ...target, focus: focus ?? undefined });
+		setStage('chat');
+		zoom(focus ? 'in' : 'fade', origin);
+	};
+	/**
+	 * Out to the opening screen. From a chat with a conversation this starts a new chat (a
+	 * chat stays about the project it began in); the one you left is linked from the top.
+	 */
+	const zoomOutToStart = (revealProjectId: string | null) => {
+		if (streaming) return;
+		if (hasConversation) {
+			if (chat.sessionId) {
+				setLeftChat({
+					sessionId: chat.sessionId,
+					target,
+					title: aboutChat(target).title.replace(/^All of /, '')
+				});
+			}
+			chat.startNew();
+		}
 		setFocusOpen(false);
+		setOpenFolderId(folderToReveal(projects, revealProjectId));
+		setTarget(GLOBAL_TARGET);
 		setStage('pick');
+		zoom('out', revealProjectId ? tappedAt.current.get(revealProjectId) : null);
+	};
+	const backToProject = (origin: ZoomOrigin) => {
+		if (target.type !== 'project') return;
+		setTarget({ ...target, focus: undefined });
+		setStage('project');
+		zoom('out', origin);
+	};
+	/** Widen or narrow the same chat; a line in the conversation marks where. */
+	const refocus = (next: ChatFocus | null) => {
+		if (target.type !== 'project') return;
+		setFocusOpen(false);
+		const changed = (next?.id ?? null) !== (target.focus?.id ?? null);
+		const nextTarget: ChatTarget = { ...target, focus: next ?? undefined };
+		setTarget(nextTarget);
+		if (changed && !empty) {
+			setMarks((current) => [
+				...current,
+				{ id: `mark-${Date.now()}`, text: nowAbout(nextTarget), atCount: chat.rows.length }
+			]);
+		}
+		zoom('fade');
+	};
+	const goUp = (origin: ZoomOrigin) => {
+		if (!stepUp || streaming) return;
+		if (stepUp.to === 'close-picker') setFocusOpen(false);
+		else if (stepUp.to === 'project') backToProject(origin);
+		else zoomOutToStart(stepUp.revealProjectId);
+	};
+	const onStep = (step: PathStep, origin: ZoomOrigin) => {
+		if (streaming || !step.action) return;
+		switch (step.action.do) {
+			case 'start':
+				zoomOutToStart(step.action.revealProjectId);
+				return;
+			case 'widen':
+				refocus(null);
+				return;
+			case 'project':
+				backToProject(origin);
+				return;
+			case 'inside':
+				setFocusOpen(true);
+				return;
+		}
+	};
+	const returnToLeft = () => {
+		const left = leftChat;
+		if (!left) return;
+		setLeftChat(null);
+		setTarget(left.target);
+		setStage('chat');
+		chat.open(left.sessionId);
+		zoom('in');
 	};
 	const openEarlier = (id: string) => {
 		setHistory(false);
 		setStage('chat');
 		chat.open(id);
 	};
-	const onStrip = () => {
-		if (streaming) return;
-		playHaptic('selection');
-		if (empty || target.type !== 'project') changeContext();
-		else setFocusOpen(true);
-	};
-	const setFocus = (next: ChatFocus | null) => {
-		if (target.type !== 'project') return;
-		setFocusOpen(false);
-		setTarget({ ...target, focus: next ?? undefined });
-	};
-	const stripHint = streaming ? null : empty || target.type !== 'project' ? 'Change' : 'Focus';
+
+	const pathBar = (
+		<ChatPath
+			steps={path}
+			lead={leadTile}
+			canGoUp={stepUp !== null}
+			disabled={streaming}
+			onUp={goUp}
+			onStep={onStep}
+		/>
+	);
 
 	if (stage !== 'chat') {
+		const onProject = stage === 'project' && target.type === 'project';
 		return (
 			<View style={[styles.root, { backgroundColor: colors.bench }]}>
 				<Stack.Screen options={{ title: 'Chat' }} />
-				<NavBar
-					back={
-						stage === 'projects'
-							? { label: 'Back', onPress: () => setStage('pick') }
-							: { label: from, onPress: () => router.back() }
-					}
-				/>
+				<NavBar back={{ label: from, onPress: () => router.back() }} />
 				<Sheet style={styles.sheet}>
-					<ContextPicker
-						stage={stage}
-						projects={desktop.data?.projects}
-						projectsLoading={desktop.isPending}
-						earlierChats={demoHistory ?? workspaceChats.data?.chats}
-						earlierLoading={workspaceChats.isPending && !demoHistory}
-						query={query}
-						onQuery={setQuery}
-						onWorkspace={() => choose(GLOBAL_TARGET)}
-						onProjects={() => setStage('projects')}
-						onProject={(project) =>
-							choose({
-								type: 'project',
-								projectId: project.id,
-								projectName: project.name
-							})
-						}
-						onOpenChat={(id) => {
-							choose(GLOBAL_TARGET);
-							openEarlier(id);
-						}}
-					/>
+					{pathBar}
+					<View style={styles.body} ref={stageRef} onLayout={onStageLayout}>
+						<Animated.View style={zoomStyle}>
+							{onProject ? (
+								<ProjectPicker
+									projectId={target.projectId}
+									projectName={target.projectName}
+									tile={leadTile}
+									current={target.focus}
+									onSelect={enterChat}
+								/>
+							) : (
+								<ContextPicker
+									projects={projects}
+									projectsLoading={desktop.isPending}
+									earlierChats={demoHistory ?? workspaceChats.data?.chats}
+									earlierLoading={workspaceChats.isPending && !demoHistory}
+									query={query}
+									onQuery={setQuery}
+									openFolderId={openFolderId}
+									onToggleFolder={setOpenFolderId}
+									onEverything={chooseEverything}
+									onProject={chooseProject}
+									onOpenChat={(id) => {
+										setLeftChat(null);
+										setTarget(GLOBAL_TARGET);
+										openEarlier(id);
+									}}
+									returnTo={
+										leftChat
+											? { title: leftChat.title, onReturn: returnToLeft }
+											: null
+									}
+								/>
+							)}
+						</Animated.View>
+					</View>
 				</Sheet>
 			</View>
 		);
@@ -350,108 +532,100 @@ export default function ChatScreen() {
 					}
 				/>
 				<Sheet style={styles.sheet}>
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel={`Chatting about ${focus ? `${focus} in ${label}` : label}`}
-						accessibilityHint={
-							streaming
-								? 'Wait for the reply to finish to change it'
-								: empty || target.type !== 'project'
-									? 'Choose what to chat about'
-									: 'Choose what in this project to work from'
-						}
-						disabled={streaming}
-						onPress={onStrip}
-						style={({ pressed }) => [
-							styles.context,
-							{ borderBottomColor: withAlpha(colors.border, 0.7) },
-							pressed && { backgroundColor: colors.muted }
-						]}
-					>
-						<BoltMark size={13} />
-						<Text
-							numberOfLines={1}
-							maxFontSizeMultiplier={1.4}
-							style={[
-								typeScale.section,
-								styles.contextText,
-								{ color: colors.foreground }
-							]}
-						>
-							{focus ? `${label} · ${focus}` : label}
-						</Text>
-						{stripHint ? (
-							<View style={styles.contextEnd}>
-								<MicroLabel tone="accent">{stripHint}</MicroLabel>
-								<ChevronRight size={14} color={colors.accent} />
-							</View>
-						) : null}
-					</Pressable>
-					<View style={styles.body}>
-						{chat.loading && empty ? (
-							<View style={styles.center}>
-								<BoltSpinner size={28} label="Opening this chat" />
-							</View>
-						) : empty ? (
-							<View style={styles.empty}>
-								<View style={styles.emptyText}>
-									<MicroLabel>Chat about</MicroLabel>
-									<Text
-										maxFontSizeMultiplier={1.4}
-										style={[typeScale.title, { color: colors.foreground }]}
-									>
-										{described.title}
-									</Text>
-									<Text
-										maxFontSizeMultiplier={1.5}
-										style={[typeScale.body, { color: colors.mutedForeground }]}
-									>
-										{described.subtitle} I can change things too; you see every
-										step.
-									</Text>
+					{pathBar}
+					<View style={styles.body} ref={stageRef} onLayout={onStageLayout}>
+						<Animated.View style={zoomStyle}>
+							{chat.loading && empty ? (
+								<View style={styles.center}>
+									<BoltSpinner size={28} label="Opening this chat" />
 								</View>
-								<EarlierChats
-									chats={demoHistory ?? contextChats.data?.chats}
-									loading={contextChats.isPending && !demoHistory}
-									onOpen={openEarlier}
+							) : empty ? (
+								<View style={styles.empty}>
+									{/* What it is about, led by the tile that brought you here */}
+									<View style={styles.about}>
+										{leadTile ? (
+											<ProjectTile project={leadTile} size={48} />
+										) : (
+											<View
+												style={[
+													styles.aboutIcon,
+													{
+														backgroundColor: withAlpha(
+															colors.accent,
+															0.15
+														)
+													}
+												]}
+											>
+												<BoltMark size={20} />
+											</View>
+										)}
+										<View style={styles.aboutText}>
+											<Text
+												numberOfLines={2}
+												maxFontSizeMultiplier={1.4}
+												style={[
+													typeScale.title,
+													{ color: colors.foreground }
+												]}
+											>
+												{aboutChat(target).title}
+											</Text>
+											<Text
+												maxFontSizeMultiplier={1.5}
+												style={[
+													typeScale.meta,
+													{ color: colors.mutedForeground }
+												]}
+											>
+												{aboutChat(target).subtitle} I can change things
+												too; you see every step.
+											</Text>
+										</View>
+									</View>
+									<EarlierChats
+										chats={demoHistory ?? contextChats.data?.chats}
+										loading={contextChats.isPending && !demoHistory}
+										onOpen={openEarlier}
+									/>
+								</View>
+							) : (
+								<FlatList
+									ref={listRef}
+									inverted
+									data={newestFirst}
+									keyExtractor={keyOf}
+									renderItem={renderRow}
+									// Inverted: the header sits under the newest message.
+									ListHeaderComponent={
+										continueIn ? (
+											<ContinueChip
+												name={continueIn.name}
+												busy={moving}
+												error={moveError}
+												onPress={() => void continueInProject()}
+											/>
+										) : undefined
+									}
+									contentContainerStyle={styles.list}
+									maintainVisibleContentPosition={{
+										minIndexForVisible: 0,
+										autoscrollToTopThreshold: FOLLOW_THRESHOLD
+									}}
+									onScroll={onScroll}
+									scrollEventThrottle={100}
+									keyboardDismissMode="interactive"
+									keyboardShouldPersistTaps="handled"
+									automaticallyAdjustKeyboardInsets={false}
+									contentInsetAdjustmentBehavior="never"
+									initialNumToRender={12}
+									windowSize={7}
+									// Text selection needs the row to stay mounted.
+									removeClippedSubviews={false}
+									extraData={streaming}
 								/>
-							</View>
-						) : (
-							<FlatList
-								ref={listRef}
-								inverted
-								data={newestFirst}
-								keyExtractor={keyOf}
-								renderItem={renderRow}
-								// Inverted: the header sits under the newest message.
-								ListHeaderComponent={
-									continueIn ? (
-										<ContinueChip
-											name={continueIn.name}
-											busy={moving}
-											error={moveError}
-											onPress={() => void continueInProject()}
-										/>
-									) : undefined
-								}
-								contentContainerStyle={styles.list}
-								maintainVisibleContentPosition={{
-									minIndexForVisible: 0,
-									autoscrollToTopThreshold: FOLLOW_THRESHOLD
-								}}
-								onScroll={onScroll}
-								scrollEventThrottle={100}
-								keyboardDismissMode="interactive"
-								keyboardShouldPersistTaps="handled"
-								automaticallyAdjustKeyboardInsets={false}
-								contentInsetAdjustmentBehavior="never"
-								initialNumToRender={12}
-								windowSize={7}
-								// Text selection needs the row to stay mounted.
-								removeClippedSubviews={false}
-								extraData={streaming}
-							/>
-						)}
+							)}
+						</Animated.View>
 						{jump && !empty ? (
 							<RoundKey
 								icon={ChevronDown}
@@ -501,9 +675,10 @@ export default function ChatScreen() {
 						visible={focusOpen}
 						projectId={target.projectId}
 						projectName={target.projectName}
+						tile={leadTile}
 						current={target.focus}
-						onSelect={setFocus}
-						onSomethingElse={changeContext}
+						onSelect={refocus}
+						onSomethingElse={() => zoomOutToStart(target.projectId)}
 						onClose={() => setFocusOpen(false)}
 					/>
 				) : null}
@@ -540,6 +715,22 @@ const styles = StyleSheet.create({
 	list: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 12, gap: 16 },
 	center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 	empty: { flex: 1, justifyContent: 'flex-end', paddingBottom: 10 },
-	emptyText: { padding: 18, paddingBottom: 6, gap: spacing.sm },
+	about: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 12,
+		padding: 18,
+		paddingBottom: 6
+	},
+	aboutIcon: {
+		width: 48,
+		height: 48,
+		borderRadius: 11,
+		alignItems: 'center',
+		justifyContent: 'center'
+	},
+	aboutText: { flex: 1, gap: spacing.xs },
+	mark: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2 },
+	markRule: { flex: 1, height: StyleSheet.hairlineWidth },
 	jump: { position: 'absolute', right: 14, bottom: 10 }
 });

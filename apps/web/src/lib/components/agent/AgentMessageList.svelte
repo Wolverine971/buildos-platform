@@ -2,7 +2,7 @@
 <!-- INKPRINT Design System: Message list with semantic textures -->
 <script lang="ts">
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { FIRST_PROJECT_EXAMPLES } from '$lib/constants/first-project-examples';
@@ -150,6 +150,8 @@
 		onKnowledgeEntityRemoved?: (entityId: string) => void;
 		/** False while a reply is streaming. */
 		canSendKnowledgeStep?: boolean;
+		/** Tops an empty chat: what it is about, led by the tile you tapped to get here. */
+		about?: Snippet;
 	}
 
 	let {
@@ -182,7 +184,8 @@
 		onKnowledgeNextStep,
 		onKnowledgeEntityRemoved,
 		canSendKnowledgeStep = true,
-		onContinueInProject
+		onContinueInProject,
+		about
 	}: Props = $props();
 
 	// The most recent Entities tray offers next steps even with nothing ticked, and carries
@@ -1073,10 +1076,14 @@
 					class="rounded-lg border border-dashed border-border bg-card p-3 tx tx-bloom tx-weak shadow-ink sm:p-4"
 				>
 					<div class="space-y-2.5">
-						<!-- INKPRINT micro-label heading -->
-						<p class="micro-label font-semibold text-accent">
-							New chat · {displayContextLabel}
-						</p>
+						{#if about}
+							{@render about()}
+						{:else}
+							<!-- INKPRINT micro-label heading -->
+							<p class="micro-label font-semibold text-accent">
+								New chat · {displayContextLabel}
+							</p>
+						{/if}
 						<!-- Body text -->
 						<p class="text-sm font-medium leading-relaxed text-foreground">
 							{selectedContextType === 'project_create'
@@ -1463,6 +1470,15 @@
 						{#if message.data?.receipt}
 							<CaptureReceiptChip receipt={message.data.receipt} />
 						{/if}
+					{:else if message.type === 'activity' && message.metadata?.focus_mark}
+						<!-- The chat widened or narrowed here (the header's path) -->
+						<div class="flex items-center gap-3 py-1" role="separator">
+							<span class="h-px flex-1 bg-border"></span>
+							<span class="text-xs font-medium text-muted-foreground"
+								>{message.content}</span
+							>
+							<span class="h-px flex-1 bg-border"></span>
+						</div>
 					{:else if message.type === 'activity'}
 						{#if dev}
 							<div
@@ -1552,6 +1568,13 @@
 	.agent-chat-scroll > :global(*:not(.agent-chat-aux)) {
 		content-visibility: auto;
 		contain-intrinsic-size: auto 120px;
+	}
+
+	/* One column width for every step of the chat (start screen, project, conversation),
+	   so nothing jumps wider or narrower as you zoom in. */
+	.agent-chat-scroll:not(.agent-chat-scroll-compact) > :global(*:not(.agent-chat-aux)) {
+		max-width: var(--chat-column, 48rem);
+		margin-inline: auto;
 	}
 
 	/* The live turn (latest user message → end) always lays out for real: the

@@ -45,6 +45,15 @@
 	import { getSupabaseContext } from '$lib/supabase/context';
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import ContextSelectionScreen from '../chat/ContextSelectionScreen.svelte';
+	import {
+		fetchChatProjectTiles,
+		pickedProject,
+		pickedProjectLook
+	} from '../chat/project-selector-browser';
+	import AgentChatPath from './AgentChatPath.svelte';
+	import type { ChatPathLead, ChatPathStep } from './AgentChatPath.svelte';
+	import ChatAboutCard from './ChatAboutCard.svelte';
+	import { zoomTransition, type ZoomDirection } from './chat-zoom';
 	import ProjectFocusSelector from './ProjectFocusSelector.svelte';
 	import ProjectActionSelector from './ProjectActionSelector.svelte';
 	import AgentChatHeader from './AgentChatHeader.svelte';
@@ -347,7 +356,8 @@
 		},
 		stopVoice: () => voice.stop(),
 		isStreaming: () => stream.isStreaming,
-		logFocusActivity: (label, focus) => logFocusActivity(label, focus)
+		logFocusActivity: (label, focus) => logFocusActivity(label, focus),
+		hasMessages: () => messages.length > 0
 	});
 	// Bumped whenever the agent shifts us into a (new) project context — drives a
 	// one-shot title cue so landing on a freshly created project is not a silent
@@ -478,9 +488,33 @@
 	// it: they come from chat_capture_checkpoints, render as chips in the list,
 	// and never enter the timeline, exports or model history.
 	let captureReceipts = $state.raw<UIMessage[]>([]);
+	// "Now about …" lines where the chat widened or narrowed mid-conversation (the path's
+	// steps). On screen only: never sent, never saved.
+	let focusMarks = $state.raw<UIMessage[]>([]);
 	const displayMessages = $derived(
-		captureReceipts.reduce((list, receipt) => upsertCaptureReceipt(list, receipt), messages)
+		[...captureReceipts, ...focusMarks].reduce(
+			(list, mark) => upsertCaptureReceipt(list, mark),
+			messages
+		)
 	);
+
+	function markFocusChange(focus: ProjectFocus) {
+		if (messages.length === 0) return;
+		const about =
+			focus.focusType === 'project-wide'
+				? `all of ${focus.projectName}`
+				: (focus.focusEntityName ?? 'one item');
+		focusMarks = [
+			...focusMarks,
+			{
+				id: `focus-mark-${Date.now().toString(36)}`,
+				type: 'activity',
+				content: `Now about ${about}`,
+				metadata: { focus_mark: true },
+				timestamp: new Date()
+			}
+		];
+	}
 	const liveTimelineItems = $derived.by(() =>
 		timelineItemsFromMessages(currentSession?.id ?? 'local-session', messages)
 	);
@@ -1034,30 +1068,6 @@
 		return null;
 	});
 
-	// Unified back navigation logic
-	const shouldShowBackButton = $derived.by(() => {
-		// Show back button when in context selection sub-views (not primary)
-		if (shellRouter.showContextSelection && shellRouter.contextSelectionView !== 'primary') {
-			return true;
-		}
-		// Show back button in all other views except the initial context selection primary view
-		if (shellRouter.showContextSelection && shellRouter.contextSelectionView === 'primary') {
-			return false;
-		}
-		// Sub-selectors (project action / focus) keep their
-		// back affordance so users can return to the step before them.
-		if (shellRouter.showProjectActionSelector || shellRouter.showFocusSelector) {
-			return true;
-		}
-		// Once the conversation is underway there's no "back" within a live chat —
-		// users exit via the close button instead. The header gracefully collapses
-		// the back button away to reclaim the space.
-		if (stream.hasSentMessage || messages.length > 0) {
-			return false;
-		}
-		return true;
-	});
-
 	const shouldShowSessionLoadingState = $derived.by(() => {
 		if (!isLoadingSession || messages.length > 0) return false;
 		if (
@@ -1270,7 +1280,7 @@
 	}
 
 	function handleBackNavigation() {
-		shellRouter.handleBackNavigation();
+		void goUpOneStep();
 	}
 
 	/**
@@ -1286,9 +1296,7 @@
 		return id;
 	}
 
-	function handleContextSelectionNavChange(
-		view: 'primary' | 'project-selection' | 'knowledge-selection'
-	) {
+	function handleContextSelectionNavChange(view: 'primary' | 'knowledge-selection') {
 		shellRouter.handleContextSelectionNavChange(view);
 	}
 
@@ -1472,6 +1480,7 @@
 
 		if (currentSession?.id) workerAdoption?.releaseSession(currentSession.id);
 		messages = [];
+		focusMarks = [];
 		knowledgeSelection = [];
 		persistedTimelineItems = [];
 		pendingChange.reset();
@@ -1513,18 +1522,371 @@
 		voice.ref?.focusIfFinePointer();
 	}
 
-	function handleContextSelect(selection: ContextSelectionDetail) {
-		shellRouter.handleContextSelect(selection);
-		void focusComposerAfterPicker();
+	// ---------- The zoom ----------
+	// Every screen of the chat is one place you zoom into or out of: Everything › a folder ›
+	// a project › one thing in it. The header's path says where you are, Back goes up exactly
+	// one step, and each move zooms out of what you tapped (chat-zoom.ts).
+
+	let zoomStage = $state<HTMLElement | null>(null);
+
+	function zoom(
+		direction: ZoomDirection,
+		update: () => void | Promise<void>,
+		origin?: HTMLElement | null,
+		tileId?: string | null
+	) {
+		return zoomTransition(update, { stage: zoomStage, direction, origin, tileId });
+	}
+
+	/** The tile that stands for what this chat is about: a project, or one of the start cards. */
+	function leadTileId(): string | null {
+		if (shellRouter.showContextSelection) return null;
+		const type = shellRouter.selectedContextType;
+		if (isProjectContext(type) && shellRouter.selectedEntityId)
+			return shellRouter.selectedEntityId;
+		if (type === 'project_create') return '@new';
+		if (shellRouter.knowledgeFocus) return '@person';
+		if (type === 'global' || type === 'general') return '@everything';
+		return null;
+	}
+
+	/** What was just tapped inside the chat, when the handler wasn't handed the click. */
+	function tappedInStage(): HTMLElement | null {
+		const active = typeof document !== 'undefined' ? document.activeElement : null;
+		return active instanceof HTMLElement && zoomStage?.contains(active) ? active : null;
+	}
+
+	/** A chat left by zooming out of it: the start screen offers one tap back into it. */
+	let leftChat = $state<{ sessionId: string; title: string; draft: string } | null>(null);
+
+	async function returnToLeftChat() {
+		const left = leftChat;
+		if (!left) return;
+		// Only the instant part zooms: the browser holds the screen still while a zoom's
+		// change runs, so the chat's fetch starts after, with its loading state on screen.
+		await zoom('in', () => {
+			if (!isOpen) return;
+			leftChat = null;
+			hasFinalizedSession = false;
+			shellRouter.showContextSelection = false;
+			shellRouter.showProjectActionSelector = false;
+			isLoadingSession = true;
+		});
+		if (!isOpen) return;
+		await loadChatSession(left.sessionId);
+		// The message you were typing when you zoomed out comes back with the chat.
+		if (left.draft && !inputValue.trim()) inputValue = left.draft;
+	}
+
+	/**
+	 * Zoom all the way out to the start screen. From a chat with a conversation in it this
+	 * starts a new chat (a chat stays about the one project it began in); the one you left is
+	 * saved and the start screen links back to it.
+	 */
+	async function zoomOutToStart(origin: HTMLElement | null, revealProjectId?: string | null) {
+		// A reply still on its way (streaming, or a worker turn) finishes in this chat first.
+		if (stream.isStreaming || stream.isStartingStream || stream.isTurnBusy) return;
+		const reveal =
+			revealProjectId ??
+			(isProjectContext(shellRouter.selectedContextType)
+				? (shellRouter.selectedEntityId ?? null)
+				: null);
+		const leaving =
+			messages.length > 0 && currentSession?.id
+				? {
+						sessionId: currentSession.id,
+						title:
+							resolvedProjectFocus?.focusEntityName ??
+							resolvedProjectFocus?.projectName ??
+							displayContextLabel
+					}
+				: null;
+		const draft = inputValue;
+		const tileId = reveal ?? leadTileId();
+		await zoom(
+			'out',
+			async () => {
+				// Closed in the same moment (Esc): leave it closed and clean.
+				if (!isOpen) return;
+				if (leaving) {
+					// What this chat changed reaches the open pages now, as closing would:
+					// the reset below starts the next chat's tally from zero.
+					const summary = presenter.buildMutationSummary({
+						hasMessagesSent: stream.hasSentMessage,
+						sessionId: leaving.sessionId
+					});
+					if (summary.hasChanges) notifyDataMutation(summary);
+					finalizeSession('close');
+				}
+				shellRouter.changeContext();
+				hasFinalizedSession = false;
+				stream.hasSentMessage = false;
+				if (leaving) leftChat = { ...leaving, draft };
+				await shellRouter.contextSelectionRef?.revealProject?.(reveal);
+			},
+			origin,
+			tileId
+		);
+	}
+
+	/** Back: up exactly one step (agent-chat-shell-router.upOneStep). */
+	async function goUpOneStep(origin: HTMLElement | null = null) {
+		if (stream.isStreaming) return;
+		const step = shellRouter.upOneStep();
+		if (!step) return;
+		voice.stop();
+		if (step.to === 'close-picker') {
+			await zoom('fade', () => shellRouter.applyStepUp(step));
+			return;
+		}
+		if (step.to === 'start' && !shellRouter.showContextSelection) {
+			await zoomOutToStart(origin, step.revealProjectId ?? null);
+			return;
+		}
+		const tileId =
+			step.to === 'project' ? step.projectId : step.to === 'people' ? '@person' : null;
+		await zoom('out', () => shellRouter.applyStepUp(step), origin, tileId);
+	}
+
+	/** From one thing in a project out to the whole project, in the same chat. */
+	async function widenToProject(origin: HTMLElement | null) {
+		const focus = resolvedProjectFocus;
+		if (!focus) return;
+		if (messages.length === 0) {
+			await goUpOneStep(origin);
+			return;
+		}
+		const wide: ProjectFocus = {
+			focusType: 'project-wide',
+			focusEntityId: null,
+			focusEntityName: null,
+			projectId: focus.projectId,
+			projectName: focus.projectName
+		};
+		await zoom('fade', () => {
+			shellRouter.handleFocusSelection(wide);
+			markFocusChange(wide);
+		});
+	}
+
+	/** Zoom into what is inside this project (its tasks, docs, goals), over the chat. */
+	async function openInside(origin: HTMLElement | null) {
+		if (shellRouter.showFocusSelector) {
+			await zoom('fade', () => {
+				shellRouter.showFocusSelector = false;
+			});
+			return;
+		}
+		await zoom('in', () => shellRouter.openFocusSelector(), origin, null);
+	}
+
+	let pathTilesVersion = $state(0);
+	// A chat opened straight into a project (from its page, or a saved chat): fetch the tiles
+	// once, so the path can lead with the project's own tile and name its folder.
+	$effect(() => {
+		const id = isProjectContext(shellRouter.selectedContextType)
+			? shellRouter.selectedEntityId
+			: null;
+		if (!isOpen || hidden || !id) return;
+		if (untrack(() => pickedProject(id))) return;
+		fetchChatProjectTiles()
+			.then(() => (pathTilesVersion += 1))
+			.catch(() => {});
+	});
+
+	const pathProject = $derived.by(() => {
+		void pathTilesVersion;
+		const id = isProjectContext(shellRouter.selectedContextType)
+			? shellRouter.selectedEntityId
+			: null;
+		if (!id || shellRouter.showContextSelection) return null;
+		const fallbackName =
+			resolvedProjectFocus?.projectName ?? shellRouter.selectedContextLabel ?? 'Project';
+		const summary = pickedProject(id);
+		return {
+			tile: summary ?? { id, name: fallbackName, emoji: null },
+			name: summary?.name ?? fallbackName,
+			parentId: summary?.parent_project_id ?? null,
+			look: pickedProjectLook(id)
+		};
+	});
+
+	const pathFolder = $derived.by(() => {
+		void pathTilesVersion;
+		const parentId = pathProject?.parentId;
+		return parentId ? pickedProject(parentId) : null;
+	});
+
+	const pathLead = $derived.by<ChatPathLead>(() => {
+		if (pathProject)
+			return { kind: 'project', project: pathProject.tile, look: pathProject.look };
+		if (shellRouter.showContextSelection) {
+			return {
+				kind:
+					shellRouter.contextSelectionView === 'knowledge-selection'
+						? 'person'
+						: 'everything'
+			};
+		}
+		if (shellRouter.selectedContextType === 'project_create') return { kind: 'new' };
+		if (shellRouter.knowledgeFocus) return { kind: 'person' };
+		return { kind: 'everything' };
+	});
+
+	const pathSteps = $derived.by<ChatPathStep[]>(() => {
+		const everything: ChatPathStep = {
+			key: 'everything',
+			label: 'Everything',
+			onSelect: (origin) => void zoomOutToStart(origin),
+			actionLabel: 'Zoom out to everything'
+		};
+		const here = (step: ChatPathStep): ChatPathStep => ({ ...step, onSelect: undefined });
+
+		if (shellRouter.showContextSelection) {
+			return shellRouter.contextSelectionView === 'knowledge-selection'
+				? [
+						{
+							...everything,
+							onSelect: (origin) => void goUpOneStep(origin)
+						},
+						{ key: 'people', label: 'A person' }
+					]
+				: [here(everything)];
+		}
+
+		const type = shellRouter.selectedContextType;
+		if (pathProject && type === 'project') {
+			const steps: ChatPathStep[] = [everything];
+			if (pathFolder) {
+				steps.push({
+					key: 'folder',
+					label: pathFolder.name,
+					onSelect: (origin) => void zoomOutToStart(origin, pathProject.tile.id),
+					actionLabel: `Zoom out to ${pathFolder.name}`
+				});
+			}
+			const focus = resolvedProjectFocus;
+			const onOneThing = Boolean(
+				focus && focus.focusType !== 'project-wide' && focus.focusEntityId
+			);
+			const atPicker = shellRouter.showProjectActionSelector;
+			steps.push({
+				key: 'project',
+				label: pathProject.name,
+				onSelect: atPicker
+					? undefined
+					: onOneThing
+						? (origin) => void widenToProject(origin)
+						: (origin) => void openInside(origin),
+				actionLabel: atPicker
+					? undefined
+					: onOneThing
+						? `Widen to all of ${pathProject.name}`
+						: `${pathProject.name}: pick one thing in it`
+			});
+			if (onOneThing && !atPicker && focus) {
+				steps.push({
+					key: 'focus',
+					label: focus.focusEntityName ?? 'One item',
+					onSelect: (origin) => void openInside(origin),
+					actionLabel: `${focus.focusEntityName ?? 'This item'}: pick something else in ${pathProject.name}`
+				});
+			}
+			return steps;
+		}
+		if (type === 'project_create') return [everything, { key: 'new', label: 'New project' }];
+		if (shellRouter.knowledgeFocus) {
+			return [everything, { key: 'person', label: shellRouter.knowledgeFocus.name }];
+		}
+		if (!type || type === 'global' || type === 'general') return [here(everything)];
+		return [everything, { key: 'other', label: displayContextLabel }];
+	});
+
+	const canGoUp = $derived(shellRouter.upOneStep() !== null);
+
+	/** What an empty chat is about, under the tile that brought you here. */
+	const aboutChat = $derived.by(() => {
+		if (shellRouter.showContextSelection) return null;
+		const type = shellRouter.selectedContextType;
+		if (pathProject && type === 'project') {
+			const focus = resolvedProjectFocus;
+			if (focus && focus.focusType !== 'project-wide' && focus.focusEntityName) {
+				return {
+					title: focus.focusEntityName,
+					subtitle: `One ${focus.focusType.replace(/-/g, ' ')} in ${pathProject.name}`
+				};
+			}
+			return {
+				title: `All of ${pathProject.name}`,
+				subtitle: 'Tasks, docs, goals, everything in it'
+			};
+		}
+		if (type === 'project_create') {
+			return { title: 'A new project', subtitle: 'Talk it through and BuildOS sets it up' };
+		}
+		if (shellRouter.knowledgeFocus) {
+			return {
+				title: shellRouter.knowledgeFocus.name,
+				subtitle: 'Everything you have on them, across projects'
+			};
+		}
+		if (type === 'global' || type === 'general') {
+			return {
+				title: 'Everything',
+				subtitle: "All your projects, notes and what's coming up"
+			};
+		}
+		return null;
+	});
+
+	function handleContextSelect(
+		selection: ContextSelectionDetail & { origin?: HTMLElement | null }
+	) {
+		const tileId =
+			selection.contextType === 'project'
+				? (selection.entityId ?? null)
+				: selection.contextType === 'project_create'
+					? '@new'
+					: selection.knowledgeFocus
+						? null
+						: '@everything';
+		void zoom(
+			'in',
+			() => {
+				if (!isOpen) return;
+				leftChat = null;
+				shellRouter.handleContextSelect(selection);
+			},
+			selection.origin ?? null,
+			tileId
+		).then(() => focusComposerAfterPicker());
+	}
+
+	function openPeopleList(origin: HTMLElement | null, open: () => void) {
+		void zoom('in', open, origin, '@person');
 	}
 
 	function openFocusSelector() {
-		shellRouter.openFocusSelector();
+		void openInside(null);
 	}
 
 	function handleFocusSelection(newFocus: ProjectFocus) {
-		shellRouter.handleFocusSelection(newFocus);
-		void focusComposerAfterPicker();
+		const fromPicker = shellRouter.showProjectActionSelector;
+		const origin = tappedInStage();
+		const before = resolvedProjectFocus;
+		const changed =
+			!before ||
+			before.focusType !== newFocus.focusType ||
+			before.focusEntityId !== newFocus.focusEntityId;
+		void zoom(
+			fromPicker ? 'in' : 'fade',
+			() => {
+				shellRouter.handleFocusSelection(newFocus);
+				if (!fromPicker && changed) markFocusChange(newFocus);
+			},
+			origin,
+			fromPicker ? newFocus.projectId : null
+		).then(() => focusComposerAfterPicker());
 	}
 
 	function handleFocusClear() {
@@ -1532,8 +1894,13 @@
 	}
 
 	function handleProjectActionSelect(action: ProjectAction) {
-		shellRouter.handleProjectActionSelect(action);
-		void focusComposerAfterPicker();
+		const projectId = shellRouter.selectedEntityId ?? null;
+		void zoom(
+			'fade',
+			() => shellRouter.handleProjectActionSelect(action),
+			tappedInStage(),
+			projectId
+		).then(() => focusComposerAfterPicker());
 	}
 
 	function initializeFromAutoInit(config: AutoInitProjectConfig) {
@@ -1556,6 +1923,7 @@
 					releaseSessionResources('close');
 				}
 				wasOpen = false;
+				leftChat = null;
 				shellRouter.autoInitDismissed = false;
 				shellRouter.lastAutoInitProjectId = null;
 				shellRouter.resetInitialProjectFocus();
@@ -3351,7 +3719,18 @@
 		onKnowledgeNextStep={handleKnowledgeNextStep}
 		onKnowledgeEntityRemoved={forgetKnowledgeEntity}
 		canSendKnowledgeStep={!stream.isStreaming && !stream.isStartingStream}
+		about={!compact && aboutChat ? aboutCard : undefined}
 	/>
+{/snippet}
+
+{#snippet aboutCard()}
+	{#if aboutChat}
+		<ChatAboutCard lead={pathLead} title={aboutChat.title} subtitle={aboutChat.subtitle} />
+	{/if}
+{/snippet}
+
+{#snippet chatPath()}
+	<AgentChatPath steps={pathSteps} lead={pathLead} />
 {/snippet}
 
 {#snippet chatConversationPane(
@@ -3405,7 +3784,8 @@
 			class={`relative flex min-h-0 flex-1 flex-col ${brainDumpContext || reviewRunId ? 'lg:flex-row' : ''}`}
 		>
 			<div class="flex min-h-0 flex-1 flex-col">
-				{#if !conversationOnly}
+				<!-- Steps / Tools / Changes once there is something in them: an empty chat stays quiet -->
+				{#if !conversationOnly && (messages.length > 0 || agentTimelineItems.length > 0)}
 					<AgentChatActivityTabs
 						activeTab={activeChatTab}
 						timelineItems={agentTimelineItems}
@@ -3480,7 +3860,7 @@
 		{@attach keyboardAvoid}
 		class="flex-shrink-0 overflow-visible bg-background/60 {conversationOnly
 			? 'border-t border-border/60 px-2 py-2 sm:px-3'
-			: 'px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-3'}"
+			: 'px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-3 [&>*]:mx-auto [&>*]:max-w-3xl'}"
 	>
 		{#if showExistingImagePicker && attachmentProjectId}
 			<div
@@ -3710,7 +4090,7 @@
 					{displayContextLabel}
 					{displayContextSubtitle}
 					isStreaming={stream.isStreaming}
-					showBackButton={shouldShowBackButton}
+					showBackButton={canGoUp}
 					backDisabled={stream.isStartingStream}
 					onBack={handleBackNavigation}
 					onClose={handleClose}
@@ -3735,12 +4115,18 @@
 					onExportSupportPacket={handleExportSupportPacket}
 					{canExportSupportPacket}
 					headerActions={inboxHeaderActions}
+					path={chatPath}
+					quiet={!hasMessages}
 				/>
 			</div>
 		{/snippet}
 
-		<!-- INKPRINT panel container - fills modal content area -->
-		<div class="relative z-10 flex h-full flex-col overflow-hidden bg-card">
+		<!-- INKPRINT panel container - fills modal content area. The zoom's stage: the screens
+		     under the header zoom in and out of what was tapped (chat-zoom.ts). -->
+		<div
+			class="relative z-10 flex h-full flex-col overflow-hidden bg-card"
+			bind:this={zoomStage}
+		>
 			<!-- Keep context selection mounted so Back returns to prior step -->
 			<div
 				class={`flex h-full min-h-0 flex-col ${shellRouter.showContextSelection ? '' : 'hidden'}`}
@@ -3751,6 +4137,10 @@
 					active={shellRouter.showContextSelection && isOpen && !hidden}
 					onSelect={handleContextSelect}
 					onNavigationChange={handleContextSelectionNavChange}
+					onOpenPeople={openPeopleList}
+					returnTo={leftChat
+						? { title: leftChat.title, onReturn: () => void returnToLeftChat() }
+						: null}
 				/>
 			</div>
 

@@ -1,0 +1,134 @@
+/* apps/web/src/lib/components/agent/chat-zoom.css */
+/* apps/web/src/lib/components/agent/chat-zoom.css
+   The chat's zoom between its screens (chat-zoom.ts). Only while a chat zoom runs:
+   html carries data-chat-zoom="in" | "out" | "fade", and --chat-zoom-ox / --chat-zoom-oy
+   (where the tap was, inside the zooming area). */
+
+html[data-chat-zoom]::view-transition-group(chat-zoom-stage),
+html[data-chat-zoom]::view-transition-group(chat-zoom-sheet),
+html[data-chat-zoom]::view-transition-group(chat-zoom-tile) {
+	animation-duration: 300ms;
+	animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The page behind the sheet doesn't change: no cross-fade for it. */
+html[data-chat-zoom]::view-transition-old(root),
+html[data-chat-zoom]::view-transition-new(root) {
+	animation: none;
+}
+
+/* The sheet's header (the path) cross-fades quickly; the body zooms on its own. */
+html[data-chat-zoom]::view-transition-old(chat-zoom-sheet),
+html[data-chat-zoom]::view-transition-new(chat-zoom-sheet) {
+	animation-duration: 180ms;
+}
+
+html[data-chat-zoom]::view-transition-old(chat-zoom-stage),
+html[data-chat-zoom]::view-transition-new(chat-zoom-stage) {
+	animation-duration: 300ms;
+	animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+	animation-fill-mode: both;
+	transform-origin: var(--chat-zoom-ox, 50%) var(--chat-zoom-oy, 33%);
+}
+
+/* The zoom stays inside the sheet: a screen growing past you is cut off at its edges, not
+   drawn over the page or the header. */
+html[data-chat-zoom]::view-transition-group(chat-zoom-stage),
+html[data-chat-zoom]::view-transition-image-pair(chat-zoom-stage) {
+	overflow: clip;
+}
+
+/* The tile you tap rides on top while it grows (or shrinks) into place. */
+html[data-chat-zoom]::view-transition-group(chat-zoom-tile) {
+	z-index: 2;
+}
+
+/* In: the screen you leave grows past you and fades; the new one grows out of the tap. */
+html[data-chat-zoom='in']::view-transition-old(chat-zoom-stage) {
+	animation-name: chat-zoom-leave-in;
+}
+html[data-chat-zoom='in']::view-transition-new(chat-zoom-stage) {
+	animation-name: chat-zoom-enter-in;
+}
+
+/* Out: the screen you leave shrinks back into its tile; the wider one settles in around it. */
+html[data-chat-zoom='out']::view-transition-old(chat-zoom-stage) {
+	animation-name: chat-zoom-leave-out;
+}
+html[data-chat-zoom='out']::view-transition-new(chat-zoom-stage) {
+	animation-name: chat-zoom-enter-out;
+}
+
+/* Fade: the same place, a new state (a picker opens into its chat). */
+html[data-chat-zoom='fade']::view-transition-old(chat-zoom-stage) {
+	animation-name: chat-zoom-fade-old;
+	animation-duration: 160ms;
+}
+html[data-chat-zoom='fade']::view-transition-new(chat-zoom-stage) {
+	animation-name: chat-zoom-fade-new;
+	animation-duration: 240ms;
+}
+
+@keyframes chat-zoom-leave-in {
+	from {
+		opacity: 1;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(1.6);
+	}
+}
+@keyframes chat-zoom-enter-in {
+	from {
+		opacity: 0;
+		transform: scale(0.4);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+@keyframes chat-zoom-leave-out {
+	from {
+		opacity: 1;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(0.4);
+	}
+}
+@keyframes chat-zoom-enter-out {
+	from {
+		opacity: 0;
+		transform: scale(1.6);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+@keyframes chat-zoom-fade-old {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes chat-zoom-fade-new {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html[data-chat-zoom]::view-transition-group(*),
+	html[data-chat-zoom]::view-transition-old(*),
+	html[data-chat-zoom]::view-transition-new(*) {
+		animation: none !important;
+	}
+}

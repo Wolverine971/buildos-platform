@@ -4,8 +4,10 @@
 
 03. GitHub commit history on main. Five commits named "updates" failed their checks. The newest, "big brain updates," passed 6 of 6. Caption: "ci kept failing, so i tried prompt engineering. it worked."
 
-04. A terminal shows 70 of 70 tests passing, then Claude says it will plant deliberate bugs in the engine and confirm the tests catch each one. Caption: "70 tests. all green. claude didn't trust it either."
+04. A terminal shows 70 of 70 tests passing, then Claude says it will plant deliberate bugs in the engine and confirm the tests catch each one. Caption: "70 tests passing. now claude plants bugs on purpose to see if the tests catch them. attagirl... or boy... atta ai."
 
-05. Claude's Ultra usage screen: 18% of the weekly limit used. Caption: "18% of my weekly limit. rookie numbers."
+05. BuildOS analytics: 76 visitors and 7 signups in the last 30 days, with a visitor spike at the end. Caption: "70 tests. 7 signups. 10 tests per signup. finally, a metric i can optimize."
 
-06. BuildOS analytics: 76 visitors and 7 signups in the last 30 days, with a visitor spike at the end. Caption: "70 tests. 7 signups. 10 tests per signup. finally, a metric i can optimize."
+06. Claude's Ultra usage screen: 18% of the weekly limit used, 3 limit resets available. Caption: "okay. i got limit resets available. time to start lining up the boys." Below it, offset to the right, six cans cut out of a photo with a white outline around each: Monster Zero Ultra, C4 Jolly Rancher Green Apple, Grizzly Energy, Bucked Up Cherry Candy, Bum Energy Root Beer and Diet Coke.
+
+07. Video. DJ opens a storage bin full of empty energy drink cans while he beatboxes, a can cracks open, and a slurp and "ahh" play. Text: "weekly limit reset." Cans get thrown in one after another, faster each time, then he slams the lid shut. Text: "more to come." He starts to yell "YA-YO" and the video cuts off mid-yell.

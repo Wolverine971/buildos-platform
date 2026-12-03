@@ -1,19 +1,14 @@
 <!-- apps/web/src/lib/components/agent/ChatResumeLink.svelte -->
-<script lang="ts">
-	import { Link } from '$lib/icons/lucide';
+<script lang="ts" module>
 	import { toastService } from '$lib/stores/toast.store';
 	import { captureEvent } from '$lib/services/posthog';
 	import { buildChatResumeUrl } from './agent-chat-url.svelte';
 
-	let {
-		sessionId,
-		surface = 'global'
-	}: {
-		sessionId: string;
-		surface?: 'global' | 'embedded';
-	} = $props();
-
-	async function copyLink() {
+	/** Copy a link that reopens this chat (also the phone header's "…" menu row). */
+	export async function copyChatResumeLink(
+		sessionId: string,
+		surface: 'global' | 'embedded' = 'global'
+	) {
 		try {
 			await navigator.clipboard.writeText(
 				buildChatResumeUrl(new URL(window.location.href), sessionId)
@@ -24,6 +19,20 @@
 			toastService.error("Couldn't copy that link. Try again.");
 		}
 	}
+</script>
+
+<script lang="ts">
+	import { Link } from '$lib/icons/lucide';
+
+	let {
+		sessionId,
+		surface = 'global'
+	}: {
+		sessionId: string;
+		surface?: 'global' | 'embedded';
+	} = $props();
+
+	const copyLink = () => copyChatResumeLink(sessionId, surface);
 </script>
 
 <button

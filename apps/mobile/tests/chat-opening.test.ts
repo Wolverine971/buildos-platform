@@ -65,8 +65,9 @@ describe('initialStage', () => {
 	});
 	it('lets the dev demo land on each opening screen', () => {
 		expect(initialStage({ target: launch, sessionId: null, demo: 'pick' })).toBe('pick');
-		expect(initialStage({ target: launch, sessionId: null, demo: 'projects' })).toBe(
-			'projects'
+		expect(initialStage({ target: launch, sessionId: null, demo: 'projects' })).toBe('project');
+		expect(initialStage({ target: GLOBAL_TARGET, sessionId: null, demo: 'projects' })).toBe(
+			'pick'
 		);
 		expect(initialStage({ target: GLOBAL_TARGET, sessionId: null, demo: 'history' })).toBe(
 			'chat'

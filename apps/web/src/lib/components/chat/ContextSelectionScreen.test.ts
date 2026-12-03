@@ -44,6 +44,23 @@ function serve(projects: unknown[]) {
 
 describe('ContextSelectionScreen', () => {
 	beforeEach(() => {
+		// The folder slides open through WAAPI; jsdom has none. Finish on the next macrotask.
+		Object.defineProperty(Element.prototype, 'animate', {
+			configurable: true,
+			writable: true,
+			value: vi.fn(() => {
+				const animation = {
+					cancel: vi.fn(),
+					finished: Promise.resolve(),
+					play: vi.fn(),
+					pause: vi.fn(),
+					currentTime: 0,
+					onfinish: null as null | (() => void)
+				};
+				setTimeout(() => animation.onfinish?.(), 0);
+				return animation;
+			})
+		});
 		clearChatProjectTilesCache();
 		serve(DEFAULT_PROJECTS);
 		vi.clearAllMocks();
@@ -69,11 +86,15 @@ describe('ContextSelectionScreen', () => {
 
 		// One tap on a tile picks the project: no in-between project list.
 		await fireEvent.click(screen.getByRole('button', { name: 'Chat about Apollo' }));
-		expect(onSelect).toHaveBeenCalledWith({
-			contextType: 'project',
-			entityId: 'project-1',
-			label: 'Apollo'
-		});
+		expect(onSelect).toHaveBeenCalledWith(
+			expect.objectContaining({
+				contextType: 'project',
+				entityId: 'project-1',
+				label: 'Apollo'
+			})
+		);
+		// The tapped tile rides along, so the next screen can grow out of it.
+		expect(onSelect.mock.calls[0][0].origin).toBeInstanceOf(HTMLElement);
 		expect(pickedProject('project-1')?.emoji).toEqual(['🚀', '🌕']);
 	});
 
@@ -82,16 +103,17 @@ describe('ContextSelectionScreen', () => {
 		render(ContextSelectionScreen, { props: { onSelect } });
 
 		await fireEvent.click(await screen.findByRole('button', { name: /^everything/i }));
-		expect(onSelect).toHaveBeenCalledWith({ contextType: 'global', label: 'Workspace chat' });
+		expect(onSelect).toHaveBeenCalledWith(
+			expect.objectContaining({ contextType: 'global', label: 'Workspace chat' })
+		);
 
 		await fireEvent.click(screen.getByRole('button', { name: /^new project/i }));
-		expect(onSelect).toHaveBeenCalledWith({
-			contextType: 'project_create',
-			label: 'Create a project'
-		});
+		expect(onSelect).toHaveBeenCalledWith(
+			expect.objectContaining({ contextType: 'project_create', label: 'Create a project' })
+		);
 	});
 
-	it('opens a folder to its main project and the projects inside', async () => {
+	it('opens a folder in place, under its row, to its main project and the projects inside', async () => {
 		const onSelect = vi.fn();
 		const onNavigationChange = vi.fn();
 		render(ContextSelectionScreen, { props: { onSelect, onNavigationChange } });
@@ -100,20 +122,42 @@ describe('ContextSelectionScreen', () => {
 		const folder = await screen.findByRole('button', {
 			name: /wayne strategies: folder with 2 projects inside/i
 		});
+		expect(folder).toHaveAttribute('aria-expanded', 'false');
 		expect(screen.queryByRole('button', { name: 'Chat about Client A' })).toBeNull();
 
 		await fireEvent.click(folder);
-		expect(onNavigationChange).toHaveBeenLastCalledWith('project-selection');
+		// Same screen: no step to another view, the other tiles stay where they are.
+		expect(onNavigationChange).toHaveBeenLastCalledWith('primary');
+		expect(folder).toHaveAttribute('aria-expanded', 'true');
+		expect(screen.getByText('What do you want to talk about?')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Chat about Apollo' })).toBeInTheDocument();
+		const inside = screen.getByRole('group', { name: 'Inside Wayne Strategies' });
+		expect(inside).toBeInTheDocument();
 		expect(
 			screen.getByRole('button', { name: 'Chat about Wayne Strategies' })
 		).toBeInTheDocument();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Chat about Client B' }));
-		expect(onSelect).toHaveBeenCalledWith({
-			contextType: 'project',
-			entityId: 'child-2',
-			label: 'Client B'
-		});
+		expect(onSelect).toHaveBeenCalledWith(
+			expect.objectContaining({
+				contextType: 'project',
+				entityId: 'child-2',
+				label: 'Client B'
+			})
+		);
+
+		// The folder closes the way it opened.
+		await fireEvent.click(folder);
+		expect(folder).toHaveAttribute('aria-expanded', 'false');
+	});
+
+	it('draws a list the Workspace page handed over at once, without a skeleton', async () => {
+		const { seedChatProjectTiles } = await import('./project-selector-browser');
+		seedChatProjectTiles(DEFAULT_PROJECTS as never);
+		render(ContextSelectionScreen);
+		expect(screen.queryByRole('status', { name: /loading your projects/i })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Chat about Apollo' })).toBeInTheDocument();
+		expect(global.fetch).not.toHaveBeenCalled();
 	});
 
 	it('searches every current project by name, folders included', async () => {

@@ -127,6 +127,11 @@
 			"import": "./dist/ontology/link-meaning.mjs",
 			"require": "./dist/ontology/link-meaning.js"
 		},
+		"./ontology/link-filer": {
+			"types": "./dist/ontology/link-filer/index.d.ts",
+			"import": "./dist/ontology/link-filer/index.mjs",
+			"require": "./dist/ontology/link-filer/index.js"
+		},
 		"./ontology/relationship-policy": {
 			"types": "./dist/ontology/relationship-policy.d.ts",
 			"import": "./dist/ontology/relationship-policy.mjs",

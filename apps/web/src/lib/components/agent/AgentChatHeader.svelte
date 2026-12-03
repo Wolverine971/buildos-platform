@@ -11,16 +11,18 @@
 		Download,
 		FileArchive,
 		MoreHorizontal,
+		Link as LinkIcon,
+		Share2,
 		CheckCircle2,
 		CircleSlash
 	} from 'lucide-svelte';
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { dev } from '$app/environment';
 	import ProjectFocusIndicator from './ProjectFocusIndicator.svelte';
 	import StewardChip from './StewardChip.svelte';
 	import ChatSessionAuditActions from './ChatSessionAuditActions.svelte';
-	import ChatResumeLink from './ChatResumeLink.svelte';
+	import ChatResumeLink, { copyChatResumeLink } from './ChatResumeLink.svelte';
 	import ChatShareButton from './ChatShareButton.svelte';
 	import type { ChatContextType, ContextUsageSnapshot } from '@buildos/shared-types';
 	import type { ProjectFocus } from '$lib/types/agent-chat-enhancement';
@@ -59,6 +61,13 @@
 		headerActions?: AgentChatHeaderAction[];
 		/** Bumped each time we shift into a (new) project context — triggers the title cue. */
 		contextShiftPulse?: number;
+		/**
+		 * Where the chat is, as a path (AgentChatPath). Stands in for the title and the focus
+		 * pill: the path names the project and the one thing in it, on phones too.
+		 */
+		path?: Snippet;
+		/** Nothing to act on yet (an empty chat): no View or Export, so the header stays quiet. */
+		quiet?: boolean;
 	}
 
 	let {
@@ -88,7 +97,9 @@
 		onExportSupportPacket,
 		canExportSupportPacket = false,
 		headerActions = [],
-		contextShiftPulse = 0
+		contextShiftPulse = 0,
+		path,
+		quiet = false
 	}: Props = $props();
 
 	const isProjectContext = $derived.by(() => selectedContextType === 'project');
@@ -106,6 +117,8 @@
 	// Mobile overflow menu — folds the secondary header actions (View / Steps /
 	// Support) behind a single "..." control so the mobile header stays clean.
 	let mobileMenuOpen = $state(false);
+	/** Phones: Copy link and Share sit in the "…" menu, so the path keeps its room. */
+	let mobileShareOpen = $state(false);
 	let mobileMenuButton = $state<HTMLButtonElement | null>(null);
 	let mobileMenuEl = $state<HTMLDivElement | null>(null);
 
@@ -268,7 +281,8 @@
 	// gated inside ChatSessionAuditActions, so they don't count here).
 	const hasMobileOverflowItems = $derived(
 		Boolean(
-			headerActions.length ||
+			linkSessionId ||
+				headerActions.length ||
 				(isProjectContext && projectUrl) ||
 				onExportSteps ||
 				onExportSupportPacket
@@ -377,6 +391,7 @@
 				disabled={isStreaming || backDisabled}
 				aria-disabled={isStreaming || backDisabled ? 'true' : undefined}
 				aria-label="Go back"
+				title={path ? 'Up one step' : undefined}
 			>
 				<ArrowLeft class="h-4 w-4" />
 			</button>
@@ -385,7 +400,16 @@
 
 	<!-- Title & Focus Section -->
 	<div class="flex min-w-0 flex-1 items-center gap-2">
-		{#if selectedContextType}
+		{#if path}
+			{@render path()}
+			{#if isProjectContext && projectId}
+				<StewardChip
+					{projectId}
+					projectName={resolvedProjectFocus?.projectName ?? displayContextLabel}
+					refreshKey={stewardRefreshKey}
+				/>
+			{/if}
+		{:else if selectedContextType}
 			{#key contextShiftPulse}
 				<h2
 					class="agent-context-title truncate text-sm font-semibold text-foreground {contextShiftPulse >
@@ -412,7 +436,9 @@
 			</h2>
 		{/if}
 
-		{#if selectedContextType}
+		{#if path}
+			<!-- the path names the focus -->
+		{:else if selectedContextType}
 			{#if resolvedProjectFocus}
 				<span class="hidden text-muted-foreground sm:inline">•</span>
 				<!-- Hide project-wide indicator on mobile to give more room for project title -->
@@ -444,8 +470,17 @@
 	<!-- Right side: Status pills, Project link, Close button -->
 	<div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
 		{#if linkSessionId}
-			<ChatResumeLink sessionId={linkSessionId} />
-			<ChatShareButton sessionId={linkSessionId} active={shareActive} />
+			<!-- Buttons from sm up; on phones they are rows in the "…" menu -->
+			<div class="hidden items-center gap-1.5 sm:flex sm:gap-2">
+				<ChatResumeLink sessionId={linkSessionId} />
+				<ChatShareButton sessionId={linkSessionId} active={shareActive} />
+			</div>
+			<ChatShareButton
+				sessionId={linkSessionId}
+				active={shareActive}
+				button={false}
+				bind:open={mobileShareOpen}
+			/>
 		{/if}
 		<!-- INKPRINT status pills with micro-label styling -->
 		<!-- On mobile: show only spinner (when loading) and activity dot to prevent overflow -->
@@ -519,7 +554,7 @@
 		{/each}
 
 		<!-- INKPRINT project link button -->
-		{#if isProjectContext && projectUrl}
+		{#if isProjectContext && projectUrl && !quiet}
 			<a
 				href={projectUrl}
 				target="_blank"
@@ -535,7 +570,7 @@
 		<!-- Admin audit logs stay visible; audit downloads live under the unified Export menu. -->
 		<ChatSessionAuditActions {sessionId} variant="desktop" includeExports={false} />
 
-		{#if onExportSteps || onExportSupportPacket}
+		{#if (onExportSteps || onExportSupportPacket) && !quiet}
 			<div class="relative hidden sm:block">
 				<button
 					bind:this={desktopExportMenuButton}
@@ -614,6 +649,33 @@
 						tabindex="-1"
 						onkeydown={handleMobileMenuKeydown}
 					>
+						{#if linkSessionId}
+							{@const sessionForLink = linkSessionId}
+							<button
+								type="button"
+								class="flex w-full items-center gap-2 px-3 py-2 text-left micro-label font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:outline-none"
+								role="menuitem"
+								onclick={() => {
+									mobileMenuOpen = false;
+									void copyChatResumeLink(sessionForLink);
+								}}
+							>
+								<LinkIcon class="h-3.5 w-3.5 shrink-0" />
+								<span>Copy link</span>
+							</button>
+							<button
+								type="button"
+								class="flex w-full items-center gap-2 px-3 py-2 text-left micro-label font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:outline-none"
+								role="menuitem"
+								onclick={() => {
+									mobileMenuOpen = false;
+									mobileShareOpen = true;
+								}}
+							>
+								<Share2 class="h-3.5 w-3.5 shrink-0" />
+								<span>Share chat</span>
+							</button>
+						{/if}
 						{#if isProjectContext && projectUrl}
 							<a
 								href={projectUrl}

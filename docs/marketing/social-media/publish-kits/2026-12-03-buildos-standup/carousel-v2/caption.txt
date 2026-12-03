@@ -3,3 +3,5 @@ ai operator life: 70 tests, 7 signups, 1 human.
 claude writes the tests, then breaks its own code on purpose to make sure they actually catch it. i name every commit "updates" until ci goes green. the one that finally passed was "big brain updates."
 
 if you're signup #8, i owe you 10 more tests.
+
+sounds: "slurping then an ah" + "opening a soda can" by morgantj on freesound (CC BY 4.0)

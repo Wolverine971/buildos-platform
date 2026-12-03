@@ -352,6 +352,13 @@
 - **A long structured answer is slow and breaks.** One call asked for a verdict on 38 lines took
   over a minute and came back as unreadable JSON, twice. Ask about a dozen items per call and run
   the calls side by side.
+- **A model can write its whole JSON answer twice.** Seen in production 2026-12-03 from GPT-6
+  Luna served by OpenAI (not Azure): 1,962 characters, parse error at 979. Three of four draft
+  checks failed that way in one chat, each was re-asked of a different model that then errored,
+  and three good drafts showed "Not checked". Now: `unrepeatedJSONResponse` (smart-llm) reads one
+  copy when every copy says the same thing, and the draft checkers re-ask the same model once.
+  To see the shape of a parse failure without the content, read the worker log line
+  `JSON parse error with <model>: { responseChars, errorPosition }`.
 - Paid harnesses for this card, approval needed each run:
   `apps/worker/scripts/document-draft-check-bench.ts` (planted mistakes and real drafts through the
   check) and `apps/worker/scripts/document-changes-live.ts` (the real tool, then Save and Undo

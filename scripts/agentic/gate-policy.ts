@@ -7,23 +7,32 @@ export const CEDAR_CASES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14];
  */
 export const WORKSPACE_CHAT_CASES = [1, 2, 3, 4, 5, 6, 7];
 
-export type BatteryName = 'cedar-house' | 'workspace-chat';
+/**
+ * Parent and sub-project ladder: chat opened in a sub-project that needs its parent, easiest
+ * rung first. A hill-climb measure, never a release gate: some rungs are expected to fail.
+ */
+export const NESTED_PROJECT_CASES = [1, 2, 3, 4, 5, 6, 7, 8];
+
+export type BatteryName = 'cedar-house' | 'workspace-chat' | 'nested-project';
 
 export const BATTERY_CASES: Readonly<Record<BatteryName, readonly number[]>> = Object.freeze({
 	'cedar-house': CEDAR_CASES,
-	'workspace-chat': WORKSPACE_CHAT_CASES
+	'workspace-chat': WORKSPACE_CHAT_CASES,
+	'nested-project': NESTED_PROJECT_CASES
 });
 
 /** First-turn latency ceilings the audit made load-bearing. Cedar House only. */
 const LATENCY_CEILINGS_MS: Readonly<Record<BatteryName, Readonly<Record<number, number>>>> = {
 	'cedar-house': { 2: 60_000, 4: 30_000, 8: 30_000, 14: 40_000 },
-	'workspace-chat': {}
+	'workspace-chat': {},
+	'nested-project': {}
 };
 
 /** First-turn tool-call limits. Cedar House case 14 only. */
 const TOOL_CALL_LIMITS: Readonly<Record<BatteryName, Readonly<Record<number, number>>>> = {
 	'cedar-house': { 14: 8 },
-	'workspace-chat': {}
+	'workspace-chat': {},
+	'nested-project': {}
 };
 
 /** The failure a partial run reports; a case subset filters exactly this line out. */

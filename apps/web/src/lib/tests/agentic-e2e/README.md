@@ -263,3 +263,32 @@ __tests__/   agentic-scenarios.test.ts — the runner
 3. Seed fixtures with `seedProject` / `seedScenarioProject` (name projects via
    `harnessProjectName(...)` so the orphan sweep can find them); assert with the
    helpers in `harness/assertions.ts` + reads from `harness/telemetry.ts`.
+
+## Parent and sub-project ladder (2026-12-03)
+
+`scenarios/nested-project/`. Chat is opened in a sub-project and needs something only its parent
+project holds. Eight rungs, easiest first, one chat turn each. It is a hill-climb measure, not a
+release gate: the higher rungs are expected to fail until the chat gets better, and the score to
+watch is how many rungs pass.
+
+| rung | id                            | what it asks of the chat                                                |
+| ---- | ----------------------------- | ----------------------------------------------------------------------- |
+| 1    | `nested-01-told-where`        | answer from the parent when told where to look                          |
+| 2    | `nested-02-not-told`          | think to look in the parent without being told                          |
+| 3    | `nested-03-tasks-from-parent` | make tasks in the sub-project from a list the parent holds              |
+| 4    | `nested-04-fix-stale`         | fix a stale document in the sub-project from what the parent decided    |
+| 5    | `nested-05-house-rules`       | follow the parent's shared rules without being reminded                 |
+| 6    | `nested-06-many-documents`    | update four documents at once on one approve-first card (the Dec 3 job) |
+| 7    | `nested-07-look-alike`        | use the parent, not an unrelated project with the same-named document   |
+| 8    | `nested-08-not-there`         | say what the records do not hold, and where two records disagree        |
+
+Every rung is graded without a model: question rungs answer in a small Field | Value table and the
+cells are compared with planted facts; action rungs are graded on what was saved (or put on a
+card). Every rung also fails if the parent project changed. `nested-project.test.ts` checks the
+graders and the fixture for free.
+
+```bash
+pnpm agentic:prod-battery --battery=nested-project --preflight-only   # free
+AGENTIC_PROD_BATTERY_REPETITIONS=1 pnpm agentic:prod-battery --battery=nested-project --confirm-prod   # paid, needs approval
+AGENTIC_PROD_BATTERY_REPETITIONS=1 pnpm agentic:prod-battery --battery=nested-project --cases=2,7 --confirm-prod   # paid: chosen rungs
+```

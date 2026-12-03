@@ -68,8 +68,8 @@
 		display: grid;
 		flex: none;
 		place-items: center;
-		width: 2.75rem;
-		height: 2.75rem;
+		width: 2.5rem;
+		height: 2.5rem;
 		border-radius: 0.65rem;
 		border: 1px solid hsl(var(--border));
 		background: hsl(var(--muted) / 0.35);

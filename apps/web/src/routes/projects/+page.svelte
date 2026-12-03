@@ -61,6 +61,7 @@
 	import { createFindSearch } from '$lib/components/workspace/find-search.svelte';
 	import { registerFindHost } from '$lib/components/workspace/find-bridge';
 	import { PANE_LIMITS, type FindItem } from '$lib/components/workspace/find-model';
+	import { seedChatProjectTiles } from '$lib/components/chat/project-selector-browser';
 	import type { ReaderItem } from '$lib/components/projects/desktop/reader-model';
 	import {
 		AUTO_FILE_CONFIDENCE,
@@ -296,6 +297,8 @@
 	function landProjects(next: ProjectListSummary[]) {
 		const before = projectSummaries;
 		projectSummaries = mergeProjectSummaries(before, next);
+		// The chat's start screen draws these same tiles: hand them over so it opens drawn.
+		seedChatProjectTiles(next);
 		const kept = new Set(next.map((project) => project.id));
 		if (before.some((project) => !kept.has(project.id))) trash?.reload();
 	}

@@ -1422,9 +1422,9 @@
 <div class="min-h-screen bg-background text-foreground">
 	<header class="border-b border-border bg-card tx tx-frame tx-weak">
 		<div class="mx-auto max-w-7xl px-2 pt-2 sm:px-4 sm:pt-3 lg:px-6">
-			<div class="flex min-w-0 items-center justify-between gap-2 pb-2 sm:gap-3 sm:pb-3">
+			<div class="flex min-w-0 items-center justify-between gap-2 pb-1.5 sm:gap-3 sm:pb-3">
 				<div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
-					<div class="flex min-w-0 flex-1 items-center gap-2 py-1">
+					<div class="flex min-w-0 flex-1 items-center gap-2.5 sm:py-1">
 						<ProjectEmojiButton
 							projectId={project.id}
 							projectName={project.name || 'Untitled project'}
@@ -1437,10 +1437,10 @@
 							<!-- Phones: the name gets the row (up to two lines) and the status pill
 							     sits under it, instead of both fighting for one cut-off line. -->
 							<div
-								class="flex min-w-0 items-center gap-2 max-sm:flex-wrap max-sm:gap-y-1"
+								class="flex min-w-0 items-center gap-2 max-sm:flex-wrap max-sm:gap-y-0"
 							>
 								<h1
-									class="min-w-0 text-xl font-medium leading-tight text-foreground max-sm:line-clamp-2 max-sm:basis-full max-sm:text-lg sm:truncate sm:text-2xl"
+									class="min-w-0 text-xl font-medium leading-tight text-foreground max-sm:line-clamp-2 max-sm:basis-full max-sm:text-[1.0625rem] sm:truncate sm:text-2xl"
 									style:view-transition-name="project-title-{project.id}"
 									style:view-transition-class="project-title"
 								>
@@ -1462,7 +1462,10 @@
 					</div>
 				</div>
 
-				<div class="flex shrink-0 items-center gap-1" aria-label="Project actions">
+				<div
+					class="project-actions flex shrink-0 items-center gap-1"
+					aria-label="Project actions"
+				>
 					{#if access.canViewLogs}
 						<!-- Who is here and which agents are working, right now. -->
 						<ErrorBoundary area="project-live-work" context={{ projectId: project.id }}>
@@ -1490,7 +1493,7 @@
 							variant="outline"
 							size="sm"
 							icon={access.canAdmin ? UserPlus : Users}
-							class="rounded-lg shadow-none"
+							class="rounded-lg shadow-none max-sm:px-2"
 							title={access.canAdmin
 								? 'Share this project'
 								: 'People in this project'}
@@ -2852,9 +2855,18 @@
 			gap: 0;
 		}
 
+		/* Phones: the header's buttons are plain icons like the ⋯ beside them, not raised
+		   keys. Beats inkprint's .tx-button:not(:disabled) shadow on specificity. */
+		.project-actions :global(button.tx-button:not(:disabled):not([aria-disabled='true'])) {
+			border-color: transparent;
+			background: transparent;
+			box-shadow: none;
+		}
+
 		.workspace-tab {
+			min-height: 40px;
 			gap: 4px;
-			padding-inline: 8px;
+			padding: 8px;
 			font-size: 0.8125rem;
 		}
 	}

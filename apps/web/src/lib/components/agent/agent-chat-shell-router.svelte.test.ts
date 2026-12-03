@@ -135,6 +135,103 @@ describe('AgentChatShellRouter', () => {
 		expect(h.router.showContextSelection).toBe(false);
 	});
 
+	describe('Back goes up exactly one step', () => {
+		const taskFocus: ProjectFocus = {
+			focusType: 'task',
+			projectId: 'project-1',
+			projectName: 'Project One',
+			focusEntityId: 'task-1',
+			focusEntityName: 'Launch task'
+		};
+
+		it('from a project to the start screen, showing where that project sits', () => {
+			const revealProject = vi.fn();
+			const h = createHarness();
+			h.router.contextSelectionRef = { revealProject };
+			h.router.handleContextSelect({
+				contextType: 'project',
+				entityId: 'project-1',
+				label: 'Project One'
+			});
+			expect(h.router.upOneStep()).toEqual({ to: 'start', revealProjectId: 'project-1' });
+
+			h.router.handleBackNavigation();
+			expect(h.router.showContextSelection).toBe(true);
+			expect(h.router.showProjectActionSelector).toBe(false);
+			expect(revealProject).toHaveBeenCalledWith('project-1');
+		});
+
+		it('from an empty chat about one task to its project, not the start screen', () => {
+			const h = createHarness({ hasMessages: () => false });
+			h.router.handleContextSelect({
+				contextType: 'project',
+				entityId: 'project-1',
+				label: 'Project One'
+			});
+			h.router.handleFocusSelection(taskFocus);
+			expect(h.router.upOneStep()).toEqual({
+				to: 'project',
+				projectId: 'project-1',
+				projectName: 'Project One'
+			});
+
+			h.router.handleBackNavigation();
+			expect(h.router.showContextSelection).toBe(false);
+			expect(h.router.showProjectActionSelector).toBe(true);
+			expect(h.router.selectedEntityId).toBe('project-1');
+			expect(h.router.resolvedProjectFocus?.focusType).toBe('project-wide');
+		});
+
+		it('from an empty person chat to the people list', () => {
+			const openPeople = vi.fn();
+			const h = createHarness({ hasMessages: () => false });
+			h.router.contextSelectionRef = { openPeople };
+			h.router.initializeFromKnowledgeFocus({
+				entity_id: 'k-1',
+				name: 'Maya Chen',
+				kind: 'person'
+			} as never);
+			expect(h.router.upOneStep()).toEqual({ to: 'people' });
+
+			h.router.handleBackNavigation();
+			expect(h.router.showContextSelection).toBe(true);
+			expect(openPeople).toHaveBeenCalled();
+		});
+
+		it('never empties a chat that has a conversation; only an open picker closes', () => {
+			const h = createHarness({ hasMessages: () => true });
+			h.router.hydrateFromSession({
+				contextType: 'project',
+				entityId: 'project-1',
+				label: 'Project One',
+				projectFocus: taskFocus
+			});
+			expect(h.router.upOneStep()).toBeNull();
+			h.router.handleBackNavigation();
+			expect(h.resetConversation).not.toHaveBeenCalled();
+
+			h.router.openFocusSelector();
+			expect(h.router.upOneStep()).toEqual({ to: 'close-picker' });
+			h.router.handleBackNavigation();
+			expect(h.router.showFocusSelector).toBe(false);
+			expect(h.resetConversation).not.toHaveBeenCalled();
+		});
+
+		it('has nowhere to go from the start screen itself', () => {
+			const h = createHarness();
+			expect(h.router.upOneStep()).toBeNull();
+			h.router.contextSelectionView = 'knowledge-selection';
+			expect(h.router.upOneStep()).toEqual({ to: 'start' });
+		});
+
+		it('still leads back to the start from a saved chat that failed to load', () => {
+			const h = createHarness({ hasMessages: () => false });
+			h.router.showContextSelection = false;
+			expect(h.router.selectedContextType).toBeNull();
+			expect(h.router.upOneStep()).toEqual({ to: 'start' });
+		});
+	});
+
 	it('memoizes derived focus views for reactive readers until their inputs change', () => {
 		const h = createHarness();
 		h.router.setDirectContext({

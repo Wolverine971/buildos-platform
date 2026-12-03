@@ -252,6 +252,19 @@
 		}
 	}
 
+	/* Phones: a quiet "● Active ⌄" line under the name, not a second bordered box. */
+	@media (max-width: 639px) {
+		.status-pill {
+			border-color: transparent;
+			background: transparent;
+			padding-inline: 0 0.25rem;
+			line-height: 1rem;
+		}
+		button.status-pill {
+			min-height: 24px;
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.status-pill {
 			transition: none;

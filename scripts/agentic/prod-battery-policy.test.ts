@@ -117,7 +117,14 @@ test('selects the Workspace chat battery and its cases; only Cedar case 10 needs
 	assert.equal(batteryNeedsCalendar('cedar-house', null), true);
 	assert.equal(batteryNeedsCalendar('cedar-house', [1, 2]), false);
 	assert.equal(batteryNeedsCalendar('workspace-chat', null), false);
-	for (const battery of ['cedar-house', 'workspace-chat'] as const)
+	assert.equal(parseBatterySelection(['--battery=nested-project']), 'nested-project');
+	assert.deepEqual(parseCaseSelection(['--cases=6,1,8'], 'nested-project'), [1, 6, 8]);
+	assert.throws(
+		() => parseCaseSelection(['--cases=9'], 'nested-project'),
+		/parent and sub-project ladder cases from: 1, 2, 3, 4, 5, 6, 7, 8/
+	);
+	assert.equal(batteryNeedsCalendar('nested-project', null), false);
+	for (const battery of ['cedar-house', 'workspace-chat', 'nested-project'] as const)
 		assert.deepEqual(Object.keys(BATTERY_SCENARIO_IDS[battery]).map(Number), [
 			...BATTERY_CASES[battery]
 		]);

@@ -1,7 +1,7 @@
 // apps/mobile/src/lib/chat/opening.ts
 /**
  * How the chat opens, mirroring the website's AgentChatModal: from the nav (Today, Workspace)
- * the first thing is the context picker (Workspace chat, or a project); from a project page
+ * the first thing is the opening screen (Everything, or a project's tile); from a project page
  * the project is already chosen; a stored chat opens straight into itself. Pure helpers, so
  * the screen's choices are testable without React.
  */
@@ -9,7 +9,8 @@ import type { DesktopProject, ProjectFullResponse } from '@buildos/api-client';
 
 import { type ChatFocus, type ChatFocusKind, type ChatTarget, FOCUS_WORD } from './context';
 
-export type ChatStage = 'pick' | 'projects' | 'chat';
+/** The opening screen, one project's "what in it" screen, or the chat (lib/chat/zoom.ts). */
+export type ChatStage = 'pick' | 'project' | 'chat';
 
 export function initialStage(input: {
 	target: ChatTarget;
@@ -20,7 +21,8 @@ export function initialStage(input: {
 	draft?: string | null;
 }): ChatStage {
 	if (input.demo === 'pick') return 'pick';
-	if (input.demo === 'projects') return 'projects';
+	// The old "project list" demo now shows a project's "what in it" screen.
+	if (input.demo === 'projects') return input.target.type === 'project' ? 'project' : 'pick';
 	// Any other demo state is a chat: `idle` is the empty chat right after choosing.
 	if (input.demo) return 'chat';
 	if (input.sessionId) return 'chat';

@@ -52,6 +52,21 @@ import { workspaceCase04ProjectCardScenario } from './workspace-chat/case-04-pro
 import { workspaceCase05BroadOpenerScenario } from './workspace-chat/case-05-broad-opener.scenario';
 import { workspaceCase06ProjectChatStashScenario } from './workspace-chat/case-06-project-chat-stash.scenario';
 import { workspaceCase07BrainDumpFilesFirstScenario } from './workspace-chat/case-07-brain-dump-files-first.scenario';
+// Parent and sub-project ladder: chat in a sub-project that needs its parent, easiest rung
+// first. Select with AGENTIC_BATTERY=nested-project, or
+// `pnpm agentic:prod-battery --battery=nested-project` against production.
+import {
+	nestedRung01ToldWhereScenario,
+	nestedRung02NotToldScenario,
+	nestedRung07LookAlikeScenario,
+	nestedRung08NotThereScenario
+} from './nested-project/question-rungs.scenario';
+import {
+	nestedRung03TasksFromParentScenario,
+	nestedRung04FixStaleScenario,
+	nestedRung05HouseRulesScenario,
+	nestedRung06ManyDocumentsScenario
+} from './nested-project/action-rungs.scenario';
 
 export const scenarioCatalog: Scenario[] = [
 	documentCreateScenario,
@@ -95,5 +110,13 @@ export const scenarioCatalog: Scenario[] = [
 	workspaceCase04ProjectCardScenario,
 	workspaceCase05BroadOpenerScenario,
 	workspaceCase06ProjectChatStashScenario,
-	workspaceCase07BrainDumpFilesFirstScenario
+	workspaceCase07BrainDumpFilesFirstScenario,
+	nestedRung01ToldWhereScenario,
+	nestedRung02NotToldScenario,
+	nestedRung03TasksFromParentScenario,
+	nestedRung04FixStaleScenario,
+	nestedRung05HouseRulesScenario,
+	nestedRung06ManyDocumentsScenario,
+	nestedRung07LookAlikeScenario,
+	nestedRung08NotThereScenario
 ];

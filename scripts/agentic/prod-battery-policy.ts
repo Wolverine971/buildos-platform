@@ -150,15 +150,29 @@ export const WORKSPACE_CHAT_SCENARIO_IDS: Readonly<Record<number, string>> = Obj
 	7: 'workspace-07-brain-dump-files-first'
 });
 
+/** Parent and sub-project ladder rung → scenario id (apps/web …/scenarios/nested-project). */
+export const NESTED_PROJECT_SCENARIO_IDS: Readonly<Record<number, string>> = Object.freeze({
+	1: 'nested-01-told-where',
+	2: 'nested-02-not-told',
+	3: 'nested-03-tasks-from-parent',
+	4: 'nested-04-fix-stale',
+	5: 'nested-05-house-rules',
+	6: 'nested-06-many-documents',
+	7: 'nested-07-look-alike',
+	8: 'nested-08-not-there'
+});
+
 export const BATTERY_SCENARIO_IDS: Readonly<Record<BatteryName, Readonly<Record<number, string>>>> =
 	Object.freeze({
 		'cedar-house': CEDAR_SCENARIO_IDS,
-		'workspace-chat': WORKSPACE_CHAT_SCENARIO_IDS
+		'workspace-chat': WORKSPACE_CHAT_SCENARIO_IDS,
+		'nested-project': NESTED_PROJECT_SCENARIO_IDS
 	});
 
 const BATTERY_LABELS: Readonly<Record<BatteryName, string>> = {
 	'cedar-house': 'Cedar House',
-	'workspace-chat': 'Workspace chat'
+	'workspace-chat': 'Workspace chat',
+	'nested-project': 'parent and sub-project ladder'
 };
 
 /** `--battery=workspace-chat` → that battery; absent means the Cedar House gate. */
