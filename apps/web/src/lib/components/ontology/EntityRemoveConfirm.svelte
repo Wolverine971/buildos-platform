@@ -133,8 +133,12 @@
 		const back = undoable ? ' You can undo it for a few seconds after.' : '';
 		if (action === 'Archive' && kind === 'document')
 			return `The doc leaves your lists and search. Docs filed under it move up a level.${back}`;
-		if (action === 'Archive')
-			return `The ${word} leaves your lists, search and calendar. It's kept as archived, not erased.${back}`;
+		if (action === 'Archive') {
+			const places = kind === 'task' ? 'lists, search and calendar' : 'lists and search';
+			const restore =
+				kind === 'risk' ? '' : ' To bring it back, open Archived at the end of the project’s Structure tab.';
+			return `The ${word} leaves your ${places}. It's kept, not erased.${restore}${back}`;
+		}
 		return `The ${word} is removed from the project and erased for good after 30 days.${back}`;
 	});
 </script>

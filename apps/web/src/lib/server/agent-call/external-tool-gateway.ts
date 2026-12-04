@@ -77,6 +77,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+/**
+ * The permission tools validate with zod, whose message is a JSON dump of issues
+ * ("[{\"code\":\"invalid_type\",...}]") that reads to an agent like noise. Say which
+ * argument is wrong in one sentence instead.
+ */
+function readableArgumentError(error: unknown): string | null {
+	if (!(error instanceof Error) || error.name !== 'ZodError') return null;
+	const issues = (error as { issues?: unknown }).issues;
+	if (!Array.isArray(issues) || !issues.length) return null;
+	const parts = issues.slice(0, 5).map((issue) => {
+		const where =
+			isRecord(issue) && Array.isArray(issue.path) && issue.path.length
+				? issue.path.join('.')
+				: 'arguments';
+		const keys =
+			isRecord(issue) && Array.isArray(issue.keys) && issue.keys.length
+				? `unsupported field(s) ${issue.keys.join(', ')}`
+				: isRecord(issue) && typeof issue.message === 'string'
+					? issue.message
+					: 'invalid';
+		return `${where}: ${keys}`;
+	});
+	return `Invalid arguments. ${parts.join('; ')}.`;
+}
+
 const EXTERNAL_DISCOVERY_TOOL_NAMES = new Set<BuildosAgentDiscoveryToolName>([
 	'skill_load',
 	'tool_search',
@@ -221,8 +246,36 @@ export function getBuildosAgentGatewayTools(scope: AgentCallScope): BuildosAgent
 	];
 }
 
+/** Field descriptions in the chat catalog that name chat-only tools or chat context. */
+const EXTERNAL_FIELD_DESCRIPTION_REWRITES: Array<[string, string]> = [
+	[
+		'section is a heading anchor from get_document_outline (or the exact heading text).',
+		'section is the exact heading text from the document.'
+	],
+	[' (in a project chat, that project)', '']
+];
+
+function rewriteFieldDescriptions(value: unknown): unknown {
+	if (Array.isArray(value)) return value.map(rewriteFieldDescriptions);
+	if (!isRecord(value)) return value;
+	const out: Record<string, unknown> = {};
+	for (const [key, child] of Object.entries(value)) {
+		if (key === 'description' && typeof child === 'string') {
+			out[key] = EXTERNAL_FIELD_DESCRIPTION_REWRITES.reduce(
+				(text, [from, to]) => text.replace(from, to),
+				child
+			);
+		} else {
+			out[key] = rewriteFieldDescriptions(child);
+		}
+	}
+	return out;
+}
+
 function buildExternalDirectToolSchema(entry: ExternalGatewayRegistryEntry): ToolJsonObjectSchema {
-	const schema = cloneSchema(entry.parameters_schema);
+	const schema = rewriteFieldDescriptions(
+		cloneSchema(entry.parameters_schema)
+	) as ToolJsonObjectSchema;
 	if (!isWriteOp(entry.op)) {
 		return schema;
 	}
@@ -648,8 +701,12 @@ export async function executeBuildosAgentGatewayTool(params: {
 					legacyCandidate &&
 					target &&
 					params.scope.write_project_ids?.includes(target.project_id);
-				if (!legacy) {
-					if (args.dry_run)
+				if (!legacy && args.dry_run) {
+					// Point at request_buildos_permission only when the edit-request lane is
+					// on for this connection; otherwise the gateway's refusal below says what
+					// is in the way (missing record, no write access).
+					const grants = await permissions.grants().catch(() => null);
+					if (grants?.length)
 						return {
 							ok: false,
 							error: {
@@ -657,6 +714,7 @@ export async function executeBuildosAgentGatewayTool(params: {
 								message: 'Use request_buildos_permission to review a proposed edit.'
 							}
 						};
+				} else if (!legacy) {
 					try {
 						return { ok: true, ...(await permissions.apply(proposal, key)) };
 					} catch (applyError) {
@@ -676,10 +734,12 @@ export async function executeBuildosAgentGatewayTool(params: {
 				ok: false,
 				error: {
 					code:
-						error && typeof error === 'object' && 'code' in error
+						error && typeof error === 'object' && 'code' in error && !readableArgumentError(error)
 							? error.code
 							: 'INVALID_ARGUMENTS',
-					message: error instanceof Error ? error.message : 'Permission request failed'
+					message:
+						readableArgumentError(error) ??
+						(error instanceof Error ? error.message : 'Permission request failed')
 				}
 			};
 		}

@@ -109,6 +109,7 @@ import { canReservePaidToolCost, resolveAgentRunLlmSpendLimit } from './agentRun
 import { AgentRunCostLedgerError } from './agentRunCostLedger';
 import {
 	enforceReviewStageCompletion,
+	findIdenticalStagedChangeIndex,
 	findReplaceableStagedCreateIndex,
 	resolveAgentRunCancellationSource,
 	resolveAgentRunModelPolicy,
@@ -1353,7 +1354,20 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 			// stable id, accumulate it into the run's Change Set, and key telemetry to
 			// it so `proposed_changes` and `agent_tool_executions` stay consistent.
 			let proposedChangeId: string | undefined;
-			if (result.ok && result.proposedChange) {
+			const repeatIndex =
+				result.ok && result.proposedChange
+					? findIdenticalStagedChangeIndex(proposedChanges, result.proposedChange)
+					: -1;
+			if (result.ok && result.proposedChange && repeatIndex >= 0) {
+				// The same change again: keep one copy and say so, so the run moves on.
+				proposedChangeId = proposedChanges[repeatIndex]!.id;
+				result.data = {
+					proposed_change_id: proposedChangeId,
+					already_staged: true,
+					message:
+						'This exact change is already in your proposal. Do not stage it again; stage any other changes, then finish.'
+				};
+			} else if (result.ok && result.proposedChange) {
 				const replaceIndex = findReplaceableStagedCreateIndex(
 					proposedChanges,
 					result.proposedChange

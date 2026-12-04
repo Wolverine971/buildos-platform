@@ -6,6 +6,7 @@ usage: python3 build-reel.py [IMG_3864.MOV] [IMG_3865.MOV] [pumpup-vibes.wav]   
 Writes:
   more-to-come.mp4                              standalone 9:16 Reel, opens on the Claude usage screenshot
   ../carousel-v2/slides/07-more-to-come.mp4     3:4 carousel slide, no screenshot (the carousel shows it on slide 6)
+  ../carousel-v2/slides-9x16/07-more-to-come.mp4  same slide at 9:16, for the tall carousel set
 The iPhone clips are HDR; macOS avconvert makes standard-color copies first.
 
 Timeline:
@@ -13,7 +14,7 @@ Timeline:
   ->  slurp + "ahh"  ->  10 throws, each cut shorter (0.9s down to 0.35s)  ->  last throw, lid slam
   ->  "more to come." + the yell, cut off mid-yell as the reel ends.
 """
-import os, subprocess, sys, tempfile
+import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -179,6 +180,11 @@ def main():
              '-c:v', 'libx264', '-crf', '18', '-preset', 'slow', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
              '-c:a', 'copy', '-movflags', '+faststart', str(carousel)])
         print('carousel video:', carousel)
+        # The tall carousel set (for posting through the Reels editor) takes the 9:16 cut as is.
+        tall_slide = HERE.parent / 'carousel-v2' / 'slides-9x16' / '07-more-to-come.mp4'
+        tall_slide.parent.mkdir(exist_ok=True)
+        shutil.copyfile(tall, tall_slide)
+        print('tall carousel video:', tall_slide)
         for p in ['text-reset.png', 'text-more.png', 'card-limits.png'] + [f'meter-{k}.png' for k in range(10)]:
             (HERE / p).unlink(missing_ok=True)
 

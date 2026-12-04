@@ -2116,6 +2116,39 @@ describe('external tool gateway', () => {
 		expect(names).not.toContain('enrich_knowledge');
 	});
 
+	it('never sends outside agents to chat-only tools, and advertises paging and long reads', async () => {
+		const { getBuildosAgentGatewayTools } = await import('./external-tool-gateway');
+		const { CHAT_ONLY_TOOL_NAMES } = await import(
+			'@buildos/shared-agent-ops/gateway/op-execution-gateway'
+		);
+		const tools = getBuildosAgentGatewayTools({
+			mode: 'read_write',
+			allowed_ops: [...BUILDOS_AGENT_READ_OPS, ...BUILDOS_AGENT_WRITE_OPS]
+		});
+
+		// A description or field that names a tool the agent lacks makes it call that tool.
+		for (const tool of tools) {
+			const text = JSON.stringify({ d: tool.description, s: tool.inputSchema });
+			for (const name of CHAT_ONLY_TOOL_NAMES) {
+				expect(text, `${tool.name} mentions ${name}`).not.toMatch(
+					new RegExp(`\\b${name}\\b`)
+				);
+			}
+			expect(text, `${tool.name} mentions project chat`).not.toMatch(/project chat/i);
+			// Project scope is stated once in the server instructions, not per tool.
+			expect(tool.description).not.toContain('caller-approved BuildOS scope');
+		}
+
+		const byName = new Map(tools.map((tool) => [tool.name, tool]));
+		for (const name of ['list_onto_tasks', 'search_ontology', 'list_onto_projects']) {
+			expect(byName.get(name)?.inputSchema.properties, name).toHaveProperty('offset');
+		}
+		expect(byName.get('get_onto_document_details')?.inputSchema.properties).toHaveProperty(
+			'max_chars'
+		);
+		expect(byName.get('search_ontology')?.description).not.toMatch(/compatibility/i);
+	});
+
 	it('hides write tools for read-only external callers even when write ops are present', async () => {
 		const { getBuildosAgentGatewayTools } = await import('./external-tool-gateway');
 

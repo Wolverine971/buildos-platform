@@ -24,6 +24,7 @@ export type {
 } from './op-execution-gateway.types';
 export { previewDocumentUpdate } from './op-execution-gateway.documents';
 export {
+	CHAT_ONLY_TOOL_NAMES,
 	EXTERNAL_OP_HANDLERS,
 	buildRegistryVersion,
 	buildExternalToolDescription,

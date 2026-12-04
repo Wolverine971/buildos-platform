@@ -346,6 +346,10 @@
 - OpenRouter has an embeddings endpoint (`/api/v1/embeddings`).
 - "MCP request failed" does not mean the write failed. Read back before retrying (ghost
   duplicates have happened).
+- MCP tool descriptions come from the in-app chat catalog. Rewrite them for outside agents in
+  `op-execution-gateway.external.ts` (`EXTERNAL_DESCRIPTION_REWRITES`), never in the catalog; a
+  test fails when a chat-only tool name leaks. `apps/web/scripts/mcp-stress.mjs` creates records,
+  which queue small paid embedding jobs: ask before running it.
 - `/mcp` Reconnect keeps the old grant's `allowed_ops`; new tools need fresh consent. Saving a
   static key in the agent keys editor rotates its secret and breaks keychain-based bridges.
 - Native app multipart POSTs carry no Origin header; `apps/web/src/lib/server/csrf.ts` exempts

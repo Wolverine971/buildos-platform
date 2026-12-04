@@ -166,10 +166,11 @@ export function removalFor(
 			}
 		};
 	}
-	// Goals, plans and milestones have no archive: they're deleted (with Undo first).
+	// Goals, plans and milestones archive like tasks: hidden everywhere, kept, and restorable
+	// from the project's Archived list (POST /api/onto/<kind>s/<id>/restore).
 	return {
-		label: 'Delete',
-		done: 'Deleted',
-		request: { url: `/api/onto/${kind}s/${id}`, method: 'DELETE' }
+		label: 'Archive',
+		done: 'Archived',
+		request: { url: `/api/onto/${kind}s/${id}`, method: 'DELETE', body: { archive: true } }
 	};
 }

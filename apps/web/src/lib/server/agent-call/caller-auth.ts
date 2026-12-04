@@ -25,12 +25,14 @@ function extractBearerToken(request: Request): string {
 		throw new AgentCallAuthError('Missing authorization header');
 	}
 
-	const [scheme, token] = authHeader.split(' ');
-	if (scheme !== 'Bearer' || !token?.trim()) {
+	// The auth scheme name is case-insensitive (RFC 9110 §11.1), and the OAuth path
+	// already reads it that way; `bearer boca_…` must not lock a client out.
+	const token = authHeader.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+	if (!token) {
 		throw new AgentCallAuthError('Invalid authorization header');
 	}
 
-	return token.trim();
+	return token;
 }
 
 export function hashAgentCallerToken(token: string): string {

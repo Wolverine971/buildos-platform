@@ -785,6 +785,67 @@ const EXTERNAL_ARCHIVABLE_READ_OPS = new Set<BuildosAgentAllowedOp>([
 	'onto.search'
 ]);
 
+/** Read ops whose handler pages with offset and returns pagination.next_offset. */
+const EXTERNAL_PAGED_READ_OPS = new Set<string>([
+	'onto.project.list',
+	'onto.project.search',
+	'onto.task.list',
+	'onto.task.search',
+	'onto.document.list',
+	'onto.document.search',
+	'onto.goal.list',
+	'onto.goal.search',
+	'onto.plan.list',
+	'onto.plan.search',
+	'onto.milestone.list',
+	'onto.milestone.search',
+	'onto.risk.list',
+	'onto.risk.search',
+	'onto.asset.search',
+	'onto.search'
+]);
+
+/**
+ * Options the handlers already honor but the chat catalog never declared: offset paging on
+ * list/search reads and max_chars on a document read. Declared here so external callers see
+ * them in tools/list AND the call-time validator (additionalProperties: false) accepts them.
+ */
+export function withExternalReadParameters(
+	op: BuildosAgentAllowedOp,
+	schema: ToolJsonObjectSchema
+): ToolJsonObjectSchema {
+	if (EXTERNAL_PAGED_READ_OPS.has(op)) {
+		return {
+			...schema,
+			properties: {
+				...schema.properties,
+				offset: {
+					type: 'integer',
+					minimum: 0,
+					description:
+						'Rows to skip, for the next page. Pass pagination.next_offset from the previous result.'
+				}
+			}
+		};
+	}
+	if (op === 'onto.document.get') {
+		return {
+			...schema,
+			properties: {
+				...schema.properties,
+				max_chars: {
+					type: 'integer',
+					minimum: 500,
+					maximum: 50000,
+					description:
+						'Most body characters to return (default 20000). Raise it when content_truncated is true.'
+				}
+			}
+		};
+	}
+	return schema;
+}
+
 export function withExternalArchiveUpdateParameter(
 	op: BuildosAgentAllowedOp,
 	schema: ToolJsonObjectSchema

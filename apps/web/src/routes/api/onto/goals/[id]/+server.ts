@@ -38,6 +38,7 @@ import { ApiResponse } from '$lib/utils/api-response';
 import { jsonObjectSchema, parseJsonRequest } from '$lib/utils/request-validation';
 import {
 	logUpdateAsync,
+	logArchiveAsync,
 	logDeleteAsync,
 	getChangeSourceFromRequest,
 	getChatSessionIdFromRequest
@@ -470,6 +471,9 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 
 	const supabase = locals.supabase;
 	const chatSessionId = getChatSessionIdFromRequest(request);
+	// `{ archive: true }` archives instead (kept and restorable; never purged), like tasks.
+	const body = await request.json().catch(() => null);
+	const archive = body && typeof body === 'object' ? body.archive === true : false;
 
 	try {
 		// Get user's actor ID
@@ -504,10 +508,12 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 			`
 			)
 			.eq('id', params.id)
-			.is('deleted_at', null)
 			.single();
 
-		if (fetchError || !goal) {
+		// Live goals can be archived or deleted; archived ones can be deleted.
+		const isArchived = Boolean(goal?.deleted_at && goal.archived_at);
+		const unavailable = Boolean(goal?.deleted_at && (archive || !isArchived));
+		if (fetchError || !goal || unavailable) {
 			if (fetchError) {
 				await logOntologyApiError({
 					supabase,
@@ -555,10 +561,15 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 		const projectId = goal.project_id;
 		const goalDataForLog = { name: goal.name, type_key: goal.type_key };
 
-		// Soft delete the goal (set deleted_at timestamp)
+		// Soft delete (deleted_at), or archive (both columns: hidden everywhere, kept for restore).
+		const now = new Date().toISOString();
 		const { error: deleteError } = await supabase
 			.from('onto_goals')
-			.update({ deleted_at: new Date().toISOString() })
+			.update({
+				deleted_at: now,
+				archived_at: archive ? now : null,
+				updated_at: now
+			})
 			.eq('id', params.id);
 
 		if (deleteError) {
@@ -579,7 +590,7 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 		}
 
 		// Log activity async (non-blocking)
-		logDeleteAsync(
+		(archive ? logArchiveAsync : logDeleteAsync)(
 			supabase,
 			projectId,
 			'goal',
@@ -590,7 +601,9 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 			chatSessionId
 		);
 
-		return ApiResponse.success({ message: 'Goal deleted successfully' });
+		return ApiResponse.success({
+			message: archive ? 'Goal archived' : 'Goal deleted successfully'
+		});
 	} catch (error) {
 		console.error('Error deleting goal:', error);
 		await logOntologyApiError({

@@ -38,6 +38,7 @@ import { jsonObjectSchema, parseJsonRequest } from '$lib/utils/request-validatio
 import { MILESTONE_STATES } from '$lib/types/onto';
 import {
 	logUpdateAsync,
+	logArchiveAsync,
 	logDeleteAsync,
 	getChangeSourceFromRequest,
 	getChatSessionIdFromRequest
@@ -467,6 +468,9 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 
 	const supabase = locals.supabase;
 	const chatSessionId = getChatSessionIdFromRequest(request);
+	// `{ archive: true }` archives instead (kept and restorable; never purged), like tasks.
+	const body = await request.json().catch(() => null);
+	const archive = body && typeof body === 'object' ? body.archive === true : false;
 
 	try {
 		// Get user's actor ID
@@ -501,10 +505,12 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 			`
 			)
 			.eq('id', params.id)
-			.is('deleted_at', null)
 			.single();
 
-		if (fetchError || !milestone) {
+		// Live milestones can be archived or deleted; archived ones can be deleted.
+		const isArchived = Boolean(milestone?.deleted_at && milestone.archived_at);
+		const unavailable = Boolean(milestone?.deleted_at && (archive || !isArchived));
+		if (fetchError || !milestone || unavailable) {
 			if (fetchError) {
 				await logOntologyApiError({
 					supabase,
@@ -555,10 +561,15 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 			due_at: milestone.due_at
 		};
 
-		// Soft delete the milestone (set deleted_at timestamp)
+		// Soft delete (deleted_at), or archive (both columns: hidden everywhere, kept for restore).
+		const now = new Date().toISOString();
 		const { error: deleteError } = await supabase
 			.from('onto_milestones')
-			.update({ deleted_at: new Date().toISOString() })
+			.update({
+				deleted_at: now,
+				archived_at: archive ? now : null,
+				updated_at: now
+			})
 			.eq('id', params.id);
 
 		if (deleteError) {
@@ -579,7 +590,7 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 		}
 
 		// Log activity async (non-blocking)
-		logDeleteAsync(
+		(archive ? logArchiveAsync : logDeleteAsync)(
 			supabase,
 			projectId,
 			'milestone',
@@ -590,7 +601,9 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 			chatSessionId
 		);
 
-		return ApiResponse.success({ message: 'Milestone deleted successfully' });
+		return ApiResponse.success({
+			message: archive ? 'Milestone archived' : 'Milestone deleted successfully'
+		});
 	} catch (error) {
 		console.error('[Milestone DELETE] Unexpected error:', error);
 		await logOntologyApiError({

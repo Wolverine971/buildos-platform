@@ -10,9 +10,14 @@ const {
 } = require('/Users/djwayne/buildos-platform/node_modules/.pnpm/@napi-rs+canvas@1.2.1/node_modules/@napi-rs/canvas');
 
 const SRC = path.join(__dirname, 'sources');
-const OUT = path.join(__dirname, 'slides');
+// `node build-carousel.cjs` makes the 3:4 feed-post set in slides/.
+// `node build-carousel.cjs 9x16` makes a tall set in slides-9x16/ for posting through the Reels editor,
+// which fills a 9:16 frame and would cut the sides off 3:4 slides.
+const TALL = process.argv[2] === '9x16';
+const OUT = path.join(__dirname, TALL ? 'slides-9x16' : 'slides');
 const W = 1080,
-	H = 1440;
+	H = TALL ? 1920 : 1440;
+const LIFT = TALL ? 130 : 0; // tall set sits a little high, clear of the caption and buttons at the bottom of a Reel
 GlobalFonts.registerFromPath('/System/Library/Fonts/SFNS.ttf', 'SFPro');
 
 const BG = '#151617';
@@ -155,7 +160,7 @@ function arrow(ctx, pts, tx, ty) {
 			const textH =
 				lines.reduce((n, b) => n + b.length * LINE, 0) + PARA * (lines.length - 1);
 			const gap2 = 52;
-			let y = Math.round((H - (top.h + GAP + textH + gap2 + bottom.h)) / 2);
+			let y = Math.round((H - (top.h + GAP + textH + gap2 + bottom.h)) / 2) - LIFT;
 			drawShot(ctx, top.im, top.x, y, top.w, top.h);
 			let ty = y + top.h + GAP + 44;
 			ctx.fillStyle = INK;
@@ -191,7 +196,7 @@ function arrow(ctx, pts, tx, ty) {
 		ctx.font = FONT;
 		const blocks = s.comments.map((t) => wrap(ctx, t, TEXT_W));
 		const textH = blocks.reduce((n, b) => n + b.length * LINE, 0) + PARA * (blocks.length - 1);
-		const top = Math.round((H - (h + GAP + textH)) / 2);
+		const top = Math.round((H - (h + GAP + textH)) / 2) - LIFT;
 		const x = Math.round((W - w) / 2);
 
 		const scaled = createCanvas(w, h);
@@ -273,7 +278,7 @@ function arrow(ctx, pts, tx, ty) {
 		files.push(thumb);
 	}
 	const tw = 300,
-		th = 400,
+		th = TALL ? 533 : 400,
 		g = 16;
 	const sheet = createCanvas(g + files.length * (tw + g), th + 2 * g);
 	const shc = sheet.getContext('2d');
@@ -281,7 +286,7 @@ function arrow(ctx, pts, tx, ty) {
 	shc.fillRect(0, 0, sheet.width, sheet.height);
 	for (let i = 0; i < files.length; i++)
 		shc.drawImage(await loadImage(files[i]), g + i * (tw + g), g, tw, th);
-	fs.writeFileSync(path.join(__dirname, 'preview.jpg'), sheet.toBuffer('image/jpeg', 90));
+	fs.writeFileSync(path.join(__dirname, TALL ? 'preview-9x16.jpg' : 'preview.jpg'), sheet.toBuffer('image/jpeg', 90));
 	console.log('wrote', files.length, 'slides');
 })().catch((e) => {
 	console.error(e);

@@ -47,7 +47,7 @@ function createBridgeServer(client: BuildosRemoteMcpClient, profile?: string): S
 			instructions:
 				profile === 'chatgpt_data_app'
 					? 'Use search to find records in connected BuildOS projects. Pass the full result id to fetch and cite the returned title and URL. This profile is read-only.'
-					: "Use the tools available on this BuildOS connection. For a project briefing, use get_onto_project_status with project_id or query when available. Save loose notes and tasks in the user's Workspace with workspace.project_id from get_buildos_permissions and tell the user where they went. If Workspace is unavailable, ask for a writable destination. Never create a project just to hold one item. While you work on a project outside BuildOS, call report_agent_status with a one-line status when you start or switch tasks, and with done: true when you finish.",
+					: "Use the tools available on this BuildOS connection. You see only the projects the user approved for it. To find something when you do not know its kind, use search_ontology. For a project briefing, use get_onto_project_status with project_id or query when available. Save loose notes and tasks in the user's Workspace with workspace.project_id from get_buildos_permissions and tell the user where they went. If Workspace is unavailable, ask for a writable destination. Never create a project just to hold one item. While you work on a project outside BuildOS, call report_agent_status with a one-line status when you start or switch tasks, and with done: true when you finish.",
 			// Keep identity/schema calls cheap while live resource data remains fresh.
 			cacheHints: {
 				'tools/list': { ttlMs: 60_000, cacheScope: 'private' },

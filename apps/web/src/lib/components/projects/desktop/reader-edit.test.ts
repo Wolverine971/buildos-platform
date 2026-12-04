@@ -70,16 +70,16 @@ describe('reader facts and removal', () => {
 			}
 		});
 		expect(removalFor('goal', 'g1')).toMatchObject({
-			label: 'Delete',
-			request: { url: '/api/onto/goals/g1', method: 'DELETE' }
+			label: 'Archive',
+			request: { url: '/api/onto/goals/g1', method: 'DELETE', body: { archive: true } }
 		});
 		expect(removalFor('plan', 'p1')).toMatchObject({
-			label: 'Delete',
-			request: { url: '/api/onto/plans/p1', method: 'DELETE' }
+			label: 'Archive',
+			request: { url: '/api/onto/plans/p1', method: 'DELETE', body: { archive: true } }
 		});
 		expect(removalFor('milestone', 'm1')).toMatchObject({
-			label: 'Delete',
-			request: { url: '/api/onto/milestones/m1', method: 'DELETE' }
+			label: 'Archive',
+			request: { url: '/api/onto/milestones/m1', method: 'DELETE', body: { archive: true } }
 		});
 	});
 });

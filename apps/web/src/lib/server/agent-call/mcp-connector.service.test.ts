@@ -558,7 +558,9 @@ describe('BuildOS MCP connector endpoint helpers', () => {
 						'request_buildos_access',
 						'request_project_access',
 						// Tasker 168: an ask about a shared-project knowledge entry.
-						'request_knowledge_access'
+						'request_knowledge_access',
+						// Posts a status line people see on the project.
+						'report_agent_status'
 					].includes(tool.name)
 				);
 			}

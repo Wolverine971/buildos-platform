@@ -29,6 +29,7 @@ import {
 	EXTERNAL_CUSTOM_OPS,
 	EXTERNAL_WRITE_OP_SCHEMAS,
 	withExternalArchiveUpdateParameter,
+	withExternalReadParameters,
 	type ExternalLinkEntityKind
 } from './op-execution-gateway.config';
 import type {
@@ -241,39 +242,110 @@ export function buildRegistryVersion(registryVersion: string, opNames: string[])
 const EXTERNAL_WORKSPACE_CREATE_NOTICE =
 	"When no project clearly fits, use the user's Workspace project_id (get_buildos_permissions returns workspace.project_id): their loose notes and tasks, not a project.";
 
+/**
+ * Chat catalog descriptions name chat-only tools (search_all_projects, read_document_section,
+ * propose_document_tree...) and chat-only context. An outside agent that follows them calls a
+ * tool it does not have, so each such sentence is rewritten for the MCP surface here. Exact
+ * strings from our own catalog, not user text; the external-description test fails when a
+ * catalog edit stops matching and a chat-only name leaks again.
+ */
+const EXTERNAL_DESCRIPTION_REWRITES: Array<[string, string]> = [
+	[
+		'Compatibility search across ontology entities. Prefer search_all_projects for broad search and search_project for project-scoped search.\nUse only when older instructions specifically mention search_ontology.',
+		'Search tasks, documents, goals, plans, milestones and risks at once, across every project this connection can see (or one project with project_id). Start here when you do not know which kind of record holds the answer.'
+	],
+	[' Prefer search_all_projects unless state/type filters are needed.', ''],
+	[
+		' Prefer the general project search unless task state/archive filters are needed.',
+		' Use search_ontology instead when the answer may not be a task.'
+	],
+	[
+		' Prefer the general project search unless document filters are needed.',
+		' Use search_ontology instead when the answer may not be a document.'
+	],
+	[
+		' If get_project_overview already supplies the requested status, do not reload details just to confirm it.',
+		' For a quick status briefing, get_onto_project_status is lighter.'
+	],
+	[
+		' To read a document, use get_onto_document_details: a short body comes back whole, a long one with the sections to pass to read_document_section.',
+		' To read a document, use get_onto_document_details.'
+	],
+	[
+		'A body up to 6000 chars comes back whole in content; use it directly, with no outline or section read. A longer body returns content_preview, next_offset and its sections; read the rest in one read_document_section call with the anchors you need, or that offset.',
+		'The body comes back in content, up to 20000 characters by default; content_truncated is true when it was cut. Pass max_chars (up to 50000) to read a longer document.'
+	],
+	['\nThe initial context shows abbreviated linked entities. Use this tool to get full details.', ''],
+	[' (images attached in a project chat are already stored)', ''],
+	[
+		' (for 3 or more, or a new folder, use propose_document_tree; to move a document to a DIFFERENT project, use propose_move_to_project)',
+		' (call once per document; moving a document to a different project is not available over this connection)'
+	],
+	[
+		'List tasks with id, project_id, project_name, title, description, type_key, state_key, priority, start_at, due_at, completed_at, and props,',
+		'List tasks with id, project_id, project_name, title, description, type_key, state_key, priority, start_at, due_at, and completed_at,'
+	],
+	[
+		'raise limit or filter when it exceeds the rows returned.',
+		'when it exceeds the rows returned, page with offset (pagination.next_offset) or filter.'
+	]
+];
+
+/** Tool names that exist only in BuildOS's own chat; none may appear in an MCP description. */
+export const CHAT_ONLY_TOOL_NAMES = [
+	'search_all_projects',
+	'search_project',
+	'get_project_overview',
+	'read_document_section',
+	'get_document_outline',
+	'propose_document_tree',
+	'propose_move_to_project'
+] as const;
+
+function forExternalCallers(description: string): string {
+	let text = description;
+	for (const [from, to] of EXTERNAL_DESCRIPTION_REWRITES) {
+		if (text.includes(from)) text = text.replace(from, to);
+	}
+	return text.replace(/ {2,}/g, ' ').trim();
+}
+
 export function buildExternalToolDescription(entry: RegistryOp): string {
+	return forExternalCallers(buildExternalToolDescriptionRaw(entry));
+}
+
+// Project scope ("only approved projects are visible") is said once in the MCP server
+// instructions instead of on every tool: it was ~1.9k tokens repeated 63 times.
+function buildExternalToolDescriptionRaw(entry: RegistryOp): string {
 	// The knowledge graph is the user's own, not a project: no project-scope notice.
 	if (entry.op.startsWith('knowledge.')) return entry.description;
 
-	const scopeNotice =
-		'Only projects in the caller-approved BuildOS scope are visible; public project visibility does not grant connector access.';
-
 	if (entry.op === 'onto.project.create') {
-		return `${entry.description} Not for a single note, doc, or task: those go to the user's Workspace. Project creation requires read_write access with onto.project.create whitelisted. A project-scoped key may create projects; each project it creates is automatically added to the key's scope. ${scopeNotice}`;
+		return `${entry.description} Not for a single note, doc, or task: those go to the user's Workspace. Project creation requires read_write access with onto.project.create whitelisted. A project-scoped key may create projects; each project it creates is automatically added to the key's scope.`;
 	}
 
 	// The chat catalog uses a different placement field and a chat-only edit review card.
 	if (entry.op === 'onto.document.create') {
-		return `Create a Markdown document with title and content. Use parent_document_id for tree placement. ${EXTERNAL_WORKSPACE_CREATE_NOTICE} ${scopeNotice}`;
+		return `Create a Markdown document with title and content. Use parent_document_id for tree placement. ${EXTERNAL_WORKSPACE_CREATE_NOTICE}`;
 	}
 
 	if (entry.op === 'onto.document.update') {
-		return `Update an existing document by document_id. Use edits or section_edits for partial changes. Use content for whole-body replacement or append. ${scopeNotice}`;
+		return 'Update an existing document by document_id. Use edits or section_edits for partial changes. Use content for whole-body replacement or append.';
 	}
 
 	if (entry.op === 'onto.task.create') {
-		return `${entry.description} ${EXTERNAL_WORKSPACE_CREATE_NOTICE} ${scopeNotice}`;
+		return `${entry.description} ${EXTERNAL_WORKSPACE_CREATE_NOTICE}`;
 	}
 
 	if (entry.group !== 'cal') {
-		return `${entry.description} ${scopeNotice}`;
+		return entry.description;
 	}
 
 	if (entry.op === 'cal.project.set') {
-		return `${entry.description} Agents can create a dedicated project calendar or change its settings, but cannot link an existing calendar (calendar_id); the user does that in the BuildOS app. ${scopeNotice}`;
+		return `${entry.description} Agents can create a dedicated project calendar or change its settings, but cannot link an existing calendar (calendar_id); the user does that in the BuildOS app.`;
 	}
 
-	return `${entry.description} External callers must scope calendar access to an allowed project_id or task_id; broad user calendar access is not exposed through the BuildOS call gateway. ${scopeNotice}`;
+	return `${entry.description} Pass project_id or task_id: calendar access over this connection is per project, and the user's personal calendar is not reachable.`;
 }
 
 function ensureWriteExecutionContext(
@@ -349,7 +421,10 @@ export function buildExternalGatewayRegistry(
 		if (!entry || !handler) continue;
 		const parametersSchema =
 			EXTERNAL_WRITE_OP_SCHEMAS[op] ??
-			withExternalArchiveUpdateParameter(op, entry.parameters_schema);
+			withExternalReadParameters(
+				op,
+				withExternalArchiveUpdateParameter(op, entry.parameters_schema)
+			);
 		ops[op] = {
 			...entry,
 			parameters_schema: parametersSchema,

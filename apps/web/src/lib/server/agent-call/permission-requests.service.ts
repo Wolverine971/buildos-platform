@@ -367,6 +367,18 @@ export class PermissionRequestService {
 		return this.summary(row);
 	}
 	async apply(input: unknown, key: unknown) {
+		if (typeof key !== 'string' || !key.trim()) {
+			// A direct update without a key can only ride base access: hand it back to the
+			// gateway, whose refusal says what is in the way (missing record, no write
+			// access). Only when a scoped grant could have covered it is the key the problem.
+			const grants = await this.grants();
+			if (!grants.length)
+				throw new PermissionRequestError('No scoped grant', 'PERMISSION_DENIED', true);
+			throw new PermissionRequestError(
+				'Add an idempotency_key: edits made through an approved BuildOS permission need one so a retry cannot apply twice.',
+				'INVALID_ARGUMENTS'
+			);
+		}
 		const stableKey = z.string().trim().min(1).max(200).parse(key);
 		const built = await this.prepare(input, stableKey);
 		if (built.previous) return this.summary(built.previous);

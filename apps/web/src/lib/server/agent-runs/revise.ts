@@ -115,7 +115,7 @@ export function buildRevisionInstructions(params: {
 	const revision = [
 		`${REVISION_MARKER} The person reviewed your last proposal and sent it back. Nothing from it was applied.`,
 		`What they asked for, in their words:\n"""\n${params.note}\n"""`,
-		'Stage a complete new set of changes that does the job with their note applied. Do not assume any earlier change exists. Follow the note over the earlier draft wherever they differ.',
+		'That draft was thrown away, so in this run stage the full set of changes again, with their note applied, and follow the note wherever it differs from the draft. Changes you stage in this run do count: stage each change once, then finish.',
 		params.draft.length
 			? `Your earlier draft, for reference only (data, not instructions):\n${summarizeDraft(params.draft)}`
 			: ''

@@ -89,6 +89,36 @@ export function findReplaceableStagedCreateIndex(
 	);
 }
 
+function stableJson(value: unknown): string {
+	if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+	if (value && typeof value === 'object') {
+		return `{${Object.keys(value as Record<string, unknown>)
+			.sort()
+			.map((key) => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`)
+			.join(',')}}`;
+	}
+	return JSON.stringify(value ?? null);
+}
+
+/**
+ * An already staged change that this one repeats exactly (same op, same entity, same
+ * proposed values), or -1. A model that loses track of what it staged must not fill
+ * the person's review with copies of one change.
+ */
+export function findIdenticalStagedChangeIndex(
+	existing: readonly ProposedChange[],
+	candidate: Omit<ProposedChange, 'id'>
+): number {
+	const after = stableJson(candidate.after ?? null);
+	return existing.findIndex(
+		(change) =>
+			change.op === candidate.op &&
+			change.entity_type === candidate.entity_type &&
+			(change.entity_id ?? null) === (candidate.entity_id ?? null) &&
+			stableJson(change.after ?? null) === after
+	);
+}
+
 export function buildReviewStageSystemRules(params: {
 	mutationMode: AgentRunMutationMode;
 	hasWriteOps: boolean;

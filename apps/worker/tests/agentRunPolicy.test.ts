@@ -5,6 +5,7 @@ import {
 	REVIEW_STAGE_SUBMISSION_REPAIR_LIMIT,
 	buildReviewStageSystemRules,
 	enforceReviewStageCompletion,
+	findIdenticalStagedChangeIndex,
 	findReplaceableStagedCreateIndex,
 	resolveAgentRunCancellationSource,
 	resolveAgentRunModelPolicy,
@@ -233,5 +234,42 @@ describe('review-required Agent Run staging contract', () => {
 		expect(shouldRepairReviewStageSubmission({ ...base, proposedChangeCount: 1 })).toBe(false);
 		expect(shouldRepairReviewStageSubmission({ ...base, forceSubmitResult: true })).toBe(false);
 		expect(shouldRepairReviewStageSubmission({ ...base, mutationMode: 'commit' })).toBe(false);
+	});
+});
+
+describe('findIdenticalStagedChangeIndex (2026-12-04)', () => {
+	const staged = {
+		id: 'c1',
+		op: 'onto.document.update',
+		entity_type: 'document',
+		entity_id: 'doc-1',
+		action: 'update' as const,
+		after: { document_id: 'doc-1', content: 'Page title: EXAMPLE DOMAIN' },
+		rationale: 'first'
+	};
+
+	it('finds an exact repeat, whatever the key order or rationale', () => {
+		const { id: _id, ...repeat } = staged;
+		expect(
+			findIdenticalStagedChangeIndex([staged], {
+				...repeat,
+				rationale: 'again',
+				after: { content: 'Page title: EXAMPLE DOMAIN', document_id: 'doc-1' }
+			})
+		).toBe(0);
+	});
+
+	it('keeps a different change to the same entity, or the same change to another one', () => {
+		const { id: _id, ...repeat } = staged;
+		expect(
+			findIdenticalStagedChangeIndex([staged], {
+				...repeat,
+				after: { document_id: 'doc-1', content: 'Page title: Example Domain' }
+			})
+		).toBe(-1);
+		expect(findIdenticalStagedChangeIndex([staged], { ...repeat, entity_id: 'doc-2' })).toBe(-1);
+		expect(
+			findIdenticalStagedChangeIndex([staged], { ...repeat, op: 'onto.task.update' })
+		).toBe(-1);
 	});
 });

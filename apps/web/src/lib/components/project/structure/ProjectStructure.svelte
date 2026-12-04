@@ -7,6 +7,7 @@
 	loose ones, with BuildOS's suggestions and "Sort these for me".
 -->
 <script lang="ts">
+	import ArchivedItems from './ArchivedItems.svelte';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import {
 		Check,
@@ -1069,6 +1070,8 @@
 			{/if}
 		{/if}
 	{/if}
+	<!-- Archived goals, plans, milestones and tasks, each with Restore. -->
+	<ArchivedItems {projectId} {canEdit} onRestored={() => refreshSoon(0)} />
 </div>
 
 <style>

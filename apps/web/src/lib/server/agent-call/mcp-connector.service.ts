@@ -1,6 +1,10 @@
 // apps/web/src/lib/server/agent-call/mcp-connector.service.ts
 import type { AgentCredentialReference } from '@buildos/shared-types';
-import { PermissionRequestService, scopedPermissionTools } from './permission-requests.service';
+import {
+	PermissionRequestError,
+	PermissionRequestService,
+	scopedPermissionTools
+} from './permission-requests.service';
 // apps/web/src/lib/server/agent-call/mcp-connector.service.ts
 import { json } from '@sveltejs/kit';
 import {
@@ -292,12 +296,37 @@ function inferToolOp(toolName: string): string {
 	);
 }
 
+/**
+ * Edit-request tools that can only refuse while the deployment has edit requests
+ * switched off. get_buildos_permissions stays: it still answers (scope + Workspace).
+ */
+const EDIT_REQUEST_TOOL_NAMES = new Set([
+	'request_buildos_permission',
+	'get_buildos_permission_request',
+	'authorize_buildos_writes'
+]);
+
+/** Titles a person sees in a client's approval prompt: no internal "onto" jargon. */
+const TOOL_TITLE_OVERRIDES: Record<string, string> = {
+	search_ontology: 'Search all records'
+};
+
 function titleFromToolName(toolName: string): string {
+	const override = TOOL_TITLE_OVERRIDES[toolName];
+	if (override) return override;
 	return toolName
 		.split(/[_\-.]+/)
-		.filter(Boolean)
-		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+		.filter((part) => part && part !== 'onto')
+		.map((part) =>
+			part === 'buildos' ? 'BuildOS' : part.charAt(0).toUpperCase() + part.slice(1)
+		)
 		.join(' ');
+}
+
+/** An update that can archive (archived: true) hides the record: say so to clients. */
+function canArchive(tool: { inputSchema?: unknown }): boolean {
+	const properties = isRecord(tool.inputSchema) ? tool.inputSchema.properties : null;
+	return isRecord(properties) && isRecord(properties.archived);
 }
 
 function isDestructiveOp(op: string): boolean {
@@ -319,7 +348,9 @@ function toMcpTool(tool: ReturnType<typeof getPublicBuildosAgentTools>[number]) 
 		tool.name === 'request_buildos_access' ||
 		tool.name === 'request_project_access' ||
 		// Tasker 168: ask a project member to share more of one knowledge entry.
-		tool.name === 'request_knowledge_access';
+		tool.name === 'request_knowledge_access' ||
+		// Posts a status line people see on the project; read scope, but not read-only.
+		tool.name === 'report_agent_status';
 	const write = asks || requiredScopeMode === 'read_write' || isWriteOp(op);
 	const title =
 		op === 'onto.table.create' ? 'Create or import a table' : titleFromToolName(tool.name);
@@ -342,7 +373,7 @@ function toMcpTool(tool: ReturnType<typeof getPublicBuildosAgentTools>[number]) 
 		annotations: {
 			title,
 			readOnlyHint: !write,
-			destructiveHint: write ? isDestructiveOp(op) : false,
+			destructiveHint: write ? isDestructiveOp(op) || canArchive(tool) : false,
 			idempotentHint: !write,
 			openWorldHint: false
 		}
@@ -513,7 +544,8 @@ function mcpServerInstructions(url: URL): string {
 		return 'Search records in connected BuildOS projects with search. Pass the full returned id to fetch. For a project link, fetch project:<UUID> using the ID from /projects/<UUID>. Cite the returned title and URL. This connection is read-only. Edits require an action-capable BuildOS connection.';
 	}
 	return [
-		'Use the tools offered by this connection. For a project briefing, call get_onto_project_status with project_id or a project name in query when available.',
+		'Use the tools offered by this connection. You see only the projects the user approved for it; a project being public does not make it visible here.',
+		'For a project briefing, call get_onto_project_status with project_id or a project name in query when available. To find something when you do not know its kind, use search_ontology; use the list_ and search_ tools for one kind with filters, and page with offset when pagination.has_more is true.',
 		"Save a loose note, document or task in the user's Workspace using workspace.project_id from get_buildos_permissions. Tell the user where it went. If Workspace is unavailable, follow its grant link when supplied or ask for a writable destination. Never create a project just to hold one item.",
 		'On a refusal, show error.details.access_needed.say_to_user. Offer next.open_url when supplied. If next.tool is request_project_access, get the user’s yes before contacting the owner, then check_project_access when resuming.',
 		'While you work on a project outside BuildOS (code, files, the web), call report_agent_status with a one-line status when you start or switch tasks, and with done: true when you finish, so the user can see your work from BuildOS.'
@@ -953,8 +985,12 @@ async function dispatchAuthenticatedMcpMethod(params: {
 					).grants();
 					const extras = scopedPermissionTools(grants);
 					scoped.push(...extras.filter((t) => !scoped.some((s) => s.name === t.name)));
-				} catch {
-					/* Disabled feature leaves legacy discovery intact. */
+				} catch (error) {
+					// Disabled feature leaves legacy discovery intact, minus the edit-request
+					// tools that would only ever answer FEATURE_DISABLED.
+					if (error instanceof PermissionRequestError && error.code === 'FEATURE_DISABLED') {
+						scoped = scoped.filter((tool) => !EDIT_REQUEST_TOOL_NAMES.has(tool.name));
+					}
 				}
 				if (profile === 'general') {
 					scoped = scoped.filter((tool) => !DISCOVERY_TOOL_NAMES.has(tool.name));
