@@ -126,7 +126,7 @@
 		return AgentChatModalComponent;
 	}
 
-	import ConfirmationModal from '$lib/components/ui/ConfirmationModal.svelte';
+	import EntityRemoveConfirm from './EntityRemoveConfirm.svelte';
 	import { toastService } from '$lib/stores/toast.store';
 	import { format } from 'date-fns';
 	import type { ProjectFocus } from '$lib/types/agent-chat-enhancement';
@@ -1777,45 +1777,34 @@
 {/if}
 
 {#if showDeleteConfirm}
-	<ConfirmationModal
-		isOpen={showDeleteConfirm}
-		title="Delete task"
-		confirmText={hasCalendarLink
-			? deleteFromCalendar
-				? 'Delete + calendar'
-				: 'Delete only here'
-			: 'Delete task'}
-		confirmVariant="danger"
+	<!-- The shared confirm, plus the task's own choice about its calendar events. -->
+	<EntityRemoveConfirm
+		kind="task"
+		id={taskId}
+		{projectId}
+		name={title}
+		action="Delete"
 		loading={isDeleting}
-		loadingText="Deleting…"
-		icon="danger"
 		onconfirm={handleDelete}
 		oncancel={() => (showDeleteConfirm = false)}
 	>
-		{#snippet content()}
-			<div class="space-y-3">
-				<p class="text-sm text-muted-foreground">
-					The task will be deleted from BuildOS and erased for good after 30 days.
-				</p>
-				{#if hasCalendarLink}
-					<label
-						class="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer group"
-					>
-						<input
-							type="checkbox"
-							bind:checked={deleteFromCalendar}
-							class="h-4 w-4 rounded border-border text-accent focus:ring-accent/50 focus:ring-offset-0 cursor-pointer"
-						/>
-						<span class="group-hover:text-foreground transition-colors">
-							Also delete linked calendar events
-						</span>
-					</label>
-				{:else}
-					<p class="text-xs text-muted-foreground italic">No linked calendar events</p>
-				{/if}
-			</div>
+		{#snippet extra()}
+			{#if hasCalendarLink}
+				<label
+					class="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer group"
+				>
+					<input
+						type="checkbox"
+						bind:checked={deleteFromCalendar}
+						class="h-4 w-4 rounded border-border text-accent focus:ring-accent/50 focus:ring-offset-0 cursor-pointer"
+					/>
+					<span class="group-hover:text-foreground transition-colors">
+						Also delete its calendar events
+					</span>
+				</label>
+			{/if}
 		{/snippet}
-	</ConfirmationModal>
+	</EntityRemoveConfirm>
 {/if}
 
 <!-- Linked Entity Modals (Lazy Loaded) -->

@@ -533,7 +533,7 @@ describe('TaskEditModal task loading', () => {
 			)
 		);
 		await waitFor(() =>
-			expect(screen.getByRole('button', { name: 'Delete + calendar' })).toBeInTheDocument()
+			expect(screen.getByRole('checkbox', { name: 'Also delete its calendar events' })).toBeInTheDocument()
 		);
 
 		requireTestValue(calendarRequests[0]).response.resolve(
@@ -544,6 +544,6 @@ describe('TaskEditModal task loading', () => {
 		);
 		await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-		expect(screen.getByRole('button', { name: 'Delete + calendar' })).toBeInTheDocument();
+		expect(screen.getByRole('checkbox', { name: 'Also delete its calendar events' })).toBeInTheDocument();
 	});
 });

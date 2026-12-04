@@ -2,7 +2,7 @@
 <!--
 	The reader's Details panel: what the full editors keep in their side drawer,
 	beside the item instead of behind a modal. People (ping, assign), a task's
-	assignees, repeat and tags, linked items, activity (the change history),
+	assignees, repeat and tags, activity (the change history),
 	comments, a task's images, and when it was made. Each folded section loads
 	only when opened; which ones are open is remembered on this device.
 -->
@@ -12,7 +12,6 @@
 		Activity,
 		ChevronDown,
 		ImageIcon,
-		Link,
 		MessageSquare,
 		Repeat,
 		Users
@@ -21,8 +20,6 @@
 	import EntityCollaborationAction from '$lib/components/ontology/EntityCollaborationAction.svelte';
 	import EntityCommentsSection from '$lib/components/ontology/EntityCommentsSection.svelte';
 	import ImageAssetsPanel from '$lib/components/ontology/ImageAssetsPanel.svelte';
-	import LinkedEntities from '$lib/components/ontology/linked-entities/LinkedEntities.svelte';
-	import type { EntityKind } from '$lib/components/ontology/linked-entities/linked-entities.types';
 	import TagsDisplay from '$lib/components/ontology/TagsDisplay.svelte';
 	import TaskAssigneeSelector from '$lib/components/ontology/TaskAssigneeSelector.svelte';
 	import type { ReaderKind } from './reader-model';
@@ -40,8 +37,6 @@
 		createdAt = null,
 		completedAt = null,
 		onAssignees,
-		onOpenLinked,
-		onLinksChanged,
 		onImagesChanged,
 		onAllDetails
 	}: {
@@ -57,8 +52,6 @@
 		completedAt?: string | null;
 		/** Save a task's assignees; false when the save failed. */
 		onAssignees?: (actorIds: string[]) => Promise<boolean>;
-		onOpenLinked: (kind: EntityKind, id: string) => void;
-		onLinksChanged?: () => void;
 		onImagesChanged?: () => void;
 		/** The full editor, for what the panel doesn't carry (repeat setup, organize, delete). */
 		onAllDetails: () => void;
@@ -66,10 +59,10 @@
 
 	// ---------- Folded sections ----------
 
-	type SectionKey = 'linked' | 'activity' | 'comments' | 'images';
+	type SectionKey = 'activity' | 'comments' | 'images';
 	const OPEN_KEY = 'buildos:reader-details-sections';
 	function readOpen(): Record<SectionKey, boolean> {
-		const fallback = { linked: true, activity: false, comments: false, images: false };
+		const fallback = { activity: false, comments: false, images: false };
 		try {
 			const saved = JSON.parse(localStorage.getItem(OPEN_KEY) ?? 'null');
 			return saved && typeof saved === 'object' ? { ...fallback, ...saved } : fallback;
@@ -198,31 +191,6 @@
 			{/if}
 		{/if}
 	</div>
-
-	<section class="sec">
-		<button
-			type="button"
-			class="sec-head"
-			aria-expanded={open.linked}
-			onclick={() => toggle('linked')}
-		>
-			<Link class="h-3.5 w-3.5" />
-			<span>Linked items</span>
-			<ChevronDown class="chev h-3.5 w-3.5 {open.linked ? 'rotate-180' : ''}" />
-		</button>
-		{#if open.linked}
-			<div class="sec-body">
-				<LinkedEntities
-					sourceId={id}
-					sourceKind={kind as EntityKind}
-					{projectId}
-					readOnly={!canWrite}
-					onEntityClick={onOpenLinked}
-					{onLinksChanged}
-				/>
-			</div>
-		{/if}
-	</section>
 
 	<section class="sec">
 		<button

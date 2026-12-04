@@ -1,5 +1,5 @@
 <!-- apps/web/src/lib/components/today/TodayPlanButton.svelte -->
-<!-- The one way to start on the day from Today: "Plan my day" opens the day chat. The other
+<!-- The one way to start on the day from Today: "Plan my day" (with the brain bolt) opens the day chat. The other
      ways in (lay out every project's next move, close out the day) sit in a small menu on the
      attached arrow, so the screen has one button instead of several. With no other ways in,
      it is a plain button. -->
@@ -15,7 +15,7 @@
 </script>
 
 <script lang="ts">
-	import { Check, ChevronDown, MessageCircle } from '$lib/icons/lucide';
+	import { Check, ChevronDown } from '$lib/icons/lucide';
 
 	let {
 		onPlan,
@@ -123,7 +123,15 @@
 		]}
 		onclick={onPlan}
 	>
-		<MessageCircle class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+		<!-- The brain bolt: this is the day's chat (the top bar has no chat button). -->
+		<img
+			src="/brain-bolt.webp"
+			alt=""
+			class="-ml-1 h-6 w-6 shrink-0 rounded object-cover"
+			width="24"
+			height="24"
+			decoding="async"
+		/>
 		Plan my day
 	</button>
 	{#if hasOptions}

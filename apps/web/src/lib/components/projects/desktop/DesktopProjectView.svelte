@@ -207,12 +207,14 @@
 {/snippet}
 
 {#snippet headerActions()}
-	<!-- Phones keep the name's room: the Workspace crumb collapses, and chat is in the top bar. -->
+	<!-- The chat bolt is how you chat about this project (the top bar has no chat button).
+	     Phones keep the name's room: the bolt stays as a plain icon, Collapse goes (the
+	     Workspace crumb takes you back). -->
 	<span class="card-actions">
 		{#if load.status === 'ready'}
 			<button
 				type="button"
-				class="dk-action dk-action-icon"
+				class="dk-action dk-action-icon card-chat"
 				onclick={() => view?.openChat()}
 				title="Chat about this project"
 				aria-label="Chat about {project.name}"
@@ -222,7 +224,7 @@
 		{/if}
 		<button
 			type="button"
-			class="dk-action"
+			class="dk-action card-collapse"
 			onclick={onCollapse}
 			aria-label="Collapse and go back to your Workspace"
 		>
@@ -294,8 +296,13 @@
 	}
 	/* Kept on the 639px line of the project view's own header (ProjectWorkspace). */
 	@media (max-width: 639px) {
-		.card-actions {
+		.card-collapse {
 			display: none;
+		}
+		/* A plain icon like the header's other phone buttons, not a raised key. */
+		.card-chat {
+			border-color: transparent;
+			background: none;
 		}
 	}
 </style>

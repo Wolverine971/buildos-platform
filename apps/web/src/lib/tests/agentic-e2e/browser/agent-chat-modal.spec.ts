@@ -744,7 +744,8 @@ test('@prewarm project selection materializes a project-scoped prepared prompt',
 			{ timeout: 60_000 }
 		);
 
-		await page.goto('/dashboard');
+		// The Workspace chat button sits in the /projects header (the top bar has none).
+		await page.goto('/projects');
 		await chooseTrackingConsent(page);
 		await page.getByRole('button', { name: 'Open Workspace chat' }).click();
 		const dialog = page.getByRole('dialog', { name: 'BuildOS chat assistant dialog' });

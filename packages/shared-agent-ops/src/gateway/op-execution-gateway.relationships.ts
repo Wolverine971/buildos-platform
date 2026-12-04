@@ -76,6 +76,51 @@ async function resolveVisibleEntityById(
 		: new ExternalToolGatewayError('NOT_FOUND', 'Entity not found');
 }
 
+// Links to a deleted or archived item stay in onto_edges on purpose (a restore brings them
+// back; the 30-day purge removes them), so relationship reads drop them here. Kinds without
+// these columns (projects, metrics, sources) are taken as live.
+const LIVENESS: Partial<
+	Record<string, { table: string; archivedAt: boolean; archivedState: boolean }>
+> = {
+	task: { table: 'onto_tasks', archivedAt: true, archivedState: false },
+	document: { table: 'onto_documents', archivedAt: true, archivedState: true },
+	goal: { table: 'onto_goals', archivedAt: true, archivedState: false },
+	plan: { table: 'onto_plans', archivedAt: true, archivedState: false },
+	milestone: { table: 'onto_milestones', archivedAt: true, archivedState: false },
+	risk: { table: 'onto_risks', archivedAt: true, archivedState: false },
+	event: { table: 'onto_events', archivedAt: false, archivedState: false },
+	requirement: { table: 'onto_requirements', archivedAt: false, archivedState: false }
+};
+
+/** `kind:id` for each linked end that is deleted or archived. */
+export async function deadEnds(
+	context: ToolExecutionContext,
+	ends: Array<{ kind: string; id: string }>
+): Promise<Set<string>> {
+	const byKind = new Map<string, Set<string>>();
+	for (const end of ends) {
+		if (!LIVENESS[end.kind] || !isValidUUID(end.id)) continue;
+		if (!byKind.has(end.kind)) byKind.set(end.kind, new Set());
+		byKind.get(end.kind)!.add(end.id);
+	}
+	const dead = new Set<string>();
+	await Promise.all(
+		[...byKind.entries()].map(async ([kind, idSet]) => {
+			const rule = LIVENESS[kind]!;
+			const ids = [...idSet];
+			let query = context.admin.from(rule.table).select('id').in('id', ids).is('deleted_at', null);
+			if (rule.archivedAt) query = query.is('archived_at', null);
+			if (rule.archivedState) query = query.neq('state_key', 'archived');
+			const { data, error } = await query;
+			// On a failed check, show the links rather than hide live ones.
+			if (error) return;
+			const live = new Set(((data ?? []) as Array<{ id: string }>).map((row) => String(row.id)));
+			for (const id of ids) if (!live.has(id)) dead.add(`${kind}:${id}`);
+		})
+	);
+	return dead;
+}
+
 export async function getEntityRelationships(
 	context: ToolExecutionContext,
 	args: Record<string, unknown>
@@ -126,9 +171,20 @@ export async function getEntityRelationships(
 		);
 	}
 
+	const sourceId = String(entity.entity.id);
+	const otherEnd = (edge: Record<string, unknown>) =>
+		edge.src_id === sourceId
+			? { kind: String(edge.dst_kind), id: String(edge.dst_id) }
+			: { kind: String(edge.src_kind), id: String(edge.src_id) };
+	const dead = await deadEnds(context, relationships.map(otherEnd));
+	const live = relationships.filter((edge) => {
+		const end = otherEnd(edge);
+		return !dead.has(`${end.kind}:${end.id}`);
+	});
+
 	return {
-		relationships,
-		message: `Found ${relationships.length} relationships for entity ${String(entity.entity.id)}.`
+		relationships: live,
+		message: `Found ${live.length} relationships for entity ${sourceId}.`
 	};
 }
 

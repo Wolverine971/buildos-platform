@@ -1800,12 +1800,16 @@
 		]}
 	>
 		<div class="mx-auto max-w-7xl px-2 pt-2 sm:px-4 sm:pt-3 lg:px-6">
-			<div class="flex min-w-0 items-center justify-between gap-2 pb-1.5 sm:gap-3 sm:pb-3">
-				<div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
-					<div class="flex min-w-0 flex-1 items-center gap-2.5 sm:py-1">
+			<!-- Phones lay this out as a grid (see .head-row below): the buttons share the top
+			     line with the crumb, so the name gets the full width under them. -->
+			<div
+				class="head-row flex min-w-0 items-center justify-between gap-2 pb-1.5 sm:gap-3 sm:pb-3"
+			>
+				<div class="head-left flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
+					<div class="head-left flex min-w-0 flex-1 items-center gap-2.5 sm:py-1">
 						<!-- The Workspace's zoom flies the project's tile into this spot. -->
 						<span
-							class="inline-flex flex-none"
+							class="head-emoji inline-flex flex-none"
 							data-desk-tile={project.id}
 							data-desk-tile-role="header"
 						>
@@ -1817,16 +1821,18 @@
 								onChange={(next) => (projectEmoji = next)}
 							/>
 						</span>
-						<div class="min-w-0 flex-1">
-							{#if crumb}
-								{@render crumb()}
-							{:else}
-								<ProjectBreadcrumb parent={family?.parent ?? null} />
-							{/if}
+						<div class="head-left min-w-0 flex-1">
+							<div class="head-crumb min-w-0">
+								{#if crumb}
+									{@render crumb()}
+								{:else}
+									<ProjectBreadcrumb parent={family?.parent ?? null} />
+								{/if}
+							</div>
 							<!-- Phones: the name gets the row (up to two lines) and the status pill
 							     sits under it, instead of both fighting for one cut-off line. -->
 							<div
-								class="flex min-w-0 items-center gap-2 max-sm:flex-wrap max-sm:gap-y-0"
+								class="head-name flex min-w-0 items-center gap-2 max-sm:flex-wrap max-sm:gap-y-0"
 							>
 								<h1
 									class="min-w-0 text-xl font-medium leading-tight text-foreground max-sm:line-clamp-2 max-sm:basis-full max-sm:text-lg sm:truncate sm:text-2xl"
@@ -3138,6 +3144,38 @@
 		margin-left: 0.25rem;
 		border-left: 1px solid hsl(var(--border) / 0.8);
 		padding-left: 0.25rem;
+	}
+
+	/* Phones: the emoji on the left, the crumb and the buttons on the top line, the name
+	   (and its status) on the full width under them. Side by side, five buttons left the
+	   name about 60px. The wrappers step aside so their children sit in the grid. */
+	@media (max-width: 639px) {
+		.head-row {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-areas:
+				'emoji crumb actions'
+				'emoji name name';
+			column-gap: 0.625rem;
+			row-gap: 0;
+			align-items: center;
+		}
+		.head-left {
+			display: contents;
+		}
+		.head-emoji {
+			grid-area: emoji;
+			align-self: start;
+		}
+		.head-crumb {
+			grid-area: crumb;
+		}
+		.head-name {
+			grid-area: name;
+		}
+		.head-row > .project-actions {
+			grid-area: actions;
+		}
 	}
 
 	@media (max-width: 639px) {

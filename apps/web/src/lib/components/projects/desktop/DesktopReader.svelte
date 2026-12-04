@@ -60,7 +60,8 @@
 	import { fetchEntityModalData } from '$lib/components/project/entity-modal-data';
 	import TaskEntityPopover from '$lib/components/task-entities/TaskEntityPopover.svelte';
 	import TaskKeyDetails from '$lib/components/task-entities/TaskKeyDetails.svelte';
-	import TaskAffectedWork from '$lib/components/ontology/TaskAffectedWork.svelte';
+	import LinkedEntities from '$lib/components/ontology/linked-entities/LinkedEntities.svelte';
+	import EntityRemoveConfirm from '$lib/components/ontology/EntityRemoveConfirm.svelte';
 	import TaskMentionText from '$lib/components/task-entities/TaskMentionText.svelte';
 	import { entityMentions, placeTags } from '$lib/components/task-entities/entity-mentions';
 	import { TaskEntities } from '$lib/components/task-entities/task-entities.svelte';
@@ -270,6 +271,8 @@
 	let seededKey: string | null = untrack(() => (seed ? key : null));
 	let loadError = $state('');
 	let reloadTick = $state(0);
+	// Bumped when a new task doc is made, so the Connected list shows it.
+	let linksTick = $state(0);
 	const current = $derived(loaded?.key === key ? loaded : null);
 
 	$effect(() => {
@@ -803,7 +806,6 @@
 	}
 
 	// The docs made for a task (its old Workspace tab) come with the task's read.
-	const taskDocList = $derived(current?.taskDocs ?? []);
 
 	type EntitySlot = 'doc' | 'task' | 'goal' | 'plan' | 'milestone';
 	const SLOT: Record<ReaderItem['kind'], EntitySlot> = {
@@ -1018,6 +1020,8 @@
 	// The item leaves at once and the reader moves to the next one; the change
 	// is sent after the Undo window (see reader-removals).
 	const removal = $derived(removalFor(item.kind, item.id));
+	// Archive and delete ask first, showing what the item is connected to.
+	let confirmingRemove = $state(false);
 	let leaving = $state(false);
 	let arriving = $state(false);
 	let mounted = true;
@@ -1086,6 +1090,92 @@
 		return value.replace(/_/g, ' ');
 	}
 
+	// A done task keeps its history: when it was done, and how that sat against its due date.
+	function doneHistory(task: {
+		state_key: string;
+		completed_at?: string | null;
+		due_at?: string | null;
+		due_date?: string | null;
+	}): { done: string; doneLong: string; due: string; timing: string } | null {
+		if (task.state_key !== 'done') return null;
+		const doneAt = task.completed_at ? new Date(task.completed_at) : null;
+		const valid = doneAt && !Number.isNaN(doneAt.getTime()) ? doneAt : null;
+		const dueAt = task.due_at ? taskDateForDisplay(task.due_at, 'end', null, task.due_date) : null;
+		let timing = '';
+		if (valid && dueAt) {
+			const day = (date: Date) =>
+				new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+			const late = Math.round((day(valid) - day(dueAt)) / 86_400_000);
+			timing = late > 0 ? `${late} day${late === 1 ? '' : 's'} late` : 'on time';
+		}
+		return {
+			done: valid ? valid.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '',
+			doneLong: valid
+				? valid.toLocaleString(undefined, {
+						month: 'short',
+						day: 'numeric',
+						year: 'numeric',
+						hour: 'numeric',
+						minute: '2-digit'
+					})
+				: '',
+			due: task.due_at ? shortDate(task.due_at, task.due_date) : '',
+			timing
+		};
+	}
+
+	// Phones: the facts as one read-only line under the title, in the same order everywhere:
+	// status, priority, then dates. Changing them happens in Details.
+	type SummaryPart = { text: string; tone: 'state' | 'late' | '' };
+	const summaryParts = $derived.by((): SummaryPart[] => {
+		const parts: SummaryPart[] = [];
+		const add = (text: string, tone: SummaryPart['tone'] = '') => {
+			if (text) parts.push({ text, tone });
+		};
+		if (!current || isTable) return parts;
+		if (current.doc) {
+			const doc = current.doc;
+			add(optionLabel(DOC_STATES, doc.state_key, stateLabel(doc.state_key)), 'state');
+			add(`Updated ${shortDate(doc.updated_at)}`);
+		} else if (current.task) {
+			const task = current.task;
+			const history = doneHistory(task);
+			if (history) {
+				// Done: when, then when it was due and whether it made it.
+				add(history.done ? `Done ${history.done}` : 'Done', 'state');
+				if (history.due)
+					add(`Was due ${history.due}${history.timing ? ` (${history.timing})` : ''}`);
+				return parts;
+			}
+			add(stateLabel(task.state_key), 'state');
+			if (task.priority != null) add(taskPriorityLabel(task.priority));
+			if (task.start_at) add(`Starts ${shortDate(task.start_at, task.start_date, 'start')}`);
+			if (task.due_at)
+				add(`Due ${shortDate(task.due_at, task.due_date)}`, overdue ? 'late' : '');
+		} else if (current.goal) {
+			const goal = current.goal;
+			add(optionLabel(GOAL_STATES, goal.state_key, stateLabel(goal.state_key)), 'state');
+			const priority = goal.props?.priority ?? null;
+			if (priority) add(`${optionLabel(GOAL_PRIORITIES, priority, priority)} priority`);
+			if (goal.target_date) add(`Target ${shortDate(goal.target_date)}`);
+		} else if (current.plan) {
+			const plan = current.plan;
+			add(optionLabel(PLAN_STATES, plan.state_key, stateLabel(plan.state_key)), 'state');
+			const start = plan.props?.start_date ?? null;
+			const end = plan.props?.end_date ?? null;
+			if (start) add(`Starts ${shortDate(start, plainDay(start))}`);
+			if (end) add(`Ends ${shortDate(end, plainDay(end))}`);
+		} else if (current.milestone) {
+			const milestone = current.milestone;
+			add(
+				optionLabel(MILESTONE_STATES, milestone.state_key, stateLabel(milestone.state_key)),
+				'state'
+			);
+			if (milestone.due_at) add(`Due ${shortDate(milestone.due_at, milestone.due_date)}`);
+		}
+		return parts;
+	});
+
 	const overdue = $derived(
 		Boolean(
 			current?.task?.due_at &&
@@ -1120,6 +1210,14 @@
 <div class="reader" class:phone>
 	{#if phone}
 		<div class="grab" data-sheet-drag aria-hidden="true"><span></span></div>
+		<!-- The handle is tap-or-drag for fingers; this gives screen readers and keyboards the same. -->
+		<button
+			type="button"
+			class="sr-only focus:not-sr-only"
+			onclick={() => onDetent?.(detent === 'full' ? 'peek' : 'full')}
+		>
+			{detent === 'full' ? 'Shrink' : 'Expand'}
+		</button>
 	{/if}
 	<header class="dk-pane-head" data-sheet-drag={phone ? '' : undefined}>
 		{#if !phone && canShowList}
@@ -1138,9 +1236,11 @@
 					class="h-4 w-4"
 				/>{:else if item.kind === 'plan'}<ListTree
 					class="h-4 w-4"
-				/>{:else if item.kind === 'milestone'}<Diamond class="h-4 w-4" />{:else}<Circle
+				/>{:else if item.kind === 'milestone'}<Diamond
 					class="h-4 w-4"
-				/>{/if}
+				/>{:else if current?.task?.state_key === 'done'}<CircleCheck
+					class="h-4 w-4"
+				/>{:else}<Circle class="h-4 w-4" />{/if}
 		</span>
 		<div class="min-w-0 flex-1">
 			{#if titleEditing}
@@ -1163,7 +1263,7 @@
 								entities={taskEntities}
 							/>{:else}{title}{/if}
 					</h3>
-					{#if canEdit}
+					{#if canEdit && !phone}
 						<button
 							type="button"
 							class="title-pencil"
@@ -1177,8 +1277,9 @@
 				</div>
 			{/if}
 			<div class="meta">
-				{#if current?.doc}<span>Updated {shortDate(current.doc.updated_at)}</span>{/if}
-				{#if current?.task?.due_at}<span class:due-late={overdue}
+				{#if current?.doc && !phone}<span>Updated {shortDate(current.doc.updated_at)}</span
+					>{/if}
+				{#if current?.task?.due_at && !phone}<span class:due-late={overdue}
 						>Due {shortDate(current.task.due_at, current.task.due_date)}</span
 					>{/if}
 				{#if projectName}
@@ -1206,20 +1307,19 @@
 			</IconButton>
 			<IconButton
 				size="lg"
-				label={detent === 'full' ? 'Shrink' : 'Expand'}
-				tooltip={false}
-				icon={detent === 'full' ? ChevronDown : ChevronUp}
-				iconClass="size-5"
-				onclick={() => onDetent?.(detent === 'full' ? 'peek' : 'full')}
-			/>
-			<IconButton
-				size="lg"
 				label="Close"
 				tooltip={false}
 				icon={X}
 				iconClass="size-5"
 				onclick={onClose}
 			/>
+			{#if current && !isTable}
+				<!-- Read-only facts, then Details, where they change. -->
+				<div class="lead phone-facts">
+					{@render factSummary()}
+					{@render phoneDetailsChip()}
+				</div>
+			{/if}
 		{:else}
 			<div class="tools">
 				<IconButton
@@ -1331,40 +1431,11 @@
 				{/if}
 			{:else if current.doc}
 				{@const doc = current.doc}
-				<div class="lead">
-					<div class="facts">
-						<ReaderChip
-							label={optionLabel(
-								DOC_STATES,
-								doc.state_key,
-								stateLabel(doc.state_key)
-							)}
-							title="Doc state"
-							editable={canWrite}
-							disabled={editing}
-						>
-							{#snippet picker(close: () => void)}
-								{#each DOC_STATES as option (option.value)}
-									<button
-										type="button"
-										class="opt ink-menu-item"
-										aria-pressed={doc.state_key === option.value}
-										onclick={() => {
-											close();
-											if (doc.state_key !== option.value)
-												void patchFacts(
-													{ state_key: option.value },
-													{ state_key: option.value }
-												);
-										}}>{option.label}</button
-									>
-								{/each}
-							{/snippet}
-						</ReaderChip>
-						{@render phoneDetailsChip()}
+				{#if !phone}
+					<div class="lead">
+						<div class="facts">{@render factChips()}</div>
 					</div>
-					{@render removeControl()}
-				</div>
+				{/if}
 				{#snippet docText()}
 					{#if doc.content?.trim()}
 						{@const bodyHtml = renderDocumentMarkdown(doc.content, { projectId })}
@@ -1398,7 +1469,8 @@
 				{@render textFrame(true, docText)}
 			{:else if current.task}
 				{@const task = current.task}
-				<div class="lead">
+				{#if !phone}
+					<div class="lead">
 					<div class="states ink-seg" role="group" aria-label="Task state">
 						{#each TASK_STATES as entry (entry.key)}
 							<button
@@ -1419,78 +1491,22 @@
 							</button>
 						{/each}
 					</div>
-					{@render removeControl()}
-				</div>
-				<div class="facts">
-					{#if canWrite || task.priority != null}
-						<ReaderChip
-							label={task.priority != null
-								? taskPriorityLabel(task.priority)
-								: '+ Priority'}
-							empty={task.priority == null}
-							title="Priority"
-							editable={canWrite}
-						>
-							{#snippet picker(close: () => void)}
-								{#each TASK_PRIORITIES as option (option.value)}
-									<button
-										type="button"
-										class="opt ink-menu-item"
-										aria-pressed={task.priority === option.value}
-										onclick={() => {
-											close();
-											if (task.priority !== option.value)
-												void patchFacts(
-													{ priority: option.value },
-													{ priority: option.value }
-												);
-										}}
-										>{option.label}<span class="opt-note">{option.note}</span
-										></button
-									>
-								{/each}
-							{/snippet}
-						</ReaderChip>
-					{/if}
-					{#if canWrite || task.start_at}
-						<ReaderChip
-							label={task.start_at
-								? `Starts ${shortDate(task.start_at, task.start_date, 'start')}`
-								: '+ Start date'}
-							empty={!task.start_at}
-							title="Start date"
-							editable={canWrite}
-						>
-							{#snippet picker(close: () => void)}
-								{@render datePicker(
-									close,
-									task.start_at,
-									task.start_date,
-									(value) => setDate('start_at', value)
-								)}
-							{/snippet}
-						</ReaderChip>
-					{/if}
-					{#if canWrite || task.due_at}
-						<ReaderChip
-							label={task.due_at
-								? `Due ${shortDate(task.due_at, task.due_date)}${overdue ? ' · overdue' : ''}`
-								: '+ Due date'}
-							empty={!task.due_at}
-							late={overdue}
-							title="Due date"
-							editable={canWrite}
-						>
-							{#snippet picker(close: () => void)}
-								{@render datePicker(close, task.due_at, task.due_date, (value) =>
-									setDate('due_at', value)
-								)}
-							{/snippet}
-						</ReaderChip>
-					{/if}
-					<span class="dk-tag">Updated {shortDate(task.updated_at)}</span>
-					{@render phoneDetailsChip()}
-				</div>
+					</div>
+					<div class="facts">
+						{@render factChips()}
+						{#if task.state_key === 'done'}
+							{@const history = doneHistory(task)}
+							{#if history?.done}
+								<span class="dk-tag" title={history.doneLong}
+									>Done {history.done}{history.timing
+										? ` · ${history.timing}`
+										: ''}</span
+								>
+							{/if}
+						{/if}
+						<span class="dk-tag">Updated {shortDate(task.updated_at)}</span>
+					</div>
+				{/if}
 				{#if !editing}
 					<TaskKeyDetails
 						chips={taskEntities.keyChips}
@@ -1530,132 +1546,16 @@
 					{/if}
 				{/snippet}
 				{@render textFrame(false, taskText)}
-				<div class="mt-4">
-					<TaskAffectedWork taskId={task.id} />
-				</div>
-				<section class="task-docs" aria-label="Docs for this task">
-					<div class="task-docs-head">
-						<h4 class="sec-title">
-							Docs for this task{#if taskDocList.length}<span
-									class="stamp ml-1 text-xs font-normal text-muted-foreground"
-									>{taskDocList.length}</span
-								>{/if}
-						</h4>
-						{#if canWrite}
-							<button
-								type="button"
-								class="dk-action dk-action-sm"
-								onclick={() => (detailEditor = 'task-doc')}
-							>
-								<FilePlus class="h-3.5 w-3.5" /> New doc
-							</button>
-						{/if}
-					</div>
-					{#if taskDocList.length}
-						<ul>
-							{#each taskDocList as entry (entry.id)}
-								<li>
-									<button
-										type="button"
-										onclick={() => onOpen?.({ kind: 'document', id: entry.id })}
-									>
-										<FileText class="h-4 w-4 shrink-0 text-muted-foreground" />
-										<span class="truncate">{entry.title || 'Untitled'}</span>
-										{#if entry.state_key}
-											<span class="dk-tag">{stateLabel(entry.state_key)}</span
-											>
-										{/if}
-									</button>
-								</li>
-							{/each}
-						</ul>
-					{:else}
-						<p class="muted">
-							None yet. Notes, drafts and research for this task live here.
-						</p>
-					{/if}
-				</section>
 			{:else if current.goal}
 				{@const goal = current.goal}
 				{@const description = goalDescription(goal)}
 				{@const goalPriority = goal.props?.priority ?? null}
-				<div class="facts lead">
-					<ReaderChip
-						label={optionLabel(GOAL_STATES, goal.state_key, stateLabel(goal.state_key))}
-						title="Goal state"
-						editable={canWrite}
-					>
-						{#snippet picker(close: () => void)}
-							{#each GOAL_STATES as option (option.value)}
-								<button
-									type="button"
-									class="opt ink-menu-item"
-									aria-pressed={goal.state_key === option.value}
-									onclick={() => {
-										close();
-										if (goal.state_key !== option.value)
-											void patchFacts(
-												{ state_key: option.value },
-												{ state_key: option.value }
-											);
-									}}>{option.label}</button
-								>
-							{/each}
-						{/snippet}
-					</ReaderChip>
-					{#if canWrite || goalPriority}
-						<ReaderChip
-							label={goalPriority
-								? `${optionLabel(GOAL_PRIORITIES, goalPriority, goalPriority)} priority`
-								: '+ Priority'}
-							empty={!goalPriority}
-							title="Priority"
-							editable={canWrite}
-						>
-							{#snippet picker(close: () => void)}
-								{#each GOAL_PRIORITIES as option (option.value)}
-									<button
-										type="button"
-										class="opt ink-menu-item"
-										aria-pressed={goalPriority === option.value}
-										onclick={() => {
-											close();
-											if (goalPriority !== option.value)
-												void patchFacts(
-													{ priority: option.value },
-													{
-														props: {
-															...(goal.props ?? {}),
-															priority: option.value
-														}
-													}
-												);
-										}}>{option.label}</button
-									>
-								{/each}
-							{/snippet}
-						</ReaderChip>
-					{/if}
-					<ReaderChip
-						label={goal.target_date
-							? `Target ${shortDate(goal.target_date)}`
-							: canWrite
-								? '+ Target date'
-								: 'No target date'}
-						empty={!goal.target_date}
-						title="Target date"
-						editable={canWrite}
-					>
-						{#snippet picker(close: () => void)}
-							{@render datePicker(close, goal.target_date, null, (value) =>
-								setDate('target_date', value)
-							)}
-						{/snippet}
-					</ReaderChip>
-					<span class="dk-tag">Updated {shortDate(goal.updated_at)}</span>
-					{@render removeControl()}
-					{@render phoneDetailsChip()}
-				</div>
+				{#if !phone}
+					<div class="facts lead">
+						{@render factChips()}
+						<span class="dk-tag">Updated {shortDate(goal.updated_at)}</span>
+					</div>
+				{/if}
 				{#snippet goalText()}
 					{#if description.trim()}
 						<div class="{prose} text-foreground">
@@ -1679,66 +1579,12 @@
 				{@const endDate = plan.props?.end_date ?? null}
 				{@const startDay = plainDay(startDate)}
 				{@const endDay = plainDay(endDate)}
-				<div class="facts lead">
-					<ReaderChip
-						label={optionLabel(PLAN_STATES, plan.state_key, stateLabel(plan.state_key))}
-						title="Plan state"
-						editable={canWrite}
-					>
-						{#snippet picker(close: () => void)}
-							{#each PLAN_STATES as option (option.value)}
-								<button
-									type="button"
-									class="opt ink-menu-item"
-									aria-pressed={plan.state_key === option.value}
-									onclick={() => {
-										close();
-										if (plan.state_key !== option.value)
-											void patchFacts(
-												{ state_key: option.value },
-												{ state_key: option.value }
-											);
-									}}>{option.label}</button
-								>
-							{/each}
-						{/snippet}
-					</ReaderChip>
-					{#if canWrite || startDate}
-						<ReaderChip
-							label={startDate
-								? `Starts ${shortDate(startDate, startDay)}`
-								: '+ Start'}
-							empty={!startDate}
-							title="Start date"
-							editable={canWrite}
-						>
-							{#snippet picker(close: () => void)}
-								{@render datePicker(close, startDate, startDay, (value) =>
-									setPlanDate('start_date', value)
-								)}
-							{/snippet}
-						</ReaderChip>
-					{/if}
-					<ReaderChip
-						label={endDate
-							? `Ends ${shortDate(endDate, endDay)}`
-							: canWrite
-								? '+ End date'
-								: 'No end date'}
-						empty={!endDate}
-						title="End date"
-						editable={canWrite}
-					>
-						{#snippet picker(close: () => void)}
-							{@render datePicker(close, endDate, endDay, (value) =>
-								setPlanDate('end_date', value)
-							)}
-						{/snippet}
-					</ReaderChip>
-					<span class="dk-tag">Updated {shortDate(plan.updated_at)}</span>
-					{@render removeControl()}
-					{@render phoneDetailsChip()}
-				</div>
+				{#if !phone}
+					<div class="facts lead">
+						{@render factChips()}
+						<span class="dk-tag">Updated {shortDate(plan.updated_at)}</span>
+					</div>
+				{/if}
 				{#snippet planText()}
 					{#if description.trim()}
 						<div class="{prose} text-foreground">
@@ -1777,59 +1623,14 @@
 			{:else if current.milestone}
 				{@const milestone = current.milestone}
 				{@const description = milestoneDescription(milestone)}
-				<div class="facts lead">
-					<ReaderChip
-						label={optionLabel(
-							MILESTONE_STATES,
-							milestone.state_key,
-							stateLabel(milestone.state_key)
-						)}
-						title="Milestone state"
-						editable={canWrite}
-					>
-						{#snippet picker(close: () => void)}
-							{#each MILESTONE_STATES as option (option.value)}
-								<button
-									type="button"
-									class="opt ink-menu-item"
-									aria-pressed={milestone.state_key === option.value}
-									onclick={() => {
-										close();
-										if (milestone.state_key !== option.value)
-											void patchFacts(
-												{ state_key: option.value },
-												{ state_key: option.value }
-											);
-									}}>{option.label}</button
-								>
-							{/each}
-						{/snippet}
-					</ReaderChip>
-					<ReaderChip
-						label={milestone.due_at
-							? `Due ${shortDate(milestone.due_at, milestone.due_date)}`
-							: canWrite
-								? '+ Due date'
-								: 'No due date'}
-						empty={!milestone.due_at}
-						title="Due date"
-						editable={canWrite}
-					>
-						{#snippet picker(close: () => void)}
-							{@render datePicker(
-								close,
-								milestone.due_at,
-								milestone.due_date,
-								(value) => setDate('due_at', value)
-							)}
-						{/snippet}
-					</ReaderChip>
-					{#if milestone.updated_at}
-						<span class="dk-tag">Updated {shortDate(milestone.updated_at)}</span>
-					{/if}
-					{@render removeControl()}
-					{@render phoneDetailsChip()}
-				</div>
+				{#if !phone}
+					<div class="facts lead">
+						{@render factChips()}
+						{#if milestone.updated_at}
+							<span class="dk-tag">Updated {shortDate(milestone.updated_at)}</span>
+						{/if}
+					</div>
+				{/if}
 				{#snippet milestoneText()}
 					{#if description.trim()}
 						<div class="{prose} text-foreground">
@@ -1845,6 +1646,10 @@
 					{/if}
 				{/snippet}
 				{@render textFrame(false, milestoneText)}
+			{/if}
+			{#if current && !isTable}
+				{@render connected()}
+				{@render removeControl()}
 			{/if}
 			{#if phone && current && (near.prev || near.next || pageLink)}
 				<!-- Phones: previous / next sit at the end of the item, not in a bottom bar. -->
@@ -1907,6 +1712,31 @@
 					</button>
 				{/if}
 				<div id={detailsId} class="details-col" hidden={!showDetails}>
+					{#if phone && showDetails}
+						<div class="fact-editors" role="group" aria-label="{word} facts">
+							{#if canEdit}
+								<button
+									type="button"
+									class="rename-row"
+									onclick={() => void startTitleEdit()}
+								>
+									<span class="label">Name</span>
+									<span class="value truncate">{title}</span>
+									<Pencil class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+								</button>
+							{/if}
+							{@render factChips()}
+							{#if current?.task}
+								{@const history = doneHistory(current.task)}
+								{#if history}
+									<div class="info-row">
+										<span class="label">Done on</span>
+										<span class="value">{history.doneLong || 'Not recorded'}</span>
+									</div>
+								{/if}
+							{/if}
+						</div>
+					{/if}
 					{#if showDetails && DetailsPanel}
 						{#key key}
 							<DetailsPanel
@@ -1925,8 +1755,6 @@
 									? (current.task.completed_at ?? null)
 									: null}
 								onAssignees={item.kind === 'task' ? saveAssignees : undefined}
-								onOpenLinked={openLinked}
-								onLinksChanged={detailsChanged}
 								onAllDetails={() => void openDetails()}
 							/>
 						{/key}
@@ -1954,6 +1782,398 @@
 </div>
 
 <!-- Archive (or delete) sits beside the item's state, apart from it; the toast has Undo. -->
+<!--
+	The item's editable facts (state, priority, dates). Wide screens show them as chips in the
+	reader's first row. Phones show a read-only summary under the title (factSummary) and these
+	same controls as settings rows inside Details.
+-->
+{#snippet factChips()}
+	{#if current?.doc && !isTable}
+		{@const doc = current.doc}
+		<ReaderChip
+			label={optionLabel(DOC_STATES, doc.state_key, stateLabel(doc.state_key))}
+			prefix={phone ? 'Status' : undefined}
+			row={phone}
+			title="Status"
+			editable={canWrite}
+			disabled={editing}
+		>
+			{#snippet picker(close: () => void)}
+				{#each DOC_STATES as option (option.value)}
+					<button
+						type="button"
+						class="opt ink-menu-item"
+						aria-pressed={doc.state_key === option.value}
+						onclick={() => {
+							close();
+							if (doc.state_key !== option.value)
+								void patchFacts(
+									{ state_key: option.value },
+									{ state_key: option.value }
+								);
+						}}>{option.label}</button
+					>
+				{/each}
+			{/snippet}
+		</ReaderChip>
+	{:else if current?.task}
+		{@const task = current.task}
+		{#if phone}
+			<ReaderChip
+				prefix="Status"
+				row
+				label={stateLabel(task.state_key)}
+				title="Status"
+				editable={canWrite}
+				disabled={taskBusy}
+			>
+				{#snippet picker(close: () => void)}
+					{#each TASK_STATES as entry (entry.key)}
+						<button
+							type="button"
+							class="opt ink-menu-item"
+							aria-pressed={task.state_key === entry.key}
+							onclick={() => {
+								close();
+								if (task.state_key !== entry.key) setTaskState(entry.key);
+							}}>{entry.label}</button
+						>
+					{/each}
+				{/snippet}
+			</ReaderChip>
+		{/if}
+		{#if canWrite || task.priority != null}
+			<ReaderChip
+				label={task.priority != null
+					? taskPriorityLabel(task.priority)
+					: phone
+						? 'Not set'
+						: '+ Priority'}
+				prefix={phone ? 'Priority' : undefined}
+				row={phone}
+				empty={task.priority == null}
+				title="Priority"
+				editable={canWrite}
+			>
+				{#snippet picker(close: () => void)}
+					{#each TASK_PRIORITIES as option (option.value)}
+						<button
+							type="button"
+							class="opt ink-menu-item"
+							aria-pressed={task.priority === option.value}
+							onclick={() => {
+								close();
+								if (task.priority !== option.value)
+									void patchFacts(
+										{ priority: option.value },
+										{ priority: option.value }
+									);
+							}}
+							>{option.label}<span class="opt-note">{option.note}</span></button
+						>
+					{/each}
+				{/snippet}
+			</ReaderChip>
+		{/if}
+		{#if canWrite || task.start_at}
+			{@const start = shortDate(task.start_at, task.start_date, 'start')}
+			<ReaderChip
+				label={task.start_at
+					? phone
+						? start
+						: `Starts ${start}`
+					: phone
+						? 'Not set'
+						: '+ Start date'}
+				prefix={phone ? 'Start date' : undefined}
+				row={phone}
+				empty={!task.start_at}
+				title="Start date"
+				editable={canWrite}
+			>
+				{#snippet picker(close: () => void)}
+					{@render datePicker(close, task.start_at, task.start_date, (value) =>
+						setDate('start_at', value)
+					)}
+				{/snippet}
+			</ReaderChip>
+		{/if}
+		{#if canWrite || task.due_at}
+			{@const due = shortDate(task.due_at, task.due_date)}
+			<ReaderChip
+				label={task.due_at
+					? `${phone ? '' : 'Due '}${due}${overdue ? ' · overdue' : ''}`
+					: phone
+						? 'Not set'
+						: '+ Due date'}
+				prefix={phone ? 'Due date' : undefined}
+				row={phone}
+				empty={!task.due_at}
+				late={overdue}
+				title="Due date"
+				editable={canWrite}
+			>
+				{#snippet picker(close: () => void)}
+					{@render datePicker(close, task.due_at, task.due_date, (value) =>
+						setDate('due_at', value)
+					)}
+				{/snippet}
+			</ReaderChip>
+		{/if}
+	{:else if current?.goal}
+		{@const goal = current.goal}
+		{@const goalPriority = goal.props?.priority ?? null}
+		<ReaderChip
+			label={optionLabel(GOAL_STATES, goal.state_key, stateLabel(goal.state_key))}
+			prefix={phone ? 'Status' : undefined}
+			row={phone}
+			title="Status"
+			editable={canWrite}
+		>
+			{#snippet picker(close: () => void)}
+				{#each GOAL_STATES as option (option.value)}
+					<button
+						type="button"
+						class="opt ink-menu-item"
+						aria-pressed={goal.state_key === option.value}
+						onclick={() => {
+							close();
+							if (goal.state_key !== option.value)
+								void patchFacts(
+									{ state_key: option.value },
+									{ state_key: option.value }
+								);
+						}}>{option.label}</button
+					>
+				{/each}
+			{/snippet}
+		</ReaderChip>
+		{#if canWrite || goalPriority}
+			{@const priorityName = goalPriority
+				? optionLabel(GOAL_PRIORITIES, goalPriority, goalPriority)
+				: ''}
+			<ReaderChip
+				label={goalPriority
+					? phone
+						? priorityName
+						: `${priorityName} priority`
+					: phone
+						? 'Not set'
+						: '+ Priority'}
+				prefix={phone ? 'Priority' : undefined}
+				row={phone}
+				empty={!goalPriority}
+				title="Priority"
+				editable={canWrite}
+			>
+				{#snippet picker(close: () => void)}
+					{#each GOAL_PRIORITIES as option (option.value)}
+						<button
+							type="button"
+							class="opt ink-menu-item"
+							aria-pressed={goalPriority === option.value}
+							onclick={() => {
+								close();
+								if (goalPriority !== option.value)
+									void patchFacts(
+										{ priority: option.value },
+										{ props: { ...(goal.props ?? {}), priority: option.value } }
+									);
+							}}>{option.label}</button
+						>
+					{/each}
+				{/snippet}
+			</ReaderChip>
+		{/if}
+		<ReaderChip
+			label={goal.target_date
+				? phone
+					? shortDate(goal.target_date)
+					: `Target ${shortDate(goal.target_date)}`
+				: phone
+					? 'Not set'
+					: canWrite
+						? '+ Target date'
+						: 'No target date'}
+			prefix={phone ? 'Target date' : undefined}
+			row={phone}
+			empty={!goal.target_date}
+			title="Target date"
+			editable={canWrite}
+		>
+			{#snippet picker(close: () => void)}
+				{@render datePicker(close, goal.target_date, null, (value) =>
+					setDate('target_date', value)
+				)}
+			{/snippet}
+		</ReaderChip>
+	{:else if current?.plan}
+		{@const plan = current.plan}
+		{@const startDate = plan.props?.start_date ?? null}
+		{@const endDate = plan.props?.end_date ?? null}
+		{@const startDay = plainDay(startDate)}
+		{@const endDay = plainDay(endDate)}
+		<ReaderChip
+			label={optionLabel(PLAN_STATES, plan.state_key, stateLabel(plan.state_key))}
+			prefix={phone ? 'Status' : undefined}
+			row={phone}
+			title="Status"
+			editable={canWrite}
+		>
+			{#snippet picker(close: () => void)}
+				{#each PLAN_STATES as option (option.value)}
+					<button
+						type="button"
+						class="opt ink-menu-item"
+						aria-pressed={plan.state_key === option.value}
+						onclick={() => {
+							close();
+							if (plan.state_key !== option.value)
+								void patchFacts(
+									{ state_key: option.value },
+									{ state_key: option.value }
+								);
+						}}>{option.label}</button
+					>
+				{/each}
+			{/snippet}
+		</ReaderChip>
+		{#if canWrite || startDate}
+			<ReaderChip
+				label={startDate
+					? phone
+						? shortDate(startDate, startDay)
+						: `Starts ${shortDate(startDate, startDay)}`
+					: phone
+						? 'Not set'
+						: '+ Start'}
+				prefix={phone ? 'Start date' : undefined}
+				row={phone}
+				empty={!startDate}
+				title="Start date"
+				editable={canWrite}
+			>
+				{#snippet picker(close: () => void)}
+					{@render datePicker(close, startDate, startDay, (value) =>
+						setPlanDate('start_date', value)
+					)}
+				{/snippet}
+			</ReaderChip>
+		{/if}
+		<ReaderChip
+			label={endDate
+				? phone
+					? shortDate(endDate, endDay)
+					: `Ends ${shortDate(endDate, endDay)}`
+				: phone
+					? 'Not set'
+					: canWrite
+						? '+ End date'
+						: 'No end date'}
+			prefix={phone ? 'End date' : undefined}
+			row={phone}
+			empty={!endDate}
+			title="End date"
+			editable={canWrite}
+		>
+			{#snippet picker(close: () => void)}
+				{@render datePicker(close, endDate, endDay, (value) =>
+					setPlanDate('end_date', value)
+				)}
+			{/snippet}
+		</ReaderChip>
+	{:else if current?.milestone}
+		{@const milestone = current.milestone}
+		<ReaderChip
+			label={optionLabel(MILESTONE_STATES, milestone.state_key, stateLabel(milestone.state_key))}
+			prefix={phone ? 'Status' : undefined}
+			row={phone}
+			title="Status"
+			editable={canWrite}
+		>
+			{#snippet picker(close: () => void)}
+				{#each MILESTONE_STATES as option (option.value)}
+					<button
+						type="button"
+						class="opt ink-menu-item"
+						aria-pressed={milestone.state_key === option.value}
+						onclick={() => {
+							close();
+							if (milestone.state_key !== option.value)
+								void patchFacts(
+									{ state_key: option.value },
+									{ state_key: option.value }
+								);
+						}}>{option.label}</button
+					>
+				{/each}
+			{/snippet}
+		</ReaderChip>
+		<ReaderChip
+			label={milestone.due_at
+				? phone
+					? shortDate(milestone.due_at, milestone.due_date)
+					: `Due ${shortDate(milestone.due_at, milestone.due_date)}`
+				: phone
+					? 'Not set'
+					: canWrite
+						? '+ Due date'
+						: 'No due date'}
+			prefix={phone ? 'Due date' : undefined}
+			row={phone}
+			empty={!milestone.due_at}
+			title="Due date"
+			editable={canWrite}
+		>
+			{#snippet picker(close: () => void)}
+				{@render datePicker(close, milestone.due_at, milestone.due_date, (value) =>
+					setDate('due_at', value)
+				)}
+			{/snippet}
+		</ReaderChip>
+	{/if}
+{/snippet}
+
+<!-- Phones: the facts as one quiet, read-only line under the title. Changing them is in Details. -->
+{#snippet factSummary()}
+	{@const parts = summaryParts}
+	{#if parts.length}
+		<p class="summary" aria-label="{word} facts">
+			{#each parts as part, index (index)}
+				<span class={part.tone}>{part.text}</span>
+			{/each}
+		</p>
+	{/if}
+{/snippet}
+
+<!-- Everything this item is linked to, in the work's order, at the end of the item. -->
+{#snippet connected()}
+	<section class="connected" aria-label="Connected">
+		<div class="task-docs-head">
+			<h4 class="sec-title">Connected</h4>
+			{#if current?.task && canWrite}
+				<button
+					type="button"
+					class="dk-action dk-action-sm"
+					onclick={() => (detailEditor = 'task-doc')}
+				>
+					<FilePlus class="h-3.5 w-3.5" /> New doc
+				</button>
+			{/if}
+		</div>
+		{#key `${key}:${linksTick}`}
+			<LinkedEntities
+				sourceId={item.id}
+				sourceKind={item.kind}
+				{projectId}
+				readOnly={!canWrite}
+				onEntityClick={openLinked}
+				onLinksChanged={detailsChanged}
+			/>
+		{/key}
+	</section>
+{/snippet}
+
 <!-- Phones open Details from the item's fact row; wider screens use the side tab. -->
 {#snippet phoneDetailsChip()}
 	{#if phone && current && !isTable}
@@ -1970,31 +2190,33 @@
 	{/if}
 {/snippet}
 
+<!-- Moving and removing sit at the end of the item, apart from everything you read and edit. -->
 {#snippet removeControl()}
-	{#if onMove && canWrite && current && !phone && (item.kind === 'document' || item.kind === 'task')}
-		{@const kind = item.kind}
-		<button
-			type="button"
-			class="move"
-			disabled={leaving}
-			onclick={(event) => onMove({ kind, id: item.id }, event.currentTarget)}
-			title="Move this {word} to another project. You can undo it for a few seconds."
-		>
-			<FolderInput class="h-3.5 w-3.5" />
-			Move
-		</button>
-	{/if}
 	{#if canWrite && current}
-		<button
-			type="button"
-			class="remove"
-			disabled={leaving}
-			onclick={() => void removeItem()}
-			title="{removal.label} this {word}. You can undo it for a few seconds."
-		>
-			<Trash2 class="h-3.5 w-3.5" />
-			{removal.label}
-		</button>
+		<div class="item-end">
+			{#if onMove && !phone && (item.kind === 'document' || item.kind === 'task')}
+				{@const kind = item.kind}
+				<button
+					type="button"
+					class="move"
+					disabled={leaving}
+					onclick={(event) => onMove({ kind, id: item.id }, event.currentTarget)}
+					title="Move this {word} to another project. You can undo it for a few seconds."
+				>
+					<FolderInput class="h-3.5 w-3.5" aria-hidden="true" />
+					Move to another project
+				</button>
+			{/if}
+			<button
+				type="button"
+				class="remove"
+				disabled={leaving}
+				onclick={() => (confirmingRemove = true)}
+			>
+				<Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+				{removal.label} this {word}
+			</button>
+		</div>
 	{/if}
 {/snippet}
 
@@ -2154,6 +2376,22 @@
 	{/await}
 {/if}
 
+{#if confirmingRemove && current && !isTable}
+	<EntityRemoveConfirm
+		kind={item.kind}
+		id={item.id}
+		{projectId}
+		name={title}
+		action={removal.label === 'Archive' ? 'Archive' : 'Delete'}
+		undoable
+		onconfirm={() => {
+			confirmingRemove = false;
+			void removeItem();
+		}}
+		oncancel={() => (confirmingRemove = false)}
+	/>
+{/if}
+
 {#if (detailEditor === 'document' && current?.doc) || (detailEditor === 'task-doc' && current?.task)}
 	{#await import('$lib/components/ontology/DocumentModal.svelte') then { default: DocumentModal }}
 		<DocumentModal
@@ -2162,7 +2400,10 @@
 			taskId={detailEditor === 'task-doc' ? (current?.task?.id ?? null) : null}
 			documentId={detailEditor === 'document' ? (current?.doc?.id ?? null) : null}
 			onClose={() => (detailEditor = null)}
-			onSaved={detailsChanged}
+			onSaved={() => {
+				if (detailEditor === 'task-doc') linksTick += 1;
+				detailsChanged();
+			}}
 			onDeleted={() => {
 				detailEditor = null;
 				onChanged();
@@ -2412,12 +2653,8 @@
 		font-size: 12px;
 		color: hsl(var(--muted-foreground));
 	}
-	/* Sized and drawn like the fact chips beside it, pinned to the row's right
-	   edge so it reads as a panel control, not another fact. The doc row nests
-	   its facts inside .lead, so that inner row stretches to give it room. */
-	.facts:has(> .details-chip) {
-		flex: 1 1 auto;
-	}
+	/* Sized and drawn like the fact chips, pinned to the row's right edge so it
+	   reads as a panel control, not another fact. */
 	.details-chip {
 		position: relative;
 		display: inline-flex;
@@ -2648,37 +2885,12 @@
 		font-weight: 500;
 		color: hsl(var(--foreground));
 	}
-	.task-docs ul {
-		display: grid;
-		gap: 2px;
-	}
-	.task-docs li button {
-		display: flex;
-		width: 100%;
-		min-height: 40px;
-		align-items: center;
-		gap: 10px;
-		border-radius: 8px;
-		padding: 6px 8px;
-		text-align: left;
-		font-size: 14px;
-		color: hsl(var(--foreground));
-		transition: background-color var(--motion-hover) var(--ease-out);
-	}
-	.task-docs li button:hover {
-		background: hsl(var(--muted));
-	}
-	.task-docs li button:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: -2px;
-	}
 	.task-docs .dk-tag {
 		margin-left: auto;
 	}
 	/* Fingers: the plain-text buttons in the body get a full 44px row. */
 	@media (pointer: coarse) {
-		.add-words,
-		.task-docs li button {
+		.add-words {
 			min-height: 44px;
 		}
 	}
@@ -2819,45 +3031,140 @@
 		gap: 4px 16px;
 		margin-left: auto;
 	}
-	/* Move and Archive/Delete beside the item's state. */
-	.lead .move,
-	.lead .remove {
+	/* The end of the item: Move (wide screens) and Archive/Delete, each a full-size,
+	   plainly named button, apart from the facts and text above. */
+	.item-end {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 24px;
+		border-top: 1px solid hsl(var(--border));
+		padding-top: 16px;
+	}
+	.item-end .move,
+	.item-end .remove {
 		position: relative;
 		display: inline-flex;
-		flex: none;
 		align-items: center;
 		gap: 6px;
-		min-height: 36px;
+		min-height: 40px;
 		border: 1px solid hsl(var(--border-strong));
 		border-radius: 8px;
-		padding: 0 12px;
-		font-size: 12px;
+		padding: 0 14px;
+		font-size: 13px;
 		font-weight: 500;
 		color: hsl(var(--muted-foreground));
 		transition:
 			background-color var(--motion-hover) var(--ease-out),
 			color var(--motion-hover) var(--ease-out);
 	}
-	/* Beside chips (a doc's or goal's facts) they match their height. */
-	.lead:not(:has(.states)) .move,
-	.lead:not(:has(.states)) .remove {
-		min-height: 28px;
+	.item-end .remove {
+		border-color: hsl(var(--destructive) / 0.6);
+		color: hsl(var(--destructive));
+	}
+	.phone .item-end .remove {
+		flex: 1;
+		justify-content: center;
+		min-height: 44px;
+	}
+	/* Phones: the header wraps so the facts row sits under the title, full width. */
+	.phone .dk-pane-head {
+		flex-wrap: wrap;
+	}
+	.phone-facts {
+		flex: 1 0 100%;
+		margin: 2px 0 0;
+		/* The header runs closer to the edge than the body; line the trash can up with the text. */
+		padding-right: 8px;
+		gap: 8px;
+	}
+	.summary {
+		display: flex;
+		min-width: 0;
+		flex: 1 1 auto;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px 0;
+		margin: 0;
+		font-size: 13px;
+		color: hsl(var(--muted-foreground));
+	}
+	.summary > span + span::before {
+		content: '·';
+		margin: 0 6px;
+		color: hsl(var(--muted-foreground) / 0.6);
+	}
+	.summary .state {
+		font-weight: 600;
+		color: hsl(var(--foreground));
+	}
+	.summary .late {
+		color: hsl(var(--desk-overdue));
+	}
+	/* Phone Details opens on the item's own facts, as settings rows. */
+	.fact-editors {
+		display: grid;
+		padding: 4px 16px 12px;
+	}
+	.rename-row {
+		display: flex;
+		min-height: 48px;
+		align-items: center;
+		gap: 8px;
+		border-bottom: 1px solid hsl(var(--border));
+		padding: 0 4px;
+		text-align: left;
+		color: hsl(var(--foreground));
+	}
+	.rename-row .label {
+		flex: none;
+		font-size: 14px;
+		color: hsl(var(--muted-foreground));
+	}
+	.rename-row .value {
+		min-width: 0;
+		flex: 1;
+		text-align: right;
+		font-size: 14px;
+	}
+	.info-row {
+		display: flex;
+		min-height: 48px;
+		align-items: center;
+		gap: 8px;
+		border-bottom: 1px solid hsl(var(--border));
+		padding: 0 4px;
+		font-size: 14px;
+	}
+	.info-row .label {
+		flex: 1;
+		color: hsl(var(--muted-foreground));
+	}
+	.info-row .value {
+		color: hsl(var(--foreground));
+	}
+	.rename-row:active {
+		background: hsl(var(--muted));
+	}
+	/* What the item is linked to, after its text. */
+	.connected {
+		display: grid;
+		gap: 8px;
+		margin-top: 24px;
 	}
 	/* Move is neutral on hover. */
-	.lead .move:hover:not(:disabled) {
+	.item-end .move:hover:not(:disabled) {
 		background: hsl(var(--muted));
 		color: hsl(var(--foreground));
 	}
 	/* Neutral surface on hover; the red text alone says it removes. */
-	.lead .remove:hover:not(:disabled) {
+	.item-end .remove:hover:not(:disabled) {
 		background: hsl(var(--muted));
 		color: hsl(var(--destructive));
 	}
 	/* Fingers (a tablet at full width): a 44px target around them; they look the same.
 	   The phone-sized details chip gets the same. */
 	@media (pointer: coarse) {
-		.lead .move::after,
-		.lead .remove::after,
 		.details-chip::after {
 			content: '';
 			position: absolute;

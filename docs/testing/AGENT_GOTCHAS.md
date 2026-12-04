@@ -148,6 +148,11 @@
 
 ## Database and migrations
 
+- **`pnpm db:rehearse` fails with "No route to host"** on `db.<ref>.supabase.co` when the network has
+  no IPv6 (the direct database host is IPv6-only; seen 2026-12-04). `supabase db query --linked`
+  can fail the same session with a 403 `database_write` login-role error. Neither is the migration's
+  fault: leave it unapplied, say so, and rehearse from a network with IPv6.
+
 - If `supabase db query --linked` reports `failed to parse environment file: .env`, run it
   from a temporary directory with the repo's `project-ref`, `linked-project.json`, and
   `pooler-url` copied into its `supabase/.temp/`. Pass the SQL file by absolute path. For

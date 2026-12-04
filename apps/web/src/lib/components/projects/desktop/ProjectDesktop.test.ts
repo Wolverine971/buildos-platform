@@ -1,10 +1,11 @@
 // apps/web/src/lib/components/projects/desktop/ProjectDesktop.test.ts
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { flushSync } from 'svelte';
+import { flushSync, tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectListSummary } from '../project-list';
 import WorkspaceWithNavigation from '$lib/components/layout/__fixtures__/WorkspaceWithNavigation.svelte';
+import { openContextChat } from '$lib/components/agent/open-context-chat';
 
 const mocks = vi.hoisted(() => ({
 	beforeNavigate: [] as ((navigation: unknown) => void)[],
@@ -614,14 +615,16 @@ describe('ProjectDesktop', () => {
 		expect(option.textContent).toContain('Wayne Strategies holds projects');
 	});
 
-	it('opens header chat for the visible card as you switch projects and return to Workspace', async () => {
+	// The page's chat buttons (no longer the top bar's) ask the app shell to open the chat
+	// about what is on screen: the open card's project, otherwise the whole Workspace.
+	it('opens the page chat for the visible card as you switch projects and return to Workspace', async () => {
 		const projects = [...PROJECTS, project('loose', 'Workspace', { kind: 'workspace' })];
 		render(WorkspaceWithNavigation, { projects });
-		const header = within(screen.getByRole('navigation'));
-		const open = async (label: string) => {
-			await fireEvent.click(
-				await header.findByRole('button', { name: `Open ${label} chat` })
-			);
+		await screen.findByRole('navigation');
+		const open = async (_scope: 'Workspace' | 'Project') => {
+			// Let the page settle on what it shows (the card, or none) before asking.
+			await tick();
+			openContextChat();
 			return screen.findByRole('dialog', { name: 'Chat' });
 		};
 		const minimize = (chat: HTMLElement) =>
@@ -827,8 +830,8 @@ describe('ProjectDesktop', () => {
 		);
 		expect(rows.indexOf('t1')).toBeLessThan(rows.indexOf('t2'));
 		expect(screen.getByRole('button', { name: /^Done\s*1$/ })).toBeTruthy();
-		// Archive sits beside the states now, with a trash can.
-		expect(screen.getByRole('button', { name: 'Archive' })).toBeTruthy();
+		// Archive sits at the end of the task.
+		expect(screen.getByRole('button', { name: 'Archive this task' })).toBeTruthy();
 
 		// The reader's brain bolt opens the full chat window about the task.
 		await fireEvent.click(screen.getByRole('button', { name: 'Chat about this task' }));

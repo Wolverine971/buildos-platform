@@ -22,11 +22,16 @@
 		entity: LinkedEntity;
 		config: EntitySectionConfig;
 		editing?: boolean;
+		/** Steps in from the row above: goal › milestone › plan › task. */
+		depth?: number;
+		/** First of the rows that sit apart (risks, documents). */
+		divider?: boolean;
 		onRemove?: (entity: LinkedEntity, kind: EntityKind) => void;
 		onClick?: (kind: EntityKind, id: string) => void;
 	}
 
-	let { entity, config, editing = false, onRemove, onClick }: Props = $props();
+	let { entity, config, editing = false, depth = 0, divider = false, onRemove, onClick }: Props =
+		$props();
 
 	const kind = $derived(config.kind);
 	const Icon = $derived(ENTITY_KIND_ICONS[config.kind]);
@@ -66,7 +71,14 @@
 	}
 </script>
 
-<li {@attach staggerIn()} class="group flex items-center gap-1 pr-1.5">
+<li
+	{@attach staggerIn()}
+	class="group flex items-center gap-1 pr-1.5 {divider ? 'mt-1 border-t border-border/60 pt-1' : ''}"
+	style:padding-left={depth > 0 ? `${depth * 18}px` : null}
+>
+	{#if depth > 0}
+		<span class="ladder-elbow" aria-hidden="true"></span>
+	{/if}
 	<button
 		type="button"
 		class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring pressable"
@@ -99,3 +111,17 @@
 		</button>
 	{/if}
 </li>
+
+<style>
+	/* A small elbow from the row above, so each step reads as sitting under it. */
+	.ladder-elbow {
+		width: 8px;
+		height: 12px;
+		margin-top: -12px;
+		margin-right: -6px;
+		flex: none;
+		border-left: 1px solid hsl(var(--border-strong));
+		border-bottom: 1px solid hsl(var(--border-strong));
+		border-bottom-left-radius: 4px;
+	}
+</style>

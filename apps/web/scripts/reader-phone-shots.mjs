@@ -131,7 +131,11 @@ const tQr = await task('Build QR codes for the flyers', {
 	description: 'One code per flyer so we can see which spot works. Link to the booking page.'
 });
 const tEmail = await task('Write the launch email', { state_key: 'in_progress', due_at: day(10) });
-const tDone = await task('Claim the listings', { state_key: 'done' });
+const tDone = await task('Claim the listings', {
+	state_key: 'done',
+	due_at: day(-3),
+	completed_at: day(-1)
+});
 const doc = await one('onto_documents', {
 	title: 'Holiday video idea: the ensemble cut',
 	type_key: 'document.default',
@@ -172,7 +176,9 @@ const { error: edgeError } = await admin
 		edge('plan', plan, 'has_task', 'task', tQr),
 		edge('plan', plan, 'has_task', 'task', tEmail),
 		edge('plan', plan, 'has_task', 'task', tDone),
-		edge('task', tQr, 'targets_milestone', 'milestone', milestone)
+		edge('task', tQr, 'targets_milestone', 'milestone', milestone),
+		edge('task', tQr, 'task_has_document', 'document', doc2),
+		edge('goal', goal, 'has_document', 'document', doc)
 	]);
 if (edgeError) throw new Error(`edges: ${edgeError.message}`);
 await dropQueuedJobs(admin, owner.userId, startedAt);
@@ -219,8 +225,8 @@ async function toEnd() {
 	await reader().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
 }
 async function bigger() {
-	const expand = page.getByRole('button', { name: 'Expand', exact: true });
-	if (await expand.isVisible().catch(() => false)) await expand.click();
+	// Tap the handle, as a finger would (there is no arrow button any more).
+	await page.locator('.reader .grab').first().click();
 }
 
 async function readerSet(kind, id, heading, label, { edit = false } = {}) {
@@ -230,6 +236,11 @@ async function readerSet(kind, id, heading, label, { edit = false } = {}) {
 	await shot(`${label}-opens`);
 	await bigger();
 	await shot(`${label}-full-height`);
+	await page
+		.getByText(/Loading links/)
+		.first()
+		.waitFor({ state: 'detached', timeout: 15000 })
+		.catch(() => {});
 	await toEnd();
 	await shot(`${label}-end`);
 	const details = page.getByRole('button', { name: 'Details', exact: true });
@@ -240,11 +251,38 @@ async function readerSet(kind, id, heading, label, { edit = false } = {}) {
 			.getByRole('complementary', { name: 'Details' })
 			.waitFor({ timeout: 15000 })
 			.catch(() => {});
+		await page
+			.getByText(/Loading (links|collaborators)/)
+			.first()
+			.waitFor({ state: 'detached', timeout: 15000 })
+			.catch(() => {});
 		await shot(`${label}-details`);
+		// Facts change here: open the Status row's picker.
+		const status = page.getByRole('button', { name: /^Status: / });
+		if (await status.first().isVisible().catch(() => false)) {
+			await status.first().click();
+			await shot(`${label}-details-status`);
+			await page.keyboard.press('Escape');
+			await page.waitForTimeout(300);
+		}
 		await page
 			.getByRole('button', { name: /^Back to / })
 			.click()
 			.catch(() => {});
+	}
+	// Archive / Delete sits at the end and asks first, listing what it is connected to.
+	const removeButton = page.getByRole('button', { name: /^(Archive|Delete) this / }).first();
+	if (await removeButton.isVisible().catch(() => false)) {
+		await removeButton.scrollIntoViewIfNeeded();
+		await shot(`${label}-remove-button`);
+		await removeButton.click();
+		await page
+			.getByText(/Checking what it's connected to/)
+			.waitFor({ state: 'detached', timeout: 15000 })
+			.catch(() => {});
+		await shot(`${label}-remove-confirm`);
+		await page.getByRole('button', { name: 'Cancel' }).last().click();
+		await page.waitForTimeout(400);
 	}
 	if (edit) {
 		await page
@@ -274,7 +312,7 @@ try {
 	await readerSet('plan', plan, /Outreach plan/, 'plan');
 	await readerSet('milestone', milestone, /Soft launch/, 'milestone');
 
-	// Archive from the state row: the doc slides off and the toast offers Undo.
+	// Archive from the end of the doc, through the confirm: it slides off, the toast offers Undo.
 	await fresh(`/projects?open=document:${doc2}`);
 	await page
 		.getByRole('heading', { name: /Flyer copy/ })
@@ -282,9 +320,10 @@ try {
 		.waitFor({ timeout: 90000 });
 	await page.waitForTimeout(1500);
 	await page
-		.getByRole('button', { name: /^(Archive|Delete)$/ })
+		.getByRole('button', { name: /^(Archive|Delete) this / })
 		.first()
 		.click();
+	await page.getByRole('button', { name: 'Archive doc' }).click();
 	await page.waitForTimeout(1200);
 	await shot('after-archive');
 } catch (error) {

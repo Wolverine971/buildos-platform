@@ -67,6 +67,8 @@
 		type OpenKind
 	} from '$lib/components/workspace/find-model';
 	import { seedChatProjectTiles } from '$lib/components/chat/project-selector-browser';
+	import { openContextChat } from '$lib/components/agent/open-context-chat';
+	import { warmAgentChatModal } from '$lib/components/agent/load-agent-chat-modal';
 	import type { ReaderItem } from '$lib/components/projects/desktop/reader-model';
 	import { stashCardArrival } from '$lib/components/projects/desktop/card-arrival';
 	import {
@@ -1178,6 +1180,31 @@
 				<div
 					class="col-start-2 row-start-1 flex items-center gap-1.5 sm:gap-2 lg:col-start-3"
 				>
+					<!-- Chat about the whole Workspace. An open project's card has its own bolt
+					     (chat about that project), so this one steps aside while a card is open. -->
+					{#if !desktopCardOpen}
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={openContextChat}
+							onpointerenter={warmAgentChatModal}
+							onfocus={warmAgentChatModal}
+							ontouchstart={warmAgentChatModal}
+							class="shrink-0 gap-1.5 px-1 text-xs sm:pl-1.5 sm:pr-3 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1"
+							aria-label="Open Workspace chat"
+							title="Chat about your Workspace"
+						>
+							<img
+								src="/brain-bolt.webp"
+								alt=""
+								class="h-6 w-6 shrink-0 rounded object-cover"
+								width="24"
+								height="24"
+								decoding="async"
+							/>
+							<span class="hidden sm:inline">Workspace chat</span>
+						</Button>
+					{/if}
 					<Button
 						variant="outline"
 						size="sm"

@@ -204,11 +204,17 @@ describe('DesktopReader on Today', () => {
 		expect(screen.getByRole('heading', { name: /Ship the phone Today/ })).toBeInTheDocument();
 	});
 
-	it('archives from the bottom left: the task leaves at once and the reader moves on', async () => {
+	it('archives from the end of the task, after a confirm that lists what it is connected to', async () => {
 		const { onStep } = renderReader();
 
 		await screen.findByRole('heading', { name: 'Plan' });
-		await fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Archive this task' }));
+		// Nothing happens until the confirm says so.
+		expect(removedIds.has('t1')).toBe(false);
+		const confirm = await screen.findByRole('alertdialog', { name: /Archive this task\?/ });
+		expect(confirm).toHaveTextContent('Ship the phone Today');
+		await waitFor(() => expect(confirm).toHaveTextContent('Not connected to anything.'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Archive task' }));
 
 		expect(removedIds.has('t1')).toBe(true);
 		await waitFor(() => expect(onStep).toHaveBeenCalledWith('t2'));
@@ -238,7 +244,10 @@ describe('DesktopReader on Today', () => {
 			panel
 		);
 		expect(panel).toHaveTextContent("Doesn't repeat");
-		for (const section of ['Linked items', 'Comments', 'Activity', 'Images']) {
+		// Links moved out of Details to the end of the item ("Connected").
+		expect(screen.queryByRole('button', { name: /Linked items/ })).not.toBeInTheDocument();
+		expect(screen.getByRole('region', { name: 'Connected' })).toBeInTheDocument();
+		for (const section of ['Comments', 'Activity', 'Images']) {
 			expect(screen.getByRole('button', { name: new RegExp(section) })).toBeInTheDocument();
 		}
 		expect(screen.getByRole('button', { name: 'Open the full editor' })).toBeInTheDocument();
@@ -251,14 +260,33 @@ describe('DesktopReader on Today', () => {
 		expect(screen.getByRole('button', { name: 'Expand details' })).toBe(detailsTab);
 	}, 15000);
 
-	it('on a phone, has no bottom bar: Archive sits by the state, Next at the end', async () => {
+	it('on a phone: read-only facts up top, edits in Details, links at the end, no bottom bar', async () => {
 		const { onStep } = renderReader({ phone: true, listShown: false, pageLink: false });
 		await screen.findByRole('heading', { name: 'Plan' });
 		expect(screen.queryByRole('navigation', { name: 'task actions' })).not.toBeInTheDocument();
 		// Chat and Close live only in the header now.
 		expect(screen.getAllByRole('button', { name: /Chat about this task/ })).toHaveLength(1);
 		expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1);
-		expect(screen.getByRole('button', { name: /Archive|Delete/ })).toBeInTheDocument();
+		// Archive sits at the end of the task, away from Details, and asks first.
+		expect(screen.getByRole('button', { name: 'Archive this task' })).toBeInTheDocument();
+		// No up/down arrow in the header: the handle sizes the sheet.
+		expect(screen.getAllByRole('button', { name: 'Expand' })).toHaveLength(1);
+		// The facts read as one quiet line under the title; nothing up top is a control.
+		expect(screen.queryByRole('group', { name: 'Task state' })).not.toBeInTheDocument();
+		expect(screen.getByLabelText('task facts')).toHaveTextContent(/^In progress.*High/);
+		expect(screen.queryByRole('button', { name: /^Status: / })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /^Rename this task/ })).not.toBeInTheDocument();
+		// Links sit at the end of the task, not as "Affected work" or "Docs for this task".
+		expect(screen.getByRole('region', { name: 'Connected' })).toBeInTheDocument();
+		expect(screen.queryByText('Affected work')).not.toBeInTheDocument();
+		expect(screen.queryByText('Docs for this task')).not.toBeInTheDocument();
+		// Details is where they change: name, status, priority, dates.
+		await fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+		const editors = screen.getByRole('group', { name: 'task facts' });
+		expect(editors).toHaveTextContent('Name');
+		await fireEvent.click(screen.getByRole('button', { name: /^Status: / }));
+		expect(screen.getByRole('dialog', { name: 'Status' })).toHaveTextContent('In progress');
+		await fireEvent.click(screen.getByRole('button', { name: 'Back to task' }));
 		const walk = screen.getByRole('navigation', { name: 'Walk the list' });
 		expect(walk).toHaveTextContent('1 / 2');
 		await fireEvent.click(screen.getByRole('button', { name: 'Next task' }));

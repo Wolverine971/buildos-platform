@@ -12,6 +12,8 @@
 	let {
 		label,
 		title,
+		prefix,
+		row = false,
 		late = false,
 		empty = false,
 		editable = true,
@@ -21,6 +23,10 @@
 		label: string;
 		/** What the chip changes, for screen readers and the tooltip ("Due date"). */
 		title: string;
+		/** A muted lead-in before the value ("Status:"), shown but not read twice. */
+		prefix?: string;
+		/** A full-width settings row (phone Details): prefix as the label on the left. */
+		row?: boolean;
 		late?: boolean;
 		/** Nothing set yet: the chip reads as an invitation ("+ Due date"). */
 		empty?: boolean;
@@ -62,11 +68,12 @@
 </script>
 
 {#if editable}
-	<span class="wrap" bind:this={wrap} onkeydown={keydown} role="presentation">
+	<span class="wrap" class:row bind:this={wrap} onkeydown={keydown} role="presentation">
 		<button
 			bind:this={button}
 			type="button"
 			class="chip"
+			class:row
 			class:late
 			class:empty
 			aria-haspopup="dialog"
@@ -76,7 +83,8 @@
 			{disabled}
 			onclick={toggle}
 		>
-			<span class="truncate">{label}</span>
+			{#if prefix}<span class="prefix font-sans" aria-hidden="true">{prefix}</span>{/if}
+			<span class="value truncate">{label}</span>
 			<ChevronDown class="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
 		</button>
 		{#if open}
@@ -86,10 +94,18 @@
 		{/if}
 	</span>
 {:else}
-	<span class="chip static" class:late>{label}</span>
+	<span class="chip static" class:row class:late
+		>{#if prefix}<span class="prefix font-sans">{prefix}</span>{/if}{label}</span
+	>
 {/if}
 
 <style>
+	.prefix {
+		color: hsl(var(--muted-foreground));
+	}
+	.chip.static .prefix {
+		margin-right: 4px;
+	}
 	.wrap {
 		position: relative;
 		display: inline-flex;
@@ -136,6 +152,43 @@
 	}
 	.chip.late {
 		color: hsl(var(--desk-overdue));
+	}
+	/* Phone Details: a full-width settings row, label left, value and chevron right. */
+	.wrap.row {
+		display: flex;
+		width: 100%;
+	}
+	.chip.row {
+		width: 100%;
+		min-height: 48px;
+		gap: 8px;
+		border: 0;
+		border-bottom: 1px solid hsl(var(--border));
+		border-radius: 0;
+		padding: 0 4px;
+		font-size: 13px;
+		color: hsl(var(--foreground));
+	}
+	.chip.row .prefix {
+		flex: 1;
+		font-size: 14px;
+		text-align: left;
+	}
+	.chip.row.empty {
+		border-bottom-style: solid;
+	}
+	.chip.row.empty .value {
+		color: hsl(var(--muted-foreground));
+	}
+	.chip.row.static {
+		border-color: hsl(var(--border));
+	}
+	.chip.row.static .prefix {
+		margin-right: auto;
+	}
+	.wrap.row .pop {
+		left: auto;
+		right: 0;
 	}
 	/* The panel and rows are .ink-menu / .ink-menu-item; this keeps the place and width. */
 	.pop {

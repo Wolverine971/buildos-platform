@@ -394,6 +394,18 @@ export async function loadProjectGraphData(
 				})
 			: edgeRows;
 
+	const liveEdges = withoutDeadEnds(filteredEdges, {
+		plan: shouldFetch('plan') ? asRows<OntoPlan>(plansResult.data) : null,
+		task: shouldFetch('task') ? taskRows : null,
+		goal: shouldFetch('goal') ? asRows<OntoGoal>(goalsResult.data) : null,
+		milestone: shouldFetch('milestone') ? asRows<OntoMilestone>(milestonesResult.data) : null,
+		document: shouldFetch('document') ? asRows<OntoDocument>(documentsResult.data) : null,
+		requirement: shouldFetch('requirement')
+			? asRows<OntoRequirement>(requirementsResult.data)
+			: null,
+		risk: shouldFetch('risk') ? asRows<OntoRisk>(risksResult.data) : null
+	});
+
 	return {
 		project: sanitizeProjectForClient(asRow<OntoProject>(projectResult.data)),
 		plans: asRows<OntoPlan>(plansResult.data),
@@ -405,8 +417,29 @@ export async function loadProjectGraphData(
 		metrics: asRows<OntoMetric>(metricsResult.data),
 		sources: asRows<OntoSource>(sourcesResult.data),
 		risks: asRows<OntoRisk>(risksResult.data),
-		edges: filteredEdges
+		edges: liveEdges
 	};
+}
+
+/**
+ * Links to a deleted item are kept on purpose (a restore brings them back; the 30-day purge
+ * removes them), so readers skip them. The graph drops any edge whose end is a kind it loaded
+ * live rows for but that id is not among them. A kind it did not load, or a list that may
+ * have hit the row cap, keeps its edges: absence there proves nothing.
+ */
+const GRAPH_ROW_CAP = 1000;
+export function withoutDeadEnds(
+	edges: OntoEdge[],
+	loaded: Partial<Record<string, ReadonlyArray<{ id: string }> | null>>
+): OntoEdge[] {
+	const live = new Map<string, Set<string>>();
+	for (const [kind, rows] of Object.entries(loaded)) {
+		if (!rows || rows.length >= GRAPH_ROW_CAP) continue;
+		live.set(kind, new Set(rows.map((row) => row.id)));
+	}
+	if (live.size === 0) return edges;
+	const alive = (kind: string, id: string) => !live.has(kind) || live.get(kind)!.has(id);
+	return edges.filter((edge) => alive(edge.src_kind, edge.src_id) && alive(edge.dst_kind, edge.dst_id));
 }
 
 /**
@@ -569,7 +602,19 @@ export async function loadMultipleProjectGraphs(
 	const metricsByProject = groupByProjectId(asRows<OntoMetric>(metricsResult.data));
 	const sourcesByProject = groupByProjectId(asRows<OntoSource>(sourcesResult.data));
 	const risksByProject = groupByProjectId(asRows<OntoRisk>(risksResult.data));
-	const edgesByProject = groupByProjectId(filteredEdges);
+	const edgesByProject = groupByProjectId(
+		withoutDeadEnds(filteredEdges, {
+			plan: shouldFetch('plan') ? asRows<OntoPlan>(plansResult.data) : null,
+			task: shouldFetch('task') ? tasksData : null,
+			goal: shouldFetch('goal') ? asRows<OntoGoal>(goalsResult.data) : null,
+			milestone: shouldFetch('milestone') ? asRows<OntoMilestone>(milestonesResult.data) : null,
+			document: shouldFetch('document') ? asRows<OntoDocument>(documentsResult.data) : null,
+			requirement: shouldFetch('requirement')
+				? asRows<OntoRequirement>(requirementsResult.data)
+				: null,
+			risk: shouldFetch('risk') ? asRows<OntoRisk>(risksResult.data) : null
+		})
+	);
 
 	// Build result map
 	const result = new Map<string, ProjectGraphData>();

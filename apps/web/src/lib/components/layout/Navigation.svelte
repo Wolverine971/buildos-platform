@@ -1,6 +1,5 @@
 <!-- apps/web/src/lib/components/layout/Navigation.svelte -->
 <script lang="ts">
-	import BuildOSLogo from './BuildOSLogo.svelte';
 	import { publicStartCta } from '$lib/constants/brand';
 	import { page } from '$app/state';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
@@ -73,9 +72,9 @@
 	import { aiInboxPerformance } from '$lib/utils/ai-inbox-performance';
 	import {
 		loadAgentChatModal,
-		preloadAgentChatModal,
-		warmAgentChatModal
+		preloadAgentChatModal
 	} from '$lib/components/agent/load-agent-chat-modal';
+	import { OPEN_CONTEXT_CHAT_EVENT } from '$lib/components/agent/open-context-chat';
 
 	type Props = {
 		user: any | null;
@@ -199,16 +198,6 @@
 		if (page.url.searchParams.get('itemType') !== 'braindump') return null;
 		const id = page.url.searchParams.get('id');
 		return id && id.trim() ? id : null;
-	});
-
-	// Context-aware label for the chat launcher button. The global context is
-	// "Workspace chat" for users (tasker 146: relabel, the internal type stays global).
-	const chatLabel = $derived.by((): string => {
-		if (taskFocus) return 'Task chat';
-		if (projectChat.contextType === 'project') return 'Project chat';
-		if (currentPath.startsWith('/briefs')) return 'Brief chat';
-		if (currentPath.startsWith('/dashboard/calendar')) return 'Calendar chat';
-		return 'Workspace chat';
 	});
 
 	const navItems = [
@@ -837,6 +826,7 @@
 		document.addEventListener('click', handleClickOutside);
 		window.addEventListener('scroll', handleScroll, { passive: true });
 		window.addEventListener('buildos:open-agent-chat', handleOpenAgentChatEvent);
+		window.addEventListener(OPEN_CONTEXT_CHAT_EVENT, handleOpenChat);
 		window.addEventListener('buildos:open-ai-inbox', handleOpenAiInboxEvent);
 		window.addEventListener('buildos:chat-session-dismissed', handleChatSessionDismissedEvent);
 		document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -854,6 +844,7 @@
 			document.removeEventListener('click', handleClickOutside);
 			window.removeEventListener('scroll', handleScroll);
 			window.removeEventListener('buildos:open-agent-chat', handleOpenAgentChatEvent);
+			window.removeEventListener(OPEN_CONTEXT_CHAT_EVENT, handleOpenChat);
 			window.removeEventListener('buildos:open-ai-inbox', handleOpenAiInboxEvent);
 			window.removeEventListener(
 				'buildos:chat-session-dismissed',
@@ -1045,41 +1036,6 @@
 							</span>
 						{/if}
 					</button>
-
-					<!-- Agent Chat Button -->
-					<Button
-						variant="outline"
-						size="sm"
-						onclick={handleOpenChat}
-						onpointerenter={warmAgentChatModal}
-						onpointerdown={warmAgentChatModal}
-						onfocus={warmAgentChatModal}
-						class={`relative flex items-center justify-center gap-2 h-9 min-h-9 min-w-9 px-1.5 xl:px-3 rounded-lg font-medium text-xs md:text-sm group border border-border tx tx-grain tx-weak shadow-ink hover:border-border ${navMotion} ${showChatModal ? 'text-foreground bg-muted hover:bg-muted hover:text-foreground' : 'text-muted-foreground bg-card hover:bg-muted hover:text-foreground'}`}
-						aria-label={$workingAgentRunCount > 0 && !showChatModal
-							? `Open ${chatLabel}. ${$workingAgentRunCount} agent${$workingAgentRunCount === 1 ? '' : 's'} working in the background`
-							: `Open ${chatLabel}`}
-						title={chatLabel}
-						btnType="container"
-					>
-						<!-- The brain bolt is the BuildOS mark for "chat about what you're looking at".
-							     Full button height: the brain fills ~60% of the frame, so smaller reads tiny. -->
-						<BuildOSLogo class="w-11" />
-						<!-- Text - Hidden on smaller screens, shown on larger -->
-						<span class="hidden xl:inline-block leading-none">{chatLabel}</span>
-						<!-- "N agents working" badge (Agent Work UI-P4): shown while
-							     background runs are active and the chat is closed. Keep it in
-							     flow so it doesn't clip against the nav edge or neighboring controls. -->
-						{#if $workingAgentRunCount > 0 && !showChatModal}
-							<span
-								class="pointer-events-none inline-flex shrink-0 items-center gap-1 font-mono text-xs leading-none tabular-nums text-foreground"
-								aria-hidden="true"
-								title={`${$workingAgentRunCount} agent${$workingAgentRunCount === 1 ? '' : 's'} working in the background`}
-							>
-								<span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
-								{$workingAgentRunCount}
-							</span>
-						{/if}
-					</Button>
 				{/if}
 
 				{#if user}
@@ -1120,7 +1076,7 @@
 						</div>
 					{/if}
 
-					<!-- Mobile menu button - styled to match brain-bolt button -->
+					<!-- Mobile menu button -->
 					<Button
 						onclick={toggleMobileMenu}
 						data-mobile-menu-button
@@ -1372,7 +1328,7 @@
 						</a>
 					</div>
 
-					<!-- Mobile auth menu toggle - styled to match brain-bolt button -->
+					<!-- Mobile auth menu toggle -->
 					<Button
 						onclick={toggleMobileMenu}
 						data-mobile-menu-button

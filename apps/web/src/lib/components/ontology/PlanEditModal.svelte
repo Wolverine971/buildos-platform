@@ -37,7 +37,7 @@
 	import Textarea from '$lib/components/ui/Textarea.svelte';
 	import RichMarkdownEditor from '$lib/components/ui/RichMarkdownEditor.svelte';
 	import Select from '$lib/components/ui/Select.svelte';
-	import ConfirmationModal from '$lib/components/ui/ConfirmationModal.svelte';
+	import EntityRemoveConfirm from './EntityRemoveConfirm.svelte';
 	import Card from '$lib/components/ui/Card.svelte';
 	import CardBody from '$lib/components/ui/CardBody.svelte';
 	import LinkedEntities from './linked-entities/LinkedEntities.svelte';
@@ -1003,23 +1003,17 @@
 </Modal>
 
 {#if showDeleteConfirm}
-	<ConfirmationModal
-		isOpen={showDeleteConfirm}
-		title="Delete plan"
-		confirmText="Delete plan"
-		confirmVariant="danger"
+	<!-- The shared confirm: names it, says what happens, lists what it is connected to. -->
+	<EntityRemoveConfirm
+		kind="plan"
+		id={planId}
+		{projectId}
+		name={name}
+		action="Delete"
 		loading={isDeleting}
-		loadingText="Deleting"
-		icon="danger"
 		onconfirm={handleDelete}
 		oncancel={() => (showDeleteConfirm = false)}
-	>
-		{#snippet content()}
-			<p class="text-sm text-muted-foreground">
-				This will permanently remove the plan and disconnect linked tasks.
-			</p>
-		{/snippet}
-	</ConfirmationModal>
+	/>
 {/if}
 
 <!-- Linked Entity Modals -->

@@ -46,7 +46,7 @@
 	import TextInput from '$lib/components/ui/TextInput.svelte';
 	import Textarea from '$lib/components/ui/Textarea.svelte';
 	import Select from '$lib/components/ui/Select.svelte';
-	import ConfirmationModal from '$lib/components/ui/ConfirmationModal.svelte';
+	import EntityRemoveConfirm from './EntityRemoveConfirm.svelte';
 	import LinkedEntities from './linked-entities/LinkedEntities.svelte';
 	import TagsDisplay from './TagsDisplay.svelte';
 	import EntityActivityLog from './EntityActivityLog.svelte';
@@ -1024,24 +1024,17 @@
 </Modal>
 
 {#if showDeleteConfirm}
-	<ConfirmationModal
-		isOpen={showDeleteConfirm}
-		title="Delete milestone"
-		confirmText="Delete milestone"
-		confirmVariant="danger"
+	<!-- The shared confirm: names it, says what happens, lists what it is connected to. -->
+	<EntityRemoveConfirm
+		kind="milestone"
+		id={milestoneId}
+		{projectId}
+		name={title}
+		action="Delete"
 		loading={isDeleting}
-		loadingText="Deleting"
-		icon="danger"
 		onconfirm={handleDelete}
 		oncancel={() => (showDeleteConfirm = false)}
-	>
-		{#snippet content()}
-			<p class="text-sm text-muted-foreground">
-				This action cannot be undone. The milestone and all its data will be permanently
-				deleted.
-			</p>
-		{/snippet}
-	</ConfirmationModal>
+	/>
 {/if}
 
 <!-- Linked Entity Modals -->

@@ -19,8 +19,9 @@
 		onLinksChanged={() => refreshParent()}
 	/>
 
-	Shows what is linked first (clickable rows). "Edit" adds remove buttons and one
-	"+ Kind" button per linkable kind. With nothing linked, the add buttons show right away.
+	Shows what is linked first (clickable rows). "Edit" adds remove buttons and, above them,
+	one add row per linkable kind laid out as the work's ladder (goal › milestone › plan › task,
+	then risks and documents apart). With nothing linked, the add rows show right away.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -544,12 +545,45 @@
 	];
 	const COLLAPSED_LIMIT = 6;
 
+	// The add list reads as the work's ladder: goal › milestone › plan › task, each a step
+	// in from the one above. Risks and documents sit apart, since they hang off any level.
+	const LADDER: EntityKind[] = ['goal', 'milestone', 'plan', 'task'];
+	const APART: EntityKind[] = ['risk', 'document', 'requirement', 'event'];
+	const ladderSections = $derived(
+		LADDER.flatMap((kind) => visibleSections.filter((section) => section.kind === kind))
+	);
+	const apartSections = $derived(
+		APART.flatMap((kind) => visibleSections.filter((section) => section.kind === kind))
+	);
+
+	// What is linked reads as the same ladder: each kind present steps in from the one above
+	// (a goal, then its milestone, plan, task), and risks and documents sit apart below.
 	const linkedRows = $derived.by(() => {
-		const rows: Array<{ entity: LinkedEntity; config: (typeof visibleSections)[number] }> = [];
-		for (const kind of VIEW_ORDER) {
+		const rows: Array<{
+			entity: LinkedEntity;
+			config: (typeof visibleSections)[number];
+			depth: number;
+			divider: boolean;
+		}> = [];
+		let step = 0;
+		for (const kind of LADDER) {
+			const config = visibleSections.find((section) => section.kind === kind);
+			const entities = config ? (entitiesByKind[kind] ?? []) : [];
+			if (!config || entities.length === 0) continue;
+			for (const entity of entities) rows.push({ entity, config, depth: step, divider: false });
+			step += 1;
+		}
+		const ladderCount = rows.length;
+		for (const kind of APART) {
 			const config = visibleSections.find((section) => section.kind === kind);
 			if (!config) continue;
-			for (const entity of entitiesByKind[kind] ?? []) rows.push({ entity, config });
+			for (const entity of entitiesByKind[kind] ?? [])
+				rows.push({
+					entity,
+					config,
+					depth: 0,
+					divider: ladderCount > 0 && rows.length === ladderCount
+				});
 		}
 		return rows;
 	});
@@ -667,12 +701,27 @@
 				</button>
 			</div>
 		{:else}
+			{#if editing}
+				<div class="add-ladder p-1.5" role="group" aria-label="Link this to">
+					{#each ladderSections as section, depth (section.kind)}
+						{@render addRow(section, depth)}
+					{/each}
+					{#if ladderSections.length > 0 && apartSections.length > 0}
+						<div class="my-1 border-t border-border/60" aria-hidden="true"></div>
+					{/if}
+					{#each apartSections as section (section.kind)}
+						{@render addRow(section, 0)}
+					{/each}
+				</div>
+			{/if}
 			{#if linkedRows.length > 0}
-				<ul class="space-y-0.5 p-1.5">
+				<ul class="space-y-0.5 p-1.5 {editing ? 'border-t border-border/60' : ''}">
 					{#each shownRows as row (row.entity.edge_id ?? row.entity.id)}
 						<LinkedEntitiesItem
 							entity={row.entity}
 							config={row.config}
+							depth={row.depth}
+							divider={row.divider}
 							{editing}
 							onRemove={handleRemoveLink}
 							onClick={onEntityClick}
@@ -689,47 +738,38 @@
 					</button>
 				{/if}
 			{/if}
-
-			{#if editing}
-				<div
-					class="px-3 pb-3 {linkedRows.length > 0
-						? 'border-t border-border/60 pt-2.5'
-						: 'pt-3'}"
-				>
-					<p class="mb-2 text-xs text-muted-foreground">
-						{linkedRows.length > 0 ? 'Link more' : 'Link this to'}
-					</p>
-					<div class="flex flex-wrap gap-1.5">
-						{#each visibleSections as section (section.kind)}
-							{@const KindIcon = ENTITY_KIND_ICONS[section.kind]}
-							{@const nothingLeft = availableCountByKind[section.kind] === 0}
-							<button
-								type="button"
-								class="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 pressable"
-								onclick={() => handleAddClick(section.kind)}
-								disabled={nothingLeft || loadingAvailableKind !== null}
-								aria-label="Add {section.label.toLowerCase()}"
-								title={nothingLeft
-									? `No ${section.labelPlural.toLowerCase()} left to link`
-									: `Link ${section.labelPlural.toLowerCase()}`}
-							>
-								{#if loadingAvailableKind === section.kind}
-									<Loader
-										class="h-3.5 w-3.5 animate-spin text-muted-foreground"
-									/>
-								{:else}
-									<Plus class="h-3 w-3 text-muted-foreground" />
-								{/if}
-								<KindIcon class="h-3.5 w-3.5 {section.iconColor}" />
-								{section.label}
-							</button>
-						{/each}
-					</div>
-				</div>
-			{/if}
 		{/if}
 	{/if}
 </div>
+
+{#snippet addRow(section: (typeof visibleSections)[number], depth: number)}
+	{@const KindIcon = ENTITY_KIND_ICONS[section.kind]}
+	{@const nothingLeft = availableCountByKind[section.kind] === 0}
+	<button
+		type="button"
+		class="add-row group flex w-full items-center gap-2 rounded-lg py-2 pr-2.5 text-left text-sm text-foreground transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 pressable"
+		style:padding-left="{10 + depth * 18}px"
+		onclick={() => handleAddClick(section.kind)}
+		disabled={nothingLeft || loadingAvailableKind !== null}
+		aria-label="Add {section.label.toLowerCase()}"
+		title={nothingLeft
+			? `No ${section.labelPlural.toLowerCase()} left to link`
+			: `Link ${section.labelPlural.toLowerCase()}`}
+	>
+		{#if depth > 0}
+			<span class="ladder-elbow" aria-hidden="true"></span>
+		{/if}
+		<KindIcon class="h-4 w-4 shrink-0 {section.iconColor}" />
+		<span class="min-w-0 flex-1 truncate">{section.label}</span>
+		{#if loadingAvailableKind === section.kind}
+			<Loader class="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+		{:else}
+			<Plus
+				class="h-3.5 w-3.5 text-muted-foreground transition-colors group-hover:text-foreground"
+			/>
+		{/if}
+	</button>
+{/snippet}
 
 <!-- Link Picker Modal -->
 {#if showLinkPicker}
@@ -740,3 +780,23 @@
 		onConfirm={handleLinksAdded}
 	/>
 {/if}
+
+<style>
+	/* A small elbow from the row above, so each step reads as sitting under it. */
+	.ladder-elbow {
+		width: 8px;
+		height: 12px;
+		margin-top: -10px;
+		margin-left: -12px;
+		margin-right: 2px;
+		flex: none;
+		border-left: 1px solid hsl(var(--border-strong));
+		border-bottom: 1px solid hsl(var(--border-strong));
+		border-bottom-left-radius: 4px;
+	}
+	@media (pointer: coarse) {
+		.add-row {
+			min-height: 44px;
+		}
+	}
+</style>

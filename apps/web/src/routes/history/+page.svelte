@@ -844,15 +844,28 @@
 									class="mt-auto flex items-center justify-between gap-2 text-xs text-muted-foreground"
 								>
 									<span class="truncate">{formatDate(item.createdAt)}</span>
-									{#if item.type === 'chat_session' && item.messageCount}
-										<span
-											class="flex shrink-0 items-center gap-1 font-mono tabular-nums"
-											title={`${item.messageCount} messages`}
-										>
-											<MessageSquare class="h-3 w-3" />
-											{item.messageCount}
-										</span>
-									{/if}
+									<span class="flex shrink-0 items-center gap-2">
+										{#if item.type === 'chat_session' && item.messageCount}
+											<span
+												class="flex items-center gap-1 font-mono tabular-nums"
+												title={`${item.messageCount} messages`}
+											>
+												<MessageSquare class="h-3 w-3" />
+												{item.messageCount}
+											</span>
+										{/if}
+										<!-- The brain bolt says "opens a chat". Grey and faded at rest; the
+										     tile under the pointer (or keyboard focus) shows it in color. -->
+										<img
+											src="/brain-bolt.webp"
+											alt=""
+											class="h-5 w-5 rounded object-cover opacity-40 grayscale transition-[filter,opacity] duration-150 ease-out group-hover:opacity-100 group-hover:grayscale-0 group-focus-within:opacity-100 group-focus-within:grayscale-0 motion-reduce:transition-none sm:h-6 sm:w-6"
+											width="24"
+											height="24"
+											decoding="async"
+											loading="lazy"
+										/>
+									</span>
 								</div>
 							</div>
 						</div>
