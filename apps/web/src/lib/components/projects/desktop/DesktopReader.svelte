@@ -66,6 +66,7 @@
 	import RecordKnowledgePopover from '$lib/components/knowledge/RecordKnowledgePopover.svelte';
 	import { RecordKnowledgeMentions } from '$lib/components/knowledge/record-knowledge-mentions.svelte';
 	import ReaderChip from './ReaderChip.svelte';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import './desktop-colors.css';
 	import './desktop-card.css';
 	import {
@@ -1023,18 +1024,13 @@
 	{/if}
 	<header class="dk-pane-head" data-sheet-drag={phone ? '' : undefined}>
 		{#if !phone && canShowList}
-			<button
-				type="button"
-				class="dk-ib"
+			<IconButton
+				size="sm"
+				label="{listShown ? 'Hide' : 'Show'} the list"
+				icon={listShown ? PanelLeftClose : PanelLeftOpen}
 				onclick={onToggleList}
-				title="{listShown ? 'Hide' : 'Show'} the list"
-				aria-label="{listShown ? 'Hide' : 'Show'} the list"
 				aria-pressed={listShown}
-			>
-				{#if listShown}<PanelLeftClose class="h-4 w-4" />{:else}<PanelLeftOpen
-						class="h-4 w-4"
-					/>{/if}
-			</button>
+			/>
 		{/if}
 		<span class="glyph">
 			{#if isTable}<Table class="h-4 w-4" />{:else if item.kind === 'document'}<FileText
@@ -1097,83 +1093,75 @@
 		</div>
 		{#if phone}
 			<!-- Chat sits up top on phones too, where the old item modals kept it. -->
-			<button
-				type="button"
-				class="dk-ib"
+			<IconButton
+				size="lg"
+				label="Chat about this {word}"
 				onclick={onChat}
 				aria-pressed={chatOn}
-				title="Chat about this {word}"
-				aria-label="Chat about this {word}"
 			>
 				<img src="/brain-bolt.webp" alt="" class="h-6 w-6 rounded object-cover" />
-			</button>
-			<button
-				type="button"
-				class="dk-ib"
+			</IconButton>
+			<IconButton
+				size="lg"
+				label={detent === 'full' ? 'Shrink' : 'Expand'}
+				tooltip={false}
+				icon={detent === 'full' ? ChevronDown : ChevronUp}
+				iconClass="size-5"
 				onclick={() => onDetent?.(detent === 'full' ? 'peek' : 'full')}
-				aria-label={detent === 'full' ? 'Shrink' : 'Expand'}
-			>
-				{#if detent === 'full'}<ChevronDown class="h-5 w-5" />{:else}<ChevronUp
-						class="h-5 w-5"
-					/>{/if}
-			</button>
-			<button type="button" class="dk-ib" onclick={onClose} aria-label="Close">
-				<X class="h-5 w-5" />
-			</button>
+			/>
+			<IconButton
+				size="lg"
+				label="Close"
+				tooltip={false}
+				icon={X}
+				iconClass="size-5"
+				onclick={onClose}
+			/>
 		{:else}
 			<div class="tools">
-				<button
-					type="button"
-					class="dk-ib"
+				<IconButton
+					size="sm"
+					label="Previous {word}"
+					title="Previous (K)"
+					icon={ChevronUp}
 					disabled={!near.prev}
 					onclick={() => near.prev && onStep(near.prev)}
-					title="Previous (K)"
-					aria-label="Previous {word}"
-				>
-					<ChevronUp class="h-4 w-4" />
-				</button>
+				/>
 				{#if near.index >= 0}
 					<span class="pos stamp">{near.index + 1} / {near.total}</span>
 				{/if}
-				<button
-					type="button"
-					class="dk-ib"
+				<IconButton
+					size="sm"
+					label="Next {word}"
+					title="Next (J)"
+					icon={ChevronDown}
 					disabled={!near.next}
 					onclick={() => near.next && onStep(near.next)}
-					title="Next (J)"
-					aria-label="Next {word}"
-				>
-					<ChevronDown class="h-4 w-4" />
-				</button>
+				/>
 				<span class="sep" aria-hidden="true"></span>
-				<button
-					type="button"
-					class="dk-ib"
+				<IconButton
+					size="sm"
+					label="Chat about this {word}"
 					onclick={onChat}
 					aria-pressed={chatOn}
-					title="Chat about this {word}"
-					aria-label="Chat about this {word}"
 				>
 					<img src="/brain-bolt.webp" alt="" class="h-5 w-5 rounded object-cover" />
-				</button>
+				</IconButton>
 				{#if canShowList}
-					<button
-						type="button"
-						class="dk-ib"
+					<IconButton
+						size="sm"
+						label={layout === 'focus' ? 'Back to split' : 'Focus'}
+						title={layout === 'focus' ? 'Back to split (F)' : 'Focus (F)'}
+						icon={layout === 'focus' ? Minimize2 : Maximize2}
 						onclick={onToggleFocus}
 						aria-pressed={layout === 'focus' && !listShown}
-						title={layout === 'focus' ? 'Back to split (F)' : 'Focus (F)'}
-						aria-label={layout === 'focus' ? 'Back to split' : 'Focus'}
-					>
-						{#if layout === 'focus'}<Minimize2 class="h-4 w-4" />{:else}<Maximize2
-								class="h-4 w-4"
-							/>{/if}
-					</button>
+					/>
 				{/if}
 				{#if pageLink}
+					<!-- A real link (new tab, preload), so it is styled like IconButton sm here. -->
 					<a
 						href={pageHref}
-						class="dk-ib"
+						class="page-link"
 						onclick={() => void flush()}
 						data-sveltekit-preload-data="hover"
 						title="Open the full page"
@@ -1182,15 +1170,7 @@
 						<ArrowUpRight class="h-4 w-4" />
 					</a>
 				{/if}
-				<button
-					type="button"
-					class="dk-ib"
-					onclick={onClose}
-					title="Close (Esc)"
-					aria-label="Close"
-				>
-					<X class="h-4 w-4" />
-				</button>
+				<IconButton size="sm" label="Close" title="Close (Esc)" icon={X} onclick={onClose} />
 			</div>
 		{/if}
 	</header>
@@ -2003,7 +1983,7 @@
 		border-radius: 2px;
 		background: hsl(var(--border-strong));
 	}
-	/* The header and its icon buttons are .dk-pane-head / .dk-ib (desktop-card.css). */
+	/* The header is .dk-pane-head (desktop-card.css); its icon buttons are ui/IconButton. */
 	.phone .dk-pane-head {
 		align-items: flex-start;
 		padding: 0 8px 12px 16px;
@@ -2061,6 +2041,31 @@
 		text-align: center;
 		font-size: 12px;
 		color: hsl(var(--muted-foreground));
+	}
+	/* The "Open the full page" link, drawn like IconButton size sm. */
+	.page-link {
+		position: relative;
+		display: inline-grid;
+		flex: none;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 0.5rem;
+		color: hsl(var(--muted-foreground));
+		transition:
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
+	}
+	.page-link:hover {
+		background: hsl(var(--muted));
+		color: hsl(var(--foreground));
+	}
+	@media (pointer: coarse) {
+		.page-link::after {
+			content: '';
+			position: absolute;
+			inset: -0.375rem;
+		}
 	}
 	/* Scoped to the toolbar: the date picker's divider (.sep in ReaderChip) is a row. */
 	.tools .sep {

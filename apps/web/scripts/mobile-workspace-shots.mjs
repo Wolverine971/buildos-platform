@@ -236,7 +236,7 @@ try {
 				? arrange.first()
 				: arrange.last();
 			await visibleArrange.click();
-			await page.getByRole('button', { name: 'List', exact: true }).click();
+			await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
 			await page.waitForTimeout(900);
 			await shot(page, '03b-list');
 			const toggle = page.locator('[data-family-toggle]').first();
@@ -249,7 +249,7 @@ try {
 			await shot(page, '03c-list-open', true);
 			// Leave the account on Icons for the next run.
 			await visibleArrange.click();
-			await page.getByRole('button', { name: 'Icons', exact: true }).click();
+			await page.getByRole('menuitemradio', { name: 'Icons', exact: true }).click();
 		}
 
 		if (only.includes('select')) {

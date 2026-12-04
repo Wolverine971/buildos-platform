@@ -16,6 +16,7 @@
 	import { toastService, TOAST_DURATION } from '$lib/stores/toast.store';
 	import type { DataMutationSummary } from '$lib/components/agent/agent-chat.types';
 	import Button from '$lib/components/ui/Button.svelte';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import LoadingSkeleton from '$lib/components/ui/LoadingSkeleton.svelte';
 	import type {
 		ViewMode,
@@ -1289,17 +1290,16 @@
 									}}
 								/>
 								{#if searchQuery}
-									<button
-										type="button"
-										class="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:right-1 [@media(pointer:fine)]:h-9 [@media(pointer:fine)]:w-9"
+									<IconButton
+										label="Clear search"
+										icon={X}
+										tooltip={false}
+										class="absolute right-1 top-1/2 -translate-y-1/2"
 										onclick={() => {
 											setSearch('');
 											searchInput?.focus();
 										}}
-										aria-label="Clear search"
-									>
-										<X class="h-4 w-4" />
-									</button>
+									/>
 								{/if}
 							</div>
 							<Button

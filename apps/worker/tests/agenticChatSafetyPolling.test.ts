@@ -70,6 +70,54 @@ afterEach(async () => {
 });
 
 describe('wake-aware chat safety polling', () => {
+	it.each([5_000, 10_000])(
+		'measures idle claims and pickup with a %i ms safety timer',
+		async (idlePollIntervalMs) => {
+			vi.mocked(Math.random).mockReturnValue(0.5);
+			const starts: number[] = [];
+			let ready = false;
+			rpc.mockImplementation(async () => {
+				if (!ready) return empty;
+				ready = false;
+				return { data: [job], error: null };
+			});
+			const { queue, wake } = createAgenticChatConsumer(
+				{
+					execute: async () => {
+						starts.push(Date.now());
+					}
+				},
+				{ config: { idlePollIntervalMs } }
+			);
+			queues.push(queue);
+			queue.setWakeChannelHealthy(true);
+			await queue.start();
+			const before = queue.getHealth().polling!.emptyClaims;
+			await vi.advanceTimersByTimeAsync(3_600_000);
+			const idleClaims = queue.getHealth().polling!.emptyClaims - before;
+			expect(idleClaims).toBe(Math.floor(3_600_000 / (idlePollIntervalMs + 125)));
+
+			ready = true;
+			const deliveredAt = Date.now();
+			await wake();
+			expect(starts).toEqual([deliveredAt]);
+			await settle();
+
+			// A new admission arrives 1 ms after the previous claim, without a wake.
+			await vi.advanceTimersByTimeAsync(1);
+			const missedAt = Date.now();
+			ready = true;
+			await vi.advanceTimersByTimeAsync(idlePollIntervalMs + 124);
+			expect(starts[1]! - missedAt).toBe(idlePollIntervalMs + 124);
+
+			queue.setWakeChannelHealthy(false);
+			ready = true;
+			const disconnectedAt = Date.now();
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(starts[2]! - disconnectedAt).toBe(1_000);
+		}
+	);
+
 	it('starts immediately, uses one second while connecting, and five seconds when subscribed', async () => {
 		const { queue } = consumer();
 		await queue.start();

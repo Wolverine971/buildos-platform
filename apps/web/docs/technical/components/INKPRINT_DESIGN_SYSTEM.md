@@ -2,9 +2,11 @@
 
 # BuildOS Inkprint Design System
 
-> **Version:** 1.2
-> **Last Updated:** 2026-09-25
+> **Version:** 1.3
+> **Last Updated:** 2026-12-04
 > **Status:** Active - Primary Design System
+>
+> v1.3 (2026-12-04): §10.2 motion tokens are CSS variables (`--ease-out`, `--motion-hover/pop/enter/panel`) matching what the app uses; layer tokens (`--z-*`), `--scrim` and `--font-mono` added (§10.5); `ui/Menu` + `MenuItem`, `ui/IconButton`, `.ink-seg` and `.ink-section-action` added (§9.11 to §9.14). Reduced motion is handled once in app.css: don't add per-component blocks that only zero transitions.
 >
 > v1.2 (2026-09-25): Bench & sheet replaces the brushed-aluminum page texture (§8.3); `.tx-button` is now a key (lip, press, spring release) with no image; `.micro-label` is stamped in the system monospace and `.stamp` marks timestamps/counts (§7).
 >
@@ -802,6 +804,41 @@ The GRID texture uses `tiny-grid.png` for a refined graph paper appearance, sema
 </button>
 ```
 
+### 9.11 Menu
+
+Every popover menu is `ui/Menu` + `ui/MenuItem`. Spread the trigger props onto any button.
+The menu floats on `body`, flips above when needed, and owns keys (Up/Down/Home/End, Esc, Tab),
+outside clicks, scroll and resize.
+
+```svelte
+<Menu label="Arrange projects" align="end">
+	{#snippet trigger(props)}<IconButton {...props} label="More" icon={MoreHorizontal} />{/snippet}
+	<p class="ink-menu-heading">Show as</p>
+	<MenuItem checked={view === 'list'} onSelect={() => setView('list')}>List</MenuItem>
+	<div class="ink-menu-sep"></div>
+	<MenuItem tone="danger" hint="You can undo this" onSelect={archive}>Archive</MenuItem>
+</Menu>
+```
+
+### 9.12 Icon Button
+
+Icon-only controls (close, back, ⋯, search) are `ui/IconButton`: sizes `sm` 32, `md` 36,
+`lg` 40, an invisible 44px hit area on touch, gray icon with a muted fill on hover, open or
+pressed. `label` is required (aria-label and tooltip).
+
+```svelte
+<IconButton label="Close" icon={X} size="sm" onclick={close} />
+```
+
+### 9.13 Segmented Switch
+
+`.ink-seg` on a group, plain `<button>`s inside, the chosen one marked `aria-pressed="true"`
+(or `aria-selected` / `.on`). 44px on touch, 30px with a mouse.
+
+### 9.14 Section Action
+
+`.ink-section-action`: the quiet "See all" / "Open tasks" link in a section header.
+
 ---
 
 ## 10. Motion System
@@ -816,11 +853,18 @@ The GRID texture uses `tiny-grid.png` for a refined graph paper appearance, sema
 
 ### 10.2 Motion Tokens
 
-| Token   | Duration | Use                  |
-| ------- | -------- | -------------------- |
-| Fast    | `120ms`  | Hover/press states   |
-| Default | `180ms`  | Standard transitions |
-| Slow    | `260ms`  | Complex animations   |
+One curve, four speeds. Use the variables, never literal values (defined in `inkprint.css`).
+
+| Token            | Value                            | Use                                         |
+| ---------------- | -------------------------------- | ------------------------------------------- |
+| `--ease-out`     | `cubic-bezier(0.22, 1, 0.36, 1)` | Every transition and entrance               |
+| `--motion-hover` | `150ms`                          | Color, background, border, opacity on hover |
+| `--motion-pop`   | `160ms`                          | Menus and popovers appearing                |
+| `--motion-enter` | `180ms`                          | Cards and panels arriving                   |
+| `--motion-panel` | `300ms`                          | Sheets and panes sliding or resizing        |
+
+`app.css` zeroes every CSS transition and animation under `prefers-reduced-motion`. Svelte
+`transition:` directives run in JS, so guard those (`prefersReducedMotion` from `svelte/motion`).
 
 ### 10.3 Animation Classes
 
@@ -847,7 +891,22 @@ The GRID texture uses `tiny-grid.png` for a refined graph paper appearance, sema
 }
 ```
 
-### 10.4 Motion Guidelines
+### 10.4 Layers, scrim, mono
+
+| Token           | Value                   | Use                                    |
+| --------------- | ----------------------- | -------------------------------------- |
+| `--z-dock`      | 40                      | Docked strips (the /projects dock)     |
+| `--z-popover`   | 50                      | In-page popovers that aren't `ui/Menu` |
+| `--z-hovercard` | 60                      | Hover cards                            |
+| (top nav)       | 100                     | Navigation                             |
+| `--z-sheet`     | 200                     | Bottom sheets and their backdrops      |
+| `--z-drag`      | 300                     | Drag previews                          |
+| (Modal)         | 9999                    | `ui/Modal`                             |
+| `--z-menu`      | 10000                   | `ui/Menu`, above everything            |
+| `--scrim`       | black 50% / 70% in dark | Backdrop behind sheets and dialogs     |
+| `--font-mono`   | the `.stamp` stack      | Counts, dates, IDs in scoped CSS       |
+
+### 10.5 Motion Guidelines
 
 **Allowed:**
 

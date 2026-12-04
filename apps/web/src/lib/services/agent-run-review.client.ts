@@ -131,3 +131,26 @@ export function submitAgentRunReview(
 	pending.update((current) => new Map(current).set(runId, entry));
 	return entry;
 }
+
+/**
+ * Send a proposal back with a note: nothing is applied, and a revision run brings new
+ * changes back for review. Returns an error message to show, or null on success.
+ */
+export async function sendAgentRunBack(runId: string, note: string): Promise<string | null> {
+	try {
+		const response = await fetch(`/api/agent-runs/${runId}/revise`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ note })
+		});
+		const payload = await response.json().catch(() => null);
+		if (!response.ok) {
+			return payload?.error || 'Could not send these changes back. Try again.';
+		}
+		toastService.success('Sent back. The revised changes will come back for your review.');
+		void loadAiInboxCount({ force: true });
+		return null;
+	} catch {
+		return 'Could not send these changes back. Try again.';
+	}
+}

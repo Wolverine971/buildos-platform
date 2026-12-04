@@ -1,10 +1,13 @@
 <!-- apps/web/src/lib/components/projects/desktop/DesktopArrangeMenu.svelte -->
 <!--
 	One small button for how the projects are laid out: as icons or as a list, and in what
-	order. It fits on the same line as the Unsorted / Projects switch on a phone.
+	order. It fits on the same line as the Unsorted / Projects switch on a phone. The menu
+	itself (placement, keys, Esc, outside press) is the shared ui/Menu.
 -->
 <script lang="ts">
-	import { Check, ChevronDown, LayoutGrid, List } from '$lib/icons/lucide';
+	import { ChevronDown, LayoutGrid, List } from '$lib/icons/lucide';
+	import Menu from '$lib/components/ui/Menu.svelte';
+	import MenuItem from '$lib/components/ui/MenuItem.svelte';
 	import type { DesktopSort, DesktopView } from './desktop-model';
 
 	let {
@@ -28,101 +31,47 @@
 		{ value: 'activity', label: 'By activity' }
 	];
 
-	const panelId = $props.id();
-	let open = $state(false);
-	let wrap = $state<HTMLElement | null>(null);
-	let trigger = $state<HTMLButtonElement | null>(null);
 	const viewLabel = $derived(VIEWS.find((option) => option.value === view)!.label);
 	const sortLabel = $derived(SORTS.find((option) => option.value === sort)!.label);
 	const ViewIcon = $derived(view === 'list' ? List : LayoutGrid);
-
-	function choose(apply: () => void) {
-		apply();
-		open = false;
-		trigger?.focus();
-	}
-
-	function outside(event: PointerEvent) {
-		if (open && wrap && !wrap.contains(event.target as Node)) open = false;
-	}
-
-	function key(event: KeyboardEvent) {
-		if (!open || event.key !== 'Escape') return;
-		// The menu takes this Escape; an open card underneath stays open.
-		event.preventDefault();
-		event.stopPropagation();
-		open = false;
-		trigger?.focus();
-	}
 </script>
 
-<svelte:window onpointerdown={outside} />
-
-<div class="relative" bind:this={wrap} onkeydown={key} role="presentation">
-	<button
-		bind:this={trigger}
-		type="button"
-		class="trigger pressable"
-		aria-expanded={open}
-		aria-controls={panelId}
-		aria-label={`Arrange projects: ${viewLabel}, ${sortLabel}`}
-		onclick={() => (open = !open)}
-	>
-		<ViewIcon class="size-4 shrink-0" aria-hidden="true" />
-		<span>{sortLabel}</span>
-		<ChevronDown
-			class="size-3.5 shrink-0 transition-transform motion-reduce:transition-none {open
-				? 'rotate-180'
-				: ''}"
-			aria-hidden="true"
-		/>
-	</button>
-	{#if open}
-		<div id={panelId} class="panel ink-menu">
-			<div role="group" aria-label="Show projects as" class="grid gap-0.5">
-				<p class="heading micro-label">Show as</p>
-				{#each VIEWS as option (option.value)}
-					{@const Icon = option.icon}
-					<button
-						type="button"
-						class="ink-menu-item"
-						aria-pressed={view === option.value}
-						onclick={() => choose(() => onView(option.value))}
-					>
-						<Icon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<span class="flex-1">{option.label}</span>
-						{#if view === option.value}<Check
-								class="size-4 shrink-0"
-								aria-hidden="true"
-							/>{/if}
-					</button>
-				{/each}
-			</div>
-			<div
-				role="group"
-				aria-label="Order projects"
-				class="mt-1 grid gap-0.5 border-t border-border pt-1"
+<Menu label="Arrange projects" width="208px">
+	{#snippet trigger(props)}
+		<button
+			{...props}
+			type="button"
+			class="trigger pressable"
+			aria-label={`Arrange projects: ${viewLabel}, ${sortLabel}`}
+		>
+			<ViewIcon class="size-4 shrink-0" aria-hidden="true" />
+			<span>{sortLabel}</span>
+			<ChevronDown class="chevron size-3.5 shrink-0" aria-hidden="true" />
+		</button>
+	{/snippet}
+	<div role="group" aria-label="Show projects as">
+		<p class="ink-menu-heading">Show as</p>
+		{#each VIEWS as option (option.value)}
+			<MenuItem
+				icon={option.icon}
+				checked={view === option.value}
+				onSelect={() => onView(option.value)}
 			>
-				<p class="heading micro-label">Order</p>
-				{#each SORTS as option (option.value)}
-					<button
-						type="button"
-						class="ink-menu-item"
-						aria-pressed={sort === option.value}
-						onclick={() => choose(() => onSort(option.value))}
-					>
-						<!-- Lines up with the labels above: a 16px icon plus the row's 10px gap. -->
-						<span class="flex-1 pl-[1.625rem]">{option.label}</span>
-						{#if sort === option.value}<Check
-								class="size-4 shrink-0"
-								aria-hidden="true"
-							/>{/if}
-					</button>
-				{/each}
-			</div>
-		</div>
-	{/if}
-</div>
+				{option.label}
+			</MenuItem>
+		{/each}
+	</div>
+	<div class="ink-menu-sep" role="separator"></div>
+	<div role="group" aria-label="Order projects">
+		<p class="ink-menu-heading">Order</p>
+		{#each SORTS as option (option.value)}
+			<MenuItem checked={sort === option.value} onSelect={() => onSort(option.value)}>
+				<!-- Lines up with the labels above: a 16px icon plus the row's 10px gap. -->
+				<span class="pl-[1.625rem]">{option.label}</span>
+			</MenuItem>
+		{/each}
+	</div>
+</Menu>
 
 <style>
 	.trigger {
@@ -147,15 +96,15 @@
 		color: hsl(var(--foreground));
 		background: hsl(var(--muted));
 	}
-	/* Panel and rows are the shared .ink-menu / .ink-menu-item; only place and size here. */
-	.panel {
-		position: absolute;
-		right: 0;
-		top: calc(100% + 4px);
-		z-index: var(--z-popover);
-		width: 208px;
+	.trigger :global(.chevron) {
+		transition: transform var(--motion-hover) var(--ease-out);
 	}
-	.heading {
-		padding: 6px 10px 2px;
+	.trigger[aria-expanded='true'] :global(.chevron) {
+		transform: rotate(180deg);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.trigger :global(.chevron) {
+			transition: none;
+		}
 	}
 </style>

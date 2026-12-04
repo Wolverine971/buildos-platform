@@ -195,7 +195,14 @@ async function homeLinksOf(db: Db, itemId: string) {
  */
 async function queueFollowUp(
 	db: Db,
-	input: { userId: string; projectId: string; parentJobId: string; at: Date; defers?: number }
+	input: {
+		userId: string;
+		projectId: string;
+		parentJobId: string;
+		at: Date;
+		defers?: number;
+		sweep?: boolean;
+	}
 ): Promise<void> {
 	const { error } = await db.rpc('add_queue_job', {
 		p_user_id: input.userId,
@@ -203,7 +210,8 @@ async function queueFollowUp(
 		p_metadata: {
 			userId: input.userId,
 			projectId: input.projectId,
-			...(input.defers ? { defers: input.defers } : {})
+			...(input.defers ? { defers: input.defers } : {}),
+			...(input.sweep ? { sweep: true } : {})
 		} as unknown as Json,
 		p_priority: 20,
 		p_scheduled_for: input.at.toISOString(),
@@ -304,6 +312,8 @@ export async function processLinkFilerJob(
 	const decisions = (decisionsResult.data ?? []) as PriorDecision[];
 	// Until the project's backlog is done, every older loose item counts too (in batches).
 	const backfill = !stateResult.data?.backfilled_at;
+	// "Sort these for me" from the Structure tab: every loose open item, in backlog-size batches.
+	const sweep = job.data?.sweep === true;
 	const backfillAskedBefore = Number(stateResult.data?.backfill_asked ?? 0);
 	const markBackfilled = async (askedNow: number) => {
 		const { error } = await db.from('link_filer_projects').upsert(
@@ -323,11 +333,11 @@ export async function processLinkFilerJob(
 		tree,
 		decisions,
 		now: now(),
-		lookbackDays: backfill ? null : undefined
+		lookbackDays: backfill || sweep ? null : undefined
 	});
 	const toFile = candidates.slice(
 		0,
-		backfill ? LINK_FILER_BACKFILL_BATCH : LINK_FILER_MAX_ITEMS_PER_RUN
+		backfill || sweep ? LINK_FILER_BACKFILL_BATCH : LINK_FILER_MAX_ITEMS_PER_RUN
 	);
 	if (toFile.length === 0) {
 		if (backfill) await markBackfilled(0);
@@ -350,7 +360,8 @@ export async function processLinkFilerJob(
 				projectId,
 				parentJobId: job.id,
 				at: new Date(now().getTime() + DEFER_SECONDS * 1000),
-				defers: defers + 1
+				defers: defers + 1,
+				sweep
 			});
 			return done('deferred', { reason: 'chat turn still running' });
 		}
@@ -614,7 +625,8 @@ export async function processLinkFilerJob(
 			userId,
 			projectId,
 			parentJobId: job.id,
-			at: new Date(now().getTime() + 30_000)
+			at: new Date(now().getTime() + 30_000),
+			sweep
 		});
 		await job.log(`Link filer: ${remaining} more items waiting; next batch queued`);
 	} else {

@@ -139,7 +139,8 @@ function endOfFirstJSONValue(text: string): number {
  * Some models write their whole JSON answer twice, back to back (seen 2026-12-03 from GPT-6
  * Luna: 1,962 characters, parse error at 979). When the text is one JSON value repeated and
  * every copy says the same thing, this returns a single copy. Null in every other case: a
- * second value that differs is not a repeat, and nothing here guesses which one was meant.
+ * second value that differs is not a repeat, and nothing here guesses which one was meant. A
+ * last copy cut off partway counts when it matches the start of the first.
  */
 export function unrepeatedJSONResponse(cleaned: string): string | null {
 	let rest = cleaned.trim();
@@ -155,7 +156,9 @@ export function unrepeatedJSONResponse(cleaned: string): string | null {
 	rest = rest.slice(end).trim();
 	while (rest.length > 0) {
 		const next = endOfFirstJSONValue(rest);
-		if (next <= 0) return null;
+		// A last copy that stops partway is fine when it is the start of the first copy
+		// (seen 2026-12-04: 4,687 characters, the answer at 1,144, then more copies).
+		if (next <= 0) return first.startsWith(rest) ? first : null;
 		try {
 			if (JSON.stringify(JSON.parse(rest.slice(0, next))) !== canonical) return null;
 		} catch {

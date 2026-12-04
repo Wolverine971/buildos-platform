@@ -19,7 +19,6 @@
 <script lang="ts">
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { preloadEntityModal } from '$lib/attachments/preload-entity-modal';
 	import {
 		dataMutationEvents,
 		mutationAffectsProject,
@@ -36,7 +35,6 @@
 	import { goto, pushState, replaceState } from '$app/navigation';
 	import { MediaQuery } from 'svelte/reactivity';
 	import ReaderPanes from '$lib/components/projects/desktop/ReaderPanes.svelte';
-	import ReaderTaskList from '$lib/components/projects/desktop/ReaderTaskList.svelte';
 	import {
 		treeWithoutRemoved,
 		withoutRemoved
@@ -57,6 +55,7 @@
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import Alert from '$lib/components/ui/Alert.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { DocDeleteConfirmModal, DocMoveModal } from '$lib/components/ontology/doc-tree';
 	import ProjectEmojiButton from '$lib/components/project/emoji/ProjectEmojiButton.svelte';
 	import type { ProjectEmoji } from '$lib/components/project/emoji/project-emoji';
@@ -72,7 +71,6 @@
 	import type { ProjectFamilyV1 } from '@buildos/shared-types';
 	import ProjectEntitySearchCombobox from '$lib/components/project/v2/ProjectEntitySearchCombobox.svelte';
 	import PulseStrip from '$lib/components/project/v2/PulseStrip.svelte';
-	import OnTrackGauge from '$lib/components/project/freshness/OnTrackGauge.svelte';
 	import {
 		ProjectFreshnessState,
 		setProjectFreshnessContext
@@ -117,12 +115,11 @@
 		AtSign,
 		ChevronRight,
 		FileText,
-		Flag,
 		FolderTree,
+		CalendarRange,
 		LayoutGrid,
-		List,
 		LayoutDashboard,
-		ListChecks,
+		ListTree,
 		LoaderCircle,
 		Plus,
 		Search,
@@ -153,9 +150,10 @@
 	import ProjectWorkspaceEntityModals from './ProjectWorkspaceEntityModals.svelte';
 	import ProjectWorkspaceOptionsMenu from './ProjectWorkspaceOptionsMenu.svelte';
 	import ProjectOverviewAddMenu from './ProjectOverviewAddMenu.svelte';
+	import ProjectStructure from '$lib/components/project/structure/ProjectStructure.svelte';
 
 	type WorkspaceTab = 'work' | 'overview' | 'docs' | 'activity' | 'people' | 'nested';
-	type TaskView = 'board' | 'list';
+	type TaskView = 'outline' | 'board' | 'timeline';
 	const TASK_VIEW_KEY = 'buildos:project-task-view';
 	/** The main tabs, in TAB_ORDER's order (Nested projects sits apart at the end). */
 	const MAIN_TABS: Array<{
@@ -164,8 +162,8 @@
 		icon: typeof LayoutDashboard;
 	}> = [
 		{ id: 'overview', label: 'Overview', icon: LayoutDashboard },
-		{ id: 'work', label: 'Tasks', icon: ListChecks },
-		{ id: 'docs', label: 'Docs', icon: FileText },
+		{ id: 'work', label: 'Structure', icon: ListTree },
+		{ id: 'docs', label: 'Knowledge base', icon: FileText },
 		{ id: 'activity', label: 'Activity', icon: Activity },
 		{ id: 'people', label: 'Mentioned', icon: AtSign }
 	];
@@ -389,9 +387,6 @@
 		workspaceActive = false;
 		refreshQueue.dispose();
 	});
-	let showAllGoals = $state(false);
-	let showAllPlans = $state(false);
-	let showAllMilestones = $state(false);
 	let showAllRisks = $state(false);
 	let entityHistoryOwned = false;
 	// Google calendar sign-in's return, handed to this card by the link that opened it.
@@ -416,12 +411,14 @@
 	let readerChatScope = $state<ChatScope>('project');
 	let showDoneTasks = $state(false);
 	// Tasks as a board (columns by status) or a plain list; remembered on this device.
-	let taskView = $state<TaskView>('board');
+	// Structure tab: the outline (default), the task board, or the timeline; remembered here.
+	let taskView = $state<TaskView>('outline');
 	if (browser) {
 		try {
-			if (localStorage.getItem(TASK_VIEW_KEY) === 'list') taskView = 'list';
+			const saved = localStorage.getItem(TASK_VIEW_KEY);
+			if (saved === 'board' || saved === 'timeline') taskView = saved;
 		} catch {
-			// Private mode: the board is the default.
+			// Private mode: the outline is the default.
 		}
 	}
 	function setTaskView(next: TaskView) {
@@ -474,6 +471,8 @@
 
 	// A task changed in the reader keeps its row until the reader moves off tasks.
 	const taskHold = new TaskHold();
+	// The Structure tab reads its own tree; it reads again when these records change here.
+	const structureRefreshKey = $derived([tasks, goals, plans, milestones]);
 	const taskGroups = $derived(groupTasksForReader(withoutRemoved(tasks), taskHold.held));
 	const docOrder = $derived.by(() => {
 		const ids: string[] = [];
@@ -763,19 +762,13 @@
 				return aDue - bDue;
 			});
 	});
-	const visibleGoals = $derived(showAllGoals ? activeGoals : activeGoals.slice(0, 5));
-	const visiblePlans = $derived(showAllPlans ? activePlans : activePlans.slice(0, 5));
-	const visibleMilestones = $derived(
-		showAllMilestones ? upcomingMilestones : upcomingMilestones.slice(0, 5)
-	);
 	const visibleRisks = $derived(showAllRisks ? openRisks : openRisks.slice(0, 5));
 
 	// A section shows up only when it has something to say: empty cards are hidden and
 	// one "+ Add" menu replaces the per-card Add buttons.
 	const showDirection = $derived(activeGoals.length > 0 || activePlans.length > 0);
-	const showMilestonesCard = $derived(upcomingMilestones.length > 0);
 	const showRisksCard = $derived(openRisks.length > 0);
-	const showOverviewAside = $derived(showMilestonesCard || showRisksCard);
+	const showOverviewAside = $derived(showRisksCard);
 
 	// Nothing to track yet: Overview asks for the first task instead of showing zeros.
 	const emptyProject = $derived(
@@ -1976,30 +1969,29 @@
 				{#if phone && hasSearchRow}
 					<!-- Phones: search and add pinned at the end of the tabs, not a row of their own. -->
 					<div class="tab-tools">
-						<button
-							type="button"
-							class="tab-tool"
-							aria-label={activeTab === 'docs'
+						<!-- focusInset: the tab row clips anything past its edges. -->
+						<IconButton
+							label={activeTab === 'docs'
 								? 'Search documents'
 								: 'Search goals, plans, milestones'}
+							icon={Search}
+							size="lg"
+							focusInset
 							aria-expanded={phoneSearchOpen}
 							aria-controls="workspace-search"
 							disabled={isHydrating}
 							onclick={openPhoneSearch}
-						>
-							<Search class="h-4 w-4" aria-hidden="true" />
-						</button>
+						/>
 						{#if canEdit && activeTab === 'overview' && !isHydrating}
 							<ProjectOverviewAddMenu onAdd={addFromOverview} quiet />
 						{:else if canEdit && activeTab === 'docs'}
-							<button
-								type="button"
-								class="tab-tool"
-								aria-label="New document"
+							<IconButton
+								label="New document"
+								icon={Plus}
+								size="lg"
+								focusInset
 								onclick={() => createDocument()}
-							>
-								<Plus class="h-4 w-4" aria-hidden="true" />
-							</button>
+							/>
 						{/if}
 					</div>
 				{/if}
@@ -2075,11 +2067,10 @@
 				{/if}
 				{#if phone}
 					<!-- The + lives in the tab row on phones; here only a way to fold search away. -->
-					<Button
-						variant="ghost"
-						size="sm"
+					<IconButton
+						label="Close search"
 						icon={X}
-						aria-label="Close search"
+						size="lg"
 						onclick={() => (phoneSearchOpen = false)}
 					/>
 				{:else if canEdit && activeTab === 'overview'}
@@ -2146,46 +2137,42 @@
 									aria-label="Loading task board"
 								></div>
 							{:else if workspaceReady}
-								{#if !readingWide && taskView === 'list'}
-									<div
-										class="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3"
+								<!-- Structure: goals › milestones › plans › tasks as one outline (or a
+								     timeline). Beside the reader on wide screens it is the narrow list. -->
+								{#if readingWide || taskView !== 'board'}
+									<ErrorBoundary
+										area="project-structure"
+										context={{ projectId: project.id }}
 									>
-										<div class="min-w-0 basis-full sm:basis-0 sm:flex-1">
-											<ProjectEntitySearchCombobox
-												projectId={project.id}
-												scope="work"
-												variant="toolbar"
-												placeholder="Search tasks"
-												onSelectEntity={(type, id) => openEntity(type, id)}
-											/>
-										</div>
-										<div class="flex w-full items-center gap-2 sm:w-auto">
-											{@render taskViewSwitch()}
-											{#if canEdit}
-												<Button
-													variant="outline"
-													size="sm"
-													icon={Plus}
-													class="ml-auto sm:ml-0"
-													onclick={() => (showTaskCreateModal = true)}
-													>New task</Button
-												>
-											{/if}
-										</div>
-									</div>
+										<ProjectStructure
+											projectId={project.id}
+											projectName={project.name || 'Untitled project'}
+											{canEdit}
+											view={taskView}
+											compact={readingWide}
+											selectedId={readerItem?.id ?? null}
+											refreshKey={structureRefreshKey}
+											onOpen={(kind, id) => openEntity(kind, id)}
+											onChanged={(kind, id) => void refreshEntity(kind, id, 'update')}
+										>
+											{#snippet viewSwitch()}
+												{#if !readingWide}{@render taskViewSwitch()}{/if}
+											{/snippet}
+											{#snippet createAction()}
+												{#if canEdit && !readingWide}
+													<Button
+														variant="outline"
+														size="sm"
+														icon={Plus}
+														onclick={() => (showTaskCreateModal = true)}
+														>New task</Button
+													>
+												{/if}
+											{/snippet}
+										</ProjectStructure>
+									</ErrorBoundary>
 								{/if}
-								{#if (readingWide || taskView === 'list') && activeTab === 'work'}
-									<ReaderTaskList
-										groups={taskGroups}
-										selectedId={readerItem?.kind === 'task'
-											? readerItem.id
-											: null}
-										bind:showDone={showDoneTasks}
-										onOpen={(id) => panes?.open({ kind: 'task', id })}
-										dragProjectId={embedded?.onMoveItem ? project.id : null}
-									/>
-								{/if}
-								<div hidden={readingWide || taskView === 'list'}>
+								<div hidden={readingWide || taskView !== 'board'}>
 									{#await import('$lib/components/project/v2/TaskKanbanBoard.svelte')}
 										<div
 											class="min-h-[430px] animate-pulse rounded-md bg-muted"
@@ -2366,235 +2353,46 @@
 															: undefined}
 														onShown={handleMemorySnapshotShown}
 													/>
-													{#if showDirection}
-														<div
-															class={[
-																'grid gap-0 divide-y divide-border',
-																activeGoals.length > 0 &&
-																	activePlans.length > 0 &&
-																	'sm:grid-cols-2 sm:divide-x sm:divide-y-0'
-															]}
+													{#if showDirection || upcomingMilestones.length > 0}
+														<!-- Goals, plans and milestones live in the Structure tab now; Overview
+														     keeps one line about them and the next checkpoint. -->
+														<button
+															type="button"
+															class="structure-summary"
+															onclick={() => selectTab('work')}
 														>
-															{#if activeGoals.length > 0}
-																<div class="entity-list-box">
-																	<p class="sub-label">
-																		Goals <span class="stamp"
-																			>{activeGoals.length}</span
-																		>
-																	</p>
-																	{#snippet goalRows()}
-																		{#each visibleGoals as goal (goal.id)}
-																			{@const goalMilestones =
-																				milestones.filter(
-																					(milestone) =>
-																						milestone.goal_id ===
-																						goal.id
-																				)}
-																			{@const goalGauge =
-																				freshness.gaugeFor(
-																					'goal',
-																					goal.id
-																				)}
-																			<button
-																				{@attach staggerIn()}
-																				type="button"
-																				class="entity-row"
-																				onclick={() =>
-																					openEntity(
-																						'goal',
-																						goal.id
-																					)}
-																				{@attach preloadEntityModal(
-																					'goal'
-																				)}
-																			>
-																				<div
-																					class="min-w-0 flex-1"
-																				>
-																					<p
-																						class="truncate text-sm font-medium"
-																					>
-																						{goal.name}
-																					</p>
-																					<p
-																						class="truncate text-xs text-muted-foreground"
-																					>
-																						{goalMilestones.length}
-																						milestone{goalMilestones.length ===
-																						1
-																							? ''
-																							: 's'}
-																						{goal.target_date
-																							? ` · target ${formatDate(goal.target_date)}`
-																							: ''}
-																					</p>
-																				</div>
-																				{#if goalGauge}
-																					<OnTrackGauge
-																						gauge={goalGauge.gauge}
-																						size="xs"
-																					/>
-																				{/if}
-																				<ChevronRight
-																					class="h-4 w-4 shrink-0 text-muted-foreground"
-																				/>
-																			</button>
-																		{/each}
-																	{/snippet}
-																	{@render entityList(
-																		goalRows,
-																		activeGoals.length,
-																		showAllGoals,
-																		() =>
-																			(showAllGoals =
-																				!showAllGoals),
-																		'goal'
-																	)}
-																</div>
-															{/if}
-															{#if activePlans.length > 0}
-																<div class="entity-list-box">
-																	<p class="sub-label">
-																		Plans <span class="stamp"
-																			>{activePlans.length}</span
-																		>
-																	</p>
-																	{#snippet planRows()}
-																		{#each visiblePlans as plan (plan.id)}
-																			<button
-																				{@attach staggerIn()}
-																				type="button"
-																				class="entity-row"
-																				onclick={() =>
-																					openEntity(
-																						'plan',
-																						plan.id
-																					)}
-																			>
-																				<div
-																					class="min-w-0 flex-1"
-																				>
-																					<p
-																						class="truncate text-sm font-medium"
-																					>
-																						{plan.name}
-																					</p>
-																					<p
-																						class="truncate text-xs text-muted-foreground"
-																					>
-																						{humanize(
-																							plan.state_key
-																						)}
-																						{plan.description
-																							? ` · ${plan.description}`
-																							: ''}
-																					</p>
-																				</div>
-																				<ChevronRight
-																					class="h-4 w-4 shrink-0 text-muted-foreground"
-																				/>
-																			</button>
-																		{/each}
-																	{/snippet}
-																	{@render entityList(
-																		planRows,
-																		activePlans.length,
-																		showAllPlans,
-																		() =>
-																			(showAllPlans =
-																				!showAllPlans),
-																		'plan'
-																	)}
-																</div>
-															{/if}
-														</div>
+															<ListTree class="h-4 w-4 shrink-0 text-muted-foreground" />
+															<span class="min-w-0 flex-1">
+																<span class="block text-sm font-medium text-foreground">
+																	{[
+																		activeGoals.length &&
+																			`${activeGoals.length} goal${activeGoals.length === 1 ? '' : 's'}`,
+																		upcomingMilestones.length &&
+																			`${upcomingMilestones.length} milestone${upcomingMilestones.length === 1 ? '' : 's'}`,
+																		activePlans.length &&
+																			`${activePlans.length} plan${activePlans.length === 1 ? '' : 's'}`
+																	]
+																		.filter(Boolean)
+																		.join(' · ')}
+																</span>
+																{#if upcomingMilestones[0]}
+																	{@const next = upcomingMilestones[0]}
+																	<span class="block truncate text-xs text-muted-foreground">
+																		Next checkpoint: {next.title}{next.due_at
+																			? `, ${formatDate(next.due_at)}`
+																			: ''}
+																	</span>
+																{/if}
+															</span>
+															<span class="text-xs font-medium text-accent">See the structure</span>
+															<ChevronRight class="h-4 w-4 shrink-0 text-muted-foreground" />
+														</button>
 													{/if}
 												</section>
 											</div>
 
 											{#if showOverviewAside}
 												<aside class="min-w-0 space-y-5">
-													{#if showMilestonesCard}
-														<section
-															class="overview-section"
-															aria-labelledby="overview-milestones-title"
-														>
-															<header class="overview-section-header">
-																<div
-																	class="flex min-w-0 items-center gap-2"
-																>
-																	<Flag
-																		class="h-4 w-4 shrink-0 text-muted-foreground"
-																	/>
-																	<h2
-																		id="overview-milestones-title"
-																		class="text-sm font-medium"
-																	>
-																		Milestones
-																	</h2>
-																</div>
-																{#if upcomingMilestones.length > 0}
-																	<span
-																		class="stamp text-xs text-muted-foreground"
-																	>
-																		{upcomingMilestones.length}
-																		upcoming
-																	</span>
-																{/if}
-															</header>
-															<div class="entity-list-box">
-																{#if visibleMilestones.length > 0}
-																	{#snippet milestoneRows()}
-																		{#each visibleMilestones as milestone (milestone.id)}
-																			<button
-																				{@attach staggerIn()}
-																				type="button"
-																				class="entity-row"
-																				onclick={() =>
-																					openEntity(
-																						'milestone',
-																						milestone.id
-																					)}
-																			>
-																				<Flag
-																					class="h-4 w-4 shrink-0 text-muted-foreground"
-																				/>
-																				<div
-																					class="min-w-0 flex-1"
-																				>
-																					<p
-																						class="truncate text-sm font-medium"
-																					>
-																						{milestone.title}
-																					</p>
-																					<p
-																						class="truncate text-xs text-muted-foreground"
-																					>
-																						{milestone.due_at
-																							? formatDate(
-																									milestone.due_at,
-																									true
-																								)
-																							: 'No target date'}
-																					</p>
-																				</div>
-																			</button>
-																		{/each}
-																	{/snippet}
-																	{@render entityList(
-																		milestoneRows,
-																		upcomingMilestones.length,
-																		showAllMilestones,
-																		() =>
-																			(showAllMilestones =
-																				!showAllMilestones),
-																		'milestone'
-																	)}
-																{/if}
-															</div>
-														</section>
-													{/if}
-
 													{#if showRisksCard}
 														<section
 															class="overview-section"
@@ -3024,14 +2822,14 @@
 {/snippet}
 
 {#snippet taskViewSwitch()}
-	<div class="view-switch" role="group" aria-label="Show tasks as">
+	<div class="view-switch" role="group" aria-label="Show as">
 		<button
 			type="button"
-			aria-pressed={taskView === 'list'}
-			onclick={() => setTaskView('list')}
+			aria-pressed={taskView === 'outline'}
+			onclick={() => setTaskView('outline')}
 		>
-			<List class="h-3.5 w-3.5" />
-			<span>List</span>
+			<ListTree class="h-3.5 w-3.5" />
+			<span>Outline</span>
 		</button>
 		<button
 			type="button"
@@ -3041,10 +2839,39 @@
 			<LayoutGrid class="h-3.5 w-3.5" />
 			<span>Board</span>
 		</button>
+		<button
+			type="button"
+			aria-pressed={taskView === 'timeline'}
+			onclick={() => setTaskView('timeline')}
+		>
+			<CalendarRange class="h-3.5 w-3.5" />
+			<span>Timeline</span>
+		</button>
 	</div>
 {/snippet}
 
 <style>
+	/* One line on Overview about the Structure tab (goals, milestones, plans). */
+	.structure-summary {
+		display: flex;
+		width: 100%;
+		min-height: 52px;
+		align-items: center;
+		gap: 10px;
+		margin-top: 12px;
+		border-radius: 10px;
+		border: 1px solid hsl(var(--border));
+		padding: 8px 12px;
+		text-align: left;
+		transition: background-color var(--motion-hover) var(--ease-out);
+	}
+	.structure-summary:hover {
+		background: hsl(var(--muted));
+	}
+	.structure-summary:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 2px;
+	}
 	.view-switch {
 		display: inline-flex;
 		overflow: hidden;
@@ -3129,15 +2956,6 @@
 		gap: 0.5rem;
 	}
 
-	.sub-label {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin-bottom: 8px;
-		padding: 0 12px;
-		color: hsl(var(--muted-foreground));
-		font-size: 0.75rem;
-	}
 
 	/* Every Overview section header: a line above, 16px, then the title row. Team, Nested
 	   projects and Progress use the same numbers in their own components. */
@@ -3285,39 +3103,6 @@
 		margin-left: 0.25rem;
 		border-left: 1px solid hsl(var(--border) / 0.8);
 		padding-left: 0.25rem;
-	}
-
-	/* Phone icon buttons at the end of the tabs. :global so the Add menu's trigger
-	   (class "tab-tool", rendered by ProjectOverviewAddMenu) shares this one rule. */
-	.tab-tools :global(.tab-tool) {
-		display: grid;
-		height: 2.75rem;
-		width: 2.75rem;
-		place-items: center;
-		border-radius: 0.5rem;
-		color: hsl(var(--muted-foreground));
-		transition:
-			background-color var(--motion-hover) var(--ease-out),
-			color var(--motion-hover) var(--ease-out);
-	}
-
-	.tab-tools :global(.tab-tool:hover) {
-		background: hsl(var(--muted));
-		color: hsl(var(--foreground));
-	}
-
-	.tab-tools :global(.tab-tool[aria-expanded='true']) {
-		background: hsl(var(--muted));
-		color: hsl(var(--accent));
-	}
-
-	.tab-tools :global(.tab-tool:disabled) {
-		opacity: 0.5;
-	}
-
-	.tab-tools :global(.tab-tool:focus-visible) {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: -2px;
 	}
 
 	@media (max-width: 639px) {

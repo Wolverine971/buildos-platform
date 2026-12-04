@@ -491,6 +491,51 @@ describe('link filer job', () => {
 		expect(next.jev.decide).not.toHaveBeenCalled();
 	});
 
+	it('"Sort these for me" (sweep) asks older loose items even after the backlog pass', async () => {
+		const { result, jev } = await run(
+			{
+				'Write the Dec 15 email': { homeId: 'plan-launch', p: 0.93 },
+				'Old loose task': { homeId: 'plan-seo', p: 0.95 }
+			},
+			{ sweep: true }
+		);
+		expect(jev.seen[0].state.items.map((i: any) => i.title).sort()).toEqual([
+			'Old loose task',
+			'Write the Dec 15 email'
+		]);
+		expect(result).toMatchObject({ filed: 2, remaining: 0 });
+		// The backlog state is the backfill's own; a sweep leaves it alone.
+		expect(state.tables.link_filer_projects![0]!.backfill_asked).toBe(0);
+	});
+
+	it('a sweep that runs long keeps sweeping in its next batch', async () => {
+		for (let i = 0; i < 70; i += 1) {
+			state.tables.onto_tasks!.push({
+				id: `bulk-${i}`,
+				project_id: PROJECT,
+				title: `Bulk ${i}`,
+				created_at: minutesAgo(60 * 24 * (20 + i))
+			});
+		}
+		const db = fakeDb();
+		const jev = fakeJev({});
+		await processLinkFilerJob(job({ sweep: true }), {
+			supabase: db,
+			now: () => NOW,
+			jev: {
+				decide: (body: any, opts: any) =>
+					jev.decide({ ...body, __options: optionsFromState(body) }, opts)
+			} as any
+		});
+		expect(db.rpc).toHaveBeenCalledWith(
+			'add_queue_job',
+			expect.objectContaining({
+				p_metadata: expect.objectContaining({ sweep: true }),
+				p_dedup_key: `link_filer:${PROJECT}:after:job-1`
+			})
+		);
+	});
+
 	it('a big backlog goes in batches: the next one is queued and the pass is not marked done', async () => {
 		state.tables.link_filer_projects = [];
 		for (let i = 0; i < 70; i += 1) {

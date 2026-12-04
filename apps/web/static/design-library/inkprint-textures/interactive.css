@@ -108,6 +108,23 @@
 	opacity: 0.5;
 }
 
+.ink-menu-item[data-tone='danger'] {
+	color: hsl(var(--destructive));
+}
+
+/* A small label over a group of rows, and a line between groups. */
+.ink-menu-heading {
+	padding: 0.375rem 0.625rem 0.125rem;
+	font-size: 0.6875rem;
+	font-weight: 500;
+	color: hsl(var(--muted-foreground));
+}
+
+.ink-menu-sep {
+	margin: 0.25rem 0;
+	border-top: 1px solid hsl(var(--border));
+}
+
 @keyframes ink-menu-pop {
 	from {
 		opacity: 0;

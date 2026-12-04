@@ -80,6 +80,7 @@
 	--z-hovercard: 60;
 	--z-sheet: 200;
 	--z-drag: 300;
+	--z-menu: 10000; /* ui/Menu: above everything, Modal included */
 
 	/* Bench & sheet: the app frame is a darker bench; each page is a lighter sheet lying
 	   on it, held apart by a crisp edge and a small contact shadow. */

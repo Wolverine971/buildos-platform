@@ -5,8 +5,9 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { portal } from '$lib/attachments/portal';
-	import Button from '$lib/components/ui/Button.svelte';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
+	import Menu from '$lib/components/ui/Menu.svelte';
+	import MenuItem from '$lib/components/ui/MenuItem.svelte';
 	import ProjectDeleteConfirmModal from '$lib/components/project/ProjectDeleteConfirmModal.svelte';
 	import {
 		deleteProject,
@@ -75,9 +76,6 @@
 	} = $props();
 
 	let showMenu = $state(false);
-	let menuPosition = $state({ top: 0, right: 8, maxHeight: 0 });
-	let menuRef = $state<HTMLDivElement | null>(null);
-	let menuTrigger = $state<HTMLButtonElement | null>(null);
 	let showProjectEditModal = $state(false);
 	let showProjectCalendarModal = $state(false);
 	let showCalendarSetup = $state(false);
@@ -127,64 +125,14 @@
 	let isNotificationSettingsSaving = $state(false);
 	let notificationSettingsLoadPromise = $state<Promise<void> | null>(null);
 
-	function menuItems(): HTMLButtonElement[] {
-		if (!menuRef) return [];
-		return Array.from(menuRef.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).filter(
-			(item) => !item.disabled
-		);
+	/** Opening the menu fetches the notification toggle's state. */
+	function handleMenuOpenChange(isOpen: boolean) {
+		if (isOpen && canOpenCollaboration) void ensureNotificationSettingsLoaded();
 	}
 
-	function openMenu(event: MouseEvent) {
-		const trigger = event.currentTarget as HTMLButtonElement;
-		const rect = trigger.getBoundingClientRect();
-		// Up to ~10 rows of 44px plus dividers; on short screens the menu scrolls instead.
-		const estimatedMenuHeight = 520;
-		menuTrigger = trigger;
-		const top = Math.max(
-			8,
-			Math.min(rect.bottom + 4, window.innerHeight - estimatedMenuHeight - 8)
-		);
-		menuPosition = {
-			top,
-			right: Math.max(8, window.innerWidth - rect.right),
-			maxHeight: Math.max(120, window.innerHeight - top - 8)
-		};
-		showMenu = true;
-		if (canOpenCollaboration) void ensureNotificationSettingsLoaded();
-	}
-
-	function closeMenu(restoreFocus = true) {
-		if (!showMenu) return;
+	/** Closes the menu when a header button opens one of its windows directly. */
+	function closeMenu() {
 		showMenu = false;
-		if (restoreFocus) menuTrigger?.focus();
-	}
-
-	function handleMenuKeydown(event: KeyboardEvent) {
-		const items = menuItems();
-		if (items.length === 0) return;
-		const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
-		switch (event.key) {
-			case 'ArrowDown':
-				event.preventDefault();
-				items[(currentIndex + 1 + items.length) % items.length]?.focus();
-				break;
-			case 'ArrowUp':
-				event.preventDefault();
-				items[(currentIndex - 1 + items.length) % items.length]?.focus();
-				break;
-			case 'Home':
-				event.preventDefault();
-				items[0]?.focus();
-				break;
-			case 'End':
-				event.preventDefault();
-				items[items.length - 1]?.focus();
-				break;
-			case 'Escape':
-				event.preventDefault();
-				closeMenu();
-				break;
-		}
 	}
 
 	async function loadNotificationSettings() {
@@ -267,14 +215,14 @@
 	/** Opens the share window; the project header's Share button calls this. */
 	/** Opens the project calendar (the header's Calendar button). */
 	export function openCalendar() {
-		closeMenu(false);
+		closeMenu();
 		showProjectCalendarModal = true;
 	}
 
 	/** Starts "Create project calendar" (the header button when no calendar exists yet). */
 	export function openCalendarSetup() {
 		if (!canEdit) return;
-		closeMenu(false);
+		closeMenu();
 		calendarSetupResumed = false;
 		calendarSetupGoogleError = null;
 		showCalendarSetup = true;
@@ -317,7 +265,7 @@
 
 	export function openCollaboration() {
 		if (!canOpenCollaboration) return;
-		closeMenu(false);
+		closeMenu();
 		showCollaborationModal = true;
 	}
 
@@ -328,206 +276,88 @@
 		deleteProjectError = null;
 		showCollaborationModal = true;
 	}
-
-	$effect(() => {
-		if (showMenu && menuRef) menuItems()[0]?.focus();
-	});
 </script>
 
-<svelte:window onresize={() => closeMenu(false)} onscroll={() => closeMenu(false)} />
-
-<Button
-	variant="ghost"
-	size="sm"
-	icon={MoreHorizontal}
-	class="rounded-md px-2"
-	aria-label="Project options"
-	aria-haspopup="menu"
-	aria-expanded={showMenu}
-	title="Project options"
-	onclick={openMenu}
+<Menu
+	label="Project options"
+	width="15rem"
+	class="overscroll-contain"
+	bind:open={showMenu}
+	onOpenChange={handleMenuOpenChange}
 >
-	<span class="sr-only">Project options</span>
-</Button>
-
-{#if showMenu}
-	<button
-		{@attach portal()}
-		type="button"
-		tabindex="-1"
-		aria-hidden="true"
-		data-project-options-dismiss-layer
-		class="fixed inset-0 z-[9998] bg-transparent"
-		onclick={() => closeMenu()}
-	></button>
-	<div
-		{@attach portal()}
-		bind:this={menuRef}
-		role="menu"
-		aria-label="Project options"
-		tabindex="-1"
-		onkeydown={handleMenuKeydown}
-		class="ink-menu fixed z-[9999] w-60 overflow-y-auto overscroll-contain"
-		style="top: {menuPosition.top}px; right: {menuPosition.right}px; max-height: {menuPosition.maxHeight}px;"
-	>
-		<!-- Grouped: look at it · change it · where it lives · delete. Share lives on the page
-		     (header, or the Team section on Overview); the AI summary refresh lives on the
-		     Start Here card. -->
-		{#if onOpenBrief}
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				onclick={() => {
-					closeMenu(false);
-					onOpenBrief();
-				}}
-				class="ink-menu-item"
-			>
-				<BookOpen class="h-4 w-4 text-muted-foreground" />
-				Brief / Start Here
-			</button>
-		{/if}
-		{#if onOpenGraph}
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				onclick={() => {
-					closeMenu(false);
-					onOpenGraph();
-				}}
-				class="ink-menu-item"
-			>
-				<Network class="h-4 w-4 text-muted-foreground" />
-				Project graph
-			</button>
-		{/if}
-		{#if (onOpenBrief || onOpenGraph) && (canEdit || canOpenCollaboration)}
-			<hr class="my-1 border-border" />
-		{/if}
-		{#if canEdit}
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				onclick={() => {
-					closeMenu(false);
-					showProjectEditModal = true;
-				}}
-				class="ink-menu-item"
-			>
-				<Pencil class="h-4 w-4 text-muted-foreground" />
-				Edit project
-			</button>
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				onclick={() => {
-					closeMenu(false);
-					showProjectCalendarModal = true;
-				}}
-				class="ink-menu-item"
-			>
-				<Calendar class="h-4 w-4 text-muted-foreground" />
-				Calendar settings
-			</button>
-		{/if}
-		{#if canOpenCollaboration}
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				disabled={isNotificationSettingsSaving ||
-					isNotificationSettingsLoading ||
-					!notificationSettings}
-				onclick={() => {
-					closeMenu(false);
-					void toggleProjectNotifications();
-				}}
-				class="ink-menu-item"
-			>
-				{#if notificationSettings?.member_enabled}
-					<Bell class="h-4 w-4 text-muted-foreground" />
-				{:else}
-					<BellOff class="h-4 w-4 text-muted-foreground" />
-				{/if}
-				{isNotificationSettingsSaving
-					? 'Saving notifications…'
-					: notificationSettings?.member_enabled
-						? 'Turn notifications off'
-						: 'Turn notifications on'}
-			</button>
-		{/if}
-		{#if (canEdit && !isArchivedProject) || canMoveUnder || canDetachFromParent}
-			<hr class="my-1 border-border" />
-		{/if}
-		{#if canMoveUnder || canDetachFromParent}
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				onclick={() => {
-					closeMenu(false);
-					showParentPickerModal = true;
-				}}
-				class="ink-menu-item"
-			>
-				<FolderUp class="h-4 w-4 text-muted-foreground" />
-				{canMoveUnder
-					? 'Move under…'
-					: `Remove from ${family?.parent?.name || 'parent project'}…`}
-			</button>
-		{/if}
-		{#if canEdit && !isArchivedProject}
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				class="ink-menu-item"
-				onclick={() => {
-					closeMenu(false);
-					if (onOpenOrganize) onOpenOrganize();
-					else void goto(`/projects/${project.id}/organize`);
-				}}
-			>
-				<Columns2 class="h-4 w-4 text-muted-foreground" />
-				Organize…
-			</button>
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				class="ink-menu-item"
-				disabled={isStartingConsolidation}
-				onclick={() => {
-					closeMenu(false);
-					void startConsolidation();
-				}}
-			>
-				<Layers class="h-4 w-4 text-muted-foreground" />
-				Consolidate docs…
-			</button>
-		{/if}
-		{#if canDeleteProject}
-			<hr class="my-1 border-border" />
-			<button
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				onclick={() => {
-					closeMenu(false);
-					showDeleteProjectModal = true;
-				}}
-				class="ink-menu-item menu-item-danger"
-			>
-				<Trash2 class="h-4 w-4" />
-				Delete project
-			</button>
-		{/if}
-	</div>
-{/if}
+	{#snippet trigger(props)}
+		<IconButton {...props} label="Project options" icon={MoreHorizontal} size="lg" />
+	{/snippet}
+	<!-- Grouped: look at it · change it · where it lives · delete. Share lives on the page
+	     (header, or the Team section on Overview); the AI summary refresh lives on the
+	     Start Here card. -->
+	{#if onOpenBrief}
+		<MenuItem icon={BookOpen} onSelect={onOpenBrief}>Brief / Start Here</MenuItem>
+	{/if}
+	{#if onOpenGraph}
+		<MenuItem icon={Network} onSelect={onOpenGraph}>Project graph</MenuItem>
+	{/if}
+	{#if (onOpenBrief || onOpenGraph) && (canEdit || canOpenCollaboration)}
+		<div class="ink-menu-sep" role="separator"></div>
+	{/if}
+	{#if canEdit}
+		<MenuItem icon={Pencil} onSelect={() => (showProjectEditModal = true)}>
+			Edit project
+		</MenuItem>
+		<MenuItem icon={Calendar} onSelect={() => (showProjectCalendarModal = true)}>
+			Calendar settings
+		</MenuItem>
+	{/if}
+	{#if canOpenCollaboration}
+		<MenuItem
+			icon={notificationSettings?.member_enabled ? Bell : BellOff}
+			disabled={isNotificationSettingsSaving ||
+				isNotificationSettingsLoading ||
+				!notificationSettings}
+			onSelect={() => void toggleProjectNotifications()}
+		>
+			{isNotificationSettingsSaving
+				? 'Saving notifications…'
+				: notificationSettings?.member_enabled
+					? 'Turn notifications off'
+					: 'Turn notifications on'}
+		</MenuItem>
+	{/if}
+	{#if (canEdit && !isArchivedProject) || canMoveUnder || canDetachFromParent}
+		<div class="ink-menu-sep" role="separator"></div>
+	{/if}
+	{#if canMoveUnder || canDetachFromParent}
+		<MenuItem icon={FolderUp} onSelect={() => (showParentPickerModal = true)}>
+			{canMoveUnder
+				? 'Move under…'
+				: `Remove from ${family?.parent?.name || 'parent project'}…`}
+		</MenuItem>
+	{/if}
+	{#if canEdit && !isArchivedProject}
+		<MenuItem
+			icon={Columns2}
+			onSelect={() => {
+				if (onOpenOrganize) onOpenOrganize();
+				else void goto(`/projects/${project.id}/organize`);
+			}}
+		>
+			Organize…
+		</MenuItem>
+		<MenuItem
+			icon={Layers}
+			disabled={isStartingConsolidation}
+			onSelect={() => void startConsolidation()}
+		>
+			Consolidate docs…
+		</MenuItem>
+	{/if}
+	{#if canDeleteProject}
+		<div class="ink-menu-sep" role="separator"></div>
+		<MenuItem icon={Trash2} tone="danger" onSelect={() => (showDeleteProjectModal = true)}>
+			Delete project
+		</MenuItem>
+	{/if}
+</Menu>
 
 {#if showProjectCalendarModal}
 	{#await import('$lib/components/project/ProjectCalendarSettingsModal.svelte') then { default: ProjectCalendarSettingsModal }}
@@ -617,17 +447,3 @@
 		onHandOff={canOpenCollaboration ? openHandOff : undefined}
 	/>
 {/if}
-
-<style>
-	.ink-menu-item:disabled {
-		cursor: not-allowed;
-	}
-
-	.menu-item-danger {
-		color: hsl(var(--destructive));
-	}
-
-	.ink-menu-item.menu-item-danger:hover {
-		background: hsl(var(--destructive) / 0.1);
-	}
-</style>

@@ -17,6 +17,9 @@
 		X
 	} from '$lib/icons/lucide';
 	import Button from '$lib/components/ui/Button.svelte';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
+	import Menu from '$lib/components/ui/Menu.svelte';
+	import MenuItem from '$lib/components/ui/MenuItem.svelte';
 	import type { ProjectListSummary } from '$lib/components/projects/project-list';
 	import LooseCard from './LooseCard.svelte';
 	import {
@@ -84,28 +87,6 @@
 	let filter = $state<LooseFilter>('all');
 	let showAll = $state(false);
 	let selecting = $state(false);
-	let menuOpen = $state(false);
-	let menuWrap = $state<HTMLElement | null>(null);
-	let menuButton = $state<HTMLButtonElement | null>(null);
-
-	// A click anywhere else closes the ⋯ menu.
-	$effect(() => {
-		if (!menuOpen) return;
-		const away = (event: PointerEvent) => {
-			if (menuWrap && event.target instanceof Node && !menuWrap.contains(event.target))
-				menuOpen = false;
-		};
-		document.addEventListener('pointerdown', away, true);
-		return () => document.removeEventListener('pointerdown', away, true);
-	});
-
-	function menuKeydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || !menuOpen) return;
-		event.stopPropagation();
-		event.preventDefault();
-		menuOpen = false;
-		menuButton?.focus();
-	}
 	let selected = $state<Set<string>>(new Set());
 
 	const items = $derived(home?.items ?? []);
@@ -251,80 +232,48 @@
 				>
 					Start a project
 				</Button>
-				<button
-					type="button"
-					class="tool"
-					onclick={stopSelecting}
-					aria-label="Stop selecting"
-				>
-					<X class="h-4 w-4" />
-				</button>
+				<IconButton size="sm" label="Stop selecting" icon={X} onclick={stopSelecting} />
 			{:else if items.length >= 2}
 				{#if refreshing}
 					<span class="sr-only" role="status">Looking for where these go…</span>
 				{/if}
 				<!-- Rare actions live behind ⋯ so the header stays one row. -->
-				<div
-					class="menu-wrap"
-					bind:this={menuWrap}
-					onkeydown={menuKeydown}
-					role="presentation"
-				>
-					<button
-						type="button"
-						class="tool icon"
-						bind:this={menuButton}
-						aria-haspopup="menu"
-						aria-expanded={menuOpen}
-						aria-label="More actions for unsorted items"
-						title={refreshing ? 'Looking for where these go…' : 'More'}
-						onclick={() => (menuOpen = !menuOpen)}
-					>
-						{#if refreshing}
-							<LoaderCircle class="h-4 w-4 animate-spin motion-reduce:animate-none" />
-						{:else}
-							<MoreHorizontal class="h-4 w-4" />
-						{/if}
-					</button>
-					{#if menuOpen}
-						<div class="menu ink-menu" role="menu" aria-label="Unsorted items">
-							{#if items.length >= 3}
-								<button
-									type="button"
-									class="ink-menu-item"
-									role="menuitem"
-									disabled={refreshing}
-									onclick={() => {
-										menuOpen = false;
-										onRefreshSuggestions();
-									}}
-								>
-									<FolderInput class="h-4 w-4 shrink-0 text-muted-foreground" />
-									<span class="grid">
-										<span>Suggest where these go</span>
-										<span class="hint">BuildOS looks for projects that fit</span
-										>
-									</span>
-								</button>
+				<Menu label="Unsorted items" width="18rem">
+					{#snippet trigger(props)}
+						<IconButton
+							{...props}
+							size="sm"
+							label="More actions for unsorted items"
+							title={refreshing ? 'Looking for where these go…' : 'More'}
+						>
+							{#if refreshing}
+								<LoaderCircle
+									class="h-4 w-4 animate-spin motion-reduce:animate-none"
+									aria-hidden="true"
+								/>
+							{:else}
+								<MoreHorizontal class="h-4 w-4" aria-hidden="true" />
 							{/if}
-							<button
-								type="button"
-								class="ink-menu-item"
-								role="menuitem"
-								onclick={() => {
-									menuOpen = false;
-									selecting = true;
-								}}
-							>
-								<CheckSquare class="h-4 w-4 shrink-0 text-muted-foreground" />
-								<span class="grid">
-									<span>Select items</span>
-									<span class="hint">Pick a few to start a project</span>
-								</span>
-							</button>
-						</div>
+						</IconButton>
+					{/snippet}
+					{#if items.length >= 3}
+						<MenuItem
+							icon={FolderInput}
+							hint="BuildOS looks for projects that fit"
+							disabled={refreshing}
+							onSelect={onRefreshSuggestions}
+						>
+							Suggest where these go
+						</MenuItem>
 					{/if}
-				</div>
+					<MenuItem
+						icon={CheckSquare}
+						hint="Pick a few to start a project"
+						onSelect={() => (selecting = true)}
+					>
+						Select items
+					</MenuItem>
+				</Menu>
 			{/if}
 		</div>
 	</header>
@@ -428,50 +377,6 @@
 		align-items: center;
 		gap: 4px;
 		margin-left: auto;
-	}
-	.tool {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		min-height: 44px;
-		min-width: 44px;
-		justify-content: center;
-		padding: 0 8px;
-		border-radius: 8px;
-		font-size: 12px;
-		font-weight: 500;
-		color: hsl(var(--muted-foreground));
-	}
-	@media (pointer: fine) {
-		.tool {
-			min-height: 28px;
-			min-width: 36px;
-		}
-		.tool.icon {
-			min-width: 28px;
-			padding: 0;
-		}
-	}
-	.menu-wrap {
-		position: relative;
-	}
-	/* Panel and rows come from .ink-menu / .ink-menu-item; only place and width live here. */
-	.menu {
-		position: absolute;
-		top: calc(100% + 4px);
-		right: 0;
-		z-index: var(--z-popover);
-		min-width: 240px;
-		max-width: min(300px, calc(100vw - 48px));
-	}
-	.menu .hint {
-		font-size: 12px;
-		line-height: 16px;
-		color: hsl(var(--muted-foreground));
-	}
-	.tool:hover:not(:disabled) {
-		background: hsl(var(--muted));
-		color: hsl(var(--foreground));
 	}
 	/* The Workspace pane beside the projects (tasker 159): a list, newest first. */
 	.list-cards {

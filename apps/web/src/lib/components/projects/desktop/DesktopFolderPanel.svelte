@@ -16,6 +16,7 @@
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { ChevronRight, X } from '$lib/icons/lucide';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import type { ProjectListSummary } from '../project-list';
 	import DesktopTile from './DesktopTile.svelte';
 
@@ -121,15 +122,12 @@
 						Open<ChevronRight class="size-3.5" aria-hidden="true" />
 					</span>
 				</a>
-				<button
-					type="button"
-					class="close"
-					aria-label="Close {parent.name}"
+				<IconButton
+					label="Close {parent.name}"
 					title="Close (Esc)"
+					icon={X}
 					onclick={onClose}
-				>
-					<X class="size-4" />
-				</button>
+				/>
 			</div>
 
 			<p class="px-1 text-xs font-medium text-muted-foreground">
@@ -233,28 +231,6 @@
 		color: hsl(var(--accent-foreground));
 		font-size: 0.875rem;
 		font-weight: 500;
-	}
-	.close {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 2.25rem;
-		height: 2.25rem;
-		border-radius: 8px;
-		color: hsl(var(--muted-foreground));
-		transition:
-			background-color var(--motion-hover) var(--ease-out),
-			color var(--motion-hover) var(--ease-out);
-	}
-	@media (pointer: coarse) {
-		.close {
-			width: 44px;
-			height: 44px;
-		}
-	}
-	.close:hover {
-		background: hsl(var(--muted));
-		color: hsl(var(--foreground));
 	}
 	.kids {
 		display: grid;

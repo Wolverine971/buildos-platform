@@ -14,6 +14,7 @@
 	import type { ProjectFocus } from '$lib/types/agent-chat-enhancement';
 	import { KIND_WORD, type ChatScope, type ReaderItem, type ResumedChat } from './reader-model';
 	import { shortName } from './desktop-model';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import './desktop-card.css';
 
 	type ChatComponent = typeof import('$lib/components/agent/AgentChatModal.svelte').default;
@@ -155,9 +156,13 @@
 					</button>
 				</div>
 			{/if}
-			<button type="button" class="dk-ib ml-auto" onclick={onClose} aria-label="Close chat">
-				<X class="h-4 w-4" />
-			</button>
+			<IconButton
+				size={phone ? 'lg' : 'sm'}
+				label="Close chat"
+				icon={X}
+				class="ml-auto"
+				onclick={onClose}
+			/>
 		</header>
 		<div class="body">
 			{#if Chat}
@@ -193,7 +198,7 @@
 		flex-direction: column;
 		background: hsl(var(--card));
 	}
-	/* The header and close button are .dk-pane-head / .dk-ib (desktop-card.css); the scope
+	/* The header is .dk-pane-head (desktop-card.css), its close button ui/IconButton; the scope
 	   switch is an .ink-seg that shrinks, its labels cut with an ellipsis. */
 	.scope {
 		min-width: 0;

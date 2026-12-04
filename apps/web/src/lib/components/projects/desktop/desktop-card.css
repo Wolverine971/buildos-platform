@@ -238,36 +238,6 @@ html[data-zooming] .dk-card-shell {
 	border-bottom: 1px solid hsl(var(--border));
 }
 
-.dk-ib {
-	display: inline-grid;
-	flex: none;
-	place-items: center;
-	width: 32px;
-	height: 32px;
-	border-radius: 8px;
-	color: hsl(var(--muted-foreground));
-	transition:
-		background-color var(--motion-hover) var(--ease-out),
-		color var(--motion-hover) var(--ease-out);
-}
-
-.dk-ib:hover:not(:disabled) {
-	background: hsl(var(--muted));
-	color: hsl(var(--foreground));
-}
-
-/* On: a quiet surface step (the reader's list toggle is on most of the time). */
-.dk-ib[aria-pressed='true'] {
-	background: hsl(var(--muted));
-	color: hsl(var(--foreground));
-	box-shadow: inset 0 0 0 1px hsl(var(--border));
-}
-
-.dk-ib:disabled {
-	opacity: 0.35;
-	cursor: default;
-}
-
 /* ---------- Fingers ---------- */
 
 @media (hover: none), (pointer: coarse) {
@@ -296,12 +266,5 @@ html[data-zooming] .dk-card-shell {
 		content: '';
 		position: absolute;
 		inset: -14px -4px;
-	}
-}
-
-@media (max-width: 767px), (pointer: coarse) {
-	.dk-ib {
-		width: 44px;
-		height: 44px;
 	}
 }

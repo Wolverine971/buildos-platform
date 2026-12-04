@@ -3,12 +3,22 @@
 
 <script lang="ts">
 	import Button from '$lib/components/ui/Button.svelte';
-	import { Plus, Pencil, Trash2, Check, X, Clock, MessageCircle } from '$lib/icons/lucide';
+	import {
+		Plus,
+		Pencil,
+		Trash2,
+		Check,
+		X,
+		Clock,
+		MessageCircle,
+		CornerUpLeft
+	} from '$lib/icons/lucide';
 	import DocumentProposalDiff from './DocumentProposalDiff.svelte';
 	import ChangeSetFailureSummary from './ChangeSetFailureSummary.svelte';
 	import { untrack } from 'svelte';
 	import {
 		pendingAgentRunReviews,
+		sendAgentRunBack,
 		submitAgentRunReview,
 		type PendingReviewCommit
 	} from '$lib/services/agent-run-review.client';
@@ -54,8 +64,12 @@
 	let failedChangeSet = $state.raw<ChangeSet | null>(null);
 	let finished = $state(false);
 	let dismissing = $state(false);
+	// "Send back with a note": nothing is applied; a revision comes back for review.
+	let sendBackOpen = $state(false);
+	let sendBackNote = $state('');
+	let sendingBack = $state(false);
 	const busy = $derived(
-		applying || Boolean(pendingCommit) || openingChat || snoozing || finished
+		applying || Boolean(pendingCommit) || openingChat || snoozing || finished || sendingBack
 	);
 
 	function decisionFor(id: string): 'approved' | 'rejected' {
@@ -65,7 +79,7 @@
 	let approvedCount = $derived(
 		changeSet.changes.filter((c) => decisionFor(c.id) !== 'rejected').length
 	);
-	const hasFooterSecondaryActions = $derived(Boolean(onSnooze || onChat));
+	const hasFooterSecondaryActions = $derived(Boolean(onSnooze || onChat || !finished));
 
 	function setDecision(id: string, decision: 'approved' | 'rejected') {
 		overrides[id] = decision;
@@ -159,6 +173,24 @@
 			applying = false;
 			setApplying?.(false);
 		}
+	}
+
+	async function sendBack() {
+		const note = sendBackNote.trim();
+		if (!note || busy || !runId) return;
+		sendingBack = true;
+		errorMessage = null;
+		onApplying?.(true);
+		const error = await sendAgentRunBack(runId, note);
+		sendingBack = false;
+		onApplying?.(false);
+		if (error) {
+			errorMessage = error;
+			return;
+		}
+		finished = true;
+		sendBackOpen = false;
+		onApplied?.();
 	}
 
 	function apply(rejectAll = false) {
@@ -313,6 +345,53 @@
 		{/each}
 	</div>
 
+	{#if sendBackOpen && !finished}
+		<form
+			class="space-y-2 rounded-md border border-border bg-card p-2.5"
+			onsubmit={(event) => {
+				event.preventDefault();
+				void sendBack();
+			}}
+		>
+			<label for="send-back-{runId}" class="block text-xs font-medium text-foreground">
+				What should change?
+			</label>
+			<textarea
+				id="send-back-{runId}"
+				bind:value={sendBackNote}
+				rows="3"
+				maxlength="2000"
+				disabled={sendingBack}
+				placeholder="Shorter, and skip the pricing part."
+				class="w-full resize-y rounded-md border border-border bg-background p-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+			></textarea>
+			<p class="text-xs text-muted-foreground">
+				Nothing here is applied. The agent redoes the work with your note and brings it back
+				for review.
+			</p>
+			<div class="flex justify-end gap-2">
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					disabled={sendingBack}
+					onclick={() => (sendBackOpen = false)}
+				>
+					Cancel
+				</Button>
+				<Button
+					type="submit"
+					variant="primary"
+					size="sm"
+					disabled={!sendBackNote.trim() || (busy && !sendingBack)}
+					loading={sendingBack}
+				>
+					{sendingBack ? 'Sending back…' : 'Send back'}
+				</Button>
+			</div>
+		</form>
+	{/if}
+
 	<div
 		class="flex flex-col gap-2 sm:flex-row sm:items-center {hasFooterSecondaryActions
 			? 'sm:justify-between'
@@ -324,6 +403,18 @@
 					? 'grid-cols-2'
 					: 'grid-cols-1'}"
 			>
+				{#if !finished && !sendBackOpen}
+					<Button
+						variant="outline"
+						size="sm"
+						icon={CornerUpLeft}
+						onclick={() => (sendBackOpen = true)}
+						disabled={busy}
+						class="w-full text-xs sm:w-auto {onSnooze && onChat ? 'col-span-2' : ''}"
+					>
+						Send back with a note
+					</Button>
+				{/if}
 				{#if onChat}
 					<Button
 						variant="accent"

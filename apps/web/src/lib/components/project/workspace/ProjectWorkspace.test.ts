@@ -209,16 +209,16 @@ describe('ProjectWorkspace edge states', () => {
 		expect(screen.queryByText('No direction set yet')).not.toBeInTheDocument();
 		expect(screen.queryByText('No milestones yet')).not.toBeInTheDocument();
 		expect(screen.queryByText('No open risks')).not.toBeInTheDocument();
-		expect(screen.getByRole('tab', { name: 'Tasks' })).toBeInTheDocument();
-		expect(screen.getByRole('tab', { name: 'Docs' })).toBeInTheDocument();
+		expect(screen.getByRole('tab', { name: 'Structure' })).toBeInTheDocument();
+		expect(screen.getByRole('tab', { name: 'Knowledge base' })).toBeInTheDocument();
 		load.resolve({
 			ok: true,
 			data: projectData({ goals: goals(1), documents: [projectDocument()] })
 		});
-		expect(await screen.findByText('Goal 1')).toBeInTheDocument();
+		expect(await screen.findByText('1 goal')).toBeInTheDocument();
 		expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-busy', 'false');
-		expect(screen.getByRole('tab', { name: 'Tasks' })).toBeInTheDocument();
-		expect(screen.getByRole('tab', { name: 'Docs' })).toBeInTheDocument();
+		expect(screen.getByRole('tab', { name: 'Structure' })).toBeInTheDocument();
+		expect(screen.getByRole('tab', { name: 'Knowledge base' })).toBeInTheDocument();
 		expect(
 			vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/full?'))
 		).toHaveLength(0);
@@ -236,8 +236,8 @@ describe('ProjectWorkspace edge states', () => {
 				}
 			});
 			expect(await screen.findByRole('alert')).toHaveTextContent('Temporary outage');
-			expect(screen.getByRole('tab', { name: 'Tasks' })).toBeInTheDocument();
-			expect(screen.getByRole('tab', { name: 'Docs' })).toBeInTheDocument();
+			expect(screen.getByRole('tab', { name: 'Structure' })).toBeInTheDocument();
+			expect(screen.getByRole('tab', { name: 'Knowledge base' })).toBeInTheDocument();
 			expect(screen.queryByText('No direction set yet')).not.toBeInTheDocument();
 			expect(screen.queryByText('No open risks')).not.toBeInTheDocument();
 			// None of the data-dependent panels should mount from failed hydration.
@@ -268,9 +268,9 @@ describe('ProjectWorkspace edge states', () => {
 		retry.resolve(
 			apiResponse(projectData({ goals: goals(1), documents: [projectDocument()] }))
 		);
-		expect(await screen.findByText('Goal 1')).toBeInTheDocument();
+		expect(await screen.findByText('1 goal')).toBeInTheDocument();
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-		expect(screen.getByRole('tab', { name: 'Docs' })).toBeInTheDocument();
+		expect(screen.getByRole('tab', { name: 'Knowledge base' })).toBeInTheDocument();
 	});
 
 	it('allows another fresh retry after the endpoint fails', async () => {
@@ -286,7 +286,7 @@ describe('ProjectWorkspace edge states', () => {
 		expect(await screen.findByRole('alert')).toHaveTextContent('Still offline');
 		vi.mocked(fetch).mockResolvedValueOnce(apiResponse(projectData({ goals: goals(1) })));
 		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-		expect(await screen.findByText('Goal 1')).toBeInTheDocument();
+		expect(await screen.findByText('1 goal')).toBeInTheDocument();
 		// Project-data fetches only: the Overview's Team section loads on its own.
 		const projectDataCalls = vi
 			.mocked(fetch)
@@ -413,7 +413,7 @@ describe('ProjectWorkspace edge states', () => {
 		expect(screen.queryByText('Before chat')).not.toBeInTheDocument();
 		expect(fetch).toHaveBeenCalledTimes(1);
 		expect(fetch).toHaveBeenCalledWith('/api/onto/tasks/task-1', undefined);
-		expect(screen.getByRole('tab', { name: /Tasks/ })).toHaveAttribute('aria-selected', 'true');
+		expect(screen.getByRole('tab', { name: /Structure/ })).toHaveAttribute('aria-selected', 'true');
 	});
 
 	it('refreshes an already mounted document tree after a chat document write', async () => {
@@ -525,6 +525,8 @@ describe('ProjectWorkspace edge states', () => {
 		}
 	});
 	beforeEach(() => {
+		// These tests drive the task board; the Structure tab's outline has its own tests.
+		localStorage.setItem('buildos:project-task-view', 'board');
 		window.history.replaceState({}, '', '/workspace?view=overview');
 		vi.stubGlobal('scrollTo', vi.fn());
 		vi.stubGlobal(
@@ -621,10 +623,23 @@ describe('ProjectWorkspace edge states', () => {
 				return apiResponse({ goal });
 			}
 			if (url.includes('/api/onto/comments')) return apiResponse({ comments: [], total: 0 });
+			if (url.endsWith(`/api/onto/projects/${PROJECT_ID}/structure`)) {
+				return apiResponse({
+					items: [{ kind: 'goal', id: goal.id, title: goal.name, state: 'active', due: null }],
+					homes: {},
+					aims: {},
+					filings: {},
+					sorter: { available: false, running: false },
+					truncated: false
+				});
+			}
 			return originalFetch(input, init);
 		});
+		// Goals live in the Structure tab's outline now.
+		localStorage.setItem('buildos:project-task-view', 'outline');
 		render(ProjectWorkspace, { data: projectData({ goals: [goal] }) as any });
-		await fireEvent.click(screen.getByRole('button', { name: /Launch goal/ }));
+		await fireEvent.click(screen.getByRole('tab', { name: 'Structure' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Open Launch goal' }));
 		// The reader is lazy-loaded. Wait for its import separately so a cold CI
 		// transform is not mistaken for a missing reader by the DOM query timeout.
 		await vi.dynamicImportSettled();
@@ -645,8 +660,11 @@ describe('ProjectWorkspace edge states', () => {
 			target: { value: 'Updated launch goal' }
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		// The Structure outline reads the goal again and shows its new name.
 		await waitFor(() =>
-			expect(screen.getByRole('button', { name: /Updated launch goal/ })).toBeInTheDocument()
+			expect(
+				screen.getByRole('button', { name: 'Open Updated launch goal' })
+			).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(
@@ -679,8 +697,8 @@ describe('ProjectWorkspace edge states', () => {
 		const tabs = within(navigation).getAllByRole('tab');
 		expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
 			'Overview',
-			'Tasks',
-			'Docs',
+			'Structure',
+			'Knowledge base',
 			'Activity',
 			'Mentioned'
 		]);
@@ -830,7 +848,7 @@ describe('ProjectWorkspace edge states', () => {
 			'aria-selected',
 			'true'
 		);
-		expect(screen.getByRole('tab', { name: 'Tasks' })).toHaveAttribute(
+		expect(screen.getByRole('tab', { name: 'Structure' })).toHaveAttribute(
 			'aria-selected',
 			'false'
 		);
@@ -884,9 +902,6 @@ describe('ProjectWorkspace edge states', () => {
 		const menu = await screen.findByRole('menu', { name: 'Project options' });
 		expect(menu).toBeInTheDocument();
 		expect(menu.parentElement).toBe(document.body);
-		expect(document.querySelector('[data-project-options-dismiss-layer]')?.parentElement).toBe(
-			document.body
-		);
 		expect(screen.getByRole('menuitem', { name: 'Brief / Start Here' })).toBeInTheDocument();
 		expect(screen.getByRole('menuitem', { name: 'Project graph' })).toBeInTheDocument();
 		// Share lives on the page (header, or the Team section on Overview), not in the menu.
@@ -898,7 +913,8 @@ describe('ProjectWorkspace edge states', () => {
 		expect(
 			screen.queryByRole('menuitem', { name: 'Update project memory' })
 		).not.toBeInTheDocument();
-		expect(menu).toHaveClass('overflow-y-auto');
+		// Long menus scroll inside themselves (Menu caps the height) without dragging the page.
+		expect(menu).toHaveClass('overscroll-contain');
 		await waitFor(() => {
 			expect(screen.getByRole('menuitem', { name: 'Turn notifications off' })).toBeEnabled();
 		});
@@ -916,6 +932,9 @@ describe('ProjectWorkspace edge states', () => {
 		await waitFor(() => {
 			expect(screen.getByRole('menuitem', { name: 'Turn notifications off' })).toBeEnabled();
 		});
+		// A press anywhere else on the page closes it (no invisible full-screen layer).
+		await fireEvent.pointerDown(document.body);
+		expect(screen.queryByRole('menu', { name: 'Project options' })).not.toBeInTheDocument();
 	});
 
 	it('puts Share beside the team on Overview and back in the header on other tabs', async () => {
@@ -926,7 +945,7 @@ describe('ProjectWorkspace edge states', () => {
 		});
 		await screen.findByRole('region', { name: 'Project memory' });
 		expect(screen.queryByTitle('Share this project')).not.toBeInTheDocument();
-		await fireEvent.click(screen.getByRole('tab', { name: 'Tasks' }));
+		await fireEvent.click(screen.getByRole('tab', { name: 'Structure' }));
 		expect(await screen.findByTitle('Share this project')).toBeInTheDocument();
 	});
 
@@ -1023,34 +1042,21 @@ describe('ProjectWorkspace edge states', () => {
 		expect(within(overview).queryByText('Milestone timeline')).not.toBeInTheDocument();
 	});
 
-	it('keeps dense direction lists curated until the user asks for all items', async () => {
+	it('sums up goals and plans on Overview in one line that opens Structure', async () => {
 		render(ProjectWorkspace, {
 			props: {
 				data: projectData({ goals: goals(12), plans: plans(8) }) as any
 			}
 		});
-
-		await waitFor(() => {
-			expect(
-				[...document.querySelectorAll('.sub-label')].map((el) =>
-					el.textContent?.replace(/\s+/g, ' ').trim()
-				)
-			).toEqual(['Goals 12', 'Plans 8']);
+		const overview = await screen.findByRole('tabpanel', { name: 'Overview' });
+		const summary = await within(overview).findByRole('button', {
+			name: /12 goals · 8 plans/
 		});
-
-		expect(
-			screen.getByRole('button', { name: 'Goal 5 0 milestones · target Jan 15' })
-		).toBeInTheDocument();
-		expect(
-			screen.queryByRole('button', { name: 'Goal 6 0 milestones · target Jan 15' })
-		).not.toBeInTheDocument();
-
-		await fireEvent.click(screen.getByRole('button', { name: 'Show all 12 goals' }));
-		expect(
-			screen.getByRole('button', { name: 'Goal 12 0 milestones · target Jan 15' })
-		).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Show fewer goals' })).toHaveAttribute(
-			'aria-expanded',
+		// No per-item goal or plan rows on Overview any more.
+		expect(within(overview).queryByText('Goal 5')).not.toBeInTheDocument();
+		await fireEvent.click(summary);
+		expect(screen.getByRole('tab', { name: 'Structure' })).toHaveAttribute(
+			'aria-selected',
 			'true'
 		);
 	});
@@ -1108,9 +1114,9 @@ describe('ProjectWorkspace edge states', () => {
 			expect.objectContaining({ project_id: PROJECT_ID, can_edit: true })
 		);
 
-		await fireEvent.click(screen.getByRole('tab', { name: 'Docs' }));
+		await fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }));
 		await waitFor(() => {
-			expect(screen.getByRole('tabpanel', { name: 'Docs' })).toBeInTheDocument();
+			expect(screen.getByRole('tabpanel', { name: 'Knowledge base' })).toBeInTheDocument();
 		});
 		expect(screen.queryByText('RECENTLY UPDATED')).not.toBeInTheDocument();
 	});
@@ -1315,7 +1321,7 @@ describe('ProjectWorkspace edge states', () => {
 		expect(screen.queryByRole('button', { name: 'Doc 5' })).not.toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: '+3 more' }));
 		await waitFor(() => {
-			expect(screen.getByRole('tabpanel', { name: 'Docs' })).toBeInTheDocument();
+			expect(screen.getByRole('tabpanel', { name: 'Knowledge base' })).toBeInTheDocument();
 		});
 	});
 
@@ -1385,12 +1391,9 @@ describe('ProjectWorkspace edge states', () => {
 		});
 
 		const overview = await screen.findByRole('tabpanel', { name: 'Overview' });
-		expect(await within(overview).findByText('Goal 1')).toBeInTheDocument();
+		// Goals, plans and milestones live in Structure; Overview keeps one line about them.
+		expect(await within(overview).findByText('1 goal')).toBeInTheDocument();
 		expect(within(overview).getByText('Direction')).toBeInTheDocument();
-		// Plans, milestones and risks are empty, so their cards are gone.
-		expect(
-			[...overview.querySelectorAll('.sub-label')].map((el) => el.textContent?.trim())
-		).toEqual(['Goals 1']);
 		expect(within(overview).queryByText('Milestones')).not.toBeInTheDocument();
 		expect(within(overview).queryByText('Risks')).not.toBeInTheDocument();
 		expect(
@@ -1402,8 +1405,6 @@ describe('ProjectWorkspace edge states', () => {
 		expect(
 			within(overview).queryByRole('button', { name: 'Add risk' })
 		).not.toBeInTheDocument();
-		// The card that has items keeps its own Add, reachable by keyboard.
-		expect(within(overview).getByRole('button', { name: 'Add goal' })).toBeInTheDocument();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Add to this project' }));
 		const menu = await screen.findByRole('menu', { name: 'Add to this project' });
@@ -1508,15 +1509,15 @@ describe('ProjectWorkspace edge states', () => {
 		});
 		const backlog = await screen.findByRole('region', { name: 'Backlog column' });
 
-		await fireEvent.click(screen.getByRole('tab', { name: 'Docs' }));
-		expect(await screen.findByRole('tabpanel', { name: 'Docs' })).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }));
+		expect(await screen.findByRole('tabpanel', { name: 'Knowledge base' })).toBeInTheDocument();
 		// Hidden, not gone: only the tab that shows is exposed.
-		expect(screen.queryByRole('tabpanel', { name: /Tasks/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('tabpanel', { name: /Structure/ })).not.toBeInTheDocument();
 		expect(backlog.isConnected).toBe(true);
 
-		await fireEvent.click(screen.getByRole('tab', { name: /Tasks/ }));
+		await fireEvent.click(screen.getByRole('tab', { name: /Structure/ }));
 		expect(screen.getByRole('region', { name: 'Backlog column' })).toBe(backlog);
-		expect(screen.queryByRole('tabpanel', { name: 'Docs' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('tabpanel', { name: 'Knowledge base' })).not.toBeInTheDocument();
 	});
 
 	it('gives documents one full-width hierarchy without a duplicate recent list', async () => {
@@ -1536,8 +1537,8 @@ describe('ProjectWorkspace edge states', () => {
 			}
 		});
 
-		await fireEvent.click(screen.getByRole('tab', { name: 'Docs' }));
-		const docs = await screen.findByRole('tabpanel', { name: 'Docs' });
+		await fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }));
+		const docs = await screen.findByRole('tabpanel', { name: 'Knowledge base' });
 
 		expect(
 			within(docs).getByRole('heading', { name: 'Project documents' })
@@ -1572,8 +1573,8 @@ describe('ProjectWorkspace edge states', () => {
 			}
 		});
 
-		await fireEvent.click(screen.getByRole('tab', { name: 'Docs' }));
-		const docs = await screen.findByRole('tabpanel', { name: 'Docs' });
+		await fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }));
+		const docs = await screen.findByRole('tabpanel', { name: 'Knowledge base' });
 		await fireEvent.click(await within(docs).findByText('Launch research'));
 		await vi.dynamicImportSettled();
 
@@ -1603,8 +1604,8 @@ describe('ProjectWorkspace edge states', () => {
 			}
 		});
 
-		await fireEvent.click(screen.getByRole('tab', { name: 'Docs' }));
-		const docs = await screen.findByRole('tabpanel', { name: 'Docs' });
+		await fireEvent.click(screen.getByRole('tab', { name: 'Knowledge base' }));
+		const docs = await screen.findByRole('tabpanel', { name: 'Knowledge base' });
 		expect(
 			await within(docs).findByRole('button', { name: /Unlinked documents \(1\)/ })
 		).toBeInTheDocument();

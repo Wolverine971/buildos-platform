@@ -118,7 +118,7 @@ describe('grading an answer table', () => {
 		const answer = table([
 			['Registration opens', '2027-03-09'],
 			['Eight-week course price', '**$280.00**'],
-			['Class size limit', '10 climbers'],
+			['Class size limit', '10 climbers per class'],
 			['Summer term price', 'Not recorded'],
 			["Priya's certification year", '"records disagree"']
 		]);

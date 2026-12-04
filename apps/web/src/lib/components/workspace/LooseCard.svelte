@@ -15,6 +15,7 @@
 		StickyNote,
 		X
 	} from '$lib/icons/lucide';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { relativeDay, shortName } from '$lib/components/projects/desktop/desktop-model';
 	import type { LooseItem, WorkspaceSuggestion } from './workspace-model';
 	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
@@ -158,32 +159,30 @@
 						<FolderInput class="h-3.5 w-3.5 shrink-0" />
 						<span class="truncate">{shortName(filingName, compact ? 16 : 22)}</span>
 					</button>
-					<button
-						type="button"
-						class="keep"
+					<IconButton
+						size="sm"
+						label="Keep {item.title} in the Workspace"
+						title="Keep it here"
+						icon={X}
+						iconClass="size-3"
 						data-nodrag
 						disabled={busy}
 						onclick={() => onKeep(filing)}
-						aria-label="Keep {item.title} in the Workspace"
-						title="Keep it here"
-					>
-						<X class="h-3 w-3" />
-					</button>
+					/>
 				</span>
 			{:else}
 				<span class="actions">
 					{#if item.kind === 'task'}
-						<button
-							type="button"
-							class="mini"
+						<IconButton
+							size="sm"
+							label="Mark {item.title} done"
+							title="Mark done"
+							icon={Check}
+							iconClass="size-3.5"
 							data-nodrag
 							disabled={busy}
 							onclick={() => onComplete(item)}
-							title="Mark done"
-							aria-label="Mark {item.title} done"
-						>
-							<Check class="h-3.5 w-3.5" />
-						</button>
+						/>
 					{/if}
 					<button
 						type="button"
@@ -328,7 +327,7 @@
 			opacity: 1;
 		}
 	}
-	/* Move, Done, the filing chip and its ×: 44px for fingers, 32px for a mouse. */
+	/* Move and the filing chip: 44px for fingers, 32px for a mouse (Done and × are IconButtons). */
 	.mini {
 		display: inline-grid;
 		place-items: center;
@@ -367,21 +366,8 @@
 	.chip .go:hover:not(:disabled) {
 		background: hsl(var(--accent) / 0.08);
 	}
-	.chip .keep {
-		display: inline-grid;
-		flex: none;
-		place-items: center;
-		min-width: 44px;
-		min-height: 44px;
-		border-radius: 8px;
-		color: hsl(var(--muted-foreground));
-	}
-	.chip .keep:hover {
-		color: hsl(var(--foreground));
-	}
 	@media (pointer: fine) {
-		.mini,
-		.chip .keep {
+		.mini {
 			min-width: 32px;
 			min-height: 32px;
 		}

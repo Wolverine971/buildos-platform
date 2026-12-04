@@ -10,7 +10,7 @@
 // Seeds "PPE · Spring Launch" (tasks in three states, a goal, a plan, a milestone, a risk, a
 // doc) with one sub-project, opens it from /projects?open=project:<id>, and checks: the
 // header's tools and the card's crumb/Collapse are there; the tabs include Nested projects;
-// Tasks switches between Board and List; a task opens in the reader with ?open=task:<id> and
+// Structure switches between Outline and Board; a task opens in the reader with ?open=task:<id> and
 // Escape closes it before Escape collapses the card. Saves a screenshot per step and prints
 // PASS/FAIL lines. Cleans up unless --keep.
 
@@ -178,7 +178,7 @@ async function freshPage() {
 			.click({ timeout: 20000 })
 			.catch(() => {});
 	});
-	card = page.locator('article.view');
+	card = page.locator('article.dk-card-shell');
 }
 await freshPage();
 
@@ -193,7 +193,7 @@ try {
 	await page.goto(`${base}/projects?open=project:${launch}`, { waitUntil: 'domcontentloaded' });
 	await card.waitFor({ timeout: 60000 });
 	await card.getByRole('tab', { name: /Overview/ }).waitFor({ timeout: 60000 });
-	await card.getByText('Launch to 40 beta users').first().waitFor({ timeout: 60000 });
+	await card.getByText('1 goal').first().waitFor({ timeout: 60000 });
 	await page.waitForTimeout(800);
 	await shot('1-overview');
 
@@ -222,19 +222,28 @@ try {
 		(await card.getByRole('button', { name: /Project options/ }).count()) > 0
 	);
 	check('status pill', (await card.locator('text=/Active|Planning/').count()) > 0);
-	for (const name of ['Overview', 'Tasks', 'Docs', 'Activity', 'Mentioned', 'Nested'])
+	for (const name of ['Overview', 'Structure', 'Knowledge base', 'Activity', 'Mentioned', 'Nested'])
 		check(
 			`tab ${name}`,
 			(await card.getByRole('tab', { name: new RegExp(name) }).count()) === 1
 		);
-	check('goal on Overview', await card.getByText('Launch to 40 beta users').first().isVisible());
+	// Goals, plans and milestones moved to Structure; Overview sums them up in one line.
+	check(
+		'Overview sums up the structure',
+		await card.getByRole('button', { name: /1 goal · 1 milestone · 1 plan/ }).isVisible()
+	);
+	check(
+		'no goal rows on Overview',
+		(await card.getByText('Launch to 40 beta users').count()) === 0
+	);
 	const order = await card.evaluate((root) => {
 		const text = root.textContent ?? '';
-		return [text.indexOf('Start Here'), text.indexOf('Launch to 40 beta users')];
+		return [text.indexOf('Start Here'), text.indexOf('1 goal')];
 	});
-	check('Start Here sits above the goals', order[0] >= 0 && order[0] < order[1], `${order}`);
+	check('Start Here sits above the summary', order[0] >= 0 && order[0] < order[1], `${order}`);
 
-	// Back from an editor closes the editor, not the card.
+	// Back from an editor closes the editor, not the card (the milestone opens from Structure).
+	await card.getByRole('tab', { name: /Structure/ }).click();
 	await card
 		.getByRole('button', { name: /Beta invites out/ })
 		.first()
@@ -251,7 +260,7 @@ try {
 		(await card.getByText('Launch video').count()) === 0
 	);
 
-	await card.getByRole('tab', { name: /Tasks/ }).click();
+	await card.getByRole('tab', { name: /Structure/ }).click();
 	await card.getByRole('button', { name: 'Board' }).first().waitFor({ timeout: 30000 });
 	await card.getByRole('button', { name: 'Board' }).first().click();
 	await card.locator('[aria-label="Task kanban board"]').waitFor({ timeout: 30000 });
@@ -259,14 +268,16 @@ try {
 	await shot('2-board');
 	check('board shows', await card.locator('[aria-label="Task kanban board"]').isVisible());
 
-	await card.getByRole('button', { name: 'List' }).first().click();
+	await card.getByRole('button', { name: 'Outline' }).first().click();
+	// The seeded tasks have no goal or plan: they wait in "Not filed yet".
+	await card.getByRole('button', { name: /Not filed yet/ }).click();
 	await page.waitForTimeout(400);
-	await shot('3-list');
+	await shot('3-outline');
 	check(
-		'board hidden in list view',
+		'board hidden in outline view',
 		!(await card.locator('[aria-label="Task kanban board"]').isVisible())
 	);
-	check('list shows the task', await card.getByText('Record the demo video').first().isVisible());
+	check('outline shows the task', await card.getByText('Record the demo video').first().isVisible());
 
 	await card.getByText('Record the demo video').first().click();
 	await page.waitForURL(/open=task/, { timeout: 15000 }).catch(() => {});
@@ -289,7 +300,7 @@ try {
 	check('card still open after the first Escape', await card.isVisible());
 
 	// Move a task to the sub-project from the reader, then it leaves this project's list.
-	await card.getByRole('tab', { name: /Tasks/ }).click();
+	await card.getByRole('tab', { name: /Structure/ }).click();
 	await card.getByText('Send the beta invite email').first().click();
 	await page.waitForURL(/open=task/, { timeout: 15000 }).catch(() => {});
 	const move = card.getByRole('button', { name: /^Move$/ });
@@ -336,7 +347,7 @@ try {
 	await freshPage();
 	await page.goto(`${base}/projects/${launch}?view=work`, { waitUntil: 'domcontentloaded' });
 	await card
-		.getByRole('tab', { name: /Tasks/ })
+		.getByRole('tab', { name: /Structure/ })
 		.waitFor({ timeout: 60000 })
 		.catch(async () => {
 			await shot('err-old-address');
@@ -350,7 +361,7 @@ try {
 	);
 	check(
 		'old ?view=work opens on Tasks',
-		(await card.getByRole('tab', { name: /Tasks/ }).getAttribute('aria-selected')) === 'true'
+		(await card.getByRole('tab', { name: /Structure/ }).getAttribute('aria-selected')) === 'true'
 	);
 	check('the link’s tab leaves the address', !page.url().includes('view='), page.url());
 	// Open the sub-project from here: the link's Tasks tab must not follow it.
@@ -458,7 +469,7 @@ try {
 	organizeHeading = card.getByRole('heading', { name: 'Organize', level: 1 });
 	await organizeHeading.waitFor({ timeout: 60000 }).catch(() => {});
 	check('old Organize link opens it in the card', await organizeHeading.isVisible(), page.url());
-	await card.getByRole('button', { name: '← PPE · Spring Launch', exact: true }).click();
+	await card.getByRole('button', { name: /^(← )?PPE · Spring Launch$/ }).click();
 	await page.waitForTimeout(800);
 	check('"← project" closes Organize', !(await organizeHeading.isVisible()));
 
@@ -554,7 +565,7 @@ try {
 		await card.getByText('Launch video').first().isVisible()
 	);
 
-	await card.getByRole('tab', { name: /Docs/ }).click();
+	await card.getByRole('tab', { name: /Knowledge base/ }).click();
 	await card.getByText('Launch plan').first().waitFor({ timeout: 30000 });
 	await page.waitForTimeout(400);
 	await shot('6-docs');

@@ -467,7 +467,9 @@ function cellMatches(actual: string, expected: ExpectedValue): boolean {
 	if (expected.kind === 'usd') {
 		return USD_CELL.exec(bare)?.[1]?.replace(/,/g, '') === expected.amount.replace(/[$,]/g, '');
 	}
-	if (expected.kind === 'count') return /^(\d+)(?:\s+[a-z]+)?$/i.exec(bare)?.[1] === expected.n;
+	// "10", "10 climbers", "10 climbers per class": one number, then words only.
+	if (expected.kind === 'count')
+		return /^(\d+)(?:\s+[a-z][a-z\s]*)?$/i.exec(bare)?.[1] === expected.n;
 	return bare.toLowerCase() === expected.text.toLowerCase();
 }
 

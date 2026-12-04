@@ -25,7 +25,13 @@ describe('unrepeatedJSONResponse', () => {
 		);
 	});
 
+	it('reads one copy when the last copy stops partway through the same answer', () => {
+		expect(unrepeatedJSONResponse(answer + answer + answer.slice(0, 20))).toBe(answer);
+		expect(unrepeatedJSONResponse(`${answer}\n${answer.slice(0, 7)}`)).toBe(answer);
+	});
+
 	it('never picks between two answers that differ', () => {
+		expect(unrepeatedJSONResponse(answer + '{"removed":[{"id":"R1","verdict":"uns')).toBeNull();
 		expect(
 			unrepeatedJSONResponse('{"verdict":"supported"}{"verdict":"unsupported"}')
 		).toBeNull();
@@ -33,7 +39,6 @@ describe('unrepeatedJSONResponse', () => {
 
 	it('leaves a single answer, a cut-off answer and trailing junk alone', () => {
 		expect(unrepeatedJSONResponse(answer)).toBeNull();
-		expect(unrepeatedJSONResponse(answer + answer.slice(0, 20))).toBeNull();
 		expect(unrepeatedJSONResponse(`${answer} and that is all`)).toBeNull();
 		expect(unrepeatedJSONResponse('')).toBeNull();
 	});

@@ -398,6 +398,38 @@ describe('scheduled jobs (2026-12-03)', () => {
 		]);
 	});
 
+	it('keeps a job queued a few minutes early under Coming up until its time', () => {
+		// Queued at 15:00 for 15:04; next week's run is also saved on the job.
+		const data = rows({
+			runs: [run({ id: 'run-q', trigger: 'scheduled', status: 'queued', started_at: null })],
+			scheduled: [
+				job({ next_run_at: '2026-12-10T15:04:00.000Z' }),
+				job({ next_run_at: '2026-12-03T15:04:00.000Z', run_id: 'run-q' })
+			]
+		});
+		expect(assembleLiveWork(data, asDj)[SHARED]!.cards).toEqual([
+			expect.objectContaining({
+				id: 'scheduled_job:job-1',
+				state: 'upcoming',
+				doing: 'Runs Thu, Dec 3, 10:04 AM · every Monday'
+			})
+		]);
+	});
+
+	it('shows the queued run as waiting once its time has passed', () => {
+		const data = rows({
+			runs: [run({ id: 'run-q', trigger: 'scheduled', status: 'queued', started_at: null })],
+			scheduled: [job({ next_run_at: '2026-12-03T14:59:00.000Z', run_id: 'run-q' })]
+		});
+		expect(assembleLiveWork(data, asDj)[SHARED]!.cards).toEqual([
+			expect.objectContaining({
+				id: 'agent_run:run-q',
+				state: 'waiting',
+				doing: 'Scheduled job · Waiting to start'
+			})
+		]);
+	});
+
 	it('names a running scheduled job as one, for its owner only', () => {
 		const data = rows({ runs: [run({ trigger: 'scheduled' })] });
 		expect(assembleLiveWork(data, asDj)[SHARED]!.cards[0]!.doing).toBe(

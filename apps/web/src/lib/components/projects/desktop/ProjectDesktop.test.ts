@@ -379,7 +379,7 @@ async function openFolderCard(name = 'Wayne Strategies') {
 async function arrange(choice: 'Icons' | 'List' | 'Recent' | 'By activity') {
 	const [button] = screen.getAllByRole('button', { name: /^Arrange projects/ });
 	await fireEvent.click(button!);
-	await fireEvent.click(screen.getByRole('button', { name: choice }));
+	await fireEvent.click(screen.getByRole('menuitemradio', { name: choice }));
 }
 
 describe('ProjectDesktop', () => {

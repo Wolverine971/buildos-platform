@@ -149,6 +149,11 @@ export interface LiveScheduledRow {
 	next_run_at: string;
 	/** Why the last due run was held back, in plain words ("3 of your agents are already running"). */
 	schedule_error?: string | null;
+	/**
+	 * Set when this run time is already queued: the timer queues a job a few minutes
+	 * early, and the run waits for its time. Until then it still reads as "Coming up".
+	 */
+	run_id?: string | null;
 }
 
 export interface LiveTurnRow {
@@ -378,7 +383,14 @@ export function assembleLiveWork(
 		});
 	}
 
+	// A queued scheduled run whose time has not come shows as its job's "Coming up" line.
+	const startsLater = new Set(
+		(rows.scheduled ?? [])
+			.filter((job) => job.run_id && ms(job.next_run_at) > now)
+			.map((job) => job.run_id!)
+	);
 	for (const run of rows.runs) {
+		if (run.status === 'queued' && startsLater.has(run.id)) continue;
 		const member = memberByProjectUser.get(`${run.project_id}|${run.user_id}`);
 		if (!member) continue;
 		const mine = run.user_id === viewerUserId;
@@ -721,7 +733,11 @@ export function assembleLiveWork(
 		.filter((job) => memberByProjectUser.has(`${job.project_id}|${job.user_id}`))
 		.sort((a, b) => ms(a.next_run_at) - ms(b.next_run_at));
 	const upcomingShown = new Map<string, number>();
+	// A job shows once, at its soonest time (a queued weekly job also has next week's).
+	const upcomingJobs = new Set<string>();
 	for (const job of upcoming) {
+		if (upcomingJobs.has(job.id)) continue;
+		upcomingJobs.add(job.id);
 		const shown = upcomingShown.get(job.project_id) ?? 0;
 		if (shown >= UPCOMING_LIMIT) continue;
 		upcomingShown.set(job.project_id, shown + 1);
@@ -1123,6 +1139,26 @@ export async function loadLiveWork(params: {
 	]);
 	if (membersResult.error) throw membersResult.error;
 	note('scheduled', scheduledResult);
+	// The timer queues a job up to 5 minutes before its time; the run then waits. Read
+	// those jobs' run times so the panel keeps saying when they start.
+	const queuedScheduledRunIds = ((runsResult.data ?? []) as LiveRunRow[])
+		.filter(
+			(run) =>
+				run.user_id === viewerUserId && run.status === 'queued' && run.trigger === 'scheduled'
+		)
+		.map((run) => run.id);
+	const queuedJobsResult = queuedScheduledRunIds.length
+		? await db
+				.from('agent_operatives')
+				.select(
+					'id, project_id, user_id, label, schedule_frequency, schedule_day_of_week, schedule_timezone, last_run_id, last_run_at'
+				)
+				.eq('user_id', viewerUserId)
+				.in('last_run_id', queuedScheduledRunIds)
+				.gt('last_run_at', now.toISOString())
+				.limit(50)
+		: { data: [], error: null };
+	note('scheduled', queuedJobsResult);
 	note('people', presenceResult);
 	note('agents', runsResult);
 	note('agents', recentRunsResult);
@@ -1532,6 +1568,27 @@ export async function loadLiveWork(params: {
 							}
 						]
 					: []
+		).concat(
+			((queuedJobsResult.data ?? []) as Array<Record<string, any>>).flatMap(
+				(row): LiveScheduledRow[] =>
+					row.id && row.project_id && row.user_id && row.last_run_at && row.last_run_id
+						? [
+								{
+									id: row.id,
+									project_id: row.project_id,
+									user_id: row.user_id,
+									label: typeof row.label === 'string' ? row.label : '',
+									frequency: row.schedule_frequency ?? null,
+									time_of_day: null,
+									day_of_week: row.schedule_day_of_week ?? null,
+									timezone: row.schedule_timezone || 'UTC',
+									next_run_at: row.last_run_at,
+									schedule_error: null,
+									run_id: row.last_run_id
+								}
+							]
+						: []
+			)
 		),
 		automatic: [
 			...((reviewsResult.data ?? []) as Array<Record<string, any>>).map(

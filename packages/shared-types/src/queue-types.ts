@@ -319,6 +319,9 @@ export interface WorkspaceSuggestResult {
 export interface LinkFilerJobMetadata {
 	userId: string;
 	projectId: string;
+	/** "Sort these for me": look at every loose open item, not only recent ones. */
+	sweep?: boolean;
+	defers?: number;
 }
 
 export interface LinkFilerResult {
