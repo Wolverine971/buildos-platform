@@ -30,6 +30,19 @@ export const GOAL_STATES: ChipOption<string>[] = [
 	{ value: 'abandoned', label: 'Abandoned' }
 ];
 
+export const PLAN_STATES: ChipOption<string>[] = [
+	{ value: 'draft', label: 'Draft' },
+	{ value: 'active', label: 'Active' },
+	{ value: 'completed', label: 'Completed' }
+];
+
+export const MILESTONE_STATES: ChipOption<string>[] = [
+	{ value: 'pending', label: 'Not started' },
+	{ value: 'in_progress', label: 'In progress' },
+	{ value: 'completed', label: 'Reached' },
+	{ value: 'missed', label: 'Missed' }
+];
+
 /** Archived is its own action (bottom left), not a state to pick. */
 export const DOC_STATES: ChipOption<string>[] = [
 	{ value: 'draft', label: 'Draft' },
@@ -153,9 +166,10 @@ export function removalFor(
 			}
 		};
 	}
+	// Goals, plans and milestones have no archive: they're deleted (with Undo first).
 	return {
 		label: 'Delete',
 		done: 'Deleted',
-		request: { url: `/api/onto/goals/${id}`, method: 'DELETE' }
+		request: { url: `/api/onto/${kind}s/${id}`, method: 'DELETE' }
 	};
 }

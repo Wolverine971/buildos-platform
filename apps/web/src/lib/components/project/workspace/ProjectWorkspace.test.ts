@@ -413,7 +413,10 @@ describe('ProjectWorkspace edge states', () => {
 		expect(screen.queryByText('Before chat')).not.toBeInTheDocument();
 		expect(fetch).toHaveBeenCalledTimes(1);
 		expect(fetch).toHaveBeenCalledWith('/api/onto/tasks/task-1', undefined);
-		expect(screen.getByRole('tab', { name: /Structure/ })).toHaveAttribute('aria-selected', 'true');
+		expect(screen.getByRole('tab', { name: /Structure/ })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
 	});
 
 	it('refreshes an already mounted document tree after a chat document write', async () => {
@@ -625,7 +628,9 @@ describe('ProjectWorkspace edge states', () => {
 			if (url.includes('/api/onto/comments')) return apiResponse({ comments: [], total: 0 });
 			if (url.endsWith(`/api/onto/projects/${PROJECT_ID}/structure`)) {
 				return apiResponse({
-					items: [{ kind: 'goal', id: goal.id, title: goal.name, state: 'active', due: null }],
+					items: [
+						{ kind: 'goal', id: goal.id, title: goal.name, state: 'active', due: null }
+					],
 					homes: {},
 					aims: {},
 					filings: {},
@@ -639,7 +644,8 @@ describe('ProjectWorkspace edge states', () => {
 		localStorage.setItem('buildos:project-task-view', 'outline');
 		render(ProjectWorkspace, { data: projectData({ goals: [goal] }) as any });
 		await fireEvent.click(screen.getByRole('tab', { name: 'Structure' }));
-		await fireEvent.click(await screen.findByRole('button', { name: 'Open Launch goal' }));
+		const tree = await screen.findByRole('tree', { name: 'Project structure' });
+		await fireEvent.click((await within(tree).findByText('Launch goal')).closest('button')!);
 		// The reader is lazy-loaded. Wait for its import separately so a cold CI
 		// transform is not mistaken for a missing reader by the DOM query timeout.
 		await vi.dynamicImportSettled();
@@ -663,7 +669,9 @@ describe('ProjectWorkspace edge states', () => {
 		// The Structure outline reads the goal again and shows its new name.
 		await waitFor(() =>
 			expect(
-				screen.getByRole('button', { name: 'Open Updated launch goal' })
+				within(screen.getByRole('tree', { name: 'Project structure' })).getByText(
+					'Updated launch goal'
+				)
 			).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -674,6 +682,87 @@ describe('ProjectWorkspace edge states', () => {
 		).toBe(false);
 		// Three lazy imports (reader, details, full editor): cold transforms under CI coverage
 		// took over the 10 s default.
+	}, 30_000);
+
+	it('opens a plan and a milestone from Structure in the reader, not a modal', async () => {
+		const originalFetch = vi.mocked(fetch).getMockImplementation()!;
+		const plan = {
+			...plans(1)[0]!,
+			name: 'Outreach plan',
+			plan: 'Week 1: call the venues.',
+			props: { end_date: '2027-03-05' },
+			project_id: PROJECT_ID,
+			updated_at: '2026-07-22T12:00:00.000Z'
+		};
+		const milestone = {
+			id: 'milestone-1',
+			title: 'Soft launch',
+			description: 'Doors open to the first 20 members.',
+			state_key: 'pending',
+			due_at: '2027-02-01T04:59:59.000Z',
+			due_date: '2027-01-31',
+			project_id: PROJECT_ID,
+			deleted_at: null,
+			updated_at: '2026-07-22T12:00:00.000Z'
+		};
+		vi.mocked(fetch).mockImplementation(async (input, init) => {
+			const url = String(input);
+			if (url.includes(`/api/onto/plans/${plan.id}`)) return apiResponse({ plan });
+			if (url.includes(`/api/onto/milestones/${milestone.id}`))
+				return apiResponse({ milestone });
+			if (url.endsWith(`/api/onto/projects/${PROJECT_ID}/structure`)) {
+				return apiResponse({
+					items: [
+						{ kind: 'plan', id: plan.id, title: plan.name, state: 'active', due: null },
+						{
+							kind: 'milestone',
+							id: milestone.id,
+							title: milestone.title,
+							state: 'pending',
+							due: milestone.due_date
+						}
+					],
+					homes: {},
+					aims: {},
+					filings: {},
+					sorter: { available: false, running: false },
+					truncated: false
+				});
+			}
+			return originalFetch(input, init);
+		});
+		localStorage.setItem('buildos:project-task-view', 'outline');
+		render(ProjectWorkspace, {
+			data: projectData({ plans: [plan], milestones: [milestone] }) as any
+		});
+		await fireEvent.click(screen.getByRole('tab', { name: 'Structure' }));
+		const tree = await screen.findByRole('tree', { name: 'Project structure' });
+
+		await fireEvent.click((await within(tree).findByText('Outreach plan')).closest('button')!);
+		await vi.dynamicImportSettled();
+		await screen.findByRole('heading', { name: 'Outreach plan' });
+		expect(screen.getByText('Coordinate the launch workstreams.')).toBeInTheDocument();
+		expect(screen.getByText('Week 1: call the venues.')).toBeInTheDocument();
+		// A plan's plain end day reads as that day, not the day before in western timezones.
+		expect(screen.getByRole('button', { name: /^End date:/ })).toHaveAccessibleName(
+			'End date: Ends Mar 5'
+		);
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		// One read: the click starts it and the reader takes it.
+		expect(
+			vi
+				.mocked(fetch)
+				.mock.calls.filter(([url]) => String(url).includes(`/plans/${plan.id}/full`))
+		).toHaveLength(1);
+
+		// The milestone sits in "Not under a goal"; open that section, then the milestone.
+		const milestoneRow = await within(
+			screen.getByRole('tree', { name: 'Project structure' })
+		).findByText('Soft launch');
+		await fireEvent.click(milestoneRow.closest('button')!);
+		await screen.findByRole('heading', { name: 'Soft launch' });
+		expect(screen.getByText('Doors open to the first 20 members.')).toBeInTheDocument();
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 	}, 30_000);
 
 	it('keeps the persistent shell focused on project identity, the brief, and workspace tabs', async () => {

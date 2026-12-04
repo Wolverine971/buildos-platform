@@ -490,9 +490,22 @@
 		return ids;
 	});
 
+	// Milestones walk by date (undated last), as the Structure's timeline reads them.
+	const milestoneOrder = $derived(
+		withoutRemoved(milestones)
+			.filter((milestone) => !milestone.deleted_at)
+			.sort((a, b) => (a.due_at ?? '\uffff').localeCompare(b.due_at ?? '\uffff'))
+			.map((milestone) => milestone.id)
+	);
+
 	function readerOrder(kind: ReaderKind): string[] {
 		if (kind === 'document') return docOrder;
 		if (kind === 'task') return taskReaderOrder(taskGroups, showDoneTasks);
+		if (kind === 'plan')
+			return withoutRemoved(plans)
+				.filter((plan) => !plan.deleted_at)
+				.map((plan) => plan.id);
+		if (kind === 'milestone') return milestoneOrder;
 		return activeGoals.map((goal) => goal.id);
 	}
 
@@ -505,6 +518,9 @@
 			);
 		}
 		if (item.kind === 'task') return tasks.find((task) => task.id === item.id)?.title ?? '';
+		if (item.kind === 'plan') return plans.find((plan) => plan.id === item.id)?.name ?? '';
+		if (item.kind === 'milestone')
+			return milestones.find((milestone) => milestone.id === item.id)?.title ?? '';
 		return goals.find((goal) => goal.id === item.id)?.name ?? '';
 	}
 
@@ -1314,6 +1330,8 @@
 		switch (action.kind) {
 			case 'task':
 			case 'goal':
+			case 'plan':
+			case 'milestone':
 				readerItem = { kind: action.kind, id: action.entityId };
 				break;
 			case 'document':
@@ -1325,8 +1343,6 @@
 					readerItem = { kind: 'document', id: action.entityId };
 				}
 				break;
-			case 'plan':
-			case 'milestone':
 			case 'risk':
 			case 'event':
 			case 'project':
@@ -1334,6 +1350,8 @@
 				break;
 		}
 	}
+
+	const READER_KINDS: readonly string[] = ['document', 'task', 'goal', 'plan', 'milestone'];
 
 	function openEntity(entityType: string, entityId: string) {
 		const resolution = resolveEntityOpenAction(entityType, entityId);
@@ -1346,11 +1364,12 @@
 			return;
 		}
 
-		// Tasks open in the reader, which reads a task's docs with it.
+		// Docs, tasks, goals, plans and milestones open in the reader, which reads a task's
+		// docs with it.
 		prepareEntityModalData(resolution.action.kind, resolution.action.entityId, {
 			withTaskDocuments: true
 		});
-		if (!['document', 'task', 'goal'].includes(resolution.action.kind)) {
+		if (!READER_KINDS.includes(resolution.action.kind)) {
 			void preloadProjectEntityModal(resolution.action.kind).catch((error) => {
 				console.warn('[Project workspace] Failed to preload entity editor', error);
 			});
@@ -1364,7 +1383,11 @@
 				action.kind === 'document' &&
 				Boolean(family?.parent && family.shelf.some((doc) => doc.id === action.entityId));
 			if (
-				(action.kind === 'task' || action.kind === 'goal' || action.kind === 'document') &&
+				(action.kind === 'task' ||
+					action.kind === 'goal' ||
+					action.kind === 'plan' ||
+					action.kind === 'milestone' ||
+					action.kind === 'document') &&
 				!shelfDocument
 			) {
 				embedded.onOpenItem({ kind: action.kind, id: action.entityId });
@@ -2153,7 +2176,8 @@
 											selectedId={readerItem?.id ?? null}
 											refreshKey={structureRefreshKey}
 											onOpen={(kind, id) => openEntity(kind, id)}
-											onChanged={(kind, id) => void refreshEntity(kind, id, 'update')}
+											onChanged={(kind, id) =>
+												void refreshEntity(kind, id, 'update')}
 										>
 											{#snippet viewSwitch()}
 												{#if !readingWide}{@render taskViewSwitch()}{/if}
@@ -2361,9 +2385,13 @@
 															class="structure-summary"
 															onclick={() => selectTab('work')}
 														>
-															<ListTree class="h-4 w-4 shrink-0 text-muted-foreground" />
+															<ListTree
+																class="h-4 w-4 shrink-0 text-muted-foreground"
+															/>
 															<span class="min-w-0 flex-1">
-																<span class="block text-sm font-medium text-foreground">
+																<span
+																	class="block text-sm font-medium text-foreground"
+																>
 																	{[
 																		activeGoals.length &&
 																			`${activeGoals.length} goal${activeGoals.length === 1 ? '' : 's'}`,
@@ -2376,16 +2404,24 @@
 																		.join(' · ')}
 																</span>
 																{#if upcomingMilestones[0]}
-																	{@const next = upcomingMilestones[0]}
-																	<span class="block truncate text-xs text-muted-foreground">
+																	{@const next =
+																		upcomingMilestones[0]}
+																	<span
+																		class="block truncate text-xs text-muted-foreground"
+																	>
 																		Next checkpoint: {next.title}{next.due_at
 																			? `, ${formatDate(next.due_at)}`
 																			: ''}
 																	</span>
 																{/if}
 															</span>
-															<span class="text-xs font-medium text-accent">See the structure</span>
-															<ChevronRight class="h-4 w-4 shrink-0 text-muted-foreground" />
+															<span
+																class="text-xs font-medium text-accent"
+																>See the structure</span
+															>
+															<ChevronRight
+																class="h-4 w-4 shrink-0 text-muted-foreground"
+															/>
 														</button>
 													{/if}
 												</section>
@@ -2955,7 +2991,6 @@
 		align-items: flex-start;
 		gap: 0.5rem;
 	}
-
 
 	/* Every Overview section header: a line above, 16px, then the title row. Team, Nested
 	   projects and Progress use the same numbers in their own components. */

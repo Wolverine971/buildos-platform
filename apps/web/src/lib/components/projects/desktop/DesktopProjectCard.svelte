@@ -335,7 +335,8 @@
 		if (kind === 'document') return docOrder;
 		if (kind === 'task')
 			return [...openTasks, ...(showDone ? doneTasks : [])].map((task) => task.id);
-		return goals.map((goal) => goal.id);
+		if (kind === 'goal') return goals.map((goal) => goal.id);
+		return [];
 	}
 
 	const knownIds = $derived(
@@ -345,6 +346,7 @@
 	function titleOf(item: ReaderItem): string {
 		if (item.kind === 'document') return titles.get(item.id) ?? '';
 		if (item.kind === 'task') return tasks.find((task) => task.id === item.id)?.title ?? '';
+		if (item.kind !== 'goal') return '';
 		return goals.find((goal) => goal.id === item.id)?.name ?? '';
 	}
 

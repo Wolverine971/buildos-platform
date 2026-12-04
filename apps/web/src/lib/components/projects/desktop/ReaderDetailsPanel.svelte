@@ -159,13 +159,15 @@
 
 <aside class="panel" aria-label="Details">
 	<div class="rows">
-		<EntityCollaborationAction
-			{projectId}
-			entityType={kind}
-			entityId={id}
-			entityTitle={title}
-			disabled={!canWrite}
-		/>
+		{#if kind !== 'milestone'}
+			<EntityCollaborationAction
+				{projectId}
+				entityType={kind}
+				entityId={id}
+				entityTitle={title}
+				disabled={!canWrite}
+			/>
+		{/if}
 
 		{#if kind === 'task'}
 			<div class="row">

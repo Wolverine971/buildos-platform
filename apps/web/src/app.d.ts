@@ -43,7 +43,7 @@ declare global {
 			/** How many card entries the desktop pushed, so Collapse can return past all of them. */
 			desktopDepth?: number;
 			/** The doc, task or goal open in the card's reader (Back closes it first). */
-			desktopPeek?: { kind: 'document' | 'task' | 'goal'; id: string };
+			desktopPeek?: { kind: 'document' | 'task' | 'goal' | 'plan' | 'milestone'; id: string };
 			/** The reader pushed its own entry, so closing it goes Back instead of replacing. */
 			desktopPeekPushed?: boolean;
 			/** A project card's editor (plan, milestone, risk…) is open: Back closes just it. */

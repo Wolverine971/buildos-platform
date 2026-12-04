@@ -1,0 +1,947 @@
+table_schema,table_name,index_name,index_owner,reason,access_method,operator_classes,bytes,is_unique,expression,partial,table_maintain_granted
+auth,custom_oauth_providers,custom_oauth_providers_identifier_idx,supabase_auth_admin,default collation in index key,btree,text_ops,8192,f,f,f,f
+auth,custom_oauth_providers,custom_oauth_providers_identifier_key,supabase_auth_admin,default collation in index key,btree,text_ops,8192,t,f,f,f
+auth,custom_oauth_providers,custom_oauth_providers_provider_type_idx,supabase_auth_admin,default collation in index key,btree,text_ops,8192,f,f,f,f
+auth,flow_state,idx_auth_code,supabase_auth_admin,default collation in index key,btree,text_ops,16384,f,f,f,f
+auth,flow_state,idx_user_id_auth_method,supabase_auth_admin,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,f,f
+auth,identities,identities_email_idx,supabase_auth_admin,default collation in index key,btree,text_pattern_ops,16384,f,f,f,f
+auth,identities,identities_provider_id_provider_unique,supabase_auth_admin,default collation in index key,btree,text_ops | text_ops,16384,t,f,f,f
+auth,mfa_amr_claims,mfa_amr_claims_session_id_authentication_method_pkey,supabase_auth_admin,default collation in index key,btree,uuid_ops | text_ops,57344,t,f,f,f
+auth,mfa_factors,mfa_factors_user_friendly_name_unique,supabase_auth_admin,default collation in index key,btree,text_ops | uuid_ops,8192,t,f,t,f
+auth,mfa_factors,unique_phone_factor_per_user,supabase_auth_admin,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,f,f
+auth,oauth_authorizations,oauth_auth_pending_exp_idx,supabase_auth_admin,expression or partial predicate requires review,btree,timestamptz_ops,8192,f,f,t,f
+auth,oauth_authorizations,oauth_authorizations_authorization_code_key,supabase_auth_admin,default collation in index key,btree,text_ops,8192,t,f,f,f
+auth,oauth_authorizations,oauth_authorizations_authorization_id_key,supabase_auth_admin,default collation in index key,btree,text_ops,8192,t,f,f,f
+auth,oauth_consents,oauth_consents_active_client_idx,supabase_auth_admin,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,f
+auth,oauth_consents,oauth_consents_active_user_client_idx,supabase_auth_admin,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,f
+auth,one_time_tokens,one_time_tokens_link_token_hash_hash_idx,supabase_auth_admin,default collation in index key,hash,text_ops,32768,f,f,f,f
+auth,one_time_tokens,one_time_tokens_relates_to_hash_idx,supabase_auth_admin,default collation in index key,hash,text_ops,32768,f,f,f,f
+auth,one_time_tokens,one_time_tokens_token_hash_hash_idx,supabase_auth_admin,default collation in index key,hash,text_ops,32768,f,f,f,f
+auth,refresh_tokens,refresh_tokens_instance_id_user_id_idx,supabase_auth_admin,default collation in index key,btree,uuid_ops | text_ops,73728,f,f,f,f
+auth,refresh_tokens,refresh_tokens_parent_idx,supabase_auth_admin,default collation in index key,btree,text_ops,155648,f,f,f,f
+auth,refresh_tokens,refresh_tokens_token_unique,supabase_auth_admin,default collation in index key,btree,text_ops,155648,t,f,f,f
+auth,saml_providers,saml_providers_entity_id_key,supabase_auth_admin,default collation in index key,btree,text_ops,8192,t,f,f,f
+auth,saml_relay_states,saml_relay_states_for_email_idx,supabase_auth_admin,default collation in index key,btree,text_ops,8192,f,f,f,f
+auth,schema_migrations,schema_migrations_pkey,supabase_auth_admin,default collation in index key,btree,text_ops,16384,t,f,f,f
+auth,scim_tokens,scim_tokens_token_hash_key,supabase_auth_admin,default collation in index key,btree,text_ops,8192,t,f,f,f
+auth,scim_users,scim_users_created_at_idx,supabase_auth_admin,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops | uuid_ops,8192,f,f,t,f
+auth,scim_users,scim_users_external_id_key,supabase_auth_admin,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,t,f
+auth,scim_users,scim_users_id_idx,supabase_auth_admin,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,f
+auth,scim_users,scim_users_updated_at_idx,supabase_auth_admin,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops | uuid_ops,8192,f,f,t,f
+auth,scim_users,scim_users_user_name_idx,supabase_auth_admin,expression or partial predicate requires review,btree,uuid_ops | text_ops | uuid_ops,8192,f,f,t,f
+auth,scim_users,scim_users_user_name_key,supabase_auth_admin,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,t,f
+auth,sso_domains,sso_domains_domain_idx,supabase_auth_admin,default collation in index key,btree,text_ops,8192,t,t,f,f
+auth,sso_providers,sso_providers_resource_id_idx,supabase_auth_admin,default collation in index key,btree,text_ops,8192,t,t,f,f
+auth,sso_providers,sso_providers_resource_id_pattern_idx,supabase_auth_admin,default collation in index key,btree,text_pattern_ops,8192,f,f,f,f
+auth,users,confirmation_token_idx,supabase_auth_admin,default collation in index key,btree,text_ops,16384,t,f,t,f
+auth,users,email_change_token_current_idx,supabase_auth_admin,default collation in index key,btree,text_ops,8192,t,f,t,f
+auth,users,email_change_token_new_idx,supabase_auth_admin,default collation in index key,btree,text_ops,8192,t,f,t,f
+auth,users,reauthentication_token_idx,supabase_auth_admin,default collation in index key,btree,text_ops,8192,t,f,t,f
+auth,users,recovery_token_idx,supabase_auth_admin,default collation in index key,btree,text_ops,16384,t,f,t,f
+auth,users,users_email_partial_key,supabase_auth_admin,default collation in index key,btree,text_ops,16384,t,f,t,f
+auth,users,users_instance_id_email_idx,supabase_auth_admin,default collation in index key,btree,uuid_ops | text_ops,16384,f,t,f,f
+auth,users,users_phone_key,supabase_auth_admin,default collation in index key,btree,text_ops,16384,t,f,f,f
+libri,activity_events,activity_events_actor_recent_idx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops | timestamptz_ops,8192,f,f,f,t
+libri,activity_events,activity_events_note_origin_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,t,f,t,t
+libri,agent_profiles,agent_profiles_library_book_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+libri,agent_profiles,agent_profiles_library_book_kind_unique_idx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,16384,t,f,t,t
+libri,agent_profiles,agent_profiles_library_kind_active_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | bool_ops | timestamptz_ops,16384,f,f,f,t
+libri,agent_profiles,agent_profiles_library_slug_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+libri,book_people,book_people_pkey,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,16384,t,f,f,t
+libri,book_research_requests,book_research_requests_actor_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+libri,books,books_library_isbn10_unique_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,t,t
+libri,books,books_library_isbn13_unique_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,t,t
+libri,books,books_library_ownership_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+libri,books,books_library_slug_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+libri,books,books_library_title_normalized_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,t,t
+libri,chapters,chapters_library_enrichment_phase_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,t,t
+libri,chapters,chapters_library_research_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,114688,f,f,f,t
+libri,derived_artifact_evidence,derived_artifact_evidence_artifact_rank_unique_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | int4_ops,16384,t,f,t,t
+libri,derived_artifacts,derived_artifacts_library_agent_profile_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+libri,derived_artifacts,derived_artifacts_library_book_chapter_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | uuid_ops,98304,f,f,t,t
+libri,derived_artifacts,derived_artifacts_library_book_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,40960,f,f,t,t
+libri,derived_artifacts,derived_artifacts_library_current_unique_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | text_ops,253952,t,f,t,t
+libri,derived_artifacts,derived_artifacts_library_idempotency_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,450560,t,f,f,t
+libri,derived_artifacts,derived_artifacts_library_person_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,derived_artifacts,derived_artifacts_library_source_fingerprint_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,393216,f,f,t,t
+libri,derived_artifacts,derived_artifacts_library_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | bool_ops | timestamptz_ops,155648,f,f,f,t
+libri,derived_artifacts,derived_artifacts_library_supersedes_scope_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | text_ops | uuid_ops,16384,f,f,t,t
+libri,derived_artifacts,derived_artifacts_library_youtube_video_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,derived_artifacts,derived_artifacts_scope_type_id_unique,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | text_ops | uuid_ops,335872,t,f,f,t
+libri,domains,domains_library_lower_name_unique_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,t,f,t
+libri,entity_edges,entity_edges_identity_unique,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | text_ops | text_ops | uuid_ops,114688,t,f,f,t
+libri,entity_edges,entity_edges_library_evidence_chunk_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,entity_edges,entity_edges_library_from_book_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,entity_edges,entity_edges_library_from_lookup_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | text_ops | text_ops,106496,f,f,f,t
+libri,entity_edges,entity_edges_library_from_person_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,entity_edges,entity_edges_library_from_source_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,57344,f,f,t,t
+libri,entity_edges,entity_edges_library_from_youtube_channel_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,entity_edges,entity_edges_library_from_youtube_video_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+libri,entity_edges,entity_edges_library_to_book_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+libri,entity_edges,entity_edges_library_to_lookup_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | text_ops | text_ops,40960,f,f,f,t
+libri,entity_edges,entity_edges_library_to_person_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,entity_edges,entity_edges_library_to_source_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,entity_edges,entity_edges_library_to_youtube_channel_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,entity_edges,entity_edges_library_to_youtube_video_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,glossary_terms,glossary_terms_book_term_idx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,8192,f,f,f,t
+libri,image_upload_cleanup_checks,image_upload_cleanup_checks_active_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,8192,f,f,t,t
+libri,image_upload_cleanup_targets,image_upload_cleanup_targets_object_path_key,postgres,default collation in index key,btree,text_ops,8192,t,f,f,t
+libri,image_upload_cleanup_targets,image_upload_cleanup_targets_staging_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,t,f,t,t
+libri,image_upload_intents,image_upload_intents_object_path_key,postgres,default collation in index key,btree,text_ops,8192,t,f,f,t
+libri,image_upload_intents,image_upload_intents_pending_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,f,f,f,t
+libri,image_upload_intents,image_upload_intents_retry_unique,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,8192,t,f,f,t
+libri,image_upload_issuances,image_upload_issuances_object_path_key,postgres,default collation in index key,btree,text_ops,8192,t,f,f,t
+libri,image_upload_publications,image_upload_publications_followup_admission_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+libri,image_upload_publications,image_upload_publications_followup_step_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+libri,image_upload_publications,image_upload_publications_object_path_key,postgres,default collation in index key,btree,text_ops,8192,t,f,f,t
+libri,image_upload_publications,image_upload_publications_one_published_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,t,f,t,t
+libri,image_upload_publications,image_upload_publications_outbox_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops | uuid_ops,8192,f,f,t,t
+libri,images,images_bucket_object_unique,postgres,default collation in index key,btree,text_ops | text_ops,114688,t,f,f,t
+libri,images,images_library_book_type_idx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops | timestamptz_ops,57344,f,f,f,t
+libri,images,images_library_content_hash_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,90112,f,f,f,t
+libri,import_history,import_history_book_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+libri,import_history,import_history_library_id_kind_source_id_key,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,73728,t,f,f,t
+libri,import_history,import_history_library_kind_time_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops | uuid_ops,73728,f,f,f,t
+libri,import_history,import_history_video_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+libri,librarian_history,librarian_history_book_time_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | timestamptz_ops | uuid_ops,3522560,f,f,t,t
+libri,librarian_history,librarian_history_kind_time_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops | uuid_ops,2867200,f,f,f,t
+libri,librarian_history,librarian_history_library_id_kind_id_key,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops,2408448,t,f,f,t
+libri,librarian_history,librarian_history_library_id_kind_source_id_key,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,4349952,t,f,f,t
+libri,librarian_history,librarian_history_run_time_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | timestamptz_ops | uuid_ops,3022848,f,f,t,t
+libri,librarian_history,librarian_history_status_time_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops | uuid_ops,172032,f,f,t,t
+libri,libraries,libraries_slug_unique,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+libri,migration_id_map,migration_id_map_pkey,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,1417216,t,f,f,t
+libri,notes,notes_library_book_chapter_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | uuid_ops,16384,f,f,t,t
+libri,notes,notes_library_book_source_chunk_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | uuid_ops,8192,f,f,t,t
+libri,notes,notes_owner_user_updated_at_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+libri,ocr_asset_grants,ocr_asset_grants_unconsumed_expiry_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,16384,f,f,t,t
+libri,ocr_batch_admissions,ocr_batch_admissions_confirmed_by_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+libri,ocr_batch_admissions,ocr_batch_admissions_status_confirmed_idx,postgres,default collation in index key,btree,text_ops | timestamptz_ops | uuid_ops,8192,f,f,f,t
+libri,people,people_library_name_normalized_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,t,t
+libri,people,people_library_slug_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+libri,provider_cost_reservations,provider_cost_reservations_attempt_unique,postgres,default collation in index key,btree,uuid_ops | int4_ops | text_ops,16384,t,f,f,t
+libri,provider_cost_reservations,provider_cost_reservations_provider_request_unique_idx,postgres,default collation in index key,btree,text_ops | text_ops,16384,t,f,t,t
+libri,provider_cost_reservations,provider_cost_reservations_run_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+libri,provider_cost_reservations,provider_cost_reservations_started_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,16384,f,f,t,t
+libri,research_history,research_history_library_id_source_id_key,postgres,default collation in index key,btree,uuid_ops | text_ops,2048000,t,f,f,t
+libri,research_queue_history,research_queue_history_library_id_source_id_key,postgres,default collation in index key,btree,uuid_ops | text_ops,221184,t,f,f,t
+libri,research_runs,research_runs_active_deadline_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+libri,research_runs,research_runs_active_progress_idx,postgres,default collation in index key,btree,text_ops | timestamptz_ops | timestamptz_ops,16384,f,f,t,t
+libri,research_runs,research_runs_library_idempotency_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+libri,research_runs,research_runs_library_status_created_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+libri,research_runs,research_runs_library_subject_created_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | timestamptz_ops,16384,f,f,f,t
+libri,research_runs,research_runs_requested_by_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,8192,f,f,t,t
+libri,research_steps,research_steps_active_queue_job_unique_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+libri,research_steps,research_steps_library_kind_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+libri,research_steps,research_steps_parent_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | uuid_ops,8192,f,f,t,t
+libri,research_steps,research_steps_run_idempotency_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+libri,research_steps,research_steps_run_status_priority_idx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops | int4_ops | timestamptz_ops,16384,f,f,f,t
+libri,research_steps,research_steps_stale_lease_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,16384,f,f,t,t
+libri,research_steps,research_steps_workflow_waiting_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,research_task_batches,research_task_batches_actor_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+libri,research_task_batches,research_task_batches_pending_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops | uuid_ops,8192,f,f,t,t
+libri,research_tasks,research_tasks_active_run_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,research_tasks,research_tasks_creator_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+libri,research_tasks,research_tasks_library_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops | timestamptz_ops | uuid_ops,8192,f,f,f,t
+libri,source_book_links,source_book_links_library_source_document_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | uuid_ops,57344,f,f,t,t
+libri,source_chunks,source_chunks_library_book_chapter_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | uuid_ops | timestamptz_ops,40960,f,f,t,t
+libri,source_chunks,source_chunks_library_book_image_source_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | uuid_ops | uuid_ops,49152,f,f,t,t
+libri,source_chunks,source_chunks_library_content_hash_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,622592,f,f,f,t
+libri,source_chunks,source_chunks_library_idempotency_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,557056,t,f,f,t
+libri,source_chunks,source_chunks_library_merged_into_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,source_chunks,source_chunks_library_person_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+libri,source_chunks,source_chunks_library_source_document_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | uuid_ops,73728,f,f,t,t
+libri,source_chunks,source_chunks_library_source_sequence_unique_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | int4_ops,368640,t,f,t,t
+libri,source_documents,source_documents_library_idempotency_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,122880,t,f,f,t
+libri,source_documents,source_documents_library_source_hash_unique,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,98304,t,f,f,t
+libri,sources,sources_library_canonical_url_unique_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,122880,t,f,t,t
+libri,sources,sources_library_id_source_type_unique,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,106496,t,f,f,t
+libri,sources,sources_library_key_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,163840,t,f,f,t
+libri,sources,sources_library_type_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops | timestamptz_ops,57344,f,f,f,t
+libri,youtube_channels,youtube_channels_library_handle_unique_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,t,t,t
+libri,youtube_channels,youtube_channels_library_identity_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+libri,youtube_channels,youtube_channels_library_key_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+libri,youtube_videos,youtube_videos_library_channel_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+libri,youtube_videos,youtube_videos_library_external_id_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+libri,youtube_videos,youtube_videos_library_source_type_idx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,16384,f,f,f,t
+private,email_campaign_send_reservations,email_campaign_send_reservations_time_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,8192,f,t,f,t
+private,phase1_archive_receipts,phase1_archive_receipts_pkey,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+private,project_fold_table_policy,project_fold_table_policy_pkey,postgres,default collation in index key,btree,text_ops | text_ops | text_ops,16384,t,f,f,t
+private,schema_retirement_archives,schema_retirement_archives_pkey,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,account_deletion_requests,account_deletion_requests_billing_idx,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,t,t
+public,account_deletion_requests,account_deletion_requests_due_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops | timestamptz_ops,16384,f,f,t,t
+public,admin_analytics,admin_analytics_date_metric_name_key,postgres,default collation in index key,btree,date_ops | text_ops,8192,t,f,f,t
+public,admin_analytics,idx_admin_analytics_date_metric,postgres,default collation in index key,btree,date_ops | text_ops,8192,f,f,f,t
+public,agent_call_bootstrap_links,agent_call_bootstrap_links_setup_token_hash_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,agent_call_sessions,idx_agent_call_sessions_agent_status,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,688128,f,f,f,t
+public,agent_call_sessions,idx_agent_call_sessions_caller_status,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,655360,f,f,f,t
+public,agent_call_sessions,idx_agent_call_sessions_user_status,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,688128,f,f,f,t
+public,agent_call_tool_executions,agent_call_tool_executions_active_idempotency_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,327680,t,f,t,t
+public,agent_chat_media_events,idx_agent_chat_media_events_asset_created,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,agent_chat_media_events,idx_agent_chat_media_events_project_created,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,agent_chat_media_events,idx_agent_chat_media_events_upload_quota,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops | text_ops | timestamptz_ops,16384,f,f,t,t
+public,agent_oauth_access_tokens,agent_oauth_access_tokens_token_hash_key,postgres,default collation in index key,btree,text_ops,1261568,t,f,f,t
+public,agent_oauth_authorization_codes,agent_oauth_authorization_codes_code_hash_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,agent_oauth_authorization_codes,idx_agent_oauth_authorization_codes_client,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,f,t
+public,agent_oauth_clients,agent_oauth_clients_client_id_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,agent_oauth_clients,idx_agent_oauth_clients_status,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,f,t
+public,agent_oauth_grants,idx_agent_oauth_grants_active_user_client_resource,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,16384,t,f,t,t
+public,agent_oauth_grants,idx_agent_oauth_grants_caller,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,f,t
+public,agent_oauth_grants,idx_agent_oauth_grants_user_status,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+public,agent_oauth_refresh_tokens,agent_oauth_refresh_tokens_token_hash_key,postgres,default collation in index key,btree,text_ops,1310720,t,f,f,t
+public,agent_operatives,idx_agent_operatives_due,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,agent_operatives,idx_agent_operatives_project,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,agent_operatives,idx_agent_operatives_source_session,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,agent_permission_grants,agent_permission_grants_caller_id_boundary_project_id_capab_key,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | text_ops | int8_ops,8192,t,f,f,t
+public,agent_permission_keys,agent_permission_keys_pkey,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,8192,t,f,f,t
+public,agent_permission_requests,agent_permission_requests_caller_id_boundary_idempotency_ke_key,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,8192,t,f,f,t
+public,agent_permission_requests,agent_permission_requests_pending,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,8192,f,f,f,t
+public,agent_run_cost_entries,agent_run_cost_entries_attempt_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,73728,t,f,f,t
+public,agent_run_cost_entries,idx_agent_run_cost_entries_provider_request,postgres,default collation in index key,btree,text_ops | text_ops,57344,t,f,t,t
+public,agent_run_cost_entries,idx_agent_run_cost_entries_reconciliation_due,postgres,expression or partial predicate requires review,btree,timestamptz_ops | timestamptz_ops | timestamptz_ops,16384,f,f,t,t
+public,agent_run_cost_entries,idx_agent_run_cost_entries_root_exposure,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,f,t
+public,agent_run_signals,idx_agent_run_signals_pending,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,agent_runs,agent_runs_running_commit_started_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,agent_runs,idx_agent_runs_source_suggestion,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,agent_tool_executions,idx_agent_tool_executions_run_success,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,agentic_chat_answer_comparison_candidates,uq_answer_comparison_candidate_run,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,t,t,t
+public,agentic_chat_context_snapshots,agentic_chat_context_snapshots_pkey,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,agentic_chat_context_snapshots,idx_agentic_chat_context_snapshots_project,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+public,agentic_chat_execution_observations,agentic_chat_execution_observ_turn_run_id_execution_generat_key,postgres,default collation in index key,btree,uuid_ops | int4_ops | text_ops,1998848,t,f,f,t
+public,agentic_chat_prepared_prompts,idx_agentic_chat_prepared_prompts_cache_key,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,679936,f,f,f,t
+public,agentic_chat_prepared_prompts,uq_agentic_chat_prepared_prompt_nonce,postgres,default collation in index key,btree,text_ops,499712,t,f,f,t
+public,auth_handoff_codes,auth_handoff_codes_code_hash_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,beta_events,idx_beta_events_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,beta_feedback,idx_beta_feedback_status,postgres,default collation in index key,btree,text_ops,8192,f,f,f,t
+public,beta_feedback,idx_beta_feedback_type,postgres,default collation in index key,btree,text_ops,8192,f,f,f,t
+public,beta_members,idx_beta_members_email,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,beta_signups,beta_signups_email_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,beta_signups,idx_beta_signups_email,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,beta_signups,idx_beta_signups_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,billing_accounts,idx_billing_accounts_state,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,billing_accounts,idx_billing_accounts_tier_state_created,postgres,default collation in index key,btree,text_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+public,billing_credit_ledger,billing_credit_ledger_idempotency_key_key,postgres,default collation in index key,btree,text_ops,8192,t,f,f,t
+public,billing_credit_ledger,idx_billing_credit_ledger_source,postgres,default collation in index key,btree,text_ops | text_ops,8192,f,f,f,t
+public,billing_ops_anomalies,idx_billing_ops_anomalies_severity,postgres,default collation in index key,btree,text_ops | timestamptz_ops,8192,f,f,f,t
+public,billing_ops_anomalies,uq_billing_ops_anomalies_snapshot_key,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,f,t
+public,builder_follows,uq_builder_follows,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | uuid_ops,8192,t,t,f,t
+public,builder_profile_stat_visitors,builder_profile_stat_visitors_pkey,postgres,default collation in index key,btree,uuid_ops | date_ops | text_ops | text_ops | text_ops,16384,t,f,f,t
+public,builder_profile_updates,idx_builder_profile_updates_published,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,8192,f,f,t,t
+public,calendar_access_audit_events,calendar_access_audit_events_connection_created_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,calendar_analyses,idx_calendar_analyses_status,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,calendar_analysis_events,calendar_analysis_events_calendar_source_event_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,f,f,t,t
+public,calendar_analysis_events,calendar_analysis_events_legacy_identity_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,319488,t,f,t,t
+public,calendar_analysis_events,calendar_analysis_events_source_identity_idx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,8192,t,f,t,t
+public,calendar_analysis_events,idx_analysis_events_calendar_event,postgres,default collation in index key,btree,text_ops,122880,f,f,f,t
+public,calendar_connection_credentials,calendar_connection_credentials_expiry_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,calendar_event_orphan_receipts,calendar_event_orphan_receipts_pending_identity_idx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops | text_ops,8192,t,f,t,t
+public,calendar_event_orphan_receipts,calendar_event_orphan_receipts_pending_idx,postgres,default collation in index key,btree,text_ops | timestamptz_ops,8192,f,f,t,t
+public,calendar_ingest_changes,calendar_ingest_changes_event_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,calendar_ingest_changes,calendar_ingest_changes_project_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,calendar_ingest_changes,calendar_ingest_changes_task_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,calendar_oauth_states,calendar_oauth_states_state_hash_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,calendar_oauth_states,calendar_oauth_states_unconsumed_expiry_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,calendar_project_suggestions,idx_suggestions_created_project,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,calendar_project_suggestions,idx_suggestions_status,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,calendar_webhook_channels,calendar_webhook_channels_channel_id_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,calendar_webhook_channels,calendar_webhook_channels_legacy_identity_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,t,t
+public,calendar_webhook_channels,calendar_webhook_channels_source_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,calendar_webhook_channels,idx_webhook_channels_channel_id,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,chat_context_cache,chat_context_cache_user_id_cache_key_key,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,f,t
+public,chat_context_cache,idx_context_cache_active,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops,8192,f,f,f,t
+public,chat_context_cache,idx_context_cache_key,postgres,default collation in index key,btree,text_ops,8192,f,f,f,t
+public,chat_message_attachments,idx_chat_message_attachments_message_temp_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,t,t,t
+public,chat_message_attachments,idx_chat_message_attachments_project_asset,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+public,chat_messages,idx_chat_messages_created_user,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,442368,f,f,t,t
+public,chat_messages,idx_chat_messages_operations,postgres,expression or partial predicate requires review,gin,array_ops,16384,f,f,t,t
+public,chat_messages,idx_chat_messages_session_role_created_at,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,516096,f,f,f,t
+public,chat_messages,uq_chat_messages_session_idempotency_key,postgres,default collation in index key,btree,uuid_ops | text_ops,589824,t,t,t,t
+public,chat_operations,idx_chat_operations_entity,postgres,default collation in index key,btree,text_ops | uuid_ops,8192,f,f,f,t
+public,chat_operations,idx_chat_operations_status,postgres,default collation in index key,btree,text_ops,8192,f,f,f,t
+public,chat_prompt_eval_assertions,idx_chat_prompt_eval_assertions_status_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,8192,f,f,f,t
+public,chat_prompt_eval_runs,idx_chat_prompt_eval_runs_scenario_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,8192,f,f,f,t
+public,chat_prompt_eval_runs,idx_chat_prompt_eval_runs_status_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,8192,f,f,f,t
+public,chat_prompt_snapshots,idx_chat_prompt_snapshots_prompt_variant_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,65536,f,f,f,t
+public,chat_prompt_snapshots,idx_chat_prompt_snapshots_rendered_dump_retention,postgres,expression or partial predicate requires review,btree,timestamptz_ops,32768,f,f,t,t
+public,chat_session_shares,chat_session_shares_one_live_session,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,chat_session_shares,chat_session_shares_token_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,chat_sessions,idx_chat_sessions_chat_type,postgres,default collation in index key,btree,text_ops | uuid_ops,73728,f,f,f,t
+public,chat_sessions,idx_chat_sessions_context,postgres,default collation in index key,btree,text_ops | uuid_ops,90112,f,f,f,t
+public,chat_sessions,idx_chat_sessions_context_type,postgres,default collation in index key,btree,text_ops | uuid_ops,73728,f,f,f,t
+public,chat_sessions,idx_chat_sessions_created_user,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,188416,f,f,t,t
+public,chat_sessions,idx_chat_sessions_has_summary,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,73728,f,f,t,t
+public,chat_sessions,idx_chat_sessions_history_query,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,188416,f,f,t,t
+public,chat_sessions,idx_chat_sessions_last_message_at_desc,postgres,expression or partial predicate requires review,btree,timestamptz_ops,81920,f,f,t,t
+public,chat_sessions,idx_chat_sessions_status,postgres,default collation in index key,btree,text_ops,57344,f,f,f,t
+public,chat_sessions,idx_chat_sessions_topics,postgres,default collation in index key,gin,array_ops,172032,f,f,t,t
+public,chat_sessions,idx_chat_sessions_user_active,postgres,default collation in index key,btree,uuid_ops | text_ops,65536,f,f,t,t
+public,chat_sessions,idx_chat_sessions_user_effective_activity_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,163840,f,t,t,t
+public,chat_sessions,idx_chat_sessions_user_recent_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops | timestamptz_ops | timestamptz_ops,974848,f,f,t,t
+public,chat_sessions,idx_history_chat_sessions_search_trgm,postgres,default collation in index key,gin,gin_trgm_ops,2588672,f,t,t,t
+public,chat_sessions,idx_history_chat_sessions_user_activity_visible,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops | uuid_ops,122880,f,t,t,t
+public,chat_sessions,idx_history_chat_sessions_user_created_visible,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,81920,f,f,t,t
+public,chat_sessions,uq_chat_sessions_active_daily_brief_context,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,t,f,t,t
+public,chat_tool_executions,idx_chat_tool_executions_category_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,483328,f,f,f,t
+public,chat_tool_executions,idx_chat_tool_executions_gateway_op_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,204800,f,f,t,t
+public,chat_tool_executions,idx_chat_tool_executions_help_path_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,t,t
+public,chat_tool_executions,idx_chat_tool_executions_search_telemetry,postgres,default collation in index key,btree,text_ops | bool_ops | timestamptz_ops,16384,f,f,t,t
+public,chat_tool_executions,idx_chat_tool_executions_stream_run_id,postgres,default collation in index key,btree,text_ops,180224,f,f,f,t
+public,chat_tool_executions,idx_chat_tool_executions_tool_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,598016,f,f,f,t
+public,chat_tool_executions,idx_tool_executions_category,postgres,default collation in index key,btree,text_ops,139264,f,f,f,t
+public,chat_tool_executions,idx_tool_executions_tool,postgres,default collation in index key,btree,text_ops,114688,f,f,f,t
+public,chat_tool_executions,uq_chat_tool_executions_turn_provider_call,postgres,default collation in index key,btree,uuid_ops | text_ops,540672,t,f,f,t
+public,chat_turn_checkpoints,idx_chat_turn_checkpoints_resume_turn_run,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,chat_turn_checkpoints,idx_chat_turn_checkpoints_session_status_created,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+public,chat_turn_checkpoints,idx_chat_turn_checkpoints_stale_resuming,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,t,t
+public,chat_turn_checkpoints,idx_chat_turn_checkpoints_worker_transition,postgres,expression or partial predicate requires review,btree,uuid_ops | int4_ops | uuid_ops,8192,t,f,t,t
+public,chat_turn_effects,idx_chat_turn_effects_state_updated,postgres,default collation in index key,btree,text_ops | timestamptz_ops,57344,f,f,f,t
+public,chat_turn_effects,idx_chat_turn_effects_uncertain_reconciled_retention,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,16384,f,f,t,t
+public,chat_turn_events,idx_chat_turn_events_stream_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,1589248,f,f,f,t
+public,chat_turn_events,idx_chat_turn_events_type_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,1622016,f,f,f,t
+public,chat_turn_events,uq_chat_turn_events_event_id,postgres,default collation in index key,btree,text_ops,2187264,t,f,f,t
+public,chat_turn_events,uq_chat_turn_events_worker_transition,postgres,expression or partial predicate requires review,btree,uuid_ops | int4_ops | uuid_ops,770048,t,f,t,t
+public,chat_turn_runs,chat_turn_runs_running_last_progress_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,chat_turn_runs,idx_chat_turn_runs_context_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,122880,f,f,f,t
+public,chat_turn_runs,idx_chat_turn_runs_first_op_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,131072,f,f,f,t
+public,chat_turn_runs,idx_chat_turn_runs_first_skill_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,122880,f,f,f,t
+public,chat_turn_runs,idx_chat_turn_runs_legacy_running_progress,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,16384,f,t,t,t
+public,chat_turn_runs,idx_chat_turn_runs_prepared_prompt_id,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,chat_turn_runs,idx_chat_turn_runs_status_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,139264,f,f,f,t
+public,chat_turn_runs,idx_chat_turn_runs_worker_terminal_retention,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,73728,f,f,t,t
+public,chat_turn_runs,uq_chat_turn_runs_one_active_per_session,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,chat_turn_runs,uq_chat_turn_runs_session_client_turn,postgres,default collation in index key,btree,uuid_ops | text_ops,221184,t,f,t,t
+public,chat_turn_runs,uq_chat_turn_runs_stream_run_id,postgres,default collation in index key,btree,text_ops,172032,t,f,f,t
+public,chat_turn_runs,uq_chat_turn_runs_terminal_event,postgres,default collation in index key,btree,text_ops,90112,t,f,t,t
+public,chat_turn_runs,uq_chat_turn_runs_transport_decision,postgres,expression or partial predicate requires review,btree,uuid_ops,57344,t,f,t,t
+public,chat_turn_runs,uq_chat_turn_runs_user_client_turn,postgres,default collation in index key,btree,uuid_ops | text_ops,196608,t,f,t,t
+public,chat_turn_signals,idx_chat_turn_signals_unconsumed,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,chat_turn_workflow_dispatches,idx_chat_turn_workflow_dispatches_retention,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,f,t
+public,chat_turn_workflow_dispatches,idx_chat_turn_workflow_dispatches_turn_state,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,f,t
+public,chat_turn_workflow_dispatches,uq_chat_turn_workflow_dispatches_attempt,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | int4_ops,16384,t,f,f,t
+public,chat_turn_workflow_steps,pk_chat_turn_workflow_steps,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,16384,t,f,f,t
+public,company_directory,company_directory_name_key,postgres,default collation in index key,btree,text_ops | int2_ops,8192,f,f,f,t
+public,company_lookup_cache,company_lookup_cache_pkey,postgres,default collation in index key,btree,text_ops | text_ops,303104,t,f,f,t
+public,consolidation_merges,consolidation_merges_run_id_cluster_key_key,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,consolidation_questions,consolidation_questions_run_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | int4_ops,16384,f,f,f,t
+public,consolidation_runs,consolidation_runs_one_open_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,cron_logs,idx_cron_logs_job_name,postgres,default collation in index key,btree,text_ops,1638400,f,f,f,t
+public,customer_subscriptions,customer_subscriptions_stripe_subscription_id_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,customer_subscriptions,idx_customer_subscriptions_active,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,t,t
+public,customer_subscriptions,idx_customer_subscriptions_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,cycle_runs,cycle_runs_active_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,f,f,t,t
+public,cycle_runs,cycle_runs_idempotency_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,f,t
+public,cycle_runs,cycle_runs_project_history_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,8192,f,f,t,t
+public,cycle_triggers,cycle_triggers_active_due_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,16384,f,f,t,t
+public,cycle_triggers,cycle_triggers_cycle_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,cycles,cycles_active_due_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,8192,f,f,t,t
+public,cycles,cycles_one_live_kind_target_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops | uuid_ops,16384,t,t,t,t
+public,cycles,cycles_request_id_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,cycles,cycles_user_updated_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,daily_briefs,idx_daily_briefs_generation_progress,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,daily_briefs,idx_daily_briefs_generation_status,postgres,default collation in index key,btree,uuid_ops | date_ops | text_ops,57344,f,f,f,t
+public,discount_codes,discount_codes_code_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,discount_codes,idx_discount_codes_code,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,domain_research_queue,domain_research_queue_queue_key_key,postgres,default collation in index key,btree,text_ops,8192,t,f,f,t
+public,domain_research_queue,idx_domain_research_queue_claimed,postgres,default collation in index key,btree,text_ops | timestamptz_ops,8192,f,f,t,t
+public,domain_research_queue,idx_domain_research_queue_domain_ids,postgres,default collation in index key,gin,array_ops,16384,f,f,f,t
+public,domain_research_queue,idx_domain_research_queue_kind_seen,postgres,default collation in index key,btree,text_ops | timestamptz_ops,8192,f,f,f,t
+public,domain_research_queue,idx_domain_research_queue_missing_resource,postgres,default collation in index key,btree,text_ops,8192,f,f,t,t
+public,domain_research_queue,idx_domain_research_queue_missing_skill,postgres,default collation in index key,btree,text_ops,8192,f,f,t,t
+public,domain_research_queue,idx_domain_research_queue_priority_seen,postgres,default collation in index key,btree,text_ops | timestamptz_ops,8192,f,f,f,t
+public,domain_research_queue,idx_domain_research_queue_status_priority_seen,postgres,default collation in index key,btree,text_ops | text_ops | timestamptz_ops,8192,f,f,f,t
+public,domain_research_queue,idx_domain_research_queue_work_capability,postgres,default collation in index key,btree,text_ops,8192,f,f,t,t
+public,email_access_audit_events,email_access_audit_events_connection_created_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,655360,f,f,t,t
+public,email_attachments,idx_email_attachments_storage_path,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,email_campaign_recipients,email_campaign_recipients_unique_email,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,email_campaign_recipients,idx_email_campaign_recipients_address,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,f,t
+public,email_campaign_recipients,idx_email_campaign_recipients_beta_signup,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,email_campaign_recipients,idx_email_campaign_recipients_campaign,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,f,t
+public,email_campaign_recipients,idx_email_campaign_recipients_due,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,8192,f,f,t,t
+public,email_campaign_recipients,idx_email_campaign_recipients_email_id,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,email_campaign_recipients,idx_email_campaign_recipients_reply_watch,postgres,expression or partial predicate requires review,btree,timestamptz_ops | timestamptz_ops,8192,f,f,t,t
+public,email_campaign_recipients,idx_email_campaign_recipients_sending,postgres,expression or partial predicate requires review,btree,timestamptz_ops,8192,f,f,t,t
+public,email_campaign_recipients,idx_email_campaign_recipients_user,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,email_campaigns,idx_email_campaigns_status,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,f,t
+public,email_capability_grants,email_capability_grants_connection_id_capability_key,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,email_connection_credentials,email_connection_credentials_connection_id_grant_kind_key,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,email_connection_credentials,email_connection_credentials_expiry_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,email_connection_credentials,email_connection_credentials_refresh_expiry_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,email_logs,idx_email_logs_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,email_logs,idx_email_logs_to_email,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,email_logs,idx_email_logs_user,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,57344,f,f,t,t
+public,email_oauth_states,email_oauth_states_state_hash_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,email_oauth_states,email_oauth_states_unconsumed_expiry_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,email_project_profiles,email_project_profiles_user_project_active_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,t,f,t,t
+public,email_project_profiles,email_project_profiles_user_updated_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,email_project_rules,email_project_rules_active_match_idx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | uuid_ops | text_ops | text_ops,8192,t,t,t,t
+public,email_project_rules,email_project_rules_user_project_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | timestamptz_ops,8192,f,f,t,t
+public,email_project_updates,email_project_updates_connection_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,email_project_updates,email_project_updates_run_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,email_project_updates,email_project_updates_task_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,email_project_updates,email_project_updates_user_message_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,f,f,f,t
+public,email_project_updates,email_project_updates_user_pending_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,8192,f,f,t,t
+public,email_recipients,idx_email_recipients_recipient_email,postgres,default collation in index key,btree,text_ops,65536,f,f,f,t
+public,email_recipients,idx_email_recipients_status,postgres,default collation in index key,btree,text_ops,65536,f,f,f,t
+public,email_relevance_message_observations,email_relevance_message_obser_connection_scope_id_provider__key,postgres,default collation in index key,btree,uuid_ops | text_ops,442368,t,f,f,t
+public,email_relevance_message_observations,email_relevance_observations_pending_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | int4_ops | timestamptz_ops | uuid_ops,16384,f,f,t,t
+public,email_relevance_project_candidates,email_relevance_project_candi_observation_id_project_id_var_key,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,262144,t,f,f,t
+public,email_relevance_review_samples,email_relevance_review_samples_queue_idx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops | uuid_ops | int2_ops,49152,f,f,f,t
+public,email_relevance_review_samples,email_relevance_review_samples_source_retention_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,email_relevance_scan_connections,email_relevance_scan_connections_claim_idx,postgres,default collation in index key,btree,text_ops | timestamptz_ops | timestamptz_ops,16384,f,f,f,t
+public,email_relevance_scan_connections,email_relevance_scan_connections_connection_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,email_relevance_scan_reservations,email_relevance_scan_reservation_operation_id_resource_kind_key,postgres,default collation in index key,btree,uuid_ops | text_ops,40960,t,f,f,t
+public,email_relevance_scan_reservations,email_relevance_scan_reservations_scope_state_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+public,email_relevance_scan_runs,email_relevance_scan_runs_active_expiry_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,email_relevance_scan_runs,email_relevance_scan_runs_user_id_idempotency_key_hash_key,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,email_scan_checks,email_scan_checks_pkey,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops | text_ops,229376,t,f,f,t
+public,email_sequence_copy_overrides,email_sequence_copy_overrides_sequence_key_step_key_variant_key,postgres,default collation in index key,btree,text_ops | text_ops | text_ops,8192,t,f,f,t
+public,email_sequence_copy_overrides,idx_email_sequence_copy_overrides_sequence,postgres,default collation in index key,btree,text_ops | text_ops | text_ops,8192,f,f,f,t
+public,email_sequence_enrollments,idx_email_sequence_enrollments_due,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,email_sequence_enrollments,idx_email_sequence_enrollments_processing,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,email_sequence_enrollments,idx_email_sequence_enrollments_sequence_status,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,f,t
+public,email_sequence_events,idx_email_sequence_events_sequence_step,postgres,default collation in index key,btree,uuid_ops | int4_ops | text_ops,16384,f,f,f,t
+public,email_sequence_steps,email_sequence_steps_unique_key,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,email_sequences,email_sequences_key_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,email_sequences,idx_email_sequences_key_status,postgres,default collation in index key,btree,text_ops | text_ops,16384,f,f,f,t
+public,email_suppressions,email_suppressions_email_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,email_suppressions,idx_email_suppressions_reason,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,email_suppressions,idx_email_suppressions_scope,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,email_tracking_events,idx_email_tracking_events_event_type,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,emails,emails_tracking_id_key,postgres,default collation in index key,btree,text_ops,319488,t,f,f,t
+public,emails,idx_emails_category_template_data,postgres,default collation in index key,btree,text_ops | text_ops,40960,f,t,t,t
+public,emails,idx_emails_pending,postgres,default collation in index key,btree,text_ops | timestamptz_ops,57344,f,f,t,t
+public,emails,idx_emails_scheduled_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,49152,f,f,t,t
+public,emails,idx_emails_status,postgres,default collation in index key,btree,text_ops,65536,f,f,f,t
+public,emails,idx_emails_status_category,postgres,default collation in index key,btree,text_ops | text_ops | timestamptz_ops,8192,f,f,t,t
+public,emails,idx_emails_template_delivery_id,postgres,default collation in index key,btree,text_ops,212992,f,t,t,t
+public,emails,idx_emails_tracking_id,postgres,default collation in index key,btree,text_ops,319488,f,f,f,t
+public,error_logs,idx_error_logs_error_type,postgres,default collation in index key,btree,text_ops,204800,f,f,f,t
+public,error_logs,idx_error_logs_llm_provider,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,error_logs,idx_error_logs_project_created,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,40960,f,f,t,t
+public,error_logs,idx_error_logs_severity,postgres,default collation in index key,btree,text_ops,204800,f,f,f,t
+public,error_logs,idx_error_logs_unresolved_created,postgres,expression or partial predicate requires review,btree,timestamptz_ops,360448,f,f,t,t
+public,error_logs,idx_error_logs_unresolved_critical_created,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,external_agent_callers,external_agent_callers_token_hash_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,external_agent_callers,external_agent_callers_user_provider_key_unique,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,16384,t,f,f,t
+public,external_agent_callers,idx_external_agent_callers_provider_key,postgres,default collation in index key,btree,text_ops | text_ops,16384,f,f,f,t
+public,external_agent_callers,idx_external_agent_callers_user_status,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+public,external_agent_project_permissions,idx_external_agent_project_permissions_oauth_active,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,t,f,t,t
+public,external_agent_project_permissions,idx_external_agent_project_permissions_static_active,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,t,f,t,t
+public,failed_payments,failed_payments_invoice_id_key,postgres,default collation in index key,btree,text_ops,8192,t,f,f,t
+public,failed_payments,idx_failed_payments_invoice_id,postgres,default collation in index key,btree,text_ops,8192,f,f,f,t
+public,failed_payments,idx_failed_payments_resolved,postgres,expression or partial predicate requires review,btree,timestamptz_ops,8192,f,f,t,t
+public,feature_flags,feature_flags_user_feature_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,feature_flags,idx_feature_flags_lookup,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,t,t
+public,feedback,idx_feedback_category,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,feedback,idx_feedback_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,freshness_concerns,freshness_concerns_closed_scan,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,freshness_concerns,freshness_concerns_first_flag,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,freshness_concerns,freshness_concerns_last_flag,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,freshness_concerns,freshness_concerns_one_open,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops | uuid_ops,16384,t,f,t,t
+public,freshness_concerns,freshness_concerns_project_open,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+public,freshness_concerns,freshness_concerns_subject_history,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | timestamptz_ops,16384,f,f,f,t
+public,freshness_concerns,freshness_concerns_surfaced_scan,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,freshness_flags,freshness_flags_open_visible,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,freshness_flags,freshness_flags_subject_history,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | timestamptz_ops,57344,f,f,f,t
+public,freshness_flags,freshness_flags_unlabelled,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,freshness_radar_signals,freshness_radar_signals_pending_due,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,freshness_radar_signals,freshness_radar_signals_pending_session,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,freshness_scans,freshness_scans_one_running,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,freshness_scans,freshness_scans_signal_project,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,t,f,t,t
+public,freshness_track_scores,freshness_track_scores_subject_history,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | timestamptz_ops,16384,f,f,f,t
+public,google_agent_grants,google_agent_grants_connection_idx,postgres,default collation in index key,btree,text_ops | uuid_ops,16384,f,f,f,t
+public,google_agent_grants,google_agent_grants_user_id_connection_kind_connection_id_key,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops,16384,t,f,f,t
+public,google_agent_oauth_states,google_agent_oauth_states_pkey,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,homework_run_iterations,idx_homework_run_iterations_unique,postgres,default collation in index key,btree,uuid_ops | int4_ops | text_ops,16384,t,t,f,t
+public,homework_runs,idx_homework_runs_chat_session,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,homework_runs,idx_homework_runs_scope,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,inbox_items,idx_inbox_items_account_status_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,t,t
+public,inbox_items,idx_inbox_items_project_status_created,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,57344,f,f,t,t
+public,inbox_items,idx_inbox_items_status_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,49152,f,f,f,t
+public,inbox_items,idx_inbox_items_status_project_created,postgres,default collation in index key,btree,text_ops | uuid_ops | timestamptz_ops,57344,f,f,t,t
+public,inbox_items,idx_inbox_items_user_status_created,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,t,t
+public,inbox_items,inbox_items_source_unique,postgres,default collation in index key,btree,text_ops | uuid_ops,65536,t,f,f,t
+public,invoices,invoices_stripe_invoice_id_key,postgres,default collation in index key,btree,text_ops,8192,t,f,f,t
+public,knowledge_account_absences,knowledge_account_absences_pkey,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,knowledge_company_lookups,knowledge_company_lookups_open,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,knowledge_company_lookups,knowledge_company_lookups_run,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,knowledge_entities,knowledge_entities_merged_into,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,knowledge_entities,knowledge_entities_name_trgm,postgres,default collation in index key,gin,gin_trgm_ops,761856,f,f,f,t
+public,knowledge_entities,knowledge_entities_one_self,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,knowledge_entities,knowledge_entities_owner_kind,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,57344,f,f,f,t
+public,knowledge_entities,knowledge_entities_owner_org_name,postgres,default collation in index key,btree,uuid_ops | text_ops,106496,f,f,t,t
+public,knowledge_entities,knowledge_entities_owner_person_name,postgres,default collation in index key,btree,uuid_ops | text_ops,98304,f,f,t,t
+public,knowledge_entities,knowledge_entities_public_kind,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,knowledge_entities,knowledge_entities_run,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,knowledge_entity_keys,knowledge_entity_keys_run,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,knowledge_entity_keys,knowledge_entity_keys_unique,postgres,default collation in index key,btree,text_ops | text_ops | text_ops | uuid_ops,344064,t,f,f,t
+public,knowledge_facts,knowledge_facts_dedupe,postgres,default collation in index key,btree,text_ops | text_ops | uuid_ops,933888,t,f,f,t
+public,knowledge_facts,knowledge_facts_object,postgres,default collation in index key,btree,uuid_ops | text_ops,172032,f,f,t,t
+public,knowledge_facts,knowledge_facts_owner,postgres,default collation in index key,btree,uuid_ops | text_ops,139264,f,f,f,t
+public,knowledge_facts,knowledge_facts_run,postgres,expression or partial predicate requires review,btree,uuid_ops,106496,f,f,t,t
+public,knowledge_facts,knowledge_facts_subject,postgres,default collation in index key,btree,uuid_ops | text_ops,425984,f,f,f,t
+public,knowledge_facts,knowledge_facts_value_trgm,postgres,default collation in index key,gin,gin_trgm_ops,999424,f,t,t,t
+public,knowledge_kinds,knowledge_kinds_pkey,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,knowledge_mention_reads,knowledge_mention_reads_pkey,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops,57344,t,f,f,t
+public,knowledge_mentions,knowledge_mentions_record,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops,106496,f,f,f,t
+public,knowledge_mentions,knowledge_mentions_record_any_owner,postgres,default collation in index key,btree,text_ops | uuid_ops,114688,f,f,f,t
+public,knowledge_merge_undo,knowledge_merge_undo_batch,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,knowledge_name_mentions,knowledge_name_mentions_owner_user_id_record_kind_record_id_key,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | text_ops | text_ops,16384,t,f,f,t
+public,knowledge_name_mentions,knowledge_name_mentions_review,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+public,knowledge_predicates,knowledge_predicates_pkey,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,knowledge_record_links,knowledge_record_links_by_record,postgres,default collation in index key,btree,text_ops | uuid_ops,237568,f,f,f,t
+public,knowledge_record_links,knowledge_record_links_record,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops,65536,f,f,f,t
+public,knowledge_record_links,knowledge_record_links_unique,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops | uuid_ops,229376,t,f,f,t
+public,knowledge_research_hints,knowledge_research_hints_run,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,knowledge_run_targets,knowledge_run_targets_owner_entity_done,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,knowledge_shares,knowledge_shares_entity_live,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,knowledge_shares,knowledge_shares_grantee,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,knowledge_shares,knowledge_shares_one_open_ask,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,t,f,t,t
+public,knowledge_shares,knowledge_shares_owner,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+public,knowledge_sources,knowledge_sources_url,postgres,default collation in index key,btree,text_ops,106496,f,f,t,t
+public,legacy_entity_mappings,idx_legacy_entity_mappings_legacy,postgres,default collation in index key,btree,text_ops | uuid_ops,90112,f,f,f,t
+public,legacy_entity_mappings,idx_legacy_entity_mappings_onto,postgres,default collation in index key,btree,text_ops | uuid_ops,90112,f,f,f,t
+public,legacy_entity_mappings,legacy_entity_mappings_legacy_table_legacy_id_key,postgres,default collation in index key,btree,text_ops | uuid_ops,81920,t,f,f,t
+public,legacy_entity_mappings,legacy_entity_mappings_onto_table_onto_id_key,postgres,default collation in index key,btree,text_ops | uuid_ops,90112,t,f,f,t
+public,legal_acceptance_intents,legal_acceptance_intents_expires_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,legal_acceptance_intents,legal_acceptance_intents_token_hash_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,link_filing_decisions,link_filing_decisions_chat_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,link_filing_decisions,link_filing_decisions_item_idx,postgres,default collation in index key,btree,text_ops | uuid_ops,16384,t,f,f,t
+public,llm_call_incidents,idx_llm_call_incidents_session,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,llm_call_incidents,idx_llm_call_incidents_turn,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,llm_call_incidents,idx_llm_call_incidents_user,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,llm_usage_logs,idx_llm_usage_logs_brain_dump,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,8192,f,f,t,t
+public,llm_usage_logs,idx_llm_usage_logs_chat_session_created,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,663552,f,f,t,t
+public,llm_usage_logs,idx_llm_usage_logs_client_turn_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,1163264,f,f,t,t
+public,llm_usage_logs,idx_llm_usage_logs_model,postgres,default collation in index key,btree,text_ops | timestamptz_ops,4661248,f,f,f,t
+public,llm_usage_logs,idx_llm_usage_logs_model_created_at,postgres,default collation in index key,btree,text_ops | timestamptz_ops,4521984,f,f,f,t
+public,llm_usage_logs,idx_llm_usage_logs_openrouter_request_id,postgres,default collation in index key,btree,text_ops,2613248,f,f,t,t
+public,llm_usage_logs,idx_llm_usage_logs_operation,postgres,default collation in index key,btree,text_ops | timestamptz_ops,4136960,f,f,f,t
+public,llm_usage_logs,idx_llm_usage_logs_operation_created_at,postgres,default collation in index key,btree,text_ops | timestamptz_ops,3907584,f,f,f,t
+public,llm_usage_logs,idx_llm_usage_logs_project_created,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,491520,f,f,t,t
+public,llm_usage_logs,idx_llm_usage_logs_reasoning_created,postgres,expression or partial predicate requires review,btree,timestamptz_ops,688128,f,f,t,t
+public,llm_usage_logs,idx_llm_usage_logs_status,postgres,expression or partial predicate requires review,btree,enum_ops | timestamptz_ops,57344,f,f,t,t
+public,llm_usage_logs,idx_llm_usage_logs_stream_run_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,1212416,f,f,t,t
+public,llm_usage_logs,idx_llm_usage_logs_turn_run_created,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,483328,f,f,t,t
+public,llm_usage_summary,idx_llm_usage_summary_type,postgres,default collation in index key,btree,text_ops | date_ops,8192,f,f,f,t
+public,llm_usage_summary,llm_usage_summary_user_id_summary_date_summary_type_key,postgres,default collation in index key,btree,uuid_ops | date_ops | text_ops,8192,t,f,f,t
+public,migration_log,idx_migration_log_entity,postgres,default collation in index key,btree,text_ops | text_ops,40960,f,f,f,t
+public,migration_log,idx_migration_log_errors,postgres,default collation in index key,btree,text_ops | text_ops | text_ops,16384,f,f,t,t
+public,migration_log,idx_migration_log_legacy,postgres,default collation in index key,btree,text_ops | uuid_ops,90112,f,f,f,t
+public,migration_log,idx_migration_log_onto,postgres,default collation in index key,btree,text_ops | uuid_ops,73728,f,f,f,t
+public,migration_log,idx_migration_log_retry,postgres,expression or partial predicate requires review,btree,int4_ops | timestamptz_ops,16384,f,f,t,t
+public,migration_log,idx_migration_log_user,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,native_search_cache,native_search_cache_pending_lease_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,native_search_cache,native_search_cache_pkey,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,notification_deliveries,idx_notif_deliveries_channel,postgres,default collation in index key,btree,text_ops,106496,f,f,f,t
+public,notification_deliveries,idx_notif_deliveries_status,postgres,default collation in index key,btree,text_ops,98304,f,f,f,t
+public,notification_deliveries,idx_notification_deliveries_channel_created_at,postgres,default collation in index key,btree,text_ops | timestamptz_ops,188416,f,f,f,t
+public,notification_deliveries,idx_notification_deliveries_channel_status,postgres,default collation in index key,btree,text_ops | text_ops,114688,f,f,f,t
+public,notification_deliveries,idx_notification_deliveries_correlation_id,postgres,expression or partial predicate requires review,btree,uuid_ops,106496,f,f,t,t
+public,notification_deliveries,idx_notification_deliveries_created_at_status,postgres,default collation in index key,btree,timestamptz_ops | text_ops,253952,f,f,f,t
+public,notification_deliveries,idx_notification_deliveries_failed,postgres,expression or partial predicate requires review,btree,timestamptz_ops,40960,f,f,t,t
+public,notification_deliveries,idx_notification_deliveries_status_created_at,postgres,default collation in index key,btree,text_ops | timestamptz_ops,155648,f,f,f,t
+public,notification_events,idx_notification_events_correlation_id,postgres,expression or partial predicate requires review,btree,uuid_ops,90112,f,f,t,t
+public,notification_events,idx_notification_events_event_type_created_at,postgres,default collation in index key,btree,text_ops | timestamptz_ops,122880,f,f,f,t
+public,notification_events,idx_notification_events_type,postgres,default collation in index key,btree,text_ops,40960,f,f,f,t
+public,notification_events,idx_notification_events_type_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,122880,f,f,f,t
+public,notification_events,notification_events_cycle_run_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,notification_logs,idx_notification_logs_delivery,postgres,expression or partial predicate requires review,btree,uuid_ops,352256,f,f,t,t
+public,notification_logs,idx_notification_logs_event,postgres,expression or partial predicate requires review,btree,uuid_ops,49152,f,f,t,t
+public,notification_logs,idx_notification_logs_level,postgres,default collation in index key,btree,text_ops,319488,f,f,f,t
+public,notification_logs,idx_notification_logs_level_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,1318912,f,f,f,t
+public,notification_logs,idx_notification_logs_namespace,postgres,default collation in index key,btree,text_ops,335872,f,f,t,t
+public,notification_logs,idx_notification_logs_user,postgres,expression or partial predicate requires review,btree,uuid_ops,65536,f,f,t,t
+public,notification_subscriptions,idx_notif_subs_active,postgres,expression or partial predicate requires review,btree,bool_ops,16384,f,f,t,t
+public,notification_subscriptions,idx_notif_subs_event_type,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,notification_subscriptions,idx_notification_subscriptions_active,postgres,default collation in index key,btree,uuid_ops | text_ops,32768,f,f,t,t
+public,notification_subscriptions,idx_notification_subscriptions_event_active,postgres,default collation in index key,btree,text_ops | bool_ops,16384,f,f,t,t
+public,notification_subscriptions,notification_subscriptions_user_id_event_type_key,postgres,default collation in index key,btree,uuid_ops | text_ops,40960,t,f,f,t
+public,notification_tracking_links,idx_tracking_links_short_code,postgres,default collation in index key,btree,text_ops,8192,f,f,f,t
+public,notification_tracking_links,notification_tracking_links_short_code_key,postgres,default collation in index key,btree,text_ops,8192,t,f,f,t
+public,onto_actors,idx_onto_actors_user_id,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_actors,idx_onto_actors_user_id_unique,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,onto_asset_links,idx_onto_asset_links_entity,postgres,default collation in index key,btree,text_ops | uuid_ops,16384,f,f,f,t
+public,onto_asset_links,onto_asset_links_asset_id_entity_kind_entity_id_role_key,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | text_ops,16384,t,f,f,t
+public,onto_assets,idx_onto_assets_created_by_active,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_assets,idx_onto_assets_deleted,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_assets,idx_onto_assets_ocr_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_assets,idx_onto_assets_project_checksum_active_lookup,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,t,t
+public,onto_assets,idx_onto_assets_project_checksum_active_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,t,t
+public,onto_assets,idx_onto_assets_project_image_active_storage,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,t,t
+public,onto_assets,onto_assets_storage_location_idx,postgres,default collation in index key,btree,text_ops | text_ops,16384,f,f,f,t
+public,onto_assignments,idx_onto_assignments_object,postgres,default collation in index key,btree,text_ops | uuid_ops,8192,f,f,f,t
+public,onto_assignments,onto_assignments_actor_id_object_kind_object_id_role_key_key,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | text_ops,8192,t,f,f,t
+public,onto_braindumps,idx_history_onto_braindumps_search_trgm,postgres,default collation in index key,gin,gin_trgm_ops,73728,f,t,f,t
+public,onto_braindumps,idx_onto_braindumps_deleted_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,8192,f,f,t,t
+public,onto_comment_read_states,onto_comment_read_states_project_id_entity_type_entity_id_r_key,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | uuid_ops | uuid_ops,16384,t,f,f,t
+public,onto_comments,idx_onto_comments_entity,postgres,default collation in index key,btree,uuid_ops | text_ops | uuid_ops | timestamptz_ops,16384,f,f,f,t
+public,onto_document_proposals,onto_document_proposals_document_status_created_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+public,onto_document_rows,onto_document_rows_live_position_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | numeric_ops,16384,f,f,t,t
+public,onto_documents,idx_onto_documents_active,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops,40960,f,f,t,t
+public,onto_documents,idx_onto_documents_created_by_active,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_documents,idx_onto_documents_deleted_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_documents,idx_onto_documents_has_children,postgres,expression or partial predicate requires review,btree,jsonb_ops,90112,f,t,t,t
+public,onto_documents,idx_onto_documents_homework_run_id,postgres,default collation in index key,btree,text_ops,16384,f,t,f,t
+public,onto_documents,idx_onto_documents_project_active,postgres,expression or partial predicate requires review,btree,uuid_ops,32768,f,f,t,t
+public,onto_documents,idx_onto_documents_project_state_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops | timestamptz_ops,65536,f,f,t,t
+public,onto_documents,idx_onto_documents_project_updated_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,57344,f,f,t,t
+public,onto_documents,idx_onto_documents_project_updated_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,57344,f,f,t,t
+public,onto_documents,idx_onto_documents_props_trgm,postgres,default collation in index key,gin,gin_trgm_ops,6873088,f,t,f,t
+public,onto_documents,idx_onto_documents_title_trgm,postgres,default collation in index key,gin,gin_trgm_ops,458752,f,f,f,t
+public,onto_documents,idx_onto_documents_type_key,postgres,default collation in index key,btree,text_ops,40960,f,f,f,t
+public,onto_edges,idx_onto_edges_context_doc,postgres,default collation in index key,btree,text_ops | uuid_ops | text_ops,16384,f,f,t,t
+public,onto_edges,idx_onto_edges_dst,postgres,default collation in index key,btree,text_ops | uuid_ops,188416,f,f,f,t
+public,onto_edges,idx_onto_edges_dst_rel_src,postgres,default collation in index key,btree,text_ops | uuid_ops | text_ops | text_ops,294912,f,f,f,t
+public,onto_edges,idx_onto_edges_homework_run_id,postgres,default collation in index key,btree,text_ops,57344,f,t,f,t
+public,onto_edges,idx_onto_edges_plan_tasks,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,65536,f,f,t,t
+public,onto_edges,idx_onto_edges_rel,postgres,default collation in index key,btree,text_ops,57344,f,f,f,t
+public,onto_edges,idx_onto_edges_rel_src_kind,postgres,default collation in index key,btree,text_ops | text_ops,57344,f,f,f,t
+public,onto_edges,idx_onto_edges_src,postgres,default collation in index key,btree,text_ops | uuid_ops,131072,f,f,f,t
+public,onto_edges,idx_onto_edges_src_rel_dst,postgres,default collation in index key,btree,text_ops | uuid_ops | text_ops | text_ops,204800,f,f,f,t
+public,onto_edges,idx_onto_edges_task_plan,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,40960,f,f,t,t
+public,onto_edges,idx_onto_edges_unique_project_context_document,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,onto_embeddings,idx_onto_embeddings_entity,postgres,default collation in index key,btree,text_ops | uuid_ops,311296,f,f,f,t
+public,onto_embeddings,unique_onto_embedding_chunk,postgres,default collation in index key,btree,text_ops | uuid_ops | int4_ops,491520,t,f,f,t
+public,onto_event_sync,onto_event_sync_calendar_id_provider_external_event_id_key,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,40960,t,f,f,t
+public,onto_event_sync,onto_event_sync_calendar_source_external_event_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,t,t
+public,onto_event_sync,onto_event_sync_event_user_provider_uidx,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,32768,t,f,f,t
+public,onto_event_sync,uq_onto_event_sync_event_user_provider,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops,40960,t,f,t,t
+public,onto_events,idx_onto_events_active,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_events,idx_onto_events_facets,postgres,expression or partial predicate requires review,gin,jsonb_ops,24576,f,t,f,t
+public,onto_events,idx_onto_events_owner,postgres,default collation in index key,btree,text_ops | uuid_ops,40960,f,f,f,t
+public,onto_events,idx_onto_events_project_start_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,40960,f,f,t,t
+public,onto_events,idx_onto_events_project_start_at,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,40960,f,f,t,t
+public,onto_events,idx_onto_events_state_key,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_events,idx_onto_events_sync_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_events,idx_onto_events_type_key,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_facet_definitions,onto_facet_definitions_pkey,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,onto_facet_values,idx_onto_facet_values_facet_key,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_facet_values,onto_facet_values_facet_key_value_key,postgres,default collation in index key,btree,text_ops | text_ops,16384,t,f,f,t
+public,onto_goals,idx_onto_goals_deleted_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_goals,idx_onto_goals_name_trgm,postgres,default collation in index key,gin,gin_trgm_ops,155648,f,f,f,t
+public,onto_goals,idx_onto_goals_project_active,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_goals,idx_onto_goals_project_state_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops | timestamptz_ops,16384,f,f,t,t
+public,onto_goals,idx_onto_goals_project_target_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,onto_goals,idx_onto_goals_project_updated_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,onto_goals,idx_onto_goals_project_updated_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,onto_goals,idx_onto_goals_props_trgm,postgres,default collation in index key,gin,gin_trgm_ops,786432,f,t,f,t
+public,onto_goals,idx_onto_goals_type_key,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_metrics,idx_onto_metrics_type_key,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_milestones,idx_onto_milestones_deleted_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,32768,f,f,t,t
+public,onto_milestones,idx_onto_milestones_project_active,postgres,expression or partial predicate requires review,btree,uuid_ops,40960,f,f,t,t
+public,onto_milestones,idx_onto_milestones_project_due_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,57344,f,f,t,t
+public,onto_milestones,idx_onto_milestones_project_due_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops | timestamptz_ops,57344,f,f,t,t
+public,onto_milestones,idx_onto_milestones_project_state_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops | timestamptz_ops,40960,f,f,t,t
+public,onto_milestones,idx_onto_milestones_props_trgm,postgres,default collation in index key,gin,gin_trgm_ops,4980736,f,t,f,t
+public,onto_milestones,idx_onto_milestones_title_trgm,postgres,default collation in index key,gin,gin_trgm_ops,958464,f,f,f,t
+public,onto_milestones,idx_onto_milestones_type_key,postgres,default collation in index key,btree,text_ops,57344,f,f,f,t
+public,onto_organize_batches,onto_organize_one_inverse_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,onto_permissions,idx_onto_permissions_object,postgres,default collation in index key,btree,text_ops | uuid_ops,8192,f,f,f,t
+public,onto_permissions,idx_onto_permissions_role,postgres,default collation in index key,btree,text_ops,8192,f,f,f,t
+public,onto_plans,idx_onto_plans_deleted_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_plans,idx_onto_plans_name_trgm,postgres,default collation in index key,gin,gin_trgm_ops,155648,f,f,f,t
+public,onto_plans,idx_onto_plans_project_active,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_plans,idx_onto_plans_project_state_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops | timestamptz_ops,40960,f,f,t,t
+public,onto_plans,idx_onto_plans_project_updated_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,32768,f,f,t,t
+public,onto_plans,idx_onto_plans_project_updated_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,onto_plans,idx_onto_plans_props_trgm,postgres,default collation in index key,gin,gin_trgm_ops,819200,f,t,f,t
+public,onto_plans,idx_onto_plans_type_key,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_project_invite_links,idx_onto_project_invite_links_created_by,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_project_invite_links,onto_project_invite_links_token_hash_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,onto_project_invite_links,uq_onto_project_invite_links_active,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,onto_project_invites,idx_onto_project_invites_declined_recovery,postgres,default collation in index key,btree,text_ops | timestamptz_ops,8192,f,f,t,t
+public,onto_project_invites,idx_onto_project_invites_email,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_project_invites,idx_onto_project_invites_token_hash,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_project_invites,uq_onto_project_invites_pending,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,t,t
+public,onto_project_logs,idx_onto_project_logs_action_created_changed_by,postgres,default collation in index key,btree,text_ops | timestamptz_ops | uuid_ops,507904,f,f,t,t
+public,onto_project_logs,idx_onto_project_logs_agent_call_session,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,122880,f,f,t,t
+public,onto_project_logs,idx_onto_project_logs_created_changed_by,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,385024,f,f,t,t
+public,onto_project_logs,idx_onto_project_logs_external_agent_caller,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,131072,f,f,t,t
+public,onto_project_logs,idx_onto_project_logs_task_entity_recent,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | timestamptz_ops,188416,f,f,t,t
+public,onto_project_logs,idx_project_logs_chat_session,postgres,expression or partial predicate requires review,btree,uuid_ops,40960,f,f,t,t
+public,onto_project_logs,idx_project_logs_entity,postgres,default collation in index key,btree,text_ops | uuid_ops,237568,f,f,f,t
+public,onto_project_member_visits,onto_project_member_visits_seen,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_project_members,idx_onto_project_members_active,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,40960,f,f,t,t
+public,onto_project_members,idx_onto_project_members_actor_active,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_projects,idx_onto_projects_active_created,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_projects,idx_onto_projects_active_updated,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_projects,idx_onto_projects_deleted_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_projects,idx_onto_projects_description,postgres,default collation in index key,gin,gin_trgm_ops,663552,f,f,f,t
+public,onto_projects,idx_onto_projects_doc_structure_nonempty,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_projects,idx_onto_projects_facet_context,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,onto_projects,idx_onto_projects_facet_scale,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,onto_projects,idx_onto_projects_facet_stage,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,onto_projects,idx_onto_projects_name,postgres,default collation in index key,gin,gin_trgm_ops,303104,f,f,f,t
+public,onto_projects,idx_onto_projects_props_trgm,postgres,default collation in index key,gin,gin_trgm_ops,540672,f,t,f,t
+public,onto_projects,idx_onto_projects_public,postgres,expression or partial predicate requires review,btree,bool_ops,16384,f,f,t,t
+public,onto_projects,idx_onto_projects_type_key,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_projects,onto_projects_one_workspace_per_actor,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,onto_projects,onto_projects_parent_project_id_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_public_page_review_attempts,idx_onto_public_page_reviews_admin_decision_created,postgres,default collation in index key,btree,text_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+public,onto_public_page_review_attempts,idx_onto_public_page_reviews_status_created,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,f,t
+public,onto_public_page_slug_history,idx_onto_public_page_slug_history_lookup,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,t,f,t
+public,onto_public_page_views,idx_onto_public_page_views_page_viewer_hash,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,t,t
+public,onto_public_pages,idx_onto_public_pages_document_active,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,onto_public_pages,idx_onto_public_pages_live,postgres,default collation in index key,btree,text_ops | text_ops | text_ops,16384,f,f,t,t
+public,onto_public_pages,idx_onto_public_pages_project,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,onto_public_pages,idx_onto_public_pages_slug_active,postgres,default collation in index key,btree,text_ops,16384,t,t,t,t
+public,onto_requirements,idx_onto_requirements_deleted_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_requirements,idx_onto_requirements_project_active,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_requirements,idx_onto_requirements_props_trgm,postgres,default collation in index key,gin,gin_trgm_ops,24576,f,t,f,t
+public,onto_requirements,idx_onto_requirements_text_trgm,postgres,default collation in index key,gin,gin_trgm_ops,24576,f,f,f,t
+public,onto_requirements,idx_onto_requirements_type_key,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_risks,idx_onto_risks_content_trgm,postgres,default collation in index key,gin,gin_trgm_ops,294912,f,f,f,t
+public,onto_risks,idx_onto_risks_deleted_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,onto_risks,idx_onto_risks_project_active,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,onto_risks,idx_onto_risks_project_impact_active_archived,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,t,t
+public,onto_risks,idx_onto_risks_project_state_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops | timestamptz_ops,16384,f,f,t,t
+public,onto_risks,idx_onto_risks_project_updated_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,onto_risks,idx_onto_risks_props_trgm,postgres,default collation in index key,gin,gin_trgm_ops,245760,f,t,f,t
+public,onto_risks,idx_onto_risks_title_trgm,postgres,default collation in index key,gin,gin_trgm_ops,131072,f,f,f,t
+public,onto_risks,idx_onto_risks_type_key,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,onto_signals,idx_onto_signals_channel,postgres,default collation in index key,btree,text_ops,8192,f,f,f,t
+public,onto_task_entities,onto_task_entities_task_kind_key_unique,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,172032,t,f,f,t
+public,onto_tasks,idx_onto_tasks_active,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops,57344,f,f,t,t
+public,onto_tasks,idx_onto_tasks_created_by_active,postgres,expression or partial predicate requires review,btree,uuid_ops,49152,f,f,t,t
+public,onto_tasks,idx_onto_tasks_created_by_created_active,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,122880,f,f,t,t
+public,onto_tasks,idx_onto_tasks_deleted_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,49152,f,f,t,t
+public,onto_tasks,idx_onto_tasks_due_at,postgres,expression or partial predicate requires review,btree,timestamptz_ops,49152,f,f,t,t
+public,onto_tasks,idx_onto_tasks_due_by_active,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,65536,f,f,t,t
+public,onto_tasks,idx_onto_tasks_priority,postgres,expression or partial predicate requires review,btree,int4_ops,40960,f,f,t,t
+public,onto_tasks,idx_onto_tasks_project_active,postgres,expression or partial predicate requires review,btree,uuid_ops,49152,f,f,t,t
+public,onto_tasks,idx_onto_tasks_project_due_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,65536,f,f,t,t
+public,onto_tasks,idx_onto_tasks_project_open_due,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,40960,f,f,t,t
+public,onto_tasks,idx_onto_tasks_project_state_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops | timestamptz_ops,114688,f,f,t,t
+public,onto_tasks,idx_onto_tasks_project_updated_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,90112,f,f,t,t
+public,onto_tasks,idx_onto_tasks_project_updated_active_archived,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,81920,f,f,t,t
+public,onto_tasks,idx_onto_tasks_props_trgm,postgres,default collation in index key,gin,gin_trgm_ops,5423104,f,t,f,t
+public,onto_tasks,idx_onto_tasks_series_id,postgres,default collation in index key,btree,text_ops,16384,f,t,t,t
+public,onto_tasks,idx_onto_tasks_title,postgres,default collation in index key,gin,gin_trgm_ops,1908736,f,f,f,t
+public,onto_tasks,idx_onto_tasks_type_key,postgres,default collation in index key,btree,text_ops,57344,f,f,f,t
+public,onto_tasks,onto_tasks_idempotency_key_unique,postgres,default collation in index key,btree,text_ops,49152,t,f,t,t
+public,ontology_brief_entities,idx_ontology_brief_entities_entity,postgres,default collation in index key,btree,text_ops | uuid_ops,114688,f,f,f,t
+public,ontology_brief_entities,idx_ontology_brief_entities_role,postgres,default collation in index key,btree,text_ops,65536,f,f,t,t
+public,ontology_daily_briefs,idx_ontology_daily_briefs_completed_date,postgres,expression or partial predicate requires review,btree,date_ops,40960,f,f,t,t
+public,ontology_daily_briefs,idx_ontology_daily_briefs_status,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,ontology_daily_briefs,ontology_daily_briefs_audio_status_idx,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,ontology_daily_briefs,uq_ontology_daily_briefs_user_date_processing,postgres,expression or partial predicate requires review,btree,uuid_ops | date_ops,16384,t,f,t,t
+public,payment_methods,payment_methods_stripe_payment_method_id_key,postgres,default collation in index key,btree,text_ops,8192,t,f,f,t
+public,people_requests,idx_people_requests_caller_created,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,8192,f,f,t,t
+public,people_requests,idx_people_requests_rejoin,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+public,people_requests,uq_people_requests_pending_pair,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,t,f,t,t
+public,privacy_purge_failures,privacy_purge_failures_pkey,postgres,default collation in index key,btree,text_ops | uuid_ops,8192,t,f,f,t
+public,profile_document_embeddings,profile_document_embeddings_document_id_model_key_key,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,f,t
+public,profile_documents,idx_profile_documents_profile_id,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,profile_documents,idx_profile_documents_type_key,postgres,default collation in index key,btree,text_ops,8192,f,f,t,t
+public,profile_fragments,idx_profile_fragments_profile_status_created,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,8192,f,f,f,t
+public,profile_fragments,idx_profile_fragments_source,postgres,default collation in index key,btree,text_ops | uuid_ops,8192,f,f,f,t
+public,profile_fragments,profile_fragments_unique_idempotency,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,f,t
+public,project_access_events,project_access_events_by_actor_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,project_access_events,project_access_events_invite_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,project_access_events,project_access_events_subject_actor_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,project_audit_trigger_evaluations,idx_project_audit_trigger_evals_decision,postgres,default collation in index key,btree,text_ops | timestamptz_ops,1433600,f,f,f,t
+public,project_audits,idx_project_audits_chat_session,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,project_audits,idx_project_audits_loop_run,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,project_audits,idx_project_audits_project_status,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+public,project_brief_templates,idx_project_brief_templates_default,postgres,expression or partial predicate requires review,btree,bool_ops,16384,f,f,t,t
+public,project_brief_templates,idx_project_brief_templates_project_user,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+public,project_calendars,idx_project_calendars_calendar_id,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,project_calendars,idx_project_calendars_sync_status,postgres,expression or partial predicate requires review,btree,enum_ops,8192,f,f,t,t
+public,project_calendars,project_calendars_calendar_source_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,project_calendars,project_calendars_user_id_calendar_id_key,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,project_drafts,idx_project_drafts_status,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamp_ops,16384,f,f,t,t
+public,project_loop_runs,idx_project_loop_runs_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,project_notification_batches,idx_project_notification_batches_active_lookup,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,16384,f,f,t,t
+public,project_notification_batches,idx_project_notification_batches_pending,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,t,t
+public,project_review_signals,idx_project_review_signals_due,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,t,t
+public,project_review_signals,idx_project_review_signals_pending_project,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,project_suggestions,idx_project_suggestions_agent_run,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,project_suggestions,idx_project_suggestions_chat_session,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,project_suggestions,idx_project_suggestions_freshness,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,t,t
+public,project_suggestions,idx_project_suggestions_project_status,postgres,default collation in index key,btree,uuid_ops | text_ops,40960,f,f,f,t
+public,project_suggestions,project_suggestions_freshness_scan,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,project_suggestions,project_suggestions_one_pending_freshness,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,project_suggestions,project_suggestions_open_lineage,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,32768,f,f,t,t
+public,project_synthesis,idx_project_synthesis_lookup,postgres,default collation in index key,btree,uuid_ops | uuid_ops | text_ops | timestamptz_ops,16384,f,f,t,t
+public,projects,idx_projects_context_trgm,postgres,default collation in index key,gin,gin_trgm_ops,303104,f,f,f,t
+public,projects,idx_projects_description_trgm,postgres,default collation in index key,gin,gin_trgm_ops,106496,f,f,f,t
+public,projects,idx_projects_executive_summary_trgm,postgres,default collation in index key,gin,gin_trgm_ops,131072,f,f,f,t
+public,projects,idx_projects_name_search,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,projects,idx_projects_name_trgm,postgres,default collation in index key,gin,gin_trgm_ops,57344,f,f,f,t
+public,projects,idx_projects_source,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,projects,idx_projects_tags,postgres,default collation in index key,gin,array_ops,40960,f,f,f,t
+public,push_subscriptions,idx_push_subs_active,postgres,expression or partial predicate requires review,btree,bool_ops,16384,f,f,t,t
+public,push_subscriptions,idx_push_subs_endpoint,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,push_subscriptions,push_subscriptions_endpoint_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,queue_jobs,idx_brief_generation_jobs_queue_job_id,postgres,default collation in index key,btree,text_ops,1089536,f,f,f,t
+public,queue_jobs,idx_history_queue_jobs_classify_session_created,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,65536,f,t,t,t
+public,queue_jobs,idx_queue_jobs_completed_retention,postgres,expression or partial predicate requires review,btree,timestamptz_ops | uuid_ops,516096,f,f,t,t
+public,queue_jobs,idx_queue_jobs_dedup_key_unique,postgres,default collation in index key,btree,text_ops,327680,t,f,t,t
+public,queue_jobs,idx_queue_jobs_metadata_project_id,postgres,default collation in index key,btree,text_ops,172032,f,t,f,t
+public,queue_jobs,idx_queue_jobs_pending_claim,postgres,expression or partial predicate requires review,btree,enum_ops | timestamptz_ops | int4_ops,106496,f,f,t,t
+public,queue_jobs,idx_queue_jobs_pending_claim_priority,postgres,expression or partial predicate requires review,btree,enum_ops | int4_ops | timestamptz_ops,73728,f,f,t,t
+public,queue_jobs,idx_queue_jobs_processing_token,postgres,expression or partial predicate requires review,btree,uuid_ops,40960,f,f,t,t
+public,queue_jobs,queue_jobs_queue_job_id_key,postgres,default collation in index key,btree,text_ops,1105920,t,f,f,t
+public,recurring_task_instances,idx_recurring_instances_dashboard,postgres,default collation in index key,btree,uuid_ops | text_ops | date_ops,8192,f,f,t,t
+public,recurring_task_instances,idx_recurring_instances_status,postgres,default collation in index key,btree,text_ops,8192,f,f,t,t
+public,recurring_task_instances,recurring_task_instances_calendar_source_event_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,f,f,t,t
+public,recurring_task_migration_log,idx_migration_log_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,retargeting_founder_pilot_members,idx_retargeting_founder_members_batch,postgres,default collation in index key,btree,text_ops | text_ops | text_ops,16384,f,f,f,t
+public,retargeting_founder_pilot_members,idx_retargeting_founder_members_cohort_rank,postgres,default collation in index key,btree,text_ops | text_ops | int4_ops,16384,f,f,f,t
+public,retargeting_founder_pilot_members,idx_retargeting_founder_members_holdout,postgres,default collation in index key,btree,text_ops | text_ops | bool_ops,16384,f,f,f,t
+public,retargeting_founder_pilot_members,retargeting_founder_pilot_mem_campaign_id_cohort_id_user_id_key,postgres,default collation in index key,btree,text_ops | text_ops | uuid_ops,16384,t,f,f,t
+public,retargeting_founder_pilot_sends,idx_retargeting_pilot_sends_cohort,postgres,default collation in index key,btree,text_ops | text_ops | text_ops | text_ops,8192,f,f,f,t
+public,retargeting_founder_pilot_sends,idx_retargeting_pilot_sends_due,postgres,default collation in index key,btree,text_ops | timestamptz_ops,8192,f,f,t,t
+public,retargeting_founder_pilot_sends,idx_retargeting_pilot_sends_email,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,retargeting_founder_pilot_sends,idx_retargeting_pilot_sends_one_pending_step,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,t,t
+public,scheduled_sms_messages,idx_scheduled_sms_calendar_event,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,scheduled_sms_messages,idx_scheduled_sms_ready_to_send,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,scheduled_sms_messages,idx_scheduled_sms_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,scheduled_sms_messages,scheduled_sms_messages_calendar_source_event_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,f,f,t,t
+public,scheduled_sms_messages,unique_user_event_scheduled,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,t,f,f,t
+public,security_event_daily_rollups,idx_security_event_daily_rollups_category_date,postgres,default collation in index key,btree,text_ops | date_ops,16384,f,f,f,t
+public,security_event_daily_rollups,idx_security_event_daily_rollups_type_date,postgres,default collation in index key,btree,text_ops | date_ops,40960,f,f,f,t
+public,security_event_daily_rollups,security_event_daily_rollups_rollup_date_category_event_typ_key,postgres,default collation in index key,btree,date_ops | text_ops | text_ops | text_ops | text_ops,40960,t,f,f,t
+public,security_events,idx_security_events_actor_user_created_at,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,458752,f,f,t,t
+public,security_events,idx_security_events_category_created_at,postgres,default collation in index key,btree,text_ops | timestamptz_ops,409600,f,f,f,t
+public,security_events,idx_security_events_external_agent_created_at,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,335872,f,f,t,t
+public,security_events,idx_security_events_outcome_created_at,postgres,default collation in index key,btree,text_ops | timestamptz_ops,401408,f,f,f,t
+public,security_events,idx_security_events_type_created_at,postgres,default collation in index key,btree,text_ops | timestamptz_ops,622592,f,f,f,t
+public,security_logs,idx_security_logs_event_type,postgres,default collation in index key,btree,text_ops,8192,f,f,f,t
+public,security_logs,idx_security_logs_user_event_created,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,8192,f,f,f,t
+public,sms_alert_history,idx_sms_alert_history_type,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,sms_alert_history,idx_sms_alert_history_type_triggered,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,f,t
+public,sms_alert_history,idx_sms_alert_history_unresolved,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,sms_alert_thresholds,sms_alert_thresholds_alert_type_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,sms_messages,idx_sms_messages_notification_delivery,postgres,expression or partial predicate requires review,btree,uuid_ops,32768,f,f,t,t
+public,sms_messages,idx_sms_messages_scheduled,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,sms_metrics,idx_sms_metrics_type,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,sms_metrics,idx_sms_metrics_user_type_date,postgres,default collation in index key,btree,uuid_ops | text_ops | date_ops,16384,f,f,f,t
+public,sms_metrics,sms_metrics_unique_key,postgres,default collation in index key,btree,date_ops | int2_ops | uuid_ops | text_ops,16384,t,f,f,t
+public,sms_templates,idx_sms_templates_active,postgres,default collation in index key,btree,bool_ops | text_ops,16384,f,f,f,t
+public,sms_templates,idx_sms_templates_key,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,sms_templates,sms_templates_template_key_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,subscription_plans,subscription_plans_stripe_price_id_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,system_metrics,idx_system_metrics_name_time,postgres,default collation in index key,btree,text_ops | timestamp_ops,16384,f,f,f,t
+public,system_metrics,system_metrics_metric_name_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,task_calendar_events,idx_calendar_events_exceptions,postgres,expression or partial predicate requires review,btree,uuid_ops | bool_ops,8192,f,f,t,t
+public,task_calendar_events,idx_calendar_events_master,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,task_calendar_events,idx_task_calendar_events_calendar,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,task_calendar_events,idx_task_calendar_events_task_sync,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops,16384,f,f,t,t
+public,task_calendar_events,idx_task_calendar_events_user_dates,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops | timestamptz_ops,16384,f,f,t,t
+public,task_calendar_events,task_calendar_events_source_event_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,t,t
+public,task_calendar_events,task_calendar_events_task_id_calendar_event_id_key,postgres,default collation in index key,btree,uuid_ops | text_ops,40960,t,f,f,t
+public,tasks,idx_tasks_description_trgm,postgres,default collation in index key,gin,gin_trgm_ops,286720,f,f,f,t
+public,tasks,idx_tasks_details_trgm,postgres,default collation in index key,gin,gin_trgm_ops,376832,f,f,f,t
+public,tasks,idx_tasks_project,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,tasks,idx_tasks_project_created,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,49152,f,f,t,t
+public,tasks,idx_tasks_project_dates,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops | enum_ops,49152,f,f,t,t
+public,tasks,idx_tasks_project_status_priority,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops | enum_ops,40960,f,f,t,t
+public,tasks,idx_tasks_project_user_status,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops | enum_ops,32768,f,f,t,t
+public,tasks,idx_tasks_search_title,postgres,default collation in index key,gin,gin_trgm_ops,303104,f,f,f,t
+public,tasks,idx_tasks_source,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,tasks,idx_tasks_source_calendar_event,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,tasks,idx_tasks_start_date,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,tasks,idx_tasks_task_steps_trgm,postgres,default collation in index key,gin,gin_trgm_ops,16384,f,f,f,t
+public,tasks,idx_tasks_user_start_date,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,40960,f,f,t,t
+public,tasks,idx_tasks_user_start_date_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,32768,f,f,t,t
+public,tasks,idx_tasks_user_status_active,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops,16384,f,f,t,t
+public,tasks,idx_tasks_user_status_dates,postgres,expression or partial predicate requires review,btree,uuid_ops | enum_ops | timestamptz_ops,40960,f,f,t,t
+public,time_blocks,idx_time_blocks_calendar_event,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,time_blocks,idx_time_blocks_suggestions_state,postgres,default collation in index key,btree,text_ops,16384,f,t,f,t
+public,time_blocks,idx_time_blocks_sync_source_updated,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,t,t
+public,time_blocks,time_blocks_calendar_source_event_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,f,f,t,t
+public,today_waiting_items,today_waiting_items_user_key,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,today_waiting_items,today_waiting_items_user_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+public,trial_reminders,trial_reminders_user_id_reminder_type_key,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,f,t
+public,user_activity_logs,idx_user_activity_logs_type_date,postgres,default collation in index key,btree,text_ops | timestamptz_ops,638976,f,f,f,t
+public,user_brief_preferences,idx_user_brief_preferences_active,postgres,expression or partial predicate requires review,btree,bool_ops,16384,f,f,t,t
+public,user_buildos_agents,user_buildos_agents_agent_handle_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,user_calendar_connections,user_calendar_connections_provider_account_active_idx,postgres,default collation in index key,btree,text_ops | text_ops,16384,t,f,t,t
+public,user_calendar_connections,user_calendar_connections_user_provider_account_active_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,16384,t,f,t,t
+public,user_calendar_connections,user_calendar_connections_user_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,t,t
+public,user_calendar_sources,user_calendar_sources_connection_calendar_active_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,t,t
+public,user_calendar_sources,user_calendar_sources_connection_sync_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | bool_ops,16384,f,f,t,t
+public,user_calendar_sources,user_calendar_sources_one_primary_per_connection_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,t,f,t,t
+public,user_calendar_sources,user_calendar_sources_user_provider_calendar_idx,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,f,f,t,t
+public,user_calendar_sources,user_calendar_sources_user_read_idx,postgres,expression or partial predicate requires review,btree,uuid_ops | bool_ops,16384,f,f,t,t
+public,user_contact_links,idx_user_contact_links_contact,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,8192,f,f,f,t
+public,user_contact_merge_candidates,idx_user_contact_merge_candidates_user_status,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,8192,f,f,f,t
+public,user_contact_methods,idx_user_contact_methods_contact,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,8192,f,f,t,t
+public,user_contact_methods,idx_user_contact_methods_user_hash,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,8192,f,f,t,t
+public,user_contact_methods,user_contact_methods_unique_per_contact,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,8192,t,f,t,t
+public,user_contact_observations,idx_user_contact_observations_user_status,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,8192,f,f,f,t
+public,user_contact_observations,user_contact_observations_unique_idempotency,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,f,t
+public,user_contacts,idx_user_contacts_linked_actor,postgres,expression or partial predicate requires review,btree,uuid_ops | uuid_ops,8192,f,f,t,t
+public,user_contacts,idx_user_contacts_profile_id,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,f,f,t,t
+public,user_contacts,idx_user_contacts_user_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,8192,f,f,t,t
+public,user_context,idx_user_context_last_parsed_inputs,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops | text_ops | text_ops,49152,f,f,f,t
+public,user_data_exports,user_data_exports_one_active_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,8192,t,f,t,t
+public,user_data_exports,user_data_exports_ready_expiry_idx,postgres,expression or partial predicate requires review,btree,timestamptz_ops,8192,f,f,t,t
+public,user_email_connections,user_email_connections_provider_account_active_idx,postgres,default collation in index key,btree,text_ops | text_ops,16384,t,f,t,t
+public,user_email_connections,user_email_connections_user_provider_account_active_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops,16384,t,f,t,t
+public,user_email_connections,user_email_connections_user_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,t,t
+public,user_migration_stats,idx_user_migration_stats_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,user_notification_preferences,idx_user_notification_preferences_daily_brief_email,postgres,expression or partial predicate requires review,btree,uuid_ops | bool_ops,16384,f,f,t,t
+public,user_notification_preferences,idx_user_notification_preferences_daily_brief_sms,postgres,expression or partial predicate requires review,btree,uuid_ops | bool_ops,16384,f,f,t,t
+public,user_notifications,idx_user_notifications_event_type,postgres,default collation in index key,btree,text_ops,40960,f,f,t,t
+public,user_notifications,idx_user_notifications_read,postgres,expression or partial predicate requires review,btree,timestamptz_ops,73728,f,f,t,t
+public,user_notifications,idx_user_notifications_user_event,postgres,default collation in index key,btree,uuid_ops | text_ops,40960,f,f,t,t
+public,user_notifications,uq_user_notifications_delivery_id,postgres,expression or partial predicate requires review,btree,uuid_ops,57344,t,f,t,t
+public,users,idx_users_admin_management,postgres,expression or partial predicate requires review,btree,bool_ops | timestamptz_ops,16384,f,f,t,t
+public,users,idx_users_onboarding_v2_completed,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,users,idx_users_timezone,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,users,idx_users_usage_archetype,postgres,default collation in index key,btree,text_ops,16384,f,f,t,t
+public,users,users_onboarding_project_id_idx,postgres,expression or partial predicate requires review,btree,uuid_ops,16384,f,f,t,t
+public,users,users_stripe_customer_id_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,users,users_username_unique_ci,postgres,default collation in index key,btree,text_ops,16384,t,t,t,t
+public,visitors,idx_visitors_daily_unique,postgres,default collation in index key,btree,text_ops | date_ops,704512,t,t,f,t
+public,visitors,idx_visitors_visitor_created_at,postgres,default collation in index key,btree,text_ops | timestamptz_ops,720896,f,f,f,t
+public,visitors,idx_visitors_visitor_id,postgres,default collation in index key,btree,text_ops,557056,f,f,f,t
+public,voice_note_groups,idx_voice_note_groups_active,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,voice_note_groups,idx_voice_note_groups_linked,postgres,default collation in index key,btree,text_ops | uuid_ops,16384,f,f,f,t
+public,voice_note_groups,idx_voice_note_groups_user_created_active,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,16384,f,f,t,t
+public,voice_notes,idx_voice_notes_active,postgres,expression or partial predicate requires review,btree,timestamptz_ops,16384,f,f,t,t
+public,voice_notes,idx_voice_notes_linked,postgres,default collation in index key,btree,text_ops | uuid_ops,16384,f,f,f,t
+public,web_page_versions,web_page_versions_visit_hash_unique,postgres,default collation in index key,btree,uuid_ops | text_ops,16384,t,f,f,t
+public,web_page_visits,idx_web_page_visits_user_last_visited,postgres,expression or partial predicate requires review,btree,uuid_ops | timestamptz_ops,8192,f,f,t,t
+public,web_page_visits,idx_web_page_visits_user_normalized_url,postgres,default collation in index key,btree,uuid_ops | text_ops,8192,t,f,t,t
+public,webhook_events,idx_webhook_events_status,postgres,default collation in index key,btree,text_ops,16384,f,f,f,t
+public,webhook_events,webhook_events_event_id_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+public,welcome_email_sequences,idx_welcome_email_sequences_status_started,postgres,default collation in index key,btree,text_ops | timestamptz_ops,16384,f,f,f,t
+public,workspace_suggestions,workspace_suggestions_one_open_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | text_ops | uuid_ops,16384,t,t,t,t
+public,workspace_suggestions,workspace_suggestions_user_status_idx,postgres,default collation in index key,btree,uuid_ops | text_ops | timestamptz_ops,16384,f,f,f,t
+realtime,messages_2026_12_01,messages_2026_12_01_topic_inserted_at_coalesce_idx,supabase_realtime_admin,default collation in index key,btree,text_ops | timestamp_ops | timestamp_ops,8192,f,t,t,f
+realtime,messages_2026_12_02,messages_2026_12_02_topic_inserted_at_coalesce_idx,supabase_realtime_admin,default collation in index key,btree,text_ops | timestamp_ops | timestamp_ops,8192,f,t,t,f
+realtime,messages_2026_12_03,messages_2026_12_03_topic_inserted_at_coalesce_idx,supabase_realtime_admin,default collation in index key,btree,text_ops | timestamp_ops | timestamp_ops,16384,f,t,t,f
+realtime,messages_2026_12_04,messages_2026_12_04_topic_inserted_at_coalesce_idx,supabase_realtime_admin,default collation in index key,btree,text_ops | timestamp_ops | timestamp_ops,16384,f,t,t,f
+realtime,messages_2026_12_05,messages_2026_12_05_topic_inserted_at_coalesce_idx,supabase_realtime_admin,default collation in index key,btree,text_ops | timestamp_ops | timestamp_ops,8192,f,t,t,f
+realtime,messages_2026_12_06,messages_2026_12_06_topic_inserted_at_coalesce_idx,supabase_realtime_admin,default collation in index key,btree,text_ops | timestamp_ops | timestamp_ops,8192,f,t,t,f
+realtime,messages_2026_12_07,messages_2026_12_07_topic_inserted_at_coalesce_idx,supabase_realtime_admin,default collation in index key,btree,text_ops | timestamp_ops | timestamp_ops,8192,f,t,t,f
+realtime,subscription,subscription_subscription_id_entity_filters_hash_key,supabase_realtime_admin,default collation in index key,btree,uuid_ops | oid_ops | bytea_ops | text_ops | array_ops,16384,t,t,f,f
+storage,bucket_lifecycle_states,bucket_lifecycle_states_due_idx,supabase_storage_admin,default collation in index key,btree,timestamptz_ops | text_ops,8192,f,f,t,f
+storage,bucket_lifecycle_states,bucket_lifecycle_states_pkey,supabase_storage_admin,default collation in index key,btree,text_ops,8192,t,f,f,f
+storage,buckets,bname,supabase_storage_admin,default collation in index key,btree,text_ops,16384,t,f,f,f
+storage,buckets,buckets_pkey,supabase_storage_admin,default collation in index key,btree,text_ops,16384,t,f,f,f
+storage,buckets_analytics,buckets_analytics_unique_name_idx,supabase_storage_admin,default collation in index key,btree,text_ops,8192,t,f,t,f
+storage,buckets_vectors,buckets_vectors_pkey,supabase_storage_admin,default collation in index key,btree,text_ops,8192,t,f,f,f
+storage,lifecycle_abandoned_artifacts,lifecycle_abandoned_artifacts_pkey,supabase_storage_admin,default collation in index key,btree,text_ops | text_ops,8192,t,f,f,f
+storage,migrations,migrations_name_key,supabase_storage_admin,default collation in index key,btree,text_ops,16384,t,f,f,f
+storage,objects,idx_objects_bucket_id_name,supabase_storage_admin,default collation in index key,btree,text_ops | text_ops,286720,f,f,f,f
+storage,objects,idx_objects_bucket_id_name_lower,supabase_storage_admin,default collation in index key,btree,text_ops | text_ops,270336,f,t,f,f
+storage,objects,idx_objects_current_version,supabase_storage_admin,default collation in index key,btree,text_ops | text_ops,196608,t,f,t,f
+storage,objects,idx_objects_delete_markers,supabase_storage_admin,default collation in index key,btree,text_ops | text_ops,8192,f,f,t,f
+storage,objects,idx_objects_null_version,supabase_storage_admin,default collation in index key,btree,text_ops | text_ops,196608,t,f,t,f
+storage,objects,name_prefix_search,supabase_storage_admin,default collation in index key,btree,text_pattern_ops,245760,f,f,f,f
+storage,objects,objects_archived_due_idx,supabase_storage_admin,default collation in index key,btree,text_ops | timestamptz_ops | text_ops,8192,f,f,t,f
+storage,objects,objects_archived_order_uq,supabase_storage_admin,default collation in index key,btree,text_ops | text_ops | timestamptz_ops,8192,t,f,t,f
+storage,objects,objects_bucket_id_name_version_key,supabase_storage_admin,default collation in index key,btree,text_ops | text_ops | text_ops,401408,t,f,f,f
+storage,s3_multipart_uploads,idx_multipart_uploads_list,supabase_storage_admin,default collation in index key,btree,text_ops | text_ops | timestamptz_ops,8192,f,f,f,f
+storage,s3_multipart_uploads,s3_multipart_uploads_pkey,supabase_storage_admin,default collation in index key,btree,text_ops,8192,t,f,f,f
+storage,s3_multipart_uploads_parts,idx_multipart_uploads_parts_upload_part,supabase_storage_admin,default collation in index key,btree,text_ops | int4_ops,8192,f,f,f,f
+storage,vector_indexes,vector_indexes_name_bucket_id_idx,supabase_storage_admin,default collation in index key,btree,text_ops | text_ops,8192,t,f,f,f
+storage,vector_indexes,vector_indexes_pkey,supabase_storage_admin,default collation in index key,btree,text_ops,8192,t,f,f,f
+supabase_migrations,schema_migrations,schema_migrations_idempotency_key_key,postgres,default collation in index key,btree,text_ops,16384,t,f,f,t
+supabase_migrations,schema_migrations,schema_migrations_pkey,postgres,default collation in index key,btree,text_ops,32768,t,f,f,t
+vault,secrets,secrets_name_idx,supabase_admin,default collation in index key,btree,text_ops,8192,t,f,t,f

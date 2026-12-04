@@ -23,13 +23,13 @@ export function organizeArrival(projectId: string, source: URLSearchParams): URL
 
 export type ProjectLinkTarget = {
 	projectId: string;
-	/** A doc, task or goal to read. */
+	/** A doc, task, goal, plan or milestone to read. */
 	item: ReaderItem | null;
 	/** One-time extras for the project's view (a tab, an editor, Organize, a run). */
 	arrival: URLSearchParams;
 };
 
-const ENTITY_READER_KINDS = new Set(['task', 'document', 'goal']);
+const ENTITY_READER_KINDS = new Set(['task', 'document', 'goal', 'plan', 'milestone']);
 
 /** Where a link to one of a project's old pages opens in its card; null for any other link. */
 export function projectLinkTarget(url: URL): ProjectLinkTarget | null {

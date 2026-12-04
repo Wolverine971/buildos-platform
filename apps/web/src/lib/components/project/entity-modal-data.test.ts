@@ -64,7 +64,17 @@ describe('entity modal request handoff', () => {
 		await Promise.resolve();
 		await fetchEntityModalData('task', 'failed');
 		expect(fetch).toHaveBeenCalledTimes(2);
-		prepareEntityModalData('plan', 'plan-1');
+		prepareEntityModalData('risk', 'risk-1');
 		expect(fetch).toHaveBeenCalledTimes(2);
+	});
+
+	it('reads a plan whole and a milestone from its plain read (no /full)', () => {
+		prepareEntityModalData('plan', 'plan-1');
+		prepareEntityModalData('milestone', 'ms-1');
+		const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+		expect(urls).toEqual([
+			'/api/onto/plans/plan-1/full?include_linked=false',
+			'/api/onto/milestones/ms-1'
+		]);
 	});
 });

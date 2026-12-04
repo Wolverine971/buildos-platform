@@ -114,7 +114,10 @@ describe('item links', () => {
 			id: UUID
 		});
 		expect(parseOpenParam('task:not-a-uuid')).toBeNull();
-		expect(parseOpenParam(`plan:${UUID}`)).toBeNull();
+		// Plans and milestones open in the reader (Structure), so their links keep them open.
+		expect(parseOpenParam(`plan:${UUID}`)).toEqual({ kind: 'plan', id: UUID });
+		expect(parseOpenParam(`milestone:${UUID}`)).toEqual({ kind: 'milestone', id: UUID });
+		expect(parseOpenParam(`risk:${UUID}`)).toBeNull();
 		expect(parseOpenParam(null)).toBeNull();
 		expect(openHref({ kind: 'goal', id: UUID })).toBe(`/projects?open=goal:${UUID}`);
 	});

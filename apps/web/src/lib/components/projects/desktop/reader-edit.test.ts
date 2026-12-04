@@ -56,7 +56,7 @@ describe('reader facts and removal', () => {
 		expect(taskPriorityLabel(null)).toBe('Priority');
 	});
 
-	it('archives tasks and docs and deletes goals', () => {
+	it('archives tasks and docs and deletes goals, plans and milestones', () => {
 		expect(removalFor('task', 't1')).toMatchObject({
 			label: 'Archive',
 			request: { url: '/api/onto/tasks/t1', method: 'DELETE', body: { archive: true } }
@@ -72,6 +72,14 @@ describe('reader facts and removal', () => {
 		expect(removalFor('goal', 'g1')).toMatchObject({
 			label: 'Delete',
 			request: { url: '/api/onto/goals/g1', method: 'DELETE' }
+		});
+		expect(removalFor('plan', 'p1')).toMatchObject({
+			label: 'Delete',
+			request: { url: '/api/onto/plans/p1', method: 'DELETE' }
+		});
+		expect(removalFor('milestone', 'm1')).toMatchObject({
+			label: 'Delete',
+			request: { url: '/api/onto/milestones/m1', method: 'DELETE' }
 		});
 	});
 });

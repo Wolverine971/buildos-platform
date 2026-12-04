@@ -251,6 +251,20 @@ describe('DesktopReader on Today', () => {
 		expect(screen.getByRole('button', { name: 'Expand details' })).toBe(detailsTab);
 	}, 15000);
 
+	it('on a phone, has no bottom bar: Archive sits by the state, Next at the end', async () => {
+		const { onStep } = renderReader({ phone: true, listShown: false, pageLink: false });
+		await screen.findByRole('heading', { name: 'Plan' });
+		expect(screen.queryByRole('navigation', { name: 'task actions' })).not.toBeInTheDocument();
+		// Chat and Close live only in the header now.
+		expect(screen.getAllByRole('button', { name: /Chat about this task/ })).toHaveLength(1);
+		expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+		expect(screen.getByRole('button', { name: /Archive|Delete/ })).toBeInTheDocument();
+		const walk = screen.getByRole('navigation', { name: 'Walk the list' });
+		expect(walk).toHaveTextContent('1 / 2');
+		await fireEvent.click(screen.getByRole('button', { name: 'Next task' }));
+		expect(onStep).toHaveBeenCalledWith('t2');
+	});
+
 	it('on a phone, opens Details from the fact row over the reader, never as a side rail', async () => {
 		const props = {
 			item: { kind: 'task', id: 't1' },

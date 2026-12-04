@@ -2,13 +2,13 @@
 //
 // A project's home is its card on /projects (`?open=project:<id>`); the old full page at
 // /projects/<id> forwards there. Old links carry extras that still mean something:
-//   ?entity=task|document|goal&entity_id=<id>  → open that item in the card's reader
-//   ?entity=plan|milestone|risk|event&…, ?view=, ?share=1, ?joined=1&agentSetup=
+//   ?entity=task|document|goal|plan|milestone&entity_id=<id>  → open it in the card's reader
+//   ?entity=risk|event&…, ?view=, ?share=1, ?joined=1&agentSetup=
 //                                              → ride along; the project view reads them
 import { isValidUUID } from '$lib/utils/operations/validation-utils';
 import { organizeArrival } from '$lib/components/projects/desktop/project-link';
 
-const READER_KINDS = new Set(['task', 'document', 'goal']);
+const READER_KINDS = new Set(['task', 'document', 'goal', 'plan', 'milestone']);
 
 export function projectPopupLocation(url: URL, projectId: string): string {
 	const params = new URLSearchParams(url.searchParams);

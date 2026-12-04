@@ -2,14 +2,13 @@
 <!--
 	The project's Structure tab: goals › milestones › plans › tasks as one outline, with filters
 	that isolate one kind (Goals, Milestones, Plans, Tasks) and a timeline. Clicking anything
-	shows where it sits: its goal and plan open, the trail to it marked, and the path spelled
-	out on top. Tasks and plans drag onto a goal or plan to file them; "Not filed yet" holds the
+	opens it in the reader beside the outline and shows where it sits: its goal and plan open,
+	the trail to it marked, and the path spelled out on top. Tasks and plans drag onto a goal or plan to file them; "Not filed yet" holds the
 	loose ones, with BuildOS's suggestions and "Sort these for me".
 -->
 <script lang="ts">
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import {
-		ArrowUpRight,
 		Check,
 		ChevronRight,
 		Circle,
@@ -139,7 +138,13 @@
 			: 0
 	);
 	const counts = $derived.by(() => {
-		const out: Record<StructureLens, number> = { all: 0, goal: 0, milestone: 0, plan: 0, task: 0 };
+		const out: Record<StructureLens, number> = {
+			all: 0,
+			goal: 0,
+			milestone: 0,
+			plan: 0,
+			task: 0
+		};
 		for (const item of structure?.byId.values() ?? []) {
 			if (!isClosed(item)) out[item.kind] += 1;
 		}
@@ -317,22 +322,19 @@
 			?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 	}
 
+	// Every kind opens in the reader beside the outline, the way tasks always have.
 	function clickItem(row: Extract<StructureRow, { type: 'item' }>) {
 		const item = row.item;
 		if (lens !== 'all') {
 			void reveal(item.id);
-			if (item.kind === 'task' || item.kind === 'milestone') onOpen(item.kind, item.id);
-			return;
-		}
-		if (item.kind === 'task' || item.kind === 'milestone') {
-			picked = item.id;
 			onOpen(item.kind, item.id);
 			return;
 		}
-		// A goal or plan: clicking it picks it and opens it in place; clicking it again closes it.
+		// A goal or plan also unfolds in the outline; clicking the open one again folds it.
 		if (row.expandable && row.open && picked === item.id) setOpen(item.id, false);
 		else if (row.expandable) setOpen(item.id, true);
 		picked = item.id;
+		onOpen(item.kind, item.id);
 	}
 
 	function toggle(row: Extract<StructureRow, { type: 'item' | 'section' }>) {
@@ -561,7 +563,9 @@
 		return path.length ? path.map((up) => up.title).join('  ›  ') : '';
 	}
 	function oldHomeText(old: { kind: StructureKind; title: string } | null) {
-		return old ? `Was in “${old.title}” (that ${KIND_LABEL[old.kind].toLowerCase()} is archived)` : '';
+		return old
+			? `Was in “${old.title}” (that ${KIND_LABEL[old.kind].toLowerCase()} is archived)`
+			: '';
 	}
 	function suggestionFor(task: StructureItem): StructureItem | null {
 		if (!structure || task.kind === 'goal' || structure.homeOf(task.id) || isClosed(task))
@@ -577,7 +581,9 @@
 	function filedByBuildOS(item: StructureItem) {
 		const filing = structure?.filingOf(item.id);
 		return Boolean(
-			filing?.outcome === 'filed' && filing.target && structure?.homeOf(item.id)?.id === filing.target.id
+			filing?.outcome === 'filed' &&
+				filing.target &&
+				structure?.homeOf(item.id)?.id === filing.target.id
 		);
 	}
 	function milestoneChips(goalId: string) {
@@ -643,7 +649,11 @@
 				<span class="trail-step">{projectName}</span>
 				{#each structure.path(focusItem.id) as step (step.id)}
 					<ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-					<button type="button" class="trail-step link" onclick={() => void reveal(step.id)}>
+					<button
+						type="button"
+						class="trail-step link"
+						onclick={() => void reveal(step.id)}
+					>
 						{step.title}
 					</button>
 				{/each}
@@ -652,7 +662,11 @@
 					<span class="trail-step loose">Not filed yet</span>
 				{/if}
 				<ChevronRight class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-				<button type="button" class="trail-step current" onclick={() => void reveal(focusItem.id)}>
+				<button
+					type="button"
+					class="trail-step current"
+					onclick={() => void reveal(focusItem.id)}
+				>
 					{focusItem.title}
 				</button>
 				<button
@@ -680,8 +694,12 @@
 		{:else}
 			<div class="list-actions">
 				{#if lens === 'all'}
-					<button type="button" class="link-btn" onclick={expandEverything}>Open all</button>
-					<button type="button" class="link-btn" onclick={collapseEverything}>Close all</button>
+					<button type="button" class="link-btn" onclick={expandEverything}
+						>Open all</button
+					>
+					<button type="button" class="link-btn" onclick={collapseEverything}
+						>Close all</button
+					>
 				{/if}
 				<button
 					type="button"
@@ -713,7 +731,9 @@
 							aria-level={row.depth + 1}
 							aria-selected={selected}
 							aria-expanded={row.expandable ? row.open : undefined}
-							draggable={canEdit && lens === 'all' && (item.kind === 'task' || item.kind === 'plan')}
+							draggable={canEdit &&
+								lens === 'all' &&
+								(item.kind === 'task' || item.kind === 'plan')}
 							ondragstart={(event) => onDragStart(event, item)}
 							ondragend={onDragEnd}
 							ondragover={(event) => onDragOver(event, row)}
@@ -735,7 +755,9 @@
 									<button
 										type="button"
 										class="caret"
-										aria-label={row.open ? `Collapse ${item.title}` : `Expand ${item.title}`}
+										aria-label={row.open
+											? `Collapse ${item.title}`
+											: `Expand ${item.title}`}
 										onclick={() => toggle(row)}
 									>
 										<ChevronRight
@@ -755,7 +777,8 @@
 										{:else if item.kind === 'plan'}
 											<ListTree class="h-4 w-4" />
 										{:else if item.kind === 'milestone'}
-											<span class="diamond" class:filled={isClosed(item)}></span>
+											<span class="diamond" class:filled={isClosed(item)}
+											></span>
 										{:else if taskBucket(item) === 'done'}
 											<CircleCheck class="h-4 w-4" />
 										{:else if taskBucket(item) === 'doing'}
@@ -774,7 +797,10 @@
 										{/if}
 										{#if lens !== 'all'}
 											{@const where = crumb(item.id)}
-											<span class="crumb" class:loose={!where && item.kind !== 'goal'}>
+											<span
+												class="crumb"
+												class:loose={!where && item.kind !== 'goal'}
+											>
 												{where ||
 													oldHomeText(structure.oldHomeOf(item.id)) ||
 													(item.kind === 'goal'
@@ -789,12 +815,20 @@
 										{#if item.kind === 'task'}
 											{@const aim = structure.aimOf(item.id)}
 											{#if aim && !compact}
-												<span class="aim" title="Also works toward this {KIND_LABEL[aim.kind].toLowerCase()}">
+												<span
+													class="aim"
+													title="Also works toward this {KIND_LABEL[
+														aim.kind
+													].toLowerCase()}"
+												>
 													<span class="diamond small"></span>{aim.title}
 												</span>
 											{/if}
 											{#if filedByBuildOS(item) && !compact}
-												<span class="by-buildos" title="BuildOS filed this here">
+												<span
+													class="by-buildos"
+													title="BuildOS filed this here"
+												>
 													<Sparkles class="h-3 w-3" />
 												</span>
 											{/if}
@@ -812,16 +846,22 @@
 											</span>
 										{:else}
 											{#if item.kind === 'plan' && !compact}
-												<span class="date holder-date">{nextDue(item.id)}</span>
+												<span class="date holder-date"
+													>{nextDue(item.id)}</span
+												>
 											{/if}
 											{#if item.kind === 'goal' && item.due && !compact}
-												<span class="date holder-date">by {shortDay(item.due, today)}</span>
+												<span class="date holder-date"
+													>by {shortDay(item.due, today)}</span
+												>
 											{/if}
 											<span class="bar" aria-hidden="true">
 												<span style:width="{rollPct(item.id)}%"></span>
 											</span>
 											<span class="roll">{rollText(item.id)}</span>
-											<span class="roll-short" aria-hidden="true">{rollShort(item.id)}</span>
+											<span class="roll-short" aria-hidden="true"
+												>{rollShort(item.id)}</span
+											>
 										{/if}
 									</span>
 								</button>
@@ -833,22 +873,10 @@
 											class="tool"
 											aria-label="Move {item.title}"
 											aria-expanded={movingId === item.id}
-											onclick={() => (movingId = movingId === item.id ? null : item.id)}
+											onclick={() =>
+												(movingId = movingId === item.id ? null : item.id)}
 										>
 											Move
-										</button>
-									{/if}
-									{#if item.kind === 'goal' || item.kind === 'plan'}
-										<button
-											type="button"
-											class="tool icon"
-											aria-label="Open {item.title}"
-											onclick={() => {
-												picked = item.id;
-												onOpen(item.kind, item.id);
-											}}
-										>
-											<ArrowUpRight class="h-4 w-4" />
 										</button>
 									{/if}
 								</span>
@@ -857,7 +885,11 @@
 							{#if item.kind === 'goal' && row.open && lens === 'all'}
 								{@const chips = milestoneChips(item.id)}
 								{#if chips.length > 0}
-									<div class="milestones" role="group" aria-label="Milestones of {item.title}">
+									<div
+										class="milestones"
+										role="group"
+										aria-label="Milestones of {item.title}"
+									>
 										{#each chips as chip (chip.milestone.id)}
 											<button
 												type="button"
@@ -870,7 +902,10 @@
 													onOpen('milestone', chip.milestone.id);
 												}}
 											>
-												<span class="diamond" class:filled={chip.done || chip.next}></span>
+												<span
+													class="diamond"
+													class:filled={chip.done || chip.next}
+												></span>
 												<span class="ms-date">{chip.date}</span>
 												<span class="ms-title">{chip.milestone.title}</span>
 											</button>
@@ -885,7 +920,8 @@
 									<div class="suggest">
 										<Sparkles class="h-3.5 w-3.5 shrink-0" />
 										<span
-											>BuildOS suggests <strong>{suggestion.title}</strong></span
+											>BuildOS suggests <strong>{suggestion.title}</strong
+											></span
 										>
 										<button
 											type="button"
@@ -894,26 +930,36 @@
 												void settleSuggestion(item, {
 													kind: suggestion.kind,
 													id: suggestion.id
-												})}><Check class="h-3.5 w-3.5" /> Put it there</button
+												})}
+											><Check class="h-3.5 w-3.5" /> Put it there</button
 										>
 										<button
 											type="button"
 											class="chip-btn"
-											onclick={() => void settleSuggestion(item, null)}>No</button
+											onclick={() => void settleSuggestion(item, null)}
+											>No</button
 										>
 									</div>
 								{/if}
 							{/if}
 
 							{#if movingId === item.id}
-								<div class="move-menu" role="menu" aria-label="Move {item.title} under">
+								<div
+									class="move-menu"
+									role="menu"
+									aria-label="Move {item.title} under"
+								>
 									<div class="move-head">Move “{item.title}” under…</div>
 									{#each moveOptions as target (target.id)}
 										<button
 											type="button"
 											role="menuitem"
 											class="move-option"
-											onclick={() => void move(item.id, { kind: target.kind, id: target.id })}
+											onclick={() =>
+												void move(item.id, {
+													kind: target.kind,
+													id: target.id
+												})}
 										>
 											{#if target.kind === 'goal'}<Target
 													class="h-4 w-4 text-accent"
@@ -933,7 +979,9 @@
 										</button>
 									{/if}
 									{#if moveOptions.length === 0 && !structure.homeOf(item.id)}
-										<p class="move-empty">Add a goal or plan first, then move things under it.</p>
+										<p class="move-empty">
+											Add a goal or plan first, then move things under it.
+										</p>
 									{/if}
 								</div>
 							{/if}
@@ -972,7 +1020,8 @@
 							</button>
 							{#if row.section === 'loose-tasks' && row.plain && row.open && canEdit}
 								<p class="hint loose-actions">
-									Add a goal or plan (+ New) to give these a home; they show here as one tree.
+									Add a goal or plan (+ New) to give these a home; they show here
+									as one tree.
 								</p>
 							{:else if row.section === 'loose-tasks' && canEdit && openLooseCount > 0}
 								<div class="loose-actions">
@@ -1445,12 +1494,6 @@
 		font-size: 0.75rem;
 		font-weight: 500;
 		color: hsl(var(--muted-foreground));
-	}
-	.tool.icon {
-		display: grid;
-		place-items: center;
-		width: 32px;
-		padding: 0;
 	}
 	.tool:hover,
 	.tool[aria-expanded='true'] {

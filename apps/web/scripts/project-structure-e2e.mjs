@@ -17,6 +17,8 @@
 //   - dragging a loose task onto the goal files it there (wide screens)
 //   - moving a task to "Not filed yet" drops its home but keeps its milestone aim
 //   - Timeline draws the milestones
+//   - a plan and a milestone open in the reader beside the outline (no modal), and the
+//     milestone's link alone opens it again
 // Saves a screenshot per step and prints PASS/FAIL lines. Cleans up unless --keep.
 
 import { mkdirSync } from 'node:fs';
@@ -73,7 +75,11 @@ await admin
 const by = { project_id: projectId, created_by: owner.actorId };
 
 async function one(table, row) {
-	const { data, error } = await admin.from(table).insert({ ...by, ...row }).select('id').single();
+	const { data, error } = await admin
+		.from(table)
+		.insert({ ...by, ...row })
+		.select('id')
+		.single();
 	if (error) throw new Error(`${table}: ${error.message}`);
 	return data.id;
 }
@@ -106,7 +112,10 @@ const tLoose2 = await task('Order range targets', { due_at: day(8) });
 await task('Teaser cut', { due_at: day(3) });
 const tVenue = await task('Book the review venue');
 
-const { data: allTasks } = await admin.from('onto_tasks').select('id, title').eq('project_id', projectId);
+const { data: allTasks } = await admin
+	.from('onto_tasks')
+	.select('id, title')
+	.eq('project_id', projectId);
 const idOf = (title) => allTasks.find((row) => row.title === title)?.id;
 const edge = (src_kind, src_id, rel, dst_kind, dst_id) => ({
 	project_id: projectId,
@@ -116,18 +125,20 @@ const edge = (src_kind, src_id, rel, dst_kind, dst_id) => ({
 	dst_kind,
 	dst_id
 });
-const { error: edgeError } = await admin.from('onto_edges').insert([
-	edge('goal', goal, 'has_milestone', 'milestone', msSoon),
-	edge('goal', goal, 'has_milestone', 'milestone', msLater),
-	edge('goal', goal, 'has_plan', 'plan', plan),
-	edge('plan', plan, 'has_task', 'task', tQr),
-	edge('plan', plan, 'has_task', 'task', tEmail),
-	edge('plan', plan, 'has_task', 'task', idOf('Claim the listings')),
-	edge('goal', goal, 'has_task', 'task', tFootage),
-	edge('task', tQr, 'targets_milestone', 'milestone', msSoon),
-	edge('plan', loosePlan, 'has_task', 'task', idOf('Teaser cut')),
-	edge('milestone', msLoose, 'has_task', 'task', tVenue)
-]);
+const { error: edgeError } = await admin
+	.from('onto_edges')
+	.insert([
+		edge('goal', goal, 'has_milestone', 'milestone', msSoon),
+		edge('goal', goal, 'has_milestone', 'milestone', msLater),
+		edge('goal', goal, 'has_plan', 'plan', plan),
+		edge('plan', plan, 'has_task', 'task', tQr),
+		edge('plan', plan, 'has_task', 'task', tEmail),
+		edge('plan', plan, 'has_task', 'task', idOf('Claim the listings')),
+		edge('goal', goal, 'has_task', 'task', tFootage),
+		edge('task', tQr, 'targets_milestone', 'milestone', msSoon),
+		edge('plan', loosePlan, 'has_task', 'task', idOf('Teaser cut')),
+		edge('milestone', msLoose, 'has_task', 'task', tVenue)
+	]);
 if (edgeError) throw new Error(`edges: ${edgeError.message}`);
 await dropQueuedJobs(admin, owner.userId, startedAt);
 
@@ -174,15 +185,21 @@ page.on('pageerror', (error) => {
 	if (!/WebSocket closed without opened/.test(error.message)) errors.push(error.message);
 });
 page.on('load', () => {
-	page.getByRole('button', { name: 'Necessary only' }).click({ timeout: 20000 }).catch(() => {});
-	page.getByRole('button', { name: "I'll do this later" }).click({ timeout: 20000 }).catch(() => {});
+	page.getByRole('button', { name: 'Necessary only' })
+		.click({ timeout: 20000 })
+		.catch(() => {});
+	page.getByRole('button', { name: "I'll do this later" })
+		.click({ timeout: 20000 })
+		.catch(() => {});
 });
 const card = page.locator('article.dk-card-shell');
 const shot = (name) => page.screenshot({ path: `${out}/${phone ? 'phone' : 'wide'}-${name}.png` });
 const tree = () => card.getByRole('tree', { name: 'Project structure' });
 
 try {
-	await page.goto(`${base}/projects?open=project:${projectId}`, { waitUntil: 'domcontentloaded' });
+	await page.goto(`${base}/projects?open=project:${projectId}`, {
+		waitUntil: 'domcontentloaded'
+	});
 	await card.getByRole('tab', { name: /Structure/ }).waitFor({ timeout: 60000 });
 	await card.getByRole('tab', { name: /Structure/ }).click();
 	await tree().waitFor({ timeout: 60000 });
@@ -202,7 +219,10 @@ try {
 	);
 	check('plan starts closed', (await tree().getByText('Build QR codes').count()) === 0);
 	check('task right under the goal', await tree().getByText('Shoot course footage').isVisible());
-	check('milestone with no goal has a section', await tree().getByText('Year-end review').isVisible());
+	check(
+		'milestone with no goal has a section',
+		await tree().getByText('Year-end review').isVisible()
+	);
 	check('plan with no goal has a section', await tree().getByText('Film launch').isVisible());
 	check(
 		'"Not filed yet" counts the open loose tasks',
@@ -213,28 +233,80 @@ try {
 	await card.getByRole('button', { name: /^Tasks/ }).click();
 	await page.waitForTimeout(500);
 	await shot('2-tasks-filter');
-	const qrRow = tree().getByRole('button', { name: /Build QR codes/ }).first();
+	const qrRow = tree()
+		.getByRole('button', { name: /Build QR codes/ })
+		.first();
 	check(
 		'Tasks filter shows the path under each task',
 		((await qrRow.textContent()) ?? '').includes('Fill the spring classes')
 	);
-	check('Tasks filter hides goals', (await card.getByRole('button', { name: 'Open Fill the spring classes' }).count()) === 0);
+	check(
+		'Tasks filter hides goals',
+		(await tree().locator(`[data-row-key="${goal}"]`).count()) === 0
+	);
 	await qrRow.click();
 	await page.waitForTimeout(1200);
 	const trail = card.getByRole('navigation', { name: 'Where it sits' });
-	check('click goes back to the whole tree', (await card.getByRole('button', { name: /^Everything/ }).getAttribute('aria-pressed')) === 'true');
+	check(
+		'click goes back to the whole tree',
+		(await card.getByRole('button', { name: /^Everything/ }).getAttribute('aria-pressed')) ===
+			'true'
+	);
 	check(
 		'"Where it sits" spells out the path',
-		/Fill the spring classes.*Outreach plan.*Build QR codes/s.test((await trail.textContent()) ?? '')
+		/Fill the spring classes.*Outreach plan.*Build QR codes/s.test(
+			(await trail.textContent()) ?? ''
+		)
 	);
-	check('its plan opened to show it', await tree().getByText('Build QR codes').first().isVisible());
+	check(
+		'its plan opened to show it',
+		await tree().getByText('Build QR codes').first().isVisible()
+	);
 	check('the task opened in the reader', page.url().includes(`open=task:${tQr}`), page.url());
 	await shot('3-where-it-sits');
 	await page.keyboard.press('Escape');
 	await page.waitForTimeout(800);
 
+	// Plans and milestones open in the reader beside the outline, like tasks: never a modal.
+	await tree().locator(`[data-row-key="${plan}"] button.main`).click();
+	await page.waitForTimeout(1500);
+	check('a plan opens in the reader', page.url().includes(`open=plan:${plan}`), page.url());
+	// On phones the reader is a sheet over the card, outside it.
+	check(
+		'…showing the plan',
+		await page.getByRole('heading', { name: 'Outreach plan' }).isVisible()
+	);
+	check('…not in a modal', (await page.getByRole('dialog').count()) === 0);
+	check('…and it unfolds in the outline', (await tree().getByText('Build QR codes').count()) > 0);
+	await shot('3b-plan-in-reader');
+	if (phone) {
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(800);
+	}
+	await card
+		.getByRole('group', { name: 'Milestones of Fill the spring classes' })
+		.getByRole('button', { name: /Soft launch/ })
+		.click();
+	await page.waitForTimeout(1500);
+	check(
+		'a milestone opens in the reader',
+		page.url().includes(`open=milestone:${msSoon}`),
+		page.url()
+	);
+	check(
+		'…showing the milestone',
+		await page.getByRole('heading', { name: 'Soft launch' }).isVisible()
+	);
+	check('…not in a modal', (await page.getByRole('dialog').count()) === 0);
+	await shot('3c-milestone-in-reader');
+	const milestoneLink = page.url();
+	await page.keyboard.press('Escape');
+	await page.waitForTimeout(800);
+
 	// Move menu: a loose task goes under the plan.
-	await tree().getByRole('button', { name: /Not filed yet/ }).click();
+	await tree()
+		.getByRole('button', { name: /Not filed yet/ })
+		.click();
 	await page.waitForTimeout(400);
 	await tree().getByRole('button', { name: 'Move Ask Phil about sponsors' }).click();
 	const menu = tree().getByRole('menu', { name: 'Move Ask Phil about sponsors under' });
@@ -251,9 +323,13 @@ try {
 
 	// Drag (wide screens): a loose task onto the goal.
 	if (!phone) {
-		await tree().getByRole('button', { name: /Not filed yet/ }).waitFor();
+		await tree()
+			.getByRole('button', { name: /Not filed yet/ })
+			.waitFor();
 		const source = tree().locator('[data-row-key]', { hasText: 'Order range targets' }).first();
-		const target = tree().locator('[data-row-key]', { hasText: 'Fill the spring classes' }).first();
+		const target = tree()
+			.locator('[data-row-key]', { hasText: 'Fill the spring classes' })
+			.first();
 		await source.dragTo(target.locator('.row').first());
 		await page.waitForTimeout(2500);
 		const loose2 = await homesOf(tLoose2);
@@ -267,7 +343,10 @@ try {
 
 	// Unfile: the home goes, the milestone aim stays.
 	await card.getByRole('button', { name: /^Tasks/ }).click();
-	await tree().getByRole('button', { name: /Build QR codes/ }).first().click();
+	await tree()
+		.getByRole('button', { name: /Build QR codes/ })
+		.first()
+		.click();
 	await page.waitForTimeout(1000);
 	await page.keyboard.press('Escape');
 	await page.waitForTimeout(600);
@@ -278,14 +357,24 @@ try {
 		.click();
 	await page.waitForTimeout(2500);
 	const qr = await homesOf(tQr);
-	check('moved to "Not filed yet": no home left', !qr.some((e) => e.rel === 'has_task'), JSON.stringify(qr.map((e) => e.rel)));
-	check('…and its milestone aim is kept', qr.some((e) => e.rel === 'targets_milestone'));
+	check(
+		'moved to "Not filed yet": no home left',
+		!qr.some((e) => e.rel === 'has_task'),
+		JSON.stringify(qr.map((e) => e.rel))
+	);
+	check(
+		'…and its milestone aim is kept',
+		qr.some((e) => e.rel === 'targets_milestone')
+	);
 
 	// A task kept in a milestone with no goal shows under it; Undo puts it back there.
 	await card.getByRole('button', { name: /^Everything/ }).click();
 	await tree().getByRole('button', { name: 'Expand Year-end review' }).click();
 	await page.waitForTimeout(400);
-	check('task in a goal-less milestone shows under it', await tree().getByText('Book the review venue').isVisible());
+	check(
+		'task in a goal-less milestone shows under it',
+		await tree().getByText('Book the review venue').isVisible()
+	);
 	await tree().getByRole('button', { name: 'Move Book the review venue' }).click();
 	await tree()
 		.getByRole('menu', { name: 'Move Book the review venue under' })
@@ -315,6 +404,15 @@ try {
 	}
 
 	check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+	// The milestone's link alone (a reload, or sent to someone) opens it again. A fresh tab
+	// after closing this one: two heavy dev-server pages at once can crash headless Chromium.
+	await page.close();
+	const linked = await context.newPage();
+	await linked.goto(milestoneLink, { waitUntil: 'domcontentloaded' });
+	const linkedHeading = linked.getByRole('heading', { name: 'Soft launch' });
+	await linkedHeading.waitFor({ timeout: 60000 }).catch(() => {});
+	check('the link alone opens the milestone', await linkedHeading.isVisible(), linked.url());
 } catch (error) {
 	failures += 1;
 	console.log(`FAIL run stopped: ${error instanceof Error ? error.message : error}`);

@@ -76,6 +76,7 @@ export { default as CornerUpLeft } from 'lucide-svelte/icons/corner-up-left';
 export { default as Cpu } from 'lucide-svelte/icons/cpu';
 export { default as CreditCard } from 'lucide-svelte/icons/credit-card';
 export { default as Database } from 'lucide-svelte/icons/database';
+export { default as Diamond } from 'lucide-svelte/icons/diamond';
 export { default as DollarSign } from 'lucide-svelte/icons/dollar-sign';
 export { default as Download } from 'lucide-svelte/icons/download';
 export { default as Edit } from 'lucide-svelte/icons/edit';

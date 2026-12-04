@@ -1,7 +1,8 @@
 // apps/web/src/lib/components/project/entity-modal-data.ts
 import { browser } from '$app/environment';
 
-type EntityModalKind = 'task' | 'document' | 'goal';
+type EntityModalKind = 'task' | 'document' | 'goal' | 'plan' | 'milestone';
+const KINDS: readonly string[] = ['task', 'document', 'goal', 'plan', 'milestone'];
 type PendingLoad = {
 	controller: AbortController;
 	response: Promise<Response>;
@@ -18,6 +19,8 @@ const HANDOFF_TIMEOUT_MS = 10_000;
 export type EntityReadOptions = { withTaskDocuments?: boolean };
 
 function endpoint(kind: EntityModalKind, id: string, options: EntityReadOptions = {}) {
+	// A milestone has no /full read; its plain read carries the goal it sits under.
+	if (kind === 'milestone') return `/api/onto/milestones/${id}`;
 	const taskDocuments = kind === 'task' && options.withTaskDocuments;
 	return `/api/onto/${kind}s/${id}/full?include_linked=false${taskDocuments ? '&include_task_documents=true' : ''}`;
 }
@@ -36,7 +39,7 @@ export function prepareEntityModalData(
 	id: string,
 	options: EntityReadOptions = {}
 ): void {
-	if (!browser || !id || !['task', 'document', 'goal'].includes(kind)) return;
+	if (!browser || !id || !KINDS.includes(kind)) return;
 	const key = endpoint(kind as EntityModalKind, id, options);
 	discard(key);
 	if (pendingLoads.size >= MAX_PENDING_LOADS) discard(pendingLoads.keys().next().value!);

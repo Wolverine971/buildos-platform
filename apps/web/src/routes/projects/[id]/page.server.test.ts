@@ -186,7 +186,7 @@ describe('projects/[id] +page.server load (forwards to the project card)', () =>
 		});
 	});
 
-	it('lets plan, milestone and risk links ride along for the view to open', async () => {
+	it('opens an old plan or milestone link in the card reader', async () => {
 		const planId = '55555555-5555-4555-8555-555555555555';
 		const { event } = createHarness({
 			pathname: `/projects/${PROJECT_ID}?entity=plan&entity_id=${planId}&share=1`
@@ -194,7 +194,19 @@ describe('projects/[id] +page.server load (forwards to the project card)', () =>
 
 		await expect(load(event)).rejects.toMatchObject({
 			status: 307,
-			location: card(`project:${PROJECT_ID}`, `&entity=plan&entity_id=${planId}&share=1`)
+			location: card(`plan:${planId}`, '&share=1')
+		});
+	});
+
+	it('lets risk links ride along for the view to open', async () => {
+		const riskId = '55555555-5555-4555-8555-555555555555';
+		const { event } = createHarness({
+			pathname: `/projects/${PROJECT_ID}?entity=risk&entity_id=${riskId}&share=1`
+		});
+
+		await expect(load(event)).rejects.toMatchObject({
+			status: 307,
+			location: card(`project:${PROJECT_ID}`, `&entity=risk&entity_id=${riskId}&share=1`)
 		});
 	});
 

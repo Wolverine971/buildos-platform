@@ -38,10 +38,21 @@ describe('old project links open in the card', () => {
 	});
 
 	it('keeps a project link’s tab and editor extras', () => {
-		const target = at(`/projects/${P}?view=work&entity=plan&entity_id=${I}`);
+		const target = at(`/projects/${P}?view=work&entity=risk&entity_id=${I}`);
 		expect(target?.item).toBeNull();
 		expect(target?.arrival.get('view')).toBe('work');
-		expect(target?.arrival.get('entity')).toBe('plan');
+		expect(target?.arrival.get('entity')).toBe('risk');
+	});
+
+	it('opens an old plan or milestone link in the reader', () => {
+		expect(at(`/projects/${P}?entity=plan&entity_id=${I}`)?.item).toEqual({
+			kind: 'plan',
+			id: I
+		});
+		expect(at(`/projects/${P}?entity=milestone&entity_id=${I}`)?.item).toEqual({
+			kind: 'milestone',
+			id: I
+		});
 	});
 
 	it('leaves every other link alone', () => {

@@ -27,6 +27,7 @@ import {
 	type BestMatchResponse,
 	type FindItem,
 	type FindKind,
+	type OpenKind,
 	type OpenRef
 } from '$lib/components/workspace/find-model';
 
@@ -116,10 +117,12 @@ type SelectClient = {
 	};
 };
 
-const OPEN_TABLES: Record<Exclude<FindKind, 'project'>, string> = {
+const OPEN_TABLES: Record<Exclude<OpenKind, 'project'>, string> = {
 	document: 'onto_documents',
 	task: 'onto_tasks',
-	goal: 'onto_goals'
+	goal: 'onto_goals',
+	plan: 'onto_plans',
+	milestone: 'onto_milestones'
 };
 
 export type OpenTarget = OpenRef & { project_id: string; workspace: boolean };

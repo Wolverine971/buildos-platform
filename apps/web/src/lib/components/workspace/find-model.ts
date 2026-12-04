@@ -158,16 +158,21 @@ export function groupFindResults(
 
 // ---------- Item links: /projects?open=kind:id ----------
 
-export type OpenRef = { kind: FindKind; id: string };
+/** What `?open=` can point at: anything search finds, plus plans and milestones (the reader
+ * opens them from a project's Structure, and the address keeps them across a reload). */
+export type OpenKind = FindKind | 'plan' | 'milestone';
+export type OpenRef = { kind: OpenKind; id: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const OPEN_KINDS: Record<string, FindKind> = {
+const OPEN_KINDS: Record<string, OpenKind> = {
 	project: 'project',
 	document: 'document',
 	doc: 'document',
 	note: 'document',
 	task: 'task',
-	goal: 'goal'
+	goal: 'goal',
+	plan: 'plan',
+	milestone: 'milestone'
 };
 
 /** `task:<uuid>` → { kind, id }; anything else → null. */

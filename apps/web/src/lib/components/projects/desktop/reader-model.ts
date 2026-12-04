@@ -4,7 +4,7 @@
 // list, or a sheet over it on phones), Focus (the whole card, or a full-height
 // sheet) and Page (the item's own route). Chat opens beside the reader and
 // takes the list's place unless the list is asked back.
-export type ReaderKind = 'document' | 'task' | 'goal';
+export type ReaderKind = 'document' | 'task' | 'goal' | 'plan' | 'milestone';
 export type ReaderItem = { kind: ReaderKind; id: string };
 export type ReaderLayout = 'peek' | 'focus';
 export type ChatScope = 'item' | 'project';
@@ -103,5 +103,7 @@ export const TASK_STATES = [
 export const KIND_WORD: Record<ReaderKind, string> = {
 	document: 'doc',
 	task: 'task',
-	goal: 'goal'
+	goal: 'goal',
+	plan: 'plan',
+	milestone: 'milestone'
 };

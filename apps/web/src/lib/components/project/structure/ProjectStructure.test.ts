@@ -1,3 +1,4 @@
+// apps/web/src/lib/components/project/structure/ProjectStructure.test.ts
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +11,13 @@ function payload(): StructurePayload {
 	return {
 		items: [
 			{ kind: 'goal', id: 'g1', title: 'Get shooters active', state: 'active', due: null },
-			{ kind: 'milestone', id: 'm1', title: 'Soft launch', state: 'pending', due: '2099-12-16' },
+			{
+				kind: 'milestone',
+				id: 'm1',
+				title: 'Soft launch',
+				state: 'pending',
+				due: '2099-12-16'
+			},
 			{ kind: 'plan', id: 'p1', title: 'Cadre app launch', state: 'active', due: null },
 			{ kind: 'task', id: 't1', title: 'Build QR codes', state: 'todo', due: null },
 			{ kind: 'task', id: 't2', title: 'Loose idea', state: 'todo', due: null },
@@ -42,8 +49,10 @@ beforeEach(() => {
 	localStorage.clear();
 	fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 		const url = String(input);
-		if (url === `/api/onto/projects/${PROJECT}/structure` && !init?.method) return ok(payload());
-		if (url === `/api/onto/projects/${PROJECT}/structure`) return ok({ queued: true, running: true });
+		if (url === `/api/onto/projects/${PROJECT}/structure` && !init?.method)
+			return ok(payload());
+		if (url === `/api/onto/projects/${PROJECT}/structure`)
+			return ok({ queued: true, running: true });
 		if (url.startsWith('/api/onto/tasks/')) return ok({ task: {} });
 		if (url === '/api/onto/link-filings') return ok({});
 		throw new Error(`Unexpected fetch ${url}`);
@@ -79,9 +88,9 @@ describe('ProjectStructure', () => {
 		setup();
 		expect(await screen.findByText('Get shooters active')).toBeInTheDocument();
 		expect(screen.getByText('Cadre app launch')).toBeInTheDocument();
-		expect(screen.getByRole('group', { name: 'Milestones of Get shooters active' })).toHaveTextContent(
-			'Soft launch'
-		);
+		expect(
+			screen.getByRole('group', { name: 'Milestones of Get shooters active' })
+		).toHaveTextContent('Soft launch');
 		// The plan starts closed, so its task is not shown yet.
 		expect(screen.queryByText('Build QR codes')).not.toBeInTheDocument();
 		expect(screen.getByText('Not filed yet')).toBeInTheDocument();
@@ -94,7 +103,7 @@ describe('ProjectStructure', () => {
 		await screen.findByText('Get shooters active');
 		await fireEvent.click(screen.getByRole('button', { name: /^Tasks/ }));
 		// Isolated: tasks only, each with its path.
-		expect(screen.queryByRole('button', { name: 'Open Cadre app launch' })).not.toBeInTheDocument();
+		expect(document.querySelector('[data-row-key="p1"]')).toBeNull();
 		const row = screen.getByText('Build QR codes').closest('button')!;
 		expect(row).toHaveTextContent('Get shooters active › Cadre app launch');
 
@@ -104,7 +113,7 @@ describe('ProjectStructure', () => {
 			'aria-pressed',
 			'true'
 		);
-		expect(screen.getByRole('button', { name: 'Open Cadre app launch' })).toBeInTheDocument();
+		expect(document.querySelector('[data-row-key="p1"]')).not.toBeNull();
 		const trail = screen.getByRole('navigation', { name: 'Where it sits' });
 		expect(trail).toHaveTextContent('The Cadre');
 		expect(trail).toHaveTextContent('Get shooters active');
@@ -115,11 +124,22 @@ describe('ProjectStructure', () => {
 		expect(screen.getAllByText('Build QR codes')).toHaveLength(2); // the row + the trail
 	});
 
-	it('clicking a plan opens it in place', async () => {
-		setup();
+	it('clicking a plan unfolds it in place and opens it beside the outline', async () => {
+		const { onOpen } = setup();
 		await screen.findByText('Cadre app launch');
 		await fireEvent.click(screen.getByText('Cadre app launch'));
 		expect(screen.getByText('Build QR codes')).toBeInTheDocument();
+		expect(onOpen).toHaveBeenCalledWith('plan', 'p1');
+	});
+
+	it('clicking a goal or a milestone opens it beside the outline too', async () => {
+		const { onOpen } = setup();
+		await screen.findByText('Get shooters active');
+		await fireEvent.click(screen.getByText('Get shooters active'));
+		expect(onOpen).toHaveBeenCalledWith('goal', 'g1');
+		// The goal shows its milestones as dated chips; one opens like any other item.
+		await fireEvent.click(screen.getByRole('button', { name: /Soft launch/ }));
+		expect(onOpen).toHaveBeenLastCalledWith('milestone', 'm1');
 	});
 
 	it('moves a task under a plan from the Move menu, with Undo', async () => {
@@ -167,7 +187,10 @@ describe('ProjectStructure', () => {
 		await waitFor(() =>
 			expect(fetchMock).toHaveBeenCalledWith(
 				`/api/onto/projects/${PROJECT}/structure`,
-				expect.objectContaining({ method: 'POST', body: JSON.stringify({ action: 'sort' }) })
+				expect.objectContaining({
+					method: 'POST',
+					body: JSON.stringify({ action: 'sort' })
+				})
 			)
 		);
 		expect(await screen.findByRole('button', { name: /Sorting/ })).toBeDisabled();
@@ -195,12 +218,17 @@ describe('ProjectStructure', () => {
 		fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
 			if (url === `/api/onto/projects/${PROJECT}/structure` && !init?.method)
-				return ok({ ...payload(), oldHomes: { t3: { kind: 'plan', title: 'Winter plan' } } });
+				return ok({
+					...payload(),
+					oldHomes: { t3: { kind: 'plan', title: 'Winter plan' } }
+				});
 			throw new Error(`Unexpected fetch ${url}`);
 		});
 		setup();
 		await fireEvent.click(await screen.findByText('Not filed yet'));
-		expect(screen.getByText('Was in “Winter plan” (that plan is archived)')).toBeInTheDocument();
+		expect(
+			screen.getByText('Was in “Winter plan” (that plan is archived)')
+		).toBeInTheDocument();
 	});
 
 	it('search keeps matches with everything above them', async () => {

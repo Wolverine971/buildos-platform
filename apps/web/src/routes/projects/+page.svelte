@@ -61,7 +61,11 @@
 	import FindResults from '$lib/components/workspace/FindResults.svelte';
 	import { createFindSearch } from '$lib/components/workspace/find-search.svelte';
 	import { registerFindHost } from '$lib/components/workspace/find-bridge';
-	import { PANE_LIMITS, type FindItem } from '$lib/components/workspace/find-model';
+	import {
+		PANE_LIMITS,
+		type FindItem,
+		type OpenKind
+	} from '$lib/components/workspace/find-model';
 	import { seedChatProjectTiles } from '$lib/components/chat/project-selector-browser';
 	import type { ReaderItem } from '$lib/components/projects/desktop/reader-model';
 	import { stashCardArrival } from '$lib/components/projects/desktop/card-arrival';
@@ -332,7 +336,7 @@
 	}
 
 	/** Open a result (or a link target) in its card and reader. */
-	function openFound(item: Pick<FindItem, 'kind' | 'id' | 'project_id'>): boolean {
+	function openFound(item: { kind: OpenKind; id: string; project_id: string }): boolean {
 		const reader: ReaderItem | null =
 			item.kind === 'project' ? null : { kind: item.kind, id: item.id };
 		if (desktop?.openAt(item.project_id, reader)) return true;

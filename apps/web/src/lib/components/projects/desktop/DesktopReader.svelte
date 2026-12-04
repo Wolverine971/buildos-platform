@@ -1,11 +1,11 @@
 <!-- apps/web/src/lib/components/projects/desktop/DesktopReader.svelte -->
 <!--
-	The card's reader: one doc, task or goal, read and edited in place. Facts
+	The card's reader: one doc, task, goal, plan or milestone, read and edited in place. Facts
 	(state, priority, dates) change in one click from their chips. The pencil (E)
 	makes the title and the body or description editable, autosaved (docs with
 	the doc modal's conflict check). "All details" opens the full editor for the
 	rest (assignees, repeats, links, comments). Archive, beside the state (a
-	goal: deletes), has Undo, and the reader moves to the next item. The header carries
+	goal, plan or milestone: deletes), has Undo, and the reader moves to the next item. The header carries
 	Prev/Next and the depth toggles (list, focus, full page). On phones the same
 	actions sit in a thumb bar, and the handle (data-sheet-drag) drags the sheet.
 	A task lists the docs made for it, which open here too.
@@ -15,13 +15,13 @@
 	import { resolve } from '$app/paths';
 	import {
 		ArrowUpRight,
-		Check,
 		ChevronDown,
 		ChevronLeft,
 		ChevronRight,
 		ChevronUp,
 		Circle,
 		CircleCheck,
+		Diamond,
 		CircleDot,
 		CircleSlash,
 		Edit3,
@@ -29,6 +29,7 @@
 		FilePlus,
 		FileText,
 		FolderKanban,
+		ListTree,
 		Maximize2,
 		Minimize2,
 		PanelLeftClose,
@@ -74,6 +75,8 @@
 		DOC_STATES,
 		GOAL_PRIORITIES,
 		GOAL_STATES,
+		MILESTONE_STATES,
+		PLAN_STATES,
 		TASK_PRIORITIES,
 		dayOf,
 		optimisticTimestamp,
@@ -131,6 +134,35 @@
 		updated_at: string;
 		created_at?: string;
 	};
+	type PlanData = {
+		id: string;
+		name: string;
+		description: string | null;
+		/** The plan's longer write-up ("plan details"), edited in All details. */
+		plan: string | null;
+		state_key: string;
+		/** Plan dates live in props. */
+		props?: {
+			start_date?: string | null;
+			end_date?: string | null;
+			description?: string | null;
+			plan?: string | null;
+		} | null;
+		updated_at: string;
+		created_at?: string;
+	};
+	type MilestoneData = {
+		id: string;
+		title: string;
+		description: string | null;
+		state_key: string;
+		due_at: string | null;
+		due_date?: string | null;
+		props?: { description?: string | null } | null;
+		updated_at: string | null;
+		created_at?: string;
+		completed_at?: string | null;
+	};
 	/** A doc made for the task, as listed under it (it opens here). */
 	type TaskDocSummary = { id: string; title: string; state_key: string };
 	type Loaded = {
@@ -138,6 +170,8 @@
 		doc?: DocData;
 		task?: TaskData;
 		goal?: GoalData;
+		plan?: PlanData;
+		milestone?: MilestoneData;
 		/** Read with the task, in the same request. */
 		taskDocs: TaskDocSummary[];
 		revision: string | null;
@@ -224,6 +258,8 @@
 			doc: data.document,
 			task: data.task,
 			goal: data.goal,
+			plan: data.plan,
+			milestone: data.milestone,
 			taskDocs: Array.isArray(data.task_documents) ? data.task_documents : [],
 			revision: data.editor_revision ?? null
 		};
@@ -266,7 +302,12 @@
 	});
 
 	const title = $derived(
-		current?.doc?.title ?? current?.task?.title ?? current?.goal?.name ?? fallbackTitle
+		current?.doc?.title ??
+			current?.task?.title ??
+			current?.goal?.name ??
+			current?.plan?.name ??
+			current?.milestone?.title ??
+			fallbackTitle
 	);
 	// People, organizations and places in the task's words open a card; key details sit on top.
 	const taskEntities = new TaskEntities(() => ({
@@ -407,7 +448,7 @@
 	// ---------- Editing ----------
 
 	// The pencil (E) makes the open item's words editable in place: its title,
-	// and a doc's body or a task's or goal's description. Edits autosave; a doc
+	// and a doc's body or a task's, goal's, plan's or milestone's description. Edits autosave; a doc
 	// saves against the version it opened (the doc modal's conflict check).
 	type SaveState = 'saved' | 'unsaved' | 'saving' | 'conflict' | 'error';
 	type PendingSave = {
@@ -420,7 +461,9 @@
 	const ENDPOINT: Record<ReaderItem['kind'], string> = {
 		document: 'documents',
 		task: 'tasks',
-		goal: 'goals'
+		goal: 'goals',
+		plan: 'plans',
+		milestone: 'milestones'
 	};
 	let editing = $state(false);
 	let editingKey = '';
@@ -445,6 +488,12 @@
 	function goalDescription(goal: GoalData): string {
 		return goal.description ?? goal.props?.description ?? '';
 	}
+	function planDescription(plan: PlanData): string {
+		return plan.description ?? plan.props?.description ?? '';
+	}
+	function milestoneDescription(milestone: MilestoneData): string {
+		return milestone.description ?? milestone.props?.description ?? '';
+	}
 
 	// Two edits, apart: the title (its pencil, in the header) and the body or
 	// description (the Edit tab on the text). One session and one save path
@@ -468,6 +517,12 @@
 		} else if (open.goal) {
 			draft = goalDescription(open.goal);
 			titleDraft = open.goal.name ?? '';
+		} else if (open.plan) {
+			draft = planDescription(open.plan);
+			titleDraft = open.plan.name ?? '';
+		} else if (open.milestone) {
+			draft = milestoneDescription(open.milestone);
+			titleDraft = open.milestone.title ?? '';
 		} else {
 			return false;
 		}
@@ -530,7 +585,8 @@
 		const titleChanged = Boolean(title) && title !== savedTitle.trim();
 		const bodyChanged = next.overwrite || next.body !== savedBody;
 		const payload: Record<string, unknown> = {};
-		if (titleChanged) payload[next.kind === 'goal' ? 'name' : 'title'] = title;
+		if (titleChanged)
+			payload[next.kind === 'goal' || next.kind === 'plan' ? 'name' : 'title'] = title;
 		if (bodyChanged) payload[isDoc ? 'content' : 'description'] = next.body;
 		if (!titleChanged && !bodyChanged) {
 			saveState = 'saved';
@@ -620,6 +676,26 @@
 					...loaded.goal,
 					...(data?.goal ?? {}),
 					...(sent.title !== undefined ? { name: sent.title } : {}),
+					...(sent.body !== undefined ? { description: sent.body } : {})
+				}
+			};
+		} else if (loaded.plan) {
+			loaded = {
+				...loaded,
+				plan: {
+					...loaded.plan,
+					...(data?.plan ?? {}),
+					...(sent.title !== undefined ? { name: sent.title } : {}),
+					...(sent.body !== undefined ? { description: sent.body } : {})
+				}
+			};
+		} else if (loaded.milestone) {
+			loaded = {
+				...loaded,
+				milestone: {
+					...loaded.milestone,
+					...(data?.milestone ?? {}),
+					...(sent.title !== undefined ? { title: sent.title } : {}),
 					...(sent.body !== undefined ? { description: sent.body } : {})
 				}
 			};
@@ -717,7 +793,7 @@
 	// The full editors stay one click away ("All details") for what the reader
 	// doesn't carry: assignees, repeats, tags, links, comments, activity.
 	// 'task-doc' starts a doc for the open task.
-	let detailEditor = $state<'task' | 'goal' | 'document' | 'task-doc' | null>(null);
+	let detailEditor = $state<ReaderItem['kind'] | 'task-doc' | null>(null);
 
 	async function openDetails() {
 		if (titleEditing) await finishTitleEdit();
@@ -729,11 +805,13 @@
 	// The docs made for a task (its old Workspace tab) come with the task's read.
 	const taskDocList = $derived(current?.taskDocs ?? []);
 
-	type EntitySlot = 'doc' | 'task' | 'goal';
+	type EntitySlot = 'doc' | 'task' | 'goal' | 'plan' | 'milestone';
 	const SLOT: Record<ReaderItem['kind'], EntitySlot> = {
 		document: 'doc',
 		task: 'task',
-		goal: 'goal'
+		goal: 'goal',
+		plan: 'plan',
+		milestone: 'milestone'
 	};
 
 	/**
@@ -792,6 +870,18 @@
 				value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 		}
 		void patchFacts({ [field]: value }, shown);
+	}
+
+	/** A plan's dates are plain days ("2027-03-05"); read as UTC they'd show a day early. */
+	function plainDay(value: string | null | undefined): string | null {
+		return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+	}
+
+	/** A plan's start or end day: sent as a field, kept in its props. */
+	function setPlanDate(field: 'start_date' | 'end_date', value: string | null) {
+		const plan = current?.plan;
+		if (!plan) return;
+		void patchFacts({ [field]: value }, { props: { ...(plan.props ?? {}), [field]: value } });
 	}
 
 	async function setTaskState(next: string) {
@@ -907,10 +997,19 @@
 		}
 	}
 
-	// A linked doc, task or goal opens here; a plan opens its editor.
+	// A linked doc, task, goal, plan or milestone opens here; with no host to open it in, a
+	// plan opens its editor.
 	let linkedPlanId = $state<string | null>(null);
 	function openLinked(kind: string, id: string) {
-		if (kind === 'task' || kind === 'document' || kind === 'goal') onOpen?.({ kind, id });
+		if (
+			onOpen &&
+			(kind === 'task' ||
+				kind === 'document' ||
+				kind === 'goal' ||
+				kind === 'plan' ||
+				kind === 'milestone')
+		)
+			onOpen({ kind, id });
 		else if (kind === 'plan') linkedPlanId = id;
 	}
 
@@ -1035,7 +1134,11 @@
 		<span class="glyph">
 			{#if isTable}<Table class="h-4 w-4" />{:else if item.kind === 'document'}<FileText
 					class="h-4 w-4"
-				/>{:else if item.kind === 'goal'}<Target class="h-4 w-4" />{:else}<Circle
+				/>{:else if item.kind === 'goal'}<Target
+					class="h-4 w-4"
+				/>{:else if item.kind === 'plan'}<ListTree
+					class="h-4 w-4"
+				/>{:else if item.kind === 'milestone'}<Diamond class="h-4 w-4" />{:else}<Circle
 					class="h-4 w-4"
 				/>{/if}
 		</span>
@@ -1170,7 +1273,13 @@
 						<ArrowUpRight class="h-4 w-4" />
 					</a>
 				{/if}
-				<IconButton size="sm" label="Close" title="Close (Esc)" icon={X} onclick={onClose} />
+				<IconButton
+					size="sm"
+					label="Close"
+					title="Close (Esc)"
+					icon={X}
+					onclick={onClose}
+				/>
 			</div>
 		{/if}
 	</header>
@@ -1562,10 +1671,216 @@
 					{/if}
 				{/snippet}
 				{@render textFrame(false, goalText)}
+			{:else if current.plan}
+				{@const plan = current.plan}
+				{@const description = planDescription(plan)}
+				{@const details = plan.plan ?? plan.props?.plan ?? ''}
+				{@const startDate = plan.props?.start_date ?? null}
+				{@const endDate = plan.props?.end_date ?? null}
+				{@const startDay = plainDay(startDate)}
+				{@const endDay = plainDay(endDate)}
+				<div class="facts lead">
+					<ReaderChip
+						label={optionLabel(PLAN_STATES, plan.state_key, stateLabel(plan.state_key))}
+						title="Plan state"
+						editable={canWrite}
+					>
+						{#snippet picker(close: () => void)}
+							{#each PLAN_STATES as option (option.value)}
+								<button
+									type="button"
+									class="opt ink-menu-item"
+									aria-pressed={plan.state_key === option.value}
+									onclick={() => {
+										close();
+										if (plan.state_key !== option.value)
+											void patchFacts(
+												{ state_key: option.value },
+												{ state_key: option.value }
+											);
+									}}>{option.label}</button
+								>
+							{/each}
+						{/snippet}
+					</ReaderChip>
+					{#if canWrite || startDate}
+						<ReaderChip
+							label={startDate
+								? `Starts ${shortDate(startDate, startDay)}`
+								: '+ Start'}
+							empty={!startDate}
+							title="Start date"
+							editable={canWrite}
+						>
+							{#snippet picker(close: () => void)}
+								{@render datePicker(close, startDate, startDay, (value) =>
+									setPlanDate('start_date', value)
+								)}
+							{/snippet}
+						</ReaderChip>
+					{/if}
+					<ReaderChip
+						label={endDate
+							? `Ends ${shortDate(endDate, endDay)}`
+							: canWrite
+								? '+ End date'
+								: 'No end date'}
+						empty={!endDate}
+						title="End date"
+						editable={canWrite}
+					>
+						{#snippet picker(close: () => void)}
+							{@render datePicker(close, endDate, endDay, (value) =>
+								setPlanDate('end_date', value)
+							)}
+						{/snippet}
+					</ReaderChip>
+					<span class="dk-tag">Updated {shortDate(plan.updated_at)}</span>
+					{@render removeControl()}
+					{@render phoneDetailsChip()}
+				</div>
+				{#snippet planText()}
+					{#if description.trim()}
+						<div class="{prose} text-foreground">
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes the plan description. -->
+							{@html renderMarkdown(description)}
+						</div>
+					{:else if canEdit}
+						<button type="button" class="add-words" onclick={() => void startEdit()}>
+							<Pencil class="h-3.5 w-3.5" /> Add a description
+						</button>
+					{:else}
+						<p class="muted">No description</p>
+					{/if}
+				{/snippet}
+				{@render textFrame(false, planText)}
+				{#if details.trim() && !editing}
+					<section class="task-docs" aria-label="Plan details">
+						<div class="task-docs-head">
+							<h4 class="sec-title">Plan details</h4>
+							{#if canWrite}
+								<button
+									type="button"
+									class="dk-action dk-action-sm"
+									onclick={() => void openDetails()}
+								>
+									<Pencil class="h-3.5 w-3.5" /> Edit
+								</button>
+							{/if}
+						</div>
+						<div class="{prose} text-foreground">
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes the plan details. -->
+							{@html renderMarkdown(details)}
+						</div>
+					</section>
+				{/if}
+			{:else if current.milestone}
+				{@const milestone = current.milestone}
+				{@const description = milestoneDescription(milestone)}
+				<div class="facts lead">
+					<ReaderChip
+						label={optionLabel(
+							MILESTONE_STATES,
+							milestone.state_key,
+							stateLabel(milestone.state_key)
+						)}
+						title="Milestone state"
+						editable={canWrite}
+					>
+						{#snippet picker(close: () => void)}
+							{#each MILESTONE_STATES as option (option.value)}
+								<button
+									type="button"
+									class="opt ink-menu-item"
+									aria-pressed={milestone.state_key === option.value}
+									onclick={() => {
+										close();
+										if (milestone.state_key !== option.value)
+											void patchFacts(
+												{ state_key: option.value },
+												{ state_key: option.value }
+											);
+									}}>{option.label}</button
+								>
+							{/each}
+						{/snippet}
+					</ReaderChip>
+					<ReaderChip
+						label={milestone.due_at
+							? `Due ${shortDate(milestone.due_at, milestone.due_date)}`
+							: canWrite
+								? '+ Due date'
+								: 'No due date'}
+						empty={!milestone.due_at}
+						title="Due date"
+						editable={canWrite}
+					>
+						{#snippet picker(close: () => void)}
+							{@render datePicker(
+								close,
+								milestone.due_at,
+								milestone.due_date,
+								(value) => setDate('due_at', value)
+							)}
+						{/snippet}
+					</ReaderChip>
+					{#if milestone.updated_at}
+						<span class="dk-tag">Updated {shortDate(milestone.updated_at)}</span>
+					{/if}
+					{@render removeControl()}
+					{@render phoneDetailsChip()}
+				</div>
+				{#snippet milestoneText()}
+					{#if description.trim()}
+						<div class="{prose} text-foreground">
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes the milestone description. -->
+							{@html renderMarkdown(description)}
+						</div>
+					{:else if canEdit}
+						<button type="button" class="add-words" onclick={() => void startEdit()}>
+							<Pencil class="h-3.5 w-3.5" /> Add a description
+						</button>
+					{:else}
+						<p class="muted">No description</p>
+					{/if}
+				{/snippet}
+				{@render textFrame(false, milestoneText)}
+			{/if}
+			{#if phone && current && (near.prev || near.next || pageLink)}
+				<!-- Phones: previous / next sit at the end of the item, not in a bottom bar. -->
+				<nav class="walk" aria-label="Walk the list">
+					<button
+						type="button"
+						disabled={!near.prev}
+						onclick={() => near.prev && onStep(near.prev)}
+						aria-label="Previous {word}"
+					>
+						<ChevronLeft class="h-4 w-4" aria-hidden="true" />
+						Previous
+					</button>
+					{#if pageLink}
+						<a href={pageHref} class="walk-page" onclick={() => void flush()}>
+							<ArrowUpRight class="h-4 w-4" aria-hidden="true" />
+							Full page
+						</a>
+					{:else if near.index >= 0}
+						<span class="walk-pos stamp">{near.index + 1} / {near.total}</span>
+					{/if}
+					<button
+						type="button"
+						disabled={!near.next}
+						onclick={() => near.next && onStep(near.next)}
+						aria-label="Next {word}"
+					>
+						Next
+						<ChevronRight class="h-4 w-4" aria-hidden="true" />
+					</button>
+				</nav>
 			{/if}
 		</div>
 		{#if current && !isTable}
-			{@const entity = current.task ?? current.goal ?? current.doc}
+			{@const entity =
+				current.task ?? current.goal ?? current.plan ?? current.milestone ?? current.doc}
 			<div class={['details-dock', { open: showDetails }]} hidden={phone && !showDetails}>
 				{#if phone}
 					<div class="details-back">
@@ -1635,73 +1950,10 @@
 				<span><kbd>Esc</kbd> back out</span>
 			</span>
 		</footer>
-	{:else}
-		<nav class="bar" class:with-remove={canWrite} aria-label="{word} actions">
-			<button
-				type="button"
-				disabled={!near.prev}
-				onclick={() => near.prev && onStep(near.prev)}
-				aria-label="Previous {word}"
-			>
-				<ChevronLeft class="h-5 w-5" />
-			</button>
-			{#if canWrite}
-				<button
-					type="button"
-					class="remove"
-					disabled={!current || leaving}
-					onclick={() => void removeItem()}
-				>
-					<Trash2 class="h-5 w-5" />
-					<span>{removal.label}</span>
-				</button>
-			{/if}
-			{#if item.kind === 'task' && canWrite}
-				<button
-					type="button"
-					class="go"
-					disabled={!current?.task || taskBusy}
-					onclick={() =>
-						setTaskState(current?.task?.state_key === 'done' ? 'todo' : 'done')}
-				>
-					<Check class="h-5 w-5" />
-					<span>{current?.task?.state_key === 'done' ? 'Reopen' : 'Mark done'}</span>
-				</button>
-			{:else if canEdit}
-				<button type="button" onclick={() => (editing ? finishEdit() : startEdit())}>
-					{#if editing}<Check class="h-5 w-5" />{:else}<Pencil class="h-5 w-5" />{/if}
-					<span>{editing ? 'Finish' : 'Edit'}</span>
-				</button>
-			{:else}
-				<span></span>
-			{/if}
-			<button type="button" onclick={onChat} aria-pressed={chatOn}>
-				<img src="/brain-bolt.webp" alt="" class="h-5 w-5 rounded object-cover" />
-				<span>Chat</span>
-			</button>
-			{#if pageLink}
-				<a href={pageHref} onclick={() => void flush()}>
-					<ArrowUpRight class="h-5 w-5" /><span>Page</span>
-				</a>
-			{:else}
-				<button type="button" onclick={onClose}>
-					<X class="h-5 w-5" /><span>Close</span>
-				</button>
-			{/if}
-			<button
-				type="button"
-				disabled={!near.next}
-				onclick={() => near.next && onStep(near.next)}
-				aria-label="Next {word}"
-			>
-				<ChevronRight class="h-5 w-5" />
-			</button>
-		</nav>
 	{/if}
 </div>
 
-<!-- Archive (or delete) sits beside the item's state, apart from it; the toast has Undo.
-     Phones keep it in the bottom bar. -->
+<!-- Archive (or delete) sits beside the item's state, apart from it; the toast has Undo. -->
 <!-- Phones open Details from the item's fact row; wider screens use the side tab. -->
 {#snippet phoneDetailsChip()}
 	{#if phone && current && !isTable}
@@ -1719,7 +1971,7 @@
 {/snippet}
 
 {#snippet removeControl()}
-	{#if onMove && canWrite && current && !phone && item.kind !== 'goal'}
+	{#if onMove && canWrite && current && !phone && (item.kind === 'document' || item.kind === 'task')}
 		{@const kind = item.kind}
 		<button
 			type="button"
@@ -1732,7 +1984,7 @@
 			Move
 		</button>
 	{/if}
-	{#if canWrite && current && !phone}
+	{#if canWrite && current}
 		<button
 			type="button"
 			class="remove"
@@ -1941,6 +2193,32 @@
 			onDeleted={() => {
 				linkedPlanId = null;
 				detailsChanged();
+			}}
+		/>
+	{/await}
+{:else if detailEditor === 'plan' && current?.plan}
+	{#await import('$lib/components/ontology/PlanEditModal.svelte') then { default: PlanEditModal }}
+		<PlanEditModal
+			planId={current.plan.id}
+			{projectId}
+			onClose={() => (detailEditor = null)}
+			onUpdated={detailsChanged}
+			onDeleted={() => {
+				onChanged();
+				onClose();
+			}}
+		/>
+	{/await}
+{:else if detailEditor === 'milestone' && current?.milestone}
+	{#await import('$lib/components/ontology/MilestoneEditModal.svelte') then { default: MilestoneEditModal }}
+		<MilestoneEditModal
+			milestoneId={current.milestone.id}
+			{projectId}
+			onClose={() => (detailEditor = null)}
+			onUpdated={detailsChanged}
+			onDeleted={() => {
+				onChanged();
+				onClose();
 			}}
 		/>
 	{/await}
@@ -2228,7 +2506,8 @@
 		animation: rise var(--motion-enter) var(--ease-out);
 	}
 	.phone .body {
-		padding: 16px 16px 24px;
+		/* No bottom bar on phones, so the body clears the home indicator itself. */
+		padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
 	}
 	.body > :global(*) {
 		max-width: 72ch;
@@ -2593,44 +2872,43 @@
 		font-size: 11px;
 		color: hsl(var(--foreground));
 	}
-	.bar {
-		display: grid;
+	/* Phones: previous / next at the end of the item. */
+	.walk {
+		display: flex;
 		flex: none;
-		grid-template-columns: 52px repeat(3, minmax(0, 1fr)) 52px;
-		gap: 4px;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-top: 24px;
 		border-top: 1px solid hsl(var(--border));
-		background: hsl(var(--background));
-		padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+		padding-top: 12px;
 	}
-	.bar > * {
-		display: grid;
-		min-height: 52px;
-		align-content: center;
-		justify-items: center;
+	.table-body .walk {
+		margin: 0;
+		padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+	}
+	.walk > button,
+	.walk-page {
+		display: inline-flex;
+		min-height: 44px;
+		align-items: center;
 		gap: 4px;
-		border-radius: 12px;
-		font-size: 11px;
+		border-radius: 8px;
+		padding: 0 10px;
+		font-size: 13px;
 		font-weight: 500;
 		color: hsl(var(--muted-foreground));
 	}
-	.bar > :active:not(:disabled) {
+	.walk > button:active:not(:disabled),
+	.walk-page:active {
 		background: hsl(var(--muted));
 	}
-	.bar > [aria-pressed='true'] {
-		color: hsl(var(--accent));
-	}
-	.bar.with-remove {
-		grid-template-columns: 52px repeat(4, minmax(0, 1fr)) 52px;
-	}
-	.bar .remove:active:not(:disabled) {
-		color: hsl(var(--destructive));
-	}
-	.bar .go {
-		background: hsl(var(--accent));
-		color: hsl(var(--accent-foreground));
-	}
-	.bar > :disabled {
+	.walk > button:disabled {
 		opacity: 0.3;
+	}
+	.walk-pos {
+		font-size: 11px;
+		color: hsl(var(--muted-foreground));
 	}
 	/* Without motion the leaving item stays in view until the next one replaces it,
 	   instead of ending on the slide-off's invisible last frame. */
