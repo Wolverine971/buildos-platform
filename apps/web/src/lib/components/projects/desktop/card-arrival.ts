@@ -2,7 +2,8 @@
 //
 // One-time extras an old project link carries into /projects (forwarded from /projects/<id>):
 // a tab (`view=work`), an editor (`entity=plan&entity_id=…`), Share (`share=1`), the invite
-// welcome (`joined=1&agentSetup=`), and Google calendar sign-in's return (`calendar=…`).
+// welcome (`joined=1&agentSetup=`), Google calendar sign-in's return (`calendar=…`), and
+// Organize or Consolidate (`tool=…&with=&ref=&history=`, `tool=consolidate&run=`).
 //
 // They belong to the project the link opened, once. Left in the address they would ride into
 // every card opened after it (the desktop builds each card's address from the current one), so
@@ -20,7 +21,13 @@ const ARRIVAL_KEYS = [
 	'calendar',
 	'success',
 	'connection',
-	'error'
+	'error',
+	// Organize and Consolidate, which open inside the card (forwarded from their old pages).
+	'tool',
+	'run',
+	'with',
+	'ref',
+	'history'
 ] as const;
 
 let pending: { projectId: string; params: URLSearchParams } | null = null;

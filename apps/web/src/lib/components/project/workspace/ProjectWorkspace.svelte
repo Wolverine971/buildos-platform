@@ -131,7 +131,9 @@
 	import type { Snippet } from 'svelte';
 	import type { ProjectEmoji as ProjectEmojiValue } from '$lib/components/project/emoji/project-emoji';
 	import { takeCardArrival } from '$lib/components/projects/desktop/card-arrival';
+	import ProjectToolPanel from './ProjectToolPanel.svelte';
 	import type {
+		ProjectTool,
 		EmbeddedHost,
 		ProjectWorkspaceAccess,
 		ProjectWorkspaceData
@@ -535,9 +537,54 @@
 
 	/** The reader's and chat's keys (Escape, J/K…); the card calls this before its own. */
 	export function handleKey(event: KeyboardEvent): boolean {
+		// Organize or Consolidate in place of the tabs: Escape asks it to close; its own keys
+		// stay its own.
+		if (tool) {
+			if (event.key !== 'Escape') return false;
+			toolPanel?.requestClose();
+			return true;
+		}
 		if (!readerItem && !readerChatOpen) return false;
 		return panes?.handleKey(event) ?? false;
 	}
+
+	// ---------- Organize and Consolidate in a card (they were pages once) ----------
+
+	let tool = $state.raw<ProjectTool | null>(null);
+	let toolPanel = $state<ReturnType<typeof ProjectToolPanel> | null>(null);
+	/** The desktop depth of the history entry the open tool pushed; null when none. */
+	let toolEntry: number | null = null;
+
+	function openTool(next: ProjectTool) {
+		if (!embedded) return;
+		if (readerItem) embedded.onCloseItem();
+		tool = next;
+		if (toolEntry !== null) return;
+		const depth = (page.state.desktopDepth ?? 0) + 1;
+		pushState('', { ...page.state, cardTool: true, desktopDepth: depth });
+		toolEntry = depth;
+	}
+
+	function closeTool() {
+		tool = null;
+		const mine =
+			toolEntry !== null &&
+			page.state.cardTool === true &&
+			page.state.desktopDepth === toolEntry;
+		toolEntry = null;
+		if (mine) history.back();
+	}
+
+	// Back from the tool's entry closes it; the card stays.
+	$effect(() => {
+		if (!embedded) return;
+		const marked = page.state.cardTool === true;
+		untrack(() => {
+			if (marked || toolEntry === null) return;
+			toolEntry = null;
+			tool = null;
+		});
+	});
 
 	// ---------- Editors in a card (Back closes the editor, not the card) ----------
 
@@ -1008,6 +1055,7 @@
 		// A new tab shows its own content: the reader closes with the switch.
 		const closingReader = Boolean(readerItem) && tab !== activeTab;
 		if (embedded) {
+			if (tool) closeTool();
 			if (closingReader) embedded.onCloseItem();
 			activeTab = tab;
 			return;
@@ -1371,6 +1419,17 @@
 		const entityId = params.get('entity_id') ?? params.get('id');
 		if (view && TAB_ORDER.includes(view as WorkspaceTab)) activeTab = view as WorkspaceTab;
 		if (entityType && entityId) openEntity(entityType, entityId);
+		// Organize or Consolidate, forwarded from their old pages.
+		const toolKind = params.get('tool');
+		const runId = params.get('run');
+		if (toolKind === 'consolidate' && runId) openTool({ kind: 'consolidate', runId });
+		else if (toolKind === 'organize')
+			openTool({
+				kind: 'organize',
+				withId: params.get('with'),
+				ref: params.get('ref'),
+				history: params.get('history') === '1'
+			});
 	}
 
 	function handleWorkspacePopState() {
@@ -1565,7 +1624,12 @@
 				'entity',
 				'entity_id',
 				'id',
-				'share'
+				'share',
+				'tool',
+				'run',
+				'with',
+				'ref',
+				'history'
 			]);
 			applyArrivalParams(arrival);
 			pendingShareOpen = arrival.get('share') === '1';
@@ -1732,6 +1796,18 @@
 					{/if}
 					<ProjectWorkspaceOptionsMenu
 						bind:this={optionsMenu}
+						onOpenOrganize={embedded
+							? () =>
+									openTool({
+										kind: 'organize',
+										withId: null,
+										ref: null,
+										history: false
+									})
+							: undefined}
+						onOpenConsolidation={embedded
+							? (runId) => openTool({ kind: 'consolidate', runId })
+							: undefined}
 						{project}
 						{contextDocument}
 						{canEdit}
@@ -1867,7 +1943,23 @@
 		</div>
 	</header>
 
+	{#if tool}
+		<ErrorBoundary area="project-tool" context={{ projectId: project.id }}>
+			{#key tool}
+				<ProjectToolPanel
+					bind:this={toolPanel}
+					{tool}
+					projectId={project.id}
+					projectName={project.name || 'Project'}
+					childIds={(family?.children ?? []).map((child) => child.id)}
+					onClose={closeTool}
+					onOpenTool={openTool}
+				/>
+			{/key}
+		</ErrorBoundary>
+	{/if}
 	<main
+		hidden={Boolean(tool)}
 		class="mx-auto max-w-7xl px-2 sm:px-4 lg:px-6 {readingWide
 			? 'py-3'
 			: 'py-3 sm:py-5 lg:py-6'}"
@@ -1955,6 +2047,7 @@
 		>
 			<ReaderPanes
 				bind:this={panes}
+				pageLink={!embedded}
 				bind:chatOpen={readerChatOpen}
 				bind:chatScope={readerChatScope}
 				projectId={project.id}

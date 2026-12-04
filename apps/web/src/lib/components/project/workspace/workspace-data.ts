@@ -106,3 +106,16 @@ export type EmbeddedHost = {
 	/** Moves a doc or task to another project (the desktop's picker and confirm, with Undo). */
 	onMoveItem?: (item: { kind: 'document' | 'task'; id: string }, anchor: HTMLElement) => void;
 };
+
+/** A tool that opens inside a project's card, in place of the tabs (they were pages once). */
+export type ProjectTool =
+	| {
+			kind: 'organize';
+			/** The second project to move things into. */
+			withId: string | null;
+			/** `document:<id>` or `task:<id>`: the item to start moving. */
+			ref: string | null;
+			/** Open on History (a saved move's Undo after Organize closed). */
+			history: boolean;
+	  }
+	| { kind: 'consolidate'; runId: string };

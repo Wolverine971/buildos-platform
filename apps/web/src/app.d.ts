@@ -48,6 +48,8 @@ declare global {
 			desktopPeekPushed?: boolean;
 			/** A project card's editor (plan, milestone, risk…) is open: Back closes just it. */
 			cardEditor?: boolean;
+			/** A project card shows Organize or Consolidate: Back closes just it. */
+			cardTool?: boolean;
 		}
 		interface PageData {
 			user: User | null;

@@ -386,6 +386,71 @@ try {
 	await page.keyboard.press('Escape');
 	await page.waitForTimeout(600);
 
+	// Docs and tasks have no pages of their own: an old doc link opens it in the card.
+	const { data: docRow } = await admin
+		.from('onto_documents')
+		.select('id')
+		.eq('project_id', launch)
+		.eq('title', 'Launch plan')
+		.maybeSingle();
+	await freshPage();
+	await page.goto(`${base}/projects/${launch}/documents/${docRow?.id}`, {
+		waitUntil: 'domcontentloaded'
+	});
+	await page
+		.getByText('One email, one post, one video.')
+		.first()
+		.waitFor({ timeout: 60000 })
+		.catch(() => {});
+	await shot('7-old-doc-link');
+	check(
+		'old doc page opens the doc in the card',
+		page.url().includes(`open=document:${docRow?.id}`),
+		page.url()
+	);
+	check(
+		'the doc reads in the card',
+		await page.getByText('One email, one post, one video.').first().isVisible()
+	);
+	check(
+		'no "Page" link inside the card',
+		(await card.getByRole('link', { name: /^Page$/ }).count()) === 0
+	);
+	await page.keyboard.press('Escape');
+	await page.waitForTimeout(600);
+
+	// Organize opens inside the card from the ⋯ menu; Back and "← project" close it.
+	await card
+		.getByRole('button', { name: /Project options/ })
+		.first()
+		.click();
+	await page.getByRole('menuitem', { name: /Organize/ }).click();
+	let organizeHeading = card.getByRole('heading', { name: 'Organize', level: 1 });
+	await organizeHeading.waitFor({ timeout: 60000 });
+	await page.waitForTimeout(600);
+	await shot('8-organize');
+	check(
+		'Organize opens inside the card',
+		new URL(page.url()).pathname === '/projects',
+		page.url()
+	);
+	await page.goBack();
+	await page.waitForTimeout(800);
+	check('Back closes Organize', !(await organizeHeading.isVisible()));
+	check(
+		'the card stays after Back',
+		await card.getByRole('tab', { name: /Overview/ }).isVisible()
+	);
+
+	await freshPage();
+	await page.goto(`${base}/projects/${launch}/organize`, { waitUntil: 'domcontentloaded' });
+	organizeHeading = card.getByRole('heading', { name: 'Organize', level: 1 });
+	await organizeHeading.waitFor({ timeout: 60000 }).catch(() => {});
+	check('old Organize link opens it in the card', await organizeHeading.isVisible(), page.url());
+	await card.getByRole('button', { name: '← PPE · Spring Launch', exact: true }).click();
+	await page.waitForTimeout(800);
+	check('"← project" closes Organize', !(await organizeHeading.isVisible()));
+
 	await card.getByRole('tab', { name: /Nested/ }).click();
 	await page.waitForTimeout(400);
 	await shot('5-nested');

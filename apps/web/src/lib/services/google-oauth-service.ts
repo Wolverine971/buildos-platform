@@ -16,6 +16,7 @@ import {
 } from '@buildos/shared-agent-ops/calendar/google-calendar-credential.service';
 
 const LEGACY_REVOKE_TIMEOUT_MS = 5000;
+export const LEGACY_CALENDAR_STATE_TTL_MS = 10 * 60_000;
 
 export interface GoogleOAuthCredentials {
 	clientId?: string | null;
@@ -383,7 +384,7 @@ export class GoogleOAuthService {
 				parsed.nonce.length >= 32 &&
 				Number.isFinite(issuedAt) &&
 				ageMs >= -60_000 &&
-				ageMs <= 10 * 60_000
+				ageMs <= LEGACY_CALENDAR_STATE_TTL_MS
 			) {
 				return {
 					userId: parsed.userId,

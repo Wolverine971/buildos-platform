@@ -102,10 +102,7 @@ function byRecentActivity(projects: readonly DesktopProject[]): DesktopProject[]
 	for (const project of projects) {
 		const parentId = project.parent_project_id;
 		if (!parentId || !activity.has(parentId)) continue;
-		activity.set(
-			parentId,
-			Math.max(activity.get(parentId) ?? 0, time(project.updated_at))
-		);
+		activity.set(parentId, Math.max(activity.get(parentId) ?? 0, time(project.updated_at)));
 	}
 	return [...projects].sort(
 		(a, b) =>

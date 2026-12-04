@@ -29,7 +29,9 @@
 		secondaryProject = null,
 		relatedProjects = [],
 		initialRef = null,
-		initialHistory = false
+		initialHistory = false,
+		onClose,
+		onReopenHistory
 	}: {
 		project: OrganizeProject;
 		secondaryProject?: OrganizeProject | null;
@@ -37,7 +39,26 @@
 		initialRef?: OrganizeRef | null;
 		/** Open History on arrival (a saved-move toast's Undo used after leaving Organize). */
 		initialHistory?: boolean;
+		/**
+		 * Inside a project's card: "← project" closes Organize instead of navigating, after
+		 * the same "discard planned moves?" check a navigation gets.
+		 */
+		onClose?: () => void;
+		/** Inside a card: a saved move's Undo, used after Organize closed, reopens it on History. */
+		onReopenHistory?: () => void;
 	} = $props();
+	/** leaveUrl's stand-in when the card closes Organize (no address to go to). */
+	const CLOSE = 'organize:close';
+
+	/** Closes Organize in a card, asking first when moves are planned. */
+	export function requestClose() {
+		if (persistence.busy || persistence.uncertain) {
+			message = 'Finish checking the current request before leaving.';
+			return;
+		}
+		if (moves.length) leaveUrl = CLOSE;
+		else onClose?.();
+	}
 	let refreshedProject = $state.raw<OrganizeProject | null>(null);
 	let chosenProject = $state.raw<OrganizeProject | null>(null);
 	let moves = $state<OrganizeMove[]>([]);
@@ -456,8 +477,10 @@
 				label: 'Undo',
 				onClick: () => {
 					// After leaving Organize this view is gone; reopen it on History.
-					if (destroyed) void goto(historyUrl);
-					else void reviewUndo(receipt.batch_id);
+					if (destroyed) {
+						if (onReopenHistory) onReopenHistory();
+						else void goto(historyUrl);
+					} else void reviewUndo(receipt.batch_id);
 				}
 			}
 		});
@@ -479,6 +502,10 @@
 		picked = null;
 		moveRef = null;
 		drag.cancel();
+		if (target === CLOSE) {
+			onClose?.();
+			return;
+		}
 		leaving = true;
 		try {
 			await goto(target);
@@ -525,10 +552,18 @@
 >
 	<header class="mb-5 flex flex-wrap items-start justify-between gap-3">
 		<div>
-			<a
-				href={resolve('/projects/[id]', { id: project.id })}
-				class="text-sm text-muted-foreground hover:text-foreground">← {project.name}</a
-			>
+			{#if onClose}
+				<button
+					type="button"
+					class="text-sm text-muted-foreground hover:text-foreground"
+					onclick={requestClose}>← {project.name}</button
+				>
+			{:else}
+				<a
+					href={resolve('/projects/[id]', { id: project.id })}
+					class="text-sm text-muted-foreground hover:text-foreground">← {project.name}</a
+				>
+			{/if}
 			<h1 class="mt-2 text-2xl font-semibold tracking-tight text-foreground">Organize</h1>
 			<p class="mt-1 text-sm text-muted-foreground">Plan where your docs and tasks belong.</p>
 		</div>

@@ -44,7 +44,9 @@
 		onOpenBrief,
 		onOpenGraph,
 		onCalendarChanged,
-		calendarArrival = null
+		calendarArrival = null,
+		onOpenOrganize,
+		onOpenConsolidation
 	}: {
 		project: Project;
 		contextDocument: Document | null;
@@ -67,6 +69,9 @@
 		 * card instead of read from the address, which the card keeps clean.
 		 */
 		calendarArrival?: URLSearchParams | null;
+		/** In a card, Organize and Consolidate open inside it instead of as pages. */
+		onOpenOrganize?: () => void;
+		onOpenConsolidation?: (runId: string) => void;
 	} = $props();
 
 	let showMenu = $state(false);
@@ -105,7 +110,8 @@
 			const runId = body?.data?.run_id;
 			if (!response.ok || typeof runId !== 'string')
 				throw new Error(body?.error || 'Could not start consolidating.');
-			await goto(`/projects/${project.id}/consolidate/${runId}`);
+			if (onOpenConsolidation) onOpenConsolidation(runId);
+			else await goto(`/projects/${project.id}/consolidate/${runId}`);
 		} catch (error) {
 			toastService.error(
 				error instanceof Error ? error.message : 'Could not start consolidating.'
@@ -482,7 +488,8 @@
 				class="menu-item"
 				onclick={() => {
 					closeMenu(false);
-					void goto(`/projects/${project.id}/organize`);
+					if (onOpenOrganize) onOpenOrganize();
+					else void goto(`/projects/${project.id}/organize`);
 				}}
 			>
 				<Columns2 class="h-4 w-4 text-muted-foreground" />

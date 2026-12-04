@@ -1,17 +1,18 @@
 // apps/web/src/routes/projects/[id]/documents/[document_id]/+page.server.ts
 /**
- * A document's own page: the reader at full width beside the project's list.
- * Access, moved-document redirects and errors live in the shared loader.
+ * A document's old page. Everything lives in its project's card on /projects now, so this
+ * forwards there with the document open (`?open=document:<id>`). /projects finds the doc's
+ * current project itself (it may have moved) and says so when it can't be opened.
  */
 import type { PageServerLoad } from './$types';
-import { loadProjectItemPage } from '$lib/server/projects/project-item-page';
+import { error, redirect } from '@sveltejs/kit';
+import { isValidUUID } from '$lib/utils/operations/validation-utils';
+import { itemPopupLocation } from '$lib/server/projects/project-popup-location';
 
-export const load: PageServerLoad = ({ params, fetch, locals, url }) =>
-	loadProjectItemPage({
-		kind: 'document',
-		projectId: params.id,
-		itemId: params.document_id,
-		fetch,
-		locals,
-		url
-	});
+export const load: PageServerLoad = async ({ params, locals, url }) => {
+	const { user } = await locals.safeGetSession();
+	if (!user)
+		redirect(303, `/auth/login?redirect=${encodeURIComponent(url.pathname + url.search)}`);
+	if (!isValidUUID(params.id) || !isValidUUID(params.document_id)) error(400, 'Invalid link');
+	redirect(307, itemPopupLocation('document', params.document_id));
+};

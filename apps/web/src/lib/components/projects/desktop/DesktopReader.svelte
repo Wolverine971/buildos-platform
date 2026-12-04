@@ -962,16 +962,10 @@
 
 	// ---------- Shared ----------
 
-	// Goals have no page of their own yet; theirs is the project page.
+	// Everything lives in its project's card on /projects: this opens the item there (from
+	// Today, say). Inside a card the link is hidden; it would only reopen the same thing.
 	function fullPageHref(target: ReaderItem): string {
-		if (target.kind === 'document')
-			return resolve('/projects/[id]/documents/[document_id]', {
-				id: projectId,
-				document_id: target.id
-			});
-		if (target.kind === 'task')
-			return resolve('/projects/[id]/tasks/[task_id]', { id: projectId, task_id: target.id });
-		return resolve('/projects/[id]', { id: projectId });
+		return `${resolve('/projects')}?open=${target.kind}:${target.id}`;
 	}
 	const pageHref = $derived(fullPageHref(item));
 

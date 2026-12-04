@@ -9,7 +9,6 @@
 // The check runs alongside each page's own first read, so it adds no round
 // trip. Any failure (an older database, a network blip) means "no redirect":
 // the page then behaves exactly as it did before.
-import { redirect } from '@sveltejs/kit';
 import { isValidUUID } from '$lib/utils/operations/validation-utils';
 
 type RpcClient = {
@@ -40,20 +39,4 @@ export async function readMergedProjectDestination(
 	} catch {
 		return null;
 	}
-}
-
-/**
- * The same page under the destination: `/projects/{source}/documents/{id}?x`
- * becomes `/projects/{destination}/documents/{id}?x`. Items keep their ids in a
- * combine, so sub-pages stay valid.
- */
-export function mergedProjectLocation(url: URL, sourceId: string, destinationId: string): string {
-	const prefix = `/projects/${sourceId}`;
-	const rest = url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) : '';
-	return `/projects/${destinationId}${rest}${url.search}`;
-}
-
-/** Throws SvelteKit's redirect when the project was merged; temporary, since Undo can reverse it. */
-export function redirectIfMerged(destinationId: string | null, url: URL, sourceId: string): void {
-	if (destinationId) redirect(307, mergedProjectLocation(url, sourceId, destinationId));
 }

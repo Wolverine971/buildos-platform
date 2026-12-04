@@ -555,6 +555,7 @@
 
 	<ReaderPanes
 		bind:this={panes}
+		pageLink={false}
 		bind:chatOpen
 		bind:chatScope
 		bind:chatSession

@@ -1,10 +1,13 @@
-// apps/web/src/routes/auth/google/calendar-callback/+page.server.ts
 import { normalizeRedirectPath as safeRedirectPath } from '$lib/utils/auth-redirect';
-// apps/web/src/routes/auth/google/calendar-callback/+page.server.ts
+import { createHash } from 'node:crypto';
 import type { PageServerLoad } from './$types';
 import { env as privateEnv } from '$env/dynamic/private';
 import { isRedirect, redirect } from '@sveltejs/kit';
-import { GoogleOAuthService } from '$lib/services/google-oauth-service';
+import {
+	GoogleOAuthService,
+	LEGACY_CALENDAR_STATE_TTL_MS,
+	type CalendarAuthState
+} from '$lib/services/google-oauth-service';
 import { CalendarWebhookService } from '$lib/services/calendar-webhook-service';
 import { logServerError } from '$lib/server/error-tracking';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
@@ -25,6 +28,32 @@ import {
 export const config = {
 	maxDuration: 60
 };
+
+async function claimLegacyState(state: CalendarAuthState): Promise<boolean> {
+	// Key the signed nonce, so equivalent encodings of the same state share one claim.
+	const stateHash = createHash('sha256')
+		.update('legacy-calendar:')
+		.update(state.nonce)
+		.digest('hex');
+	const { data, error } = await createAdminSupabaseClient()
+		.from('calendar_oauth_states')
+		.upsert(
+			{
+				state_hash: stateHash,
+				user_id: state.userId,
+				nonce: state.nonce,
+				// This is a consumed legacy state. Only the multi-account exchange uses PKCE.
+				code_verifier: '',
+				created_at: new Date(state.issuedAt).toISOString(),
+				expires_at: new Date(state.issuedAt + LEGACY_CALENDAR_STATE_TTL_MS).toISOString(),
+				consumed_at: new Date().toISOString()
+			},
+			{ onConflict: 'state_hash', ignoreDuplicates: true }
+		)
+		.select('id');
+	if (error) throw new Error('Could not record Calendar OAuth state');
+	return data?.length === 1;
+}
 
 export const load: PageServerLoad = async ({
 	url,
@@ -221,8 +250,27 @@ export const load: PageServerLoad = async ({
 	// The provider error branch is still part of the OAuth transaction. Reject
 	// every callback with invalid state before logging or interpreting any
 	// model/provider-controlled query value.
-	if (!stateMatchesUser) {
-		console.error('State mismatch in calendar OAuth:', {
+	let stateClaimed = false;
+	if (decodedState && stateMatchesUser) {
+		try {
+			stateClaimed = await claimLegacyState(decodedState);
+		} catch {
+			await logServerError({
+				error: new Error('Calendar OAuth state store unavailable'),
+				...baseErrorContext,
+				operation: 'google_calendar_oauth_callback_state_claim',
+				severity: 'error'
+			});
+			throw redirect(
+				303,
+				buildCalendarRedirect(DEFAULT_REDIRECT_PATH, { error: 'invalid_state' })
+			);
+		}
+	}
+	if (!stateClaimed) {
+		const reason = stateMatchesUser ? 'state_already_used' : 'state_mismatch';
+		console.error('Calendar OAuth state rejected:', {
+			reason,
 			expected: user.id,
 			receivedStateUserId: stateUserId,
 			hasState: !!stateParam
@@ -235,7 +283,7 @@ export const load: PageServerLoad = async ({
 				severity: 'medium',
 				actorType: 'user',
 				actorUserId: user.id,
-				reason: 'state_mismatch',
+				reason,
 				...requestContext,
 				metadata: {
 					provider: 'google_calendar',
@@ -245,11 +293,12 @@ export const load: PageServerLoad = async ({
 			securityEventOptions
 		);
 		await logServerError({
-			error: new Error('Calendar OAuth state mismatch'),
+			error: new Error('Calendar OAuth state rejected'),
 			...baseErrorContext,
 			operation: 'google_calendar_oauth_callback_state_mismatch',
 			severity: 'warning',
 			metadata: {
+				reason,
 				expectedUserId: user.id,
 				receivedStateUserId: stateUserId,
 				hasState: Boolean(stateParam)

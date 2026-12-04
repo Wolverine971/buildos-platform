@@ -55,7 +55,13 @@ const SUMMARIES = [
 		document_count: 2,
 		next_step_short: '   '
 	}),
-	summary({ id: 'w', name: 'Workspace', kind: 'workspace', updated_at: ago(2), document_count: 3 }),
+	summary({
+		id: 'w',
+		name: 'Workspace',
+		kind: 'workspace',
+		updated_at: ago(2),
+		document_count: 3
+	}),
 	summary({ id: 'd', name: 'Delta', updated_at: ago(0.5), document_count: 0 })
 ];
 
@@ -150,7 +156,9 @@ describe('buildDesktopResponse', () => {
 	});
 
 	it('falls back like the website when the signals read failed', () => {
-		const projects = byId(buildDesktopResponse(reads({ signals: null, emojis: null })).projects);
+		const projects = byId(
+			buildDesktopResponse(reads({ signals: null, emojis: null })).projects
+		);
 
 		expect(projects.a).toMatchObject({
 			pulse: null,
