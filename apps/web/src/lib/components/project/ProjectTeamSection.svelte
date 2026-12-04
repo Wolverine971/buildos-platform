@@ -20,6 +20,7 @@
 	import { resolve } from '$app/paths';
 	import { onFirstSeen } from '$lib/attachments/on-first-seen';
 	import { staggerIn } from '$lib/attachments/stagger-in';
+	import Button from '$lib/components/ui/Button.svelte';
 	import { ChevronDown, MessageSquare, RefreshCw, UserPlus, Users } from '$lib/icons/lucide';
 	import { formatRelativeTime } from '$lib/utils/date-utils';
 	import { onReturnAfterAway } from '$lib/utils/return-refresh';
@@ -423,8 +424,8 @@
 
 {#if status === 'loading' && !team}
 	<section class="team-section" aria-busy="true" aria-label="Loading the team">
-		<div class="h-5 w-24 rounded bg-muted motion-safe:animate-pulse"></div>
-		<div class="mt-3 h-28 rounded-lg bg-muted/60 motion-safe:animate-pulse"></div>
+		<div class="h-5 w-24 animate-pulse rounded-md bg-muted"></div>
+		<div class="mt-3 h-28 animate-pulse rounded-md bg-muted"></div>
 	</section>
 {:else if status === 'error' && !team}
 	<section class="team-section" aria-labelledby="team-title">
@@ -435,10 +436,13 @@
 				Try again
 			</button>
 			{#if onShare}
-				<button type="button" class="share-button ml-auto" onclick={onShare}>
-					<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
-					{shareLabel}
-				</button>
+				<Button
+					variant="outline"
+					size="sm"
+					icon={UserPlus}
+					class="ml-auto"
+					onclick={onShare}>{shareLabel}</Button
+				>
 			{/if}
 		</p>
 	</section>
@@ -457,7 +461,7 @@
 	{@const windowDays = team.windowDays}
 	{#if phone.current}
 		<!-- Phones: one row first, the rest a tap away. -->
-		<section class="team-section" aria-labelledby="team-title">
+		<section class="team-section is-compact" aria-labelledby="team-title">
 			<div class="compact-card">
 				<div class="compact-head">
 					<button
@@ -624,8 +628,10 @@
 						{#if activityOpen}
 							<div id="team-compact-activity" class="cm-panel" bind:this={feedPanel}>
 								{@render feedBlock(team, windowDays)}
-								<button type="button" class="text-link" onclick={onSeeAllActivity}
-									>See all activity</button
+								<button
+									type="button"
+									class="ink-section-action"
+									onclick={onSeeAllActivity}>See all activity</button
 								>
 							</div>
 						{/if}
@@ -683,20 +689,19 @@
 				<div class="flex min-w-0 items-center gap-2">
 					<Users class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 					<h2 id="team-title" class="text-sm font-medium">Team</h2>
-					<span class="text-xs text-muted-foreground">
+					<span class="stamp text-xs text-muted-foreground">
 						{team.members.length}
 						{team.members.length === 1 ? 'person' : 'people'}
 					</span>
 				</div>
 				<div class="flex shrink-0 items-center gap-2">
-					<button type="button" class="text-link" onclick={onSeeAllActivity}
+					<button type="button" class="ink-section-action" onclick={onSeeAllActivity}
 						>See all activity</button
 					>
 					{#if onShare}
-						<button type="button" class="share-button" onclick={onShare}>
-							<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
-							{shareLabel}
-						</button>
+						<Button variant="outline" size="sm" icon={UserPlus} onclick={onShare}
+							>{shareLabel}</Button
+						>
 					{/if}
 				</div>
 			</header>
@@ -966,9 +971,15 @@
 {/snippet}
 
 <style>
+	/* Team is always the Overview's first section, right under the tab row, so it skips the
+	   line every later section draws above itself (the tab row already draws one). */
+	.team-section,
+	.team-solo {
+		min-width: 0;
+	}
+
 	.team-section {
 		container-type: inline-size;
-		min-width: 0;
 	}
 
 	/* Phone layout: one card, one row until opened. */
@@ -1025,7 +1036,7 @@
 	.avatar-sm {
 		height: 1.625rem;
 		width: 1.625rem;
-		font-size: 0.625rem;
+		font-size: 0.6875rem;
 		box-shadow: 0 0 0 2px hsl(var(--card));
 	}
 
@@ -1037,7 +1048,7 @@
 		height: 1.75rem;
 		width: 1.75rem;
 		flex-shrink: 0;
-		font-size: 0.625rem;
+		font-size: 0.6875rem;
 	}
 
 	.compact-sub {
@@ -1100,7 +1111,7 @@
 		align-items: center;
 		gap: 0.5rem;
 		padding: 0 0.75rem;
-		font-size: 0.8125rem;
+		font-size: 0.875rem;
 		text-align: left;
 	}
 
@@ -1109,22 +1120,15 @@
 	}
 
 	.compact-card :global(.chevron) {
-		transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: transform var(--motion-pop) var(--ease-out);
 	}
 
 	.compact-card :global(.chevron.is-open) {
 		transform: rotate(180deg);
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.compact-card :global(.chevron) {
-			transition: none;
-		}
-	}
-
 	.team-solo {
 		display: flex;
-		min-width: 0;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem;
@@ -1137,7 +1141,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
-		padding: 0 0.25rem 0.5rem;
+		padding: 0 0.25rem 0.75rem;
 	}
 
 	.since-line {
@@ -1149,7 +1153,7 @@
 		border-radius: 0.5rem;
 		background: hsl(var(--accent) / 0.06);
 		padding: 0.5rem 0.75rem;
-		font-size: 0.8125rem;
+		font-size: 0.875rem;
 		line-height: 1.5;
 		color: hsl(var(--muted-foreground));
 	}
@@ -1179,6 +1183,7 @@
 
 	.person {
 		display: grid;
+		min-height: 44px;
 		width: calc(100% + 1rem);
 		grid-template-columns: 2rem minmax(0, 1fr) auto;
 		align-items: center;
@@ -1187,7 +1192,7 @@
 		border-radius: 0.5rem;
 		padding: 0.5rem;
 		text-align: left;
-		transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: background-color var(--motion-hover) var(--ease-out);
 	}
 
 	.person:hover {
@@ -1233,7 +1238,7 @@
 		z-index: -1;
 		border: 1px solid hsl(var(--border));
 		border-radius: 9999px;
-		transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: background-color var(--motion-hover) var(--ease-out);
 	}
 
 	.filter-chip:hover {
@@ -1256,13 +1261,6 @@
 	.filter-chip:focus-visible::before {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 2px;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.person,
-		.filter-chip::before {
-			transition: none;
-		}
 	}
 
 	.avatar,
@@ -1318,9 +1316,9 @@
 	.ai-tag {
 		margin-top: 0.0625rem;
 		border: 1px solid hsl(var(--border-strong));
-		border-radius: 0.25rem;
+		border-radius: 4px;
 		padding: 0 0.25rem;
-		font-size: 0.625rem;
+		font-size: 0.6875rem;
 		font-weight: 700;
 		line-height: 1rem;
 		color: hsl(var(--muted-foreground));
@@ -1342,7 +1340,8 @@
 		height: 1.375rem;
 		width: 1.375rem;
 		margin-top: 0.0625rem;
-		font-size: 0.5625rem;
+		font-size: 0.6875rem;
+		letter-spacing: -0.02em;
 	}
 
 	.feed-open {
@@ -1350,7 +1349,7 @@
 		min-height: 2.75rem;
 		width: 100%;
 		margin-block: -0.6875rem;
-		border-radius: 0.25rem;
+		border-radius: 0.5rem;
 		text-align: left;
 		font-size: 0.875rem;
 	}
@@ -1389,8 +1388,8 @@
 		margin-left: 0.25rem;
 		white-space: nowrap;
 		border: 1px solid hsl(var(--border));
-		border-radius: 0.3125rem;
-		padding: 0 0.3125rem;
+		border-radius: 4px;
+		padding: 0 0.25rem;
 		font-size: 0.6875rem;
 		color: hsl(var(--muted-foreground));
 	}
@@ -1432,8 +1431,8 @@
 		display: block;
 		min-width: 0;
 		flex: 1;
-		border-radius: 0.375rem;
-		padding: 0.25rem 0.375rem;
+		border-radius: 0.5rem;
+		padding: 0.25rem 0.5rem;
 		text-align: left;
 	}
 
@@ -1448,7 +1447,7 @@
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 		overflow-wrap: anywhere;
-		font-size: 0.8125rem;
+		font-size: 0.875rem;
 		color: hsl(var(--foreground));
 	}
 
@@ -1495,7 +1494,7 @@
 		min-height: 44px;
 		align-items: center;
 		gap: 0.375rem;
-		border-radius: 0.375rem;
+		border-radius: 0.5rem;
 		padding: 0 0.25rem;
 		font-size: 0.75rem;
 		font-weight: 500;
@@ -1505,47 +1504,8 @@
 		text-underline-offset: 3px;
 	}
 
-	.share-button {
-		display: inline-flex;
-		min-height: 32px;
-		align-items: center;
-		gap: 0.375rem;
-		border-radius: 0.5rem;
-		border: 1px solid hsl(var(--border));
-		background: hsl(var(--card));
-		padding: 0 0.625rem;
-		font-size: 0.75rem;
-		font-weight: 500;
-		color: hsl(var(--foreground));
-		transition: background-color 120ms ease;
-	}
-
-	.share-button:hover {
-		background: hsl(var(--muted));
-	}
-
-	.share-button:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 2px;
-	}
-
-	@media (pointer: coarse) {
-		.share-button {
-			min-height: 44px;
-		}
-	}
-
 	.text-link:hover {
 		text-decoration-color: currentColor;
-	}
-
-	.feed-open:focus-visible,
-	.comment-open:focus-visible,
-	.text-link:focus-visible,
-	.post-button:focus-visible,
-	.feed-project:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 2px;
 	}
 
 	.compose input:focus-visible {

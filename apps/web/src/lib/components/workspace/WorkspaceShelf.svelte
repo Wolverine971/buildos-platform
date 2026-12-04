@@ -222,7 +222,7 @@
 			Unsorted <span class="section-count">{loading && !home ? '…' : items.length}</span>
 		</h2>
 		{#if (items.length || (loading && !home)) && !selecting}
-			<div class="filters" role="group" aria-label="Show">
+			<div class="ink-seg" role="group" aria-label="Show">
 				{#each FILTERS as { value, label } (value)}
 					<button
 						type="button"
@@ -231,7 +231,8 @@
 						disabled={(loading && !home) || (value !== 'all' && counts[value] === 0)}
 						onclick={() => (filter = value)}
 					>
-						{label}{#if value !== 'all' && counts[value]}<span class="n"
+						{label}{#if value !== 'all' && counts[value]}<span
+								class="stamp text-2xs font-normal text-muted-foreground"
 								>{counts[value]}</span
 							>{/if}
 					</button>
@@ -286,10 +287,11 @@
 						{/if}
 					</button>
 					{#if menuOpen}
-						<div class="menu" role="menu" aria-label="Unsorted items">
+						<div class="menu ink-menu" role="menu" aria-label="Unsorted items">
 							{#if items.length >= 3}
 								<button
 									type="button"
+									class="ink-menu-item"
 									role="menuitem"
 									disabled={refreshing}
 									onclick={() => {
@@ -307,6 +309,7 @@
 							{/if}
 							<button
 								type="button"
+								class="ink-menu-item"
 								role="menuitem"
 								onclick={() => {
 									menuOpen = false;
@@ -329,7 +332,7 @@
 	{#if loading && !home}
 		<div class="list-cards" role="status" aria-busy="true" aria-label="Loading unsorted items">
 			{#each ['w-2/3', 'w-5/6', 'w-1/2'] as titleWidth (titleWidth)}
-				<div class="wt-paper rounded-[10px]" aria-hidden="true">
+				<div class="wt-paper" aria-hidden="true">
 					<div class="grid gap-0.5 px-2.5 py-2 motion-safe:animate-pulse">
 						<div class="flex h-4 items-center gap-1">
 							<span class="size-3 rounded-sm bg-muted"></span>
@@ -414,7 +417,7 @@
 	}
 	.section-count {
 		margin-left: 4px;
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--font-mono);
 		font-size: 12px;
 		font-weight: 400;
 		font-variant-numeric: tabular-nums;
@@ -430,8 +433,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		min-height: 36px;
-		min-width: 36px;
+		min-height: 44px;
+		min-width: 44px;
 		justify-content: center;
 		padding: 0 8px;
 		border-radius: 8px;
@@ -442,6 +445,7 @@
 	@media (pointer: fine) {
 		.tool {
 			min-height: 28px;
+			min-width: 36px;
 		}
 		.tool.icon {
 			min-width: 28px;
@@ -451,105 +455,23 @@
 	.menu-wrap {
 		position: relative;
 	}
+	/* Panel and rows come from .ink-menu / .ink-menu-item; only place and width live here. */
 	.menu {
 		position: absolute;
 		top: calc(100% + 4px);
 		right: 0;
-		z-index: 30;
-		display: grid;
-		gap: 2px;
+		z-index: var(--z-popover);
 		min-width: 240px;
 		max-width: min(300px, calc(100vw - 48px));
-		border-radius: 12px;
-		border: 1px solid hsl(var(--border-strong));
-		background: hsl(var(--card));
-		padding: 4px;
-		box-shadow: 0 8px 24px hsl(0 0% 0% / 0.12);
-		animation: menu-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.menu button {
-		display: flex;
-		width: 100%;
-		min-height: 40px;
-		align-items: center;
-		gap: 10px;
-		border-radius: 8px;
-		padding: 6px 8px;
-		text-align: left;
-		font-size: 14px;
-		line-height: 18px;
-		color: hsl(var(--foreground));
-	}
-	.menu button:hover:not(:disabled),
-	.menu button:focus-visible {
-		background: hsl(var(--muted));
-		outline: none;
-	}
-	.menu button:disabled {
-		opacity: 0.5;
 	}
 	.menu .hint {
 		font-size: 12px;
 		line-height: 16px;
 		color: hsl(var(--muted-foreground));
 	}
-	@keyframes menu-in {
-		from {
-			opacity: 0;
-			transform: translateY(-4px);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.menu {
-			animation: none;
-		}
-	}
 	.tool:hover:not(:disabled) {
 		background: hsl(var(--muted));
 		color: hsl(var(--foreground));
-	}
-	.tool:focus-visible,
-	.filters button:focus-visible,
-	.member:focus-visible,
-	.more-btn:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
-	}
-	.filters {
-		display: inline-flex;
-		border-radius: 8px;
-		background: hsl(var(--muted));
-		padding: 2px;
-	}
-	.filters button {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		min-height: 36px;
-		padding: 0 8px;
-		border-radius: 6px;
-		font-size: 12px;
-		font-weight: 500;
-		color: hsl(var(--muted-foreground));
-	}
-	@media (pointer: fine) {
-		.filters button {
-			min-height: 28px;
-		}
-	}
-	.filters button.on {
-		background: hsl(var(--card));
-		color: hsl(var(--foreground));
-		box-shadow: var(--shadow-ink);
-	}
-	.filters button:disabled {
-		opacity: 0.45;
-	}
-	.n {
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 11px;
-		font-variant-numeric: tabular-nums;
-		color: hsl(var(--muted-foreground));
 	}
 	/* The Workspace pane beside the projects (tasker 159): a list, newest first. */
 	.list-cards {
@@ -559,17 +481,23 @@
 	}
 	.empty {
 		padding: 4px 0;
-		font-size: 13px;
+		font-size: 14px;
+		line-height: 20px;
 		color: hsl(var(--muted-foreground));
 	}
 	.more-btn {
 		justify-self: start;
-		min-height: 36px;
+		min-height: 44px;
 		padding: 0 8px;
 		border-radius: 8px;
 		font-size: 12px;
 		font-weight: 500;
 		color: hsl(var(--accent));
+	}
+	@media (pointer: fine) {
+		.more-btn {
+			min-height: 36px;
+		}
 	}
 	.groupings {
 		display: grid;
@@ -581,7 +509,6 @@
 		gap: 8px;
 		align-content: start;
 		padding: 16px;
-		border-radius: 12px;
 	}
 	.eyebrow {
 		display: inline-flex;
@@ -598,7 +525,8 @@
 		color: hsl(var(--foreground));
 	}
 	.why {
-		font-size: 13px;
+		font-size: 14px;
+		line-height: 20px;
 		color: hsl(var(--muted-foreground));
 	}
 	.members {
@@ -612,9 +540,14 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		text-align: left;
-		font-size: 13px;
+		font-size: 14px;
 		color: hsl(var(--foreground));
-		min-height: 28px;
+		min-height: 44px;
+	}
+	@media (pointer: fine) {
+		.member {
+			min-height: 28px;
+		}
 	}
 	.member::before {
 		content: '· ';

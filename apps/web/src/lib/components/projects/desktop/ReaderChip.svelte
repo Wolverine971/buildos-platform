@@ -7,6 +7,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { ChevronDown } from '$lib/icons/lucide';
+	import './desktop-colors.css';
 
 	let {
 		label,
@@ -79,7 +80,7 @@
 			<ChevronDown class="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
 		</button>
 		{#if open}
-			<div class="pop" role="dialog" aria-label={title}>
+			<div class="pop ink-menu" role="dialog" aria-label={title}>
 				{@render picker(close)}
 			</div>
 		{/if}
@@ -94,93 +95,58 @@
 		display: inline-flex;
 	}
 	.chip {
+		position: relative;
 		display: inline-flex;
 		max-width: 100%;
 		align-items: center;
 		gap: 4px;
 		min-height: 28px;
 		border-radius: 8px;
-		border: 1px solid hsl(var(--border));
+		border: 1px solid hsl(var(--border-strong));
 		padding: 2px 6px 2px 8px;
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--font-mono);
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 		color: hsl(var(--muted-foreground));
 		transition:
-			background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
 	button.chip:hover:not(:disabled),
 	button.chip[aria-expanded='true'] {
-		border-color: hsl(var(--border-strong));
 		background: hsl(var(--muted));
 		color: hsl(var(--foreground));
 	}
-	button.chip:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
+	/* Fingers get a 44px target; the chip looks the same. */
+	@media (pointer: coarse) {
+		button.chip::after {
+			content: '';
+			position: absolute;
+			inset: -8px 0;
+		}
 	}
+	/* A read-only fact: plain text, no frame. */
 	.chip.static {
 		min-height: 0;
+		border-color: hsl(var(--border));
 	}
 	.chip.empty {
 		border-style: dashed;
 	}
 	.chip.late {
-		color: hsl(var(--destructive));
+		color: hsl(var(--desk-overdue));
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.chip {
-			transition: none;
-		}
-	}
+	/* The panel and rows are .ink-menu / .ink-menu-item; this keeps the place and width. */
 	.pop {
 		position: absolute;
 		top: calc(100% + 4px);
 		left: 0;
-		z-index: 30;
-		display: grid;
-		gap: 2px;
+		z-index: var(--z-popover);
 		min-width: 200px;
 		max-width: min(280px, calc(100vw - 32px));
-		border-radius: 12px;
-		border: 1px solid hsl(var(--border-strong));
-		background: hsl(var(--card));
-		padding: 4px;
-		box-shadow: 0 8px 24px hsl(0 0% 0% / 0.12);
-		animation: pop 160ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	@keyframes pop {
-		from {
-			opacity: 0;
-			transform: translateY(-4px);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.pop {
-			animation: none;
-		}
 	}
 	/* The picker's rows, written by the reader. */
-	.pop :global(.opt) {
-		display: flex;
-		width: 100%;
-		min-height: 32px;
-		align-items: center;
-		gap: 8px;
-		border-radius: 8px;
-		padding: 4px 8px;
-		text-align: left;
-		font-size: 13px;
-		color: hsl(var(--foreground));
-	}
-	.pop :global(.opt:hover),
-	.pop :global(.opt:focus-visible) {
-		background: hsl(var(--muted));
-		outline: none;
-	}
 	.pop :global(.opt[aria-pressed='true']) {
 		font-weight: 500;
 	}
@@ -226,5 +192,11 @@
 		font-size: 13px;
 		color: hsl(var(--foreground));
 		color-scheme: light dark;
+	}
+	@media (pointer: coarse) {
+		.pop :global(.pick-day .set),
+		.pop :global(input[type='date']) {
+			min-height: 44px;
+		}
 	}
 </style>

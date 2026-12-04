@@ -102,8 +102,12 @@ export function extractSearchResultCount(toolName: string, result: unknown): num
 	if (!key) return null;
 	if (!result || typeof result !== 'object') return 0;
 	const record = result as Record<string, unknown>;
+	// A sub-project search also carries its parent's matches (parent-project-search.ts):
+	// a search that found them in the parent did find something.
+	const parent = record.parent_project as { results?: unknown } | null | undefined;
+	const parentRows = parent && Array.isArray(parent.results) ? parent.results.length : 0;
 	const rows = record[key];
-	if (Array.isArray(rows)) return rows.length;
+	if (Array.isArray(rows)) return rows.length + parentRows;
 	const fallback = record.total_returned ?? record.total;
-	return typeof fallback === 'number' ? fallback : 0;
+	return (typeof fallback === 'number' ? fallback : 0) + parentRows;
 }

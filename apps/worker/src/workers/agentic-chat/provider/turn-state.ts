@@ -27,6 +27,7 @@ import {
 	buildMutationBatch,
 	buildRoundToolPattern,
 	buildWriteLedger,
+	collectEntityTitles,
 	describePendingCleanupItems,
 	doesToolExecutionRequireUserAction,
 	extractContextShiftPayload,
@@ -1477,7 +1478,8 @@ export class ProviderTurnState implements ToolRoundStreamState {
 			buildCleanupManifest({
 				contract: this.requestExpectation,
 				toolExecutions: this.turnToolExecutions
-			})
+			}),
+			collectEntityTitles(this.turnToolExecutions)
 		);
 	}
 

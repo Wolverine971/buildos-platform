@@ -817,6 +817,8 @@ export function workspaceItemKindLabel(kind: 'note' | 'doc' | 'task'): string {
 }
 
 /** "Plus 2 docs filed inside them." (they move with their folder doc), or null. */
-export function workspaceNestedLine(nested: number): string | null {
-	return nested > 0 ? `Plus ${plural(nested, 'doc')} filed inside them.` : null;
+export function workspaceNestedLine(nested: number, itemCount = 2): string | null {
+	return nested > 0
+		? `Plus ${plural(nested, 'doc')} filed inside ${itemCount === 1 ? 'it' : 'them'}.`
+		: null;
 }

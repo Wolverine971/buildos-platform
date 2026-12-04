@@ -59,6 +59,29 @@
 	--shadow-ink-strong: 0 4px 12px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
 	--shadow-ink-inner: inset 0 1px 2px rgba(0, 0, 0, 0.05);
 
+	/* Motion: one curve, four speeds. hover = color/background fades and press feedback;
+	   pop = menus and popovers appearing; enter = cards and panels arriving; panel = sheets
+	   and panes sliding or resizing. Reduced motion is handled once, in app.css. */
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+	--motion-hover: 150ms;
+	--motion-pop: 160ms;
+	--motion-enter: 180ms;
+	--motion-panel: 300ms;
+
+	/* The stamp face: counts, dates and IDs (same stack as .stamp and .micro-label). */
+	--font-mono:
+		ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+	/* Scrim behind sheets and dialogs: always darkens, in both themes. */
+	--scrim: rgba(0, 0, 0, 0.5);
+
+	/* Layers, low to high. The top nav sits at 100; Modal and its menus at 9999. */
+	--z-dock: 40;
+	--z-popover: 50;
+	--z-hovercard: 60;
+	--z-sheet: 200;
+	--z-drag: 300;
+
 	/* Bench & sheet: the app frame is a darker bench; each page is a lighter sheet lying
 	   on it, held apart by a crisp edge and a small contact shadow. */
 	--bench: 40 9% 90%;
@@ -120,6 +143,8 @@
 	--shadow-ink: 0 1px 2px rgba(0, 0, 0, 0.2), 0 2px 4px rgba(0, 0, 0, 0.15);
 	--shadow-ink-strong: 0 4px 12px rgba(0, 0, 0, 0.3), 0 2px 4px rgba(0, 0, 0, 0.2);
 	--shadow-ink-inner: inset 0 1px 2px rgba(0, 0, 0, 0.15);
+
+	--scrim: rgba(0, 0, 0, 0.7);
 
 	/* Dark bench & sheet */
 	--bench: 30 5% 7%;
@@ -618,7 +643,10 @@
 	transition:
 		transform 100ms ease,
 		opacity 100ms ease,
-		box-shadow 100ms ease;
+		box-shadow 100ms ease,
+		color var(--motion-hover) var(--ease-out),
+		background-color var(--motion-hover) var(--ease-out),
+		border-color var(--motion-hover) var(--ease-out);
 	transform: translateY(0);
 }
 
@@ -634,6 +662,136 @@
 
 /* Motion: ink-in/ink-out animations live in tailwind.config.js
    (animation + keyframes) — single source of truth. */
+
+/* Menu: every popover menu shares one panel and one row. The panel pops in; position,
+   width and layer stay with the component. Rows are 44px for fingers, 36px for a mouse. */
+.ink-menu {
+	display: grid;
+	gap: 2px;
+	padding: 4px;
+	border-radius: 0.75rem;
+	border: 1px solid hsl(var(--border));
+	background: hsl(var(--card));
+	box-shadow: var(--shadow-ink-strong);
+	animation: ink-menu-pop var(--motion-pop) var(--ease-out);
+}
+
+.ink-menu-item {
+	display: flex;
+	width: 100%;
+	min-height: 44px;
+	align-items: center;
+	gap: 0.625rem;
+	padding: 0.375rem 0.625rem;
+	border-radius: 0.5rem;
+	text-align: left;
+	font-size: 0.875rem;
+	line-height: 1.25rem;
+	color: hsl(var(--foreground));
+	transition: background-color var(--motion-hover) var(--ease-out);
+}
+
+@media (pointer: fine) {
+	.ink-menu-item {
+		min-height: 36px;
+	}
+}
+
+.ink-menu-item:hover:not(:disabled),
+.ink-menu-item[aria-checked='true'] {
+	background: hsl(var(--muted));
+}
+
+.ink-menu-item:focus-visible {
+	outline: 2px solid hsl(var(--ring));
+	outline-offset: -2px;
+}
+
+.ink-menu-item:disabled {
+	opacity: 0.5;
+}
+
+@keyframes ink-menu-pop {
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+}
+
+/* Section action: the quiet "see all / open" link in a section header. Muted 12px text,
+   a soft fill on hover, 44px to tap. */
+.ink-section-action {
+	display: inline-flex;
+	min-height: 44px;
+	flex-shrink: 0;
+	align-items: center;
+	border-radius: 0.5rem;
+	padding: 0 0.75rem;
+	font-size: 0.75rem;
+	font-weight: 500;
+	color: hsl(var(--muted-foreground));
+	transition:
+		background-color var(--motion-hover) var(--ease-out),
+		color var(--motion-hover) var(--ease-out);
+}
+
+.ink-section-action:hover {
+	background: hsl(var(--muted) / 0.5);
+	color: hsl(var(--foreground));
+}
+
+/* Segmented switch: a muted track with the chosen segment raised as a small card.
+   Mark the chosen button with aria-pressed="true" (or aria-selected / .on). */
+.ink-seg {
+	display: inline-flex;
+	gap: 2px;
+	padding: 2px;
+	border-radius: 0.5rem;
+	background: hsl(var(--muted));
+}
+
+.ink-seg > button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 44px;
+	padding: 0 12px;
+	border-radius: 6px;
+	font-size: 0.75rem;
+	font-weight: 600;
+	color: hsl(var(--muted-foreground));
+	transition:
+		color var(--motion-hover) var(--ease-out),
+		background-color var(--motion-hover) var(--ease-out);
+}
+
+@media (pointer: fine) {
+	.ink-seg > button {
+		min-height: 30px;
+	}
+}
+
+.ink-seg > button:hover:not(:disabled) {
+	color: hsl(var(--foreground));
+}
+
+.ink-seg > button[aria-pressed='true'],
+.ink-seg > button[aria-selected='true'],
+.ink-seg > button.on {
+	background: hsl(var(--card));
+	color: hsl(var(--foreground));
+	box-shadow: var(--shadow-ink);
+}
+
+.ink-seg > button:focus-visible {
+	outline: 2px solid hsl(var(--ring));
+	outline-offset: 1px;
+}
+
+.ink-seg > button:disabled {
+	opacity: 0.45;
+}
 
 /* ============================================
    Utility Classes

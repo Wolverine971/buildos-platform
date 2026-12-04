@@ -131,7 +131,11 @@ function receiptOf(ctx: Ctx, fields: Partial<ProjectMoveReceiptV1>): ProjectMove
 		source_project_id: ctx.payload.source.id,
 		target_project_id: ctx.payload.target.id,
 		batch_id: fields.batch_id ?? null,
-		moved: fields.moved ?? 0
+		moved: fields.moved ?? 0,
+		...(fields.items !== undefined ? { items: fields.items } : {}),
+		...(fields.nested_documents !== undefined
+			? { nested_documents: fields.nested_documents }
+			: {})
 	};
 }
 
@@ -182,7 +186,12 @@ export const projectMoveHandler: ProposalCardHandler<ProjectMoveProposalPayloadV
 				return settled<DecideActionResult>(
 					'applied',
 					null,
-					receiptOf(ctx, { batch_id: moved.batch_id, moved: moved.moved })
+					receiptOf(ctx, {
+						batch_id: moved.batch_id,
+						moved: moved.moved,
+						items: view.items.length,
+						nested_documents: view.nested_documents
+					})
 				);
 			}
 		};

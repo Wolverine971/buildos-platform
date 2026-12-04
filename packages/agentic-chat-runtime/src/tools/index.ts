@@ -21,6 +21,7 @@ export * from './ontology-explore';
 export * from './ontology-reads';
 export * from './ontology-search';
 export * from './ontology-search-ranking';
+export * from './parent-project-search';
 export * from './ontology-structure-reads';
 export * from './ontology-task-detail';
 export * from './ontology-task-documents';

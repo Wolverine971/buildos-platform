@@ -2,7 +2,8 @@
 <!--
 	The quick confirm after a drop, and the "Move to…" list that replaces dragging
 	(keyboard, touch, or by choice). Anchored beside the drop target on wide
-	screens, a bottom sheet on phones. Enter confirms, Esc cancels.
+	screens, a bottom sheet below 768px (where the dock is a bottom strip). Enter confirms,
+	Esc cancels.
 -->
 <script lang="ts" module>
 	import type { ProjectListSummary } from '../project-list';
@@ -36,6 +37,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { LayoutGrid, LoaderCircle } from '$lib/icons/lucide';
+	import Button from '$lib/components/ui/Button.svelte';
 	import DesktopTile from './DesktopTile.svelte';
 
 	let {
@@ -60,7 +62,8 @@
 	let height = $state(0);
 	let viewportWidth = $state(1024);
 	let viewportHeight = $state(768);
-	const sheet = $derived(viewportWidth < 640);
+	// A bottom sheet at the same width the dock becomes a bottom strip (below 768px).
+	const sheet = $derived(viewportWidth < 768);
 
 	const position = $derived.by(() => {
 		if (sheet || !anchor || !width) {
@@ -135,7 +138,7 @@
 />
 
 <div
-	class="fixed inset-0 z-[70] {sheet ? 'bg-foreground/20' : ''}"
+	class="fixed inset-0 z-[var(--z-sheet)] {sheet ? 'bg-[color:var(--scrim)]' : ''}"
 	role="presentation"
 	onpointerdown={onCancel}
 ></div>
@@ -143,7 +146,7 @@
 	bind:this={panel}
 	bind:offsetWidth={width}
 	bind:offsetHeight={height}
-	class="fixed z-[71] grid gap-3 border border-border bg-card p-4 shadow-ink-strong tx tx-frame tx-weak
+	class="fixed z-[calc(var(--z-sheet)+1)] grid gap-3 border border-border bg-card p-4 shadow-ink-strong tx tx-frame tx-weak
 		{sheet
 		? 'inset-x-0 bottom-0 rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom,0px))]'
 		: 'w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl'}"
@@ -187,29 +190,29 @@
 		{/if}
 		<div class="mt-1 flex items-center justify-end gap-2">
 			<span
-				class="mr-auto hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex"
+				class="mr-auto hidden items-center gap-1 text-xs text-muted-foreground md:inline-flex"
 			>
 				<kbd>Enter</kbd><kbd>Esc</kbd>
 			</span>
-			<button
-				type="button"
-				class="min-h-9 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground pressable hover:bg-muted"
+			<Button
+				variant="outline"
+				size="sm"
+				class="[@media(pointer:fine)]:min-h-9"
 				onclick={onCancel}
 			>
 				Cancel
-			</button>
-			<button
-				type="button"
+			</Button>
+			<Button
+				variant="primary"
+				size="sm"
 				data-primary
-				class="inline-flex min-h-9 items-center gap-2 rounded-lg border border-accent bg-accent px-3 text-sm font-medium text-accent-foreground pressable disabled:cursor-not-allowed disabled:opacity-50"
+				class="[@media(pointer:fine)]:min-h-9"
 				disabled={!canConfirm}
+				loading={view.busy}
 				onclick={onConfirm}
 			>
-				{#if view.busy}<LoaderCircle
-						class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
-					/>{/if}
 				{view.cta}
-			</button>
+			</Button>
 		</div>
 	{:else}
 		<div class="-mx-2 grid max-h-[min(26rem,65dvh)] gap-0.5 overflow-y-auto px-1 py-0.5">
@@ -217,7 +220,7 @@
 				<button
 					type="button"
 					data-option
-					class="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none {option.indent
+					class="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors hover:bg-muted focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none [@media(pointer:fine)]:min-h-9 {option.indent
 						? 'pl-8'
 						: ''}"
 					disabled={Boolean(option.reason)}
@@ -249,7 +252,7 @@
 		border-radius: 4px;
 		border: 1px solid hsl(var(--border-strong));
 		padding: 0 4px;
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--font-mono);
 		font-size: 11px;
 		line-height: 16px;
 		color: hsl(var(--muted-foreground));

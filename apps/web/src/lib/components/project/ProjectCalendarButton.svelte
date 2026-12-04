@@ -56,7 +56,7 @@
 		variant="outline"
 		size="sm"
 		icon={Calendar}
-		class="rounded-lg shadow-none max-sm:px-2"
+		class="max-sm:px-2"
 		title="Open {calendar.name}"
 		onclick={onOpen}
 	>
@@ -77,7 +77,7 @@
 		variant="outline"
 		size="sm"
 		icon={CalendarPlus}
-		class="rounded-lg shadow-none max-sm:px-2"
+		class="max-sm:px-2"
 		title="Put this project's dates on a calendar"
 		onclick={onCreate}
 	>

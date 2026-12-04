@@ -16,9 +16,10 @@
 	import { goto, invalidate, preloadCode } from '$app/navigation';
 	import { invalidateKeepingState } from '$lib/utils/invalidate-keeping-state';
 	import { onMount } from 'svelte';
-	import { CheckCircle2, Clock, UserPlus, XCircle } from '$lib/icons/lucide';
+	import { CheckCircle2, ChevronDown, Clock, Sun, UserPlus, XCircle } from '$lib/icons/lucide';
 	import DashboardBriefWidget from './DashboardBriefWidget.svelte';
 	import TodayChip from './TodayChip.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
 	import type { DailyBrief } from '$lib/types/daily-brief';
 	import type { DataMutationSummary } from '$lib/components/agent/agent-chat.types';
 	import { briefChatSessionStore } from '$lib/stores/briefChatSession.store';
@@ -57,8 +58,12 @@
 		modalOpen?: boolean;
 		/** Placement of the chip line inside the parent grid. */
 		class?: string;
-		/** Below lg, short chip labels: the row shares its line with Calendar and New. */
+		/**
+		 * Below lg, fold the chips behind one "Today" button (placed by `toggleClass`) that
+		 * sums them up; tapping it shows the chips where `class` puts them.
+		 */
 		compact?: boolean;
+		toggleClass?: string;
 	};
 
 	let {
@@ -68,8 +73,14 @@
 		onrefresh,
 		modalOpen = $bindable(false),
 		class: className = '',
-		compact = false
+		compact = false,
+		toggleClass = ''
 	}: Props = $props();
+
+	/** Folded Today button: the chips are showing. */
+	let todayOpen = $state(false);
+	/** From the brief chip, for the folded button's summary. */
+	let briefPriorities = $state<number | null>(null);
 
 	const performance = createDashboardPerformanceTracker({ enabled: browser });
 
@@ -327,14 +338,51 @@
 </script>
 
 <div class="contents">
+	{#if compact}
+		<!-- One button that sums up the day; the chips show under it when tapped. -->
+		<button
+			type="button"
+			class="today-toggle lg:hidden {toggleClass}"
+			aria-expanded={todayOpen}
+			aria-controls="today-chips"
+			onclick={() => (todayOpen = !todayOpen)}
+		>
+			<Sun class="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+			<span class="shrink-0 font-medium text-foreground">Today</span>
+			{#if briefPriorities}
+				<span class="truncate text-muted-foreground"
+					>{briefPriorities} {briefPriorities === 1 ? 'priority' : 'priorities'}</span
+				>
+			{/if}
+			{#if overdueTasks && overdueTasks > 0}
+				<!-- Gray like the overdue chip: a count, not an alarm. -->
+				<span class="today-pill late text-2xs">{overdueTasks} late</span>
+			{/if}
+			{#if actionableInvites.length > 0}
+				<span class="today-pill text-2xs"
+					>{actionableInvites.length}
+					{actionableInvites.length === 1 ? 'invite' : 'invites'}</span
+				>
+			{/if}
+			<ChevronDown
+				class="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none {todayOpen
+					? 'rotate-180'
+					: ''}"
+				aria-hidden="true"
+			/>
+		</button>
+	{/if}
 	<div
-		class="flex min-w-0 flex-wrap items-center gap-2 {className}"
+		id="today-chips"
+		class="flex min-w-0 flex-wrap items-center gap-2 {className} {compact && !todayOpen
+			? 'max-lg:hidden'
+			: ''}"
 		role="group"
 		aria-label="Today"
 	>
 		<DashboardBriefWidget
 			{user}
-			{compact}
+			bind:priorityCount={briefPriorities}
 			onviewbrief={handleViewBrief}
 			onpreloadbrief={preloadBriefModals}
 		/>
@@ -376,7 +424,7 @@
 				</p>
 				<a
 					href="/invites"
-					class="shrink-0 rounded-sm text-xs font-semibold text-accent underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					class="-my-2 inline-flex min-h-11 shrink-0 items-center rounded-sm text-xs font-semibold text-accent underline-offset-2 hover:underline [@media(pointer:fine)]:my-0 [@media(pointer:fine)]:min-h-0"
 				>
 					Review all &rarr;
 				</a>
@@ -420,25 +468,28 @@
 								{/if}
 							</p>
 							<div class="flex items-center gap-1.5">
-								<button
-									type="button"
+								<!-- 44px for fingers, compact for a mouse. -->
+								<Button
+									variant="primary"
+									size="sm"
+									icon={CheckCircle2}
 									onclick={() => acceptInvite(invite)}
 									disabled={inviteActionId === invite.invite_id}
-									class="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground shadow-ink pressable transition-colors hover:bg-accent/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-60"
+									class="px-2.5 text-xs [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1"
 								>
-									<CheckCircle2 class="h-3 w-3" />
 									{invite.status === 'declined' ? 'Accept anyway' : 'Accept'}
-								</button>
+								</Button>
 								{#if invite.status === 'pending'}
-									<button
-										type="button"
+									<Button
+										variant="outline"
+										size="sm"
+										icon={XCircle}
 										onclick={() => declineInvite(invite)}
 										disabled={inviteActionId === invite.invite_id}
-										class="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground shadow-ink pressable transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-60"
+										class="px-2.5 text-xs [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1"
 									>
-										<XCircle class="h-3 w-3" />
 										Decline
-									</button>
+									</Button>
 								{/if}
 							</div>
 						</div>
@@ -475,3 +526,41 @@
 		onClose={handleOverdueClose}
 	/>
 {/if}
+
+<style>
+	.today-toggle {
+		display: flex;
+		min-height: 2.75rem;
+		min-width: 0;
+		align-items: center;
+		gap: 0.5rem;
+		border: 1px solid hsl(var(--border));
+		/* Same corner as the Today chips it folds. */
+		border-radius: 0.75rem;
+		background: hsl(var(--card));
+		padding: 0 0.75rem;
+		font-size: 0.75rem;
+		text-align: left;
+		transition: background-color var(--motion-hover) var(--ease-out);
+	}
+
+	.today-toggle:hover {
+		background: hsl(var(--muted));
+	}
+
+	.today-pill {
+		flex-shrink: 0;
+		border-radius: 9999px;
+		background: hsl(var(--accent) / 0.12);
+		padding: 0.0625rem 0.4375rem;
+		font-weight: 600;
+		color: hsl(var(--accent));
+	}
+
+	/* The overdue chip's look (card, hairline border, plain text), so it stays visible on hover. */
+	.today-pill.late {
+		background: hsl(var(--card));
+		box-shadow: inset 0 0 0 1px hsl(var(--border));
+		color: hsl(var(--foreground));
+	}
+</style>

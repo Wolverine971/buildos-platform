@@ -216,6 +216,33 @@ try {
 					await toggle.waitFor({ timeout: 20000 });
 					await page.waitForTimeout(1500);
 					await page.screenshot({ path: `${shotPrefix}-${label}-phone-top.png` });
+					if (label === 'owner') {
+						// The folded Today button and the tab row's magnifier, each opened.
+						const today = page.locator('button[aria-controls="today-chips"]');
+						check(
+							'phone: one Today button with a project open',
+							await today.isVisible()
+						);
+						await today.click();
+						await page.waitForTimeout(400);
+						check(
+							'phone: Today opens to the brief',
+							await page.getByRole('group', { name: 'Today' }).isVisible()
+						);
+						await page.screenshot({ path: `${shotPrefix}-owner-phone-today.png` });
+						await today.click();
+						const search = page.getByRole('button', { name: /^Search goals/ });
+						await search.click();
+						await page.waitForTimeout(400);
+						check(
+							'phone: magnifier opens the search box, focused',
+							await page
+								.getByRole('combobox')
+								.evaluate((el) => el === document.activeElement)
+						);
+						await page.screenshot({ path: `${shotPrefix}-owner-phone-search.png` });
+						await page.getByRole('button', { name: 'Close search' }).click();
+					}
 					await section.screenshot({ path: `${shotPrefix}-${label}-phone.png` });
 					check(
 						`${label}: phone row starts closed`,
@@ -225,7 +252,10 @@ try {
 					await page.waitForTimeout(500);
 					await section.screenshot({ path: `${shotPrefix}-${label}-phone-open.png` });
 					const other = label === 'owner' ? mate.name : owner.name;
-					await section.getByRole('button', { name: new RegExp(other) }).first().click();
+					await section
+						.getByRole('button', { name: new RegExp(other) })
+						.first()
+						.click();
 					await section.getByRole('button', { name: /Recent activity/ }).click();
 					await page.waitForTimeout(600);
 					await section.screenshot({
@@ -239,7 +269,9 @@ try {
 					.getByRole('heading', { name: 'Team', exact: true })
 					.waitFor({ timeout: 20000 })
 					.catch(async (error) => {
-						await page.screenshot({ path: `${shotPrefix}-${label}-${name}-FAILED.png` });
+						await page.screenshot({
+							path: `${shotPrefix}-${label}-${name}-FAILED.png`
+						});
 						console.log('at', page.url());
 						throw error;
 					});

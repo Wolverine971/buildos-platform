@@ -67,7 +67,7 @@
 <div
 	bind:offsetWidth={width}
 	bind:offsetHeight={height}
-	class="pointer-events-none fixed z-[60] grid w-[19rem] max-w-[calc(100vw-2rem)] gap-2 rounded-xl border border-border bg-card p-4 shadow-ink-strong tx tx-frame tx-weak"
+	class="pointer-events-none fixed z-[var(--z-hovercard)] grid w-[19rem] max-w-[calc(100vw-2rem)] gap-2 rounded-xl border border-border bg-card p-4 shadow-ink-strong tx tx-frame tx-weak"
 	style:left="{position.left}px"
 	style:top="{position.top}px"
 	style:visibility={width ? 'visible' : 'hidden'}
@@ -78,7 +78,7 @@
 			{project.name}
 		</span>
 		{#if look?.pulse}
-			<span class="pulse pulse-{look.pulse}"
+			<span class="pulse desk-pulse-{look.pulse}"
 				><i class="pulse-dot"></i>{PULSE_META[look.pulse].label}</span
 			>
 		{/if}
@@ -94,7 +94,7 @@
 	{#if look}
 		<DesktopTaskMix mix={look.mix} />
 	{/if}
-	<p class="font-mono text-xs tabular-nums text-muted-foreground">
+	<p class="stamp text-xs text-muted-foreground">
 		{project.document_count}
 		{project.document_count === 1 ? 'doc' : 'docs'} · status {PROJECT_STATE_META[
 			projectState
@@ -124,7 +124,7 @@
 </div>
 
 <style>
-	/* The pulse is quiet text behind a dot in the tile's frame color. */
+	/* The pulse is quiet text behind a dot in the tile's frame color (--c, from desk-pulse-*). */
 	.pulse {
 		display: inline-flex;
 		flex: none;
@@ -139,17 +139,5 @@
 		height: 8px;
 		border-radius: 99px;
 		background: hsl(var(--c));
-	}
-	.pulse-moving {
-		--c: var(--desk-moving);
-	}
-	.pulse-shaping {
-		--c: var(--desk-shaping);
-	}
-	.pulse-quiet {
-		--c: var(--desk-quiet);
-	}
-	.pulse-parked {
-		--c: var(--desk-parked);
 	}
 </style>

@@ -11,16 +11,14 @@
 <script lang="ts">
 	import { LoaderCircle } from '$lib/icons/lucide';
 
-	type Tone = 'default' | 'warning' | 'danger' | 'dashed' | 'quiet';
+	/** default: plain chip. danger: red icon (brief failed). dashed: an offer, not a status. */
+	type Tone = 'default' | 'danger' | 'dashed';
 
 	type Props = {
 		icon: any;
 		label: string;
 		/** Muted text after the label, e.g. "3 priorities". */
 		detail?: string;
-		/** Shown instead of label/detail below lg, where the row is tight ("Brief" "5"). */
-		shortLabel?: string;
-		shortDetail?: string;
 		tone?: Tone;
 		/** Overrides the tone's icon color (e.g. the brief's sun). */
 		iconClass?: string;
@@ -48,8 +46,6 @@
 		icon: Icon,
 		label,
 		detail,
-		shortLabel,
-		shortDetail,
 		tone = 'default',
 		iconClass,
 		trailingIcon: TrailingIcon,
@@ -70,33 +66,23 @@
 
 	const toneClass: Record<Tone, string> = {
 		default: 'border-border bg-card text-foreground',
-		warning: 'border-border bg-card text-foreground',
 		danger: 'border-border bg-card text-foreground',
-		dashed: 'border-border bg-transparent text-foreground',
-		quiet: 'border-transparent bg-transparent text-muted-foreground'
-	};
-	const interactiveToneClass: Record<Tone, string> = {
-		default: 'hover:bg-muted',
-		warning: 'hover:bg-muted',
-		danger: 'hover:bg-muted',
-		dashed: 'hover:bg-muted',
-		quiet: 'hover:bg-muted hover:text-foreground'
+		dashed: 'border-dashed border-border bg-transparent text-foreground'
 	};
 	const iconToneClass: Record<Tone, string> = {
 		default: 'text-muted-foreground',
-		warning: 'text-destructive',
 		danger: 'text-destructive',
-		dashed: 'text-muted-foreground',
-		quiet: 'text-muted-foreground'
+		dashed: 'text-muted-foreground'
 	};
 
 	const baseClass =
 		'group inline-flex min-h-11 [@media(pointer:fine)]:min-h-8 max-w-full shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors';
+	// Focus uses the app's default outline ring.
 	const interactiveClass =
-		'pressable focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-60 disabled:pointer-events-none';
+		'pressable hover:bg-muted disabled:opacity-60 disabled:pointer-events-none';
 
 	const chipClass = $derived(
-		`${baseClass} ${toneClass[tone]} ${href || onclick ? `${interactiveClass} ${interactiveToneClass[tone]}` : ''} ${className}`
+		`${baseClass} ${toneClass[tone]} ${href || onclick ? interactiveClass : ''} ${className}`
 	);
 	const resolvedIconClass = $derived(
 		`h-3.5 w-3.5 shrink-0 ${iconClass ?? iconToneClass[tone]} ${spin ? 'animate-spin motion-reduce:animate-none' : ''}`
@@ -109,28 +95,12 @@
 	{:else}
 		<Icon class={resolvedIconClass} />
 	{/if}
-	{#if shortLabel !== undefined}
-		<span class="truncate lg:hidden">{shortLabel}</span>
-		{#if shortDetail}
-			<span class="truncate font-normal text-muted-foreground lg:hidden">{shortDetail}</span>
-		{/if}
-		<span class="truncate max-lg:hidden">{label}</span>
-		{#if detail}
-			<span class="truncate font-normal text-muted-foreground max-lg:hidden">{detail}</span>
-		{/if}
-	{:else}
-		<span class="truncate">{label}</span>
-		{#if detail}
-			<span class="truncate font-normal text-muted-foreground">{detail}</span>
-		{/if}
+	<span class="truncate">{label}</span>
+	{#if detail}
+		<span class="truncate font-normal text-muted-foreground">{detail}</span>
 	{/if}
 	{#if TrailingIcon}
-		<TrailingIcon
-			class="h-3 w-3 shrink-0 text-muted-foreground {shortLabel !== undefined
-				? 'max-lg:hidden'
-				: ''}"
-			aria-label={trailingLabel}
-		/>
+		<TrailingIcon class="h-3 w-3 shrink-0 text-muted-foreground" aria-label={trailingLabel} />
 	{/if}
 {/snippet}
 

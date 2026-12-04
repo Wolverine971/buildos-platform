@@ -153,14 +153,28 @@ describe('Move card: Choose', () => {
 		expect(f.deps.moveWorkspaceItems).toHaveBeenCalledTimes(1);
 	});
 
-	it('answers 409 with the fresh view when the folder changed, and claims nothing', async () => {
-		const f = fixture({ nested: 6 });
+	it('answers 409 with the fresh view when the folder changed, then moves and reports what moved', async () => {
+		const f = fixture({ nested: 6, live: [ITEMS[0]!] });
 		const result = await resolveProposalCard({ ...f.base, choice: 'apply', seenDigest: SEEN });
 		expect(result).toMatchObject({ ok: false, status: 409, code: 'PREVIEW_CHANGED' });
 		const details = (result as { details?: any }).details;
 		expect(details.view.nested_documents).toBe(6);
 		expect(f.effects()).toHaveLength(0);
 		expect(f.deps.moveWorkspaceItems).not.toHaveBeenCalled();
+
+		const second = await resolveProposalCard({
+			...f.base,
+			choice: 'apply',
+			seenDigest: details.digest
+		});
+		// The card first showed 2 items and 7 nested docs; say what actually moved.
+		expect(second).toMatchObject({
+			ok: true,
+			resolution: { outcome: 'applied', receipt: { items: 1, nested_documents: 6 } },
+			description: {
+				text: 'Moved 1 item and the 6 docs inside it to Wayne Strategies'
+			}
+		});
 	});
 
 	it('settles as stale when the destination is gone or the items already left', async () => {

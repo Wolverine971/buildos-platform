@@ -34,7 +34,7 @@
 		uid: string;
 	} = $props();
 
-	const nestedLine = $derived(workspaceNestedLine(nestedDocuments));
+	const nestedLine = $derived(workspaceNestedLine(nestedDocuments, items.length));
 </script>
 
 <div

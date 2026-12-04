@@ -109,12 +109,14 @@
 			<FileText class="h-3.5 w-3.5" />
 		{/if}
 	</span>
-	<span class={['title', { done }]}>
+	<span class={['title line-clamp-2', { done }]}>
 		{#each titleParts as part, index (index)}
 			{#if part.mark}<mark>{part.text}</mark>{:else}{part.text}{/if}
 		{/each}
 	</span>
-	<span class="when">{relativeDay(item.updated_at)}</span>
+	<span class="when stamp whitespace-nowrap text-2xs text-muted-foreground"
+		>{relativeDay(item.updated_at)}</span
+	>
 	<span class="sub">
 		{#if showWhere}
 			<span class={['where', { ws: item.in_workspace }]}>{whereLabel(item)}</span>
@@ -125,7 +127,7 @@
 				· {due}{/if}</span
 		>
 		{#if snippet.length}
-			<span class="snippet"
+			<span class="snippet line-clamp-2"
 				>“{#each snippet as part, index (index)}{#if part.mark}<mark>{part.text}</mark
 						>{:else}{part.text}{/if}{/each}”</span
 			>
@@ -149,7 +151,10 @@
 	.row:first-child {
 		border-top: 0;
 	}
-	.row:hover,
+	/* Plain hover is the shared row hover; the orange tint marks only the keyboard pick. */
+	.row:hover {
+		background: hsl(var(--muted) / 0.5);
+	}
 	.row.active {
 		background: hsl(var(--accent) / 0.08);
 	}
@@ -164,12 +169,7 @@
 	}
 	.title {
 		min-width: 0;
-		overflow: hidden;
 		overflow-wrap: anywhere;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
 		font-size: 14px;
 		font-weight: 500;
 		line-height: 20px;
@@ -180,10 +180,6 @@
 	}
 	.when {
 		padding-top: 2px;
-		font-size: 11px;
-		color: hsl(var(--muted-foreground));
-		white-space: nowrap;
-		font-variant-numeric: tabular-nums;
 	}
 	.sub {
 		grid-column: 2 / 4;
@@ -208,12 +204,7 @@
 	.snippet {
 		flex-basis: 100%;
 		min-width: 0;
-		overflow: hidden;
 		overflow-wrap: anywhere;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
 	}
 	mark {
 		background: hsl(var(--warning) / 0.28);

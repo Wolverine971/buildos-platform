@@ -58,6 +58,29 @@
 	--shadow-ink-strong: 0 4px 12px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
 	--shadow-ink-inner: inset 0 1px 2px rgba(0, 0, 0, 0.05);
 
+	/* Motion: one curve, four speeds. hover = color/background fades and press feedback;
+	   pop = menus and popovers appearing; enter = cards and panels arriving; panel = sheets
+	   and panes sliding or resizing. Reduced motion is handled once, in app.css. */
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+	--motion-hover: 150ms;
+	--motion-pop: 160ms;
+	--motion-enter: 180ms;
+	--motion-panel: 300ms;
+
+	/* The stamp face: counts, dates and IDs (same stack as .stamp and .micro-label). */
+	--font-mono:
+		ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+	/* Scrim behind sheets and dialogs: always darkens, in both themes. */
+	--scrim: rgba(0, 0, 0, 0.5);
+
+	/* Layers, low to high. The top nav sits at 100; Modal and its menus at 9999. */
+	--z-dock: 40;
+	--z-popover: 50;
+	--z-hovercard: 60;
+	--z-sheet: 200;
+	--z-drag: 300;
+
 	/* Bench & sheet: the app frame is a darker bench; each page is a lighter sheet lying
 	   on it, held apart by a crisp edge and a small contact shadow. */
 	--bench: 40 9% 90%;
@@ -119,6 +142,8 @@
 	--shadow-ink: 0 1px 2px rgba(0, 0, 0, 0.2), 0 2px 4px rgba(0, 0, 0, 0.15);
 	--shadow-ink-strong: 0 4px 12px rgba(0, 0, 0, 0.3), 0 2px 4px rgba(0, 0, 0, 0.2);
 	--shadow-ink-inner: inset 0 1px 2px rgba(0, 0, 0, 0.15);
+
+	--scrim: rgba(0, 0, 0, 0.7);
 
 	/* Dark bench & sheet */
 	--bench: 30 5% 7%;

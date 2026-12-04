@@ -85,11 +85,13 @@
 		<section class="best" aria-label="Best match">
 			<header class="best-head">
 				<Sparkles class="h-3.5 w-3.5" />
-				<span class="micro">Best match</span>
+				<span class="micro-label text-accent">Best match</span>
 				{#if bestWaiting}<span class="hint">Reading what you meant…</span>{/if}
 			</header>
 			{#if bestWaiting}
-				<div class="skeleton" aria-hidden="true"><i></i><i class="short"></i></div>
+				<div class="skeleton" aria-hidden="true">
+					<i class="animate-pulse"></i><i class="short animate-pulse"></i>
+				</div>
 			{:else}
 				<div class="list">
 					{#each groups.best.slice(0, limits.best) as item (findItemKey(item))}
@@ -108,8 +110,8 @@
 	{#each sections as section (section.key)}
 		<section class="group" aria-label={section.label}>
 			<h3 class="group-head">
-				<span class="micro">{section.label}</span>
-				<span class="count">{section.list.length}</span>
+				<span class="micro-label">{section.label}</span>
+				<span class="stamp text-2xs">{section.list.length}</span>
 			</h3>
 			<div class="list">
 				{#each shown(section.key, section.list) as item (findItemKey(item))}
@@ -131,7 +133,7 @@
 	{/each}
 
 	{#if search.failed && settled}
-		<p class="hint">Search didn’t load. Try again in a moment.</p>
+		<p class="quiet">Search didn’t load. Try again in a moment.</p>
 	{:else if settled && total === 0 && !bestWaiting}
 		<div class="none">
 			<p>
@@ -145,7 +147,7 @@
 			{/if}
 		</div>
 	{:else if !settled && total === 0}
-		<p class="hint">Searching…</p>
+		<p class="quiet">Searching…</p>
 	{/if}
 </div>
 
@@ -155,17 +157,11 @@
 		gap: 14px;
 		min-width: 0;
 	}
-	.micro {
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 11px;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-	}
 	.list {
 		display: grid;
 		overflow: hidden;
 		border: 1px solid hsl(var(--border));
-		border-radius: 10px;
+		border-radius: 12px;
 		background: hsl(var(--card));
 	}
 	.group {
@@ -179,15 +175,10 @@
 		padding: 0 2px;
 		color: hsl(var(--muted-foreground));
 	}
-	.count {
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 11px;
-		font-variant-numeric: tabular-nums;
-	}
 	.best {
 		overflow: hidden;
 		border: 1px solid hsl(var(--accent) / 0.35);
-		border-radius: 10px;
+		border-radius: 12px;
 		background: hsl(var(--card));
 	}
 	.best .list {
@@ -204,11 +195,15 @@
 		color: hsl(var(--accent));
 	}
 	.hint {
+		margin-left: 2px;
 		font-size: 12px;
 		color: hsl(var(--muted-foreground));
 	}
-	.best-head .hint {
-		margin-left: 2px;
+	/* "Searching…" and "didn't load": the same quiet line as the empty Workspace list. */
+	.quiet {
+		font-size: 14px;
+		line-height: 20px;
+		color: hsl(var(--muted-foreground));
 	}
 	.skeleton {
 		display: flex;
@@ -222,34 +217,18 @@
 		height: 9px;
 		border-radius: 4px;
 		background: hsl(var(--muted));
-		animation: pulse 1.1s ease-in-out infinite;
 	}
 	.skeleton i.short {
 		max-width: 110px;
 	}
-	@keyframes pulse {
-		50% {
-			opacity: 0.45;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.skeleton i {
-			animation: none;
-		}
-	}
 	.more {
 		justify-self: start;
-		min-height: 36px;
+		min-height: 44px;
 		padding: 0 4px;
 		border-radius: 8px;
 		font-size: 12px;
 		font-weight: 600;
 		color: hsl(var(--accent));
-	}
-	.more:focus-visible,
-	.save:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
 	}
 	.none {
 		display: grid;
@@ -257,11 +236,11 @@
 		justify-items: start;
 		padding: 14px;
 		border: 1px dashed hsl(var(--border-strong, var(--border)));
-		border-radius: 10px;
-		font-size: 13px;
+		border-radius: 12px;
+		font-size: 14px;
 	}
 	.save {
-		min-height: 36px;
+		min-height: 44px;
 		padding: 0 12px;
 		border: 1px solid hsl(var(--border-strong, var(--border)));
 		border-radius: 8px;
@@ -272,5 +251,11 @@
 	}
 	.save:hover {
 		background: hsl(var(--muted));
+	}
+	@media (pointer: fine) {
+		.more,
+		.save {
+			min-height: 36px;
+		}
 	}
 </style>

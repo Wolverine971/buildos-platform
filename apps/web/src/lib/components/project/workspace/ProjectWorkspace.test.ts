@@ -837,6 +837,39 @@ describe('ProjectWorkspace edge states', () => {
 		expect(screen.getByRole('tabpanel', { name: 'Overview' })).toBeInTheDocument();
 	});
 
+	it('folds search into a magnifier at the end of the tabs on phones', async () => {
+		vi.stubGlobal(
+			'matchMedia',
+			vi.fn((query: string) => ({
+				matches: query.includes('max-width: 767px') || query.includes('max-width: 639px'),
+				media: query,
+				onchange: null,
+				addEventListener: vi.fn(),
+				removeEventListener: vi.fn(),
+				addListener: vi.fn(),
+				removeListener: vi.fn(),
+				dispatchEvent: vi.fn()
+			}))
+		);
+		render(ProjectWorkspace, {
+			props: { data: projectData({ goals: goals(1) }) as any }
+		});
+
+		const toggle = await screen.findByRole('button', {
+			name: 'Search goals, plans, milestones'
+		});
+		expect(screen.queryByPlaceholderText('Search goals, plans, milestones')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Add to this project' })).toBeInTheDocument();
+
+		await fireEvent.click(toggle);
+		const input = await screen.findByPlaceholderText('Search goals, plans, milestones');
+		expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await waitFor(() => expect(input).toHaveFocus());
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+		expect(screen.queryByPlaceholderText('Search goals, plans, milestones')).toBeNull();
+	});
+
 	it('restores the original project options without crowding the header', async () => {
 		render(ProjectWorkspace, {
 			props: {

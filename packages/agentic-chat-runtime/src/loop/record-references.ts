@@ -1,3 +1,4 @@
+// packages/agentic-chat-runtime/src/loop/record-references.ts
 import { buildRecordHref } from '@buildos/shared-types';
 
 type RecordKind = 'project' | 'task' | 'document';
@@ -56,7 +57,8 @@ export function collectRecordReferences(payload: unknown, toolName: string): Rec
 			ownKind === 'project' && typeof id === 'string' && UUID.test(id) ? id : ownProject;
 		for (const [key, child] of Object.entries(record)) {
 			if (COLLECTIONS[key]) visit(child, COLLECTIONS[key], parentProject, depth + 1);
-			else if (['data', 'results', 'matches', 'entities'].includes(key))
+			// parent_project: a sub-project search's matches in its parent (parent-project-search.ts).
+			else if (['data', 'results', 'matches', 'entities', 'parent_project'].includes(key))
 				visit(child, undefined, parentProject, depth + 1);
 		}
 	}

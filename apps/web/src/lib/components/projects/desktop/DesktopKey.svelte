@@ -24,7 +24,7 @@
 				class="inline-flex items-center gap-1.5"
 				title="{PULSE_META[pulse].label}: {PULSE_META[pulse].rule}"
 			>
-				<i class="swatch pulse-{pulse}"></i>{PULSE_META[pulse].label}
+				<i class="swatch desk-pulse-{pulse}"></i>{PULSE_META[pulse].label}
 			</span>
 		{/each}
 	</span>
@@ -40,13 +40,15 @@
 					? 'Backlog: no date yet, or blocked'
 					: TASK_BUCKET_LABEL[bucket]}
 			>
-				<i class="bar {bucket}"></i>{TASK_BUCKET_LABEL[bucket].toLowerCase()}
+				<i class="bar desk-task-{bucket}"></i>{TASK_BUCKET_LABEL[bucket].toLowerCase()}
 			</span>
 		{/each}
 	</span>
 	<!-- Phones swap the bar for a red count in the tile's corner. -->
 	<span class="due-key font-medium text-foreground">Tasks</span>
-	<span class="due-key inline-flex items-center gap-1.5"><i class="due">3</i>overdue</span>
+	<span class="due-key inline-flex items-center gap-1.5"
+		><i class="desk-overdue-count desk-overdue-count-sm">3</i>overdue</span
+	>
 </div>
 
 <style>
@@ -59,48 +61,11 @@
 		background: hsl(var(--card));
 		background-image: linear-gradient(hsl(var(--c) / 0.24), hsl(var(--c) / 0.24));
 	}
-	.pulse-moving {
-		--c: var(--desk-moving);
-	}
-	.pulse-shaping {
-		--c: var(--desk-shaping);
-	}
-	.pulse-quiet {
-		--c: var(--desk-quiet);
-	}
-	.pulse-parked {
-		--c: var(--desk-parked);
-	}
 	.bar {
 		display: inline-block;
 		width: 12px;
 		height: 4px;
 		border-radius: 2px;
-	}
-	.overdue {
-		background: hsl(var(--desk-overdue));
-	}
-	.in_progress {
-		background: hsl(var(--desk-in-progress));
-	}
-	.scheduled {
-		background: hsl(var(--desk-scheduled));
-	}
-	.backlog {
-		background: hsl(var(--desk-backlog));
-	}
-	.due {
-		display: inline-grid;
-		place-items: center;
-		min-width: 16px;
-		height: 16px;
-		padding: 0 4px;
-		border-radius: 99px;
-		background: hsl(var(--destructive));
-		color: hsl(var(--destructive-foreground));
-		font-size: 10px;
-		font-style: normal;
-		font-weight: 600;
 	}
 	.due-key {
 		display: none;

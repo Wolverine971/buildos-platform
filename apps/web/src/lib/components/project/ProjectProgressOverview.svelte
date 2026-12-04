@@ -300,13 +300,13 @@
 					<TrendingUp class="h-4 w-4" />
 				{/if}
 			</span>
-			<h2 id="project-progress-title" class="text-base font-medium">Progress</h2>
+			<h2 id="project-progress-title" class="text-sm font-medium">Progress</h2>
 			<!-- The counts sit beside the title so the whole status reads as one line. -->
 			<span class="progress-summary">{summaryText}</span>
 		</div>
 		<button
 			type="button"
-			class="open-tasks pressable"
+			class="ink-section-action"
 			aria-label={`Open tasks. ${summaryText}`}
 			onclick={onOpenTasks}
 		>
@@ -434,11 +434,12 @@
 		color: hsl(var(--success));
 	}
 
+	/* Same header rule as every Overview section: a line above, 16px, then the title row. */
 	.trajectory-surface {
 		container-type: inline-size;
 		min-width: 0;
-		border-bottom: 1px solid hsl(var(--border));
-		padding: 0.25rem 0 1rem;
+		border-top: 1px solid hsl(var(--border));
+		padding-top: 1rem;
 	}
 
 	.trajectory-header {
@@ -447,7 +448,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
-		padding: 0 0.25rem 0.5rem;
+		padding: 0 0.25rem 0.75rem;
 	}
 
 	.trajectory-status {
@@ -461,28 +462,11 @@
 
 	.progress-summary {
 		min-width: 0;
-		font-size: 0.8125rem;
+		font-size: 0.75rem;
 		line-height: 1.5;
 		color: hsl(var(--muted-foreground));
 		font-variant-numeric: tabular-nums;
 		overflow-wrap: anywhere;
-	}
-
-	.open-tasks {
-		display: inline-flex;
-		min-height: 44px;
-		flex-shrink: 0;
-		align-items: center;
-		border-radius: 0.5rem;
-		padding: 0 0.75rem;
-		font-size: 0.75rem;
-		font-weight: 500;
-		color: hsl(var(--foreground));
-		transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-
-	.open-tasks:hover {
-		background: hsl(var(--muted) / 0.5);
 	}
 
 	.progress-bar {
@@ -507,7 +491,7 @@
 	.progress-line {
 		margin-top: 0.5rem;
 		padding: 0 0.25rem;
-		font-size: 0.8125rem;
+		font-size: 0.875rem;
 		line-height: 1.5;
 		color: hsl(var(--muted-foreground));
 		font-variant-numeric: tabular-nums;
@@ -516,7 +500,7 @@
 
 	.next-milestone {
 		display: inline;
-		border-radius: 0.25rem;
+		border-radius: 0.5rem;
 		font: inherit;
 		color: hsl(var(--foreground));
 		text-align: left;
@@ -531,13 +515,6 @@
 
 	.next-milestone:hover {
 		text-decoration-color: currentColor;
-	}
-
-	.open-tasks:focus-visible,
-	.next-milestone:focus-visible,
-	.timeline-button:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 2px;
 	}
 
 	.timeline-section {
@@ -625,12 +602,5 @@
 	.timeline-dot-attention {
 		border-color: hsl(var(--destructive) / 0.6);
 		color: hsl(var(--destructive));
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.open-tasks,
-		.timeline-button {
-			transition: none;
-		}
 	}
 </style>

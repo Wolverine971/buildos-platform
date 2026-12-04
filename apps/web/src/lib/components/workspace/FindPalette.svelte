@@ -73,14 +73,7 @@
 	}
 </script>
 
-<Modal
-	isOpen={open}
-	onClose={close}
-	size="md"
-	ariaLabel="Find anything"
-	showCloseButton={false}
-	customClasses="find-palette"
->
+<Modal isOpen={open} onClose={close} size="md" ariaLabel="Find anything" showCloseButton={false}>
 	{#snippet header()}
 		<div class="input-row">
 			<Search class="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -166,27 +159,31 @@
 		appearance: none;
 	}
 	.esc {
-		min-height: 32px;
+		min-height: 44px;
+		min-width: 44px;
 		padding: 0 8px;
 		border: 1px solid hsl(var(--border));
 		border-radius: 6px;
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--font-mono);
 		font-size: 11px;
 		color: hsl(var(--muted-foreground));
 	}
+	@media (pointer: fine) {
+		.esc {
+			min-height: 32px;
+			min-width: 0;
+		}
+	}
 	.esc:hover {
 		color: hsl(var(--foreground));
-	}
-	.esc:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
 	}
 	.body {
 		min-height: 120px;
 		padding: 12px 14px 14px;
 	}
 	.empty {
-		font-size: 13px;
+		font-size: 14px;
+		line-height: 20px;
 		color: hsl(var(--muted-foreground));
 	}
 	.keys {
@@ -204,7 +201,7 @@
 		border: 1px solid hsl(var(--border));
 		border-bottom-width: 2px;
 		border-radius: 4px;
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--font-mono);
 		font-size: 11px;
 	}
 </style>

@@ -37,11 +37,17 @@
 		 * widget looks it up itself, as on the Projects page).
 		 */
 		initialBrief?: TodayBriefChip | null;
-		/** Below lg the chip shortens to "Brief 5" (the Today row shares a line with a project). */
-		compact?: boolean;
+		/** Out: today's priority count once a brief is ready, else null (the folded Today button). */
+		priorityCount?: number | null;
 	}
 
-	let { user, onviewbrief, onpreloadbrief, initialBrief, compact = false }: Props = $props();
+	let {
+		user,
+		onviewbrief,
+		onpreloadbrief,
+		initialBrief,
+		priorityCount: priorityCountOut = $bindable(null)
+	}: Props = $props();
 
 	function getInitialTimezone(): string {
 		return browser ? user?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
@@ -67,6 +73,10 @@
 				}
 			: seedChip
 	);
+
+	$effect(() => {
+		priorityCountOut = chip ? chip.priority_count : null;
+	});
 	let error = $state<string | null>(null);
 	let userTimezone = $state(getInitialTimezone());
 	let hasInitialized = $state(false);
@@ -257,7 +267,6 @@
 	<TodayChip
 		icon={Sun}
 		label="Today's brief"
-		shortLabel={compact ? 'Brief' : undefined}
 		ariaLabel="Loading today's brief"
 		class="[&>span]:rounded [&>span]:bg-muted [&>span]:text-transparent motion-safe:[&>span]:animate-pulse"
 	/>
@@ -266,7 +275,6 @@
 		icon={LoaderCircle}
 		spin
 		label="Generating brief"
-		shortLabel={compact ? 'Brief' : undefined}
 		detail="{progress}%"
 		title={statusMessage}
 	/>
@@ -287,11 +295,6 @@
 		detail={priorityCount > 0
 			? `${priorityCount} ${priorityCount === 1 ? 'priority' : 'priorities'}`
 			: undefined}
-		shortLabel={compact ? 'Brief' : undefined}
-		shortDetail={compact && priorityCount > 0 ? `${priorityCount}` : undefined}
-		ariaLabel={compact
-			? `Today's brief${priorityCount > 0 ? `, ${priorityCount} ${priorityCount === 1 ? 'priority' : 'priorities'}` : ''}`
-			: undefined}
 		trailingIcon={chip.audio_ready ? Volume2 : undefined}
 		trailingLabel="Audio narration ready"
 		title="Open today's brief"
@@ -303,7 +306,6 @@
 		icon={Sun}
 		tone="dashed"
 		label="Generate brief"
-		shortLabel={compact ? 'Brief' : undefined}
 		title="See what matters today — so nothing slips"
 		onclick={generateBrief}
 	/>

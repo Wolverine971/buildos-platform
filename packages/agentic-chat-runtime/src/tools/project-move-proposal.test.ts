@@ -32,6 +32,9 @@ const CHILD_B = id(32);
 const PINNED = id(33);
 const TASK = id(34);
 const ELSEWHERE = id(35);
+const SHARED = id(36);
+const LOG = id(37);
+const NOTES_FOLDER = id(38);
 const NOW = new Date('2026-12-03T22:00:00.000Z');
 
 type Row = Record<string, unknown>;
@@ -48,8 +51,14 @@ const project = (projectId: string, name: string, extra: Row = {}): Row => ({
 
 const PROJECTS: Row[] = [
 	project(CADRE, 'The Cadre', {
+		shared_folder_document_id: SHARED,
 		doc_structure: {
-			root: [{ id: FOLDER, children: [{ id: CHILD_A }, { id: CHILD_B }] }, { id: PINNED }]
+			root: [
+				{ id: FOLDER, children: [{ id: CHILD_A }, { id: CHILD_B }] },
+				{ id: PINNED },
+				{ id: SHARED },
+				{ id: NOTES_FOLDER, children: [{ id: LOG }] }
+			]
 		}
 	}),
 	project(WAYNE, 'Wayne Strategies'),
@@ -73,7 +82,10 @@ const DOCUMENTS: Row[] = [
 	doc(CHILD_A, 'Billionaires'),
 	doc(CHILD_B, 'Sprints'),
 	doc(PINNED, 'START HERE', { type_key: 'document.context.start_here' }),
-	doc(ELSEWHERE, 'Other project doc', { project_id: WAYNE })
+	doc(ELSEWHERE, 'Other project doc', { project_id: WAYNE }),
+	doc(SHARED, 'Shared with sub-projects'),
+	doc(NOTES_FOLDER, 'Notes'),
+	doc(LOG, 'Thinking log', { type_key: 'document.context.thinking_log' })
 ];
 
 const TASKS: Row[] = [
@@ -182,7 +194,7 @@ describe('propose_move_to_project', () => {
 		]);
 		expect(payload.nested_documents).toBe(2);
 		expect(card!.message).toContain(
-			'move "DJ Pew Pew content (Instagram)" and the 2 docs inside it from The Cadre to Wayne Strategies'
+			'move “DJ Pew Pew content (Instagram)” and the 2 docs inside it from The Cadre to Wayne Strategies'
 		);
 		// The web resolver re-checks the card against the tool's own arguments.
 		expect(proposalCardSpec('project_move').argumentsMatch(args, payload)).toBe(true);
@@ -261,6 +273,21 @@ describe('propose_move_to_project', () => {
 				})
 			)
 		).toBe('items_not_in_source');
+	});
+
+	// The Organize mover refuses these at click time, so no card is offered for them.
+	it('blocks a move that would carry the shared folder or a pinned doc inside a folder', async () => {
+		const shared = await proposeMoveToProject(context(), {
+			items: [{ entity: 'document', id: SHARED }],
+			destination_project_id: WAYNE
+		});
+		expect(blockedCode(shared)).toBe('pinned_document_inside');
+		const nested = await proposeMoveToProject(context(), {
+			items: [{ entity: 'document', id: NOTES_FOLDER }],
+			destination_project_id: WAYNE
+		});
+		expect(blockedCode(nested)).toBe('pinned_document_inside');
+		expect(parseProposalCardNonCardResult(nested)?.message).toContain('“Thinking log”');
 	});
 
 	it('needs a source outside a project chat, and a card host', async () => {

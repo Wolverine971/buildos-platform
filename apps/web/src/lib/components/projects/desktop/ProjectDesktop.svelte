@@ -1534,13 +1534,14 @@
 		{#if loose}
 			{#if !searching}
 				<div class="switch-row">
-					<div class="switch" role="group" aria-label="Show">
+					<div class="ink-seg" role="group" aria-label="Show">
 						<button
 							type="button"
 							aria-pressed={show === 'workspace'}
 							onclick={() => setShow('workspace')}
 						>
-							Unsorted{#if looseCount !== null}<span class="n">{looseCount}</span
+							Unsorted{#if looseCount !== null}<span class="n stamp text-2xs"
+									>{looseCount}</span
 								>{/if}
 						</button>
 						<button
@@ -1548,7 +1549,7 @@
 							aria-pressed={show === 'projects'}
 							onclick={() => setShow('projects')}
 						>
-							Projects<span class="n"
+							Projects<span class="n stamp text-2xs"
 								>{loadingCount === null ? tiles.length : '…'}</span
 							>
 						</button>
@@ -1641,7 +1642,7 @@
 					<section class="grid gap-2">
 						<button
 							type="button"
-							class="section-title flex min-h-9 items-center gap-1.5 self-start rounded-md px-1 text-left !text-muted-foreground transition-colors hover:!text-foreground"
+							class="completed-toggle flex min-h-11 items-center gap-1.5 self-start rounded-lg px-1 text-left [@media(pointer:fine)]:min-h-9"
 							aria-expanded={completedOpen}
 							onclick={() => (completedOpen = !completedOpen)}
 						>
@@ -1694,7 +1695,6 @@
 				href={resolve('/projects/[id]', { id: project.id })}
 				class={[
 					'tile-link',
-					'folder',
 					dropClass(`project:${project.id}`),
 					{ lifted: drag.lifted === `project:${project.id}` }
 				]}
@@ -1807,7 +1807,9 @@
 			</span>
 		</a>
 		{#if overdue > 0}
-			<span class="row-due" aria-hidden="true" title="{overdue} overdue">{overdue}</span>
+			<span class="row-due desk-overdue-count" aria-hidden="true" title="{overdue} overdue"
+				>{overdue}</span
+			>
 		{/if}
 		{#if inside.length}
 			<button
@@ -1929,37 +1931,9 @@
 		gap: 8px;
 		min-width: 0;
 	}
-	.switch {
-		display: inline-flex;
-		border-radius: 8px;
-		background: hsl(var(--muted));
-		padding: 2px;
-	}
-	.switch button {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 40px;
-		padding: 0 14px;
-		border-radius: 6px;
-		font-size: 13px;
-		font-weight: 600;
-		color: hsl(var(--muted-foreground));
-	}
-	.switch button[aria-pressed='true'] {
-		background: hsl(var(--card));
-		color: hsl(var(--foreground));
-		box-shadow: var(--shadow-ink);
-	}
-	.switch button:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
-	}
-	.switch .n {
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 11px;
+	/* The switch itself is the shared .ink-seg; its counts stay light and quiet. */
+	.n {
 		font-weight: 400;
-		font-variant-numeric: tabular-nums;
 		color: hsl(var(--muted-foreground));
 	}
 	@media (max-width: 1023px) {
@@ -2000,9 +1974,20 @@
 		line-height: 20px;
 		color: hsl(var(--foreground));
 	}
+	/* Completed: a quiet section title that is also a button. */
+	.completed-toggle {
+		font-size: 14px;
+		font-weight: 500;
+		line-height: 20px;
+		color: hsl(var(--muted-foreground));
+		transition: color var(--motion-hover) var(--ease-out);
+	}
+	.completed-toggle:hover {
+		color: hsl(var(--foreground));
+	}
 	.section-count {
 		margin-left: 4px;
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--font-mono);
 		font-size: 12px;
 		font-weight: 400;
 		font-variant-numeric: tabular-nums;
@@ -2042,22 +2027,17 @@
 		gap: 8px;
 		padding: 12px 4px 8px;
 		border-radius: 12px;
-		border: 1px solid transparent;
 		color: hsl(var(--foreground));
 		-webkit-user-select: none;
 		user-select: none;
 		-webkit-touch-callout: none;
 		touch-action: pan-y;
 		transition:
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			opacity var(--motion-hover) var(--ease-out);
 	}
 	.tile-link:hover {
 		background: hsl(var(--foreground) / 0.05);
-	}
-	.tile-link:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
 	}
 	/* The folder that is open: held down, so the panel under it reads as coming out of it. */
 	.tile-link.open-folder {
@@ -2086,7 +2066,7 @@
 			padding: 8px 2px 4px;
 		}
 		.label {
-			font-size: 11.5px;
+			font-size: 11px;
 			line-height: 14px;
 		}
 	}
@@ -2117,8 +2097,8 @@
 		padding-right: 8px;
 		border-top: 1px solid hsl(var(--border));
 		transition:
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			opacity var(--motion-hover) var(--ease-out);
 	}
 	.row:first-child {
 		border-top: 0;
@@ -2162,7 +2142,7 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 15px;
+		font-size: 16px;
 		font-weight: 500;
 		line-height: 20px;
 	}
@@ -2185,19 +2165,9 @@
 			min-height: 52px;
 		}
 	}
+	/* The count's look is the shared desk-overdue-count. */
 	.row-due {
-		display: grid;
 		flex: none;
-		place-items: center;
-		min-width: 22px;
-		height: 22px;
-		padding: 0 6px;
-		border-radius: 99px;
-		background: hsl(var(--destructive));
-		color: hsl(var(--destructive-foreground));
-		font-size: 12px;
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
 	}
 	.row-toggle {
 		display: grid;
@@ -2213,7 +2183,7 @@
 		background: hsl(var(--muted));
 	}
 	.row.drop-ok {
-		background: hsl(var(--accent) / 0.1);
+		background: hsl(var(--accent) / var(--desk-drop-alpha));
 		box-shadow: inset 0 0 0 2px hsl(var(--accent));
 	}
 	.tile-link.drop-ok :global(.tile) {
@@ -2222,13 +2192,13 @@
 		transform: scale(1.07);
 	}
 	.drop-ok {
-		background: hsl(var(--accent) / 0.08);
+		background: hsl(var(--accent) / var(--desk-drop-alpha));
 	}
 	.drop-no {
-		opacity: 0.45;
+		opacity: var(--desk-drop-no-opacity);
 	}
 	.lifted {
-		opacity: 0.35;
+		opacity: var(--desk-lifted-opacity);
 	}
 	.opened {
 		display: grid;
@@ -2240,14 +2210,15 @@
 	@media (max-width: 767px) {
 		.opened {
 			grid-template-columns: minmax(0, 1fr);
-			padding-bottom: 120px;
+			/* Clear the dock's bottom strip (it publishes its height) plus a little air. */
+			padding-bottom: calc(var(--projects-dock-height, 104px) + 16px);
 		}
 	}
 	.ghost {
 		position: fixed;
 		left: 0;
 		top: 0;
-		z-index: 80;
+		z-index: var(--z-drag);
 		display: grid;
 		gap: 4px;
 		max-width: 280px;
@@ -2264,7 +2235,7 @@
 		width: 28px;
 		height: 28px;
 		flex: none;
-		border-radius: 7px;
+		border-radius: 8px;
 		background: hsl(var(--muted));
 		color: hsl(var(--muted-foreground));
 	}
@@ -2278,16 +2249,13 @@
 	   mid-drag they fade and let the pointer reach the drop target beneath. */
 	:global(body.desktop-dragging [data-toast-region]) {
 		opacity: 0.2;
-		transition: opacity 120ms ease;
+		transition: opacity var(--motion-hover) var(--ease-out);
 	}
 	:global(body.desktop-dragging [data-toast-region] *) {
 		pointer-events: none !important;
 	}
+	/* The drop ring stays; only the lift is motion. */
 	@media (prefers-reduced-motion: reduce) {
-		.tile-link,
-		.row {
-			transition: none;
-		}
 		.drop-ok :global(.tile) {
 			transform: none;
 		}

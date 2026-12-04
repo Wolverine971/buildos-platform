@@ -43,6 +43,8 @@ type ProjectRow = {
 	archived_at: string | null;
 	deleted_at: string | null;
 	merged_into_project_id: string | null;
+	shared_folder_document_id?: string | null;
+	doc_structure?: unknown;
 };
 
 function requiredUuid(value: unknown, field: string): string {
@@ -101,13 +103,70 @@ async function loadProject(
 ): Promise<ProjectRow | null> {
 	let query = context.client
 		.from('onto_projects')
-		.select('id, name, archived_at, deleted_at, merged_into_project_id')
+		.select(
+			'id, name, archived_at, deleted_at, merged_into_project_id, shared_folder_document_id, doc_structure'
+		)
 		.eq('id', id)
 		.limit(1);
 	if (context.signal) query = query.abortSignal(context.signal);
 	const { data, error } = await query;
 	if (error) throw new Error(`Could not load the project: ${error.message}`);
 	return ((data ?? []) as ProjectRow[])[0] ?? null;
+}
+
+/** Docs that never leave their project (the Organize planner's pinnedDocumentReason). */
+const PINNED_TYPE_KEYS = new Set(['document.context.project', 'document.context.thinking_log']);
+
+type TreeNode = { id?: unknown; children?: unknown };
+
+/** The moving docs and every doc nested under them in the project's tree, lowercased. */
+function movingSubtreeIds(structure: unknown, moving: ReadonlySet<string>): string[] {
+	const found = new Set<string>(moving);
+	const walk = (nodes: unknown, inside: boolean) => {
+		if (!Array.isArray(nodes)) return;
+		for (const node of nodes as TreeNode[]) {
+			const id = typeof node?.id === 'string' ? node.id.toLowerCase() : null;
+			if (!id) continue;
+			const here = inside || moving.has(id);
+			if (here) found.add(id);
+			walk(node.children, here);
+		}
+	};
+	walk((structure as { root?: unknown } | null)?.root, false);
+	return [...found];
+}
+
+/**
+ * The Organize mover refuses any move whose subtree holds the shared folder, START HERE or
+ * the thinking log, so a card for it could never succeed. Returns the blocking doc's title.
+ */
+async function pinnedInsideMove(
+	context: AgenticChatSharedReadContextV1,
+	source: ProjectRow,
+	movingDocIds: ReadonlySet<string>
+): Promise<string | null> {
+	if (!movingDocIds.size) return null;
+	const ids = movingSubtreeIds(source.doc_structure, movingDocIds);
+	const sharedFolder = source.shared_folder_document_id?.toLowerCase() ?? null;
+	let query = context.client
+		.from('onto_documents')
+		.select('id, title, type_key, project_id, deleted_at')
+		.in('id', ids);
+	if (context.signal) query = query.abortSignal(context.signal);
+	const { data, error } = await query;
+	if (error) throw new Error(`Could not check the documents: ${error.message}`);
+	for (const row of (data ?? []) as Array<{
+		id: string;
+		title: string | null;
+		type_key: string | null;
+		project_id: string | null;
+		deleted_at: string | null;
+	}>) {
+		if (row.deleted_at || row.project_id?.toLowerCase() !== source.id.toLowerCase()) continue;
+		if (row.id.toLowerCase() === sharedFolder || PINNED_TYPE_KEYS.has(row.type_key ?? ''))
+			return row.title?.trim() || 'a pinned document';
+	}
+	return null;
 }
 
 const isOpen = (row: ProjectRow): boolean =>
@@ -180,6 +239,17 @@ export async function proposeMoveToProject(
 		return blocked(
 			'items_not_in_source',
 			`${view.missing.length === 1 ? 'This item is' : 'These items are'} not in ${source.name} (moved, archived, pinned, or never there): ${ids}. Read the project again. Nothing changed.`
+		);
+	}
+	const pinned = await pinnedInsideMove(
+		context,
+		source,
+		new Set(view.items.filter((item) => item.entity === 'document').map((item) => item.id))
+	);
+	if (pinned) {
+		return blocked(
+			'pinned_document_inside',
+			`“${pinned}” has to stay in ${source.name} (the shared folder, START HERE and the thinking log never leave their project), and it is in what would move. Tell the user, and offer to move the other documents one by one instead. Nothing changed.`
 		);
 	}
 

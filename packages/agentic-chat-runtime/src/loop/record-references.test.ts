@@ -1,3 +1,4 @@
+// packages/agentic-chat-runtime/src/loop/record-references.test.ts
 import { describe, expect, it } from 'vitest';
 import { collectRecordReferences } from './record-references';
 import { buildToolPayloadForModel } from './tool-payload-compaction';
@@ -20,6 +21,32 @@ describe('canonical record references', () => {
 			`/projects/${projectId}`,
 			`/projects/${projectId}/tasks/${taskId}`,
 			`/projects/${projectId}/documents/${documentId}`
+		]);
+	});
+	it('links a sub-project search’s matches in its parent to the parent', () => {
+		const childId = '02000000-0000-4000-8000-000000000002';
+		const parentDocId = '03000000-0000-4000-8000-000000000003';
+		const refs = collectRecordReferences(
+			{
+				project_id: childId,
+				results: [],
+				parent_project: {
+					project_id: projectId,
+					project_name: 'Climbing school',
+					results: [
+						{
+							type: 'document',
+							id: parentDocId,
+							project_id: projectId,
+							title: 'Spring term plan'
+						}
+					]
+				}
+			},
+			'search_project'
+		);
+		expect(refs.map((ref) => ref.url)).toEqual([
+			`/projects/${projectId}/documents/${parentDocId}`
 		]);
 	});
 	it('never turns missing ownership, failed lookups, or embedded document props into links', () => {

@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import { ArrowLeft, RefreshCw } from '$lib/icons/lucide';
+	import Alert from '$lib/components/ui/Alert.svelte';
 	import OrganizeView from '$lib/components/organize/OrganizeView.svelte';
 	import ConsolidationRun from '$lib/components/consolidation/ConsolidationRun.svelte';
 	import type { OrganizeProject, OrganizeRef } from '$lib/components/organize/organize-plan';
@@ -180,25 +181,20 @@
 					/>
 				{/key}
 			{:else if load.status === 'error'}
-				<div
-					class="rounded-lg border border-destructive/30 bg-destructive/10 p-4"
-					role="alert"
-				>
-					<p class="text-sm text-foreground">{load.message}</p>
+				<Alert variant="error">
+					<p>{load.message}</p>
 					<button
 						type="button"
-						class="mt-3 inline-flex items-center gap-2 text-sm font-medium underline"
+						class="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-medium underline"
 						onclick={() => (attempt += 1)}
 					>
 						<RefreshCw class="h-4 w-4" /> Try again
 					</button>
-				</div>
+				</Alert>
 			{:else}
 				<div class="grid gap-3" aria-busy="true" aria-label="Loading">
 					{#each [0, 1, 2] as index (index)}
-						<div
-							class="h-20 animate-pulse rounded-lg border border-border bg-muted/40 motion-reduce:animate-none"
-						></div>
+						<div class="h-20 animate-pulse rounded-md bg-muted"></div>
 					{/each}
 				</div>
 			{/if}

@@ -75,6 +75,7 @@ const EMAIL_UNTRUSTED_OPEN_PREFIX = '[BEGIN UNTRUSTED EMAIL CONTENT';
 const EMAIL_UNTRUSTED_CLOSE = '[END UNTRUSTED EMAIL CONTENT]';
 const MAX_TOOL_LIST_ITEMS = 20;
 const MAX_SEARCH_RESULT_ITEMS = 12;
+const MAX_PARENT_SEARCH_RESULT_ITEMS = 5;
 const MAX_SEARCH_SNIPPET_CHARS = 200;
 const MIN_SEARCH_SNIPPET_CHARS = 80;
 const MAX_LIST_ENTITY_DESCRIPTION_CHARS = 200;
@@ -620,6 +621,14 @@ function compactOntologySearchPayload(payload: unknown): unknown {
 		? [...record.materialized_tools, ...inferredMaterializedTools]
 		: inferredMaterializedTools;
 	const kept = results.slice(0, MAX_SEARCH_RESULT_ITEMS);
+	// A sub-project's search also carries its parent's best matches (parent-project-search.ts).
+	const parent =
+		record.parent_project && typeof record.parent_project === 'object'
+			? (record.parent_project as Record<string, any>)
+			: null;
+	const parentKept = Array.isArray(parent?.results)
+		? parent.results.slice(0, MAX_PARENT_SEARCH_RESULT_ITEMS)
+		: [];
 	const coverage = record.search_coverage;
 	const searchCoverage =
 		coverage &&
@@ -643,6 +652,19 @@ function compactOntologySearchPayload(payload: unknown): unknown {
 			message: record.message,
 			materialized_tools: compactMaterializedTools(materializedToolHints),
 			results: kept.map((result: any) => compactSearchResult(result, snippetBudget)),
+			parent_project: parent
+				? {
+						project_id: parent.project_id,
+						project_name: parent.project_name,
+						total_returned:
+							typeof parent.total_returned === 'number'
+								? parent.total_returned
+								: parentKept.length,
+						results: parentKept.map((result: any) =>
+							compactSearchResult(result, snippetBudget)
+						)
+					}
+				: undefined,
 			projects: Array.isArray(record.projects)
 				? record.projects.slice(0, 8).map((group: Record<string, any>) => ({
 						project_id: group?.project_id,
@@ -663,7 +685,7 @@ function compactOntologySearchPayload(payload: unknown): unknown {
 		initial: MAX_SEARCH_SNIPPET_CHARS,
 		min: MIN_SEARCH_SNIPPET_CHARS,
 		targetChars: TOOL_COMPACT_TARGET_CHARS,
-		fieldCount: Math.max(kept.length, 1)
+		fieldCount: Math.max(kept.length + parentKept.length, 1)
 	});
 	return applyToolPayloadSizeGuard(fitted, TOOL_COMPACT_TARGET_CHARS);
 }

@@ -133,7 +133,7 @@
 			</div>
 
 			<p class="px-1 text-xs font-medium text-muted-foreground">
-				Inside <span class="font-mono tabular-nums">{inside.length}</span>
+				Inside <span class="stamp">{inside.length}</span>
 			</p>
 
 			<ul class="kids" role="list">
@@ -213,29 +213,26 @@
 		border-radius: 14px;
 		background: hsl(var(--muted));
 		color: hsl(var(--foreground));
-		transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: background-color var(--motion-hover) var(--ease-out);
 	}
+	/* Darkens a step, like every other hover on the desk. */
 	.main:hover {
-		background: hsl(var(--muted) / 0.7);
+		background: color-mix(in oklab, hsl(var(--muted)), hsl(var(--foreground)) 5%);
 	}
-	.main:focus-visible,
-	.kid:focus-visible,
-	.close:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 2px;
-	}
+	/* Looks like a small primary Button. It sits inside the row's link, so it can't be one. */
 	.open-pill {
 		display: inline-flex;
 		flex: none;
 		align-items: center;
 		gap: 2px;
 		min-height: 32px;
-		padding: 0 10px 0 14px;
-		border-radius: 99px;
+		padding: 0 8px 0 12px;
+		border-radius: 8px;
+		border: 1px solid hsl(var(--accent));
 		background: hsl(var(--accent));
 		color: hsl(var(--accent-foreground));
-		font-size: 13px;
-		font-weight: 600;
+		font-size: 0.875rem;
+		font-weight: 500;
 	}
 	.close {
 		display: grid;
@@ -243,11 +240,17 @@
 		flex: none;
 		width: 2.25rem;
 		height: 2.25rem;
-		border-radius: 10px;
+		border-radius: 8px;
 		color: hsl(var(--muted-foreground));
 		transition:
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
+	}
+	@media (pointer: coarse) {
+		.close {
+			width: 44px;
+			height: 44px;
+		}
 	}
 	.close:hover {
 		background: hsl(var(--muted));
@@ -258,37 +261,48 @@
 		grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
 		gap: 10px 6px;
 	}
+	/* A tile inside the folder is the grid's tile (ProjectDesktop .tile-link): same padding,
+	   label, press, drop ring and fades. */
 	.kid {
 		display: flex;
 		min-width: 0;
 		flex-direction: column;
 		align-items: center;
-		gap: 7px;
-		padding: 8px 2px 4px;
+		gap: 8px;
+		padding: 12px 4px 8px;
 		border-radius: 12px;
 		color: hsl(var(--foreground));
 		-webkit-user-select: none;
 		user-select: none;
 		-webkit-touch-callout: none;
 		transition:
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			opacity var(--motion-hover) var(--ease-out);
 	}
 	.kid:hover {
 		background: hsl(var(--foreground) / 0.05);
 	}
-	.kid.drop-ok {
-		background: hsl(var(--accent) / 0.14);
-		box-shadow: inset 0 0 0 2px hsl(var(--accent));
+	.kid:active :global(.tile) {
+		transform: scale(0.94);
 	}
-	.kid.drop-no,
+	.kid.drop-ok {
+		background: hsl(var(--accent) / var(--desk-drop-alpha));
+	}
+	.kid.drop-ok :global(.tile) {
+		outline: 2px solid hsl(var(--accent));
+		outline-offset: 3px;
+		transform: scale(1.07);
+	}
+	.kid.drop-no {
+		opacity: var(--desk-drop-no-opacity);
+	}
 	.kid.lifted {
-		opacity: 0.4;
+		opacity: var(--desk-lifted-opacity);
 	}
 	.kid-label {
 		max-width: 100%;
 		font-size: 12px;
-		line-height: 15px;
+		line-height: 16px;
 		text-align: center;
 		overflow-wrap: anywhere;
 		display: -webkit-box;
@@ -306,15 +320,22 @@
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 			gap: 10px 4px;
 		}
+		.kid {
+			gap: 6px;
+			padding: 8px 2px 4px;
+		}
+		.kid-label {
+			font-size: 11px;
+			line-height: 14px;
+		}
 		.main {
 			min-height: 56px;
 		}
 	}
+	/* The drop ring stays; only the lift is motion. */
 	@media (prefers-reduced-motion: reduce) {
-		.main,
-		.kid,
-		.close {
-			transition: none;
+		.kid.drop-ok :global(.tile) {
+			transform: none;
 		}
 	}
 </style>

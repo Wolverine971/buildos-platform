@@ -594,6 +594,16 @@
 							Move {fileCard.items.length === 1 ? 'it' : 'these items'} back to your Workspace?
 						</p>
 						<p class="mt-0.5 text-muted-foreground">You can only undo once.</p>
+					{:else if moveCard}
+						<p id="{uid}-undo-title" class="font-semibold [overflow-wrap:anywhere]">
+							Move {moveCard.items.length === 1 ? 'it' : 'these items'} back to {moveCard
+								.source.name}?
+						</p>
+						<p class="mt-0.5 text-muted-foreground">
+							Docs inside come back with {moveCard.items.length === 1
+								? 'it'
+								: 'them'}. You can only undo once.
+						</p>
 					{:else if tree}
 						<p id="{uid}-undo-title" class="font-semibold [overflow-wrap:anywhere]">
 							Put these documents back where they were?

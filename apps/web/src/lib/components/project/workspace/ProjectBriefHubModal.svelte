@@ -285,22 +285,22 @@
 		align-items: center;
 		gap: 0.5rem;
 		border-bottom: 2px solid transparent;
-		padding: 0.75rem 0.875rem;
+		padding: 12px;
 		color: hsl(var(--muted-foreground));
 		font-size: 0.875rem;
 		font-weight: 500;
 		transition:
-			border-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 120ms cubic-bezier(0.22, 1, 0.36, 1),
-			background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+			color var(--motion-hover) var(--ease-out),
+			border-color var(--motion-hover) var(--ease-out);
 	}
 
+	/* Same as the project's own tabs (.workspace-tab): the text darkens, no fill. */
 	.brief-tab:hover {
-		background: hsl(var(--muted) / 0.5);
 		color: hsl(var(--foreground));
 	}
 
 	.brief-tab:focus-visible {
+		border-radius: 0.5rem 0.5rem 0 0;
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: -2px;
 	}
@@ -334,12 +334,6 @@
 	@media (min-width: 640px) {
 		.brief-document .brief-prose :global(h1:first-child) {
 			padding-right: 11rem;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.brief-tab {
-			transition: none;
 		}
 	}
 </style>

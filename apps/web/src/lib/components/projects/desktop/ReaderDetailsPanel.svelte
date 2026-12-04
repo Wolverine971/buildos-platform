@@ -231,7 +231,10 @@
 		>
 			<MessageSquare class="h-3.5 w-3.5" />
 			<span
-				>Comments{#if commentCount}<span class="count">{commentCount}</span>{/if}</span
+				>Comments{#if commentCount}<span
+						class="stamp ml-1 text-xs font-normal text-muted-foreground"
+						>{commentCount}</span
+					>{/if}</span
 			>
 			<ChevronDown class="chev h-3.5 w-3.5 {open.comments ? 'rotate-180' : ''}" />
 		</button>
@@ -371,7 +374,7 @@
 		text-decoration: underline;
 		text-decoration-color: hsl(var(--border-strong));
 		text-underline-offset: 3px;
-		transition: color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: color var(--motion-hover) var(--ease-out);
 	}
 	.link:hover,
 	.all:hover {
@@ -390,23 +393,15 @@
 		font-size: 13px;
 		font-weight: 500;
 		color: hsl(var(--foreground));
-		transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: background-color var(--motion-hover) var(--ease-out);
 	}
 	.sec-head:hover {
 		background: hsl(var(--muted) / 0.6);
 	}
-	.count {
-		margin-left: 4px;
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 12px;
-		font-weight: 400;
-		font-variant-numeric: tabular-nums;
-		color: hsl(var(--muted-foreground));
-	}
 	.sec-head :global(.chev) {
 		margin-left: auto;
 		color: hsl(var(--muted-foreground));
-		transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: transform var(--motion-hover) var(--ease-out);
 	}
 	.sec-body {
 		padding: 0 16px 12px;
@@ -424,7 +419,7 @@
 		gap: 12px;
 	}
 	.meta dd {
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--font-mono);
 		font-variant-numeric: tabular-nums;
 		color: hsl(var(--foreground) / 0.8);
 	}
@@ -438,12 +433,11 @@
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: -2px;
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.link,
-		.all,
+	/* Fingers: full 44px rows for the section heads and the full-editor link. */
+	@media (pointer: coarse) {
 		.sec-head,
-		.sec-head :global(.chev) {
-			transition: none;
+		.all {
+			min-height: 44px;
 		}
 	}
 </style>

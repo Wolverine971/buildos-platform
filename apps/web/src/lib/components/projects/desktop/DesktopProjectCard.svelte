@@ -1,16 +1,16 @@
 <!-- apps/web/src/lib/components/projects/desktop/DesktopProjectCard.svelte -->
 <!--
-	An opened project: it takes the desktop while the rest dock. Tabs show what
-	it holds (nested projects, docs, tasks, goals) and the chats had about it.
+	The opened Workspace ("Unsorted"): it takes the desktop while the projects dock.
+	(A real project opens as DesktopProjectView.) Tabs show its loose docs and tasks
+	and the chats had about it.
 	Clicking a doc, task or goal opens it in the reader: beside the list (Peek),
 	across the card (Focus), or on its own page; on phones the reader is a sheet
 	over the list. Chat opens beside the reader, about the item or the whole
 	project; a chat picked from the Chats tab opens there too, with its messages,
 	ready to continue. The Chats list is read only when its tab is pointed at or
-	opened, so it never slows the card. Nested projects, docs and
-	undated tasks drag out to the dock; every row also has a Move button for the
-	same thing without a drag. The card itself is a drop target, so a project
-	dragged in from the dock goes inside.
+	opened, so it never slows the card. Docs and undated tasks drag out to the
+	dock; every row also has a Move button for the same thing without a drag. The
+	card itself is a drop target.
 -->
 <script lang="ts" module>
 	export type CardTab = 'inside' | 'docs' | 'tasks' | 'goals' | 'chats' | 'people';
@@ -19,9 +19,7 @@
 <script lang="ts">
 	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 	import { staggerIn } from '$lib/attachments/stagger-in';
-	import ProjectPeopleTab from '$lib/components/knowledge/ProjectPeopleTab.svelte';
 	import {
-		ArrowUpRight,
 		ChevronRight,
 		Circle,
 		CircleCheck,
@@ -29,30 +27,26 @@
 		CircleSlash,
 		FileText,
 		FolderOpen,
-		GripVertical,
 		Lock,
 		MessageSquare,
 		Minimize2,
 		RefreshCw,
-		Table2 as Table,
-		Target
+		Table2 as Table
 	} from '$lib/icons/lucide';
 	import { isTableTypeKey, type LoadedTable } from '@buildos/shared-agent-ops/tables';
 	import { untrack } from 'svelte';
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
-	import { resolve } from '$app/paths';
-	import { PROJECT_STATE_META, normalizeProjectState } from '$lib/config/project-states';
 	import {
 		pinnedDocumentReason,
 		visibleDocumentTree
 	} from '$lib/components/organize/organize-plan';
 	import type { DocTreeNode } from '$lib/types/onto-api';
-	import { formatProjectResumeCue, type ProjectListSummary } from '../project-list';
+	import type { ProjectListSummary } from '../project-list';
 	import './desktop-colors.css';
+	import './desktop-card.css';
 	import DesktopTile from './DesktopTile.svelte';
-	import DesktopKey from './DesktopKey.svelte';
 	import DesktopTaskMix from './DesktopTaskMix.svelte';
 	import { getDesktopLook } from './desktop-context';
 	import { relativeDay, shortName } from './desktop-model';
@@ -64,23 +58,20 @@
 	import { createCardChats, type CardChat } from './desktop-chats.svelte';
 	import type { ChatScope, ReaderItem, ReaderKind, ResumedChat } from './reader-model';
 
+	// Only the Workspace opens as this card (projects open as DesktopProjectView), and the
+	// Workspace never nests or holds projects: parent, inside, canHold, canTakeOut,
+	// onOpenProject, onOpenFull and onTakeOut stay in the props for the desktop's call
+	// but are never read.
 	let {
 		project,
-		parent,
-		inside,
-		canHold,
 		updatedAt,
 		data,
 		error,
 		tab,
 		over,
 		lifted,
-		canTakeOut,
 		onTab,
 		onCollapse,
-		onOpenProject,
-		onOpenFull,
-		onTakeOut,
 		onMove,
 		onRetry,
 		reader,
@@ -124,10 +115,6 @@
 	// The Workspace's own card: its loose notes, docs and tasks, without project chrome
 	// (no status, next step, goals or full page).
 	const workspace = $derived(project.kind === 'workspace');
-	const projectState = $derived(normalizeProjectState(project.state_key));
-	const nextStep = $derived(formatProjectResumeCue(project.next_step_short));
-	const description = $derived(formatProjectResumeCue(project.description));
-	const href = $derived(resolve('/projects/[id]', { id: project.id }));
 	const canWrite = $derived(Boolean(data?.project.can_write));
 
 	const lookUp = getDesktopLook();
@@ -218,9 +205,7 @@
 		if (tab === 'chats') untrack(() => chats.load());
 	});
 
-	// Nested projects lead when there are some and trail when there are none,
-	// so an empty folder doesn't sit in front of the docs. Chats have no count
-	// until their list has been read.
+	// Chats have no count until their list has been read.
 	const tabs = $derived.by(() => {
 		const list: { key: CardTab; label: string; count: number | string | null }[] = [
 			{
@@ -229,15 +214,6 @@
 				count: data ? data.project.documents.length : project.document_count
 			},
 			{ key: 'tasks', label: 'Tasks', count: data ? openCount : project.task_count },
-			...(workspace
-				? []
-				: [
-						{
-							key: 'goals' as const,
-							label: 'Goals',
-							count: data ? goals.length : project.goal_count
-						}
-					]),
 			{
 				key: 'chats',
 				label: 'Chats',
@@ -245,13 +221,9 @@
 					chats.status === 'ready'
 						? `${chats.rows.length}${chats.hasMore ? '+' : ''}`
 						: null
-			},
-			// People, organizations and places the project's tasks and docs name (tasker 168).
-			...(workspace ? [] : [{ key: 'people' as const, label: 'Mentioned', count: null }])
+			}
 		];
-		if (!canHold) return list;
-		const nested = { key: 'inside' as const, label: 'Nested projects', count: inside.length };
-		return inside.length ? [nested, ...list] : [...list, nested];
+		return list;
 	});
 
 	function countNodes(nodes: DocTreeNode[]): number {
@@ -403,16 +375,10 @@
 		const date = taskDateForDisplay(value, boundary, null, plainDate);
 		return !date ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	}
-
-	/** A goal's stored state (`draft`, `in_progress`) as a label: "Draft", "In progress". */
-	function stateWord(value: string | null | undefined): string {
-		const word = (value ?? '').replaceAll('_', ' ');
-		return word ? word.charAt(0).toUpperCase() + word.slice(1) : '';
-	}
 </script>
 
 <article
-	class="card {dropClass(`project:${project.id}`)}"
+	class="card dk-card-shell {dropClass(`project:${project.id}`)}"
 	class:reading={Boolean(reader) && !phone}
 	data-drop-kind="project"
 	data-drop-id={project.id}
@@ -423,13 +389,7 @@
 			class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
 			aria-label="Where this project lives"
 		>
-			<button type="button" class="crumb" onclick={onCollapse}>Workspace</button>
-			{#if parent}
-				<span aria-hidden="true">/</span>
-				<button type="button" class="crumb" onclick={() => onOpenProject(parent.id)}>
-					{shortName(parent.name)}
-				</button>
-			{/if}
+			<button type="button" class="dk-crumb" onclick={onCollapse}>Workspace</button>
 			<span class="crumb-here min-w-0 gap-2"
 				><span aria-hidden="true">/</span><span class="truncate"
 					>{workspace ? 'Unsorted' : shortName(project.name)}</span
@@ -438,7 +398,7 @@
 		</nav>
 		<div class="head">
 			<div class="head-tile">
-				<DesktopTile {project} inside={canHold ? inside : []} size="md" />
+				<DesktopTile {project} size="md" />
 			</div>
 			<h2
 				tabindex="-1"
@@ -455,31 +415,18 @@
 						in the dock to file it.</span
 					>
 				{:else if look?.pulse}
-					<span class="pulse pulse-{look.pulse}" title={look.reason}>
+					<span class="pulse desk-pulse-{look.pulse}" title={look.reason}>
 						<i class="pulse-dot" aria-hidden="true"></i>{PULSE_META[look.pulse].label}
 					</span>
 					<span>{look.reason}</span>
 				{:else}
 					<span>Updated {relativeDay(new Date(updatedAt).toISOString())}</span>
 				{/if}
-				{#if !workspace && projectState !== 'active'}
-					<span>· {PROJECT_STATE_META[projectState].label}</span>
-				{/if}
-				{#if parent}<span class="part-of">· Part of {shortName(parent.name)}</span>{/if}
 			</div>
 			<div class="head-actions flex shrink-0 flex-wrap justify-end gap-2">
-				{#if parent && canTakeOut}
-					<button
-						type="button"
-						class="action take-out-wide"
-						onclick={(event) => onTakeOut(event.currentTarget)}
-					>
-						Take out of {shortName(parent.name, 20)}
-					</button>
-				{/if}
 				<button
 					type="button"
-					class="action bolt"
+					class="dk-action dk-action-icon"
 					onclick={() => panes?.openChat('project')}
 					aria-pressed={chatOpen && chatScope === 'project' && !chatSession}
 					title={workspace ? 'Workspace chat' : 'Chat about this project'}
@@ -487,21 +434,9 @@
 				>
 					<img src="/brain-bolt.webp" alt="" class="h-6 w-6 rounded object-cover" />
 				</button>
-				{#if !workspace}
-					<a
-						{href}
-						class="action open-full"
-						onclick={onOpenFull}
-						data-sveltekit-preload-data="hover"
-					>
-						<ArrowUpRight class="h-4 w-4" />
-						<span class="hidden sm:inline">Open project</span>
-						<span class="sr-only sm:hidden">Open project</span>
-					</a>
-				{/if}
 				<button
 					type="button"
-					class="action quiet collapse-wide"
+					class="dk-action dk-action-quiet collapse-wide"
 					onclick={onCollapse}
 					aria-label="Collapse and go back to your Workspace"
 				>
@@ -510,28 +445,6 @@
 				</button>
 			</div>
 		</div>
-		{#if !workspace}
-			<div class="grid gap-0.5">
-				<span class="text-xs text-muted-foreground">Next step</span>
-				<p class="next max-w-[72ch] text-sm text-foreground">
-					{nextStep || 'No next step yet'}
-				</p>
-			</div>
-		{/if}
-		{#if description && !workspace}
-			<p class="line-clamp-3 max-w-[72ch] text-sm text-muted-foreground">
-				{description}
-			</p>
-		{/if}
-		{#if parent && canTakeOut}
-			<button
-				type="button"
-				class="action take-out-narrow justify-self-start"
-				onclick={(event) => onTakeOut(event.currentTarget)}
-			>
-				Take out of {shortName(parent.name, 24)}
-			</button>
-		{/if}
 	</header>
 
 	<div class="tabs" role="tablist" aria-label="What {project.name} holds">
@@ -548,7 +461,10 @@
 				onkeydown={(event) => tabKeydown(event, index)}
 				onpointerenter={item.key === 'chats' ? chats.load : undefined}
 			>
-				{item.label}{#if item.count !== null}<span class="count">{item.count}</span>{/if}
+				{item.label}{#if item.count !== null}<span
+						class="stamp ml-1 text-xs font-normal text-muted-foreground"
+						>{item.count}</span
+					>{/if}
 			</button>
 		{/each}
 	</div>
@@ -580,69 +496,11 @@
 	>
 		{#snippet list()}
 			<div class="body">
-				{#if tab === 'inside'}
-					{#if inside.length}
-						<p class="hint">Drag one onto the dock to take it out or move it</p>
-					{/if}
-					{#each inside as child (child.id)}
-						{@const cue =
-							formatProjectResumeCue(child.next_step_short) ||
-							formatProjectResumeCue(child.description)}
-						<div
-							{@attach staggerIn()}
-							class="row {dropClass(`project:${child.id}`)}"
-							class:lifted={lifted === `project:${child.id}`}
-							data-drag-kind="project"
-							data-drag-id={child.id}
-							data-drop-kind="project"
-							data-drop-id={child.id}
-						>
-							<GripVertical class="grip h-3.5 w-3.5" />
-							<DesktopTile project={child} />
-							<button
-								type="button"
-								class="min-w-0 text-left"
-								draggable="false"
-								onclick={() => onOpenProject(child.id)}
-							>
-								<span class="block truncate text-sm text-foreground"
-									>{child.name}</span
-								>
-								<span class="block truncate text-xs text-muted-foreground">
-									{cue || 'No next step yet'}
-								</span>
-							</button>
-							<button
-								type="button"
-								class="mv"
-								data-nodrag
-								onclick={(event) => move(event, { kind: 'project', id: child.id })}
-							>
-								Move
-							</button>
-						</div>
-					{/each}
-					{#if inside.length}
-						<div class="border-t border-border px-2 pt-3"><DesktopKey /></div>
-					{/if}
-					{#if !inside.length || lifted?.startsWith('project:')}
-						<div class="empty-drop">
-							Drag a project from the dock here to nest it in {shortName(
-								project.name
-							)}
-						</div>
-					{/if}
-				{:else if tab === 'people'}
-					<ProjectPeopleTab
-						projectId={project.id}
-						projectName={project.name}
-						onOpenRecord={openItem}
-					/>
-				{:else if tab === 'chats'}
+				{#if tab === 'chats'}
 					{#if chats.status === 'error'}
-						<div class="empty-drop grid justify-items-center gap-2" role="alert">
+						<div class="dk-alert mx-1 my-2" role="alert">
 							<span>{chats.error}</span>
-							<button type="button" class="action" onclick={chats.retry}>
+							<button type="button" class="dk-action" onclick={chats.retry}>
 								<RefreshCw class="h-4 w-4" /> Try again
 							</button>
 						</div>
@@ -666,7 +524,7 @@
 							<div class="flex justify-start px-2 pt-2">
 								<button
 									type="button"
-									class="action quiet"
+									class="dk-action dk-action-quiet"
 									disabled={chats.loadingMore}
 									onclick={chats.more}
 								>
@@ -675,7 +533,7 @@
 							</div>
 						{/if}
 					{:else}
-						<div class="empty-drop grid justify-items-center gap-2">
+						<div class="dk-empty-drop grid justify-items-center gap-2">
 							<span
 								>{workspace
 									? 'No Workspace chats yet'
@@ -683,7 +541,7 @@
 							>
 							<button
 								type="button"
-								class="action"
+								class="dk-action"
 								onclick={() => panes?.openChat('project')}
 							>
 								Start one
@@ -692,9 +550,9 @@
 					{/if}
 				{:else if !data}
 					{#if error}
-						<div class="empty-drop grid justify-items-center gap-2" role="alert">
+						<div class="dk-alert mx-1 my-2" role="alert">
 							<span>{error}</span>
-							<button type="button" class="action" onclick={onRetry}>
+							<button type="button" class="dk-action" onclick={onRetry}>
 								<RefreshCw class="h-4 w-4" /> Try again
 							</button>
 						</div>
@@ -710,7 +568,7 @@
 				{:else if tab === 'docs'}
 					{#if tree.length}
 						{#if canWrite}
-							<p class="hint">
+							<p class="dk-hint">
 								Drag a doc onto a project in the dock to move it with its nested
 								docs
 							</p>
@@ -720,7 +578,7 @@
 							<div class="flex justify-start px-2 pb-1 pt-2">
 								<button
 									type="button"
-									class="action quiet"
+									class="dk-action dk-action-quiet"
 									onclick={() => (newTableOpen = true)}
 								>
 									<Table class="h-4 w-4" /> New table
@@ -728,12 +586,12 @@
 							</div>
 						{/if}
 					{:else}
-						<div class="empty-drop grid justify-items-center gap-2">
+						<div class="dk-empty-drop grid justify-items-center gap-2">
 							<span>No docs yet</span>
 							{#if canWrite}
 								<button
 									type="button"
-									class="action"
+									class="dk-action"
 									onclick={() => (newTableOpen = true)}
 								>
 									<Table class="h-4 w-4" /> New table
@@ -745,7 +603,7 @@
 					{#if tasks.length}
 						<div class="px-2 pb-2 pt-1"><DesktopTaskMix mix={taskMix} /></div>
 						{#if canWrite}
-							<p class="hint">
+							<p class="dk-hint">
 								Drag a task onto a project in the dock to move it{SCHEDULED_TASK_MOVES_ENABLED
 									? ''
 									: '. Dated tasks stay put for now'}
@@ -780,36 +638,8 @@
 							{/if}
 						{/if}
 					{:else}
-						<div class="empty-drop">No tasks yet</div>
+						<div class="dk-empty-drop">No tasks yet</div>
 					{/if}
-				{:else if goals.length}
-					{#each goals as goal (goal.id)}
-						{@const selected = reader?.kind === 'goal' && reader.id === goal.id}
-						<div
-							class="row"
-							class:sel={selected}
-							data-row-id={goal.id}
-							out:slide={{ duration: prefersReducedMotion.current ? 0 : 160 }}
-						>
-							<span></span>
-							<span class="glyph"><Target class="h-4 w-4" /></span>
-							<button
-								type="button"
-								class="open truncate text-sm text-foreground"
-								aria-current={selected ? 'true' : undefined}
-								onclick={() => openItem('goal', goal.id)}
-							>
-								{goal.name}
-							</button>
-							<span class="chip">
-								{goal.target_date
-									? shortDate(goal.target_date)
-									: stateWord(goal.state_key)}
-							</span>
-						</div>
-					{/each}
-				{:else}
-					<div class="empty-drop">No goals yet</div>
 				{/if}
 			</div>
 		{/snippet}
@@ -840,7 +670,7 @@
 		{@const selected = reader?.kind === 'document' && reader.id === node.id}
 		<div
 			{@attach staggerIn()}
-			class="row"
+			class="dk-row"
 			class:sel={selected}
 			data-row-id={node.id}
 			class:lifted={lifted === `document:${node.id}`}
@@ -887,13 +717,13 @@
 				{/if}
 			</span>
 			{#if pinned}
-				<span class="chip inline-flex items-center gap-1" title={pinned}>
+				<span class="dk-tag inline-flex items-center gap-1" title={pinned}>
 					<Lock class="h-3.5 w-3.5" /> Stays
 				</span>
 			{:else if movable}
 				<button
 					type="button"
-					class="mv"
+					class="dk-mv"
 					data-nodrag
 					onclick={(event) =>
 						move(event, { kind: 'document', id: node.id, projectId: project.id })}
@@ -913,7 +743,7 @@
 {#snippet chatRow(chat: CardChat)}
 	{@const selected = chatOpen && chatSession?.id === chat.id}
 	{@const note = chatNote(chat)}
-	<div {@attach staggerIn()} class="row talk" class:sel={selected} data-row-id={chat.id}>
+	<div {@attach staggerIn()} class="dk-row talk" class:sel={selected} data-row-id={chat.id}>
 		<span></span>
 		<span class="glyph"><MessageSquare class="h-4 w-4" /></span>
 		<button
@@ -930,7 +760,7 @@
 				<span class="note block truncate text-muted-foreground">{note}</span>
 			{/if}
 		</button>
-		<span class="chip">{chatWhen(chat.last_activity_at)}</span>
+		<span class="dk-tag">{chatWhen(chat.last_activity_at)}</span>
 	</div>
 {/snippet}
 
@@ -942,7 +772,7 @@
 	{@const selected = reader?.kind === 'task' && reader.id === task.id}
 	<div
 		{@attach staggerIn()}
-		class="row"
+		class="dk-row"
 		class:sel={selected}
 		data-row-id={task.id}
 		out:slide={{ duration: prefersReducedMotion.current ? 0 : 160 }}
@@ -977,7 +807,7 @@
 			<span class="tail">
 				{#if dated}
 					<span
-						class="chip date-{bucket} inline-flex items-center gap-1"
+						class="dk-tag date-{bucket} inline-flex items-center gap-1"
 						title={locked
 							? `${bucket === 'overdue' ? 'Overdue. ' : ''}Dated tasks can't move yet: calendar moves are off.`
 							: bucket === 'overdue'
@@ -995,7 +825,7 @@
 				{#if movable}
 					<button
 						type="button"
-						class="mv"
+						class="dk-mv"
 						data-nodrag
 						onclick={(event) =>
 							move(event, { kind: 'task', id: task.id, projectId: project.id })}
@@ -1011,19 +841,10 @@
 {/snippet}
 
 <style>
+	/* The frame, its grow-in and the zoom skip are .dk-card-shell (desktop-card.css). */
 	.card {
 		display: flex;
-		min-width: 0;
 		flex-direction: column;
-		border-radius: 16px;
-		border: 1px solid hsl(var(--border));
-		background: hsl(var(--card));
-		box-shadow: var(--shadow-ink);
-		animation: grow 180ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	/* Arriving in a zoom, the card is already whole in the picture the zoom grows. */
-	:global(html[data-zooming]) .card {
-		animation: none;
 	}
 	@media (min-width: 768px) {
 		.card {
@@ -1033,75 +854,18 @@
 		.card.reading {
 			height: calc(100dvh - 1.5rem);
 		}
-		.card.reading .desc {
-			display: none;
-		}
-		.card.reading .next {
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-	}
-	@keyframes grow {
-		from {
-			opacity: 0;
-			transform: scale(0.985);
-		}
-		to {
-			opacity: 1;
-			transform: none;
-		}
 	}
 	.card.drop-ok {
-		outline: 2px dashed hsl(var(--accent));
-		outline-offset: -2px;
 		background: color-mix(in srgb, hsl(var(--accent)) 6%, hsl(var(--card)));
-	}
-	.crumb {
-		color: hsl(var(--muted-foreground));
-		text-decoration: underline;
-		text-decoration-color: hsl(var(--border-strong));
-		text-underline-offset: 3px;
-	}
-	.crumb {
-		transition: color 140ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
 	.crumb-here {
 		display: inline-flex;
 	}
-	.crumb:hover {
-		color: hsl(var(--foreground));
-	}
-	.action {
-		display: inline-flex;
-		min-height: 2.25rem;
-		align-items: center;
-		gap: 8px;
-		border-radius: 8px;
-		border: 1px solid hsl(var(--border-strong));
-		background: hsl(var(--card));
-		padding: 0 12px;
-		font-size: 13px;
-		font-weight: 500;
-		color: hsl(var(--foreground));
-		white-space: nowrap;
-		transition:
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 140ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.action:hover {
-		background: hsl(var(--muted));
-	}
-	.action.bolt {
-		width: 2.25rem;
-		justify-content: center;
-		padding: 0;
-	}
 	/* Header: tile | title | actions, with the status line under the title.
 	   Phones give the status line the full card width so the title isn't
 	   squeezed into a sliver beside the buttons. Visibility lives here, not in
-	   Tailwind's hidden/sm: utilities — this file's unlayered .action display
-	   would beat them. */
+	   Tailwind's hidden/sm: utilities: the unlayered .dk-action display would
+	   beat them. */
 	.head {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1126,13 +890,11 @@
 	.head-actions {
 		grid-area: actions;
 	}
-	.take-out-narrow {
-		display: none;
-	}
-	/* Phones: tile and buttons share the top row and the name gets the card's full width
-	   below them, so a long name reads in two or three lines instead of a tall sliver. The
-	   breadcrumb drops the name it would repeat. */
-	@media (max-width: 639px) {
+	/* Phones (the same 767px line as the reader and chat sheets): tile and buttons share
+	   the top row and the name gets the card's full width below them, so a long name
+	   reads in two or three lines instead of a tall sliver. The breadcrumb drops the name
+	   it would repeat. */
+	@media (max-width: 767px) {
 		.head {
 			grid-template-areas:
 				'tile . actions'
@@ -1146,30 +908,9 @@
 			line-height: 1.4rem;
 		}
 		.crumb-here,
-		.part-of {
-			display: none;
-		}
-		.take-out-wide,
 		.collapse-wide {
 			display: none;
 		}
-		.take-out-narrow {
-			display: inline-flex;
-		}
-		.action.open-full {
-			width: 2.25rem;
-			justify-content: center;
-			padding: 0;
-		}
-	}
-	.action.quiet {
-		border-color: transparent;
-		background: none;
-		color: hsl(var(--muted-foreground));
-	}
-	.action.quiet:hover {
-		color: hsl(var(--foreground));
-		background: hsl(var(--muted));
 	}
 	.tabs {
 		display: flex;
@@ -1189,8 +930,8 @@
 		white-space: nowrap;
 		color: hsl(var(--muted-foreground));
 		transition:
-			color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			border-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+			color var(--motion-hover) var(--ease-out),
+			border-color var(--motion-hover) var(--ease-out);
 	}
 	.tabs button:hover {
 		color: hsl(var(--foreground));
@@ -1203,14 +944,6 @@
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: -2px;
 	}
-	.count {
-		margin-left: 4px;
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 12px;
-		font-weight: 400;
-		font-variant-numeric: tabular-nums;
-		color: hsl(var(--muted-foreground));
-	}
 	.body {
 		display: grid;
 		align-content: start;
@@ -1218,64 +951,13 @@
 		min-height: 12rem;
 		padding: 8px 8px 16px;
 	}
-	.hint {
-		padding: 4px 8px 8px;
-		font-size: 12px;
-		color: hsl(var(--muted-foreground));
-	}
-	/* Touch screens move things with each row's Move button; the drag tips don't apply. */
-	@media (hover: none), (pointer: coarse) {
-		.hint {
-			display: none;
-		}
-	}
-	.row {
-		display: grid;
-		grid-template-columns: 24px auto minmax(0, 1fr) auto;
-		align-items: center;
-		gap: 8px;
-		min-height: 44px;
-		padding: 4px 8px;
-		padding-left: calc(8px + var(--depth, 0) * 20px);
-		border-radius: 8px;
-		-webkit-user-select: none;
-		user-select: none;
-		-webkit-touch-callout: none;
-		touch-action: pan-y;
-		transition:
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.row:hover {
-		background: hsl(var(--muted));
-	}
-	.row.sel {
+	/* Rows, their grip, Move button and drop states are .dk-row (desktop-card.css). */
+	.dk-row.sel {
 		background: hsl(var(--accent) / 0.12);
 	}
-	.row.sel .open {
+	.dk-row.sel .open {
 		color: hsl(var(--accent));
 		font-weight: 500;
-	}
-	.row[data-drag-kind] {
-		cursor: grab;
-	}
-	.row :global(.grip) {
-		color: hsl(var(--border-strong));
-		opacity: 0;
-		justify-self: center;
-		transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.row:hover :global(.grip),
-	.row:focus-within :global(.grip) {
-		opacity: 1;
-	}
-	.row.drop-ok {
-		background: hsl(var(--accent) / 0.14);
-		box-shadow: inset 0 0 0 2px hsl(var(--accent));
-	}
-	.row.drop-no,
-	.lifted {
-		opacity: 0.4;
 	}
 	/* A row's title opens it; the rest of the row is the drag handle. */
 	.open {
@@ -1289,12 +971,10 @@
 		text-decoration-color: hsl(var(--border-strong));
 	}
 	.open:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 2px;
 		border-radius: 4px;
 	}
 	/* A chat row runs a few lines and opens from anywhere on it. */
-	.row.talk {
+	.dk-row.talk {
 		position: relative;
 		align-items: start;
 		padding-top: 8px;
@@ -1319,7 +999,7 @@
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: -2px;
 	}
-	.row.sel .pick .name {
+	.dk-row.sel .pick .name {
 		color: hsl(var(--accent));
 		font-weight: 500;
 	}
@@ -1329,10 +1009,10 @@
 	}
 	/* Phones give the words the column the other lists keep for a fold arrow. */
 	@media (max-width: 767px) {
-		.row.talk {
+		.dk-row.talk {
 			grid-template-columns: auto minmax(0, 1fr) auto;
 		}
-		.row.talk > span:first-child {
+		.dk-row.talk > span:first-child {
 			display: none;
 		}
 	}
@@ -1349,11 +1029,11 @@
 	/* Checked off while reading: the check pops in; the Done count ticks up beside it. */
 	.glyph.checked {
 		color: hsl(var(--success));
-		animation: check-pop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+		animation: check-pop 260ms var(--ease-out);
 	}
 	.bump {
 		display: inline-block;
-		animation: count-bump 420ms cubic-bezier(0.22, 1, 0.36, 1);
+		animation: count-bump 420ms var(--ease-out);
 	}
 	@keyframes check-pop {
 		from {
@@ -1367,12 +1047,6 @@
 			color: hsl(var(--foreground));
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.glyph.checked,
-		.bump {
-			animation: none;
-		}
-	}
 	/* Task colors match the tile's T bar (desktop-colors.css). */
 	.bucket-overdue {
 		color: hsl(var(--desk-overdue));
@@ -1384,7 +1058,7 @@
 		color: hsl(var(--desk-scheduled));
 	}
 	/* Only an overdue date keeps its color; the glyph already says the rest. */
-	.chip.date-overdue {
+	.dk-tag.date-overdue {
 		color: hsl(var(--desk-overdue));
 	}
 	/* The pulse is quiet text behind a dot in the tile's frame color. */
@@ -1400,102 +1074,42 @@
 		border-radius: 99px;
 		background: hsl(var(--c));
 	}
-	.pulse-moving {
-		--c: var(--desk-moving);
-	}
-	.pulse-shaping {
-		--c: var(--desk-shaping);
-	}
-	.pulse-quiet {
-		--c: var(--desk-quiet);
-	}
-	.pulse-parked {
-		--c: var(--desk-parked);
-	}
 	.toggle {
 		display: grid;
 		place-items: center;
 		width: 24px;
 		height: 24px;
-		border-radius: 6px;
+		border-radius: 8px;
 		color: hsl(var(--muted-foreground));
 		transition:
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
 	.toggle:hover {
 		background: hsl(var(--border));
 		color: hsl(var(--foreground));
 	}
 	.toggle :global(svg) {
-		transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: transform var(--motion-hover) var(--ease-out);
 	}
 	.toggle[aria-expanded='true'] :global(svg) {
 		transform: rotate(90deg);
 	}
-	/* Dates and states read as quiet meta, not boxed chips. */
+	/* Fingers get a 44px target around the small fold arrow; it looks the same. */
+	@media (pointer: coarse) {
+		.toggle {
+			position: relative;
+		}
+		.toggle::after {
+			content: '';
+			position: absolute;
+			inset: -10px;
+		}
+	}
+	/* Dates and states read as quiet meta (.dk-tag), not boxed chips. */
 	.tail {
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
-	}
-	.chip {
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 12px;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-		color: hsl(var(--muted-foreground));
-	}
-	.mv {
-		border-radius: 8px;
-		border: 1px solid hsl(var(--border));
-		background: hsl(var(--card));
-		padding: 4px 8px;
-		font-size: 12px;
-		color: hsl(var(--muted-foreground));
-		opacity: 0;
-		transition:
-			opacity 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			border-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 140ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.row:hover .mv,
-	.row:focus-within .mv,
-	.mv:focus-visible {
-		opacity: 1;
-	}
-	.mv:hover {
-		border-color: hsl(var(--border-strong));
-		color: hsl(var(--foreground));
-	}
-	@media (hover: none) {
-		.mv,
-		.row :global(.grip) {
-			opacity: 1;
-		}
-	}
-	.empty-drop {
-		margin: 8px 4px;
-		padding: 24px 16px;
-		border-radius: 8px;
-		border: 1px dashed hsl(var(--border-strong));
-		text-align: center;
-		font-size: 13px;
-		color: hsl(var(--muted-foreground));
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.card {
-			animation: none;
-		}
-		.row,
-		.action,
-		.crumb,
-		.tabs button,
-		.toggle,
-		.mv,
-		.toggle :global(svg),
-		.row :global(.grip) {
-			transition: none;
-		}
 	}
 </style>

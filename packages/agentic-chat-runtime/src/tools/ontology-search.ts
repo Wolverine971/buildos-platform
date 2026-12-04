@@ -11,6 +11,7 @@ import {
 } from './access-port';
 import type { AgenticChatSharedReadContextV1 } from './ontology-reads';
 import { prepareAgenticChatSearchTerm } from './search-term';
+import { withParentProjectResults } from './parent-project-search';
 import {
 	dedupeSearchRows,
 	eventSearchScore,
@@ -582,18 +583,27 @@ async function runAgenticSearch(
 export async function searchAllProjects(
 	context: AgenticChatSharedReadContextV1,
 	args: SharedSearchAllProjectsArgs
-): Promise<OntologySearchPayload & { materialized_tools: string[] }> {
-	return runAgenticSearch(context, {
-		...args,
-		scope: args.project_id ? 'project' : 'all_projects'
-	});
+) {
+	// Scoped to one project it is a project search, so it covers that project's parent too.
+	if (args.project_id) return searchProject(context, { ...args, project_id: args.project_id });
+	return runAgenticSearch(context, { ...args, scope: 'all_projects' });
 }
 
+/** Searches the project, and its parent project too when it has one (parent-project-search.ts). */
 export async function searchProject(
 	context: AgenticChatSharedReadContextV1,
 	args: SharedSearchProjectArgs
-): Promise<OntologySearchPayload & { materialized_tools: string[] }> {
-	return runAgenticSearch(context, { ...args, scope: 'project' });
+) {
+	return withParentProjectResults(
+		context,
+		args.project_id,
+		() => runAgenticSearch(context, { ...args, scope: 'project' }),
+		(parentId, limit, signal) =>
+			runAgenticSearch(
+				{ ...context, signal },
+				{ ...args, project_id: parentId, limit, scope: 'project' }
+			)
+	);
 }
 
 export async function searchOntology(

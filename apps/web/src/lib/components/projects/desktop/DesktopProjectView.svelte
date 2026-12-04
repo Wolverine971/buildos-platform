@@ -21,6 +21,7 @@
 	import { GripVertical, Minimize2, RefreshCw } from '$lib/icons/lucide';
 	import { formatProjectResumeCue, type ProjectListSummary } from '../project-list';
 	import './desktop-colors.css';
+	import './desktop-card.css';
 	import DesktopTile from './DesktopTile.svelte';
 	import DesktopKey from './DesktopKey.svelte';
 	import { shortName } from './desktop-model';
@@ -128,7 +129,7 @@
 </script>
 
 <article
-	class="view {dropClass(`project:${project.id}`)}"
+	class="dk-card-shell {dropClass(`project:${project.id}`)}"
 	data-drop-kind="project"
 	data-drop-id={project.id}
 	aria-label={project.name}
@@ -172,12 +173,9 @@
 			</div>
 		</header>
 		{#if load.status === 'error'}
-			<div
-				class="m-4 rounded-lg border border-destructive/30 bg-destructive/10 p-4"
-				role="alert"
-			>
-				<p class="text-sm text-foreground">{load.message}</p>
-				<button type="button" class="action mt-3" onclick={() => (attempt += 1)}>
+			<div class="dk-alert m-4" role="alert">
+				<p>{load.message}</p>
+				<button type="button" class="dk-action" onclick={() => (attempt += 1)}>
 					<RefreshCw class="h-4 w-4" /> Try again
 				</button>
 			</div>
@@ -198,10 +196,10 @@
 		class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
 		aria-label="Where this project lives"
 	>
-		<button type="button" class="crumb" onclick={onCollapse}>Workspace</button>
+		<button type="button" class="dk-crumb" onclick={onCollapse}>Workspace</button>
 		{#if parent}
 			<span aria-hidden="true">/</span>
-			<button type="button" class="crumb" onclick={() => onOpenProject(parent.id)}>
+			<button type="button" class="dk-crumb" onclick={() => onOpenProject(parent.id)}>
 				{shortName(parent.name)}
 			</button>
 		{/if}
@@ -214,7 +212,7 @@
 		{#if load.status === 'ready'}
 			<button
 				type="button"
-				class="action bolt"
+				class="dk-action dk-action-icon"
 				onclick={() => view?.openChat()}
 				title="Chat about this project"
 				aria-label="Chat about {project.name}"
@@ -224,7 +222,7 @@
 		{/if}
 		<button
 			type="button"
-			class="action"
+			class="dk-action"
 			onclick={onCollapse}
 			aria-label="Collapse and go back to your Workspace"
 		>
@@ -237,7 +235,7 @@
 {#snippet nested()}
 	<div class="mx-auto max-w-3xl py-2">
 		{#if inside.length}
-			<p class="hint">Drag one onto the dock to take it out or move it</p>
+			<p class="dk-hint">Drag one onto the dock to take it out or move it</p>
 		{/if}
 		{#each inside as child (child.id)}
 			{@const cue =
@@ -245,14 +243,14 @@
 				formatProjectResumeCue(child.description)}
 			<div
 				{@attach staggerIn()}
-				class="row {dropClass(`project:${child.id}`)}"
+				class="dk-row {dropClass(`project:${child.id}`)}"
 				class:lifted={lifted === `project:${child.id}`}
 				data-drag-kind="project"
 				data-drag-id={child.id}
 				data-drop-kind="project"
 				data-drop-id={child.id}
 			>
-				<GripVertical class="grip h-3.5 w-3.5" />
+				<GripVertical class="dk-grip h-3.5 w-3.5" />
 				<DesktopTile project={child} />
 				<button
 					type="button"
@@ -268,7 +266,7 @@
 				</button>
 				<button
 					type="button"
-					class="mv"
+					class="dk-mv"
 					data-nodrag
 					onclick={(event) =>
 						onMove({ kind: 'project', id: child.id }, event.currentTarget)}
@@ -281,7 +279,7 @@
 			<div class="border-t border-border px-2 pt-3"><DesktopKey /></div>
 		{/if}
 		{#if !inside.length || lifted?.startsWith('project:')}
-			<div class="empty-drop">
+			<div class="dk-empty-drop">
 				Drag a project from the dock here to nest it in {shortName(project.name)}
 			</div>
 		{/if}
@@ -289,150 +287,15 @@
 {/snippet}
 
 <style>
-	.view {
-		min-width: 0;
-		border-radius: 16px;
-		border: 1px solid hsl(var(--border));
-		background: hsl(var(--card));
-		box-shadow: var(--shadow-ink);
-		animation: grow 180ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	/* Arriving in a zoom, the card is already whole in the picture the zoom grows. */
-	:global(html[data-zooming]) .view {
-		animation: none;
-	}
-	@keyframes grow {
-		from {
-			opacity: 0;
-			transform: scale(0.985);
-		}
-		to {
-			opacity: 1;
-			transform: none;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.view {
-			animation: none;
-		}
-	}
-	.view.drop-ok {
-		outline: 2px dashed hsl(var(--accent));
-		outline-offset: -2px;
-	}
-	.crumb {
-		color: hsl(var(--muted-foreground));
-		text-decoration: underline;
-		text-decoration-color: hsl(var(--border-strong));
-		text-underline-offset: 3px;
-		transition: color 140ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.crumb:hover {
-		color: hsl(var(--foreground));
-	}
-	.action {
-		display: inline-flex;
-		min-height: 2.25rem;
-		align-items: center;
-		gap: 8px;
-		border-radius: 8px;
-		border: 1px solid hsl(var(--border-strong));
-		background: hsl(var(--card));
-		padding: 0 12px;
-		font-size: 13px;
-		font-weight: 500;
-		color: hsl(var(--foreground));
-		white-space: nowrap;
-		transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.action:hover {
-		background: hsl(var(--muted));
-	}
+	/* The frame, crumbs, buttons and nested rows are shared with the Workspace card
+	   (desktop-card.css). */
 	.card-actions {
 		display: contents;
 	}
+	/* Kept on the 639px line of the project view's own header (ProjectWorkspace). */
 	@media (max-width: 639px) {
 		.card-actions {
 			display: none;
 		}
-	}
-	.action.bolt {
-		width: 2.25rem;
-		justify-content: center;
-		padding: 0;
-	}
-	.hint {
-		padding: 4px 8px 8px;
-		font-size: 12px;
-		color: hsl(var(--muted-foreground));
-	}
-	.row {
-		display: grid;
-		grid-template-columns: 24px auto minmax(0, 1fr) auto;
-		align-items: center;
-		gap: 8px;
-		min-height: 44px;
-		padding: 4px 8px;
-		border-radius: 8px;
-		-webkit-user-select: none;
-		user-select: none;
-		-webkit-touch-callout: none;
-		touch-action: pan-y;
-		cursor: grab;
-		transition:
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.row:hover {
-		background: hsl(var(--muted));
-	}
-	.row :global(.grip) {
-		color: hsl(var(--border-strong));
-		opacity: 0;
-		justify-self: center;
-		transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.row:hover :global(.grip),
-	.row:focus-within :global(.grip) {
-		opacity: 1;
-	}
-	.row.drop-ok {
-		background: hsl(var(--accent) / 0.14);
-		box-shadow: inset 0 0 0 2px hsl(var(--accent));
-	}
-	.row.drop-no,
-	.lifted {
-		opacity: 0.4;
-	}
-	.mv {
-		border-radius: 8px;
-		border: 1px solid hsl(var(--border));
-		background: hsl(var(--card));
-		padding: 4px 8px;
-		font-size: 12px;
-		color: hsl(var(--muted-foreground));
-		opacity: 0;
-		transition:
-			opacity 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			border-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 140ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.row:hover .mv,
-	.row:focus-within .mv,
-	.mv:focus-visible {
-		opacity: 1;
-	}
-	.mv:hover {
-		border-color: hsl(var(--border-strong));
-		color: hsl(var(--foreground));
-	}
-	.empty-drop {
-		margin: 8px 4px;
-		padding: 24px 16px;
-		border-radius: 8px;
-		border: 1px dashed hsl(var(--border-strong));
-		text-align: center;
-		font-size: 13px;
-		color: hsl(var(--muted-foreground));
 	}
 </style>

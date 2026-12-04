@@ -102,6 +102,18 @@
 
 	const chats = $derived(recent ? recent.chatSessions.slice(0, 4) : []);
 
+	// Shared by both panels so they can't drift apart.
+	const listBoxClass = 'wt-paper min-w-0 divide-y divide-border overflow-hidden';
+	/** "All activity" / "All chats": 44px tall for fingers without growing the header. */
+	const headerLinkClass =
+		'-my-3 inline-flex min-h-11 shrink-0 items-center text-xs text-muted-foreground transition-colors hover:text-foreground [@media(pointer:fine)]:my-0 [@media(pointer:fine)]:min-h-0';
+	/** Rows sit in a clipped list, so the focus ring is drawn inside them. */
+	const rowClass =
+		'group min-w-0 px-3 py-2.5 transition-colors hover:bg-muted/50 focus-visible:-outline-offset-2';
+	const timeClass = 'stamp whitespace-nowrap text-2xs text-muted-foreground';
+	const arrowClass =
+		'hidden h-3 w-3 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 sm:block';
+
 	function formatRelativeTime(timestamp: string): string {
 		const parsed = Date.parse(timestamp);
 		if (Number.isNaN(parsed)) return 'Recently';
@@ -181,8 +193,14 @@
 	}
 </script>
 
+{#snippet emptyState(text: string)}
+	<div class="wt-paper p-4 text-center tx tx-frame tx-weak">
+		<p class="text-sm text-muted-foreground">{text}</p>
+	</div>
+{/snippet}
+
 {#snippet skeletonRows(count: number, groupedByDay = false)}
-	<div class="wt-paper min-w-0 divide-y divide-border overflow-hidden" aria-hidden="true">
+	<div class={listBoxClass} aria-hidden="true">
 		{#if groupedByDay}
 			<div class="flex h-8 items-center bg-muted/30 px-3">
 				<span class="h-2.5 w-12 rounded bg-muted motion-safe:animate-pulse"></span>
@@ -214,20 +232,16 @@
 				href="/notifications"
 				onclick={(event) => handleAnchorClick(event, '/notifications')}
 				aria-busy={pendingNavigationHref === '/notifications'}
-				class="shrink-0 text-xs text-muted-foreground transition-colors hover:text-foreground {pendingClass(
-					'/notifications'
-				)}">All activity &rarr;</a
+				class="{headerLinkClass} {pendingClass('/notifications')}">All activity &rarr;</a
 			>
 		</div>
 
 		{#if !recent}
 			{@render skeletonRows(4, true)}
 		{:else if feed.length === 0}
-			<div class="wt-paper p-4 text-center tx tx-frame tx-weak">
-				<p class="text-sm text-muted-foreground">No recent activity yet.</p>
-			</div>
+			{@render emptyState('No recent activity yet.')}
 		{:else}
-			<div class="wt-paper min-w-0 divide-y divide-border overflow-hidden">
+			<div class={listBoxClass}>
 				{#each feed as item, index (item.kind + '-' + item.id)}
 					{@const dayLabel = formatActivityDay(item.updated_at)}
 					{#if index === 0 || dayLabel !== formatActivityDay(feed[index - 1]!.updated_at)}
@@ -245,9 +259,7 @@
 						onfocus={() => preloadDestination(item.kind)}
 						onclick={(event) => handleAnchorClick(event, item.href)}
 						aria-busy={pendingNavigationHref === item.href}
-						class="group flex min-w-0 items-start gap-3 px-3 py-2.5 transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset {pendingClass(
-							item.href
-						)}"
+						class="{rowClass} flex items-start gap-3 {pendingClass(item.href)}"
 					>
 						<div class="mt-0.5 shrink-0">
 							{#if item.kind === 'task'}
@@ -309,14 +321,10 @@
 						</div>
 
 						<div class="flex shrink-0 items-center gap-1">
-							<span
-								class="stamp whitespace-nowrap font-mono text-2xs tabular-nums text-muted-foreground"
-							>
+							<span class={timeClass}>
 								{formatRelativeTime(item.updated_at)}
 							</span>
-							<ArrowRight
-								class="hidden h-3 w-3 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 motion-reduce:transition-none sm:block"
-							/>
+							<ArrowRight class={arrowClass} />
 						</div>
 					</a>
 				{/each}
@@ -332,9 +340,7 @@
 				href="/history?type=chats"
 				onclick={(event) => handleAnchorClick(event, '/history?type=chats')}
 				aria-busy={pendingNavigationHref === '/history?type=chats'}
-				class="shrink-0 text-xs text-muted-foreground transition-colors hover:text-foreground {pendingClass(
-					'/history?type=chats'
-				)}"
+				class="{headerLinkClass} {pendingClass('/history?type=chats')}"
 			>
 				All chats &rarr;
 			</a>
@@ -343,11 +349,9 @@
 		{#if !recent}
 			{@render skeletonRows(3)}
 		{:else if chats.length === 0}
-			<div class="wt-paper p-4 text-center tx tx-frame tx-weak">
-				<p class="text-sm text-muted-foreground">No recent chats.</p>
-			</div>
+			{@render emptyState('No recent chats.')}
 		{:else}
-			<div class="wt-paper min-w-0 divide-y divide-border overflow-hidden">
+			<div class={listBoxClass}>
 				{#each chats as session (session.id)}
 					{@const chat = getDashboardChatPresentation(session)}
 					{@const chatHref = `/history?type=chats&id=${session.id}&itemType=chat_session`}
@@ -356,9 +360,7 @@
 						href={chatHref}
 						onclick={(event) => handleAnchorClick(event, chatHref)}
 						aria-busy={pendingNavigationHref === chatHref}
-						class="group block min-w-0 px-3 py-2.5 transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset {pendingClass(
-							chatHref
-						)}"
+						class="{rowClass} block {pendingClass(chatHref)}"
 					>
 						<div class="flex min-w-0 items-start justify-between gap-2">
 							<div class="flex min-w-0 flex-1 items-start gap-2">
@@ -375,14 +377,10 @@
 								</div>
 							</div>
 							<div class="flex shrink-0 items-center gap-1">
-								<span
-									class="stamp whitespace-nowrap font-mono text-2xs tabular-nums text-muted-foreground"
-								>
+								<span class={timeClass}>
 									{formatRelativeTime(session.last_activity_at)}
 								</span>
-								<ArrowRight
-									class="hidden h-3 w-3 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 motion-reduce:transition-none sm:block"
-								/>
+								<ArrowRight class={arrowClass} />
 							</div>
 						</div>
 					</a>

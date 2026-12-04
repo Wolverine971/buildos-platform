@@ -495,7 +495,7 @@
 			min-height: 0;
 			grid-template-rows: minmax(0, 1fr);
 			grid-template-columns: minmax(0, 1fr) 0px 0px;
-			transition: grid-template-columns 300ms cubic-bezier(0.22, 1, 0.36, 1);
+			transition: grid-template-columns var(--motion-panel) var(--ease-out);
 		}
 		.mode-peek {
 			grid-template-columns: var(--list-w, 340px) minmax(0, 1fr) 0px;
@@ -567,8 +567,8 @@
 	.scrim {
 		position: fixed;
 		inset: 0;
-		z-index: 200;
-		background: hsl(0 0% 0% / 0.45);
+		z-index: var(--z-sheet);
+		background: var(--scrim);
 		touch-action: none;
 	}
 	.sheet {
@@ -576,17 +576,17 @@
 		left: 0;
 		right: 0;
 		bottom: 0;
-		z-index: 201;
+		z-index: calc(var(--z-sheet) + 1);
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
 		border-top: 1px solid hsl(var(--border));
 		border-radius: 16px 16px 0 0;
 		background: hsl(var(--background));
-		box-shadow: 0 -8px 24px hsl(0 0% 0% / 0.12);
+		box-shadow: var(--shadow-ink-strong);
 		transition:
-			top 300ms cubic-bezier(0.22, 1, 0.36, 1),
-			border-radius 300ms cubic-bezier(0.22, 1, 0.36, 1);
+			top var(--motion-panel) var(--ease-out),
+			border-radius var(--motion-panel) var(--ease-out);
 	}
 	.sheet.dragging {
 		transition: none;
@@ -607,7 +607,7 @@
 		padding-bottom: 58dvh;
 	}
 	.chat-sheet {
-		z-index: 202;
+		z-index: calc(var(--z-sheet) + 2);
 		top: 46dvh;
 		background: hsl(var(--card));
 	}
@@ -616,11 +616,5 @@
 	}
 	.chat-sheet :global(.chat) {
 		padding-bottom: env(safe-area-inset-bottom, 0px);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.sheet,
-		.panes {
-			transition: none;
-		}
 	}
 </style>

@@ -67,13 +67,16 @@ export type ProjectMoveReceiptV1 = {
 	/** The Organize batch Undo reverses (null when nothing moved). */
 	batch_id: string | null;
 	moved: number;
+	/** What the click actually moved (the fresh view), when it differs from the card. */
+	items?: number;
+	nested_documents?: number;
 };
 
 export type ProjectMoveUndoReceiptV1 = { batch_id: string };
 
-/** "1 item", "3 items"; a single doc or task is named by its kind. */
+/** “Title” for one item, "3 items" for more. */
 export function projectMoveItemsLabel(items: readonly WorkspaceItemV1[]): string {
-	if (items.length === 1) return `"${items[0]!.title}"`;
+	if (items.length === 1) return `“${items[0]!.title}”`;
 	return `${items.length} items`;
 }
 
@@ -138,11 +141,15 @@ function parseReceipt(value: unknown): ProjectMoveReceiptV1 | null {
 	const batchId =
 		value.batch_id === null || value.batch_id === undefined ? null : uuid(value.batch_id);
 	if (!source || !target || (value.batch_id && !batchId)) return null;
+	const items = count(value.items);
+	const nested = count(value.nested_documents);
 	return {
 		source_project_id: source,
 		target_project_id: target,
 		batch_id: batchId,
-		moved: count(value.moved) ?? 0
+		moved: count(value.moved) ?? 0,
+		...(items !== null ? { items } : {}),
+		...(nested !== null ? { nested_documents: nested } : {})
 	};
 }
 
@@ -177,11 +184,21 @@ function describeResolution(
 	payload: ProjectMoveProposalPayloadV1
 ) {
 	switch (resolution.outcome) {
-		case 'applied':
+		case 'applied': {
+			// After "something changed" the click moves the fresh view, which can be smaller
+			// than the card the user first saw: say what actually moved.
+			const receipt = resolution.receipt;
+			const itemCount = receipt?.items ?? payload.items.length;
+			const nested = receipt?.nested_documents ?? payload.nested_documents;
+			const what =
+				itemCount === payload.items.length
+					? projectMoveItemsLabel(payload.items)
+					: `${itemCount} ${itemCount === 1 ? 'item' : 'items'}`;
 			return {
-				text: `Moved ${projectMoveItemsLabel(payload.items)}${projectMoveNestedLabel(payload.nested_documents, payload.items.length)} to ${payload.target.name}`,
+				text: `Moved ${what}${projectMoveNestedLabel(nested, itemCount)} to ${payload.target.name}`,
 				href: projectHref(payload.target.id)
 			};
+		}
 		case 'cancelled':
 			return { text: 'Not now. Nothing moved.', href: null };
 		case 'stale':

@@ -18,7 +18,8 @@
 	{#if showBar}
 		<div class="bar" aria-hidden="true">
 			{#each shown as bucket (bucket)}
-				<span class="seg {bucket}" style:width="{(mix[bucket] / open) * 100}%"></span>
+				<span class="seg desk-task-{bucket}" style:width="{(mix[bucket] / open) * 100}%"
+				></span>
 			{/each}
 		</div>
 	{/if}
@@ -28,8 +29,8 @@
 		{:else}
 			{#each shown as bucket (bucket)}
 				<span class="inline-flex items-center gap-1.5">
-					<i class="dot {bucket}"></i>
-					<span class="font-mono tabular-nums text-foreground">{mix[bucket]}</span>
+					<i class="dot desk-task-{bucket}"></i>
+					<span class="stamp text-foreground">{mix[bucket]}</span>
 					{TASK_BUCKET_LABEL[bucket].toLowerCase()}
 				</span>
 			{/each}
@@ -54,17 +55,5 @@
 		width: 8px;
 		height: 8px;
 		border-radius: 2px;
-	}
-	.overdue {
-		background: hsl(var(--desk-overdue));
-	}
-	.in_progress {
-		background: hsl(var(--desk-in-progress));
-	}
-	.scheduled {
-		background: hsl(var(--desk-scheduled));
-	}
-	.backlog {
-		background: hsl(var(--desk-backlog));
 	}
 </style>

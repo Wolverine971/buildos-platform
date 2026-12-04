@@ -19,7 +19,9 @@ import { parseProjectFamilyV1, type ProjectFamilyV1 } from '@buildos/shared-type
 import { estimateTokensFromText } from '$lib/services/agentic-chat-v2/context-usage';
 import type { LitePromptSection } from './types';
 
-export const PROJECT_FAMILY_SECTION_MAX_CHARS = 1200;
+// Raised from 1,200 on 2026-12-03 by the length of parentReadsLine(), so a long shared
+// shelf still shows as many docs as before.
+export const PROJECT_FAMILY_SECTION_MAX_CHARS = 1400;
 const SHELF_LINE_LIMIT = 12;
 const CHILD_LINE_LIMIT = 10;
 const NAME_MAX_CHARS = 60;
@@ -80,6 +82,14 @@ function fitBlock(params: {
 	};
 }
 
+/**
+ * The parent's own records (plans, decisions, research) are readable from here, not only
+ * its shared shelf. Kept short: it rides on every sub-project turn, inside the prompt budget.
+ */
+export function parentReadsLine(): string {
+	return "Its records are readable too, and project search here also returns its top matches. Check them before calling something not recorded, or before writing from this project's records alone.";
+}
+
 export function buildProjectFamilySection(
 	contextType: ChatContextType,
 	data: unknown
@@ -97,11 +107,12 @@ export function buildProjectFamilySection(
 
 	if (family.parent) {
 		const parentName = oneLine(family.parent.name, NAME_MAX_CHARS) || 'the parent project';
-		const header = [`Part of ${parentName} [${family.parent.id}].`];
+		// Measured 2026-12-03 (nested-project ladder): told only that the parent "shares no
+		// docs", chat never looked there and answered "not recorded" for facts the parent held.
+		const header = [`Part of ${parentName} [${family.parent.id}]. ${parentReadsLine()}`];
 		if (family.shelf.length === 0) {
-			blocks.push(
-				[...header, `${parentName} shares no docs with its sub-projects yet.`].join('\n')
-			);
+			// No "shares no docs" line: it read as "nothing to see up there".
+			blocks.push(header.join('\n'));
 		} else {
 			const block = fitBlock({
 				header: [

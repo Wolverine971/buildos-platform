@@ -34,6 +34,8 @@ export type CleanupManifest = {
 };
 
 const TITLE_SCAN_NODE_LIMIT = 20_000;
+const TITLE_MAX_CHARS = 120;
+const TITLE_ARGUMENT_MAX_CHARS = 50_000;
 
 /**
  * Titles of the records this turn's tool calls read or named: every object in a tool
@@ -59,13 +61,15 @@ export function collectEntityTitles(
 				: typeof record.name === 'string' && record.name.trim()
 					? record.name
 					: null;
-		if (id && label && !titles.has(id)) titles.set(id, label.replace(/\s+/g, ' ').trim());
+		if (id && label && !titles.has(id))
+			titles.set(id, label.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX_CHARS));
 		for (const child of Object.values(record)) visit(child, depth + 1);
 	};
+	// What the server returned wins over what the model wrote into its own arguments.
+	for (const execution of toolExecutions) visit(execution.result?.result, 0);
 	for (const execution of toolExecutions) {
-		visit(execution.result?.result, 0);
 		const raw = execution.toolCall?.function?.arguments;
-		if (typeof raw === 'string' && raw.length < 200_000) {
+		if (typeof raw === 'string' && raw.length <= TITLE_ARGUMENT_MAX_CHARS) {
 			try {
 				visit(JSON.parse(raw), 0);
 			} catch {
@@ -83,7 +87,6 @@ export function buildCleanupManifest(params: {
 	partialFailureClass?: string | null;
 }): CleanupManifest {
 	const { writes, ledger } = buildRequestCompletionLedger(params.toolExecutions);
-	const readTitles = collectEntityTitles(params.toolExecutions);
 	const facts = extractReviewedArchiveState(params.toolExecutions)?.targets ?? [];
 	const writeBindings = bindTurnContractLabels(params.contract, writes);
 	const allBindings = bindTurnContractLabels(params.contract, ledger);
@@ -146,10 +149,7 @@ export function buildCleanupManifest(params: {
 							: fact?.status === 'inconsistent' || terminalBlock
 								? 'blocked'
 								: 'pending';
-			const title =
-				[...related].reverse().find((e) => e.title)?.title ??
-				fact?.title ??
-				(resolvedTargetId ? readTitles.get(resolvedTargetId.toLowerCase()) : undefined);
+			const title = [...related].reverse().find((e) => e.title)?.title ?? fact?.title;
 			return [
 				{
 					outcomeId: outcome.id,
@@ -183,10 +183,15 @@ const PENDING_NAMES_SHOWN = 3;
 
 /**
  * The unfinished items as short plain lines, grouped by what is owed: "move document
- * “Plan”" or "move 7 documents (“A”, “B”, “C” and 4 more)". Titles come from this
- * turn's reads; an id is shown only when no title is known.
+ * “Plan”" or "move 7 documents (“A”, “B”, “C” and 4 more)". Titles come from the manifest
+ * or, at display time only, from `titles` (collectEntityTitles over this turn's reads, kept
+ * out of the stored manifest so the saved receipt does not grow); an id is shown only when
+ * no title is known.
  */
-export function describePendingCleanupItems(manifest: CleanupManifest): string[] {
+export function describePendingCleanupItems(
+	manifest: CleanupManifest,
+	titles?: ReadonlyMap<string, string>
+): string[] {
 	const groups = new Map<string, { head: string; kind: string; names: string[] }>();
 	for (const item of manifest.items) {
 		if (!['pending', 'blocked', 'uncertain'].includes(item.status)) continue;
@@ -195,8 +200,10 @@ export function describePendingCleanupItems(manifest: CleanupManifest): string[]
 			.join(' ');
 		const key = `${head}|${item.entityKind}`;
 		const group = groups.get(key) ?? { head, kind: item.entityKind, names: [] };
-		const name = item.title
-			? `“${item.title.slice(0, 120)}”`
+		const title =
+			item.title ?? (item.targetId ? titles?.get(item.targetId.toLowerCase()) : undefined);
+		const name = title
+			? `“${title.slice(0, TITLE_MAX_CHARS)}”`
 			: (item.targetId ?? item.description ?? item.outcomeId);
 		group.names.push(name);
 		groups.set(key, group);

@@ -125,12 +125,12 @@
 				<FileText class="h-3 w-3" />
 			{/if}
 			{label}{#if item.children}<span class="count">{item.children} inside</span>{/if}<span
-				class="count stamp">{stamp}</span
+				class="count stamp whitespace-nowrap text-2xs text-muted-foreground">{stamp}</span
 			>
 		</span>
-		<span class="title">{item.title}</span>
+		<span class="title line-clamp-2">{item.title}</span>
 		{#if item.excerpt}
-			<span class="excerpt">{item.excerpt}</span>
+			<span class="excerpt line-clamp-2">{item.excerpt}</span>
 		{/if}
 		{#if item.topics?.length}
 			<span class="topics" aria-label="Covers">
@@ -219,26 +219,21 @@
 			opacity: 1;
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.sorting-label {
-			animation: none;
-		}
-	}
 	.card {
 		position: relative;
 		display: grid;
 		grid-template-rows: 1fr auto;
 		min-width: 0;
 		min-height: 116px;
-		border-radius: 12px;
 		-webkit-user-select: none;
 		user-select: none;
 		-webkit-touch-callout: none;
 		touch-action: pan-y;
 		transition:
-			opacity 120ms ease,
-			box-shadow 120ms ease,
-			border-color 120ms ease;
+			opacity var(--motion-hover) var(--ease-out),
+			box-shadow var(--motion-hover) var(--ease-out),
+			border-color var(--motion-hover) var(--ease-out),
+			background-color var(--motion-hover) var(--ease-out);
 	}
 	.card:hover {
 		border-color: hsl(var(--foreground) / 0.2);
@@ -281,22 +276,12 @@
 		line-height: 20px;
 		color: hsl(var(--foreground));
 		overflow-wrap: anywhere;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
 	}
 	.excerpt {
-		font-size: 13px;
+		font-size: 12px;
 		line-height: 18px;
 		color: hsl(var(--muted-foreground));
 		overflow-wrap: anywhere;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
 	}
 	.topics {
 		display: flex;
@@ -327,17 +312,12 @@
 		min-height: 36px;
 		padding: 0 4px 4px 4px;
 	}
-	.stamp {
-		font-size: 12px;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-	}
 	.actions {
 		display: inline-flex;
 		margin-left: auto;
 		gap: 4px;
 		opacity: 0;
-		transition: opacity 120ms ease;
+		transition: opacity var(--motion-hover) var(--ease-out);
 	}
 	.card:hover .actions,
 	.card:focus-within .actions {
@@ -348,11 +328,12 @@
 			opacity: 1;
 		}
 	}
+	/* Move, Done, the filing chip and its ×: 44px for fingers, 32px for a mouse. */
 	.mini {
 		display: inline-grid;
 		place-items: center;
-		min-width: 32px;
-		min-height: 32px;
+		min-width: 44px;
+		min-height: 44px;
 		padding: 0 8px;
 		border-radius: 8px;
 		font-size: 12px;
@@ -362,11 +343,6 @@
 	.mini:hover {
 		background: hsl(var(--muted));
 		color: hsl(var(--foreground));
-	}
-	.mini:focus-visible,
-	.chip button:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
 	}
 	.chip {
 		display: inline-flex;
@@ -383,7 +359,7 @@
 		align-items: center;
 		gap: 6px;
 		min-width: 0;
-		min-height: 32px;
+		min-height: 44px;
 		padding: 0 4px 0 8px;
 		border-radius: 8px;
 		white-space: nowrap;
@@ -395,13 +371,23 @@
 		display: inline-grid;
 		flex: none;
 		place-items: center;
-		min-width: 32px;
-		min-height: 32px;
+		min-width: 44px;
+		min-height: 44px;
 		border-radius: 8px;
 		color: hsl(var(--muted-foreground));
 	}
 	.chip .keep:hover {
 		color: hsl(var(--foreground));
+	}
+	@media (pointer: fine) {
+		.mini,
+		.chip .keep {
+			min-width: 32px;
+			min-height: 32px;
+		}
+		.chip .go {
+			min-height: 32px;
+		}
 	}
 	.tick {
 		display: inline-grid;
@@ -416,24 +402,17 @@
 		background: hsl(var(--accent));
 		color: hsl(var(--accent-foreground));
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.card,
-		.actions {
-			transition: none;
-		}
-	}
 	/* The Workspace pane's list: one full-width row per item. A filing chip or "Sorting…"
 	   sits on a line under the text; hover actions float at the top right, so no empty
 	   column is reserved for them. */
 	.card.compact {
 		grid-template-rows: auto;
 		min-height: 0;
-		border-radius: 10px;
 	}
 	.card.compact .main {
 		gap: 2px;
 		padding: 8px 10px;
-		border-radius: 10px;
+		border-radius: 12px;
 	}
 	.card.compact .excerpt {
 		-webkit-line-clamp: 1;

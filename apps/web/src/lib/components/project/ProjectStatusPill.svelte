@@ -153,7 +153,7 @@
 		aria-label="Project status"
 		tabindex="-1"
 		onkeydown={handleKeydown}
-		class="fixed z-[9999] w-44 rounded-lg border border-border bg-card py-1 shadow-ink-strong"
+		class="ink-menu fixed z-[9999] w-44"
 		style="top: {position.top}px; left: {position.left}px;"
 	>
 		{#each PROJECT_STATES as state (state)}
@@ -162,7 +162,7 @@
 				role="menuitemradio"
 				aria-checked={state === current}
 				tabindex="-1"
-				class="status-option {TONES[state]}"
+				class="ink-menu-item {TONES[state]}"
 				onclick={() => choose(state)}
 			>
 				<span class="dot" aria-hidden="true"></span>
@@ -189,7 +189,9 @@
 		line-height: 1.25rem;
 		color: hsl(var(--muted-foreground));
 		background: hsl(var(--background) / 0.5);
-		transition: background-color 120ms ease;
+		transition:
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
 
 	button.status-pill:hover {
@@ -197,29 +199,13 @@
 		color: hsl(var(--foreground));
 	}
 
-	button.status-pill:focus-visible,
-	.status-option:focus-visible {
+	button.status-pill:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 1px;
 	}
 
 	button.status-pill:disabled {
 		opacity: 0.7;
-	}
-
-	.status-option {
-		display: flex;
-		min-height: 40px;
-		width: 100%;
-		align-items: center;
-		gap: 0.625rem;
-		padding: 0.375rem 0.75rem;
-		text-align: left;
-		font-size: 0.875rem;
-	}
-
-	.status-option:hover {
-		background: hsl(var(--muted));
 	}
 
 	.dot {
@@ -246,9 +232,19 @@
 		--tone: hsl(var(--muted-foreground));
 	}
 
+	/* Fingers get a 44px tap area without the pill growing: an invisible ::after
+	   reaches past the pill's edges. */
 	@media (pointer: coarse) {
 		button.status-pill {
-			min-height: 32px;
+			position: relative;
+		}
+		button.status-pill::after {
+			content: '';
+			position: absolute;
+			inset: 50% -4px auto;
+			height: 44px;
+			min-width: 44px;
+			transform: translateY(-50%);
 		}
 	}
 
@@ -259,15 +255,6 @@
 			background: transparent;
 			padding-inline: 0 0.25rem;
 			line-height: 1rem;
-		}
-		button.status-pill {
-			min-height: 24px;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.status-pill {
-			transition: none;
 		}
 	}
 </style>

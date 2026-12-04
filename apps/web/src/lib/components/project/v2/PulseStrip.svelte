@@ -432,7 +432,7 @@
 <section
 	class="overflow-hidden sm:hidden {mode === 'workspace'
 		? 'activity-workspace-mobile border-y border-border'
-		: 'rounded-xl border border-border bg-card shadow-ink tx tx-frame tx-weak'}"
+		: 'rounded-lg border border-border bg-card shadow-ink tx tx-frame tx-weak'}"
 	aria-label={surfaceLabel}
 >
 	<div role="tablist" aria-label={viewsLabel} class="flex border-b border-border/60">
@@ -458,7 +458,7 @@
 			/>
 			<span>{mode === 'workspace' ? 'History' : 'Recent'}</span>
 			{#if mode !== 'workspace' && !logsLoading && recentTiles.length > 0}
-				<span class="font-mono text-xs tabular-nums text-muted-foreground">
+				<span class="stamp text-xs text-muted-foreground">
 					{recentTiles.length}
 				</span>
 			{/if}
@@ -485,7 +485,7 @@
 			/>
 			<span>Schedule</span>
 			{#if mode !== 'workspace' && upcomingItems.length > 0}
-				<span class="font-mono text-xs tabular-nums text-muted-foreground">
+				<span class="stamp text-xs text-muted-foreground">
 					{upcomingItems.length}
 				</span>
 			{/if}
@@ -591,9 +591,7 @@
 		>
 			{#if logsLoading}
 				{#each Array(3) as _, i (i)}
-					<div
-						class="h-14 animate-status-pulse rounded-lg border border-border/60 bg-muted/40 motion-reduce:animate-none"
-					></div>
+					<div class="h-14 animate-pulse rounded-md bg-muted"></div>
 				{/each}
 			{:else if logsError}
 				<p class="text-xs text-destructive px-2 py-3">{logsError}</p>
@@ -685,7 +683,7 @@
 	<div
 		class={mode === 'workspace'
 			? 'activity-workspace-section min-w-0'
-			: 'overflow-hidden rounded-xl border border-border bg-card shadow-ink tx tx-frame tx-weak'}
+			: 'overflow-hidden rounded-lg border border-border bg-card shadow-ink tx tx-frame tx-weak'}
 	>
 		<header
 			class="flex items-center justify-between gap-2 border-b border-border/60 {mode ===
@@ -700,7 +698,7 @@
 				</p>
 			</div>
 			{#if mode !== 'workspace' && !logsLoading}
-				<span class="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+				<span class="shrink-0 stamp text-xs text-muted-foreground">
 					{recentTiles.length}
 				</span>
 			{/if}
@@ -713,9 +711,7 @@
 		>
 			{#if logsLoading}
 				{#each Array(3) as _, i (i)}
-					<div
-						class="h-12 animate-status-pulse rounded-lg border border-border/60 bg-muted/40 motion-reduce:animate-none"
-					></div>
+					<div class="h-12 animate-pulse rounded-md bg-muted"></div>
 				{/each}
 			{:else if logsError}
 				<p class="text-xs text-destructive px-1 py-2">{logsError}</p>
@@ -800,7 +796,7 @@
 	<div
 		class={mode === 'workspace'
 			? 'activity-workspace-section min-w-0'
-			: 'overflow-hidden rounded-xl border border-border bg-card shadow-ink tx tx-frame tx-weak'}
+			: 'overflow-hidden rounded-lg border border-border bg-card shadow-ink tx tx-frame tx-weak'}
 	>
 		<header
 			class="flex items-center justify-between gap-2 border-b border-border/60 {mode ===
@@ -814,7 +810,7 @@
 			</div>
 			<div class="flex shrink-0 items-center gap-3">
 				{#if mode !== 'workspace' && upcomingItems.length > 0}
-					<span class="font-mono text-xs tabular-nums text-muted-foreground">
+					<span class="stamp text-xs text-muted-foreground">
 						{upcomingItems.length}
 					</span>
 				{/if}
@@ -936,15 +932,15 @@
 	.activity-upcoming-row {
 		position: relative;
 		display: block;
-		min-height: 52px;
+		min-height: 44px;
 		width: 100%;
 		min-width: 0;
 		border-radius: 0.5rem;
-		padding: 0.75rem;
+		padding: 0.5rem 0.75rem;
 		text-align: left;
 		transition:
-			background-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
 
 	.activity-timeline-row:hover,
@@ -979,8 +975,8 @@
 		font-size: 0.75rem;
 		font-weight: 500;
 		transition:
-			background-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
 
 	.workspace-list-action:hover:not(:disabled) {
@@ -996,13 +992,5 @@
 	.workspace-list-action:disabled {
 		cursor: wait;
 		opacity: 0.6;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.workspace-list-action,
-		.activity-timeline-row,
-		.activity-upcoming-row {
-			transition: none;
-		}
 	}
 </style>

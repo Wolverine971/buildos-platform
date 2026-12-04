@@ -214,6 +214,53 @@ describe('buildToolPayloadForModel', () => {
 		expect(JSON.stringify(payload)).not.toContain('extra_large_field');
 	});
 
+	it('keeps the parent project’s matches when a full search is compacted for the chat', () => {
+		// A sub-project search carries its parent's matches beside its own
+		// (parent-project-search.ts). A full page of own results must not push them out.
+		const row = (id: string, project: string) => ({
+			type: 'document',
+			id,
+			project_id: project,
+			title: `Doc ${id}`,
+			snippet: 'Long source text '.repeat(400)
+		});
+		for (const name of ['search_project', 'explore_project']) {
+			const payload = buildToolPayloadForModel(
+				toolCall(name),
+				toolResult({
+					query: 'term start',
+					search_scope: 'project',
+					project_id: 'child',
+					message: 'Found 25 matches. Its parent project "School" also has 5 matches.',
+					results: Array.from({ length: 25 }, (_, index) => row(`own-${index}`, 'child')),
+					parent_project: {
+						project_id: 'parent',
+						project_name: 'School',
+						total_returned: 5,
+						results: Array.from({ length: 5 }, (_, index) =>
+							row(`up-${index}`, 'parent')
+						)
+					}
+				}),
+				parseArgs
+			) as Record<string, any>;
+			expect(payload.parent_project).toMatchObject({
+				project_id: 'parent',
+				project_name: 'School',
+				total_returned: 5
+			});
+			expect(payload.parent_project.results.map((r: any) => r.id)).toEqual([
+				'up-0',
+				'up-1',
+				'up-2',
+				'up-3',
+				'up-4'
+			]);
+			expect(payload.message).toContain('parent project "School"');
+			expect(JSON.stringify(payload).length).toBeLessThanOrEqual(6000);
+		}
+	});
+
 	it.each(['search_project', 'search_all_projects', 'search_ontology'])(
 		'preserves coverage and its warning through %s prompt compaction',
 		(name) => {

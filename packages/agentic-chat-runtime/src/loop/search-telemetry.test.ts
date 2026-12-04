@@ -8,6 +8,20 @@ import {
 } from './search-telemetry';
 
 describe('extractSearchResultCount', () => {
+	it('counts the parent project’s matches: a search that found them found something', () => {
+		const parent_project = { project_id: 'p', project_name: 'School', results: [{}, {}] };
+		for (const name of ['search_project', 'explore_project']) {
+			expect(extractSearchResultCount(name, { results: [], parent_project })).toBe(2);
+			expect(extractSearchResultCount(name, { results: [{}], parent_project })).toBe(3);
+			expect(
+				extractSearchResultCount(name, {
+					results: [],
+					parent_project: { ...parent_project, results: [] }
+				})
+			).toBe(0);
+		}
+	});
+
 	it('returns null for non-search tools', () => {
 		expect(extractSearchResultCount('create_onto_task', { id: 'x' })).toBeNull();
 		expect(extractSearchResultCount('get_onto_project_details', {})).toBeNull();

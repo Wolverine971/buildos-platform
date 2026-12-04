@@ -11,6 +11,7 @@
 import { formatPgVectorLiteral } from '@buildos/shared-agent-ops/embeddings/entity-embedding';
 import { inferMaterializedToolsFromEntityResults } from '../loop/entity-result-materialization';
 import type { AgenticChatSharedReadContextV1 } from './ontology-reads';
+import { withParentProjectResults } from './parent-project-search';
 import {
 	AgenticChatOntologySearchInputError,
 	AgenticChatOntologySearchQueryError,
@@ -206,4 +207,21 @@ export async function exploreProject(
 				? `Found ${results.length} entities related to "${theme}" in this project.`
 				: `Found ${results.length} entities related to "${theme}" across ${projectGroups.size} accessible project(s).`
 	};
+}
+
+/**
+ * explore_project as the chat calls it: scoped to a project, it also explores that
+ * project's parent when it has one (parent-project-search.ts). Unscoped, it is unchanged.
+ */
+export async function exploreProjectAndParent(
+	context: AgenticChatSharedReadContextV1,
+	args: SharedExploreProjectArgs
+) {
+	return withParentProjectResults(
+		context,
+		args.project_id,
+		() => exploreProject(context, args),
+		(parentId, limit, signal) =>
+			exploreProject({ ...context, signal }, { ...args, project_id: parentId, limit })
+	);
 }

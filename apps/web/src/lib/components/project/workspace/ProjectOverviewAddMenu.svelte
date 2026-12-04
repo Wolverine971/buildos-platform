@@ -11,7 +11,14 @@
 
 	type OverviewAddKind = 'task' | 'goal' | 'plan' | 'milestone' | 'risk';
 
-	let { onAdd }: { onAdd: (kind: OverviewAddKind) => void } = $props();
+	let {
+		onAdd,
+		quiet = false
+	}: {
+		onAdd: (kind: OverviewAddKind) => void;
+		/** A plain icon (the phone tab row) instead of an outlined button. */
+		quiet?: boolean;
+	} = $props();
 
 	const ITEMS = [
 		{ kind: 'task', label: 'Task', icon: ListChecks },
@@ -94,17 +101,31 @@
 
 <svelte:window onresize={() => closeMenu(false)} onscroll={() => closeMenu(false)} />
 
-<Button
-	variant="outline"
-	size="sm"
-	icon={Plus}
-	aria-label="Add to this project"
-	aria-haspopup="menu"
-	aria-expanded={showMenu}
-	onclick={openMenu}
->
-	<span class="hidden sm:inline">Add</span>
-</Button>
+{#if quiet}
+	<!-- Styled by ProjectWorkspace's .tab-tool rule, beside the phone search button. -->
+	<button
+		type="button"
+		class="tab-tool"
+		aria-label="Add to this project"
+		aria-haspopup="menu"
+		aria-expanded={showMenu}
+		onclick={openMenu}
+	>
+		<Plus class="h-4 w-4" aria-hidden="true" />
+	</button>
+{:else}
+	<Button
+		variant="outline"
+		size="sm"
+		icon={Plus}
+		aria-label="Add to this project"
+		aria-haspopup="menu"
+		aria-expanded={showMenu}
+		onclick={openMenu}
+	>
+		<span class="hidden sm:inline">Add</span>
+	</Button>
+{/if}
 
 {#if showMenu}
 	<button
@@ -122,7 +143,7 @@
 		aria-label="Add to this project"
 		tabindex="-1"
 		onkeydown={handleMenuKeydown}
-		class="fixed z-[9999] w-48 rounded-lg border border-border bg-card py-1 shadow-ink-strong"
+		class="ink-menu fixed z-[9999] w-48"
 		style="top: {menuPosition.top}px; right: {menuPosition.right}px;"
 	>
 		{#each ITEMS as item (item.kind)}
@@ -131,7 +152,7 @@
 				type="button"
 				role="menuitem"
 				tabindex="-1"
-				class="menu-item"
+				class="ink-menu-item"
 				onclick={() => choose(item.kind)}
 			>
 				<Icon class="h-4 w-4 text-muted-foreground" />
@@ -140,33 +161,3 @@
 		{/each}
 	</div>
 {/if}
-
-<style>
-	.menu-item {
-		display: flex;
-		min-height: 44px;
-		width: 100%;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.5rem 0.75rem;
-		text-align: left;
-		font-size: 0.875rem;
-		color: hsl(var(--foreground));
-		transition: background-color 120ms ease;
-	}
-
-	.menu-item:hover {
-		background: hsl(var(--muted));
-	}
-
-	.menu-item:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: -2px;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.menu-item {
-			transition: none;
-		}
-	}
-</style>

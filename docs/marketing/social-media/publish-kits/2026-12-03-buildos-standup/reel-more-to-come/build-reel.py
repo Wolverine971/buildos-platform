@@ -40,7 +40,11 @@ GAIN = {'beat': 18, 'clip_open': -10, 'crack': -2, 'sip': 2, 'yell': -7}  # dB
 VERSIONS = {
     'carousel': dict(beat_from=1.01, pop_hit=3.01, card_until_hit=None, top_text=True),
     'standalone': dict(beat_from=0.80, pop_hit=4.55, card_until_hit=3.39, top_text=False),
+    # Same as standalone, plus: the reel ends on "YA" and opens on "-YO" so the replay loops seamlessly,
+    # and a usage bar climbs 18% -> 100% as the throws speed up.
+    'loop-meter': dict(beat_from=0.80, pop_hit=4.55, card_until_hit=3.39, top_text=False, loop_yell=True, meter=True),
 }
+YA_END, YO = 6.60, (6.60, 7.0)          # the gap between "YA" and "YO" in pumpup-vibes.wav
 
 
 def run(cmd, **kw):
@@ -51,7 +55,7 @@ def ramp(n, a, b):
     return [a + (b - a) * i / (n - 1) for i in range(n)]
 
 
-def build(a, b, out, beat_from, pop_hit, card_until_hit, top_text):
+def build(a, b, out, beat_from, pop_hit, card_until_hit, top_text, loop_yell=False, meter=False):
     pop = pop_hit - beat_from                       # lid pop, seconds into the reel
     card = (card_until_hit - beat_from) if card_until_hit else 0.0
     open_from = POP_SRC - (pop - card)              # video starts this far before the pop
@@ -75,13 +79,16 @@ def build(a, b, out, beat_from, pop_hit, card_until_hit, top_text):
         t = card
     t += seg(0, open_from, OPEN_END, 0, GAIN['clip_open'])
     open_end_at = t
+    throw_starts = []
     for i, (land, d) in enumerate(zip(THROWS, ramp(len(THROWS), *SPEED)), 1):
         pre = min(0.3, d * 0.6)          # the can is only in frame ~0.25s before it lands
+        throw_starts.append(t)
         t += seg(0, land - pre, land - pre + d, i)
     close_start = t
     slam_at = close_start + (SLAM - CLOSE_FROM)
     yell_at = slam_at + YELL_AFTER_SLAM
-    end = yell_at + (YELL[1] - YELL[0])
+    yell = (YELL[0], YA_END) if loop_yell else YELL
+    end = yell_at + (yell[1] - yell[0])
     seg(1, CLOSE_FROM, CLOSE_FROM + (end - close_start), len(THROWS) + 1)
     more_at = slam_at - 0.2
 
@@ -90,8 +97,19 @@ def build(a, b, out, beat_from, pop_hit, card_until_hit, top_text):
         overlays += ['[5:v]format=rgba,setpts=PTS-STARTPTS[t1]', '[vc][t1]overlay=0:0:eof_action=pass[vt]']
     else:
         overlays += ['[vc]null[vt]']
+    vt_final = '[vt]'
+    if meter:
+        # One bar image per throw (inputs 8..17), each shown from its throw's cut until the next one.
+        bounds = throw_starts + [slam_at]
+        prev = '[vt]'
+        for k in range(10):
+            nxt = f'[vm{k}]'
+            overlays += [f'[{8 + k}:v]format=rgba[m{k}]',
+                         f"{prev}[m{k}]overlay=0:0:enable='between(t,{bounds[k]:.3f},{bounds[k + 1] - 0.001:.3f})'{nxt}"]
+            prev = nxt
+        vt_final = prev
     overlays += [f'[6:v]format=rgba,setpts=PTS-STARTPTS+{more_at:.3f}/TB[t2]',
-                 '[vt][t2]overlay=0:0:eof_action=pass,format=yuv420p[v]']
+                 f'{vt_final}[t2]overlay=0:0:eof_action=pass,format=yuv420p[v]']
     fc = ';\n'.join(v + au + overlays + [
         # beat: from its start up to the lid pop, which lands on a beat hit
         f'[4:a]atrim={beat_from:.3f}:{beat_from + pop:.3f},asetpts=PTS-STARTPTS,'
@@ -103,12 +121,18 @@ def build(a, b, out, beat_from, pop_hit, card_until_hit, top_text):
         f'[3:a]atrim=3.8:4.45,asetpts=PTS-STARTPTS,volume={GAIN["sip"]}dB,'
         f'adelay={int((pop + 1.75) * 1000)}:all=1,{A}[ahh]',
         # the yell, hard-cut at the end of the reel
-        f'[4:a]atrim={YELL[0]}:{YELL[1]},asetpts=PTS-STARTPTS,volume={GAIN["yell"]}dB,'
-        f'afade=t=in:d=0.02,afade=t=out:st={YELL[1] - YELL[0] - 0.008:.3f}:d=0.008,'
+        f'[4:a]atrim={yell[0]}:{yell[1]},asetpts=PTS-STARTPTS,volume={GAIN["yell"]}dB,'
+        f'afade=t=in:d=0.02,afade=t=out:st={yell[1] - yell[0] - 0.008:.3f}:d=0.008,'
         f'adelay={int(yell_at * 1000)}:all=1,{A}[yell]',
+    ] + ([
+        # "-YO" opens the reel, finishing the yell the last loop cut off
+        f'[4:a]atrim={YO[0]}:{YO[1]},asetpts=PTS-STARTPTS,volume={GAIN["yell"]}dB,afade=t=in:d=0.004,{A}[yo]',
+        '[ac][beat][crack][slurp][ahh][yell][yo]amix=inputs=7:normalize=0:duration=first,'
+        'alimiter=limit=0.84:level=false[a]',
+    ] if loop_yell else [
         '[ac][beat][crack][slurp][ahh][yell]amix=inputs=6:normalize=0:duration=first,'
         'alimiter=limit=0.84:level=false[a]',
-    ])
+    ]))
     T = Path(out).parent
     mix = str(T / 'mix.mov')
     run(['ffmpeg', '-v', 'error', '-y', '-i', a, '-i', b,
@@ -116,6 +140,7 @@ def build(a, b, out, beat_from, pop_hit, card_until_hit, top_text):
          '-loop', '1', '-t', f'{open_end_at:.3f}', '-i', str(HERE / 'text-reset.png'),
          '-loop', '1', '-t', f'{end - more_at:.3f}', '-i', str(HERE / 'text-more.png'),
          '-loop', '1', '-t', f'{max(card, 0.1):.3f}', '-i', str(HERE / 'card-limits.png'),
+         *[x for k in range(10) for x in ('-loop', '1', '-t', f'{end:.3f}', '-i', str(HERE / f'meter-{k}.png'))],
          '-filter_complex', fc, '-map', '[v]', '-map', '[a]', '-r', '30', '-t', f'{end:.3f}',
          '-c:v', 'libx264', '-crf', '18', '-preset', 'slow', '-profile:v', 'high',
          '-c:a', 'pcm_s16le', '-f', 'mov', mix])
@@ -143,6 +168,7 @@ def main():
         run(['node', str(HERE / 'make-text.cjs')])
 
         build(a, b, HERE / 'more-to-come.mp4', **VERSIONS['standalone'])
+        build(a, b, HERE / 'more-to-come-loop-meter.mp4', **VERSIONS['loop-meter'])
 
         # 3:4 cut for the carousel (every carousel item takes the first slide's shape).
         # Center crop keeps "weekly limit reset." near the top and "more to come." in the middle.
@@ -153,7 +179,7 @@ def main():
              '-c:v', 'libx264', '-crf', '18', '-preset', 'slow', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
              '-c:a', 'copy', '-movflags', '+faststart', str(carousel)])
         print('carousel video:', carousel)
-        for p in ('text-reset.png', 'text-more.png', 'card-limits.png'):
+        for p in ['text-reset.png', 'text-more.png', 'card-limits.png'] + [f'meter-{k}.png' for k in range(10)]:
             (HERE / p).unlink(missing_ok=True)
 
 

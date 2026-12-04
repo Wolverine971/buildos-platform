@@ -15,7 +15,8 @@ import {
 import { buildLitePromptEnvelope } from './index';
 import {
 	PROJECT_FAMILY_SECTION_MAX_CHARS,
-	buildProjectFamilySection
+	buildProjectFamilySection,
+	parentReadsLine
 } from './project-family-section';
 
 const WORKER_TOOLS = resolveWorkerPromptTools(getGatewaySurfaceForContextType('project')).tools;
@@ -177,13 +178,24 @@ describe('project family prompt section', () => {
 		expect(section.content).not.toContain('confirmation_token');
 	});
 
-	it('says so when the parent shares nothing yet', () => {
+	it('points at the parent’s own records even when its shared shelf is empty', () => {
+		// The nested-project ladder (2026-12-03): told the parent "shares no docs", chat never
+		// looked there and answered "not recorded" for facts the parent held.
 		const section = buildProjectFamilySection('project', {
 			project_family: childFamily(0)
 		})!;
 		expect(section.content).toBe(
-			`Part of Wayne Strategies [${PARENT_ID}].\nWayne Strategies shares no docs with its sub-projects yet.`
+			`Part of Wayne Strategies [${PARENT_ID}]. ${parentReadsLine()}`
 		);
+		expect(section.content).not.toContain('shares no docs');
+	});
+
+	it('points at the parent’s own records when it shares some docs too', () => {
+		const section = buildProjectFamilySection('project', {
+			project_family: childFamily(3)
+		})!;
+		expect(section.content).toContain(parentReadsLine());
+		expect(section.content).toContain('Read by document id');
 	});
 
 	it('shows a hub its sub-projects with state and next step', () => {

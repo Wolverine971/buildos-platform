@@ -367,7 +367,7 @@
 		aria-label="Project options"
 		tabindex="-1"
 		onkeydown={handleMenuKeydown}
-		class="fixed z-[9999] w-60 overflow-y-auto overscroll-contain rounded-lg border border-border bg-card py-1 shadow-ink-strong"
+		class="ink-menu fixed z-[9999] w-60 overflow-y-auto overscroll-contain"
 		style="top: {menuPosition.top}px; right: {menuPosition.right}px; max-height: {menuPosition.maxHeight}px;"
 	>
 		<!-- Grouped: look at it · change it · where it lives · delete. Share lives on the page
@@ -382,7 +382,7 @@
 					closeMenu(false);
 					onOpenBrief();
 				}}
-				class="menu-item"
+				class="ink-menu-item"
 			>
 				<BookOpen class="h-4 w-4 text-muted-foreground" />
 				Brief / Start Here
@@ -397,7 +397,7 @@
 					closeMenu(false);
 					onOpenGraph();
 				}}
-				class="menu-item"
+				class="ink-menu-item"
 			>
 				<Network class="h-4 w-4 text-muted-foreground" />
 				Project graph
@@ -415,7 +415,7 @@
 					closeMenu(false);
 					showProjectEditModal = true;
 				}}
-				class="menu-item"
+				class="ink-menu-item"
 			>
 				<Pencil class="h-4 w-4 text-muted-foreground" />
 				Edit project
@@ -428,7 +428,7 @@
 					closeMenu(false);
 					showProjectCalendarModal = true;
 				}}
-				class="menu-item"
+				class="ink-menu-item"
 			>
 				<Calendar class="h-4 w-4 text-muted-foreground" />
 				Calendar settings
@@ -446,7 +446,7 @@
 					closeMenu(false);
 					void toggleProjectNotifications();
 				}}
-				class="menu-item"
+				class="ink-menu-item"
 			>
 				{#if notificationSettings?.member_enabled}
 					<Bell class="h-4 w-4 text-muted-foreground" />
@@ -472,7 +472,7 @@
 					closeMenu(false);
 					showParentPickerModal = true;
 				}}
-				class="menu-item"
+				class="ink-menu-item"
 			>
 				<FolderUp class="h-4 w-4 text-muted-foreground" />
 				{canMoveUnder
@@ -485,7 +485,7 @@
 				type="button"
 				role="menuitem"
 				tabindex="-1"
-				class="menu-item"
+				class="ink-menu-item"
 				onclick={() => {
 					closeMenu(false);
 					if (onOpenOrganize) onOpenOrganize();
@@ -499,7 +499,7 @@
 				type="button"
 				role="menuitem"
 				tabindex="-1"
-				class="menu-item"
+				class="ink-menu-item"
 				disabled={isStartingConsolidation}
 				onclick={() => {
 					closeMenu(false);
@@ -520,7 +520,7 @@
 					closeMenu(false);
 					showDeleteProjectModal = true;
 				}}
-				class="menu-item menu-item-danger"
+				class="ink-menu-item menu-item-danger"
 			>
 				<Trash2 class="h-4 w-4" />
 				Delete project
@@ -619,44 +619,15 @@
 {/if}
 
 <style>
-	.menu-item {
-		display: flex;
-		min-height: 44px;
-		width: 100%;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.5rem 0.75rem;
-		text-align: left;
-		font-size: 0.875rem;
-		color: hsl(var(--foreground));
-		transition: background-color 120ms ease;
-	}
-
-	.menu-item:hover {
-		background: hsl(var(--muted));
-	}
-
-	.menu-item:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: -2px;
-	}
-
-	.menu-item:disabled {
+	.ink-menu-item:disabled {
 		cursor: not-allowed;
-		opacity: 0.6;
 	}
 
 	.menu-item-danger {
 		color: hsl(var(--destructive));
 	}
 
-	.menu-item-danger:hover {
+	.ink-menu-item.menu-item-danger:hover {
 		background: hsl(var(--destructive) / 0.1);
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.menu-item {
-			transition: none;
-		}
 	}
 </style>

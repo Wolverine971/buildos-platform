@@ -79,19 +79,19 @@
 			Recent chats
 		</h2>
 		{#if !loading && !error && chats.length > 0}
-			<Button
-				variant="ghost"
-				size="sm"
+			<button
+				type="button"
+				class="ink-section-action"
 				aria-expanded={showAll}
 				aria-controls="recent-project-chat-list"
 				onclick={() => (showAll = !showAll)}
-				>{showAll ? 'Show fewer chats' : 'View chats'}</Button
+				>{showAll ? 'Show fewer chats' : 'View chats'}</button
 			>
 		{/if}
 	</header>
 	{#if loading}
 		<div
-			class="h-11 animate-pulse rounded-lg bg-muted/40 motion-reduce:animate-none"
+			class="h-11 animate-pulse rounded-md bg-muted"
 			aria-label="Loading recent project chats"
 		></div>
 	{:else if error}
@@ -113,7 +113,7 @@
 				<button
 					{@attach staggerIn()}
 					type="button"
-					class="recent-chat-row group pressable"
+					class="recent-chat-row group"
 					aria-label={`Reopen chat: ${chat.title}`}
 					onclick={() => onOpenChat(chat.id)}
 				>
@@ -176,9 +176,9 @@
 		min-width: 0;
 		width: 100%;
 		border-radius: 0.5rem;
-		padding: 0.75rem;
+		padding: 0.5rem 0.75rem;
 		text-align: left;
-		transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: background-color var(--motion-hover) var(--ease-out);
 	}
 	.recent-chat-row:hover {
 		background: hsl(var(--muted) / 0.5);
@@ -196,11 +196,6 @@
 		.recent-chats-collapsed {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 			gap: 0.75rem;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.recent-chat-row {
-			transition: none;
 		}
 	}
 </style>

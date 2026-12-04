@@ -848,6 +848,9 @@
 
 	type OwnershipFilter = 'all' | 'owned' | 'shared';
 	const OWNERSHIP_FILTER_OPTIONS: readonly OwnershipFilter[] = ['all', 'owned', 'shared'];
+	/** One look for every active-filter chip (tap to clear it). */
+	const FILTER_CHIP_CLASS =
+		'inline-flex min-h-11 items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-xs font-medium text-foreground pressable focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-7';
 
 	let searchQuery = $state('');
 	let selectedScope = $state<ProjectListScope>(
@@ -1142,7 +1145,7 @@
 			data-zoom-still
 		>
 			<!-- Phones with a project open: the title steps aside (the card's own path says
-			     Workspace) and the Today chips take its place, beside Calendar and New. -->
+			     Workspace) and one Today button takes its place, beside Calendar and New. -->
 			<div
 				class={[
 					'min-w-0 space-y-1',
@@ -1221,9 +1224,8 @@
 							onrefresh={refreshToday}
 							bind:modalOpen={todayModalOpen}
 							compact={desktopCardOpen}
-							class={desktopCardOpen
-								? 'col-start-1 row-start-1 lg:col-start-2'
-								: 'col-span-full lg:col-span-1 lg:col-start-2 lg:row-start-1'}
+							toggleClass="col-start-1 row-start-1"
+							class="col-span-full lg:col-span-1 lg:col-start-2 lg:row-start-1"
 						/>
 					</ErrorBoundary>
 				{/if}
@@ -1273,7 +1275,7 @@
 									type="search"
 									aria-label="Find in your Workspace and projects"
 									autocomplete="off"
-									class="min-h-11 w-full rounded-lg border border-border-strong bg-card py-2 pl-9 pr-10 text-base text-foreground shadow-ink-inner placeholder:text-muted-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm [&::-webkit-search-cancel-button]:appearance-none [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1.5"
+									class="min-h-11 w-full rounded-lg border border-border-strong bg-card py-2 pl-9 pr-12 text-base text-foreground shadow-ink-inner placeholder:text-muted-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm [&::-webkit-search-cancel-button]:appearance-none [@media(pointer:fine)]:min-h-9 [@media(pointer:fine)]:py-1.5 [@media(pointer:fine)]:pr-10"
 									placeholder={narrowScreen.current
 										? 'Find notes, tasks, docs'
 										: 'Find anything: notes, tasks, docs, projects'}
@@ -1289,7 +1291,7 @@
 								{#if searchQuery}
 									<button
 										type="button"
-										class="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+										class="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:right-1 [@media(pointer:fine)]:h-9 [@media(pointer:fine)]:w-9"
 										onclick={() => {
 											setSearch('');
 											searchInput?.focus();
@@ -1371,16 +1373,10 @@
 
 								<div class="space-y-1.5">
 									<p class="text-xs text-muted-foreground">Ownership</p>
-									<div
-										class="inline-flex rounded-lg bg-muted p-0.5 text-xs font-medium"
-									>
+									<div class="ink-seg">
 										{#each OWNERSHIP_FILTER_OPTIONS as option (option)}
 											<button
 												type="button"
-												class="min-h-11 rounded-md px-3 py-2 pressable [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset {selectedOwnership ===
-												option
-													? 'bg-card text-foreground shadow-sm'
-													: 'text-muted-foreground hover:text-foreground'}"
 												onclick={() => (selectedOwnership = option)}
 												aria-pressed={selectedOwnership === option}
 											>
@@ -1456,7 +1452,7 @@
 								{#if selectedScope !== 'current'}
 									<button
 										type="button"
-										class="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-xs font-medium text-foreground pressable focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-7"
+										class={FILTER_CHIP_CLASS}
 										onclick={() => setProjectScope('current')}
 										aria-label="Clear status filter: {getProjectListScopeLabel(
 											selectedScope
@@ -1469,7 +1465,7 @@
 								{#if selectedOwnership !== 'all'}
 									<button
 										type="button"
-										class="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-xs font-medium text-foreground pressable focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-7"
+										class={FILTER_CHIP_CLASS}
 										onclick={() => (selectedOwnership = 'all')}
 										aria-label="Clear ownership filter"
 									>
@@ -1480,7 +1476,7 @@
 								{#each selectedContexts as value (value)}
 									<button
 										type="button"
-										class="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-xs font-medium text-foreground pressable focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-7"
+										class={FILTER_CHIP_CLASS}
 										onclick={() =>
 											(selectedContexts = toggleValue(
 												selectedContexts,
@@ -1495,7 +1491,7 @@
 								{#each selectedScales as value (value)}
 									<button
 										type="button"
-										class="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-xs font-medium text-foreground pressable focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-7"
+										class={FILTER_CHIP_CLASS}
 										onclick={() =>
 											(selectedScales = toggleValue(selectedScales, value))}
 										aria-label="Clear scale filter: {value}"
@@ -1507,7 +1503,7 @@
 								{#each selectedStages as value (value)}
 									<button
 										type="button"
-										class="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-xs font-medium text-foreground pressable focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:fine)]:min-h-7"
+										class={FILTER_CHIP_CLASS}
 										onclick={() =>
 											(selectedStages = toggleValue(selectedStages, value))}
 										aria-label="Clear stage filter: {value}"

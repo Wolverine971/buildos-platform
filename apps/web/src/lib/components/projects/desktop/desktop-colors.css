@@ -1,3 +1,4 @@
+/* apps/web/src/lib/components/projects/desktop/desktop-colors.css */
 /* apps/web/src/lib/components/projects/desktop/desktop-colors.css
  *
  * One meaning per color across the Projects desktop: tiles, bars, the key, the
@@ -10,6 +11,9 @@
  *   red    = overdue
  *   blue   = scheduled
  *   ink    = documents
+ *
+ * Also the shared desk classes below (pulse, task state, overdue count). This file is
+ * global, so they are prefixed desk-.
  */
 :root {
 	--desk-moving: var(--success);
@@ -21,8 +25,70 @@
 	--desk-scheduled: var(--info);
 	--desk-backlog: var(--border-strong);
 	--desk-docs: var(--foreground);
+	/* Dragging looks the same in the grid, an open folder and the dock: a drop target gets
+	   an accent tint at this strength, a refused target and the item being moved fade. */
+	--desk-drop-alpha: 0.1;
+	--desk-drop-no-opacity: 0.45;
+	--desk-lifted-opacity: 0.35;
 }
 
 .dark {
 	--desk-shaping: 268 66% 72%;
+}
+
+/* A project's pulse, as --c, for whatever draws with it: tile frames, dots, swatches.
+   desk-pulse-none is the neutral frame a tile has before it has a pulse. */
+.desk-pulse-none {
+	--c: var(--border-strong);
+}
+.desk-pulse-moving {
+	--c: var(--desk-moving);
+}
+.desk-pulse-shaping {
+	--c: var(--desk-shaping);
+}
+.desk-pulse-quiet {
+	--c: var(--desk-quiet);
+}
+.desk-pulse-parked {
+	--c: var(--desk-parked);
+}
+
+/* Open tasks by where they stand: bar segments, dots and the key's samples. */
+.desk-task-overdue {
+	background: hsl(var(--desk-overdue));
+}
+.desk-task-in_progress {
+	background: hsl(var(--desk-in-progress));
+}
+.desk-task-scheduled {
+	background: hsl(var(--desk-scheduled));
+}
+.desk-task-backlog {
+	background: hsl(var(--desk-backlog));
+}
+
+/* The red overdue count, like an app badge: on phone tiles, list rows and in the key.
+   The key's sample sits inside a line of small text, so it has a smaller size. */
+.desk-overdue-count {
+	display: inline-grid;
+	place-items: center;
+	box-sizing: border-box;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 5px;
+	border-radius: 99px;
+	background: hsl(var(--desk-overdue));
+	color: hsl(var(--destructive-foreground));
+	font-family: system-ui, sans-serif;
+	font-size: 0.6875rem;
+	font-style: normal;
+	font-weight: 600;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+.desk-overdue-count-sm {
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
 }

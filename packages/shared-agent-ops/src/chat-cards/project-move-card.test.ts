@@ -82,7 +82,7 @@ describe('project_move card', () => {
 	it('describes each outcome in plain words with the folder and its docs', () => {
 		const envelope = card();
 		expect(describeProposalCardResolution(envelope, resolution('applied'))).toEqual({
-			text: 'Moved "DJ Pew Pew content (Instagram)" and the 7 docs inside it to Wayne Strategies',
+			text: 'Moved “DJ Pew Pew content (Instagram)” and the 7 docs inside it to Wayne Strategies',
 			href: `/projects/${id(2)}`
 		});
 		expect(

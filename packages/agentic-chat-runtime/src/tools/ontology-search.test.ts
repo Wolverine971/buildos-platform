@@ -354,7 +354,12 @@ describe('shared ontology search', () => {
 		expect(embeddingSignal?.aborted).toBe(true);
 		finishEmbedding([0.1]);
 		await vi.advanceTimersByTimeAsync(30_000);
-		expect(rpc.mock.calls.map(([name]) => name)).toEqual(['onto_search_entities']);
+		// The parent lookup (parent-project-search.ts) comes after the search; no vector read
+		// is ever dispatched late.
+		expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+			'onto_search_entities',
+			'onto_project_family_v1'
+		]);
 		expect(vi.getTimerCount()).toBe(0);
 	});
 

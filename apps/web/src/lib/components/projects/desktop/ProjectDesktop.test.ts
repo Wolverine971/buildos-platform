@@ -437,7 +437,7 @@ describe('ProjectDesktop', () => {
 		});
 		// One cell: the folder's own icon large, the project inside small beside it.
 		expect(folder.querySelectorAll('.mini')).toHaveLength(2);
-		expect(folder.querySelector('.mini.lead.pulse-moving')).toBeTruthy();
+		expect(folder.querySelector('.mini.lead.desk-pulse-moving')).toBeTruthy();
 		expect(folder.getAttribute('data-drop-id')).toBe('ws');
 		// The project inside isn't a tile of its own on the grid.
 		expect(screen.queryByRole('link', { name: /^Redline/ })).toBeNull();
@@ -446,7 +446,7 @@ describe('ProjectDesktop', () => {
 		});
 		// Overdue: a red count in the corner on phones (CSS), the task bar on wider screens.
 		expect(nine.querySelector('.due')?.textContent).toBe('11');
-		expect(nine.querySelector('.seg.overdue')).toBeTruthy();
+		expect(nine.querySelector('.seg.desk-task-overdue')).toBeTruthy();
 		// The color legend sits under the tiles, after the last project.
 		const key = screen.getByRole('group', { name: 'What the colors mean' });
 		const lastTile = screen.getAllByRole('link').at(-1)!;
@@ -505,7 +505,7 @@ describe('ProjectDesktop', () => {
 		// The lead, Child 1 to 4 (Child 0 is filtered out, so it goes last), then "+5".
 		expect(minis).toHaveLength(6);
 		expect(minis.at(-1)?.textContent).toBe('+5');
-		expect(minis[1]!.classList.contains('pulse-moving')).toBe(true);
+		expect(minis[1]!.classList.contains('desk-pulse-moving')).toBe(true);
 
 		await fireEvent.click(folder);
 		const sheet = await screen.findByRole('region', { name: 'Wayne Strategies' });

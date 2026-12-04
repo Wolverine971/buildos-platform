@@ -1153,6 +1153,10 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 		if (Array.isArray(payload.results)) {
 			indexEntityResults(payload.results);
 		}
+		// A sub-project search also returns its parent's matches (parent-project-search.ts).
+		if (Array.isArray(payload.parent_project?.results)) {
+			indexEntityResults(payload.parent_project.results);
+		}
 
 		// Project proposal cards name every project they would touch (the new
 		// parent, the merge destination) in `model_view`.

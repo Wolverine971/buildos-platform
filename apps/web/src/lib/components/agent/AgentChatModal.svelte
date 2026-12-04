@@ -3360,9 +3360,15 @@
 				{ result: { project: { id: projectId } } },
 				{ turnId: null }
 			);
-			// A rearrange changes the document tree, and saved drafts change document text (and
-			// can add or archive documents), so open document views refresh too.
-			if (event.card.kind === 'document_tree' || event.card.kind === 'document_changes') {
+			// A rearrange changes the document tree, saved drafts change document text (and
+			// can add or archive documents), and a move takes documents out of one tree and into
+			// another, so open document views refresh too.
+			if (
+				event.card.kind === 'document_tree' ||
+				event.card.kind === 'document_changes' ||
+				event.card.kind === 'project_move' ||
+				event.card.kind === 'workspace_file'
+			) {
 				presenter.recordDataMutation(
 					'move_document_in_tree',
 					{ project_id: projectId },

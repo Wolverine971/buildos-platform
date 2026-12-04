@@ -78,14 +78,14 @@
 		/>
 	</button>
 	{#if open}
-		<div id={panelId} class="panel">
+		<div id={panelId} class="panel ink-menu">
 			<div role="group" aria-label="Show projects as" class="grid gap-0.5">
-				<p class="heading">Show as</p>
+				<p class="heading micro-label">Show as</p>
 				{#each VIEWS as option (option.value)}
 					{@const Icon = option.icon}
 					<button
 						type="button"
-						class="choice"
+						class="ink-menu-item"
 						aria-pressed={view === option.value}
 						onclick={() => choose(() => onView(option.value))}
 					>
@@ -103,15 +103,16 @@
 				aria-label="Order projects"
 				class="mt-1 grid gap-0.5 border-t border-border pt-1"
 			>
-				<p class="heading">Order</p>
+				<p class="heading micro-label">Order</p>
 				{#each SORTS as option (option.value)}
 					<button
 						type="button"
-						class="choice"
+						class="ink-menu-item"
 						aria-pressed={sort === option.value}
 						onclick={() => choose(() => onSort(option.value))}
 					>
-						<span class="flex-1 pl-6">{option.label}</span>
+						<!-- Lines up with the labels above: a 16px icon plus the row's 10px gap. -->
+						<span class="flex-1 pl-[1.625rem]">{option.label}</span>
 						{#if sort === option.value}<Check
 								class="size-4 shrink-0"
 								aria-hidden="true"
@@ -130,14 +131,11 @@
 		gap: 6px;
 		min-height: 44px;
 		padding: 0 10px;
-		border-radius: 10px;
-		font-size: 13px;
+		border-radius: 8px;
+		font-size: 12px;
 		font-weight: 500;
 		white-space: nowrap;
 		color: hsl(var(--muted-foreground));
-		transition:
-			color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
 	@media (pointer: fine) {
 		.trigger {
@@ -149,47 +147,15 @@
 		color: hsl(var(--foreground));
 		background: hsl(var(--muted));
 	}
-	.trigger:focus-visible,
-	.choice:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: -2px;
-	}
+	/* Panel and rows are the shared .ink-menu / .ink-menu-item; only place and size here. */
 	.panel {
 		position: absolute;
 		right: 0;
 		top: calc(100% + 4px);
-		z-index: 40;
+		z-index: var(--z-popover);
 		width: 208px;
-		padding: 6px;
-		border-radius: 12px;
-		border: 1px solid hsl(var(--border));
-		background: hsl(var(--card));
-		box-shadow: var(--shadow-ink-strong);
 	}
 	.heading {
 		padding: 6px 10px 2px;
-		font-size: 11px;
-		font-weight: 500;
-		color: hsl(var(--muted-foreground));
-	}
-	.choice {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 44px;
-		padding: 0 10px;
-		border-radius: 8px;
-		font-size: 14px;
-		text-align: left;
-		color: hsl(var(--foreground));
-	}
-	@media (pointer: fine) {
-		.choice {
-			min-height: 34px;
-			font-size: 13px;
-		}
-	}
-	.choice:hover {
-		background: hsl(var(--muted));
 	}
 </style>

@@ -78,7 +78,7 @@
 					Nested projects
 				</h2>
 			</div>
-			<span class="stamp shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+			<span class="stamp shrink-0 text-xs text-muted-foreground">
 				{subProjects.length}
 			</span>
 		</header>
@@ -91,7 +91,7 @@
 				<li class="min-w-0">
 					<a
 						href={resolve('/projects/[id]', { id: child.id })}
-						class="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none pressable"
+						class="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 					>
 						<div class="min-w-0 flex-1">
 							<p class="truncate text-sm font-medium text-foreground">
@@ -117,14 +117,14 @@
 							{#if projectId && canEdit}
 								<a
 									href={`${resolve('/projects/[id]/organize', { id: projectId })}?with=${child.id}`}
-									class="inline-flex min-h-11 items-center rounded px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:fine)]:min-h-9"
+									class="inline-flex min-h-11 items-center rounded-md px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:fine)]:min-h-9"
 									aria-label={`Organize with ${child.name}`}>Organize with…</a
 								>
 							{/if}
 							{#if child.can_detach}
 								<button
 									type="button"
-									class="inline-flex min-h-11 min-w-0 max-w-full items-center rounded px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:fine)]:min-h-9"
+									class="inline-flex min-h-11 min-w-0 max-w-full items-center rounded-md px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:fine)]:min-h-9"
 									aria-label={`Remove ${child.name || 'this project'} from ${projectName}`}
 									onclick={() => askRemove(child)}
 								>

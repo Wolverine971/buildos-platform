@@ -66,6 +66,8 @@
 	import RecordKnowledgePopover from '$lib/components/knowledge/RecordKnowledgePopover.svelte';
 	import { RecordKnowledgeMentions } from '$lib/components/knowledge/record-knowledge-mentions.svelte';
 	import ReaderChip from './ReaderChip.svelte';
+	import './desktop-colors.css';
+	import './desktop-card.css';
 	import {
 		DATE_PRESETS,
 		DOC_STATES,
@@ -1019,11 +1021,11 @@
 	{#if phone}
 		<div class="grab" data-sheet-drag aria-hidden="true"><span></span></div>
 	{/if}
-	<header class="head" data-sheet-drag={phone ? '' : undefined}>
+	<header class="dk-pane-head" data-sheet-drag={phone ? '' : undefined}>
 		{#if !phone && canShowList}
 			<button
 				type="button"
-				class="ib"
+				class="dk-ib"
 				onclick={onToggleList}
 				title="{listShown ? 'Hide' : 'Show'} the list"
 				aria-label="{listShown ? 'Hide' : 'Show'} the list"
@@ -1034,7 +1036,7 @@
 					/>{/if}
 			</button>
 		{/if}
-		<span class="glyph" class:goal={item.kind === 'goal'}>
+		<span class="glyph">
 			{#if isTable}<Table class="h-4 w-4" />{:else if item.kind === 'document'}<FileText
 					class="h-4 w-4"
 				/>{:else if item.kind === 'goal'}<Target class="h-4 w-4" />{:else}<Circle
@@ -1045,7 +1047,7 @@
 			{#if titleEditing}
 				<input
 					bind:this={titleInput}
-					class="title title-input"
+					class="title-input"
 					bind:value={titleDraft}
 					oninput={scheduleSave}
 					onkeydown={titleKeydown}
@@ -1097,7 +1099,7 @@
 			<!-- Chat sits up top on phones too, where the old item modals kept it. -->
 			<button
 				type="button"
-				class="ib"
+				class="dk-ib"
 				onclick={onChat}
 				aria-pressed={chatOn}
 				title="Chat about this {word}"
@@ -1107,7 +1109,7 @@
 			</button>
 			<button
 				type="button"
-				class="ib"
+				class="dk-ib"
 				onclick={() => onDetent?.(detent === 'full' ? 'peek' : 'full')}
 				aria-label={detent === 'full' ? 'Shrink' : 'Expand'}
 			>
@@ -1115,14 +1117,14 @@
 						class="h-5 w-5"
 					/>{/if}
 			</button>
-			<button type="button" class="ib" onclick={onClose} aria-label="Close">
+			<button type="button" class="dk-ib" onclick={onClose} aria-label="Close">
 				<X class="h-5 w-5" />
 			</button>
 		{:else}
 			<div class="tools">
 				<button
 					type="button"
-					class="ib"
+					class="dk-ib"
 					disabled={!near.prev}
 					onclick={() => near.prev && onStep(near.prev)}
 					title="Previous (K)"
@@ -1131,11 +1133,11 @@
 					<ChevronUp class="h-4 w-4" />
 				</button>
 				{#if near.index >= 0}
-					<span class="pos">{near.index + 1} / {near.total}</span>
+					<span class="pos stamp">{near.index + 1} / {near.total}</span>
 				{/if}
 				<button
 					type="button"
-					class="ib"
+					class="dk-ib"
 					disabled={!near.next}
 					onclick={() => near.next && onStep(near.next)}
 					title="Next (J)"
@@ -1146,7 +1148,7 @@
 				<span class="sep" aria-hidden="true"></span>
 				<button
 					type="button"
-					class="ib"
+					class="dk-ib"
 					onclick={onChat}
 					aria-pressed={chatOn}
 					title="Chat about this {word}"
@@ -1157,7 +1159,7 @@
 				{#if canShowList}
 					<button
 						type="button"
-						class="ib"
+						class="dk-ib"
 						onclick={onToggleFocus}
 						aria-pressed={layout === 'focus' && !listShown}
 						title={layout === 'focus' ? 'Back to split (F)' : 'Focus (F)'}
@@ -1171,7 +1173,7 @@
 				{#if pageLink}
 					<a
 						href={pageHref}
-						class="ib"
+						class="dk-ib"
 						onclick={() => void flush()}
 						data-sveltekit-preload-data="hover"
 						title="Open the full page"
@@ -1182,7 +1184,7 @@
 				{/if}
 				<button
 					type="button"
-					class="ib"
+					class="dk-ib"
 					onclick={onClose}
 					title="Close (Esc)"
 					aria-label="Close"
@@ -1204,10 +1206,10 @@
 		>
 			{#if !current}
 				{#if loadError}
-					<div class="note" role="alert">
+					<div class="dk-alert mb-3" role="alert">
 						<span>{loadError}</span>
-						<button type="button" class="act" onclick={() => (reloadTick += 1)}>
-							<RefreshCw class="h-3.5 w-3.5" /> Try again
+						<button type="button" class="dk-action" onclick={() => (reloadTick += 1)}>
+							<RefreshCw class="h-4 w-4" /> Try again
 						</button>
 					</div>
 				{:else}
@@ -1256,7 +1258,7 @@
 								{#each DOC_STATES as option (option.value)}
 									<button
 										type="button"
-										class="opt"
+										class="opt ink-menu-item"
 										aria-pressed={doc.state_key === option.value}
 										onclick={() => {
 											close();
@@ -1308,7 +1310,7 @@
 			{:else if current.task}
 				{@const task = current.task}
 				<div class="lead">
-					<div class="states" role="group" aria-label="Task state">
+					<div class="states ink-seg" role="group" aria-label="Task state">
 						{#each TASK_STATES as entry (entry.key)}
 							<button
 								type="button"
@@ -1344,7 +1346,7 @@
 								{#each TASK_PRIORITIES as option (option.value)}
 									<button
 										type="button"
-										class="opt"
+										class="opt ink-menu-item"
 										aria-pressed={task.priority === option.value}
 										onclick={() => {
 											close();
@@ -1397,7 +1399,7 @@
 							{/snippet}
 						</ReaderChip>
 					{/if}
-					<span class="tag">Updated {shortDate(task.updated_at)}</span>
+					<span class="dk-tag">Updated {shortDate(task.updated_at)}</span>
 					{@render phoneDetailsChip()}
 				</div>
 				{#if !editing}
@@ -1445,14 +1447,15 @@
 				<section class="task-docs" aria-label="Docs for this task">
 					<div class="task-docs-head">
 						<h4 class="sec-title">
-							Docs for this task{#if taskDocList.length}<span class="count"
+							Docs for this task{#if taskDocList.length}<span
+									class="stamp ml-1 text-xs font-normal text-muted-foreground"
 									>{taskDocList.length}</span
 								>{/if}
 						</h4>
 						{#if canWrite}
 							<button
 								type="button"
-								class="act"
+								class="dk-action dk-action-sm"
 								onclick={() => (detailEditor = 'task-doc')}
 							>
 								<FilePlus class="h-3.5 w-3.5" /> New doc
@@ -1470,7 +1473,8 @@
 										<FileText class="h-4 w-4 shrink-0 text-muted-foreground" />
 										<span class="truncate">{entry.title || 'Untitled'}</span>
 										{#if entry.state_key}
-											<span class="tag">{stateLabel(entry.state_key)}</span>
+											<span class="dk-tag">{stateLabel(entry.state_key)}</span
+											>
 										{/if}
 									</button>
 								</li>
@@ -1496,7 +1500,7 @@
 							{#each GOAL_STATES as option (option.value)}
 								<button
 									type="button"
-									class="opt"
+									class="opt ink-menu-item"
 									aria-pressed={goal.state_key === option.value}
 									onclick={() => {
 										close();
@@ -1523,7 +1527,7 @@
 								{#each GOAL_PRIORITIES as option (option.value)}
 									<button
 										type="button"
-										class="opt"
+										class="opt ink-menu-item"
 										aria-pressed={goalPriority === option.value}
 										onclick={() => {
 											close();
@@ -1559,7 +1563,7 @@
 							)}
 						{/snippet}
 					</ReaderChip>
-					<span class="tag">Updated {shortDate(goal.updated_at)}</span>
+					<span class="dk-tag">Updated {shortDate(goal.updated_at)}</span>
 					{@render removeControl()}
 					{@render phoneDetailsChip()}
 				</div>
@@ -1739,7 +1743,7 @@
 		{@const kind = item.kind}
 		<button
 			type="button"
-			class="remove"
+			class="move"
 			disabled={leaving}
 			onclick={(event) => onMove({ kind, id: item.id }, event.currentTarget)}
 			title="Move this {word} to another project. You can undo it for a few seconds."
@@ -1773,6 +1777,7 @@
 		{@render bodyEditor(isDoc)}
 	{:else if canEdit}
 		<div class="sheet rounded-xl border border-border bg-card shadow-ink tx tx-frame tx-weak">
+			<!-- Padded like RichMarkdownEditor's own bar (px-2 py-1.5 sm:px-3), so Edit doesn't shift it. -->
 			<div class="sheet-head border-b border-border bg-muted/30">
 				<div
 					class="inline-flex rounded-lg bg-muted/60 p-0.5 border border-border/50"
@@ -1811,13 +1816,17 @@
 
 {#snippet bodyEditor(isDoc: boolean)}
 	{#if saveState === 'conflict'}
-		<div class="note" role="alert">
+		<div class="dk-alert mb-3" role="alert">
 			<span
 				>This doc changed somewhere else since you opened it. Your text is still below.</span
 			>
 			<span class="flex flex-wrap gap-2">
-				<button type="button" class="act" onclick={takeLatest}>Load the latest</button>
-				<button type="button" class="act" onclick={keepMine}>Keep mine</button>
+				<button type="button" class="dk-action dk-action-sm" onclick={takeLatest}
+					>Load the latest</button
+				>
+				<button type="button" class="dk-action dk-action-sm" onclick={keepMine}
+					>Keep mine</button
+				>
 			</span>
 		</div>
 	{/if}
@@ -1857,7 +1866,7 @@
 		{@const day = presetDay(preset.key)}
 		<button
 			type="button"
-			class="opt"
+			class="opt ink-menu-item"
 			aria-pressed={dayOf(value, plain) === day}
 			onclick={() => {
 				close();
@@ -1882,7 +1891,7 @@
 	{#if value}
 		<button
 			type="button"
-			class="opt clear"
+			class="opt clear ink-menu-item"
 			onclick={() => {
 				close();
 				apply(null);
@@ -1994,16 +2003,8 @@
 		border-radius: 2px;
 		background: hsl(var(--border-strong));
 	}
-	.head {
-		display: flex;
-		flex: none;
-		align-items: center;
-		gap: 8px;
-		min-height: 52px;
-		padding: 8px 8px 8px 12px;
-		border-bottom: 1px solid hsl(var(--border));
-	}
-	.phone .head {
+	/* The header and its icon buttons are .dk-pane-head / .dk-ib (desktop-card.css). */
+	.phone .dk-pane-head {
 		align-items: flex-start;
 		padding: 0 8px 12px 16px;
 		touch-action: none;
@@ -2037,7 +2038,7 @@
 		color: hsl(var(--muted-foreground));
 	}
 	.due-late {
-		color: hsl(var(--destructive));
+		color: hsl(var(--desk-overdue));
 	}
 	.glyph {
 		display: grid;
@@ -2055,51 +2056,14 @@
 		align-items: center;
 		gap: 2px;
 	}
-	.ib {
-		display: inline-grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		border-radius: 8px;
-		color: hsl(var(--muted-foreground));
-		transition:
-			background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 150ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.phone .ib {
-		width: 44px;
-		height: 44px;
-	}
-	.ib:hover:not(:disabled) {
-		background: hsl(var(--muted));
-		color: hsl(var(--foreground));
-	}
-	/* On: a quiet surface step (the list toggle is on most of the time). */
-	.ib[aria-pressed='true'] {
-		background: hsl(var(--muted));
-		color: hsl(var(--foreground));
-		box-shadow: inset 0 0 0 1px hsl(var(--border));
-	}
-	.ib:disabled {
-		opacity: 0.35;
-		cursor: default;
-	}
-	.ib:focus-visible,
-	.act:focus-visible,
-	.bar > :focus-visible,
-	.states button:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
-	}
 	.pos {
 		min-width: 44px;
 		text-align: center;
-		font-family: var(--font-mono, ui-monospace, monospace);
 		font-size: 12px;
-		font-variant-numeric: tabular-nums;
 		color: hsl(var(--muted-foreground));
 	}
-	.sep {
+	/* Scoped to the toolbar: the date picker's divider (.sep in ReaderChip) is a row. */
+	.tools .sep {
 		width: 1px;
 		height: 20px;
 		margin: 0 4px;
@@ -2161,11 +2125,6 @@
 	.details-back button:hover {
 		background: hsl(var(--muted));
 	}
-	.details-back button:focus-visible,
-	.details-chip:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
-	}
 	.details-back span {
 		font-size: 12px;
 		color: hsl(var(--muted-foreground));
@@ -2177,13 +2136,14 @@
 		flex: 1 1 auto;
 	}
 	.details-chip {
+		position: relative;
 		display: inline-flex;
 		flex: none;
 		margin-left: auto;
 		align-items: center;
 		gap: 6px;
 		min-height: 28px;
-		border: 1px solid hsl(var(--border));
+		border: 1px solid hsl(var(--border-strong));
 		border-radius: 8px;
 		padding: 0 10px;
 		font-size: 12px;
@@ -2229,7 +2189,7 @@
 	}
 	.details-tab:focus-visible {
 		outline: 2px solid hsl(var(--ring));
-		outline-offset: -3px;
+		outline-offset: -2px;
 	}
 	.details-col {
 		position: absolute;
@@ -2245,7 +2205,7 @@
 			width: min(calc(320px + var(--details-tab-width)), 100%);
 		}
 		.details-dock.open .details-col {
-			box-shadow: -8px 0 24px hsl(0 0% 0% / 0.12);
+			box-shadow: var(--shadow-ink-strong);
 		}
 	}
 	@container (max-width: 480px) {
@@ -2260,7 +2220,7 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		padding: 20px 28px 40px;
-		animation: rise 180ms cubic-bezier(0.22, 1, 0.36, 1);
+		animation: rise var(--motion-enter) var(--ease-out);
 	}
 	.phone .body {
 		padding: 16px 16px 24px;
@@ -2282,10 +2242,10 @@
 	}
 	/* Archive: the item slides off, the next one rises in. */
 	.body.leaving {
-		animation: leave 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+		animation: leave var(--motion-pop) var(--ease-out) forwards;
 	}
 	.body.arriving {
-		animation: arrive 200ms cubic-bezier(0.22, 1, 0.36, 1);
+		animation: arrive var(--motion-enter) var(--ease-out);
 	}
 	@keyframes leave {
 		to {
@@ -2318,17 +2278,24 @@
 		min-height: 0;
 		margin-bottom: 8px;
 	}
+	/* The rename field reads like the title it replaces. */
 	.title-input {
 		display: block;
 		width: 100%;
+		margin: 0;
 		border: 0;
 		border-bottom: 1px dashed hsl(var(--border-strong));
 		border-radius: 0;
 		background: transparent;
 		padding: 0 0 1px;
+		font-size: 15px;
+		font-weight: 500;
+		line-height: 1.3;
+		text-overflow: ellipsis;
+		color: hsl(var(--foreground));
 	}
 	.phone .title-input {
-		display: block;
+		font-size: 16px;
 	}
 	.title-input:focus {
 		outline: none;
@@ -2344,44 +2311,12 @@
 		font-size: 14px;
 		color: hsl(var(--muted-foreground));
 		transition:
-			background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
 	.add-words:hover {
 		background: hsl(var(--muted));
 		color: hsl(var(--foreground));
-	}
-	.add-words:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
-	}
-	.note {
-		display: grid;
-		gap: 8px;
-		margin-bottom: 12px;
-		border: 1px solid hsl(var(--destructive) / 0.35);
-		border-radius: 12px;
-		padding: 12px;
-		font-size: 13px;
-		color: hsl(var(--foreground));
-	}
-	.act {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 32px;
-		border-radius: 8px;
-		border: 1px solid hsl(var(--border-strong));
-		background: hsl(var(--card));
-		padding: 0 12px;
-		font-size: 12px;
-		font-weight: 500;
-		color: hsl(var(--foreground));
-		transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.act:hover,
-	.act[aria-pressed='true'] {
-		background: hsl(var(--muted));
 	}
 	.muted {
 		font-size: 14px;
@@ -2396,7 +2331,7 @@
 		text-decoration: underline;
 		text-decoration-color: hsl(var(--border-strong));
 		text-underline-offset: 3px;
-		transition: color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: color var(--motion-hover) var(--ease-out);
 	}
 	.meta-link:hover {
 		color: hsl(var(--foreground));
@@ -2420,7 +2355,7 @@
 		align-items: center;
 		gap: 8px;
 	}
-	.task-docs-head .act {
+	.task-docs-head .dk-action {
 		margin-left: auto;
 	}
 	.sec-title {
@@ -2428,14 +2363,6 @@
 		font-size: 14px;
 		font-weight: 500;
 		color: hsl(var(--foreground));
-	}
-	.count {
-		margin-left: 4px;
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 12px;
-		font-weight: 400;
-		font-variant-numeric: tabular-nums;
-		color: hsl(var(--muted-foreground));
 	}
 	.task-docs ul {
 		display: grid;
@@ -2452,7 +2379,7 @@
 		text-align: left;
 		font-size: 14px;
 		color: hsl(var(--foreground));
-		transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: background-color var(--motion-hover) var(--ease-out);
 	}
 	.task-docs li button:hover {
 		background: hsl(var(--muted));
@@ -2461,8 +2388,15 @@
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: -2px;
 	}
-	.task-docs .tag {
+	.task-docs .dk-tag {
 		margin-left: auto;
+	}
+	/* Fingers: the plain-text buttons in the body get a full 44px row. */
+	@media (pointer: coarse) {
+		.add-words,
+		.task-docs li button {
+			min-height: 44px;
+		}
 	}
 	/* The body's first row holds the item's state and facts. */
 	.lead {
@@ -2501,11 +2435,11 @@
 		place-items: center;
 		width: 24px;
 		height: 24px;
-		border-radius: 6px;
+		border-radius: 8px;
 		color: hsl(var(--muted-foreground) / 0.7);
 		transition:
-			background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
 	.phone .title-pencil {
 		width: 36px;
@@ -2515,58 +2449,51 @@
 		background: hsl(var(--muted));
 		color: hsl(var(--foreground));
 	}
-	.title-pencil:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
+	/* Fingers get a 44px target around the pencil; it looks the same. */
+	@media (pointer: coarse) {
+		.title-pencil {
+			position: relative;
+		}
+		.title-pencil::after {
+			content: '';
+			position: absolute;
+			inset: -10px;
+		}
+		.phone .title-pencil::after {
+			inset: -4px;
+		}
 	}
 	.sheet {
 		overflow: hidden;
 	}
+	/* Matches RichMarkdownEditor's bar (px-2 py-1.5 sm:px-3) so Edit doesn't shift it. */
 	.sheet-head {
 		display: flex;
 		align-items: center;
-		padding: 8px;
+		padding: 6px 8px;
+	}
+	@media (min-width: 640px) {
+		.sheet-head {
+			padding: 6px 12px;
+		}
 	}
 	.sheet-body {
 		padding: 16px;
 	}
+	/* The task-state switch is an .ink-seg; the current status takes its color (text and
+	   a hairline, on the raised segment), so it reads at a glance in light and dark
+	   without shouting. */
 	.states {
-		display: inline-flex;
 		flex-wrap: wrap;
-		gap: 2px;
 		margin-bottom: 12px;
-		border-radius: 10px;
-		background: hsl(var(--muted));
-		padding: 2px;
 	}
-	.states button {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 32px;
-		border-radius: 8px;
-		padding: 0 12px;
-		font-size: 12px;
-		font-weight: 500;
-		color: hsl(var(--muted-foreground));
-		transition:
-			background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.phone .states button {
-		min-height: 40px;
-	}
-	.states button:hover:not(:disabled):not([aria-pressed='true']) {
-		color: hsl(var(--foreground));
-	}
-	.states button:disabled {
-		cursor: default;
-	}
-	/* The current status takes its color (text and a hairline, on a raised segment),
-	   so it reads at a glance in light and dark without shouting. */
 	.states button {
 		--tone: var(--foreground);
+	}
+	/* A read-only or busy switch stays at full strength, just not clickable. */
+	.states button:disabled {
+		opacity: 1;
+		cursor: default;
 	}
 	.states .state-in_progress,
 	.states .state-done {
@@ -2576,10 +2503,9 @@
 		--tone: var(--destructive);
 	}
 	.states button[aria-pressed='true'] {
-		background: hsl(var(--card));
 		color: hsl(var(--tone));
 		box-shadow:
-			0 1px 2px hsl(0 0% 0% / 0.06),
+			var(--shadow-ink),
 			inset 0 0 0 1px hsl(var(--tone) / 0.3);
 	}
 	.states .state-done[aria-pressed='true'] {
@@ -2591,14 +2517,6 @@
 		align-items: center;
 		gap: 8px;
 		margin-bottom: 16px;
-	}
-	/* Meta (Updated Nov 3, a doc's state): quiet mono text, not a pill. */
-	.tag {
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 12px;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-		color: hsl(var(--muted-foreground));
 	}
 	.keys {
 		display: flex;
@@ -2617,41 +2535,56 @@
 		gap: 4px 16px;
 		margin-left: auto;
 	}
+	/* Move and Archive/Delete beside the item's state. */
+	.lead .move,
 	.lead .remove {
+		position: relative;
 		display: inline-flex;
 		flex: none;
 		align-items: center;
 		gap: 6px;
 		min-height: 36px;
-		border: 1px solid hsl(var(--border));
-		border-radius: 10px;
+		border: 1px solid hsl(var(--border-strong));
+		border-radius: 8px;
 		padding: 0 12px;
 		font-size: 12px;
 		font-weight: 500;
 		color: hsl(var(--muted-foreground));
 		transition:
-			background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
-	/* Beside chips (a doc's or goal's facts) it matches their height. */
+	/* Beside chips (a doc's or goal's facts) they match their height. */
+	.lead:not(:has(.states)) .move,
 	.lead:not(:has(.states)) .remove {
 		min-height: 28px;
-		border-radius: 8px;
+	}
+	/* Move is neutral on hover. */
+	.lead .move:hover:not(:disabled) {
+		background: hsl(var(--muted));
+		color: hsl(var(--foreground));
 	}
 	/* Neutral surface on hover; the red text alone says it removes. */
 	.lead .remove:hover:not(:disabled) {
 		background: hsl(var(--muted));
 		color: hsl(var(--destructive));
 	}
-	.lead .remove:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
+	/* Fingers (a tablet at full width): a 44px target around them; they look the same.
+	   The phone-sized details chip gets the same. */
+	@media (pointer: coarse) {
+		.lead .move::after,
+		.lead .remove::after,
+		.details-chip::after {
+			content: '';
+			position: absolute;
+			inset: -8px 0;
+		}
 	}
 	kbd {
 		border-radius: 4px;
 		border: 1px solid hsl(var(--border-strong));
 		padding: 0 4px;
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--font-mono);
 		font-size: 11px;
 		color: hsl(var(--foreground));
 	}
@@ -2670,7 +2603,7 @@
 		align-content: center;
 		justify-items: center;
 		gap: 4px;
-		border-radius: 10px;
+		border-radius: 12px;
 		font-size: 11px;
 		font-weight: 500;
 		color: hsl(var(--muted-foreground));
@@ -2694,21 +2627,11 @@
 	.bar > :disabled {
 		opacity: 0.3;
 	}
+	/* Without motion the leaving item stays in view until the next one replaces it,
+	   instead of ending on the slide-off's invisible last frame. */
 	@media (prefers-reduced-motion: reduce) {
-		.body,
-		.body.leaving,
-		.body.arriving {
+		.body.leaving {
 			animation: none;
-		}
-		.ib,
-		.act,
-		.add-words,
-		.meta-link,
-		.title-pencil,
-		.states button,
-		.task-docs li button,
-		.lead .remove {
-			transition: none;
 		}
 	}
 </style>

@@ -171,8 +171,8 @@
 		-webkit-touch-callout: none;
 		touch-action: pan-y;
 		transition:
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			opacity var(--motion-hover) var(--ease-out);
 	}
 	.dock-item {
 		display: flex;
@@ -184,15 +184,14 @@
 		border-radius: 12px;
 		color: hsl(var(--foreground));
 		-webkit-touch-callout: none;
-		transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: background-color var(--motion-hover) var(--ease-out);
 	}
 	.dock-item:hover {
 		background: hsl(var(--muted));
 	}
-	.dock-item:focus-visible,
-	.spring:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
+	/* The dock scrolls, so the ring sits inside the item where it can't be clipped. */
+	.dock-item:focus-visible {
+		outline-offset: -2px;
 	}
 	.d-label {
 		max-width: 100%;
@@ -231,15 +230,23 @@
 		border-radius: 6px;
 		color: hsl(var(--muted-foreground));
 		transition:
-			background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
+	}
+	/* A 20px chevron: on touch, an invisible 44px hit area around it. */
+	@media (pointer: coarse) {
+		.spring::after {
+			content: '';
+			position: absolute;
+			inset: -12px;
+		}
 	}
 	.spring:hover {
-		background: hsl(var(--border));
+		background: hsl(var(--muted));
 		color: hsl(var(--foreground));
 	}
 	.spring :global(svg) {
-		transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: transform var(--motion-hover) var(--ease-out);
 	}
 	.spring[aria-expanded='true'] :global(svg) {
 		transform: rotate(90deg);
@@ -252,20 +259,20 @@
 	}
 	.drop-ok,
 	.slot.drop-ok {
-		background: hsl(var(--accent) / 0.14);
+		background: hsl(var(--accent) / var(--desk-drop-alpha));
 		box-shadow: inset 0 0 0 2px hsl(var(--accent));
 	}
 	.drop-no {
-		opacity: 0.45;
+		opacity: var(--desk-drop-no-opacity);
 	}
 	.lifted {
-		opacity: 0.35;
+		opacity: var(--desk-lifted-opacity);
 	}
 	@media (max-width: 767px) {
 		.dock {
 			position: fixed;
 			inset: auto 0 0 0;
-			z-index: 40;
+			z-index: var(--z-dock);
 			flex-direction: row;
 			max-height: none;
 			overflow-x: auto;
@@ -298,14 +305,6 @@
 			width: 1px;
 			height: auto;
 			margin: 8px 4px;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.cell,
-		.dock-item,
-		.spring,
-		.spring :global(svg) {
-			transition: none;
 		}
 	}
 </style>

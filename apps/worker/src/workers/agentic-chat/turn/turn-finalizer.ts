@@ -496,16 +496,6 @@ export class AgenticChatTurnFinalizer {
 				tool_round_count: terminalEventContext?.terminalContext.toolRoundCount ?? 0,
 				tool_call_count: terminalEventContext?.terminalContext.toolExecutions.length ?? 0,
 				...completedMessageMetadata,
-				// A completed turn that still owes reviewed work (a blocked or skipped write)
-				// leaves the reasons for the next turn, so "finish it" switches approach
-				// instead of repeating the blocked call (session 73d19f44, 2026-12-03).
-				...(status === 'completed' &&
-				finishedReason === 'mutation_unfulfilled' &&
-				terminalEventContext
-					? unfinishedContinuationMetadata(
-							terminalEventContext.terminalContext.toolExecutions
-						)
-					: {}),
 				...(failedPartial
 					? {
 							completion_status: 'failed',
@@ -817,12 +807,4 @@ function buildTerminalLastTurnContext(
 		}))
 	});
 	return workingSet ? { ...draft, working_set: workingSet as unknown as Json } : draft;
-}
-
-/** The reviewed work a completed turn still owes, for the next turn; nothing when none. */
-function unfinishedContinuationMetadata(
-	toolExecutions: Parameters<typeof buildFailedCleanupContinuation>[0]
-): { unfinished_continuation?: JsonObject } {
-	const recall = buildFailedCleanupContinuation(toolExecutions);
-	return recall ? { unfinished_continuation: recall } : {};
 }

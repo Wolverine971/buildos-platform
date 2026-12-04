@@ -74,7 +74,7 @@
 </script>
 
 <span
-	class="tile pulse-{face ? 'none' : (look?.pulse ?? 'none')} font-mono"
+	class="tile desk-pulse-{face ? 'none' : (look?.pulse ?? 'none')} font-mono"
 	class:folder
 	class:full
 	class:folder-face={Boolean(face)}
@@ -85,9 +85,9 @@
 >
 	{#if face}
 		<span class="face-grid">
-			<span class="mini lead pulse-{look?.pulse ?? 'none'}">{miniGlyph(project)}</span>
+			<span class="mini lead desk-pulse-{look?.pulse ?? 'none'}">{miniGlyph(project)}</span>
 			{#each face.shown as child (child.id)}
-				<span class="mini pulse-{lookUp(child.id)?.pulse ?? 'none'}"
+				<span class="mini desk-pulse-{lookUp(child.id)?.pulse ?? 'none'}"
 					>{miniGlyph(child)}</span
 				>
 			{/each}
@@ -108,7 +108,7 @@
 				{#each TASK_BUCKETS as bucket (bucket)}
 					{#if look.mix[bucket] > 0}
 						<span
-							class="seg {bucket}"
+							class="seg desk-task-{bucket}"
 							style:width="{(look.mix[bucket] / look.open) * 100}%"
 						></span>
 					{/if}
@@ -117,7 +117,7 @@
 		</span>
 	{/if}
 	{#if overdue > 0}
-		<span class="due">{overdue > 99 ? '99+' : overdue}</span>
+		<span class="due desk-overdue-count">{overdue > 99 ? '99+' : overdue}</span>
 	{/if}
 	{#if live && liveAny}
 		{#if size === 'sm' || size === 'xs'}
@@ -145,8 +145,8 @@
 </span>
 
 <style>
+	/* The frame color --c comes from the global desk-pulse-* class (desktop-colors.css). */
 	.tile {
-		--c: var(--border-strong);
 		--tint: 0.12;
 		position: relative;
 		flex: none;
@@ -167,31 +167,21 @@
 		border: 1px solid hsl(var(--c) / 0.36);
 		box-shadow:
 			inset 0 1px 0 hsl(0 0% 100% / 0.5),
-			0 1px 2px rgb(0 0 0 / 0.05);
+			var(--shadow-ink);
 		font-size: calc(var(--size) * 0.34);
 		font-weight: 500;
 		line-height: 1;
 		letter-spacing: 0;
 		transition:
-			transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-			background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-			border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+			transform var(--motion-hover) var(--ease-out),
+			background-color var(--motion-hover) var(--ease-out),
+			border-color var(--motion-hover) var(--ease-out);
 	}
-	.pulse-moving {
-		--c: var(--desk-moving);
-	}
-	.pulse-shaping {
-		--c: var(--desk-shaping);
-	}
-	.pulse-quiet {
-		--c: var(--desk-quiet);
-	}
-	.pulse-parked {
-		--c: var(--desk-parked);
+	.desk-pulse-parked {
 		--tint: 0.07;
 		color: hsl(var(--muted-foreground));
 	}
-	.pulse-none {
+	.desk-pulse-none {
 		--tint: 0.05;
 		color: hsl(var(--muted-foreground));
 	}
@@ -208,7 +198,6 @@
 	/* A folder: a neutral frosted square, the main project's icon taking the top-left
 	   quarter and the projects inside filling the cells around it, like a phone folder. */
 	.folder-face {
-		--tint: 0.08;
 		padding: calc(var(--size) * 0.09);
 		background-color: hsl(var(--muted));
 		background-image: none;
@@ -251,26 +240,13 @@
 		font-weight: 600;
 		letter-spacing: -0.02em;
 	}
-	/* The overdue count, phones only (see the badge prop). */
+	/* The overdue count, phones only (see the badge prop); its look is desk-overdue-count. */
 	.due {
 		display: none;
 		position: absolute;
 		top: -7px;
 		right: -8px;
-		place-items: center;
-		min-width: 20px;
-		height: 20px;
-		box-sizing: border-box;
-		padding: 0 5px;
-		border-radius: 99px;
 		border: 1.5px solid hsl(var(--background));
-		background: hsl(var(--destructive));
-		color: hsl(var(--destructive-foreground));
-		font-family: system-ui, sans-serif;
-		font-size: 11px;
-		font-weight: 600;
-		line-height: 1;
-		font-variant-numeric: tabular-nums;
 	}
 	@media (max-width: 639px) {
 		.due {
@@ -300,11 +276,8 @@
 	.emoji.pair {
 		font-size: calc(var(--size) * 0.33);
 	}
-	.full .emoji.pair {
-		font-size: calc(var(--size) * 0.33);
-	}
 	/* Parked work fades, emoji included, so the pulse still reads at a glance. */
-	.pulse-parked .emoji {
+	.desk-pulse-parked .emoji {
 		filter: saturate(0.5);
 		opacity: 0.85;
 	}
@@ -312,7 +285,7 @@
 	:global(.dark) .emoji {
 		filter: drop-shadow(0 0 1px hsl(0 0% 100% / 0.2));
 	}
-	:global(.dark) .pulse-parked .emoji {
+	:global(.dark) .desk-pulse-parked .emoji {
 		filter: saturate(0.5) drop-shadow(0 0 1px hsl(0 0% 100% / 0.18));
 	}
 	.track {
@@ -328,21 +301,10 @@
 		border-radius: 99px;
 		overflow: hidden;
 	}
+	/* Segment colors: the global desk-task-* classes. */
 	.seg {
 		display: block;
 		height: 100%;
-	}
-	.seg.overdue {
-		background: hsl(var(--desk-overdue));
-	}
-	.seg.in_progress {
-		background: hsl(var(--desk-in-progress));
-	}
-	.seg.scheduled {
-		background: hsl(var(--desk-scheduled));
-	}
-	.seg.backlog {
-		background: hsl(var(--desk-backlog));
 	}
 	.folder::before {
 		content: '';
@@ -373,7 +335,7 @@
 		border: 1.5px solid hsl(var(--accent));
 		background: hsl(var(--background));
 		color: hsl(var(--accent));
-		font-size: 10.5px;
+		font-size: 0.6875rem;
 		font-weight: 500;
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
@@ -405,7 +367,7 @@
 		background: hsl(var(--foreground));
 		color: hsl(var(--background));
 		font-family: system-ui, sans-serif;
-		font-size: 9.5px;
+		font-size: 0.6875rem;
 		font-weight: 600;
 		line-height: 1;
 	}
@@ -431,10 +393,5 @@
 		box-shadow:
 			inset 0 1px 0 hsl(0 0% 100% / 0.06),
 			var(--shadow-ink);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.tile {
-			transition: none;
-		}
 	}
 </style>

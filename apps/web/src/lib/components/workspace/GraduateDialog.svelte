@@ -66,9 +66,7 @@
 <Modal isOpen={open} {onClose} title="Start a project" size="sm" persistent={busy}>
 	<form class="grid gap-4 px-4 pb-2 pt-3 sm:px-5" onsubmit={submit}>
 		{#if suggestion?.reason}
-			<p
-				class="rounded-lg px-3 py-2 text-sm text-muted-foreground wt-ghost tx tx-bloom tx-weak"
-			>
+			<p class="px-3 py-2 text-sm text-muted-foreground wt-ghost tx tx-bloom tx-weak">
 				{suggestion.reason}
 			</p>
 		{/if}
@@ -141,13 +139,18 @@
 		grid-template-columns: auto auto minmax(0, 1fr);
 		align-items: center;
 		gap: 0.55rem;
-		min-height: 2.5rem;
+		min-height: 44px;
 		padding: 0 0.4rem;
-		border-radius: 0.45rem;
+		border-radius: 8px;
 		cursor: pointer;
 	}
+	@media (pointer: fine) {
+		.row {
+			min-height: 2.5rem;
+		}
+	}
 	.row:hover {
-		background: hsl(var(--muted) / 0.6);
+		background: hsl(var(--muted) / 0.5);
 	}
 	.row input {
 		width: 1rem;

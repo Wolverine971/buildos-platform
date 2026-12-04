@@ -84,10 +84,7 @@
 					</figcaption>
 				</figure>
 			{:else if quoteLoading}
-				<div
-					class="quote h-10 animate-status-pulse rounded bg-muted/40 motion-reduce:animate-none"
-					aria-hidden="true"
-				></div>
+				<div class="quote h-10 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
 			{/if}
 
 			{#if documents.length > 0}
@@ -215,7 +212,7 @@
 		text-align: left;
 		font-size: 0.875rem;
 		color: hsl(var(--foreground));
-		transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: background-color var(--motion-hover) var(--ease-out);
 	}
 
 	.doc-row:hover {
@@ -262,34 +259,39 @@
 		gap: 0.5rem;
 		margin-top: 0.25rem;
 		border-radius: 0.5rem;
-		font-size: 0.8125rem;
+		font-size: 0.875rem;
 		color: hsl(var(--muted-foreground));
-		transition: color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: color var(--motion-hover) var(--ease-out);
 	}
 
 	.talk-link:hover {
 		color: hsl(var(--foreground));
 	}
 
+	/* Same as the Overview's "Show all N" rows: quiet muted text at the end of a list. */
 	.more-docs {
-		display: inline-flex;
+		display: flex;
 		min-height: 44px;
+		width: 100%;
 		align-items: center;
 		border-radius: 0.5rem;
-		padding: 0 0.5rem;
+		padding: 0.5rem;
 		font-size: 0.75rem;
+		font-weight: 500;
 		color: hsl(var(--muted-foreground));
-		text-decoration: underline;
-		text-underline-offset: 2px;
+		transition:
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
 
 	.more-docs:hover {
+		background: hsl(var(--muted) / 0.5);
 		color: hsl(var(--foreground));
 	}
 
 	.add-other {
 		margin-top: 0.5rem;
-		font-size: 0.8125rem;
+		font-size: 0.875rem;
 		color: hsl(var(--muted-foreground));
 	}
 
@@ -297,7 +299,7 @@
 		display: inline-flex;
 		min-height: 1.75rem;
 		align-items: center;
-		border-radius: 0.25rem;
+		border-radius: 0.5rem;
 		color: hsl(var(--foreground));
 		text-decoration: underline;
 		text-decoration-color: hsl(var(--border-strong));
@@ -316,17 +318,8 @@
 	}
 
 	.doc-row:focus-visible,
-	.more-docs:focus-visible,
-	.add-other-link:focus-visible,
-	.talk-link:focus-visible {
+	.more-docs:focus-visible {
 		outline: 2px solid hsl(var(--ring));
-		outline-offset: 2px;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.doc-row,
-		.talk-link {
-			transition: none;
-		}
+		outline-offset: -2px;
 	}
 </style>

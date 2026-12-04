@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildAgenticChatCompletionReceiptV1 } from './completion-receipt';
 import {
 	buildCleanupManifest,
+	collectEntityTitles,
 	describePendingCleanupItems,
 	renderAlreadySatisfiedCleanupItems
 } from './cleanup-manifest';
@@ -400,9 +401,14 @@ describe('describePendingCleanupItems names documents from the turn reads', () =
 	});
 
 	it('uses titles and groups many items of one kind', () => {
-		const lines = describePendingCleanupItems(
-			buildCleanupManifest({ contract: moveExpectation(), toolExecutions: [treeRead()] })
-		);
+		const executions = [treeRead()];
+		const manifest = buildCleanupManifest({
+			contract: moveExpectation(),
+			toolExecutions: executions
+		});
+		// Read titles stay out of the stored manifest (the saved receipt is size-capped).
+		expect(manifest.items.some((item) => item.title)).toBe(false);
+		const lines = describePendingCleanupItems(manifest, collectEntityTitles(executions));
 		expect(lines).toEqual([
 			'move 6 documents (“Instagram folder”, “Post 1”, “Post 2” and 3 more)'
 		]);

@@ -55,6 +55,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Modal from '$lib/components/ui/Modal.svelte';
+	import Alert from '$lib/components/ui/Alert.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { DocDeleteConfirmModal, DocMoveModal } from '$lib/components/ontology/doc-tree';
 	import ProjectEmojiButton from '$lib/components/project/emoji/ProjectEmojiButton.svelte';
@@ -124,9 +125,11 @@
 		ListChecks,
 		LoaderCircle,
 		Plus,
+		Search,
 		Target,
 		UserPlus,
-		Users
+		Users,
+		X
 	} from '$lib/icons/lucide';
 	import type { Snippet } from 'svelte';
 	import type { ProjectEmoji as ProjectEmojiValue } from '$lib/components/project/emoji/project-emoji';
@@ -154,6 +157,18 @@
 	type WorkspaceTab = 'work' | 'overview' | 'docs' | 'activity' | 'people' | 'nested';
 	type TaskView = 'board' | 'list';
 	const TASK_VIEW_KEY = 'buildos:project-task-view';
+	/** The main tabs, in TAB_ORDER's order (Nested projects sits apart at the end). */
+	const MAIN_TABS: Array<{
+		id: Exclude<WorkspaceTab, 'nested'>;
+		label: string;
+		icon: typeof LayoutDashboard;
+	}> = [
+		{ id: 'overview', label: 'Overview', icon: LayoutDashboard },
+		{ id: 'work', label: 'Tasks', icon: ListChecks },
+		{ id: 'docs', label: 'Docs', icon: FileText },
+		{ id: 'activity', label: 'Activity', icon: Activity },
+		{ id: 'people', label: 'Mentioned', icon: AtSign }
+	];
 
 	/**
 	 * What the view starts from: the /projects card's browser load (always a skeleton with
@@ -417,10 +432,26 @@
 			// Not remembered; still switched.
 		}
 	}
-	const phoneQuery = new MediaQuery('max-width: 767px', false);
+	// Phone = under 640px, the same line as this page's phone CSS (Team, status pill, tabs).
+	const phoneQuery = new MediaQuery('max-width: 639px', false);
 	const phone = $derived(phoneQuery.current);
+	// The side-by-side reader needs 768px for a list and a doc; its CSS uses the same line.
+	const readerNarrowQuery = new MediaQuery('max-width: 767px', false);
+	/** Phones: the search box hides behind a magnifier in the tab row until tapped. */
+	let phoneSearchOpen = $state(false);
+	let searchRow = $state<HTMLElement | null>(null);
+
+	async function openPhoneSearch() {
+		if (phoneSearchOpen) {
+			phoneSearchOpen = false;
+			return;
+		}
+		phoneSearchOpen = true;
+		await tick();
+		searchRow?.querySelector<HTMLInputElement>('input')?.focus();
+	}
 	/** Wide screens read beside a list; the page then holds still and its panes scroll. */
-	const readingWide = $derived(Boolean(readerItem) && !phone);
+	const readingWide = $derived(Boolean(readerItem) && !readerNarrowQuery.current);
 	/** The item this member has open, so teammates see "looking at …" on their side. */
 	const liveViewing = $derived(
 		readerItem
@@ -757,6 +788,12 @@
 			risks,
 			childProjectCount: family?.child_count ?? 0
 		})
+	);
+	/** Overview and Docs carry a search row (and the add button beside it). */
+	const hasSearchRow = $derived(
+		(activeTab === 'docs' || (activeTab === 'overview' && !(workspaceReady && emptyProject))) &&
+			!hydrationError &&
+			!readingWide
 	);
 	// On Overview, Share sits in the Team section next to the people it is about.
 	const shareInTeamSection = $derived(
@@ -1776,7 +1813,7 @@
 								class="flex min-w-0 items-center gap-2 max-sm:flex-wrap max-sm:gap-y-0"
 							>
 								<h1
-									class="min-w-0 text-xl font-medium leading-tight text-foreground max-sm:line-clamp-2 max-sm:basis-full max-sm:text-[1.0625rem] sm:truncate sm:text-2xl"
+									class="min-w-0 text-xl font-medium leading-tight text-foreground max-sm:line-clamp-2 max-sm:basis-full max-sm:text-lg sm:truncate sm:text-2xl"
 									style:view-transition-name="project-title-{project.id}"
 									style:view-transition-class="project-title"
 								>
@@ -1829,7 +1866,7 @@
 							variant="outline"
 							size="sm"
 							icon={access.canAdmin ? UserPlus : Users}
-							class="rounded-lg shadow-none max-sm:px-2"
+							class="max-sm:px-2"
 							title={access.canAdmin
 								? 'Share this project'
 								: 'People in this project'}
@@ -1877,120 +1914,96 @@
 				</div>
 			</div>
 
-			<nav
-				class="workspace-tabs -mx-2 overflow-x-auto border-t border-border/80 bg-background/45 px-2 sm:-mx-4 sm:px-4 lg:-mx-6 lg:px-6"
-				aria-label="Project workspace views"
+			<div
+				class="-mx-2 flex items-center border-t border-border/80 bg-background/45 px-2 sm:-mx-4 sm:px-4 lg:-mx-6 lg:px-6"
 			>
-				<div
-					class="workspace-tablist flex min-w-max gap-1"
-					role="tablist"
-					aria-orientation="horizontal"
+				<nav
+					class="workspace-tabs min-w-0 flex-1 overflow-x-auto"
+					aria-label="Project workspace views"
 				>
-					<button
-						bind:this={tabButtons[0]}
-						type="button"
-						id="workspace-tab-overview"
-						role="tab"
-						aria-selected={activeTab === 'overview'}
-						aria-controls="workspace-overview"
-						tabindex={activeTab === 'overview' ? 0 : -1}
-						onclick={() => selectTab('overview')}
-						onkeydown={(event) => handleTabKeydown(event, 0)}
-						class="workspace-tab {activeTab === 'overview'
-							? 'workspace-tab-active'
-							: ''}"
+					<div
+						class="workspace-tablist flex min-w-max gap-1"
+						role="tablist"
+						aria-orientation="horizontal"
 					>
-						<LayoutDashboard class="hidden h-4 w-4 sm:block" />
-						Overview
-					</button>
-					<button
-						bind:this={tabButtons[1]}
-						type="button"
-						id="workspace-tab-work"
-						role="tab"
-						aria-selected={activeTab === 'work'}
-						aria-controls="workspace-work"
-						tabindex={activeTab === 'work' ? 0 : -1}
-						onclick={() => selectTab('work')}
-						onkeydown={(event) => handleTabKeydown(event, 1)}
-						class="workspace-tab {activeTab === 'work' ? 'workspace-tab-active' : ''}"
-					>
-						<ListChecks class="hidden h-4 w-4 sm:block" />
-						Tasks
-					</button>
-					<button
-						bind:this={tabButtons[2]}
-						type="button"
-						id="workspace-tab-docs"
-						role="tab"
-						aria-selected={activeTab === 'docs'}
-						aria-controls="workspace-docs"
-						tabindex={activeTab === 'docs' ? 0 : -1}
-						onclick={() => selectTab('docs')}
-						onkeydown={(event) => handleTabKeydown(event, 2)}
-						class="workspace-tab {activeTab === 'docs' ? 'workspace-tab-active' : ''}"
-					>
-						<FileText class="hidden h-4 w-4 sm:block" />
-						Docs
-					</button>
-					<button
-						bind:this={tabButtons[3]}
-						type="button"
-						id="workspace-tab-activity"
-						role="tab"
-						aria-selected={activeTab === 'activity'}
-						aria-controls="workspace-activity"
-						tabindex={activeTab === 'activity' ? 0 : -1}
-						onclick={() => selectTab('activity')}
-						onkeydown={(event) => handleTabKeydown(event, 3)}
-						class="workspace-tab {activeTab === 'activity'
-							? 'workspace-tab-active'
-							: ''}"
-					>
-						<Activity class="hidden h-4 w-4 sm:block" />
-						Activity
-					</button>
-					<button
-						bind:this={tabButtons[4]}
-						type="button"
-						id="workspace-tab-people"
-						role="tab"
-						aria-selected={activeTab === 'people'}
-						aria-controls="workspace-people"
-						tabindex={activeTab === 'people' ? 0 : -1}
-						onclick={() => selectTab('people')}
-						onkeydown={(event) => handleTabKeydown(event, 4)}
-						class="workspace-tab {activeTab === 'people' ? 'workspace-tab-active' : ''}"
-					>
-						<AtSign class="hidden h-4 w-4 sm:block" />
-						Mentioned
-					</button>
-					{#if nested}
-						<!-- Sub-projects sit apart at the end of the row: they're other projects,
+						{#each MAIN_TABS as tab, index (tab.id)}
+							<button
+								bind:this={tabButtons[index]}
+								type="button"
+								id="workspace-tab-{tab.id}"
+								role="tab"
+								aria-selected={activeTab === tab.id}
+								aria-controls="workspace-{tab.id}"
+								tabindex={activeTab === tab.id ? 0 : -1}
+								onclick={() => selectTab(tab.id)}
+								onkeydown={(event) => handleTabKeydown(event, index)}
+								class={[
+									'workspace-tab',
+									activeTab === tab.id && 'workspace-tab-active'
+								]}
+							>
+								<tab.icon class="hidden h-4 w-4 sm:block" />
+								{tab.label}
+							</button>
+						{/each}
+						{#if nested}
+							<!-- Sub-projects sit apart at the end of the row: they're other projects,
 						     not part of this one's work. -->
-						<span class="flex-1" aria-hidden="true"></span>
+							<span class="flex-1" aria-hidden="true"></span>
+							<button
+								bind:this={tabButtons[5]}
+								type="button"
+								id="workspace-tab-nested"
+								role="tab"
+								aria-selected={activeTab === 'nested'}
+								aria-controls="workspace-nested"
+								tabindex={activeTab === 'nested' ? 0 : -1}
+								onclick={() => selectTab('nested')}
+								onkeydown={(event) => handleTabKeydown(event, 5)}
+								class="workspace-tab workspace-tab-side {activeTab === 'nested'
+									? 'workspace-tab-active'
+									: ''}"
+							>
+								<FolderTree class="hidden h-4 w-4 sm:block" />
+								<span class="hidden sm:inline">Nested projects</span>
+								<span class="sm:hidden">Nested</span>
+								{#if nestedCount > 0}<span class="tab-count">{nestedCount}</span
+									>{/if}
+							</button>
+						{/if}
+					</div>
+				</nav>
+				{#if phone && hasSearchRow}
+					<!-- Phones: search and add pinned at the end of the tabs, not a row of their own. -->
+					<div class="tab-tools">
 						<button
-							bind:this={tabButtons[5]}
 							type="button"
-							id="workspace-tab-nested"
-							role="tab"
-							aria-selected={activeTab === 'nested'}
-							aria-controls="workspace-nested"
-							tabindex={activeTab === 'nested' ? 0 : -1}
-							onclick={() => selectTab('nested')}
-							onkeydown={(event) => handleTabKeydown(event, 5)}
-							class="workspace-tab workspace-tab-side {activeTab === 'nested'
-								? 'workspace-tab-active'
-								: ''}"
+							class="tab-tool"
+							aria-label={activeTab === 'docs'
+								? 'Search documents'
+								: 'Search goals, plans, milestones'}
+							aria-expanded={phoneSearchOpen}
+							aria-controls="workspace-search"
+							disabled={isHydrating}
+							onclick={openPhoneSearch}
 						>
-							<FolderTree class="hidden h-4 w-4 sm:block" />
-							<span class="hidden sm:inline">Nested projects</span>
-							<span class="sm:hidden">Nested</span>
-							{#if nestedCount > 0}<span class="tab-count">{nestedCount}</span>{/if}
+							<Search class="h-4 w-4" aria-hidden="true" />
 						</button>
-					{/if}
-				</div>
-			</nav>
+						{#if canEdit && activeTab === 'overview' && !isHydrating}
+							<ProjectOverviewAddMenu onAdd={addFromOverview} quiet />
+						{:else if canEdit && activeTab === 'docs'}
+							<button
+								type="button"
+								class="tab-tool"
+								aria-label="New document"
+								onclick={() => createDocument()}
+							>
+								<Plus class="h-4 w-4" aria-hidden="true" />
+							</button>
+						{/if}
+					</div>
+				{/if}
+			</div>
 		</div>
 	</header>
 
@@ -2016,54 +2029,42 @@
 			: 'py-3 sm:py-5 lg:py-6'}"
 	>
 		{#if hydrationError}
-			<div
-				class="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-4 tx tx-static tx-weak"
-				role="alert"
-			>
-				<div class="flex items-start gap-3">
-					<AlertTriangle class="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
-					<div>
-						<p class="font-medium text-foreground">
-							The workspace did not finish loading
-						</p>
-						<p class="mt-1 text-sm text-muted-foreground">{hydrationError}</p>
-						<Button variant="outline" size="sm" class="mt-3" onclick={retryHydration}>
-							Try again
-						</Button>
-					</div>
-				</div>
-			</div>
+			<Alert variant="error" title="The workspace did not finish loading" class="mb-4">
+				<p>{hydrationError}</p>
+				<Button variant="outline" size="sm" class="mt-3" onclick={retryHydration}>
+					Try again
+				</Button>
+			</Alert>
 		{/if}
 
 		{#if refreshError}
-			<div
-				class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4"
-				role="alert"
-			>
-				<p class="text-sm">Your changes were saved, but this view could not refresh.</p>
-				<Button
-					variant="outline"
-					size="sm"
-					onclick={() => {
-						refreshError = false;
-						void refreshQueue.retry();
-					}}>Try again</Button
-				>
-			</div>
+			<Alert variant="error" class="mb-4">
+				<div class="flex items-center justify-between gap-3">
+					<p>Your changes were saved, but this view could not refresh.</p>
+					<Button
+						variant="outline"
+						size="sm"
+						onclick={() => {
+							refreshError = false;
+							void refreshQueue.retry();
+						}}>Try again</Button
+					>
+				</div>
+			</Alert>
 		{/if}
 
-		{#if (activeTab === 'docs' || (activeTab === 'overview' && !(workspaceReady && emptyProject))) && !hydrationError && !readingWide}
-			<div class="workspace-toolbar mb-3">
+		{#if hasSearchRow && (!phone || phoneSearchOpen)}
+			<div class="workspace-toolbar mb-3" id="workspace-search" bind:this={searchRow}>
 				{#if isHydrating}
 					<div
-						class="h-11 flex-1 animate-pulse rounded-lg border border-border bg-card motion-reduce:animate-none"
+						class="h-11 flex-1 animate-pulse rounded-md bg-muted"
 						aria-label="Loading project search"
 					></div>
 				{:else}
 					<div class="min-w-0 flex-1">
 						<ProjectEntitySearchCombobox
 							projectId={project.id}
-							scope={activeTab}
+							scope={activeTab === 'docs' ? 'docs' : 'overview'}
 							variant="toolbar"
 							placeholder={activeTab === 'overview'
 								? 'Search goals, plans, milestones'
@@ -2072,7 +2073,16 @@
 						/>
 					</div>
 				{/if}
-				{#if canEdit && activeTab === 'overview'}
+				{#if phone}
+					<!-- The + lives in the tab row on phones; here only a way to fold search away. -->
+					<Button
+						variant="ghost"
+						size="sm"
+						icon={X}
+						aria-label="Close search"
+						onclick={() => (phoneSearchOpen = false)}
+					/>
+				{:else if canEdit && activeTab === 'overview'}
 					{#if !isHydrating}
 						<ProjectOverviewAddMenu onAdd={addFromOverview} />
 					{/if}
@@ -2132,7 +2142,7 @@
 						>
 							{#if isHydrating}
 								<div
-									class="min-h-[430px] animate-pulse border-y border-border bg-card motion-reduce:animate-none"
+									class="min-h-[430px] animate-pulse rounded-md bg-muted"
 									aria-label="Loading task board"
 								></div>
 							{:else if workspaceReady}
@@ -2178,7 +2188,7 @@
 								<div hidden={readingWide || taskView === 'list'}>
 									{#await import('$lib/components/project/v2/TaskKanbanBoard.svelte')}
 										<div
-											class="min-h-[430px] animate-pulse border-y border-border bg-card motion-reduce:animate-none"
+											class="min-h-[430px] animate-pulse rounded-md bg-muted"
 											aria-label="Loading task board"
 										></div>
 									{:then { default: TaskKanbanBoard }}
@@ -2223,15 +2233,13 @@
 											{/snippet}
 										</TaskKanbanBoard>
 									{:catch boardError}
-										<div
-											class="rounded-lg border border-destructive/30 bg-destructive/10 p-4"
-										>
-											<p class="text-sm text-foreground">
+										<Alert variant="error">
+											<p>
 												{boardError instanceof Error
 													? boardError.message
 													: 'The task board could not be loaded.'}
 											</p>
-										</div>
+										</Alert>
 									{/await}
 								</div>
 							{/if}
@@ -2249,7 +2257,7 @@
 						>
 							{#if isHydrating}
 								<div
-									class="min-h-[430px] animate-pulse rounded-lg border border-border bg-card motion-reduce:animate-none"
+									class="min-h-[430px] animate-pulse rounded-md bg-muted"
 									role="status"
 								>
 									<span class="sr-only">Loading project overview</span>
@@ -2340,26 +2348,24 @@
 															</h2>
 														</div>
 													</header>
-													<div class="start-here-slot">
-														<ProjectMemoryCard
-															document={contextDocument}
-															contentLoading={isContextDocumentContentLoading}
-															creating={isCreatingStartHere}
-															sourceUpdatedAt={memorySourceUpdatedAt}
-															nextStepShort={project.next_step_short ??
-																null}
-															{canEdit}
-															onOpenStartHere={openStartHereFromMemory}
-															onUpdateProject={openMemoryUpdateChat}
-															onCreateStartHere={[
-																'planning',
-																'active'
-															].includes(project.state_key)
-																? createStartHere
-																: undefined}
-															onShown={handleMemorySnapshotShown}
-														/>
-													</div>
+													<ProjectMemoryCard
+														document={contextDocument}
+														contentLoading={isContextDocumentContentLoading}
+														creating={isCreatingStartHere}
+														sourceUpdatedAt={memorySourceUpdatedAt}
+														nextStepShort={project.next_step_short ??
+															null}
+														{canEdit}
+														onOpenStartHere={openStartHereFromMemory}
+														onUpdateProject={openMemoryUpdateChat}
+														onCreateStartHere={[
+															'planning',
+															'active'
+														].includes(project.state_key)
+															? createStartHere
+															: undefined}
+														onShown={handleMemorySnapshotShown}
+													/>
 													{#if showDirection}
 														<div
 															class={[
@@ -2370,13 +2376,13 @@
 															]}
 														>
 															{#if activeGoals.length > 0}
-																<div class="p-3 sm:p-4">
+																<div class="entity-list-box">
 																	<p class="sub-label">
-																		Goals <span class="count"
+																		Goals <span class="stamp"
 																			>{activeGoals.length}</span
 																		>
 																	</p>
-																	<div class="space-y-2">
+																	{#snippet goalRows()}
 																		{#each visibleGoals as goal (goal.id)}
 																			{@const goalMilestones =
 																				milestones.filter(
@@ -2434,46 +2440,26 @@
 																				/>
 																			</button>
 																		{/each}
-																		{#if activeGoals.length > 5}
-																			<button
-																				type="button"
-																				class="view-all-row"
-																				aria-expanded={showAllGoals}
-																				onclick={() =>
-																					(showAllGoals =
-																						!showAllGoals)}
-																			>
-																				{showAllGoals
-																					? 'Show fewer goals'
-																					: `Show all ${activeGoals.length} goals`}
-																			</button>
-																		{/if}
-																		{#if canEdit}
-																			<button
-																				type="button"
-																				class="entity-create-row"
-																				onclick={() =>
-																					createWorkspaceEntity(
-																						'goal'
-																					)}
-																			>
-																				<Plus
-																					class="h-4 w-4"
-																				/>
-																				Add goal
-																			</button>
-																		{/if}
-																	</div>
+																	{/snippet}
+																	{@render entityList(
+																		goalRows,
+																		activeGoals.length,
+																		showAllGoals,
+																		() =>
+																			(showAllGoals =
+																				!showAllGoals),
+																		'goal'
+																	)}
 																</div>
 															{/if}
 															{#if activePlans.length > 0}
-																<div class="p-3 sm:p-4">
+																<div class="entity-list-box">
 																	<p class="sub-label">
-																		Plans <span class="count"
+																		Plans <span class="stamp"
 																			>{activePlans.length}</span
 																		>
 																	</p>
-																	<div class="space-y-2">
+																	{#snippet planRows()}
 																		{#each visiblePlans as plan (plan.id)}
 																			<button
 																				{@attach staggerIn()}
@@ -2509,36 +2495,16 @@
 																				/>
 																			</button>
 																		{/each}
-																		{#if activePlans.length > 5}
-																			<button
-																				type="button"
-																				class="view-all-row"
-																				aria-expanded={showAllPlans}
-																				onclick={() =>
-																					(showAllPlans =
-																						!showAllPlans)}
-																			>
-																				{showAllPlans
-																					? 'Show fewer plans'
-																					: `Show all ${activePlans.length} plans`}
-																			</button>
-																		{/if}
-																		{#if canEdit}
-																			<button
-																				type="button"
-																				class="entity-create-row"
-																				onclick={() =>
-																					createWorkspaceEntity(
-																						'plan'
-																					)}
-																			>
-																				<Plus
-																					class="h-4 w-4"
-																				/>
-																				Add plan
-																			</button>
-																		{/if}
-																	</div>
+																	{/snippet}
+																	{@render entityList(
+																		planRows,
+																		activePlans.length,
+																		showAllPlans,
+																		() =>
+																			(showAllPlans =
+																				!showAllPlans),
+																		'plan'
+																	)}
 																</div>
 															{/if}
 														</div>
@@ -2569,77 +2535,61 @@
 																</div>
 																{#if upcomingMilestones.length > 0}
 																	<span
-																		class="text-xs tabular-nums text-muted-foreground"
+																		class="stamp text-xs text-muted-foreground"
 																	>
 																		{upcomingMilestones.length}
 																		upcoming
 																	</span>
 																{/if}
 															</header>
-															<div class="pt-2">
+															<div class="entity-list-box">
 																{#if visibleMilestones.length > 0}
-																	{#each visibleMilestones as milestone (milestone.id)}
-																		<button
-																			{@attach staggerIn()}
-																			type="button"
-																			class="entity-row"
-																			onclick={() =>
-																				openEntity(
-																					'milestone',
-																					milestone.id
-																				)}
-																		>
-																			<Flag
-																				class="h-4 w-4 shrink-0 text-muted-foreground"
-																			/>
-																			<div
-																				class="min-w-0 flex-1"
+																	{#snippet milestoneRows()}
+																		{#each visibleMilestones as milestone (milestone.id)}
+																			<button
+																				{@attach staggerIn()}
+																				type="button"
+																				class="entity-row"
+																				onclick={() =>
+																					openEntity(
+																						'milestone',
+																						milestone.id
+																					)}
 																			>
-																				<p
-																					class="truncate text-sm font-medium"
+																				<Flag
+																					class="h-4 w-4 shrink-0 text-muted-foreground"
+																				/>
+																				<div
+																					class="min-w-0 flex-1"
 																				>
-																					{milestone.title}
-																				</p>
-																				<p
-																					class="truncate text-xs text-muted-foreground"
-																				>
-																					{milestone.due_at
-																						? formatDate(
-																								milestone.due_at,
-																								true
-																							)
-																						: 'No target date'}
-																				</p>
-																			</div>
-																		</button>
-																	{/each}
-																	{#if upcomingMilestones.length > 5}
-																		<button
-																			type="button"
-																			class="view-all-row"
-																			aria-expanded={showAllMilestones}
-																			onclick={() =>
-																				(showAllMilestones =
-																					!showAllMilestones)}
-																		>
-																			{showAllMilestones
-																				? 'Show fewer milestones'
-																				: `Show all ${upcomingMilestones.length} milestones`}
-																		</button>
-																	{/if}
-																	{#if canEdit}
-																		<button
-																			type="button"
-																			class="entity-create-row"
-																			onclick={() =>
-																				createWorkspaceEntity(
-																					'milestone'
-																				)}
-																		>
-																			<Plus class="h-4 w-4" />
-																			Add milestone
-																		</button>
-																	{/if}
+																					<p
+																						class="truncate text-sm font-medium"
+																					>
+																						{milestone.title}
+																					</p>
+																					<p
+																						class="truncate text-xs text-muted-foreground"
+																					>
+																						{milestone.due_at
+																							? formatDate(
+																									milestone.due_at,
+																									true
+																								)
+																							: 'No target date'}
+																					</p>
+																				</div>
+																			</button>
+																		{/each}
+																	{/snippet}
+																	{@render entityList(
+																		milestoneRows,
+																		upcomingMilestones.length,
+																		showAllMilestones,
+																		() =>
+																			(showAllMilestones =
+																				!showAllMilestones),
+																		'milestone'
+																	)}
 																{/if}
 															</div>
 														</section>
@@ -2666,87 +2616,71 @@
 																</div>
 																{#if openRisks.length > 0}
 																	<span
-																		class="text-xs tabular-nums text-muted-foreground"
+																		class="stamp text-xs text-muted-foreground"
 																	>
 																		{openRisks.length} open
 																	</span>
 																{/if}
 															</header>
-															<div class="pt-2">
+															<div class="entity-list-box">
 																{#if visibleRisks.length > 0}
-																	{#each visibleRisks as risk (risk.id)}
-																		<button
-																			{@attach staggerIn()}
-																			type="button"
-																			class="entity-row"
-																			onclick={() =>
-																				openEntity(
-																					'risk',
-																					risk.id
-																				)}
-																		>
-																			<div
-																				class="min-w-0 flex-1"
+																	{#snippet riskRows()}
+																		{#each visibleRisks as risk (risk.id)}
+																			<button
+																				{@attach staggerIn()}
+																				type="button"
+																				class="entity-row"
+																				onclick={() =>
+																					openEntity(
+																						'risk',
+																						risk.id
+																					)}
 																			>
-																				<p
-																					class="truncate text-sm font-medium"
+																				<div
+																					class="min-w-0 flex-1"
 																				>
-																					{risk.title}
-																				</p>
-																				<p
-																					class="truncate text-xs text-muted-foreground"
-																				>
-																					{humanize(
-																						risk.impact
-																					)} impact
-																					{risk.probability !==
-																						null &&
-																					risk.probability !==
-																						undefined
-																						? ` · ${Math.round(risk.probability * 100)}% likelihood`
-																						: ''}
-																				</p>
-																			</div>
-																			<span
-																				class="inline-flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
-																			>
+																					<p
+																						class="truncate text-sm font-medium"
+																					>
+																						{risk.title}
+																					</p>
+																					<p
+																						class="truncate text-xs text-muted-foreground"
+																					>
+																						{humanize(
+																							risk.impact
+																						)} impact
+																						{risk.probability !==
+																							null &&
+																						risk.probability !==
+																							undefined
+																							? ` · ${Math.round(risk.probability * 100)}% likelihood`
+																							: ''}
+																					</p>
+																				</div>
 																				<span
-																					class="h-1.5 w-1.5 rounded-full bg-destructive"
-																					aria-hidden="true"
-																				></span>
-																				{humanize(
-																					risk.state_key
-																				)}
-																			</span>
-																		</button>
-																	{/each}
-																	{#if openRisks.length > 5}
-																		<button
-																			type="button"
-																			class="view-all-row"
-																			aria-expanded={showAllRisks}
-																			onclick={() =>
-																				(showAllRisks =
-																					!showAllRisks)}
-																		>
-																			{showAllRisks
-																				? 'Show fewer risks'
-																				: `Show all ${openRisks.length} risks`}
-																		</button>
-																	{/if}
-																	{#if canEdit}
-																		<button
-																			type="button"
-																			class="entity-create-row"
-																			onclick={() =>
-																				createWorkspaceEntity(
-																					'risk'
-																				)}
-																		>
-																			<Plus class="h-4 w-4" />
-																			Add risk
-																		</button>
-																	{/if}
+																					class="inline-flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
+																				>
+																					<span
+																						class="h-1.5 w-1.5 rounded-full bg-destructive"
+																						aria-hidden="true"
+																					></span>
+																					{humanize(
+																						risk.state_key
+																					)}
+																				</span>
+																			</button>
+																		{/each}
+																	{/snippet}
+																	{@render entityList(
+																		riskRows,
+																		openRisks.length,
+																		showAllRisks,
+																		() =>
+																			(showAllRisks =
+																				!showAllRisks),
+																		'risk'
+																	)}
 																{/if}
 															</div>
 														</section>
@@ -2774,13 +2708,13 @@
 							<div class="min-w-0" class:compact-tree={readingWide}>
 								{#if isHydrating}
 									<div
-										class="min-h-[420px] animate-pulse border-y border-border bg-card/40 motion-reduce:animate-none"
+										class="min-h-[420px] animate-pulse rounded-md bg-muted"
 										aria-label="Loading project documents"
 									></div>
 								{:else if workspaceReady}
 									{#await import('$lib/components/project/ProjectDocumentsSection.svelte')}
 										<div
-											class="min-h-[420px] animate-pulse border-y border-border bg-card/40 motion-reduce:animate-none"
+											class="min-h-[420px] animate-pulse rounded-md bg-muted"
 											aria-label="Loading project documents"
 										></div>
 									{:then { default: ProjectDocumentsSection }}
@@ -2857,7 +2791,7 @@
 
 							{#if isHydrating}
 								<div
-									class="min-h-[360px] animate-pulse border-y border-border bg-card/40 motion-reduce:animate-none"
+									class="min-h-[360px] animate-pulse rounded-md bg-muted"
 									aria-label="Loading project activity"
 								></div>
 							{:else if workspaceReady}
@@ -3060,6 +2994,35 @@
 	{/await}
 {/if}
 
+<!-- One Overview list (goals, plans, milestones, risks): its rows, then "Show all N"
+     past five, then the Add row. -->
+{#snippet entityList(
+	rows: Snippet,
+	total: number,
+	expanded: boolean,
+	toggle: () => void,
+	kind: 'goal' | 'plan' | 'milestone' | 'risk'
+)}
+	<div class="space-y-2">
+		{@render rows()}
+		{#if total > 5}
+			<button type="button" class="view-all-row" aria-expanded={expanded} onclick={toggle}>
+				{expanded ? `Show fewer ${kind}s` : `Show all ${total} ${kind}s`}
+			</button>
+		{/if}
+		{#if canEdit}
+			<button
+				type="button"
+				class="entity-create-row"
+				onclick={() => createWorkspaceEntity(kind)}
+			>
+				<Plus class="h-4 w-4" />
+				Add {kind}
+			</button>
+		{/if}
+	</div>
+{/snippet}
+
 {#snippet taskViewSwitch()}
 	<div class="view-switch" role="group" aria-label="Show tasks as">
 		<button
@@ -3098,8 +3061,8 @@
 		font-weight: 500;
 		color: hsl(var(--muted-foreground));
 		transition:
-			background-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
 	.view-switch button + button {
 		border-left: 1px solid hsl(var(--border-strong));
@@ -3141,8 +3104,8 @@
 		font-size: 0.875rem;
 		font-weight: 500;
 		transition:
-			color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+			color var(--motion-hover) var(--ease-out),
+			border-color var(--motion-hover) var(--ease-out);
 	}
 
 	.workspace-tab:hover {
@@ -3164,12 +3127,6 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 0.5rem;
-		padding-bottom: 0;
-	}
-
-	.view-all-row:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: -2px;
 	}
 
 	.sub-label {
@@ -3182,11 +3139,8 @@
 		font-size: 0.75rem;
 	}
 
-	.sub-label .count {
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-variant-numeric: tabular-nums;
-	}
-
+	/* Every Overview section header: a line above, 16px, then the title row. Team, Nested
+	   projects and Progress use the same numbers in their own components. */
 	.overview-section {
 		min-width: 0;
 		border-top: 1px solid hsl(var(--border));
@@ -3202,6 +3156,19 @@
 		padding: 0 4px 12px;
 	}
 
+	/* Goals and plans sit in two columns; milestones and risks use the same inset so
+	   every list lines up. */
+	.entity-list-box {
+		padding: 12px;
+	}
+
+	@media (min-width: 640px) {
+		.entity-list-box {
+			padding: 16px;
+		}
+	}
+
+	/* The page's one row: 44px, 8px corners, 8px 12px inside, muted fill on hover. */
 	.entity-row {
 		display: flex;
 		width: 100%;
@@ -3212,39 +3179,15 @@
 		border-radius: 8px;
 		padding: 8px 12px;
 		text-align: left;
-		transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: background-color var(--motion-hover) var(--ease-out);
 	}
 
 	.entity-row:hover {
 		background: hsl(var(--muted) / 0.5);
 	}
 
-	.entity-row:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: -2px;
-	}
-
-	.view-all-row {
-		display: flex;
-		min-height: 44px;
-		width: 100%;
-		align-items: center;
-		justify-content: flex-start;
-		border-radius: 8px;
-		padding: 8px 12px;
-		color: hsl(var(--muted-foreground));
-		font-size: 0.75rem;
-		font-weight: 500;
-		transition:
-			background-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 120ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-
-	.view-all-row:hover {
-		background: hsl(var(--muted) / 0.5);
-		color: hsl(var(--foreground));
-	}
-
+	/* "Show all N" and "Add goal": quiet rows at the end of a list. */
+	.view-all-row,
 	.entity-create-row {
 		display: flex;
 		min-height: 44px;
@@ -3258,15 +3201,18 @@
 		font-size: 0.75rem;
 		font-weight: 500;
 		transition:
-			background-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
 	}
 
+	.view-all-row:hover,
 	.entity-create-row:hover {
 		background: hsl(var(--muted) / 0.5);
 		color: hsl(var(--foreground));
 	}
 
+	.entity-row:focus-visible,
+	.view-all-row:focus-visible,
 	.entity-create-row:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: -2px;
@@ -3279,9 +3225,9 @@
 		.overview-section .entity-create-row {
 			opacity: 0;
 			transition:
-				opacity 120ms cubic-bezier(0.22, 1, 0.36, 1),
-				background-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
-				color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+				opacity var(--motion-hover) var(--ease-out),
+				background-color var(--motion-hover) var(--ease-out),
+				color var(--motion-hover) var(--ease-out);
 		}
 
 		.overview-section:hover .entity-create-row,
@@ -3331,6 +3277,49 @@
 		outline-offset: 3px;
 	}
 
+	.tab-tools {
+		display: flex;
+		flex-shrink: 0;
+		align-items: center;
+		gap: 0.125rem;
+		margin-left: 0.25rem;
+		border-left: 1px solid hsl(var(--border) / 0.8);
+		padding-left: 0.25rem;
+	}
+
+	/* Phone icon buttons at the end of the tabs. :global so the Add menu's trigger
+	   (class "tab-tool", rendered by ProjectOverviewAddMenu) shares this one rule. */
+	.tab-tools :global(.tab-tool) {
+		display: grid;
+		height: 2.75rem;
+		width: 2.75rem;
+		place-items: center;
+		border-radius: 0.5rem;
+		color: hsl(var(--muted-foreground));
+		transition:
+			background-color var(--motion-hover) var(--ease-out),
+			color var(--motion-hover) var(--ease-out);
+	}
+
+	.tab-tools :global(.tab-tool:hover) {
+		background: hsl(var(--muted));
+		color: hsl(var(--foreground));
+	}
+
+	.tab-tools :global(.tab-tool[aria-expanded='true']) {
+		background: hsl(var(--muted));
+		color: hsl(var(--accent));
+	}
+
+	.tab-tools :global(.tab-tool:disabled) {
+		opacity: 0.5;
+	}
+
+	.tab-tools :global(.tab-tool:focus-visible) {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
+	}
+
 	@media (max-width: 639px) {
 		.workspace-tabs {
 			scroll-padding-inline: 0.5rem;
@@ -3356,10 +3345,10 @@
 		}
 
 		.workspace-tab {
-			min-height: 40px;
+			min-height: 44px;
 			gap: 4px;
 			padding: 8px;
-			font-size: 0.8125rem;
+			font-size: 0.75rem;
 		}
 	}
 
@@ -3376,21 +3365,11 @@
 
 	@media (prefers-reduced-motion: no-preference) {
 		.workspace-panel {
-			animation: workspace-panel-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+			animation: workspace-panel-in var(--motion-enter) var(--ease-out);
 		}
 	}
 	/* Arriving through the Workspace's zoom, the panel is already settled in its picture. */
 	:global(html[data-zooming]) .workspace-panel {
 		animation: none;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.workspace-tab,
-		.entity-row,
-		.view-all-row,
-		.entity-create-row,
-		.overview-section .entity-create-row {
-			transition: none;
-		}
 	}
 </style>

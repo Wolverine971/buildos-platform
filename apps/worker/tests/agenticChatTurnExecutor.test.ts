@@ -7280,8 +7280,6 @@ describe('AgenticChatTurnExecutor', () => {
 			);
 			// The next turn gets what is still owed (session 73d19f44: "finish the changes"
 			// repeated a blocked call because nothing carried the reason forward).
-			// An unreviewed (declared) contract carries none; the reviewed case is below.
-			expect(terminalInput.assistantMetadata).not.toHaveProperty('unfinished_continuation');
 			// Mutation rows now carry the adapter wall time like read rows do.
 			expect(harness.toolExecutions.persistMutation).toHaveBeenCalledTimes(2);
 			for (const [input] of harness.toolExecutions.persistMutation.mock.calls) {
@@ -7292,7 +7290,8 @@ describe('AgenticChatTurnExecutor', () => {
 		}
 	});
 
-	it('carries the reviewed work a completed turn still owes into the next turn', async () => {
+	// The next turn's "finish it" recall (session 73d19f44) is rendered from this receipt.
+	it('keeps the owed items in the completion receipt of a reviewed unfulfilled turn', async () => {
 		const harness = createHarness([]);
 		installMoveContractFixture(
 			harness,
@@ -7311,17 +7310,13 @@ describe('AgenticChatTurnExecutor', () => {
 				status: 'completed',
 				finishedReason: 'mutation_unfulfilled'
 			});
-			const recall = (terminalInput!.assistantMetadata as Record<string, any>)
-				.unfinished_continuation;
-			expect(recall).toMatchObject({ version: 1, manifest: { fulfilled: false } });
-			expect(recall.manifest.items.map((item: { status: string }) => item.status)).toEqual([
-				'saved',
-				'saved',
-				'pending',
-				'pending',
-				'pending',
-				'pending'
-			]);
+			const receipt = (terminalInput!.assistantMetadata as Record<string, any>)
+				.completion_receipt;
+			expect(receipt.expectation).toBe('reviewed_request');
+			expect(
+				receipt.cleanupManifest.items.map((item: { status: string }) => item.status)
+			).toEqual(['saved', 'saved', 'pending', 'pending', 'pending', 'pending']);
+			expect(terminalInput!.assistantMetadata).not.toHaveProperty('unfinished_continuation');
 		} finally {
 			await harness.publisher.stop();
 		}

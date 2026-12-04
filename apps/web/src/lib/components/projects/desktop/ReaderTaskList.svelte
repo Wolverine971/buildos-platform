@@ -41,7 +41,7 @@
 		{#if group.key === 'done'}
 			<button
 				type="button"
-				class="group-head fold"
+				class="group-head micro-label fold"
 				aria-expanded={showDone}
 				onclick={() => (showDone = !showDone)}
 			>
@@ -53,7 +53,7 @@
 				Done <span class="count">{group.tasks.length}</span>
 			</button>
 		{:else}
-			<div class="group-head">
+			<div class="group-head micro-label">
 				{group.label} <span class="count">{group.tasks.length}</span>
 			</div>
 		{/if}
@@ -93,7 +93,7 @@
 					</span>
 					<span class="title" class:done={task.state_key === 'done'}>{task.title}</span>
 					{#if date}
-						<span class="chip date-{bucket}">{date}</span>
+						<span class="date stamp date-{bucket}">{date}</span>
 					{/if}
 				</button>
 			{/each}
@@ -110,17 +110,13 @@
 		gap: 2px;
 		padding: 6px 8px 16px;
 	}
+	/* Group headings are .micro-label; this lays them out. */
 	.group-head {
 		display: flex;
 		align-items: center;
 		gap: 6px;
 		min-height: 32px;
 		padding: 10px 8px 4px;
-		font-size: 11px;
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: hsl(var(--muted-foreground));
 	}
 	.group-head.fold {
 		border-radius: 8px;
@@ -130,21 +126,25 @@
 		background: hsl(var(--muted));
 		color: hsl(var(--foreground));
 	}
+	@media (pointer: coarse) {
+		.group-head.fold {
+			min-height: 44px;
+		}
+	}
 	.count {
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-weight: 500;
 		letter-spacing: 0;
 	}
+	/* Rows match the Workspace card's task rows: 8px radius, gap and side padding. */
 	.row {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 10px;
+		gap: 8px;
 		min-height: 44px;
-		border-radius: 9px;
-		padding: 6px 8px;
+		border-radius: 8px;
+		padding: 4px 8px;
 		text-align: left;
-		transition: background-color 100ms ease;
+		transition: background-color var(--motion-hover) var(--ease-out);
 	}
 	.row:hover {
 		background: hsl(var(--muted));
@@ -158,7 +158,7 @@
 	}
 	.row.sel .title {
 		color: hsl(var(--accent));
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.title {
 		overflow: hidden;
@@ -174,10 +174,8 @@
 	.glyph {
 		display: grid;
 		place-items: center;
-		width: 26px;
-		height: 26px;
-		border-radius: 7px;
-		background: hsl(var(--muted));
+		width: 28px;
+		height: 28px;
 		color: hsl(var(--muted-foreground));
 	}
 	.bucket-overdue {
@@ -189,31 +187,18 @@
 	.bucket-scheduled {
 		color: hsl(var(--desk-scheduled));
 	}
-	.chip {
-		border-radius: 6px;
-		border: 1px solid hsl(var(--border));
-		padding: 2px 6px;
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 11px;
+	/* A plain stamp date; only overdue keeps a color (the glyph already says the rest). */
+	.date {
+		font-size: 12px;
 		white-space: nowrap;
 		color: hsl(var(--muted-foreground));
 	}
-	.chip.date-overdue {
-		border-color: hsl(var(--desk-overdue) / 0.5);
+	.date.date-overdue {
 		color: hsl(var(--desk-overdue));
-	}
-	.chip.date-scheduled {
-		border-color: hsl(var(--desk-scheduled) / 0.5);
-		color: hsl(var(--desk-scheduled));
 	}
 	.empty {
 		padding: 16px 8px;
 		font-size: 13px;
 		color: hsl(var(--muted-foreground));
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.row {
-			transition: none;
-		}
 	}
 </style>

@@ -5,7 +5,8 @@
 	and deep-links back to the document or a project-scoped agent conversation.
 -->
 <script lang="ts">
-	import { BookOpen, Compass, LoaderCircle, Sparkles, TriangleAlert } from '$lib/icons/lucide';
+	import Button from '$lib/components/ui/Button.svelte';
+	import { BookOpen, Compass, Sparkles, TriangleAlert } from '$lib/icons/lucide';
 	import {
 		extractStartHereOrientation,
 		parseStartHereStatusRegion
@@ -108,7 +109,7 @@
 </script>
 
 <section
-	class="overflow-hidden rounded-xl border border-border bg-card shadow-ink tx tx-frame tx-weak"
+	class="overflow-hidden rounded-lg border border-border bg-card shadow-ink tx tx-frame tx-weak"
 	aria-label="Project memory"
 >
 	<!-- Phones: the step gets two lines and is itself the way into the doc; only a small
@@ -124,10 +125,7 @@
 						: 'No Start Here doc yet.'}
 				</p>
 			{:else if content === null && contentLoading}
-				<div
-					class="h-3 w-3/4 animate-status-pulse rounded bg-muted/40 motion-reduce:animate-none"
-					aria-hidden="true"
-				></div>
+				<div class="h-3 w-3/4 animate-pulse rounded-md bg-muted" aria-hidden="true"></div>
 			{:else if line}
 				<!-- A bigger tap target for the doc on phones; keyboards and screen readers use
 				     the Open button, so this one stays out of their way. -->
@@ -160,45 +158,43 @@
 
 		<div class="memory-actions flex items-center gap-2">
 			{#if !document && canEdit && onCreateStartHere}
-				<button
-					type="button"
+				<Button
+					variant="accent"
+					size="sm"
+					icon={Sparkles}
+					loading={creating}
 					aria-label="Create Start Here"
-					disabled={creating}
+					class="shrink-0 px-2 text-xs sm:px-3"
 					onclick={onCreateStartHere}
-					class="pressable flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-2 text-2xs font-medium text-accent transition-colors hover:bg-accent/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:px-3 sm:text-xs"
 				>
-					{#if creating}
-						<LoaderCircle class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-						<span>Creating…</span>
-					{:else}
-						<Sparkles class="h-3.5 w-3.5" />
-						<span>Create Start Here</span>
-					{/if}
-				</button>
+					{creating ? 'Creating…' : 'Create Start Here'}
+				</Button>
 			{:else if document}
 				{#if canEdit && onUpdateProject}
 					<!-- Asks the AI to bring this summary up to date (was "Update project memory"). -->
-					<button
-						type="button"
+					<Button
+						variant="outline"
+						size="sm"
+						icon={Sparkles}
 						title="Ask the AI to bring this summary up to date"
+						class="shrink-0 px-2 text-xs sm:px-3 {stale
+							? 'border-warning/40'
+							: 'text-muted-foreground'}"
 						onclick={onUpdateProject}
-						class="pressable flex min-h-11 shrink-0 items-center gap-2 rounded-lg border px-2 text-2xs font-medium transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:px-3 sm:text-xs {stale
-							? 'border-warning/40 text-foreground'
-							: 'border-border text-muted-foreground'}"
 					>
-						<Sparkles class="h-3.5 w-3.5" />
 						<span class="max-sm:sr-only">Update</span>
-					</button>
+					</Button>
 				{/if}
-				<button
-					type="button"
+				<Button
+					variant="outline"
+					size="sm"
+					icon={BookOpen}
 					aria-label="Open doc (Start Here)"
+					class="shrink-0 px-2 text-xs max-sm:sr-only sm:px-3"
 					onclick={() => onOpenStartHere(document.id)}
-					class="pressable flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-border px-2 text-2xs font-medium text-foreground transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none max-sm:sr-only sm:px-3 sm:text-xs"
 				>
-					<BookOpen class="h-3.5 w-3.5 text-muted-foreground" />
-					<span>Open</span>
-				</button>
+					Open
+				</Button>
 			{/if}
 		</div>
 	</div>
@@ -232,15 +228,10 @@
 	.memory-note {
 		grid-area: note;
 	}
+	/* Phones: Update is a square 44px icon button beside the step (Button's own minimums). */
 	.memory-actions {
 		grid-area: actions;
 		justify-self: end;
-	}
-	/* Phones: Update is a square icon button beside the step. */
-	.memory-actions > :global(button) {
-		min-height: 2.25rem;
-		min-width: 2.25rem;
-		justify-content: center;
 	}
 
 	@media (min-width: 640px) {
@@ -261,10 +252,6 @@
 		.memory-note {
 			align-self: start;
 			margin-top: 0.125rem;
-		}
-		.memory-actions > :global(button) {
-			min-height: 2.75rem;
-			min-width: 0;
 		}
 	}
 </style>

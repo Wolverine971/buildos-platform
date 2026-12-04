@@ -14,6 +14,7 @@
 	import type { ProjectFocus } from '$lib/types/agent-chat-enhancement';
 	import { KIND_WORD, type ChatScope, type ReaderItem, type ResumedChat } from './reader-model';
 	import { shortName } from './desktop-model';
+	import './desktop-card.css';
 
 	type ChatComponent = typeof import('$lib/components/agent/AgentChatModal.svelte').default;
 
@@ -116,15 +117,19 @@
 	{/if}
 {:else}
 	<section class="chat" class:phone aria-label="Chat">
-		<header class="head">
+		<header class="dk-pane-head">
 			<img src="/brain-bolt.webp" alt="" class="h-6 w-6 shrink-0 rounded object-cover" />
 			{#if session}
 				<p class="earlier" title={session.title}>{session.title}</p>
-				<button type="button" class="new" onclick={() => onNewChat?.()}>
+				<button
+					type="button"
+					class="dk-action dk-action-sm flex-none"
+					onclick={() => onNewChat?.()}
+				>
 					<Plus class="h-3.5 w-3.5" /> New chat
 				</button>
 			{:else}
-				<div class="scope" role="group" aria-label="Chat about">
+				<div class="scope ink-seg" role="group" aria-label="Chat about">
 					{#if item}
 						<button
 							type="button"
@@ -133,7 +138,7 @@
 							title={itemTitle}
 							onclick={() => onScope('item')}
 						>
-							This {KIND_WORD[item.kind]}
+							<span class="truncate">This {KIND_WORD[item.kind]}</span>
 						</button>
 					{/if}
 					<button
@@ -142,11 +147,15 @@
 						title={workspace ? undefined : projectName}
 						onclick={() => onScope('project')}
 					>
-						{workspace ? 'Workspace chat' : `All of ${shortName(projectName, 28)}`}
+						<span class="truncate"
+							>{workspace
+								? 'Workspace chat'
+								: `All of ${shortName(projectName, 28)}`}</span
+						>
 					</button>
 				</div>
 			{/if}
-			<button type="button" class="ib" onclick={onClose} aria-label="Close chat">
+			<button type="button" class="dk-ib ml-auto" onclick={onClose} aria-label="Close chat">
 				<X class="h-4 w-4" />
 			</button>
 		</header>
@@ -184,50 +193,19 @@
 		flex-direction: column;
 		background: hsl(var(--card));
 	}
-	.head {
-		display: flex;
-		flex: none;
-		align-items: center;
-		gap: 8px;
-		min-height: 52px;
-		padding: 8px 8px 8px 12px;
-		border-bottom: 1px solid hsl(var(--border));
-	}
+	/* The header and close button are .dk-pane-head / .dk-ib (desktop-card.css); the scope
+	   switch is an .ink-seg that shrinks, its labels cut with an ellipsis. */
 	.scope {
-		display: inline-flex;
 		min-width: 0;
 		flex: 1;
-		justify-self: start;
-		gap: 2px;
-		border-radius: 8px;
-		background: hsl(var(--muted));
-		padding: 2px;
 		max-width: max-content;
 	}
 	.scope button {
-		min-height: 28px;
 		min-width: 0;
-		overflow: hidden;
-		border-radius: 6px;
 		padding: 0 8px;
-		font-size: 12px;
-		font-weight: 500;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: hsl(var(--muted-foreground));
-		transition:
-			background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 150ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.scope button:hover:not([aria-pressed='true']) {
-		color: hsl(var(--foreground));
 	}
 	.scope button.item {
 		flex: none;
-	}
-	.phone .scope button,
-	.phone .new {
-		min-height: 36px;
 	}
 	.earlier {
 		min-width: 0;
@@ -239,66 +217,10 @@
 		white-space: nowrap;
 		color: hsl(var(--foreground));
 	}
-	.new {
-		display: inline-flex;
-		min-height: 28px;
-		flex: none;
-		align-items: center;
-		gap: 4px;
-		border-radius: 8px;
-		border: 1px solid hsl(var(--border-strong));
-		padding: 0 8px;
-		font-size: 12px;
-		font-weight: 500;
-		white-space: nowrap;
-		color: hsl(var(--foreground));
-		transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.new:hover {
-		background: hsl(var(--muted));
-	}
-	.scope button[aria-pressed='true'] {
-		background: hsl(var(--background));
-		color: hsl(var(--foreground));
-	}
-	.ib {
-		display: inline-grid;
-		margin-left: auto;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		flex: none;
-		border-radius: 8px;
-		color: hsl(var(--muted-foreground));
-		transition:
-			background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-			color 150ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.phone .ib {
-		width: 44px;
-		height: 44px;
-	}
-	.ib:hover {
-		background: hsl(var(--muted));
-		color: hsl(var(--foreground));
-	}
-	.ib:focus-visible,
-	.new:focus-visible,
-	.scope button:focus-visible {
-		outline: 2px solid hsl(var(--ring));
-		outline-offset: 1px;
-	}
 	.body {
 		flex: 1;
 		min-height: 0;
 		overflow: hidden;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.scope button,
-		.new,
-		.ib {
-			transition: none;
-		}
 	}
 	.loading {
 		display: grid;
