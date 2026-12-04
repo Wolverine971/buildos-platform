@@ -124,10 +124,22 @@ const SUPPORTING_TOOLS: Readonly<Record<string, readonly string[]>> = {
 		...DOCUMENT_READS,
 		'get_document_path',
 		'create_onto_document',
-		'propose_document_tree'
+		'propose_document_tree',
+		// "Move this into project X" reads as a move too: the cross-project card must be
+		// on the surface whenever the in-project move is, or the model aims the in-project
+		// tool at the other project (session 73d19f44, 2026-12-03).
+		'propose_move_to_project'
 	],
 	// The proposal is built from ids in the tree read.
 	propose_document_tree: ['get_document_tree', 'list_onto_documents', 'search_onto_documents'],
+	// Moving into another project: the items from a read, the destination by name.
+	propose_move_to_project: [
+		...DOCUMENT_READS,
+		...TASK_READS,
+		'get_project_overview',
+		'list_onto_projects',
+		'get_onto_project_details'
+	],
 	create_task_document: [...TASK_READS, 'list_task_documents'],
 	link_onto_entities: [...TASK_READS, ...DOCUMENT_READS],
 	unlink_onto_edge: ['get_onto_project_graph', ...TASK_READS, ...DOCUMENT_READS],

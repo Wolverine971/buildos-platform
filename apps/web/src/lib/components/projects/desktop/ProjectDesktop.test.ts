@@ -7,6 +7,8 @@ import type { ProjectListSummary } from '../project-list';
 import WorkspaceWithNavigation from '$lib/components/layout/__fixtures__/WorkspaceWithNavigation.svelte';
 
 const mocks = vi.hoisted(() => ({
+	beforeNavigate: [] as ((navigation: unknown) => void)[],
+	linkTarget: vi.fn((_url: URL): unknown => null),
 	setProjectParent: vi.fn(),
 	toastAdd: vi.fn(
 		(_toast: { message: string; action?: { label: string; onClick: () => void } }) => 'toast-1'
@@ -48,10 +50,17 @@ vi.mock('$lib/components/project/workspace/workspace-data', () => {
 });
 
 vi.mock('$app/state', async () => await import('./__fixtures__/page-state.svelte'));
+vi.mock('./project-link', async (importOriginal) => ({
+	...(await importOriginal<typeof import('./project-link')>()),
+	projectLinkTarget: (url: URL) => mocks.linkTarget(url)
+}));
 vi.mock('$app/navigation', async () => {
 	const { page } = await import('./__fixtures__/page-state.svelte');
 	return {
 		afterNavigate: vi.fn(),
+		beforeNavigate: vi.fn((callback: (navigation: unknown) => void) =>
+			mocks.beforeNavigate.push(callback)
+		),
 		goto: vi.fn(),
 		pushState: vi.fn((_url: string, state: App.PageState) => (page.state = state)),
 		replaceState: vi.fn((_url: string, state: App.PageState) => (page.state = state))
@@ -672,6 +681,37 @@ describe('ProjectDesktop', () => {
 		);
 		// The full page link is gone: this is the project's page now.
 		expect(screen.queryByRole('link', { name: /Open project/ })).toBeNull();
+	});
+
+	it('opens a link to an old project page in place, without leaving /projects', async () => {
+		renderDesktop();
+		await openFolderCard();
+		await screen.findByRole('heading', { name: 'Wayne Strategies' });
+		// "Move to…" in an editor goes to the old Organize address.
+		mocks.linkTarget.mockReturnValueOnce({
+			projectId: 'ws',
+			item: null,
+			arrival: new URLSearchParams('tool=organize&ref=task:t1')
+		});
+		const cancel = vi.fn();
+		const navigate = mocks.beforeNavigate.at(-1)!;
+		navigate({
+			type: 'goto',
+			to: { url: new URL(`${window.location.origin}/projects/ws/organize?task=t1`) },
+			cancel
+		});
+		expect(cancel).toHaveBeenCalled();
+		expect((await screen.findByTestId('view-arrived')).textContent).toBe(
+			'tool=organize&ref=task%3At1'
+		);
+		// Any other navigation goes ahead.
+		const other = vi.fn();
+		navigate({
+			type: 'link',
+			to: { url: new URL(`${window.location.origin}/today`) },
+			cancel: other
+		});
+		expect(other).not.toHaveBeenCalled();
 	});
 
 	it('moves a doc with its nested docs from the Workspace card', async () => {

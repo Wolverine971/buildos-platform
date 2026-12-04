@@ -20,7 +20,7 @@
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { pushState, replaceState } from '$app/navigation';
+	import { beforeNavigate, pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { registerWorkspaceChatProject } from '$lib/components/layout/reader-chat-context';
@@ -45,6 +45,8 @@
 	import DesktopProjectCard, { type CardTab } from './DesktopProjectCard.svelte';
 	import DesktopProjectView from './DesktopProjectView.svelte';
 	import { handCardArrival, withoutArrival } from './card-arrival';
+	import { cardLeaveBlocked } from './card-leave-guard';
+	import { projectLinkTarget, type ProjectLinkTarget } from './project-link';
 	import { warmProjectWorkspaceData } from '$lib/components/project/workspace/workspace-data';
 	import {
 		canZoom,
@@ -454,6 +456,7 @@
 			if (openId !== id) void zoomTo(id);
 			return;
 		}
+		if (cardLeaveBlocked()) return;
 		pushState(urlFor(`project:${id}`), {
 			...page.state,
 			desktopCard: id,
@@ -469,7 +472,10 @@
 	// toward it, the card on screen doesn't take it.
 	const peek = $derived(openId && openId === wantedId ? (page.state.desktopPeek ?? null) : null);
 	let readerReload = $state(0);
-	let cardApi = $state<{ handleKey: (event: KeyboardEvent) => boolean } | null>(null);
+	let cardApi = $state<{
+		handleKey: (event: KeyboardEvent) => boolean;
+		arrive?: (params: URLSearchParams) => void;
+	} | null>(null);
 
 	// Opening pushes one entry; moving to another item replaces it, so Back
 	// leaves the reader in one step instead of walking every item read.
@@ -555,6 +561,7 @@
 	}
 
 	function closeCard() {
+		if (wantedId && cardLeaveBlocked()) return;
 		if (!wantedId) {
 			// The address is already on the grid; only the screen lagged behind it.
 			if (openId) void zoomTo(null);
@@ -577,6 +584,29 @@
 	 * ⌘K and `?open=` links. A project that isn't a tile here (one you can open without being a
 	 * member) still gets a card. Always true.
 	 */
+	// Links to a project's old pages (a doc's [[links]], "Move to…", the chat's review link)
+	// open here in place: following them would load the redirect and bounce the card.
+	beforeNavigate((navigation) => {
+		if (navigation.type !== 'link' && navigation.type !== 'goto') return;
+		const to = navigation.to?.url;
+		if (!to || to.origin !== window.location.origin) return;
+		const target = projectLinkTarget(to);
+		if (!target) return;
+		navigation.cancel();
+		openLinkTarget(target);
+	});
+
+	function openLinkTarget(target: ProjectLinkTarget) {
+		if (target.arrival.size) {
+			// The card on screen takes them now; a card about to open takes them as it mounts.
+			if (openId === target.projectId && wantedId === target.projectId && cardApi?.arrive)
+				cardApi.arrive(target.arrival);
+			else if (wantedId !== target.projectId)
+				handCardArrival(target.projectId, Object.fromEntries(target.arrival));
+		}
+		openAt(target.projectId, target.item);
+	}
+
 	export function openAt(projectId: string, item: ReaderItem | null = null): boolean {
 		if (!index.byId.has(projectId)) outside = outsideProject(projectId);
 		if (wantedId !== projectId) openCard(projectId);

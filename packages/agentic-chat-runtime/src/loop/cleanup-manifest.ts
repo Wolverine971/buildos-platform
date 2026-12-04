@@ -33,6 +33,49 @@ export type CleanupManifest = {
 	items: CleanupManifestItem[];
 };
 
+const TITLE_SCAN_NODE_LIMIT = 20_000;
+
+/**
+ * Titles of the records this turn's tool calls read or named: every object in a tool
+ * result or argument payload with an `id` and a `title` (or `name`). Structured fields
+ * only. Lets the "still pending" note name a document instead of printing its UUID.
+ */
+export function collectEntityTitles(
+	toolExecutions: readonly FastToolExecution[]
+): Map<string, string> {
+	const titles = new Map<string, string>();
+	let budget = TITLE_SCAN_NODE_LIMIT;
+	const visit = (value: unknown, depth: number): void => {
+		if (budget-- <= 0 || depth > 12 || value === null || typeof value !== 'object') return;
+		if (Array.isArray(value)) {
+			for (const entry of value) visit(entry, depth + 1);
+			return;
+		}
+		const record = value as Record<string, unknown>;
+		const id = typeof record.id === 'string' ? record.id.trim().toLowerCase() : '';
+		const label =
+			typeof record.title === 'string' && record.title.trim()
+				? record.title
+				: typeof record.name === 'string' && record.name.trim()
+					? record.name
+					: null;
+		if (id && label && !titles.has(id)) titles.set(id, label.replace(/\s+/g, ' ').trim());
+		for (const child of Object.values(record)) visit(child, depth + 1);
+	};
+	for (const execution of toolExecutions) {
+		visit(execution.result?.result, 0);
+		const raw = execution.toolCall?.function?.arguments;
+		if (typeof raw === 'string' && raw.length < 200_000) {
+			try {
+				visit(JSON.parse(raw), 0);
+			} catch {
+				// Unparseable arguments carry no titles.
+			}
+		}
+	}
+	return titles;
+}
+
 export function buildCleanupManifest(params: {
 	contract: TurnContract;
 	toolExecutions: readonly FastToolExecution[];
@@ -40,6 +83,7 @@ export function buildCleanupManifest(params: {
 	partialFailureClass?: string | null;
 }): CleanupManifest {
 	const { writes, ledger } = buildRequestCompletionLedger(params.toolExecutions);
+	const readTitles = collectEntityTitles(params.toolExecutions);
 	const facts = extractReviewedArchiveState(params.toolExecutions)?.targets ?? [];
 	const writeBindings = bindTurnContractLabels(params.contract, writes);
 	const allBindings = bindTurnContractLabels(params.contract, ledger);
@@ -102,7 +146,10 @@ export function buildCleanupManifest(params: {
 							: fact?.status === 'inconsistent' || terminalBlock
 								? 'blocked'
 								: 'pending';
-			const title = [...related].reverse().find((e) => e.title)?.title ?? fact?.title;
+			const title =
+				[...related].reverse().find((e) => e.title)?.title ??
+				fact?.title ??
+				(resolvedTargetId ? readTitles.get(resolvedTargetId.toLowerCase()) : undefined);
 			return [
 				{
 					outcomeId: outcome.id,
@@ -132,19 +179,34 @@ export function buildCleanupManifest(params: {
 }
 
 /** Deterministic labels from structured evidence, never an interpretation of prose. */
+const PENDING_NAMES_SHOWN = 3;
+
+/**
+ * The unfinished items as short plain lines, grouped by what is owed: "move document
+ * “Plan”" or "move 7 documents (“A”, “B”, “C” and 4 more)". Titles come from this
+ * turn's reads; an id is shown only when no title is known.
+ */
 export function describePendingCleanupItems(manifest: CleanupManifest): string[] {
-	return manifest.items
-		.filter((item) => ['pending', 'blocked', 'uncertain'].includes(item.status))
-		.map((item) =>
-			[
-				item.status === 'pending' ? null : item.status,
-				item.action,
-				item.entityKind,
-				item.title ?? item.targetId ?? item.description ?? item.outcomeId
-			]
-				.filter(Boolean)
-				.join(' ')
-		);
+	const groups = new Map<string, { head: string; kind: string; names: string[] }>();
+	for (const item of manifest.items) {
+		if (!['pending', 'blocked', 'uncertain'].includes(item.status)) continue;
+		const head = [item.status === 'pending' ? null : item.status, item.action]
+			.filter(Boolean)
+			.join(' ');
+		const key = `${head}|${item.entityKind}`;
+		const group = groups.get(key) ?? { head, kind: item.entityKind, names: [] };
+		const name = item.title
+			? `“${item.title.slice(0, 120)}”`
+			: (item.targetId ?? item.description ?? item.outcomeId);
+		group.names.push(name);
+		groups.set(key, group);
+	}
+	return [...groups.values()].map(({ head, kind, names }) => {
+		if (names.length === 1) return `${head} ${kind} ${names[0]}`;
+		const shown = names.slice(0, PENDING_NAMES_SHOWN);
+		const more = names.length - shown.length;
+		return `${head} ${names.length} ${kind}s (${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''})`;
+	});
 }
 
 export function renderAlreadySatisfiedCleanupItems(manifest: CleanupManifest): string | null {

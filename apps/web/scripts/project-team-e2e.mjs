@@ -204,11 +204,46 @@ try {
 					waitUntil: 'domcontentloaded',
 					timeout: 60000
 				});
+				// The test account's first-visit welcome window covers the page: wave it off.
+				await page
+					.getByRole('button', { name: "I'll do this later" })
+					.click({ timeout: 6000 })
+					.catch(() => undefined);
+				const section = page.locator('section[aria-labelledby="team-title"]');
+				if (name === 'phone') {
+					// Phones fold the section into one row: closed, opened, one person opened.
+					const toggle = page.getByRole('button', { name: /^Team · / });
+					await toggle.waitFor({ timeout: 20000 });
+					await page.waitForTimeout(1500);
+					await page.screenshot({ path: `${shotPrefix}-${label}-phone-top.png` });
+					await section.screenshot({ path: `${shotPrefix}-${label}-phone.png` });
+					check(
+						`${label}: phone row starts closed`,
+						(await toggle.getAttribute('aria-expanded')) === 'false'
+					);
+					await toggle.click();
+					await page.waitForTimeout(500);
+					await section.screenshot({ path: `${shotPrefix}-${label}-phone-open.png` });
+					const other = label === 'owner' ? mate.name : owner.name;
+					await section.getByRole('button', { name: new RegExp(other) }).first().click();
+					await section.getByRole('button', { name: /Recent activity/ }).click();
+					await page.waitForTimeout(600);
+					await section.screenshot({
+						path: `${shotPrefix}-${label}-phone-person.png`
+					});
+					console.log(`saved ${shotPrefix}-${label}-phone*.png`);
+					await context.close();
+					continue;
+				}
 				await page
 					.getByRole('heading', { name: 'Team', exact: true })
-					.waitFor({ timeout: 20000 });
+					.waitFor({ timeout: 20000 })
+					.catch(async (error) => {
+						await page.screenshot({ path: `${shotPrefix}-${label}-${name}-FAILED.png` });
+						console.log('at', page.url());
+						throw error;
+					});
 				await page.waitForTimeout(1500);
-				const section = page.locator('section[aria-labelledby="team-title"]');
 				await section.screenshot({ path: `${shotPrefix}-${label}-${name}.png` });
 				if (label === 'owner') {
 					// Click the teammate: the feed narrows to what they did.

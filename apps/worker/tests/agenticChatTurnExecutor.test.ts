@@ -7278,11 +7278,50 @@ describe('AgenticChatTurnExecutor', () => {
 			expect(terminalInput.assistantText).toContain(
 				'Not yet moved: Task C, Task D, Task E, Task F.'
 			);
+			// The next turn gets what is still owed (session 73d19f44: "finish the changes"
+			// repeated a blocked call because nothing carried the reason forward).
+			// An unreviewed (declared) contract carries none; the reviewed case is below.
+			expect(terminalInput.assistantMetadata).not.toHaveProperty('unfinished_continuation');
 			// Mutation rows now carry the adapter wall time like read rows do.
 			expect(harness.toolExecutions.persistMutation).toHaveBeenCalledTimes(2);
 			for (const [input] of harness.toolExecutions.persistMutation.mock.calls) {
 				expect(input).toMatchObject({ executionTimeMs: expect.any(Number) });
 			}
+		} finally {
+			await harness.publisher.stop();
+		}
+	});
+
+	it('carries the reviewed work a completed turn still owes into the next turn', async () => {
+		const harness = createHarness([]);
+		installMoveContractFixture(
+			harness,
+			MOVE_TASK_IDS,
+			[MOVE_TASK_IDS[0]!, MOVE_TASK_IDS[1]!],
+			[
+				{ type: 'text_delta', text: 'Moved two.' },
+				{ type: 'finish', finishedReason: 'stop', usage: null }
+			],
+			true
+		);
+		try {
+			await harness.executor.execute(job());
+			const terminalInput = harness.control.finalize.mock.calls[0]?.[0];
+			expect(terminalInput).toMatchObject({
+				status: 'completed',
+				finishedReason: 'mutation_unfulfilled'
+			});
+			const recall = (terminalInput!.assistantMetadata as Record<string, any>)
+				.unfinished_continuation;
+			expect(recall).toMatchObject({ version: 1, manifest: { fulfilled: false } });
+			expect(recall.manifest.items.map((item: { status: string }) => item.status)).toEqual([
+				'saved',
+				'saved',
+				'pending',
+				'pending',
+				'pending',
+				'pending'
+			]);
 		} finally {
 			await harness.publisher.stop();
 		}

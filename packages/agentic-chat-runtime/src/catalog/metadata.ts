@@ -349,6 +349,18 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 		contexts: ['global'],
 		category: 'read'
 	},
+	propose_move_to_project: {
+		summary:
+			'Propose moving documents (with the documents nested inside them) and tasks into a different project; the user clicks the card to move them and can undo.',
+		capabilities: [
+			'For asks to move, transfer, or put a document, folder, or task into another project',
+			'A folder brings everything nested inside it: pass only the folder',
+			'Checks the user can edit both projects and the items are still there',
+			'Nothing moves until the user clicks the card'
+		],
+		contexts: ['global', 'project'],
+		category: 'read'
+	},
 	propose_document_tree: {
 		summary:
 			"Propose reorganizing a project's documents: create folders and move many documents in one step; the user approves on a card and can undo.",

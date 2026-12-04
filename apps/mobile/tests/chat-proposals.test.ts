@@ -56,6 +56,32 @@ const handle: WorkerTurnHandle = {
 };
 
 describe('proposal cards: reading the contract', () => {
+	it('reads the move-to-another-project card with its source and nested docs', () => {
+		const card = parseProposalCard(
+			envelope({
+				kind: 'project_move',
+				client_action: {
+					...envelope().client_action,
+					card_kind: 'project_move',
+					payload: {
+						version: 1,
+						source: { id: 'p0', name: 'The Cadre' },
+						target: { id: 'p1', name: 'Wayne Strategies' },
+						items: [{ id: 'i1', title: 'DJ Pew Pew content (Instagram)' }],
+						nested_documents: 7,
+						reason: null
+					}
+				}
+			})
+		)!;
+		expect(card).not.toBeNull();
+		expect(proposalTitle(card)).toBe(
+			'Move “DJ Pew Pew content (Instagram)” to Wayne Strategies'
+		);
+		expect(proposalLines(card)).toEqual(['From The Cadre.', '7 nested docs come along.']);
+		expect(proposalMainLabel(card)).toBe('Move to Wayne Strategies');
+	});
+
 	it('parses a ready card and rejects anything else', () => {
 		const card = parseProposalCard(envelope());
 		expect(card).toMatchObject({ card_id: CARD, kind: 'workspace_file', session_id: SESSION });

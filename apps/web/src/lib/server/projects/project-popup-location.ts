@@ -6,6 +6,7 @@
 //   ?entity=plan|milestone|risk|event&…, ?view=, ?share=1, ?joined=1&agentSetup=
 //                                              → ride along; the project view reads them
 import { isValidUUID } from '$lib/utils/operations/validation-utils';
+import { organizeArrival } from '$lib/components/projects/desktop/project-link';
 
 const READER_KINDS = new Set(['task', 'document', 'goal']);
 
@@ -44,18 +45,9 @@ export function toolPopupLocation(
 	projectId: string,
 	tool: { kind: 'organize'; url: URL } | { kind: 'consolidate'; runId: string }
 ): string {
-	const params = new URLSearchParams({ tool: tool.kind });
-	if (tool.kind === 'consolidate') {
-		params.set('run', tool.runId);
-	} else {
-		const source = tool.url.searchParams;
-		const withId = source.get('with');
-		if (withId && isValidUUID(withId) && withId !== projectId) params.set('with', withId);
-		const documentId = source.get('document');
-		const taskId = source.get('task');
-		if (documentId && isValidUUID(documentId)) params.set('ref', `document:${documentId}`);
-		else if (taskId && isValidUUID(taskId)) params.set('ref', `task:${taskId}`);
-		if (source.get('history') === '1') params.set('history', '1');
-	}
+	const params =
+		tool.kind === 'consolidate'
+			? new URLSearchParams({ tool: 'consolidate', run: tool.runId })
+			: organizeArrival(projectId, tool.url.searchParams);
 	return `/projects?open=project:${projectId}&${params.toString().replace(/%3A/g, ':')}`;
 }

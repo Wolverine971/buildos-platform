@@ -352,6 +352,7 @@ const PROPOSAL_CARD_KINDS_WITH_PROJECTS = new Set([
 	'project_parent',
 	'project_combine',
 	'workspace_file',
+	'project_move',
 	'document_tree',
 	'document_changes'
 ]);
@@ -1532,6 +1533,19 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 			const target = resolveEntityName('project', args?.target_project_id);
 			return {
 				action: 'Sorting Workspace items into a project',
+				target: target
+					? count > 0
+						? `${plural(count, 'item')} → ${target}`
+						: target
+					: undefined
+			};
+		},
+		// The move card: "Needs your choice", never "Moved".
+		propose_move_to_project: (args) => {
+			const count = arrayCount(args?.items);
+			const target = resolveEntityName('project', args?.destination_project_id);
+			return {
+				action: 'Proposing a move to another project',
 				target: target
 					? count > 0
 						? `${plural(count, 'item')} → ${target}`

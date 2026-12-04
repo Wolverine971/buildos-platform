@@ -416,10 +416,13 @@ try {
 		'no "Page" link inside the card',
 		(await card.getByRole('link', { name: /^Page$/ }).count()) === 0
 	);
-	await page.keyboard.press('Escape');
-	await page.waitForTimeout(600);
-
-	// Organize opens inside the card from the ⋯ menu; Back and "← project" close it.
+	// Organize opens inside the card from the ⋯ menu, even with the doc open (it once
+	// flashed and vanished: closing the reader stepped history back over it).
+	// On phones the doc is a sheet over the card, ⋯ included: close it first.
+	if (phone) {
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(600);
+	}
 	await card
 		.getByRole('button', { name: /Project options/ })
 		.first()
@@ -427,8 +430,16 @@ try {
 	await page.getByRole('menuitem', { name: /Organize/ }).click();
 	let organizeHeading = card.getByRole('heading', { name: 'Organize', level: 1 });
 	await organizeHeading.waitFor({ timeout: 60000 });
-	await page.waitForTimeout(600);
+	await page.waitForTimeout(1500);
 	await shot('8-organize');
+	check(
+		'Organize stays open (chosen with a doc open on wide screens)',
+		await organizeHeading.isVisible()
+	);
+	check(
+		'the doc closes for it',
+		!(await page.getByText('One email, one post, one video.').first().isVisible())
+	);
 	check(
 		'Organize opens inside the card',
 		new URL(page.url()).pathname === '/projects',
@@ -450,6 +461,90 @@ try {
 	await card.getByRole('button', { name: '← PPE · Spring Launch', exact: true }).click();
 	await page.waitForTimeout(800);
 	check('"← project" closes Organize', !(await organizeHeading.isVisible()));
+
+	// A link to an old page inside the card ("Move to…", a doc's link) opens in place.
+	await page.evaluate((href) => {
+		window.__ppeNoReload = true;
+		const link = document.createElement('a');
+		link.href = href;
+		link.textContent = 'ppe old organize link';
+		document.querySelector('main')?.prepend(link);
+	}, `/projects/${launch}/organize`);
+	await page.getByText('ppe old organize link').click();
+	await organizeHeading.waitFor({ timeout: 30000 }).catch(() => {});
+	check('an old Organize link inside the card opens Organize', await organizeHeading.isVisible());
+	check('…without reloading the page', await page.evaluate(() => window.__ppeNoReload === true));
+	await page.keyboard.press('Escape');
+	await page.waitForTimeout(800);
+	check('Escape closes Organize', !(await organizeHeading.isVisible()));
+
+	// An invite link's welcome shows in the card.
+	await freshPage();
+	await page.goto(`${base}/projects/${launch}?joined=1`, { waitUntil: 'domcontentloaded' });
+	const welcome = page.getByText('You joined PPE · Spring Launch').first();
+	await welcome.waitFor({ timeout: 60000 }).catch(() => {});
+	check('the invite welcome shows in the card', await welcome.isVisible());
+
+	// Planned Organize moves are asked about before a tab, Back or Collapse drops them.
+	const { data: pricing } = await admin
+		.from('onto_tasks')
+		.select('id')
+		.eq('project_id', launch)
+		.eq('title', 'Write pricing page copy')
+		.maybeSingle();
+	await freshPage();
+	await page.goto(`${base}/projects/${launch}/organize?task=${pricing?.id}&with=${child}`, {
+		waitUntil: 'domcontentloaded'
+	});
+	const sheet = page.getByRole('dialog', { name: 'Move to…' });
+	await sheet.waitFor({ timeout: 60000 });
+	await sheet.getByRole('combobox').first().selectOption({ label: 'PPE · Launch video' });
+	await sheet.getByRole('button', { name: 'Add to plan' }).click();
+	await page.waitForTimeout(600);
+	const discardLeave = page.getByRole('button', { name: 'Discard and leave' });
+	const discard = {
+		isVisible: () => discardLeave.isVisible(),
+		getByRole: (_role, { name }) =>
+			name === 'Cancel'
+				? page.getByRole('button', { name: 'Cancel', exact: true })
+				: discardLeave
+	};
+	const heading = card.getByRole('heading', { name: 'Organize', level: 1 });
+
+	await card.getByRole('tab', { name: /Overview/ }).click();
+	await page.waitForTimeout(500);
+	check('a tab asks before dropping planned moves', await discard.isVisible());
+	await discard.getByRole('button', { name: 'Cancel' }).click();
+	await page.waitForTimeout(400);
+	check('…and Cancel keeps Organize', await heading.isVisible());
+
+	await page.goBack();
+	await page.waitForTimeout(800);
+	check('Back asks before dropping planned moves', await discard.isVisible());
+	await discard.getByRole('button', { name: 'Cancel' }).click();
+	await page.waitForTimeout(400);
+	check('…and Organize is still there', await heading.isVisible());
+
+	// Collapse on wide screens (phones hide it); Escape on phones. Both ask first.
+	if (phone) await page.keyboard.press('Escape');
+	else
+		await card
+			.getByRole('button', { name: /Collapse/ })
+			.first()
+			.click();
+	await page.waitForTimeout(600);
+	check(
+		`${phone ? 'Escape' : 'Collapse'} asks before dropping planned moves`,
+		await discard.isVisible()
+	);
+	await shot('9-discard-plan');
+	await discard.getByRole('button', { name: 'Discard and leave' }).click();
+	await page.waitForTimeout(800);
+	check(
+		'Discard closes Organize, keeps the card',
+		!(await heading.isVisible()) &&
+			(await card.getByRole('tab', { name: /Overview/ }).isVisible())
+	);
 
 	await card.getByRole('tab', { name: /Nested/ }).click();
 	await page.waitForTimeout(400);

@@ -9,6 +9,7 @@ import type { ProposalCardKind } from '@buildos/shared-agent-ops/chat-cards/prop
 import { documentTreeHandler } from './document-tree.handler';
 import { documentChangesHandler } from './document-changes.handler';
 import { projectCombineHandler } from './project-combine.handler';
+import { projectMoveHandler } from './project-move.handler';
 import { projectParentHandler } from './project-parent.handler';
 import { workspaceFileHandler, workspaceProjectHandler } from './workspace-cards.handler';
 import type { ProposalCardHandler } from './types';
@@ -19,5 +20,6 @@ export const PROPOSAL_CARD_HANDLERS: Record<ProposalCardKind, ProposalCardHandle
 	workspace_file: workspaceFileHandler,
 	workspace_project: workspaceProjectHandler,
 	document_tree: documentTreeHandler,
-	document_changes: documentChangesHandler
+	document_changes: documentChangesHandler,
+	project_move: projectMoveHandler
 };

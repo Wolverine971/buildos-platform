@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-03T20:02:11.382Z
+// Generated on: 2026-12-04T03:40:00.238Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -3053,6 +3053,13 @@ export type DatabaseSchema = {
 		user_agent: string | null;
 		user_id: string;
 	};
+	link_filer_projects: {
+		backfill_asked: number;
+		backfilled_at: string | null;
+		created_at: string;
+		project_id: string;
+		updated_at: string;
+	};
 	link_filing_decisions: {
 		attempts: number;
 		chat_session_id: string | null;
@@ -5769,6 +5776,7 @@ export const tableNames = [
 	'legacy_entity_mappings',
 	'legal_acceptance_intents',
 	'legal_acceptances',
+	'link_filer_projects',
 	'link_filing_decisions',
 	'llm_call_incidents',
 	'llm_usage_logs',

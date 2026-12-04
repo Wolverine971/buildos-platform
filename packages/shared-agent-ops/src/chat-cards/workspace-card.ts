@@ -132,7 +132,8 @@ export type WorkspaceProjectProposalPayloadV1 = {
 	checked_at: string;
 };
 
-function parseItems(value: unknown): WorkspaceItemV1[] | null {
+/** Card items ({entity, id, kind, title}), 1..20, deduplicated; null when any entry is unusable. */
+export function parseWorkspaceItems(value: unknown): WorkspaceItemV1[] | null {
 	if (!Array.isArray(value) || value.length < 1 || value.length > WORKSPACE_CARD_ITEM_LIMIT)
 		return null;
 	const items: WorkspaceItemV1[] = [];
@@ -174,7 +175,7 @@ export function parseWorkspaceFilePayload(value: unknown): WorkspaceFileProposal
 	if (!isRecord(value) || value.version !== 1) return null;
 	const workspace = parseProjectRef(value.workspace);
 	const target = parseProjectRef(value.target);
-	const items = parseItems(value.items);
+	const items = parseWorkspaceItems(value.items);
 	const nested = count(value.nested_documents);
 	const suggestionId = nullableUuid(value.suggestion_id);
 	const checkedAt = timestamp(value.checked_at);
@@ -207,7 +208,7 @@ export function parseWorkspaceProjectPayload(
 	const workspace = parseProjectRef(value.workspace);
 	const name = cleanWorkspaceProjectName(value.name);
 	// A fresh view may hold fewer items than were proposed (one was filed meanwhile).
-	const items = parseItems(value.items);
+	const items = parseWorkspaceItems(value.items);
 	const nested = count(value.nested_documents);
 	const suggestionId = nullableUuid(value.suggestion_id);
 	const checkedAt = timestamp(value.checked_at);
@@ -537,7 +538,7 @@ function projectNoteMeaning(
 	}
 }
 
-const itemsForModel = (items: readonly WorkspaceItemV1[]) =>
+export const workspaceItemsForModel = (items: readonly WorkspaceItemV1[]) =>
 	items.map((item) => ({ entity: item.entity, id: item.id, kind: item.kind, title: item.title }));
 
 // ---------------------------------------------------------------------------
@@ -563,7 +564,7 @@ export const WORKSPACE_FILE_CARD_SPEC: ProposalCardKindSpecV1<
 	modelView: (payload) => ({
 		workspace: payload.workspace,
 		target: payload.target,
-		items: itemsForModel(payload.items),
+		items: workspaceItemsForModel(payload.items),
 		nested_documents: payload.nested_documents,
 		suggestion_id: payload.suggestion_id
 	}),
@@ -597,7 +598,7 @@ export const WORKSPACE_PROJECT_CARD_SPEC: ProposalCardKindSpecV1<
 		workspace: payload.workspace,
 		name: payload.name,
 		description: payload.description,
-		items: itemsForModel(payload.items),
+		items: workspaceItemsForModel(payload.items),
 		nested_documents: payload.nested_documents,
 		suggestion_id: payload.suggestion_id
 	}),

@@ -45,7 +45,10 @@
 			// with history.back(), and SvelteKit's popstate handler cancels any
 			// in-flight goto, leaving the user on the project page.
 			await goto(`${path}?${kind}=${encodeURIComponent(itemId)}`);
-		} catch {
+		} catch (cause) {
+			// On /projects the desktop cancels this navigation and opens Organize in the
+			// project's card itself (closing the reader, and this editor with it).
+			if (cause instanceof Error && cause.message === 'navigation cancelled') return;
 			toastService.error('Could not open Organize. Please try again.');
 			return;
 		} finally {

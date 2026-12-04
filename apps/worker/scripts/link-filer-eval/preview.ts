@@ -1,10 +1,10 @@
 // apps/worker/scripts/link-filer-eval/preview.ts
 // Free, read-only: which unplaced items the link filer would ask about in the owner's projects.
-//   pnpm exec tsx scripts/link-filer-eval/preview.ts [--owner-project <id>]
+//   pnpm exec tsx scripts/link-filer-eval/preview.ts [--owner-project <id>] [--backlog]
 import { buildProjectTree, type FilerRow } from '@buildos/shared-agent-ops/ontology/link-filer';
 import type { LinkInput } from '@buildos/shared-agent-ops/ontology/link-meaning';
 import { selectItemsToFile, type PriorDecision } from '../../src/workers/link-filer/linkFiler';
-import { arg, readOnlyDb } from './env';
+import { arg, flag, readOnlyDb } from './env';
 
 const COLS = 'id, description, state_key, created_at, updated_at, deleted_at, archived_at';
 
@@ -48,7 +48,8 @@ async function main() {
 			graph,
 			tree: buildProjectTree(graph),
 			decisions,
-			now: new Date()
+			now: new Date(),
+			lookbackDays: flag('backlog') ? null : undefined
 		});
 		if (items.length === 0) continue;
 		total += items.length;

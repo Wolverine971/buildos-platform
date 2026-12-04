@@ -1,7 +1,8 @@
 <!-- apps/web/src/lib/components/agent/WorkspaceProposalBody.svelte -->
 <!--
 	The Workspace cards' body (tasker 146): the loose items that would move, by title,
-	into an existing project (filing) or into a new one (start a project). Built from
+	into an existing project (filing) or into a new one (start a project). The move card
+	(project_move) reuses it with the project the items leave. Built from
 	the card's structured fields only; nothing moves until the user chooses.
 	INKPRINT: inset inside the card's Frame. Grain for filing into ongoing work, Bloom
 	for a new project.
@@ -17,6 +18,7 @@
 		destination,
 		note = null,
 		startsProject = false,
+		source = null,
 		uid
 	}: {
 		items: WorkspaceItemV1[];
@@ -26,6 +28,8 @@
 		/** The card's one-line reason (filing) or the new project's description. */
 		note?: string | null;
 		startsProject?: boolean;
+		/** The move card: the project the items leave (the Workspace cards omit it). */
+		source?: string | null;
 		/** Id prefix from the card frame. */
 		uid: string;
 	} = $props();
@@ -44,7 +48,9 @@
 		<h4 id="{uid}-items" class="micro-label text-muted-foreground [overflow-wrap:anywhere]">
 			{startsProject
 				? `Moves into the new project ${destination}`
-				: `Moves into ${destination}`}
+				: source
+					? `Moves from ${source} into ${destination}`
+					: `Moves into ${destination}`}
 		</h4>
 		<ul
 			class="mt-1 space-y-0.5 rounded-md border border-border bg-background/60 px-2.5 py-1.5 tx {startsProject

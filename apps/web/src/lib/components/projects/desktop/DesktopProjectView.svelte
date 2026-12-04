@@ -116,6 +116,11 @@
 		return view?.handleKey(event) ?? false;
 	}
 
+	/** A link's extras for this open project (a tab, an editor, Organize, a run). */
+	export function arrive(params: URLSearchParams) {
+		view?.arrive(params);
+	}
+
 	function dropClass(key: string) {
 		if (over?.key !== key) return '';
 		return over.ok ? 'drop-ok' : 'drop-no';

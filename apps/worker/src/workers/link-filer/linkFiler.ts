@@ -20,6 +20,10 @@ export const LINK_FILER_LOOKBACK_DAYS = 14;
 export const LINK_FILER_MAX_ATTEMPTS = 3;
 /** Newest first; three model calls at most per run. */
 export const LINK_FILER_MAX_ITEMS_PER_RUN = 36;
+/** The one-time backlog pass over older loose items: five calls at most per batch. */
+export const LINK_FILER_BACKFILL_BATCH = 60;
+/** Chat notes only for items made this recently: an old chat never gets a surprise note. */
+export const LINK_FILER_NOTE_WINDOW_MS = 24 * 3600_000;
 
 export type PriorDecision = {
 	item_kind: string;
@@ -64,18 +68,22 @@ function newestHomeCreatedAt(graph: FilerGraph): number {
 }
 
 /**
- * Items that need a home: made in the last LINK_FILER_LOOKBACK_DAYS, live and open, never placed,
- * with at least one possible home, and either never asked, or left loose before a newer home
- * appeared. A filed or undone item is never asked again.
+ * Items that need a home: made in the last LINK_FILER_LOOKBACK_DAYS (any age for the backlog
+ * pass, `lookbackDays: null`), live and open, never placed, with at least one possible home, and
+ * either never asked, or left loose before a newer home appeared. A filed or undone item is never
+ * asked again. Newest first; the caller takes as many as it will ask.
  */
 export function selectItemsToFile(input: {
 	graph: FilerGraph;
 	tree: ProjectTree;
 	decisions: readonly PriorDecision[];
 	now: Date;
+	lookbackDays?: number | null;
 }): ItemToFile[] {
 	const { graph, tree, now } = input;
-	const cutoff = now.getTime() - LINK_FILER_LOOKBACK_DAYS * 86_400_000;
+	const lookbackDays =
+		input.lookbackDays === undefined ? LINK_FILER_LOOKBACK_DAYS : input.lookbackDays;
+	const cutoff = lookbackDays === null ? -Infinity : now.getTime() - lookbackDays * 86_400_000;
 	const placed = placedItemIds(graph.edges);
 	const prior = new Map(input.decisions.map((d) => [`${d.item_kind}:${d.item_id}`, d]));
 	const newestHome = newestHomeCreatedAt(graph);
@@ -101,9 +109,9 @@ export function selectItemsToFile(input: {
 			out.push({ kind, row, attempts: (before?.attempts ?? 0) + 1 });
 		}
 	}
-	return out
-		.sort((a, b) => Date.parse(b.row.created_at ?? '') - Date.parse(a.row.created_at ?? ''))
-		.slice(0, LINK_FILER_MAX_ITEMS_PER_RUN);
+	return out.sort(
+		(a, b) => Date.parse(b.row.created_at ?? '') - Date.parse(a.row.created_at ?? '')
+	);
 }
 
 export type FilingForNote = {

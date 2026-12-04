@@ -100,6 +100,8 @@ export const TOOL_OPERATIONS: Readonly<Record<string, ToolOperation>> = Object.f
 	list_workspace_suggestions: { op: 'onto.workspace.suggestions.list', kind: 'read' },
 	propose_workspace_filing: { op: 'onto.workspace.file.propose', kind: 'read' },
 	propose_workspace_project: { op: 'onto.workspace.project.propose', kind: 'read' },
+	// Move docs and tasks into another project (2026-12-03): a card; the click moves.
+	propose_move_to_project: { op: 'onto.project.move.propose', kind: 'read' },
 	// --- Ontology writes ---
 	create_onto_task: { op: 'onto.task.create', kind: 'write' },
 	create_onto_goal: { op: 'onto.goal.create', kind: 'write' },

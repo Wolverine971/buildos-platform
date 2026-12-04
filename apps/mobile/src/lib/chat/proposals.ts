@@ -33,7 +33,8 @@ const KINDS: readonly ProposalCardKind[] = [
 	'workspace_file',
 	'workspace_project',
 	'document_tree',
-	'document_changes'
+	'document_changes',
+	'project_move'
 ];
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -130,6 +131,11 @@ export function proposalTitle(card: ProposalCard): string {
 		}
 		case 'workspace_project':
 			return `Start ${text(p.name) ?? 'a project'} from ${plural(items(p).length, 'Workspace item')}`;
+		case 'project_move': {
+			const list = items(p);
+			const what = list.length === 1 ? `“${list[0]!.title}”` : plural(list.length, 'item');
+			return `Move ${what} to ${name(p.target) ?? 'another project'}`;
+		}
 		case 'project_parent': {
 			const project = name(p.project) ?? 'this project';
 			return p.action === 'detach'
@@ -153,7 +159,10 @@ export function proposalLines(card: ProposalCard): string[] {
 	const lines: string[] = [];
 	switch (card.kind) {
 		case 'workspace_file':
-		case 'workspace_project': {
+		case 'workspace_project':
+		case 'project_move': {
+			const source = card.kind === 'project_move' ? name(p.source) : null;
+			if (source) lines.push(`From ${source}.`);
 			const list = items(p);
 			if (list.length > 1) {
 				const shown = list.slice(0, 3).map((item) => item.title);
@@ -223,6 +232,8 @@ export function proposalMainLabel(card: ProposalCard): string | null {
 			return items(p).length === 1 ? 'File it' : 'File them';
 		case 'workspace_project':
 			return 'Start the project';
+		case 'project_move':
+			return `Move to ${name(p.target) ?? 'project'}`;
 		case 'project_parent':
 			return p.action === 'detach'
 				? 'Take it out'

@@ -16728,6 +16728,39 @@ export type Database = {
           },
         ]
       }
+      link_filer_projects: {
+        Row: {
+          backfill_asked: number
+          backfilled_at: string | null
+          created_at: string
+          project_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          backfill_asked?: number
+          backfilled_at?: string | null
+          created_at?: string
+          project_id: string
+          updated_at?: string
+        }
+        Update: {
+          backfill_asked?: number
+          backfilled_at?: string | null
+          created_at?: string
+          project_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "link_filer_projects_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "onto_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       link_filing_decisions: {
         Row: {
           attempts: number

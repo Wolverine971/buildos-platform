@@ -8,14 +8,19 @@
 	you last looked, and a box to post an update to the team (teammates get notified).
 	On a solo project: one quiet "Invite someone" line, for people who can invite.
 
+	On phones the whole section folds into one row (faces, head count, what changed since you
+	looked). Tapping it opens one line per person; a person opens to show their agents, and
+	Recent activity and Comments each open on their own.
+
 	Data: GET /api/onto/projects/[id]/team (which also records this visit).
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { onFirstSeen } from '$lib/attachments/on-first-seen';
 	import { staggerIn } from '$lib/attachments/stagger-in';
-	import { MessageSquare, RefreshCw, UserPlus, Users } from '$lib/icons/lucide';
+	import { ChevronDown, MessageSquare, RefreshCw, UserPlus, Users } from '$lib/icons/lucide';
 	import { formatRelativeTime } from '$lib/utils/date-utils';
 	import { onReturnAfterAway } from '$lib/utils/return-refresh';
 	import type {
@@ -88,6 +93,38 @@
 	let selectedActorId = $state<string | null>(null);
 	let feedPanel = $state<HTMLElement | null>(null);
 	let loadToken = 0;
+
+	/** Phones get the folded layout; wider screens keep the two-panel one. */
+	const phone = new MediaQuery('max-width: 639px', false);
+	const OPEN_KEY = 'buildos:project-team-open';
+	/** Phone layout: the one-row summary is open. Remembered across projects. */
+	let teamOpen = $state(false);
+	/** Phone layout: whose agents are showing under their row. */
+	let openPersonId = $state<string | null>(null);
+	let activityOpen = $state(false);
+	let commentsOpen = $state(false);
+
+	onMount(() => {
+		try {
+			teamOpen = localStorage.getItem(OPEN_KEY) === '1';
+		} catch {
+			// Private mode: start folded.
+		}
+	});
+
+	function toggleTeam() {
+		teamOpen = !teamOpen;
+		try {
+			localStorage.setItem(OPEN_KEY, teamOpen ? '1' : '0');
+		} catch {
+			// Not remembered; still works for this visit.
+		}
+	}
+
+	function showActivityFor(member: ProjectTeamMember) {
+		selectedActorId = member.actorId;
+		activityOpen = true;
+	}
 
 	const selectedMember = $derived(
 		team?.members.find((member) => member.actorId === selectedActorId) ?? null
@@ -336,6 +373,52 @@
 	}
 
 	const sinceLine = $derived(team?.since ? sinceText(team.since) : null);
+
+	/** The phone row's short "what changed": "Ian joined · 2 tasks changed · 1 new comment". */
+	function sinceShort(since: ProjectTeamSince): string | null {
+		const parts: string[] = [];
+		if (since.joined.length > 0) parts.push(`${since.joined.map(firstName).join(', ')} joined`);
+		const changed = Object.entries(since.byType)
+			.filter(([type]) => type !== 'project')
+			.sort((a, b) => b[1] - a[1])
+			.slice(0, 2)
+			.map(([type, count]) => `${count} ${plural(type, count)}`);
+		if (changed.length > 0) parts.push(`${changed.join(', ')} changed`);
+		if (since.newComments > 0) {
+			parts.push(
+				`${since.newComments} new ${since.newComments === 1 ? 'comment' : 'comments'}`
+			);
+		}
+		return parts.length > 0 ? parts.join(' · ') : null;
+	}
+
+	/** Who else was last here: someone here now beats the most recent opener. */
+	function othersShort(members: ProjectTeamMember[]): string {
+		const others = members.filter((member) => !member.isMe);
+		const here = others.find((member) => member.hereNow);
+		if (here) return `${firstName(here.name)} is here now`;
+		const latest = others
+			.filter((member) => member.lastOpenedAt)
+			.sort((a, b) => Date.parse(b.lastOpenedAt!) - Date.parse(a.lastOpenedAt!))[0];
+		if (latest) return `${firstName(latest.name)} opened ${when(latest.lastOpenedAt)}`;
+		return others.length > 0 ? 'No one else has opened it yet' : '';
+	}
+
+	/** The phone person row's right-hand time. */
+	function memberWhen(member: ProjectTeamMember): string {
+		if (member.hereNow) return 'here now';
+		if (member.lastOpenedAt) return when(member.lastOpenedAt);
+		return member.isMe ? 'now' : 'not opened';
+	}
+
+	const sinceShortLine = $derived(team?.since ? sinceShort(team.since) : null);
+	const summaryLine = $derived.by(() => {
+		if (!team) return '';
+		const others = othersShort(team.members);
+		const since = sinceShortLine ? `${sinceShortLine} since you looked` : null;
+		return [since, others].filter(Boolean).join(' · ');
+	});
+	const newActivityCount = $derived(team?.activity.filter((line) => line.isNew).length ?? 0);
 </script>
 
 {#if status === 'loading' && !team}
@@ -372,314 +455,671 @@
 	{/if}
 {:else if team}
 	{@const windowDays = team.windowDays}
-	<section class="team-section" aria-labelledby="team-title">
-		{#if sinceLine && team.since}
-			<p class="since-line" role="status">
-				<span class="new-dot" aria-hidden="true"></span>
-				<span>
-					<span class="font-medium text-foreground"
-						>Since you last looked ({when(team.since.at)}{team.since.windowLimited
-							? `, counting the last ${windowDays} days`
-							: ''}):</span
-					>
-					{sinceLine}
-				</span>
-			</p>
-		{/if}
-
-		<header class="team-header">
-			<div class="flex min-w-0 items-center gap-2">
-				<Users class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-				<h2 id="team-title" class="text-sm font-medium">Team</h2>
-				<span class="text-xs text-muted-foreground">
-					{team.members.length}
-					{team.members.length === 1 ? 'person' : 'people'}
-				</span>
-			</div>
-			<div class="flex shrink-0 items-center gap-2">
-				<button type="button" class="text-link" onclick={onSeeAllActivity}
-					>See all activity</button
-				>
-				{#if onShare}
-					<button type="button" class="share-button" onclick={onShare}>
-						<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
-						{shareLabel}
-					</button>
-				{/if}
-			</div>
-		</header>
-
-		{#if team.degraded.length > 0}
-			<p class="mb-2 text-xs text-muted-foreground">
-				Some activity didn't load. Showing the rest.
-			</p>
-		{/if}
-
-		<div class="team-grid">
-			<div class="panel">
-				<h3 class="sr-only">People and their agents</h3>
-				<ul class="people">
-					{#each team.members as member (member.actorId)}
-						<li class="person-block">
-							<button
-								type="button"
-								class={[
-									'person',
-									selectedActorId === member.actorId && 'is-selected'
-								]}
-								aria-pressed={selectedActorId === member.actorId}
-								onclick={() => selectMember(member.actorId, true)}
-							>
-								<span class="sr-only">Show activity for</span>
-								<span class="avatar" aria-hidden="true"
-									>{initials(member.name)}</span
-								>
-								<span class="block min-w-0">
-									<span class="block truncate text-sm font-medium">
-										{member.name}
-										{#if member.isMe}<span
-												class="text-xs font-normal text-muted-foreground"
-												>(you)</span
-											>{/if}
-									</span>
-									<span class="block truncate text-xs text-muted-foreground">
-										{ROLE_WORDS[member.role] ?? member.role}{joinedRecently(
-											member
-										)
-											? ` · joined ${when(member.joinedAt)}`
-											: ''}
-									</span>
-								</span>
-								<span class="person-stat">
-									<span class="block text-xs font-medium text-foreground">
-										{memberStatus(member)}
-									</span>
-									<span class="block text-xs text-muted-foreground">
-										{memberDetail(member, windowDays)}
-									</span>
-								</span>
-							</button>
-							{#if member.agents.length > 0 || member.idleAgentCount > 0}
-								<ul class="agents" aria-label={`${member.name}'s connected agents`}>
-									{#each member.agents as agent (agent.key)}
-										<li class="agent">
-											<span class="ai-tag" aria-hidden="true">AI</span>
-											<span class="min-w-0">
-												<span class="text-xs font-medium text-foreground"
-													>{agent.name}</span
-												>
-												<span class="block text-xs text-muted-foreground">
-													{#if agent.edits > 0}
-														{agent.edits}
-														{agent.edits === 1 ? 'edit' : 'edits'}, last
-														{when(agent.lastEditAt)}
-													{/if}
-													{#if agent.edits > 0 && agent.lastLookAt}
-														·
-													{/if}
-													{#if agent.lastLookAt}
-														looked {when(agent.lastLookAt)}
-													{/if}
-												</span>
-											</span>
-										</li>
-									{/each}
-									{#if member.idleAgentCount > 0}
-										<li class="text-xs text-muted-foreground">
-											{member.idleAgentCount} more connected
-											{member.idleAgentCount === 1 ? 'agent' : 'agents'}, not
-											used here
-										</li>
-									{/if}
-								</ul>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-				<!-- The Team header's Share button does this when the page passes one. -->
-				{#if canInvite && !onShare}
-					<button type="button" class="text-link mt-1" onclick={onInvite}>
-						<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
-						Invite someone
-					</button>
-				{/if}
-			</div>
-
-			<div class="panel" bind:this={feedPanel}>
-				<h3 class="sr-only">
-					{selectedMember ? `${possessive(selectedMember)} activity` : 'Recent activity'}
-				</h3>
-				<div class="filter-row" role="group" aria-label="Show activity for">
+	{#if phone.current}
+		<!-- Phones: one row first, the rest a tap away. -->
+		<section class="team-section" aria-labelledby="team-title">
+			<div class="compact-card">
+				<div class="compact-head">
 					<button
 						type="button"
-						class="filter-chip"
-						aria-pressed={selectedActorId === null}
-						onclick={() => (selectedActorId = null)}>Everyone</button
+						class="compact-toggle"
+						aria-expanded={teamOpen}
+						aria-controls="team-compact-body"
+						onclick={toggleTeam}
 					>
-					{#each team.members as member (member.actorId)}
-						<button
-							type="button"
-							class="filter-chip"
-							aria-pressed={selectedActorId === member.actorId}
-							onclick={() => selectMember(member.actorId)}
-							>{member.isMe ? 'You' : chipName(member)}</button
-						>
-					{/each}
-				</div>
-				{#if visibleActivity.length === 0}
-					<p class="py-2 text-sm text-muted-foreground">
-						{selectedMember
-							? `${selectedMember.isMe ? 'You haven’t' : `${firstName(selectedMember.name)} hasn’t`} changed or looked at anything here in the last ${windowDays} days.`
-							: `Nothing changed in the last ${windowDays} days.`}
-					</p>
-				{:else}
-					<ul class="feed">
-						{#each visibleActivity as line (line.id)}
-							<li {@attach staggerIn()}>
-								<span class="feed-dot" aria-hidden="true"
-									>{initials(line.actorName)}</span
-								>
-								<span class="min-w-0">
-									{#snippet lineText()}
-										{#if line.isNew}<span class="new-dot" aria-hidden="true"
-											></span><span class="sr-only">New:</span
-											>{/if}{activityText(
-											line
-										)}{#if line.agentName && line.verb !== 'looked'}<span
-												class="via">via {line.agentName}</span
-											>{/if}
-									{/snippet}
-									{#if canOpen(line)}
-										<button
-											type="button"
-											class="feed-open"
-											onclick={() =>
-												onOpenEntity(line.entityType, line.entityId!)}
-										>
-											<span class="feed-open-text">{@render lineText()}</span>
-										</button>
-									{:else}
-										<span class="block text-sm">{@render lineText()}</span>
-									{/if}
-									{#if line.count > 1 && line.titles.length > 0}
-										<span class="feed-sub"
-											>{line.titles.join(', ')}{line.count >
-											line.titles.length
-												? ', …'
-												: ''}</span
-										>
-									{/if}
-									{#if line.projectName}
-										<a
-											class="feed-sub feed-project"
-											href={resolve('/projects/[id]', { id: line.projectId })}
-											>in {line.projectName}</a
-										>
-									{/if}
+						<span class="avatar-stack" aria-hidden="true">
+							{#each team.members.slice(0, 4) as member (member.actorId)}
+								<span class="avatar avatar-sm">{initials(member.name)}</span>
+							{/each}
+							{#if team.members.length > 4}
+								<span class="avatar avatar-sm">+{team.members.length - 4}</span>
+							{/if}
+						</span>
+						<span class="block min-w-0 flex-1">
+							<span class="block text-sm font-medium">
+								<span id="team-title">Team</span>
+								<span class="font-normal text-muted-foreground">
+									· {team.members.length}
+									<span class="sr-only"
+										>{team.members.length === 1 ? 'person' : 'people'}</span
+									>
 								</span>
-								<time class="feed-time" datetime={line.at}>{when(line.at)}</time>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-
-				<div class="comments">
-					<div class="flex items-center gap-2">
-						<MessageSquare
-							class="h-3.5 w-3.5 text-muted-foreground"
+							</span>
+							{#if summaryLine}
+								<span class="compact-sub">
+									{#if sinceShortLine}<span class="new-dot" aria-hidden="true"
+										></span>{/if}{summaryLine}
+								</span>
+							{/if}
+						</span>
+						{#if team.unreadComments > 0 && !teamOpen}
+							<span class="unread-count">{team.unreadComments}</span>
+						{/if}
+						<ChevronDown
+							class="chevron h-4 w-4 shrink-0 text-muted-foreground {teamOpen
+								? 'is-open'
+								: ''}"
 							aria-hidden="true"
 						/>
-						<h3 class="text-xs font-medium">Comments and updates</h3>
-						{#if team.unreadComments > 0}
-							<span class="unread-count">{team.unreadComments} unread</span>
+					</button>
+					{#if onShare}
+						<button
+							type="button"
+							class="compact-share"
+							aria-label={shareLabel}
+							title={shareLabel}
+							onclick={onShare}
+						>
+							<UserPlus class="h-4 w-4" aria-hidden="true" />
+						</button>
+					{/if}
+				</div>
+
+				{#if teamOpen}
+					<div id="team-compact-body" class="compact-body">
+						{#if team.degraded.length > 0}
+							<p class="px-3 pt-2 text-xs text-muted-foreground">
+								Some activity didn't load. Showing the rest.
+							</p>
 						{/if}
-					</div>
-					{#if visibleComments.length === 0}
-						<p class="mt-1 text-xs text-muted-foreground">
-							{selectedMember
-								? `No comments from ${selectedMember.isMe ? 'you' : firstName(selectedMember.name)} yet.`
-								: 'No comments yet.'}
-						</p>
-					{:else}
-						<ul class="mt-1">
-							{#each visibleComments as comment (comment.id)}
-								{@const opensItem =
-									comment.entityType !== 'project' && !comment.projectName}
-								<li
-									class="comment"
-									{@attach staggerIn()}
-									{@attach onFirstSeen(markReadOnSight(comment))}
-								>
-									{#if comment.unread}<span class="new-dot" aria-hidden="true"
-										></span><span class="sr-only">Unread:</span>{/if}
-									{#snippet commentBody()}
-										<span class="text-xs text-muted-foreground">
-											<span class="font-medium text-foreground"
-												>{team?.viewerActorId === comment.authorActorId
-													? 'You'
-													: firstName(comment.authorName)}</span
-											>
-											{comment.entityType === 'project'
-												? 'posted an update'
-												: `on ${comment.entityTitle ? `“${comment.entityTitle}”` : withArticle(plural(comment.entityType, 1))}`}{comment.projectName
-												? ` in ${comment.projectName}`
-												: ''} · {when(comment.createdAt)}
-										</span>
-										<span class="comment-text">{comment.body}</span>
-									{/snippet}
-									{#if opensItem}
-										<button
-											type="button"
-											class="comment-open"
-											onclick={() =>
-												onOpenEntity(comment.entityType, comment.entityId)}
+						<ul aria-label="People and their agents">
+							{#each team.members as member (member.actorId)}
+								{@const open = openPersonId === member.actorId}
+								{@const quiet =
+									!member.isMe && !member.lastOpenedAt && !member.hereNow}
+								<li class="cm-person" {@attach staggerIn()}>
+									<button
+										type="button"
+										class={['cm-row', open && 'is-open']}
+										aria-expanded={open}
+										onclick={() =>
+											(openPersonId = open ? null : member.actorId)}
+									>
+										<span class="avatar avatar-md" aria-hidden="true"
+											>{initials(member.name)}</span
 										>
-											{@render commentBody()}
-										</button>
-									{:else}
-										<div class="comment-static">{@render commentBody()}</div>
+										<span
+											class={[
+												'min-w-0 flex-1 truncate text-sm',
+												quiet && 'text-muted-foreground'
+											]}
+										>
+											<span class="font-medium">{member.name}</span>
+											{#if member.isMe}<span
+													class="text-xs text-muted-foreground"
+													>(you)</span
+												>{/if}
+											<span class="text-xs text-muted-foreground"
+												>{ROLE_WORDS[member.role] ?? member.role}</span
+											>
+										</span>
+										{#if member.agents.length > 0}
+											<span
+												class="ai-tag"
+												title="{member.agents.length} connected {member
+													.agents.length === 1
+													? 'agent'
+													: 'agents'} used here"
+												>AI {member.agents.length}</span
+											>
+										{/if}
+										<span class="cm-when">{memberWhen(member)}</span>
+									</button>
+									{#if open}
+										<div class="cm-detail">
+											<p class="text-xs text-muted-foreground">
+												{memberStatus(member)} · {memberDetail(
+													member,
+													windowDays
+												)}{joinedRecently(member)
+													? ` · joined ${when(member.joinedAt)}`
+													: ''}
+											</p>
+											{@render agentList(member, 'cm-agents')}
+											<button
+												type="button"
+												class="text-link"
+												onclick={() => showActivityFor(member)}
+											>
+												Show only {possessive(member)} activity
+											</button>
+										</div>
 									{/if}
 								</li>
 							{/each}
 						</ul>
-					{/if}
-
-					{#if canPost}
-						<form class="compose" onsubmit={postUpdate}>
-							<label class="sr-only" for="team-update-input"
-								>Post an update to the team</label
-							>
-							<input
-								id="team-update-input"
-								type="text"
-								bind:value={draft}
-								maxlength={10000}
-								placeholder="Post an update to the team…"
-								autocomplete="off"
-								disabled={posting}
-							/>
-							<button
-								type="submit"
-								class="post-button"
-								disabled={posting || !draft.trim()}
-							>
-								{posting ? 'Posting…' : 'Post'}
+						{#if canInvite && !onShare}
+							<button type="button" class="text-link mx-3" onclick={onInvite}>
+								<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
+								Invite someone
 							</button>
-						</form>
-						{#if postError}
-							<p class="mt-1 text-xs text-destructive" role="alert">{postError}</p>
 						{/if}
+
+						<button
+							type="button"
+							class="cm-disclosure"
+							aria-expanded={activityOpen}
+							aria-controls="team-compact-activity"
+							onclick={() => (activityOpen = !activityOpen)}
+						>
+							<span class="font-medium">Recent activity</span>
+							<span
+								class={newActivityCount > 0
+									? 'text-accent'
+									: 'text-muted-foreground'}
+							>
+								{newActivityCount > 0
+									? `${newActivityCount} new`
+									: visibleActivity.length > 0
+										? `${visibleActivity.length} recent`
+										: 'none lately'}
+							</span>
+							<ChevronDown
+								class="chevron ml-auto h-4 w-4 text-muted-foreground {activityOpen
+									? 'is-open'
+									: ''}"
+								aria-hidden="true"
+							/>
+						</button>
+						{#if activityOpen}
+							<div id="team-compact-activity" class="cm-panel" bind:this={feedPanel}>
+								{@render feedBlock(team, windowDays)}
+								<button type="button" class="text-link" onclick={onSeeAllActivity}
+									>See all activity</button
+								>
+							</div>
+						{/if}
+
+						<button
+							type="button"
+							class="cm-disclosure"
+							aria-expanded={commentsOpen}
+							aria-controls="team-compact-comments"
+							onclick={() => (commentsOpen = !commentsOpen)}
+						>
+							<span class="font-medium">Comments and updates</span>
+							{#if team.unreadComments > 0}
+								<span class="unread-count">{team.unreadComments} unread</span>
+							{:else}
+								<span class="text-muted-foreground">
+									{team.comments.length > 0
+										? `${team.comments.length} recent`
+										: 'none yet'}
+								</span>
+							{/if}
+							<ChevronDown
+								class="chevron ml-auto h-4 w-4 text-muted-foreground {commentsOpen
+									? 'is-open'
+									: ''}"
+								aria-hidden="true"
+							/>
+						</button>
+						{#if commentsOpen}
+							<div id="team-compact-comments" class="cm-panel">
+								{@render commentsBlock(team)}
+							</div>
+						{/if}
+					</div>
+				{/if}
+			</div>
+		</section>
+	{:else}
+		<section class="team-section" aria-labelledby="team-title">
+			{#if sinceLine && team.since}
+				<p class="since-line" role="status">
+					<span class="new-dot" aria-hidden="true"></span>
+					<span>
+						<span class="font-medium text-foreground"
+							>Since you last looked ({when(team.since.at)}{team.since.windowLimited
+								? `, counting the last ${windowDays} days`
+								: ''}):</span
+						>
+						{sinceLine}
+					</span>
+				</p>
+			{/if}
+
+			<header class="team-header">
+				<div class="flex min-w-0 items-center gap-2">
+					<Users class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+					<h2 id="team-title" class="text-sm font-medium">Team</h2>
+					<span class="text-xs text-muted-foreground">
+						{team.members.length}
+						{team.members.length === 1 ? 'person' : 'people'}
+					</span>
+				</div>
+				<div class="flex shrink-0 items-center gap-2">
+					<button type="button" class="text-link" onclick={onSeeAllActivity}
+						>See all activity</button
+					>
+					{#if onShare}
+						<button type="button" class="share-button" onclick={onShare}>
+							<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
+							{shareLabel}
+						</button>
 					{/if}
 				</div>
+			</header>
+
+			{#if team.degraded.length > 0}
+				<p class="mb-2 text-xs text-muted-foreground">
+					Some activity didn't load. Showing the rest.
+				</p>
+			{/if}
+
+			<div class="team-grid">
+				<div class="panel">
+					<h3 class="sr-only">People and their agents</h3>
+					<ul class="people">
+						{#each team.members as member (member.actorId)}
+							<li class="person-block">
+								<button
+									type="button"
+									class={[
+										'person',
+										selectedActorId === member.actorId && 'is-selected'
+									]}
+									aria-pressed={selectedActorId === member.actorId}
+									onclick={() => selectMember(member.actorId, true)}
+								>
+									<span class="sr-only">Show activity for</span>
+									<span class="avatar" aria-hidden="true"
+										>{initials(member.name)}</span
+									>
+									<span class="block min-w-0">
+										<span class="block truncate text-sm font-medium">
+											{member.name}
+											{#if member.isMe}<span
+													class="text-xs font-normal text-muted-foreground"
+													>(you)</span
+												>{/if}
+										</span>
+										<span class="block truncate text-xs text-muted-foreground">
+											{ROLE_WORDS[member.role] ?? member.role}{joinedRecently(
+												member
+											)
+												? ` · joined ${when(member.joinedAt)}`
+												: ''}
+										</span>
+									</span>
+									<span class="person-stat">
+										<span class="block text-xs font-medium text-foreground">
+											{memberStatus(member)}
+										</span>
+										<span class="block text-xs text-muted-foreground">
+											{memberDetail(member, windowDays)}
+										</span>
+									</span>
+								</button>
+								{@render agentList(member, 'agents')}
+							</li>
+						{/each}
+					</ul>
+					<!-- The Team header's Share button does this when the page passes one. -->
+					{#if canInvite && !onShare}
+						<button type="button" class="text-link mt-1" onclick={onInvite}>
+							<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
+							Invite someone
+						</button>
+					{/if}
+				</div>
+
+				<div class="panel" bind:this={feedPanel}>
+					<h3 class="sr-only">
+						{selectedMember
+							? `${possessive(selectedMember)} activity`
+							: 'Recent activity'}
+					</h3>
+					{@render feedBlock(team, windowDays)}
+					<div class="comments">
+						{@render commentsBlock(team)}
+					</div>
+				</div>
 			</div>
-		</div>
-	</section>
+		</section>
+	{/if}
 {/if}
+
+{#snippet agentList(member: ProjectTeamMember, listClass: string)}
+	{#if member.agents.length > 0 || member.idleAgentCount > 0}
+		<ul class={listClass} aria-label={`${member.name}'s connected agents`}>
+			{#each member.agents as agent (agent.key)}
+				<li class="agent">
+					<span class="ai-tag" aria-hidden="true">AI</span>
+					<span class="min-w-0">
+						<span class="text-xs font-medium text-foreground">{agent.name}</span>
+						<span class="block text-xs text-muted-foreground">
+							{#if agent.edits > 0}
+								{agent.edits}
+								{agent.edits === 1 ? 'edit' : 'edits'}, last
+								{when(agent.lastEditAt)}
+							{/if}
+							{#if agent.edits > 0 && agent.lastLookAt}
+								·
+							{/if}
+							{#if agent.lastLookAt}
+								looked {when(agent.lastLookAt)}
+							{/if}
+						</span>
+					</span>
+				</li>
+			{/each}
+			{#if member.idleAgentCount > 0}
+				<li class="text-xs text-muted-foreground">
+					{member.idleAgentCount} more connected
+					{member.idleAgentCount === 1 ? 'agent' : 'agents'}, not used here
+				</li>
+			{/if}
+		</ul>
+	{/if}
+{/snippet}
+
+{#snippet feedBlock(t: ProjectTeamPayload, windowDays: number)}
+	<div class="filter-row" role="group" aria-label="Show activity for">
+		<button
+			type="button"
+			class="filter-chip"
+			aria-pressed={selectedActorId === null}
+			onclick={() => (selectedActorId = null)}>Everyone</button
+		>
+		{#each t.members as member (member.actorId)}
+			<button
+				type="button"
+				class="filter-chip"
+				aria-pressed={selectedActorId === member.actorId}
+				onclick={() => selectMember(member.actorId)}
+				>{member.isMe ? 'You' : chipName(member)}</button
+			>
+		{/each}
+	</div>
+	{#if visibleActivity.length === 0}
+		<p class="py-2 text-sm text-muted-foreground">
+			{selectedMember
+				? `${selectedMember.isMe ? 'You haven’t' : `${firstName(selectedMember.name)} hasn’t`} changed or looked at anything here in the last ${windowDays} days.`
+				: `Nothing changed in the last ${windowDays} days.`}
+		</p>
+	{:else}
+		<ul class="feed">
+			{#each visibleActivity as line (line.id)}
+				<li {@attach staggerIn()}>
+					<span class="feed-dot" aria-hidden="true">{initials(line.actorName)}</span>
+					<span class="min-w-0">
+						{#snippet lineText()}
+							{#if line.isNew}<span class="new-dot" aria-hidden="true"></span><span
+									class="sr-only">New:</span
+								>{/if}{activityText(
+								line
+							)}{#if line.agentName && line.verb !== 'looked'}<span class="via"
+									>via {line.agentName}</span
+								>{/if}
+						{/snippet}
+						{#if canOpen(line)}
+							<button
+								type="button"
+								class="feed-open"
+								onclick={() => onOpenEntity(line.entityType, line.entityId!)}
+							>
+								<span class="feed-open-text">{@render lineText()}</span>
+							</button>
+						{:else}
+							<span class="block text-sm">{@render lineText()}</span>
+						{/if}
+						{#if line.count > 1 && line.titles.length > 0}
+							<span class="feed-sub"
+								>{line.titles.join(', ')}{line.count > line.titles.length
+									? ', …'
+									: ''}</span
+							>
+						{/if}
+						{#if line.projectName}
+							<a
+								class="feed-sub feed-project"
+								href={resolve('/projects/[id]', { id: line.projectId })}
+								>in {line.projectName}</a
+							>
+						{/if}
+					</span>
+					<time class="feed-time" datetime={line.at}>{when(line.at)}</time>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
+{#snippet commentsBlock(t: ProjectTeamPayload)}
+	<div class="flex items-center gap-2">
+		<MessageSquare class="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+		<h3 class="text-xs font-medium">Comments and updates</h3>
+		{#if t.unreadComments > 0}
+			<span class="unread-count">{t.unreadComments} unread</span>
+		{/if}
+	</div>
+	{#if visibleComments.length === 0}
+		<p class="mt-1 text-xs text-muted-foreground">
+			{selectedMember
+				? `No comments from ${selectedMember.isMe ? 'you' : firstName(selectedMember.name)} yet.`
+				: 'No comments yet.'}
+		</p>
+	{:else}
+		<ul class="mt-1">
+			{#each visibleComments as comment (comment.id)}
+				{@const opensItem = comment.entityType !== 'project' && !comment.projectName}
+				<li
+					class="comment"
+					{@attach staggerIn()}
+					{@attach onFirstSeen(markReadOnSight(comment))}
+				>
+					{#if comment.unread}<span class="new-dot" aria-hidden="true"></span><span
+							class="sr-only">Unread:</span
+						>{/if}
+					{#snippet commentBody()}
+						<span class="text-xs text-muted-foreground">
+							<span class="font-medium text-foreground"
+								>{t.viewerActorId === comment.authorActorId
+									? 'You'
+									: firstName(comment.authorName)}</span
+							>
+							{comment.entityType === 'project'
+								? 'posted an update'
+								: `on ${comment.entityTitle ? `“${comment.entityTitle}”` : withArticle(plural(comment.entityType, 1))}`}{comment.projectName
+								? ` in ${comment.projectName}`
+								: ''} · {when(comment.createdAt)}
+						</span>
+						<span class="comment-text">{comment.body}</span>
+					{/snippet}
+					{#if opensItem}
+						<button
+							type="button"
+							class="comment-open"
+							onclick={() => onOpenEntity(comment.entityType, comment.entityId)}
+						>
+							{@render commentBody()}
+						</button>
+					{:else}
+						<div class="comment-static">{@render commentBody()}</div>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+
+	{#if canPost}
+		<form class="compose" onsubmit={postUpdate}>
+			<label class="sr-only" for="team-update-input">Post an update to the team</label>
+			<input
+				id="team-update-input"
+				type="text"
+				bind:value={draft}
+				maxlength={10000}
+				placeholder="Post an update to the team…"
+				autocomplete="off"
+				disabled={posting}
+			/>
+			<button type="submit" class="post-button" disabled={posting || !draft.trim()}>
+				{posting ? 'Posting…' : 'Post'}
+			</button>
+		</form>
+		{#if postError}
+			<p class="mt-1 text-xs text-destructive" role="alert">{postError}</p>
+		{/if}
+	{/if}
+{/snippet}
 
 <style>
 	.team-section {
 		container-type: inline-size;
 		min-width: 0;
+	}
+
+	/* Phone layout: one card, one row until opened. */
+	.compact-card {
+		overflow: hidden;
+		border: 1px solid hsl(var(--border));
+		border-radius: 0.75rem;
+		background: hsl(var(--card));
+	}
+
+	.compact-head {
+		display: flex;
+		align-items: stretch;
+	}
+
+	.compact-toggle {
+		display: flex;
+		min-height: 3.5rem;
+		min-width: 0;
+		flex: 1;
+		align-items: center;
+		gap: 0.625rem;
+		padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+		text-align: left;
+	}
+
+	.compact-share {
+		display: grid;
+		width: 2.75rem;
+		flex-shrink: 0;
+		place-items: center;
+		border-left: 1px solid hsl(var(--border));
+		color: hsl(var(--foreground));
+	}
+
+	.compact-share:hover,
+	.compact-toggle:hover {
+		background: hsl(var(--muted) / 0.4);
+	}
+
+	.compact-toggle:focus-visible,
+	.compact-share:focus-visible,
+	.cm-row:focus-visible,
+	.cm-disclosure:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
+	}
+
+	.avatar-stack {
+		display: flex;
+		flex-shrink: 0;
+	}
+
+	.avatar-sm {
+		height: 1.625rem;
+		width: 1.625rem;
+		font-size: 0.625rem;
+		box-shadow: 0 0 0 2px hsl(var(--card));
+	}
+
+	.avatar-sm + .avatar-sm {
+		margin-left: -0.5rem;
+	}
+
+	.avatar-md {
+		height: 1.75rem;
+		width: 1.75rem;
+		flex-shrink: 0;
+		font-size: 0.625rem;
+	}
+
+	.compact-sub {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.75rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.compact-body {
+		border-top: 1px solid hsl(var(--border));
+	}
+
+	.cm-person + .cm-person,
+	.cm-disclosure {
+		border-top: 1px solid hsl(var(--border) / 0.6);
+	}
+
+	.cm-row {
+		display: flex;
+		width: 100%;
+		min-height: 2.875rem;
+		align-items: center;
+		gap: 0.625rem;
+		padding: 0.375rem 0.75rem;
+		text-align: left;
+	}
+
+	.cm-row.is-open {
+		background: hsl(var(--muted) / 0.5);
+	}
+
+	.cm-when {
+		min-width: 3.5rem;
+		flex-shrink: 0;
+		white-space: nowrap;
+		text-align: right;
+		font-size: 0.75rem;
+		color: hsl(var(--muted-foreground));
+	}
+
+	.cm-detail {
+		display: grid;
+		justify-items: start;
+		gap: 0.375rem;
+		padding: 0.25rem 0.75rem 0.375rem 3.125rem;
+	}
+
+	.cm-agents {
+		display: grid;
+		gap: 0.375rem;
+	}
+
+	.cm-disclosure {
+		display: flex;
+		width: 100%;
+		min-height: 2.75rem;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0 0.75rem;
+		font-size: 0.8125rem;
+		text-align: left;
+	}
+
+	.cm-panel {
+		padding: 0.25rem 0.75rem 0.75rem;
+	}
+
+	.compact-card :global(.chevron) {
+		transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.compact-card :global(.chevron.is-open) {
+		transform: rotate(180deg);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.compact-card :global(.chevron) {
+			transition: none;
+		}
 	}
 
 	.team-solo {

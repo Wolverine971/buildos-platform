@@ -11,7 +11,8 @@ const state: { tables: Record<string, Row[]>; edgeSeq: number } = { tables: {}, 
 vi.mock('@buildos/shared-agent-ops/ontology/auto-organizer.service', () => ({
 	prepareRelationshipMutationPlan: vi.fn(async (request: any) => ({
 		entity: request.entity,
-		parent: request.connections[0]
+		parent: request.connections[0],
+		entityContainment: { expectedEdges: [] }
 	})),
 	applyRelationshipMutationPlan: vi.fn(async ({ plan, projectId }: any) => {
 		const relByKind: Record<string, string> = {
@@ -52,7 +53,10 @@ function fakeDb() {
 			let limit = Infinity;
 			const rows = () => (state.tables[table] ?? []).filter((row) => matches(row, filters));
 			const node: any = {
-				select: () => node,
+				select: (_cols?: string, opts?: { count?: string; head?: boolean }) => {
+					if (opts?.head) node.headCount = true;
+					return node;
+				},
 				eq: (col: string, value: unknown) => (filters.push((r) => r[col] === value), node),
 				in: (col: string, values: unknown[]) => (
 					filters.push((r) => values.includes(r[col])),
@@ -67,6 +71,7 @@ function fakeDb() {
 					node
 				),
 				gte: (col: string, value: string) => (filters.push((r) => r[col] >= value), node),
+				gt: (col: string, value: string) => (filters.push((r) => r[col] > value), node),
 				or: (expr: string) => {
 					const ids = [...expr.matchAll(/(src_id|dst_id)\.eq\.([\w-]+)/g)];
 					filters.push((r) => ids.some(([, col, id]) => r[col!] === id));
@@ -76,16 +81,19 @@ function fakeDb() {
 				limit: (n: number) => ((limit = n), node),
 				maybeSingle: () => Promise.resolve({ data: rows()[0] ?? null, error: null }),
 				then: (resolve: (value: unknown) => unknown) =>
-					Promise.resolve({ data: rows().slice(0, limit), error: null }).then(resolve),
+					Promise.resolve(
+						node.headCount
+							? { data: null, count: rows().length, error: null }
+							: { data: rows().slice(0, limit), error: null }
+					).then(resolve),
 				insert: (row: Row) => {
 					(state.tables[table] ??= []).push(row);
 					return Promise.resolve({ error: null });
 				},
-				upsert: (row: Row) => {
+				upsert: (row: Row, opts?: { onConflict?: string }) => {
 					const list = (state.tables[table] ??= []);
-					const at = list.findIndex(
-						(r) => r.item_kind === row.item_kind && r.item_id === row.item_id
-					);
+					const keys = (opts?.onConflict ?? 'id').split(',');
+					const at = list.findIndex((r) => keys.every((k) => r[k] === row[k]));
 					if (at >= 0) list[at] = { ...list[at], ...row };
 					else list.push(row);
 					return Promise.resolve({ error: null });
@@ -128,6 +136,7 @@ function fakeJev(pick: Record<string, { homeId: string | null; p: number }>) {
 
 function job(extra: Record<string, unknown> = {}) {
 	return {
+		id: 'job-1',
 		userId: OWNER,
 		data: { userId: OWNER, projectId: PROJECT, ...extra },
 		signal: new AbortController().signal,
@@ -240,7 +249,11 @@ beforeEach(() => {
 			}
 		],
 		chat_sessions: [{ id: 'chat-1', user_id: OWNER }],
-		chat_turn_runs: []
+		chat_turn_runs: [],
+		// The backlog pass already ran here; the backfill tests clear this.
+		link_filer_projects: [
+			{ project_id: PROJECT, backfilled_at: minutesAgo(60), backfill_asked: 0 }
+		]
 	};
 });
 
@@ -369,6 +382,143 @@ describe('link filer job', () => {
 		expect(state.tables.link_filing_decisions).toHaveLength(0);
 	});
 
+	it('queues a follow-up when an item lands while the model is deciding', async () => {
+		const jev = fakeJev({ 'Write the Dec 15 email': { homeId: 'plan-launch', p: 0.93 } });
+		const db = fakeDb();
+		await processLinkFilerJob(job(), {
+			supabase: db,
+			now: () => NOW,
+			jev: {
+				decide: async (body: any, opts: any) => {
+					state.tables.onto_tasks!.push({
+						id: 'task-mid',
+						project_id: PROJECT,
+						title: 'Made mid-run',
+						created_at: new Date(NOW.getTime() + 1000).toISOString()
+					});
+					return jev.decide({ ...body, __options: optionsFromState(body) }, opts);
+				}
+			} as any
+		});
+		expect(db.rpc).toHaveBeenCalledWith(
+			'add_queue_job',
+			expect.objectContaining({ p_dedup_key: `link_filer:${PROJECT}:after:job-1` })
+		);
+	});
+
+	it('records a filing before writing it, and marks it left if the write is refused', async () => {
+		const organizer = await import('@buildos/shared-agent-ops/ontology/auto-organizer.service');
+		const apply = vi.mocked(organizer.applyRelationshipMutationPlan);
+		apply.mockImplementationOnce(async () => {
+			// At write time the decision row already says filed.
+			expect(state.tables.link_filing_decisions![0]).toMatchObject({
+				outcome: 'filed',
+				item_id: 'task-new'
+			});
+			throw new Error('Relationship containment changed; retry the request');
+		});
+		const { result } = await run({
+			'Write the Dec 15 email': { homeId: 'plan-launch', p: 0.93 }
+		});
+		expect(result).toMatchObject({ filed: 0, left: 1 });
+		expect(state.tables.link_filing_decisions![0]).toMatchObject({ outcome: 'left' });
+		expect(state.tables.chat_messages!.some((m) => m.role === 'assistant')).toBe(false);
+	});
+
+	it('skips the write unless it is guarded by "this item has no home"', async () => {
+		const organizer = await import('@buildos/shared-agent-ops/ontology/auto-organizer.service');
+		vi.mocked(organizer.prepareRelationshipMutationPlan).mockImplementationOnce(
+			async (request: any) =>
+				({
+					entity: request.entity,
+					parent: request.connections[0],
+					// A person placed it between the two reads: merge re-sends their link as expected.
+					entityContainment: {
+						expectedEdges: [
+							{
+								src_kind: 'goal',
+								src_id: 'goal-1',
+								rel: 'has_task',
+								dst_kind: 'task',
+								dst_id: 'task-new'
+							}
+						]
+					}
+				}) as any
+		);
+		const { result } = await run({
+			'Write the Dec 15 email': { homeId: 'plan-launch', p: 0.93 }
+		});
+		expect(result.filed).toBe(0);
+		expect(state.tables.onto_edges!.some((e) => e.dst_id === 'task-new')).toBe(false);
+	});
+
+	it('clears the backlog once: older loose items too, no note into the old chat', async () => {
+		state.tables.link_filer_projects = [];
+		state.tables.onto_project_logs!.push({
+			project_id: PROJECT,
+			entity_id: 'task-old',
+			action: 'created',
+			chat_session_id: 'chat-1'
+		});
+		const { result, jev } = await run({
+			'Write the Dec 15 email': { homeId: 'plan-launch', p: 0.93 },
+			'Old loose task': { homeId: 'plan-seo', p: 0.95 }
+		});
+		expect(result).toMatchObject({ backfill: true, filed: 2, remaining: 0 });
+		expect(jev.seen[0].state.items.map((i: any) => i.title).sort()).toEqual([
+			'Old loose task',
+			'Write the Dec 15 email'
+		]);
+		const note = state.tables.chat_messages!.find((m) => m.role === 'assistant')!;
+		expect(note.content).toContain('Write the Dec 15 email');
+		expect(note.content).not.toContain('Old loose task');
+		expect(state.tables.link_filer_projects![0]).toMatchObject({
+			project_id: PROJECT,
+			backfill_asked: 2
+		});
+		expect(state.tables.link_filer_projects![0]!.backfilled_at).toBeTruthy();
+
+		// Done once: the next run is back to recent items only.
+		state.tables.onto_tasks!.push({
+			id: 'task-older',
+			project_id: PROJECT,
+			title: 'Another old one',
+			created_at: minutesAgo(60 * 24 * 40)
+		});
+		const next = await run({});
+		expect(next.result.outcome).toBe('nothing_to_file');
+		expect(next.jev.decide).not.toHaveBeenCalled();
+	});
+
+	it('a big backlog goes in batches: the next one is queued and the pass is not marked done', async () => {
+		state.tables.link_filer_projects = [];
+		for (let i = 0; i < 70; i += 1) {
+			state.tables.onto_tasks!.push({
+				id: `bulk-${i}`,
+				project_id: PROJECT,
+				title: `Bulk ${i}`,
+				created_at: minutesAgo(60 * 24 * (20 + i))
+			});
+		}
+		const db = fakeDb();
+		const jev = fakeJev({});
+		const result = await processLinkFilerJob(job(), {
+			supabase: db,
+			now: () => NOW,
+			jev: {
+				decide: (body: any, opts: any) =>
+					jev.decide({ ...body, __options: optionsFromState(body) }, opts)
+			} as any
+		});
+		expect(result).toMatchObject({ backfill: true, asked: 60, remaining: 12 });
+		expect(db.rpc).toHaveBeenCalledWith(
+			'add_queue_job',
+			expect.objectContaining({ p_dedup_key: `link_filer:${PROJECT}:after:job-1` })
+		);
+		expect(state.tables.link_filer_projects).toHaveLength(0);
+	});
+
 	it('waits while the chat that made the item is still running', async () => {
 		state.tables.chat_turn_runs!.push({
 			id: 'turn-1',
@@ -386,7 +536,8 @@ describe('link filer job', () => {
 			'add_queue_job',
 			expect.objectContaining({
 				p_job_type: 'link_filer',
-				p_dedup_key: `link_filer:${PROJECT}`
+				// Not the running job's own key: the queue would swallow it.
+				p_dedup_key: `link_filer:${PROJECT}:after:job-1`
 			})
 		);
 	});

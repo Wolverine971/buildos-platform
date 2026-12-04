@@ -47,6 +47,7 @@ import { getProjectCleanup } from './project-cleanup-reads';
 import { proposeProjectCombine, proposeProjectParent } from './proposal-reads';
 import { proposeDocumentTree } from './document-tree-proposal';
 import { proposeDocumentChanges } from './document-changes-proposal';
+import { proposeMoveToProject } from './project-move-proposal';
 import { getOntoTableDetails, readTableRows } from './table-reads';
 import {
 	getKnowledgeEntity,
@@ -135,6 +136,9 @@ const AGENTIC_CHAT_SHARED_READ_TOOL_REGISTRY_V1 = Object.freeze({
 	list_workspace_suggestions: listWorkspaceSuggestions,
 	propose_workspace_filing: proposeWorkspaceFiling,
 	propose_workspace_project: proposeWorkspaceProject,
+	// Move docs (and the docs inside them) and tasks into another project: a card, since a
+	// turn can only write inside its own project. The user's click runs the Organize mover.
+	propose_move_to_project: proposeMoveToProject,
 	// Personal knowledge graph (tasker 160): the same runners as the MCP knowledge.* ops.
 	// The user's own graph, read with context.userId only.
 	search_knowledge: searchKnowledge,

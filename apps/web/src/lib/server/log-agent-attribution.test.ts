@@ -86,6 +86,12 @@ describe('describeAgentCaller with a custom key', () => {
 });
 
 describe('logSourceLabel', () => {
+	it('credits BuildOS for a filing, even when a chat made the item', () => {
+		expect(logSourceLabel({ change_source: 'link_filer', chat_session_id: 'chat-1' })).toBe(
+			'BuildOS'
+		);
+	});
+
 	it('calls a gateway write from BuildOS chat what it is', () => {
 		expect(logSourceLabel({ change_source: 'agent_call', chat_session_id: 'chat-1' })).toBe(
 			'BuildOS chat'

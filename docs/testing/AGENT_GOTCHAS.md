@@ -79,6 +79,10 @@
   unbundled dev build is heavy. Open a fresh tab per step and launch with
   `--js-flags=--max-old-space-size=4096` (`apps/web/scripts/project-calendar-e2e.mjs`).
 
+- **A "Welcome to BuildOS" window covers the page for the test accounts** (seen 2026-12-03), so
+  role lookups behind it time out (it makes the rest of the page inert). Click "I'll do this
+  later" after each `goto` (`apps/web/scripts/project-team-e2e.mjs` does).
+
 - Claude in Chrome cannot open claude.ai Settings, Customize or Plugins pages (blocked under any
   site setting), so connector screenshots there must be taken by hand. Its `save_to_disk`
   screenshots top out around 1568 px wide; a zoomed-out site gives small shots. Refresh steps for
@@ -229,6 +233,16 @@
   re-add it after the restore (`document-changes.store.ts`).
 - A fixture `chat_turn_runs` row needs `execution_generation` of 1 or more, or the card click's
   ledger insert fails a check constraint and the click answers "Could not record your choice".
+
+- **Queue dedup keys cover running jobs too.** `queue_jobs_dedup_key_active_idx` is unique over
+  `status IN ('pending','processing')`, so a job that re-queues itself (defer, "items arrived
+  mid-run") with its own dedup key gets its own running row back and nothing is scheduled. Give the
+  follow-up a distinct key, e.g. `link_filer:<project>:after:<job id>`
+  (`apps/worker/src/workers/link-filer/linkFilerWorker.ts`). Inserts that land while a run is
+  processing are swallowed the same way: check for rows newer than the run's read at the end.
+- **`onto_project_logs.change_source` has a CHECK list** (`chat`, `form`, `brain_dump`, `api`,
+  `agent_call`, `link_filer`). A new writer needs a migration, and the activity labels in
+  `what-changed.service.ts`, `activity-timeline.service.ts` and `log-agent-attribution.ts`.
 
 ## Dependencies and lockfile
 

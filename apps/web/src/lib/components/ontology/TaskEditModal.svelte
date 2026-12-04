@@ -66,6 +66,8 @@
 	import EntityCommentsSection from './EntityCommentsSection.svelte';
 	import EntityModalDetailsDrawer from './EntityModalDetailsDrawer.svelte';
 	import EntityModalHeader from './EntityModalHeader.svelte';
+	import WhereThisSits from './WhereThisSits.svelte';
+	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import ImageAssetsPanel from './ImageAssetsPanel.svelte';
 	import EntityCollaborationAction from './EntityCollaborationAction.svelte';
 	import { TASK_STATES } from '$lib/types/onto';
@@ -149,6 +151,8 @@
 	}
 
 	let { taskId, projectId, onClose, onUpdated, onDeleted, onLoaded }: Props = $props();
+	/** Bumped when "Where this sits" changes a link, so the Linked box reloads. */
+	let linksVersion = $state(0);
 
 	let modalOpen = $state(true);
 	let task = $state<any>(null);
@@ -1077,6 +1081,22 @@
 						}}
 						class="space-y-3 sm:space-y-4"
 					>
+						<ErrorBoundary
+							area="where-this-sits"
+							resetKey={taskId}
+							context={{ taskId }}
+						>
+							<WhereThisSits
+								{projectId}
+								kind="task"
+								id={taskId}
+								onOpen={(kind, id) => handleLinkedEntityClick(kind, id)}
+								onChanged={() => {
+									linksVersion += 1;
+									handleLinksChanged();
+								}}
+							/>
+						</ErrorBoundary>
 						<Card variant="elevated" class="wt-paper">
 							<CardBody class="space-y-4">
 								<div class="space-y-2">
@@ -1566,13 +1586,15 @@
 									</button>
 									{#if showLinkedEntities}
 										<div class="pb-3" transition:slide={slideMotion()}>
-											<LinkedEntities
-												sourceId={taskId}
-												sourceKind="task"
-												projectId={task.project_id}
-												onEntityClick={handleLinkedEntityClick}
-												onLinksChanged={handleLinksChanged}
-											/>
+											{#key linksVersion}
+												<LinkedEntities
+													sourceId={taskId}
+													sourceKind="task"
+													projectId={task.project_id}
+													onEntityClick={handleLinkedEntityClick}
+													onLinksChanged={handleLinksChanged}
+												/>
+											{/key}
 										</div>
 									{/if}
 								</section>

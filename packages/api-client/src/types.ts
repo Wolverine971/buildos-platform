@@ -1509,7 +1509,8 @@ export type ProposalCardKind =
 	| 'workspace_file'
 	| 'workspace_project'
 	| 'document_tree'
-	| 'document_changes';
+	| 'document_changes'
+	| 'project_move';
 
 export type ProposalCardOutcome = 'applied' | 'cancelled' | 'stale' | 'unknown';
 

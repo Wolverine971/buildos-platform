@@ -1985,6 +1985,24 @@ describe('table rows for reviewed document relationships', () => {
 		});
 	}
 
+	// Session 73d19f44 (2026-12-03): aimed at another project, the in-project move must
+	// refuse in plain words and name the card that can do it, so the repair switches tools.
+	it('refuses another project in plain words and points to the move card', async () => {
+		const runGateway = vi.fn();
+		const other = '99999999-9999-4999-8999-999999999999';
+		const refused = adapter({ runGateway }).execute(
+			moveInput({ ...MOVE_ARGS, project_id: other })
+		);
+		await expect(refused).rejects.toMatchObject({
+			failureCode: 'mutation_project_scope_mismatch'
+		});
+		await expect(refused).rejects.toThrow(
+			/^Not changed: this chat can only change the project it is open on/
+		);
+		await expect(refused).rejects.toThrow('propose_move_to_project');
+		expect(runGateway).not.toHaveBeenCalled();
+	});
+
 	it('moves one exact document and proves its returned parent and clamped position', async () => {
 		const runGateway = vi.fn(async (_input: Record<string, unknown>) => ({
 			ok: true,

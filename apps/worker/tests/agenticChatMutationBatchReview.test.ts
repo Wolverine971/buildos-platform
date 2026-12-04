@@ -15,6 +15,7 @@ import {
 import { SEMANTIC_COMMISSION_GUIDANCE } from '../src/workers/agentic-chat/provider/review/controls';
 import type { AgenticChatTurnProviderRequestV1 } from '../src/workers/agentic-chat/provider/contracts';
 import {
+	MUTATION_BATCH_REVIEW_SYSTEM_PROMPT,
 	buildMutationBatchReviewRequest,
 	buildMutationBatchRevisionRequest,
 	formatMutationBatchForReview,
@@ -416,6 +417,17 @@ describe('work-type classification policy reaches the reviewer', () => {
 		expect(frozen.outcomes[0]!.requiredFields).toEqual(['name', 'description']);
 		expect(JSON.parse(approved!.canonicalArguments).request_expectation).toEqual(
 			approved!.arguments.request_expectation
+		);
+	});
+
+	// Session 73d19f44 (2026-12-03): the reviewer rejected moves into "Wayne Strategies" because
+	// it has sub-projects, and the user was asked to pick one they never mentioned.
+	it('treats a named parent project as the destination', () => {
+		expect(MUTATION_BATCH_REVIEW_SYSTEM_PROMPT).toContain(
+			'A project the user named is the destination as named, whether or not it has sub-projects'
+		);
+		expect(MUTATION_BATCH_REVIEW_SYSTEM_PROMPT).toContain(
+			'Sub-projects matter only when a call creates a new task or document and the user named no destination'
 		);
 	});
 

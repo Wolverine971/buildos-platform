@@ -5,7 +5,8 @@
 // (`kind: 'read'`, ops ending in `.propose`, never `.set`/`.move`). The two
 // project cards are global surface only: a project chat cannot look up the other
 // project. `propose_document_tree` and `propose_document_changes` work inside one project,
-// so they are project only.
+// so they are project only. `propose_move_to_project` is on both: it moves items out of
+// the chat's project, which only a card (the user's click) may do.
 import type { ChatToolDefinition } from '@buildos/shared-types';
 
 const NOTE_PROPERTY = {
@@ -15,6 +16,42 @@ const NOTE_PROPERTY = {
 } as const;
 
 export const PROPOSAL_TOOL_DEFINITIONS: ChatToolDefinition[] = [
+	{
+		type: 'function',
+		function: {
+			name: 'propose_move_to_project',
+			description:
+				'Propose moving documents or tasks into a DIFFERENT project. A document brings everything nested inside it: for a folder, pass only the folder. Returns a card; nothing moves until the user clicks it. The only way to move a document to another project.',
+			parameters: {
+				type: 'object',
+				properties: {
+					items: {
+						type: 'array',
+						minItems: 1,
+						maxItems: 20,
+						items: {
+							type: 'object',
+							properties: {
+								entity: { type: 'string', enum: ['document', 'task'] },
+								id: { type: 'string' }
+							},
+							required: ['entity', 'id']
+						}
+					},
+					destination_project_id: {
+						type: 'string',
+						description: 'Project UUID to move into, from a read.'
+					},
+					source_project_id: {
+						type: 'string',
+						description: 'Project UUID the items are in now; omit in a project chat.'
+					},
+					reason: NOTE_PROPERTY
+				},
+				required: ['items', 'destination_project_id']
+			}
+		}
+	},
 	{
 		type: 'function',
 		function: {

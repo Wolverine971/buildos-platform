@@ -145,6 +145,7 @@ export function logSourceLabel(log: {
 	external_agent_caller_id?: string | null;
 }): string | null {
 	if (log.external_agent_caller_id) return null;
+	if (log.change_source === 'link_filer') return 'BuildOS';
 	if (log.chat_session_id || log.change_source === 'chat') return 'BuildOS chat';
 	if (log.change_source === 'brain_dump') return 'brain dump';
 	if (log.change_source === 'agent_call') return 'an unnamed agent';

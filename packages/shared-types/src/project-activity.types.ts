@@ -82,7 +82,14 @@ export function projectLogChange(row: { action: string; after_data?: unknown }):
 /**
  * Source of the change - how was this modification made
  */
-export type ProjectLogChangeSource = 'chat' | 'form' | 'brain_dump' | 'api' | 'agent_call';
+export type ProjectLogChangeSource =
+	| 'chat'
+	| 'form'
+	| 'brain_dump'
+	| 'api'
+	| 'agent_call'
+	/** BuildOS filed new work under its plan, milestone or goal (link filer). */
+	| 'link_filer';
 
 /**
  * Who generated the next step

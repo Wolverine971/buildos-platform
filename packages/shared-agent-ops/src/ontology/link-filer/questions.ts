@@ -106,6 +106,7 @@ function buildOne(input: {
 	tree: ProjectTree;
 	items: FilerItem[];
 	shrink: Shrink;
+	includeAims: boolean;
 }): LinkFilerRequest {
 	const { tree, shrink } = input;
 	const byKey = new Map(tree.homes.map((home) => [home.key, home]));
@@ -144,7 +145,7 @@ function buildOne(input: {
 			options[name] = map;
 			asked = true;
 		}
-		if (item.kind === 'task' && milestones.length > 0) {
+		if (input.includeAims && item.kind === 'task' && milestones.length > 0) {
 			const name = aimQuestionKey(item);
 			const criteria: Record<string, string | null> = {};
 			const map: Record<string, LinkFilerOption> = {};
@@ -230,6 +231,8 @@ export function buildLinkFilerRequests(input: {
 	items: readonly FilerItem[];
 	maxRequestBytes?: number;
 	maxItemsPerCall?: number;
+	/** Also ask which milestone each task aims at (default true). The filer skips it until aims ship. */
+	includeAims?: boolean;
 }): LinkFilerRequest[] {
 	const maxBytes = input.maxRequestBytes ?? LINK_FILER_LIMITS.maxRequestBytes;
 	const perCall = input.maxItemsPerCall ?? LINK_FILER_LIMITS.maxItemsPerCall;
@@ -239,9 +242,16 @@ export function buildLinkFilerRequests(input: {
 		{ siblingTitles: false, descriptionChars: 80 }
 	];
 
+	const includeAims = input.includeAims ?? true;
 	const build = (items: FilerItem[]): LinkFilerRequest[] => {
 		for (const shrink of shrinkSteps) {
-			const request = buildOne({ project: input.project, tree: input.tree, items, shrink });
+			const request = buildOne({
+				project: input.project,
+				tree: input.tree,
+				items,
+				shrink,
+				includeAims
+			});
 			if (request.items.length === 0) return [];
 			if (requestBytes(request) <= maxBytes) return [request];
 		}
@@ -251,7 +261,8 @@ export function buildLinkFilerRequests(input: {
 				project: input.project,
 				tree: input.tree,
 				items,
-				shrink: shrinkSteps[shrinkSteps.length - 1]!
+				shrink: shrinkSteps[shrinkSteps.length - 1]!,
+				includeAims
 			});
 			return request.items.length > 0 ? [request] : [];
 		}

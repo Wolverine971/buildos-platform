@@ -2615,9 +2615,11 @@ describe('audit 2026-09-02 context rendering', () => {
 		expect(envelope.systemPrompt).toContain(PROJECT_STRUCTURE_CAPABILITY_LINE);
 		const strategy = envelope.sections.find((item) => item.id === 'operating_strategy');
 		expect(strategy?.content).toContain('one level deep');
-		expect(strategy?.content).toContain(
-			"say chat can't do it yet, never that the product can't"
-		);
+		expect(strategy?.content).toContain("chat can't do it yet (never that the product can't)");
+		// Session 73d19f44 (2026-12-03): the cross-project move card is named, and a missing
+		// tool is said plainly instead of another tool being aimed at the job.
+		expect(strategy?.content).toContain('propose_move_to_project');
+		expect(strategy?.content).toContain('never aim a different tool at it');
 	});
 
 	it('states project structure on the web lane too', () => {

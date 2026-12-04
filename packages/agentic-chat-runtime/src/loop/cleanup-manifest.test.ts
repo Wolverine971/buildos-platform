@@ -353,3 +353,67 @@ describe('cleanup manifest', () => {
 		).toBe(0);
 	});
 });
+
+// Session 73d19f44 (2026-12-03): the "still pending" note printed eight document UUIDs.
+// It names them from this turn's reads now, grouped by what is owed.
+describe('describePendingCleanupItems names documents from the turn reads', () => {
+	const DOCS = Array.from({ length: 6 }, (_, i) => `30000000-0000-4000-8000-00000000000${i + 1}`);
+	const moveExpectation = () =>
+		parseRequestExpectation({
+			outcomes: [
+				{
+					id: 'folder',
+					action: 'move',
+					entity_kind: 'document',
+					target_ids: [DOCS[0]],
+					required_fields: [],
+					minimum_successful_effects: 1
+				},
+				{
+					id: 'children',
+					action: 'move',
+					entity_kind: 'document',
+					target_ids: DOCS.slice(1),
+					required_fields: [],
+					minimum_successful_effects: 5
+				}
+			]
+		})!;
+	const treeRead = (): FastToolExecution => ({
+		toolCall: {
+			id: 'tree',
+			type: 'function',
+			function: { name: 'get_document_tree', arguments: '{}' }
+		},
+		result: {
+			tool_call_id: 'tree',
+			success: true,
+			result: {
+				documents: Object.fromEntries(
+					DOCS.map((id, i) => [
+						id,
+						{ id, title: i === 0 ? 'Instagram folder' : `Post ${i}` }
+					])
+				)
+			}
+		}
+	});
+
+	it('uses titles and groups many items of one kind', () => {
+		const lines = describePendingCleanupItems(
+			buildCleanupManifest({ contract: moveExpectation(), toolExecutions: [treeRead()] })
+		);
+		expect(lines).toEqual([
+			'move 6 documents (“Instagram folder”, “Post 1”, “Post 2” and 3 more)'
+		]);
+		expect(lines.join(' ')).not.toContain(DOCS[0]);
+	});
+
+	it('falls back to the id only when no read named the record', () => {
+		const lines = describePendingCleanupItems(
+			buildCleanupManifest({ contract: moveExpectation(), toolExecutions: [] })
+		);
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain(DOCS[0]);
+	});
+});

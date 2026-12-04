@@ -1,6 +1,13 @@
 // apps/web/src/routes/projects/[id]/project-route-redirects.test.ts
 import { describe, expect, it, vi } from 'vitest';
 
+const consolidation = vi.hoisted(() => ({ root: '' }));
+vi.mock('$lib/supabase/admin', () => ({ createAdminSupabaseClient: () => ({}) }));
+vi.mock('$lib/server/consolidation/consolidation.service', () => ({
+	ConsolidationError: class extends Error {},
+	loadConsolidationView: async () => ({ run: { root_project_id: consolidation.root } })
+}));
+
 import { load as loadClassicProject } from './old/+page.server';
 import { load as loadProjectsOld } from '../../projects-old/[id]/+page.server';
 import { load as loadWorkspace } from '../../workspace/+page.server';
@@ -132,7 +139,9 @@ describe('pages under a project forward into its card on /projects', () => {
 		expect(result.location).toBe(`/projects?open=project:${OTHER_ID}&tool=organize`);
 	});
 
-	it("opens a consolidation run (the chat's review link) inside the card", async () => {
+	it("opens a consolidation run (the chat's review link) in its own project's card", async () => {
+		// The run belongs to another project (this one was combined into it, say).
+		consolidation.root = OTHER_ID;
 		const result = await location(
 			loadConsolidate as never,
 			event(`/projects/${PROJECT_ID}/consolidate/${ITEM_ID}`, {
@@ -142,7 +151,7 @@ describe('pages under a project forward into its card on /projects', () => {
 		);
 		expect(result).toMatchObject({
 			status: 307,
-			location: `/projects?open=project:${PROJECT_ID}&tool=consolidate&run=${ITEM_ID}`
+			location: `/projects?open=project:${OTHER_ID}&tool=consolidate&run=${ITEM_ID}`
 		});
 	});
 });

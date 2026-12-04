@@ -46,6 +46,8 @@
 	import EntityCommentsSection from './EntityCommentsSection.svelte';
 	import EntityModalDetailsDrawer from './EntityModalDetailsDrawer.svelte';
 	import EntityModalHeader from './EntityModalHeader.svelte';
+	import WhereThisSits from './WhereThisSits.svelte';
+	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import ImageAssetsPanel from './ImageAssetsPanel.svelte';
 	import EntityCollaborationAction from './EntityCollaborationAction.svelte';
 	import { PLAN_STATES, type Plan } from '$lib/types/onto';
@@ -104,6 +106,8 @@
 	}
 
 	let { planId, projectId, onClose, onUpdated, onDeleted, onLoaded }: Props = $props();
+	/** Bumped when "Where this sits" changes a link, so the Linked box reloads. */
+	let linksVersion = $state(0);
 
 	let modalOpen = $state(true);
 	let plan = $state<LoadedPlan | null>(null);
@@ -563,6 +567,21 @@
 						}}
 						class="space-y-3 sm:space-y-4"
 					>
+						<ErrorBoundary
+							area="where-this-sits"
+							resetKey={planId}
+							context={{ planId }}
+						>
+							<WhereThisSits
+								{projectId}
+								kind="plan"
+								id={planId}
+								onChanged={() => {
+									linksVersion += 1;
+									handleLinksChanged();
+								}}
+							/>
+						</ErrorBoundary>
 						<Card variant="elevated" class="wt-paper">
 							<CardBody class="space-y-4">
 								<FormField
@@ -840,15 +859,17 @@
 									</button>
 									{#if showLinkedEntities}
 										<div class="pb-3" transition:slide={slideMotion()}>
-											<LinkedEntities
-												sourceId={planId}
-												sourceKind="plan"
-												{projectId}
-												initialLinkedEntities={linkedEntities}
-												onLoaded={handleLinkedEntitiesLoaded}
-												onEntityClick={handleLinkedEntityClick}
-												onLinksChanged={handleLinksChanged}
-											/>
+											{#key linksVersion}
+												<LinkedEntities
+													sourceId={planId}
+													sourceKind="plan"
+													{projectId}
+													initialLinkedEntities={linkedEntities}
+													onLoaded={handleLinkedEntitiesLoaded}
+													onEntityClick={handleLinkedEntityClick}
+													onLinksChanged={handleLinksChanged}
+												/>
+											{/key}
 										</div>
 									{/if}
 								</section>

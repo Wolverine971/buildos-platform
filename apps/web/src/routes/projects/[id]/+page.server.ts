@@ -8,12 +8,16 @@
  * It still answers the questions only it can, before forwarding: no session → sign in;
  * combined into another project → that one; no access → this route's 403 screen (which
  * offers switching accounts); not found → 404; the Workspace → /projects.
- * `?doc=<id>` keeps going to the document's own page, which handles `openPublish`.
+ * `?doc=<id>` opens that document in the card (`open=document:<id>`). `openPublish` (the
+ * public page's "Edit") is not carried; the old page dropped it too.
  */
 import type { PageServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
 import { readMergedProjectDestination } from '$lib/server/projects/merged-project-redirect';
-import { projectPopupLocation } from '$lib/server/projects/project-popup-location';
+import {
+	projectPopupLocation,
+	itemPopupLocation
+} from '$lib/server/projects/project-popup-location';
 import { isValidUUID } from '$lib/utils/operations/validation-utils';
 import { sanitizeLogData } from '$lib/utils/logging-helpers';
 
@@ -28,15 +32,15 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	if (!isValidUUID(id)) throw error(400, 'Invalid project ID');
 
 	// `/projects/{id}?doc={documentId}` is the document deep link that chat entity cards,
-	// session receipts, collaboration notices and the public-page owner bar emit. It goes to
-	// the document page itself; any other query parameters ride along.
+	// session receipts, collaboration notices and the public-page owner bar emit. It opens the
+	// document in the card, in one hop; a malformed id just opens the project.
 	const requestedDocumentId = url.searchParams.get('doc');
 	if (requestedDocumentId !== null) {
 		const remaining = new URLSearchParams(url.searchParams);
 		remaining.delete('doc');
 		const suffix = remaining.size > 0 ? `?${remaining.toString()}` : '';
 		if (isValidUUID(requestedDocumentId))
-			throw redirect(307, `/projects/${id}/documents/${requestedDocumentId}${suffix}`);
+			throw redirect(307, itemPopupLocation('document', requestedDocumentId));
 		throw redirect(307, projectPopupLocation(new URL(`${url.pathname}${suffix}`, url), id));
 	}
 

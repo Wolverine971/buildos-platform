@@ -122,6 +122,18 @@
 		else onClose();
 	}
 
+	/** Organize has planned moves (or a request in flight) that leaving would drop. */
+	export function hasPendingWork(): boolean {
+		return organize?.hasPendingWork() ?? false;
+	}
+
+	/** Leaving now would drop work: ask (Organize shows its question) and say so. */
+	export function blocksLeave(): boolean {
+		if (!hasPendingWork()) return false;
+		organize?.requestClose();
+		return true;
+	}
+
 	const scopeIsFamily = $derived(
 		load.status === 'ready' && load.loaded.kind === 'consolidate'
 			? load.loaded.view.run.project_ids.every(
@@ -141,8 +153,6 @@
 			initialRef={load.loaded.initialRef}
 			initialHistory={tool.kind === 'organize' && tool.history}
 			{onClose}
-			onReopenHistory={() =>
-				onOpenTool({ kind: 'organize', withId: null, ref: null, history: true })}
 		/>
 	{:else}
 		<div class="mx-auto grid w-full max-w-3xl gap-6 px-4 py-6 sm:px-6">

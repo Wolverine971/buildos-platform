@@ -260,7 +260,11 @@ describe('tool surface size report', () => {
 		process.stderr.write(
 			`WEB tool surface: global=${global?.totalChars} project=${project?.totalChars} project_create=${projectCreate?.totalChars}\n`
 		);
-		expect(global?.totalChars).toBeLessThanOrEqual(79_530);
+		// RE-BASELINED 2026-12-03 (move to another project): propose_move_to_project joined
+		// both surfaces. A project chat asked to move a folder into another project and had
+		// only the in-project move (session 73d19f44); the card is the cross-project path.
+		// Description trimmed first. Measured 80,233 chars. Cap at measured + ~0.3%.
+		expect(global?.totalChars).toBeLessThanOrEqual(80_470);
 		// Reviewed 2026-09-05 against the previous signed snapshot: +838 for
 		// contract reference/null handling, +321 for typed task estimates, +396
 		// for get_onto_document_details, +1,190 for link_onto_entities. These
@@ -303,7 +307,10 @@ describe('tool surface size report', () => {
 		// and update_onto_document's edits / section_edits now say how to cut a whole
 		// section. Descriptions trimmed first. Measured 92,238 -> 94,646 chars (+2,408).
 		// Cap at measured + ~0.3%.
-		expect(project?.totalChars).toBeLessThanOrEqual(94_930);
+		// RE-BASELINED 2026-12-03 (move to another project): propose_move_to_project, and
+		// move_document_in_tree now says it cannot leave its project. Measured 94,646 ->
+		// 95,763 chars (+1,117). Cap at measured + ~0.3%.
+		expect(project?.totalChars).toBeLessThanOrEqual(96_050);
 		// Bumped 2026-09-04: 15,250 → 15,700. Measured 15,458 — +426 from the
 		// create_onto_task description work noted above, and +516 already present
 		// on this branch from the control-tool descriptions (declare_turn_contract).

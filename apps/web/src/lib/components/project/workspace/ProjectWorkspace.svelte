@@ -132,6 +132,7 @@
 	import type { ProjectEmoji as ProjectEmojiValue } from '$lib/components/project/emoji/project-emoji';
 	import { takeCardArrival } from '$lib/components/projects/desktop/card-arrival';
 	import ProjectToolPanel from './ProjectToolPanel.svelte';
+	import { setCardLeaveGuard } from '$lib/components/projects/desktop/card-leave-guard';
 	import type {
 		ProjectTool,
 		EmbeddedHost,
@@ -557,13 +558,35 @@
 
 	function openTool(next: ProjectTool) {
 		if (!embedded) return;
+		if (tool && toolPanel?.blocksLeave()) return;
+		const readerPushed = Boolean(readerItem) && page.state.desktopPeekPushed === true;
 		if (readerItem) embedded.onCloseItem();
 		tool = next;
-		if (toolEntry !== null) return;
+		// Closing a reader that pushed its entry steps history back, later: push the tool's
+		// entry once that lands, or the step would land past it and close the tool.
+		if (readerPushed)
+			window.addEventListener('popstate', () => setTimeout(pushToolEntry), { once: true });
+		else pushToolEntry();
+	}
+
+	function pushToolEntry() {
+		if (!tool || toolEntry !== null) return;
 		const depth = (page.state.desktopDepth ?? 0) + 1;
 		pushState('', { ...page.state, cardTool: true, desktopDepth: depth });
 		toolEntry = depth;
 	}
+
+	/** The desktop's link opener hands this open project a link's extras. */
+	export function arrive(params: URLSearchParams) {
+		applyArrivalParams(params);
+		if (params.get('share') === '1') pendingShareOpen = true;
+	}
+
+	// Collapse, another project, a tab: Organize's planned moves are asked about first.
+	$effect(() => {
+		if (!embedded || !tool) return;
+		return setCardLeaveGuard(() => toolPanel?.blocksLeave() ?? false);
+	});
 
 	function closeTool() {
 		tool = null;
@@ -581,6 +604,14 @@
 		const marked = page.state.cardTool === true;
 		untrack(() => {
 			if (marked || toolEntry === null) return;
+			if (toolPanel?.hasPendingWork()) {
+				// Back can't be cancelled: put the entry back and ask about the planned moves.
+				const depth = (page.state.desktopDepth ?? 0) + 1;
+				pushState('', { ...page.state, cardTool: true, desktopDepth: depth });
+				toolEntry = depth;
+				toolPanel.requestClose();
+				return;
+			}
 			toolEntry = null;
 			tool = null;
 		});
@@ -629,6 +660,16 @@
 		const next = embedded.reader;
 		untrack(() => {
 			if (next?.kind === readerItem?.kind && next?.id === readerItem?.id) return;
+			// An item opened over Organize or Consolidate (search, a link): the reader lives
+			// under the tabs, so the tool makes way, unless Organize has moves to ask about.
+			if (next && tool) {
+				if (toolPanel?.blocksLeave()) {
+					embedded?.onCloseItem();
+					return;
+				}
+				tool = null;
+				toolEntry = null;
+			}
 			readerItem = next ? { kind: next.kind, id: next.id } : null;
 		});
 	});
@@ -1055,7 +1096,10 @@
 		// A new tab shows its own content: the reader closes with the switch.
 		const closingReader = Boolean(readerItem) && tab !== activeTab;
 		if (embedded) {
-			if (tool) closeTool();
+			if (tool) {
+				if (toolPanel?.blocksLeave()) return;
+				closeTool();
+			}
 			if (closingReader) embedded.onCloseItem();
 			activeTab = tab;
 			return;

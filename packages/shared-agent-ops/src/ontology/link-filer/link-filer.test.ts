@@ -197,6 +197,16 @@ describe('buildLinkFilerRequests', () => {
 		});
 	});
 
+	it('can skip the aims-at question (the live filer does not use it yet)', () => {
+		const [request] = buildLinkFilerRequests({
+			project,
+			tree,
+			items: [item('task-new', 'task', 'Add the ammo note to Beryl emails')],
+			includeAims: false
+		});
+		expect(Object.keys(request!.questions)).toEqual([homeQuestionKey({ key: 'i1' })]);
+	});
+
 	it('asks nothing (and costs nothing) when a project has no homes', () => {
 		const empty = buildProjectTree({
 			goals: [],

@@ -1731,7 +1731,7 @@ function resolveTimelineRenderMode(
 }
 
 export const PROJECT_STRUCTURE_CAPABILITY_LINE =
-	"- Project structure: a project can sit under one parent project, one level deep (its ⋯ → Move under…). Nesting moves nothing and changes no one's access. Docs and tasks move between projects, and in or out of the Workspace, via Organize. Global chat can propose nesting (propose_project_parent) or combining a whole project into another (propose_project_combine); the user's click on the card runs it. Without a tool for something, say chat can't do it yet, never that the product can't.";
+	"- Project structure: a project can sit under one parent project, one level deep (its ⋯ → Move under…). Nesting moves nothing and changes no one's access. Docs and tasks move between projects with propose_move_to_project: one card, a moving doc brings every doc nested inside it (pass only the folder), and the user's click moves them with Undo. move_document_in_tree only rearranges inside one project. Global chat can also propose nesting (propose_project_parent) or combining a whole project into another (propose_project_combine). When no tool on this turn does what the user asked, never aim a different tool at it: say in one plain sentence that chat can't do it yet (never that the product can't) and where in BuildOS they can, such as the doc's Move button.";
 
 function buildOperatingStrategySection(
 	scaffold: Required<LitePromptScaffoldOptions>,

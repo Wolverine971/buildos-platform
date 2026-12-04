@@ -99,6 +99,7 @@ const FROZEN_TOOL_OPERATION_ROWS_2026_09_04: readonly string[] = Object.freeze([
 	// Added 2026-12-03: rearrange a project's documents on an approve-first card.
 	'propose_document_changes onto.document.changes.propose read',
 	'propose_document_tree onto.document.tree.propose read',
+	'propose_move_to_project onto.project.move.propose read',
 	'propose_project_combine onto.project.combine.propose read',
 	'propose_project_parent onto.project.parent.propose read',
 	'propose_workspace_filing onto.workspace.file.propose read',

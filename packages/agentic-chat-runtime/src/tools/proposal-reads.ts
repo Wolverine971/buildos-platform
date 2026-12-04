@@ -32,6 +32,7 @@ import {
 	PROJECT_PARENT_TOOL_NAME,
 	WORKSPACE_FILE_TOOL_NAME,
 	WORKSPACE_PROJECT_TOOL_NAME,
+	PROJECT_MOVE_TOOL_NAME,
 	type FoldImpactV1,
 	type ProjectCombineProposalPayloadV1,
 	type ProjectParentEffectCode,
@@ -55,7 +56,9 @@ export const AGENTIC_CHAT_PROPOSAL_TOOL_NAMES_V1 = Object.freeze([
 	// Rearranging a project's documents (document-tree-proposal.ts).
 	DOCUMENT_TREE_TOOL_NAME,
 	// Rewriting, creating or archiving several documents (document-changes-proposal.ts).
-	DOCUMENT_CHANGES_TOOL_NAME
+	DOCUMENT_CHANGES_TOOL_NAME,
+	// Moving docs and tasks into another project (project-move-proposal.ts).
+	PROJECT_MOVE_TOOL_NAME
 ] as const);
 
 export function isAgenticChatProposalToolNameV1(value: unknown): boolean {

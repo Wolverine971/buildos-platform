@@ -143,7 +143,11 @@ export function agentKeyForLog(
 	log: Pick<TeamLogRow, 'change_source' | 'external_agent_caller_id'>
 ): string | null {
 	if (log.external_agent_caller_id) return `caller:${log.external_agent_caller_id}`;
-	if (log.change_source === 'agent_call' || log.change_source === 'chat')
+	if (
+		log.change_source === 'agent_call' ||
+		log.change_source === 'chat' ||
+		log.change_source === 'link_filer'
+	)
 		return BUILDOS_AGENT_KEY;
 	return null;
 }

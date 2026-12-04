@@ -34,6 +34,9 @@ import type { ProcessingJob } from '../../lib/supabaseQueue';
 import {
 	filingNote,
 	type FilingForNote,
+	LINK_FILER_BACKFILL_BATCH,
+	LINK_FILER_MAX_ITEMS_PER_RUN,
+	LINK_FILER_NOTE_WINDOW_MS,
 	type PriorDecision,
 	rowTitle,
 	selectItemsToFile
@@ -185,6 +188,44 @@ async function homeLinksOf(db: Db, itemId: string) {
 	});
 }
 
+/**
+ * Queue another run for this project. The queue's dedup index covers pending AND processing jobs,
+ * so the running job's own key (`link_filer:<project>`, or this follow-up key) would swallow the
+ * request: the follow-up key names the job that asks for it, which runs at most one per job.
+ */
+async function queueFollowUp(
+	db: Db,
+	input: { userId: string; projectId: string; parentJobId: string; at: Date; defers?: number }
+): Promise<void> {
+	const { error } = await db.rpc('add_queue_job', {
+		p_user_id: input.userId,
+		p_job_type: 'link_filer',
+		p_metadata: {
+			userId: input.userId,
+			projectId: input.projectId,
+			...(input.defers ? { defers: input.defers } : {})
+		} as unknown as Json,
+		p_priority: 20,
+		p_scheduled_for: input.at.toISOString(),
+		p_dedup_key: `link_filer:${input.projectId}:after:${input.parentJobId}`
+	});
+	if (error) throw new Error(`Could not queue a follow-up run: ${error.message}`);
+}
+
+/** Did a task, plan or milestone land after the run read the project? Then it needs a run too. */
+async function newItemsSince(db: Db, projectId: string, since: string): Promise<boolean> {
+	const counts = await Promise.all(
+		['onto_tasks', 'onto_plans', 'onto_milestones'].map((table) =>
+			db
+				.from(table)
+				.select('id', { count: 'exact', head: true })
+				.eq('project_id', projectId)
+				.gt('created_at', since)
+		)
+	);
+	return counts.some((result: { count: number | null }) => (result.count ?? 0) > 0);
+}
+
 export async function processLinkFilerJob(
 	job: ProcessingJob<LinkFilerJobMetadata>,
 	deps: Partial<LinkFilerDeps> = {}
@@ -242,19 +283,56 @@ export async function processLinkFilerJob(
 	).filter((run) => run.metadata?.projectId === projectId).length;
 	if (runsToday >= DAILY_RUN_CAP) return done('skipped', { reason: 'daily cap' });
 
-	const [graph, decisionsResult] = await Promise.all([
+	// Items made after this moment (minus clock slack) get a follow-up run at the end.
+	const readAt = new Date(now().getTime() - 10_000).toISOString();
+	const [graph, decisionsResult, stateResult] = await Promise.all([
 		loadGraph(db, projectId),
 		db
 			.from('link_filing_decisions')
 			.select('item_kind, item_id, outcome, attempts, updated_at')
+			.eq('project_id', projectId),
+		db
+			.from('link_filer_projects')
+			.select('backfilled_at, backfill_asked')
 			.eq('project_id', projectId)
+			.maybeSingle()
 	]);
 	if (decisionsResult.error)
 		throw new Error(`Could not read past filings: ${decisionsResult.error.message}`);
+	if (stateResult.error)
+		throw new Error(`Could not read the filer's project state: ${stateResult.error.message}`);
 	const decisions = (decisionsResult.data ?? []) as PriorDecision[];
+	// Until the project's backlog is done, every older loose item counts too (in batches).
+	const backfill = !stateResult.data?.backfilled_at;
+	const backfillAskedBefore = Number(stateResult.data?.backfill_asked ?? 0);
+	const markBackfilled = async (askedNow: number) => {
+		const { error } = await db.from('link_filer_projects').upsert(
+			{
+				project_id: projectId,
+				backfilled_at: now().toISOString(),
+				backfill_asked: backfillAskedBefore + askedNow,
+				updated_at: now().toISOString()
+			},
+			{ onConflict: 'project_id' }
+		);
+		if (error) throw new Error(`Could not save the filer's project state: ${error.message}`);
+	};
 	const tree = buildProjectTree(graph);
-	const toFile = selectItemsToFile({ graph, tree, decisions, now: now() });
-	if (toFile.length === 0) return done('nothing_to_file');
+	const candidates = selectItemsToFile({
+		graph,
+		tree,
+		decisions,
+		now: now(),
+		lookbackDays: backfill ? null : undefined
+	});
+	const toFile = candidates.slice(
+		0,
+		backfill ? LINK_FILER_BACKFILL_BATCH : LINK_FILER_MAX_ITEMS_PER_RUN
+	);
+	if (toFile.length === 0) {
+		if (backfill) await markBackfilled(0);
+		return done('nothing_to_file', backfill ? { backfill: true } : {});
+	}
 
 	const origins = await loadChatOrigins(
 		db,
@@ -267,15 +345,13 @@ export async function processLinkFilerJob(
 	if (await chatTurnActive(db, sessions)) {
 		const defers = Number((job.data as { defers?: number })?.defers ?? 0);
 		if (defers < MAX_DEFERS) {
-			const { error } = await db.rpc('add_queue_job', {
-				p_user_id: userId,
-				p_job_type: 'link_filer',
-				p_metadata: { userId, projectId, defers: defers + 1 } as unknown as Json,
-				p_priority: 20,
-				p_scheduled_for: new Date(now().getTime() + DEFER_SECONDS * 1000).toISOString(),
-				p_dedup_key: `link_filer:${projectId}`
+			await queueFollowUp(db, {
+				userId,
+				projectId,
+				parentJobId: job.id,
+				at: new Date(now().getTime() + DEFER_SECONDS * 1000),
+				defers: defers + 1
 			});
-			if (error) throw new Error(`Could not reschedule: ${error.message}`);
 			return done('deferred', { reason: 'chat turn still running' });
 		}
 	}
@@ -298,7 +374,8 @@ export async function processLinkFilerJob(
 	const requests = buildLinkFilerRequests({
 		project: { name: project.name, description: project.description },
 		tree,
-		items
+		items,
+		includeAims: false
 	});
 
 	const runId = crypto.randomUUID();
@@ -309,6 +386,7 @@ export async function processLinkFilerJob(
 	let suggested = 0;
 	let left = 0;
 	let costUsd = 0;
+	let failedCalls = 0;
 
 	const record = async (row: Record<string, unknown>) => {
 		const { error } = await db
@@ -340,6 +418,7 @@ export async function processLinkFilerJob(
 		);
 		costUsd += result.receipt?.costUsd ?? 0;
 		if (!result.ok) {
+			failedCalls += 1;
 			await job.log(
 				`Link filer: model call failed (${result.error}); items stay for next run`
 			);
@@ -354,7 +433,26 @@ export async function processLinkFilerJob(
 				>
 			)[question];
 			const options = request.options[question];
-			if (!answer || answer.type !== 'choice' || !answer.probabilities || !options) continue;
+			if (!answer || answer.type !== 'choice' || !answer.probabilities || !options) {
+				await record({
+					project_id: projectId,
+					user_id: userId,
+					item_kind: item.kind,
+					item_id: item.id,
+					outcome: 'left',
+					policy_version: LINK_FILER_POLICY.version,
+					run_id: runId,
+					attempts: attemptsOf.get(item.id) ?? 1,
+					target_kind: null,
+					target_id: null,
+					confidence: null,
+					probabilities: {},
+					options: {},
+					suggestions: [],
+					edges_written: []
+				});
+				continue;
+			}
 			asked += 1;
 			const probabilities = { ...answer.probabilities };
 			const outcome = decideHome({ probabilities, options, currentHomeId: null });
@@ -382,33 +480,55 @@ export async function processLinkFilerJob(
 				const target = outcome.target;
 				// Someone may have placed it since the run started: never override them.
 				if ((await homeLinksOf(db, item.id)).length > 0) continue;
+				let plan: Awaited<ReturnType<typeof prepareRelationshipMutationPlan>>;
 				try {
-					const plan = await prepareRelationshipMutationPlan({
+					plan = await prepareRelationshipMutationPlan({
 						supabase: db,
 						projectId,
 						entity: { kind: item.kind, id: item.id },
 						connections: [{ kind: target.kind, id: target.id, intent: 'containment' }],
 						options: { mode: 'merge' }
 					});
+				} catch (error) {
+					const message = error instanceof Error ? error.message : String(error);
+					await job.log(
+						`Link filer: could not plan ${item.kind} ${item.id} (${message})`
+					);
+					await record({ ...base, outcome: 'left' });
+					left += 1;
+					continue;
+				}
+				// The write must carry "this item has no home" as its compare-and-swap guard: an
+				// empty expected set. Anything else means a placement appeared (or an old parent
+				// was deleted, which disables the guard): leave it to the person.
+				const expected = plan.entityContainment?.expectedEdges;
+				if (!Array.isArray(expected) || expected.length > 0) continue;
+				// Record first: if the run dies after the write, the item still counts as filed and
+				// is never filed again.
+				const filedRow = {
+					...base,
+					outcome: 'filed',
+					target_kind: target.kind,
+					target_id: target.id,
+					confidence: Math.min(1, Math.max(0, target.p))
+				};
+				await record(filedRow);
+				try {
 					await applyRelationshipMutationPlan({ supabase: db, projectId, plan });
 				} catch (error) {
 					const message = error instanceof Error ? error.message : String(error);
 					await job.log(
 						`Link filer: could not file ${item.kind} ${item.id} (${message})`
 					);
+					// 409: someone placed it a moment ago (the guard held). Either way, not filed.
+					await record({ ...base, outcome: 'left' });
+					left += 1;
 					continue;
 				}
 				const written = (await homeLinksOf(db, item.id)).filter(
 					(edge) => edge.src_id === target.id || edge.dst_id === target.id
 				);
-				await record({
-					...base,
-					outcome: 'filed',
-					target_kind: target.kind,
-					target_id: target.id,
-					confidence: Math.min(1, Math.max(0, target.p)),
-					edges_written: written
-				});
+				await record({ ...filedRow, edges_written: written });
 				const { error: logError } = await db.from('onto_project_logs').insert({
 					project_id: projectId,
 					entity_type: item.kind,
@@ -430,7 +550,12 @@ export async function processLinkFilerJob(
 				if (logError)
 					await job.log(`Link filer: activity log failed (${logError.message})`);
 				filed += 1;
-				if (origin?.sessionId) {
+				// Tell the chat only about items it just made: never post into an old chat.
+				const madeAt = Date.parse(item.createdAt ?? '');
+				const recent =
+					Number.isFinite(madeAt) &&
+					now().getTime() - madeAt <= LINK_FILER_NOTE_WINDOW_MS;
+				if (origin?.sessionId && recent) {
 					const list = notesBySession.get(origin.sessionId) ?? [];
 					list.push({
 						itemKind: item.kind,
@@ -481,10 +606,37 @@ export async function processLinkFilerJob(
 			await job.log(`Link filer: chat note failed (${error.message})`);
 	}
 
+	// More items waiting than one run asks (a big backlog, or a burst): keep going in batches.
+	// The backlog pass is done once a batch reaches the end of the list.
+	const remaining = candidates.length - toFile.length;
+	if (remaining > 0 && !job.signal?.aborted) {
+		await queueFollowUp(db, {
+			userId,
+			projectId,
+			parentJobId: job.id,
+			at: new Date(now().getTime() + 30_000)
+		});
+		await job.log(`Link filer: ${remaining} more items waiting; next batch queued`);
+	} else {
+		// A failed call leaves its items unasked: the backlog isn't done until they are.
+		if (backfill && !job.signal?.aborted && failedCalls === 0) await markBackfilled(asked);
+		if (await newItemsSince(db, projectId, readAt)) {
+			await queueFollowUp(db, {
+				userId,
+				projectId,
+				parentJobId: job.id,
+				at: new Date(now().getTime() + 120_000)
+			});
+			await job.log('Link filer: new items landed during the run; follow-up queued');
+		}
+	}
+
 	await job.log(
 		`Link filer: ${asked} asked, ${filed} filed, ${suggested} suggested, ${left} left loose ($${costUsd.toFixed(5)})`
 	);
 	return done(filed > 0 ? 'filed' : 'nothing_to_file', {
+		...(backfill ? { backfill: true } : {}),
+		remaining,
 		asked,
 		filed,
 		suggested,

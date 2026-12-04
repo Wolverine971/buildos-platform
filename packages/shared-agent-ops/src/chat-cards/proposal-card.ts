@@ -21,6 +21,7 @@ import { PROJECT_COMBINE_CARD_SPEC } from './project-combine-card';
 import { WORKSPACE_FILE_CARD_SPEC, WORKSPACE_PROJECT_CARD_SPEC } from './workspace-card';
 import { DOCUMENT_TREE_CARD_SPEC } from './document-tree-card';
 import { DOCUMENT_CHANGES_CARD_SPEC } from './document-changes-card';
+import { PROJECT_MOVE_CARD_SPEC } from './project-move-card';
 
 export {
 	PROPOSAL_CARD_TTL_MS,
@@ -43,7 +44,9 @@ export const PROPOSAL_CARD_KIND_NAMES = [
 	// Rearrange a project's document tree: new folders and moves, previewed before anything changes.
 	'document_tree',
 	// Rewrite, create or archive several documents at once: every draft is on the card first.
-	'document_changes'
+	'document_changes',
+	// Move docs (with the docs inside them) and tasks into another project: the reader's Move button.
+	'project_move'
 ] as const;
 export type ProposalCardKind = (typeof PROPOSAL_CARD_KIND_NAMES)[number];
 
@@ -157,7 +160,8 @@ export const PROPOSAL_CARD_KINDS = {
 	workspace_file: WORKSPACE_FILE_CARD_SPEC,
 	workspace_project: WORKSPACE_PROJECT_CARD_SPEC,
 	document_tree: DOCUMENT_TREE_CARD_SPEC,
-	document_changes: DOCUMENT_CHANGES_CARD_SPEC
+	document_changes: DOCUMENT_CHANGES_CARD_SPEC,
+	project_move: PROJECT_MOVE_CARD_SPEC
 } as const satisfies Record<ProposalCardKind, AnySpec>;
 
 export function isProposalCardKind(value: unknown): value is ProposalCardKind {
@@ -447,6 +451,8 @@ export {
 	cleanWorkspaceCardText,
 	cleanWorkspaceProjectName,
 	parseWorkspaceItemKeys,
+	parseWorkspaceItems,
+	workspaceItemsForModel,
 	parseWorkspaceFilePayload,
 	parseWorkspaceProjectPayload,
 	workspaceFileDigest,
@@ -520,3 +526,17 @@ export {
 	type DocumentChangesReceiptV1,
 	type DocumentChangesUndoReceiptV1
 } from './document-changes-card';
+export {
+	PROJECT_MOVE_CARD_SPEC,
+	PROJECT_MOVE_TOOL_NAME,
+	PROJECT_MOVE_CHOICES,
+	PROJECT_MOVE_REASON_MAX,
+	parseProjectMovePayload,
+	projectMoveDigest,
+	projectMoveItemsLabel,
+	projectMoveNestedLabel,
+	type ProjectMoveChoice,
+	type ProjectMoveProposalPayloadV1,
+	type ProjectMoveReceiptV1,
+	type ProjectMoveUndoReceiptV1
+} from './project-move-card';

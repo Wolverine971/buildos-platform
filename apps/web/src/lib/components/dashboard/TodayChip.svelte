@@ -18,6 +18,9 @@
 		label: string;
 		/** Muted text after the label, e.g. "3 priorities". */
 		detail?: string;
+		/** Shown instead of label/detail below lg, where the row is tight ("Brief" "5"). */
+		shortLabel?: string;
+		shortDetail?: string;
 		tone?: Tone;
 		/** Overrides the tone's icon color (e.g. the brief's sun). */
 		iconClass?: string;
@@ -45,6 +48,8 @@
 		icon: Icon,
 		label,
 		detail,
+		shortLabel,
+		shortDetail,
 		tone = 'default',
 		iconClass,
 		trailingIcon: TrailingIcon,
@@ -104,12 +109,28 @@
 	{:else}
 		<Icon class={resolvedIconClass} />
 	{/if}
-	<span class="truncate">{label}</span>
-	{#if detail}
-		<span class="truncate font-normal text-muted-foreground">{detail}</span>
+	{#if shortLabel !== undefined}
+		<span class="truncate lg:hidden">{shortLabel}</span>
+		{#if shortDetail}
+			<span class="truncate font-normal text-muted-foreground lg:hidden">{shortDetail}</span>
+		{/if}
+		<span class="truncate max-lg:hidden">{label}</span>
+		{#if detail}
+			<span class="truncate font-normal text-muted-foreground max-lg:hidden">{detail}</span>
+		{/if}
+	{:else}
+		<span class="truncate">{label}</span>
+		{#if detail}
+			<span class="truncate font-normal text-muted-foreground">{detail}</span>
+		{/if}
 	{/if}
 	{#if TrailingIcon}
-		<TrailingIcon class="h-3 w-3 shrink-0 text-muted-foreground" aria-label={trailingLabel} />
+		<TrailingIcon
+			class="h-3 w-3 shrink-0 text-muted-foreground {shortLabel !== undefined
+				? 'max-lg:hidden'
+				: ''}"
+			aria-label={trailingLabel}
+		/>
 	{/if}
 {/snippet}
 

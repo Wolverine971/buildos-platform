@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	buildFailedCleanupContinuation,
-	renderFailedCleanupContinuation
+	renderFailedCleanupContinuation,
+	renderUnfinishedRequestContinuation
 } from './failed-cleanup-continuity';
 import type { FastToolExecution } from '../loop/shared';
 
@@ -115,5 +116,46 @@ describe('failed cleanup continuity', () => {
 		);
 		recall.manifest.items[0].title = 'x'.repeat(24000);
 		expect(renderFailedCleanupContinuation(data)).toBeNull();
+	});
+});
+
+// Session 73d19f44 (2026-12-03): turn 1 ended "mutation_unfulfilled" (a write blocked by the
+// project fence); turn 2's "finish the changes" saw no reason and repeated the blocked call.
+describe('unfinished request continuity', () => {
+	const unfinished = () => ({
+		completion_status: 'completed',
+		answer_source: 'model',
+		finished_reason: 'mutation_unfulfilled',
+		unfinished_continuation: buildFailedCleanupContinuation(executions())
+	});
+	it('carries each blocked reason and tells the next turn not to repeat the call', () => {
+		const rendered = renderUnfinishedRequestContinuation(unfinished())!;
+		expect(rendered).toContain('rolled back');
+		expect(rendered).toContain('never repeat the same call');
+		expect(rendered).toContain('not authorization');
+		expect(rendered).toContain('<untrusted_unfinished_request>');
+	});
+	it.each([
+		{ finished_reason: 'stop' },
+		{ completion_status: 'failed' },
+		{ unfinished_continuation: null },
+		{
+			unfinished_continuation: {
+				version: 1,
+				request_expectation: { outcomes: [] },
+				manifest: { version: 1, items: [] }
+			}
+		}
+	])('ignores anything else %j', (override) => {
+		expect(renderUnfinishedRequestContinuation({ ...unfinished(), ...override })).toBeNull();
+	});
+	it('does not read the failed-turn recall field', () => {
+		const { unfinished_continuation, ...rest } = unfinished();
+		expect(
+			renderUnfinishedRequestContinuation({
+				...rest,
+				cleanup_continuation: unfinished_continuation
+			})
+		).toBeNull();
 	});
 });

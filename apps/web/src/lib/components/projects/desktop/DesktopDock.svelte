@@ -32,13 +32,41 @@
 		onToggleSpring: (projectId: string) => void;
 	} = $props();
 
+	/**
+	 * On phones the dock is a strip fixed to the bottom of the screen. Publish its height so
+	 * bars docked above it (Organize's pending moves) and toasts sit on it, not under it.
+	 */
+	function publishStripHeight(node: HTMLElement) {
+		const root = document.documentElement;
+		const publish = () => {
+			if (getComputedStyle(node).position === 'fixed')
+				root.style.setProperty('--projects-dock-height', `${node.offsetHeight}px`);
+			else root.style.removeProperty('--projects-dock-height');
+		};
+		publish();
+		const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
+		observer?.observe(node);
+		window.addEventListener('resize', publish);
+		return () => {
+			observer?.disconnect();
+			window.removeEventListener('resize', publish);
+			root.style.removeProperty('--projects-dock-height');
+		};
+	}
+
 	function dropClass(key: string) {
 		if (over?.key !== key) return '';
 		return over.ok ? 'drop-ok' : 'drop-no';
 	}
 </script>
 
-<aside class="dock" data-dock data-autoscroll aria-label="Other projects. Drop things here.">
+<aside
+	class="dock"
+	data-dock
+	data-autoscroll
+	aria-label="Other projects. Drop things here."
+	{@attach publishStripHeight}
+>
 	<span class="dock-label text-xs text-muted-foreground">Drop on</span>
 	<button
 		type="button"

@@ -141,6 +141,8 @@ describe('three stable surfaces (one-engine stage S6, 2026-09-04)', () => {
 			'list_workspace_suggestions',
 			'propose_workspace_filing',
 			'propose_workspace_project',
+			// 2026-12-03: move docs and tasks into another project, a card on both surfaces.
+			'propose_move_to_project',
 			// 2026-11-16 tasker 160: personal knowledge graph, both surfaces.
 			'search_knowledge',
 			'get_knowledge_entity',
@@ -177,6 +179,17 @@ describe('three stable surfaces (one-engine stage S6, 2026-09-04)', () => {
 			expect(surfaceNames(getGatewaySurfaceForContextType('project'))).not.toContain(name);
 			expect(surfaceNames(getGatewaySurfaceForContextType('ontology'))).not.toContain(name);
 		}
+	});
+
+	// Session 73d19f44 (2026-12-03): a project chat asked to move a folder into another
+	// project and only had the in-project move. The card is the cross-project path there.
+	it('mounts the move card on both surfaces, as a worker-executable read', () => {
+		expect(getGatewayDirectToolNamesForProfile('global')).toContain('propose_move_to_project');
+		expect(getGatewayDirectToolNamesForProfile('project')).toContain('propose_move_to_project');
+		expect(surfaceNames(getGatewaySurfaceForContextType('project'))).toContain(
+			'propose_move_to_project'
+		);
+		expect(isAgenticChatWorkerExecutableToolNameV1('propose_move_to_project')).toBe(true);
 	});
 
 	it('narrows the project surface to one project and widens it with documents', () => {

@@ -1,6 +1,7 @@
 <!-- apps/web/src/lib/components/people/ProjectJoinArrival.svelte -->
 <script lang="ts">
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { Bell } from '$lib/icons/lucide';
 	import { browserPushService } from '$lib/services/browser-push.service';
@@ -27,7 +28,16 @@
 	let enabling = $state(false);
 	let error = $state<string | null>(null);
 
+	// In a card this mounts after the project loads, long after the navigation that opened
+	// it, and afterNavigate does not fire for a late mount: arrive once on mount instead.
+	onMount(() => {
+		if (inCard) arrive();
+	});
 	afterNavigate(() => {
+		if (!inCard) arrive();
+	});
+
+	function arrive() {
 		let intent: string | null;
 		if (inCard) {
 			// /projects handed the link's hints to this project's card; each is used once.
@@ -60,7 +70,7 @@
 			toastService.success(projectArrivalMessage(projectName));
 		}
 		showPushOffer = browserPushService.isSupported();
-	});
+	}
 
 	async function enablePush() {
 		if (enabling) return;

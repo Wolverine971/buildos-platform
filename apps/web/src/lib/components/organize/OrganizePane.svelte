@@ -1,6 +1,7 @@
 <!-- apps/web/src/lib/components/organize/OrganizePane.svelte -->
 <script lang="ts">
 	import OrganizeTreeRow from './OrganizeTreeRow.svelte';
+	import { sharedWithLine } from './organize-api';
 	import {
 		flattenDocumentTree,
 		pinnedDocumentReason,
@@ -29,6 +30,7 @@
 		onpointerdown: (event: PointerEvent, ref: OrganizeRef) => void;
 	} = $props();
 	const rows = $derived(flattenDocumentTree(project));
+	const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 	const documents = $derived(new Map(project.documents.map((doc) => [doc.id, doc])));
 </script>
 
@@ -36,15 +38,16 @@
 	class="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-ink"
 	aria-label={project.name}
 >
-	<header class="border-b border-border bg-muted/30 p-4">
+	<header class="border-b border-border bg-muted/30 px-4 py-3 sm:p-4">
 		<h2 class="truncate font-semibold text-foreground">{project.name}</h2>
 		<p class="mt-1 text-xs text-muted-foreground">
-			{project.documents.length} docs · {project.tasks.length} tasks{!project.can_write
+			{count(project.documents.length, 'doc')} · {count(project.tasks.length, 'task')}{!project.can_write
 				? ' · Read only'
 				: ''}
 		</p>
 	</header>
-	<div class="max-h-[65vh] min-h-64 overflow-y-auto p-2" data-organize-pane={project.id}>
+	<!-- Phones scroll the page, not a box inside it. -->
+	<div class="p-2 md:max-h-[65vh] md:min-h-64 md:overflow-y-auto" data-organize-pane={project.id}>
 		<div
 			class="mb-2 rounded-md border border-dashed px-3 py-3 text-xs text-muted-foreground {isTarget &&
 			targetParentId === null
@@ -84,7 +87,7 @@
 				/>
 				{#if row.node.id === project.shared_folder_document_id}
 					<li class="px-9 pb-1 text-2xs text-muted-foreground">
-						Shared with {project.shared_with_count ?? '…'} sub-projects
+						{sharedWithLine(project.shared_with_count)}
 					</li>
 				{/if}
 			{/each}

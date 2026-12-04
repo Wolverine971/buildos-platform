@@ -332,6 +332,10 @@ export interface LinkFilerResult {
 	left?: number;
 	runId?: string;
 	costUsd?: number;
+	/** This run was part of the project's one-time pass over older loose items. */
+	backfill?: boolean;
+	/** Items still waiting after this run (a follow-up batch was queued). */
+	remaining?: number;
 }
 
 export interface PickProjectEmojiJobMetadata {

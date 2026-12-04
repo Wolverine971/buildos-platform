@@ -301,9 +301,13 @@ describe('Agentic Chat worker-projected surface budget', () => {
 		// how to cut a whole section. Descriptions trimmed first. Measured project 82 tools
 		// / 99,442 B (+2,512); global unchanged. Jev mounts it only on turns about document
 		// text. Caps at measured + ~0.1%.
+		// RE-BASELINED 2026-12-03 (move to another project): propose_move_to_project joined
+		// the project surface (session 73d19f44: a project chat had only the in-project move),
+		// and move_document_in_tree now says it cannot leave its project. Global stays under
+		// its cap. Project measured 100,657 bytes. Cap at measured + ~0.1%.
 		expect(global.openingBytes).toBeLessThanOrEqual(79_440);
-		expect(project.openingBytes).toBeLessThanOrEqual(99_550);
-		expect(project.admittedBytes).toBeLessThanOrEqual(99_550);
+		expect(project.openingBytes).toBeLessThanOrEqual(100_760);
+		expect(project.admittedBytes).toBeLessThanOrEqual(100_760);
 		expect(projectCreate.admittedBytes).toBeLessThanOrEqual(9_730);
 	});
 

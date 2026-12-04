@@ -173,3 +173,9 @@ export function impactLines(impact: OrganizeImpact): string[] {
 	add(impact.events_to_rebuild, 'old calendar event replaced', 'old calendar events replaced');
 	return lines;
 }
+
+/** "Shared with 1 sub-project" / "Shared with 3 sub-projects" (count still loading: "…"). */
+export function sharedWithLine(count: number | null | undefined): string {
+	if (count === null || count === undefined) return 'Shared with … sub-projects';
+	return `Shared with ${count} sub-project${count === 1 ? '' : 's'}`;
+}

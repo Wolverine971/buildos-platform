@@ -8,6 +8,7 @@
 		excludeId,
 		disabled = false,
 		inline = false,
+		label = 'Choose another project…',
 		onopen,
 		onchoose
 	}: {
@@ -15,6 +16,7 @@
 		disabled?: boolean;
 		/** Expand in the flow (inside a sheet) instead of floating over the page. */
 		inline?: boolean;
+		label?: string;
 		onopen?: () => void;
 		onchoose: (id: string) => void;
 	} = $props();
@@ -72,7 +74,7 @@
 		onclick={() => {
 			open = !open;
 			if (open) onopen?.();
-		}}>Choose another project…</button
+		}}>{label}</button
 	>
 	{#if open && !disabled}
 		<!-- Phones and sheets expand in the flow: a floating panel overflowed the

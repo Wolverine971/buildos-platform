@@ -469,6 +469,23 @@ export class AgenticChatTableMutationAdapter implements AgenticChatMutatingToolP
 }
 
 /**
+ * What the acting model (and, through the cleanup note, the user) reads when a write names
+ * a project other than the one the chat is open on. Plain words plus the tool that can do
+ * the job, so a repair or a later "finish it" turn switches tools instead of retrying.
+ */
+const PROJECT_SCOPE_REDIRECTS: Readonly<Record<string, string>> = {
+	move_document_in_tree:
+		' To move documents to a different project, call propose_move_to_project (a card the user clicks).',
+	move_onto_task:
+		" expected_source_project_id must be the project the task is in now, which is this chat's project."
+};
+
+export function projectScopeMismatchMessage(toolName: string, argument: string): string {
+	// The first sentence is plain on purpose: failure notes quote the start of this message.
+	return `Not changed: this chat can only change the project it is open on, and this named a different one.${PROJECT_SCOPE_REDIRECTS[toolName] ?? ''} (${toolName} ${argument})`;
+}
+
+/**
  * Resolve the project fence a row declares. The turn context and any project
  * argument must agree; a write can never widen past the admitted context.
  */
@@ -515,7 +532,7 @@ function resolveProjectFence(
 		}
 		throw knownFailure(
 			'mutation_project_scope_mismatch',
-			`${input.toolName} ${scope.argument} is outside the admitted turn context`
+			projectScopeMismatchMessage(input.toolName, scope.argument)
 		);
 	}
 	return { projectId: contextProjectId ?? argumentProjectId };

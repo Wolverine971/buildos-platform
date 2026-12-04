@@ -112,7 +112,7 @@
 
 {#if count > 0}
 	<div
-		class="pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+var(--app-bottom-dock,0px))] z-50 flex flex-col gap-2 sm:left-auto sm:right-4 sm:bottom-[calc(1rem+var(--app-bottom-dock,0px))] sm:w-[380px]"
+		class="pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+var(--app-bottom-dock,var(--projects-dock-height,0px)))] z-50 flex flex-col gap-2 sm:left-auto sm:right-4 sm:bottom-[calc(1rem+var(--app-bottom-dock,0px))] sm:w-[380px]"
 		role="region"
 		aria-label="Notification stack"
 	>

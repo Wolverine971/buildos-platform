@@ -53,6 +53,8 @@
 	import EntityCommentsSection from './EntityCommentsSection.svelte';
 	import EntityModalDetailsDrawer from './EntityModalDetailsDrawer.svelte';
 	import EntityModalHeader from './EntityModalHeader.svelte';
+	import WhereThisSits from './WhereThisSits.svelte';
+	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import ImageAssetsPanel from './ImageAssetsPanel.svelte';
 	import type { EntityKind } from './linked-entities/linked-entities.types';
 	import type { ProjectFocus } from '$lib/types/agent-chat-enhancement';
@@ -100,6 +102,8 @@
 	}
 
 	let { milestoneId, projectId, onClose, onUpdated, onDeleted }: Props = $props();
+	/** Bumped when "Where this sits" changes a link, so the Linked box reloads. */
+	let linksVersion = $state(0);
 
 	const STATE_OPTIONS = MILESTONE_STATES.map((state) => ({
 		value: state,
@@ -546,6 +550,21 @@
 						}}
 						class="space-y-3 sm:space-y-4"
 					>
+						<ErrorBoundary
+							area="where-this-sits"
+							resetKey={milestoneId}
+							context={{ milestoneId }}
+						>
+							<WhereThisSits
+								{projectId}
+								kind="milestone"
+								id={milestoneId}
+								onChanged={() => {
+									linksVersion += 1;
+									void loadMilestone({ preserveEdits: true });
+								}}
+							/>
+						</ErrorBoundary>
 						<Card variant="elevated" class="wt-paper">
 							<CardHeader variant="muted" texture="strip">
 								<div class="flex items-center justify-between gap-3">
@@ -862,14 +881,16 @@
 									</button>
 									{#if showLinkedEntities}
 										<div class="pb-3">
-											<LinkedEntities
-												sourceId={milestoneId}
-												sourceKind="milestone"
-												{projectId}
-												onEntityClick={handleLinkedEntityClick}
-												onLinksChanged={() =>
-													loadMilestone({ preserveEdits: true })}
-											/>
+											{#key linksVersion}
+												<LinkedEntities
+													sourceId={milestoneId}
+													sourceKind="milestone"
+													{projectId}
+													onEntityClick={handleLinkedEntityClick}
+													onLinksChanged={() =>
+														loadMilestone({ preserveEdits: true })}
+												/>
+											{/key}
 										</div>
 									{/if}
 								</section>

@@ -13,6 +13,7 @@
 	import { createOrganizePersistence } from './useOrganizePersistence.svelte';
 	import { receiptMessage, type OrganizeReceipt } from './organize-api';
 	import { toastService } from '$lib/stores/toast.store';
+	import { ArrowLeft, CheckSquare, FileText, RefreshCw } from '$lib/icons/lucide';
 	import { createOrganizeDrag } from './useOrganizeDrag.svelte';
 	import {
 		flattenDocumentTree,
@@ -30,8 +31,7 @@
 		relatedProjects = [],
 		initialRef = null,
 		initialHistory = false,
-		onClose,
-		onReopenHistory
+		onClose
 	}: {
 		project: OrganizeProject;
 		secondaryProject?: OrganizeProject | null;
@@ -44,11 +44,14 @@
 		 * the same "discard planned moves?" check a navigation gets.
 		 */
 		onClose?: () => void;
-		/** Inside a card: a saved move's Undo, used after Organize closed, reopens it on History. */
-		onReopenHistory?: () => void;
 	} = $props();
 	/** leaveUrl's stand-in when the card closes Organize (no address to go to). */
 	const CLOSE = 'organize:close';
+
+	/** Planned moves (or a request in flight) that closing would drop. */
+	export function hasPendingWork(): boolean {
+		return moves.length > 0 || persistence.busy || persistence.uncertain;
+	}
 
 	/** Closes Organize in a card, asking first when moves are planned. */
 	export function requestClose() {
@@ -92,6 +95,21 @@
 		preview.projects.find((project) => project.id === moveDestination)
 	);
 	const folders = $derived(destination ? flattenDocumentTree(destination) : []);
+	/** The item the "Move to…" sheet is moving, so the sheet can say what it is. */
+	const moving = $derived.by(() => {
+		if (!moveRef) return null;
+		const source = preview.projects.find((p) => p.id === moveRef!.project_id);
+		const items: { id: string; title: string }[] =
+			moveRef.kind === 'task' ? (source?.tasks ?? []) : (source?.documents ?? []);
+		return items.find((item) => item.id === moveRef!.id)?.title ?? null;
+	});
+	/** The "Applied N moves" toast; History has the same Undo, so opening it clears the toast. */
+	let receiptToast: string | null = null;
+	function openHistory() {
+		if (receiptToast) toastService.remove(receiptToast);
+		receiptToast = null;
+		void persistence.openHistory();
+	}
 	const keyboardProject = $derived(preview.projects[keyboardPane] ?? preview.projects[0]!);
 	const keyboardTargets = $derived(
 		picked?.kind === 'task'
@@ -469,7 +487,7 @@
 		drag.cancel();
 		needsRefresh = true;
 		const historyUrl = `${resolve('/projects/[id]/organize', { id: project.id })}?history=1`;
-		toastService.add({
+		receiptToast = toastService.add({
 			type: 'success',
 			message: receiptMessage(receipt),
 			duration: 10000,
@@ -477,10 +495,9 @@
 				label: 'Undo',
 				onClick: () => {
 					// After leaving Organize this view is gone; reopen it on History.
-					if (destroyed) {
-						if (onReopenHistory) onReopenHistory();
-						else void goto(historyUrl);
-					} else void reviewUndo(receipt.batch_id);
+					// On /projects the desktop opens this link in the project's card.
+					if (destroyed) void goto(historyUrl);
+					else void reviewUndo(receipt.batch_id);
 				}
 			}
 		});
@@ -546,44 +563,69 @@
 
 <div
 	bind:this={root}
-	class="mx-auto max-w-7xl px-3 py-5 sm:px-6"
+	class="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-5"
 	class:select-none={!!drag.active}
-	class:pb-64={moves.length > 0}
+	style:padding-bottom={moves.length
+		? 'calc(var(--app-bottom-dock, 16rem) + 1rem)'
+		: undefined}
 >
-	<header class="mb-5 flex flex-wrap items-start justify-between gap-3">
-		<div>
-			{#if onClose}
-				<button
-					type="button"
-					class="text-sm text-muted-foreground hover:text-foreground"
-					onclick={requestClose}>← {project.name}</button
-				>
-			{:else}
-				<a
-					href={resolve('/projects/[id]', { id: project.id })}
-					class="text-sm text-muted-foreground hover:text-foreground">← {project.name}</a
-				>
-			{/if}
-			<h1 class="mt-2 text-2xl font-semibold tracking-tight text-foreground">Organize</h1>
-			<p class="mt-1 text-sm text-muted-foreground">Plan where your docs and tasks belong.</p>
-		</div>
-		<div class="flex flex-wrap items-center gap-2">
-			<Button variant="outline" disabled={locked} onclick={persistence.openHistory}
-				>History</Button
+	<header class="mb-4 sm:mb-5">
+		{#if onClose}
+			<button
+				type="button"
+				class="inline-flex max-w-full items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+				onclick={requestClose}
+				><ArrowLeft class="h-4 w-4 shrink-0" aria-hidden="true" /><span class="truncate"
+					>{project.name}</span
+				></button
 			>
-			<Button variant="ghost" disabled={locked} onclick={() => refreshProjects()}
-				>Refresh projects</Button
+		{:else}
+			<a
+				href={resolve('/projects/[id]', { id: project.id })}
+				class="inline-flex max-w-full items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+				><ArrowLeft class="h-4 w-4 shrink-0" aria-hidden="true" /><span class="truncate"
+					>{project.name}</span
+				></a
 			>
-			<OrganizeProjectPicker
-				excludeId={project.id}
-				disabled={moves.length > 0 || locked || needsRefresh}
-				onopen={cancelCarry}
-				onchoose={chooseProject}
-			/>
+		{/if}
+		<!-- Phones: title with History and Refresh beside it, the project picker on its own
+		     line. Wider: one row. -->
+		<div class="mt-2 flex flex-wrap items-start gap-x-3 gap-y-3">
+			<div class="min-w-0 flex-1">
+				<h1 class="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+					Organize
+				</h1>
+				<p class="mt-1 text-sm text-muted-foreground">
+					Plan where your docs and tasks belong.
+				</p>
+			</div>
+			<div class="flex shrink-0 items-center gap-2">
+				<Button variant="outline" size="sm" disabled={locked} onclick={openHistory}
+					>History</Button
+				>
+				<Button
+					variant="ghost"
+					size="sm"
+					disabled={locked}
+					onclick={() => refreshProjects()}
+					title="Refresh projects"
+					><RefreshCw class="h-4 w-4 sm:hidden" aria-hidden="true" /><span
+						class="sr-only sm:not-sr-only">Refresh projects</span
+					></Button
+				>
+			</div>
+			<div class="w-full sm:w-auto">
+				<OrganizeProjectPicker
+					excludeId={project.id}
+					disabled={moves.length > 0 || locked || needsRefresh}
+					onopen={cancelCarry}
+					onchoose={chooseProject}
+				/>
+			</div>
 		</div>
 	</header>
 	<p
-		class="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
+		class="mb-4 hidden rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground md:block"
 	>
 		Stage moves between projects, review their impact, then apply the plan. Saved moves are
 		available in History.
@@ -599,7 +641,10 @@
 				>{/each}
 		</div>
 	{/if}
-	<div class="mb-3 flex rounded-lg border border-border p-1 md:hidden" aria-label="Project panes">
+	{#if preview.projects.length > 1}<div
+		class="mb-3 flex rounded-lg border border-border p-1 md:hidden"
+		aria-label="Project panes"
+	>
 		{#each preview.projects as pane, index (pane.id)}<button
 				type="button"
 				class="min-h-11 min-w-0 flex-1 truncate rounded-md px-2 text-sm"
@@ -607,8 +652,8 @@
 				aria-pressed={mobilePane === index}
 				onclick={() => (mobilePane = index)}>{pane.name}</button
 			>{/each}
-	</div>
-	<p class="mb-2 min-h-5 text-sm text-muted-foreground" role="status">
+	</div>{/if}
+	<p class="mb-2 text-sm text-muted-foreground empty:mb-0 md:min-h-5" role="status">
 		{loading ? 'Loading projects…' : persistence.busy ? 'Checking changes…' : message}
 	</p>
 	{#if persistence.error && !persistence.review}<p
@@ -678,7 +723,7 @@
 			</div>
 		{/each}
 		{#if preview.projects.length === 1}<div
-				class="flex min-h-48 items-center justify-center rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"
+				class="hidden min-h-48 items-center justify-center rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground md:flex"
 			>
 				Choose another project to plan moves across projects.
 			</div>{/if}
@@ -701,16 +746,22 @@
 {#if moveRef}
 	<Modal isOpen={true} title="Move to…" size="sm" variant="bottom-sheet" onClose={closeMoveSheet}>
 		<div class="space-y-4 p-4">
-			<OrganizeProjectPicker
-				excludeId={project.id}
-				disabled={moves.length > 0 || locked || needsRefresh}
-				inline
-				onchoose={chooseProject}
-			/>
+			{#if moving}<p
+					class="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-foreground"
+				>
+					{#if moveRef.kind === 'document'}<FileText
+							class="h-4 w-4 shrink-0 text-muted-foreground"
+							aria-hidden="true"
+						/>{:else}<CheckSquare
+							class="h-4 w-4 shrink-0 text-muted-foreground"
+							aria-hidden="true"
+						/>{/if}
+					<span class="min-w-0 truncate font-medium">{moving}</span>
+				</p>{/if}
 			<label class="block text-sm font-medium"
 				>Project
 				<select
-					class="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3"
+					class="mt-1 min-h-11 w-full truncate rounded-md border border-border bg-background pl-3 pr-10"
 					bind:value={moveDestination}
 					onchange={() => (moveParent = '')}
 				>
@@ -719,11 +770,19 @@
 						>{/each}
 				</select>
 			</label>
+			{#if !moves.length && !locked && !needsRefresh}
+				<OrganizeProjectPicker
+					excludeId={project.id}
+					inline
+					label="Not listed? Find another project"
+					onchoose={chooseProject}
+				/>
+			{/if}
 			{#if moveRef.kind === 'document'}
 				<label class="block text-sm font-medium"
 					>Place inside
 					<select
-						class="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3"
+						class="mt-1 min-h-11 w-full truncate rounded-md border border-border bg-background pl-3 pr-10"
 						bind:value={moveParent}
 					>
 						<option value="">Project root</option>

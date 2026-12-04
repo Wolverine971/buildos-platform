@@ -24,6 +24,8 @@
 	- Mobile: Bottom of screen (easier thumb access)
 	- Desktop: Top-right (traditional, out of the way)
 	- Safe area support for notched devices
+	- Phones: sits above a bar docked at the bottom (--app-bottom-dock, e.g. Organize's
+	  pending moves) or the /projects strip (--projects-dock-height)
 -->
 <div
 	data-toast-region
@@ -44,7 +46,11 @@
 		md:gap-3
 	"
 	style="
-		padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+		padding-bottom: max(
+			1rem,
+			env(safe-area-inset-bottom, 0px),
+			calc(0.5rem + var(--app-bottom-dock, var(--projects-dock-height, 0px)))
+		);
 		padding-left: max(1rem, env(safe-area-inset-left, 0px));
 		padding-right: max(1rem, env(safe-area-inset-right, 0px));
 	"

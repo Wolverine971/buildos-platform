@@ -211,3 +211,90 @@ describe('ProjectTeamSection person filter', () => {
 		expect(screen.getByText("Phillip's Claude looked at 2 things")).toBeInTheDocument();
 	});
 });
+
+describe('ProjectTeamSection on phones', () => {
+	beforeEach(() => {
+		localStorage.removeItem('buildos:project-team-open');
+		vi.stubGlobal(
+			'matchMedia',
+			vi.fn((query: string) => ({
+				matches: query.includes('max-width: 639px'),
+				media: query,
+				onchange: null,
+				addEventListener: vi.fn(),
+				removeEventListener: vi.fn(),
+				addListener: vi.fn(),
+				removeListener: vi.fn(),
+				dispatchEvent: vi.fn()
+			}))
+		);
+	});
+
+	async function openTeamRow() {
+		const toggle = await screen.findByRole('button', { name: /Team · 2/ });
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await fireEvent.click(toggle);
+		expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		return toggle;
+	}
+
+	it('starts as one row: faces, head count and who was last here, nothing else', async () => {
+		renderSection();
+		const toggle = await screen.findByRole('button', { name: /Team · 2/ });
+		expect(toggle).toHaveTextContent('No one else has opened it yet');
+		expect(screen.queryByText('Phillip Velayo')).not.toBeInTheDocument();
+		expect(screen.queryByText('You added 3 docs')).not.toBeInTheDocument();
+		expect(screen.queryByText('Venue is booked.')).not.toBeInTheDocument();
+	});
+
+	it('folds what changed since you looked into the row', async () => {
+		const team = payload();
+		team.since = {
+			at: recent(480),
+			edits: 2,
+			windowLimited: false,
+			joined: [],
+			byType: { task: 2 },
+			newComments: 1
+		};
+		team.members[0]!.lastOpenedAt = recent(240);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response(JSON.stringify({ success: true, data: { team } })))
+		);
+		renderSection();
+		const toggle = await screen.findByRole('button', { name: /Team · 2/ });
+		expect(toggle).toHaveTextContent(
+			/2 tasks changed · 1 new comment since you looked · Phillip opened 4 hours ago/
+		);
+	});
+
+	it('opens to one line per person; a person opens to their agents and can filter the feed', async () => {
+		renderSection();
+		await openTeamRow();
+
+		const phil = screen.getByRole('button', { name: /Phillip Velayo/ });
+		expect(phil).toHaveTextContent('not opened');
+		expect(screen.queryByText('Claude')).not.toBeInTheDocument();
+
+		await fireEvent.click(phil);
+		expect(screen.getByText('Claude')).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: "Show only Phillip's activity" }));
+		expect(screen.getByText("Phillip's Claude looked at 2 things")).toBeInTheDocument();
+		expect(screen.queryByText('You added 3 docs')).not.toBeInTheDocument();
+	});
+
+	it('keeps activity and comments closed until tapped, and remembers the row open', async () => {
+		renderSection();
+		await openTeamRow();
+		expect(localStorage.getItem('buildos:project-team-open')).toBe('1');
+
+		await fireEvent.click(screen.getByRole('button', { name: /Recent activity/ }));
+		expect(screen.getByText('You added 3 docs')).toBeInTheDocument();
+
+		expect(screen.queryByText('Venue is booked.')).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: /Comments and updates/ }));
+		expect(screen.getByText('Venue is booked.')).toBeInTheDocument();
+	});
+});

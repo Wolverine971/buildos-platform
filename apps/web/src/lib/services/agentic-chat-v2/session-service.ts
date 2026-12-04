@@ -22,7 +22,10 @@ import {
 import type { ChatHistorySnapshot } from './turn-admission';
 import '$lib/services/agentic-chat/tools/registry/install-loop-catalog';
 import { CONTROL_TOOL_NAMES, isLikelyWriteToolName } from '@buildos/agentic-chat-runtime/loop';
-import { renderFailedCleanupContinuation } from '@buildos/agentic-chat-runtime/context';
+import {
+	renderFailedCleanupContinuation,
+	renderUnfinishedRequestContinuation
+} from '@buildos/agentic-chat-runtime/context';
 import {
 	CHAT_CONTINUITY_EXECUTION_FILTER,
 	isSharedDocumentEditCardRow,
@@ -530,7 +533,9 @@ function projectHistorySnapshotWithLineage(
 	});
 
 	const latestAssistant = orderedMessages.findLast((message) => message.role === 'assistant');
-	const failedCleanupRecall = renderFailedCleanupContinuation(latestAssistant?.metadata);
+	const failedCleanupRecall =
+		renderFailedCleanupContinuation(latestAssistant?.metadata) ??
+		renderUnfinishedRequestContinuation(latestAssistant?.metadata);
 	if (failedCleanupRecall) {
 		historyMessages.push({
 			role: 'system',

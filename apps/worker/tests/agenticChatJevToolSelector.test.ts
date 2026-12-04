@@ -162,6 +162,35 @@ describe('selectJevToolDefinitions', () => {
 		]);
 	});
 
+	// Session 73d19f44 (2026-12-03): "move this folder into project X" scored as a move, and
+	// with only the in-project move mounted the model aimed it at the other project.
+	it('offers the cross-project move card whenever the in-project move is selected', () => {
+		const tools = [
+			'get_document_tree',
+			'get_project_overview',
+			'move_document_in_tree',
+			'propose_move_to_project'
+		].map(tool);
+		const selected = selectJevToolDefinitions(tools, {
+			get_document_tree: 0.1,
+			get_project_overview: 0.1,
+			move_document_in_tree: 0.9,
+			propose_move_to_project: 0.05
+		});
+		expect(selected.map((t) => t.function.name)).toContain('propose_move_to_project');
+		const fromCard = selectJevToolDefinitions(tools, {
+			get_document_tree: 0.1,
+			get_project_overview: 0.1,
+			move_document_in_tree: 0.1,
+			propose_move_to_project: 0.9
+		});
+		expect(fromCard.map((t) => t.function.name)).toEqual([
+			'get_document_tree',
+			'get_project_overview',
+			'propose_move_to_project'
+		]);
+	});
+
 	// The cancel control is admitted only on a turn carrying a pending
 	// commission; once admitted, Jev never scores it away.
 	it('keeps an admitted cancel control whatever Jev scored the writes', () => {

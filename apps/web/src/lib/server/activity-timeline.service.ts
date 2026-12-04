@@ -675,6 +675,9 @@ function resolveLogActor(
 				: log.external_agent_caller_name;
 		return { lane: 'agent', actor: 'external_agent', label };
 	}
+	// BuildOS filed new work on its own (link filer), even when a chat made the item.
+	if (log.change_source === 'link_filer')
+		return { lane: 'system', actor: 'system', label: 'BuildOS' };
 	// BuildOS chat writes through the agent gateway too; its chat session gives it away.
 	if (log.change_source === 'chat' || log.chat_session_id) {
 		return { lane: 'you', actor: 'chat', label: 'BuildOS chat' };

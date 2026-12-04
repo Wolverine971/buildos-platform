@@ -1,6 +1,6 @@
 # BuildOS Database Schema Reference
 
-Complete column listing for all 331 tables, grouped by domain.
+Complete column listing for all 332 tables, grouped by domain.
 
 **Source:** `packages/shared-types/src/database.schema.ts`
 
@@ -27,7 +27,7 @@ For enum values, constraints, and RLS, check migrations in `supabase/migrations/
 - [Daily Briefs](#daily-briefs) (5 tables)
 - [Monitoring & Analytics](#monitoring--analytics) (11 tables)
 - [Web & Webhooks](#web--webhooks) (4 tables)
-- [Other](#other) (96 tables)
+- [Other](#other) (97 tables)
 
 ---
 
@@ -1316,6 +1316,10 @@ accepted_at `string` · client_ip `unknown` · created_at `string` · expires_at
 ### legal_acceptances
 
 acceptance_surface `string` · accepted_at `string` · client_ip `unknown` · created_at `string` · id `string` · intent_id `string` · privacy_version `string` · terms_version `string` · user_agent `string?` · user_id `string`
+
+### link_filer_projects
+
+backfill_asked `number` · backfilled_at `string?` · created_at `string` · project_id `string` · updated_at `string`
 
 ### link_filing_decisions
 

@@ -2,7 +2,13 @@
 <script lang="ts">
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import { blockerMessage, impactLines, movedItemsLine, receiptMessage } from './organize-api';
+	import {
+		blockerMessage,
+		impactLines,
+		movedItemsLine,
+		receiptMessage,
+		sharedWithLine
+	} from './organize-api';
 	import type { createOrganizePersistence } from './useOrganizePersistence.svelte';
 	import type { OrganizeProject, PlannedChange } from './organize-plan';
 	let {
@@ -62,7 +68,7 @@
 								>{change.source_name} → {change.destination_name}{change.child_count
 									? ` · ${change.child_count} child docs move too`
 									: ''}{change.shared_with_count !== null
-									? ` · Shared with ${change.shared_with_count} sub-projects`
+									? ` · ${sharedWithLine(change.shared_with_count)}`
 									: ''}</span
 							>
 						</li>
@@ -110,7 +116,9 @@
 				</p>{/if}
 		</div>
 		{#snippet footer()}
-			<div class="flex flex-wrap justify-end gap-2">
+			<div
+				class="flex gap-2 border-t border-border px-4 pt-3 sm:justify-end sm:px-5 [&>*]:flex-1 sm:[&>*]:flex-none"
+			>
 				<Button
 					variant="ghost"
 					disabled={persistence.busy || persistence.uncertain}
@@ -163,8 +171,8 @@
 					{#each persistence.history as batch (batch.id)}
 						{@const moved = movedItemsLine(batch.moved, batch.moved_count)}
 						<li class="rounded-lg border border-border p-3">
-							<div class="flex flex-wrap items-start justify-between gap-2">
-								<div class="min-w-0">
+							<div class="flex items-start justify-between gap-3">
+								<div class="min-w-0 flex-1">
 									<h3 class="text-sm font-medium">
 										{receiptMessage(batch.receipt)}
 									</h3>
@@ -173,13 +181,17 @@
 										</p>{/if}
 									<p class="mt-1 text-xs text-muted-foreground">
 										<time datetime={batch.created_at}
-											>{new Date(batch.created_at).toLocaleString()}</time
+											>{new Date(batch.created_at).toLocaleString(undefined, {
+												dateStyle: 'medium',
+												timeStyle: 'short'
+											})}</time
 										>{batch.inverse_of ? ' · Reversal' : ''}
 									</p>
 								</div>
 								<Button
 									variant="outline"
 									size="sm"
+									class="shrink-0"
 									disabled={!canUndo ||
 										persistence.busy ||
 										reversed.has(batch.id)}

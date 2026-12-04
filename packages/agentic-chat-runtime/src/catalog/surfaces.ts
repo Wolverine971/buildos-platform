@@ -185,6 +185,10 @@ const GLOBAL_DIRECT_TOOL_NAMES = [
 	'list_workspace_suggestions',
 	'propose_workspace_filing',
 	'propose_workspace_project',
+	// Move docs and tasks into another project (2026-12-03): a card the user clicks. On
+	// both surfaces: a project chat is where the user is looking at the docs to move, and
+	// the card (not a reviewed write) is what lets the change leave the chat's project.
+	'propose_move_to_project',
 	// Personal knowledge graph (2026-11-16, tasker 160): people, companies, websites,
 	// channels and videos the user knows about. The user's own graph, not a project,
 	// so both surfaces carry it. Jev drops these on turns that are not about them.

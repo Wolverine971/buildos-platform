@@ -335,12 +335,9 @@
 		const reader: ReaderItem | null =
 			item.kind === 'project' ? null : { kind: item.kind, id: item.id };
 		if (desktop?.openAt(item.project_id, reader)) return true;
-		// A project's page is its card here now (/projects/<id> forwards to this page), so
-		// there is nowhere else to send it: going there would come straight back.
-		toastService.add({
-			type: 'info',
-			message: 'That project isn’t on your Workspace. Ask its owner to add you.'
-		});
+		// Only before the desktop has mounted. A project's page is its card here now
+		// (/projects/<id> forwards to this page), so there is nowhere else to send it.
+		toastService.add({ type: 'info', message: 'Still loading. Try that again in a moment.' });
 		return false;
 	}
 
@@ -1144,7 +1141,14 @@
 			class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
 			data-zoom-still
 		>
-			<div class="min-w-0 space-y-1">
+			<!-- Phones with a project open: the title steps aside (the card's own path says
+			     Workspace) and the Today chips take its place, beside Calendar and New. -->
+			<div
+				class={[
+					'min-w-0 space-y-1',
+					activeTab === 'overview' && desktopCardOpen && 'max-lg:sr-only'
+				]}
+			>
 				<div class="flex items-center gap-2.5">
 					<h1 class="text-2xl font-medium text-foreground">
 						{activeTab === 'overview' ? 'Workspace' : 'Ontology graph'}
@@ -1216,7 +1220,10 @@
 							pendingInvites={data.pendingInvites ?? []}
 							onrefresh={refreshToday}
 							bind:modalOpen={todayModalOpen}
-							class="col-span-full lg:col-span-1 lg:col-start-2 lg:row-start-1"
+							compact={desktopCardOpen}
+							class={desktopCardOpen
+								? 'col-start-1 row-start-1 lg:col-start-2'
+								: 'col-span-full lg:col-span-1 lg:col-start-2 lg:row-start-1'}
 						/>
 					</ErrorBoundary>
 				{/if}
@@ -1685,7 +1692,7 @@
 				onOpen={(item) => {
 					const reader =
 						item.kind === 'project' ? null : { kind: item.kind, id: item.id };
-					if (!api.openAt(item.project_id, reader)) openFound(item);
+					api.openAt(item.project_id, reader);
 				}}
 				onSaveNote={(text) => void saveSearchAsNote(text)}
 			/>

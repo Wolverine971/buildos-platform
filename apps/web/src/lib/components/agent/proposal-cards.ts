@@ -45,6 +45,7 @@ import {
 	type DocumentTreeProposalPayloadV1,
 	type WorkspaceCardChoice,
 	type WorkspaceFileProposalPayloadV1,
+	type ProjectMoveProposalPayloadV1,
 	type WorkspaceProjectProposalPayloadV1
 } from '@buildos/shared-agent-ops/chat-cards/proposal-card';
 import type { ActivityEntry, ThinkingBlockMessage, UIMessage } from './agent-chat.types';
@@ -494,6 +495,14 @@ export function proposalCardTitle(card: ProposalCardEnvelopeV1, payload: unknown
 				? `“${file.items[0]!.title}”`
 				: plural(file.items.length, 'item');
 		return `File ${what} into ${file.target.name}`;
+	}
+	if (card.kind === 'project_move') {
+		const move = payload as ProjectMoveProposalPayloadV1;
+		const what =
+			move.items.length === 1
+				? `“${move.items[0]!.title}”`
+				: plural(move.items.length, 'item');
+		return `Move ${what} to ${move.target.name}`;
 	}
 	if (card.kind === 'workspace_project') {
 		const start = payload as WorkspaceProjectProposalPayloadV1;

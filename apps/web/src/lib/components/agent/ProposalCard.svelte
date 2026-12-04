@@ -39,6 +39,7 @@
 		type ProposalCardResolutionV1,
 		type ProposalCardUndoV1,
 		type WorkspaceFileProposalPayloadV1,
+		type ProjectMoveProposalPayloadV1,
 		type WorkspaceProjectProposalPayloadV1
 	} from '@buildos/shared-agent-ops/chat-cards/proposal-card';
 	import type { ProjectParentProposalPayloadV1 } from '@buildos/shared-agent-ops/chat-cards/project-parent-card';
@@ -117,6 +118,9 @@
 	);
 	const startCard = $derived(
 		card.kind === 'workspace_project' ? (payload as WorkspaceProjectProposalPayloadV1) : null
+	);
+	const moveCard = $derived(
+		card.kind === 'project_move' ? (payload as ProjectMoveProposalPayloadV1) : null
 	);
 
 	const tree = $derived(
@@ -206,7 +210,7 @@
 	// The main button: what it sends and what it says.
 	const combineBlocked = $derived(combine ? combineBlockedReason(combine, memberChoice) : null);
 	const mainChoice = $derived<ProposalCardChoice | null>(
-		nest || fileCard || startCard
+		nest || fileCard || startCard || moveCard
 			? 'apply'
 			: changes
 				? (changesMain?.selected ?? 0) > 0
@@ -223,6 +227,7 @@
 				: 'Take it out';
 		if (fileCard) return fileCard.items.length === 1 ? 'File it' : 'File them';
 		if (startCard) return 'Start the project';
+		if (moveCard) return `Move to ${moveCard.target.name}`;
 		if (tree) return treeActions?.main?.label ?? 'Move documents';
 		if (changes) return changesMain?.label ?? 'Save changes';
 		if (!combine) return 'Apply';
@@ -238,13 +243,15 @@
 				: 'Taking it out…'
 			: fileCard
 				? 'Filing…'
-				: startCard
-					? 'Starting…'
-					: tree
-						? 'Rearranging…'
-						: changes
-							? 'Saving…'
-							: 'Combining…'
+				: moveCard
+					? 'Moving…'
+					: startCard
+						? 'Starting…'
+						: tree
+							? 'Rearranging…'
+							: changes
+								? 'Saving…'
+								: 'Combining…'
 	);
 	const locked = $derived(busy !== null || turnActive);
 	const hint = $derived.by(() => {
@@ -452,7 +459,7 @@
 	<header class="flex items-start gap-2.5 px-3 pt-3">
 		{#if card.kind === 'project_combine'}
 			<GitMerge class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-		{:else if card.kind === 'workspace_file'}
+		{:else if card.kind === 'workspace_file' || card.kind === 'project_move'}
 			<FolderInput class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
 		{:else if card.kind === 'workspace_project'}
 			<FolderPlus class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
@@ -493,6 +500,15 @@
 			nestedDocuments={fileCard.nested_documents}
 			destination={fileCard.target.name}
 			note={fileCard.reason}
+			{uid}
+		/>
+	{:else if moveCard}
+		<WorkspaceProposalBody
+			items={moveCard.items}
+			nestedDocuments={moveCard.nested_documents}
+			source={moveCard.source.name}
+			destination={moveCard.target.name}
+			note={moveCard.reason}
 			{uid}
 		/>
 	{:else if startCard}

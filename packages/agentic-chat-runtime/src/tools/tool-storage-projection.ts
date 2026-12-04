@@ -73,6 +73,7 @@ export const AGENTIC_CHAT_TOOL_STORAGE_CLASSES_V1: Readonly<
 	propose_document_changes: 'workspace',
 	propose_workspace_filing: 'workspace',
 	propose_workspace_project: 'workspace',
+	propose_move_to_project: 'workspace',
 	list_workspace_suggestions: 'workspace',
 	// The user's own knowledge graph rows (their contacts, research, cited facts).
 	search_knowledge: 'workspace',

@@ -57,6 +57,8 @@
 		modalOpen?: boolean;
 		/** Placement of the chip line inside the parent grid. */
 		class?: string;
+		/** Below lg, short chip labels: the row shares its line with Calendar and New. */
+		compact?: boolean;
 	};
 
 	let {
@@ -65,7 +67,8 @@
 		pendingInvites = [],
 		onrefresh,
 		modalOpen = $bindable(false),
-		class: className = ''
+		class: className = '',
+		compact = false
 	}: Props = $props();
 
 	const performance = createDashboardPerformanceTracker({ enabled: browser });
@@ -331,6 +334,7 @@
 	>
 		<DashboardBriefWidget
 			{user}
+			{compact}
 			onviewbrief={handleViewBrief}
 			onpreloadbrief={preloadBriefModals}
 		/>

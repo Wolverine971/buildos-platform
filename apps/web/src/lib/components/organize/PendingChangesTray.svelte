@@ -2,6 +2,7 @@
 <script lang="ts">
 	import Button from '$lib/components/ui/Button.svelte';
 	import type { PlannedChange } from './organize-plan';
+	import { sharedWithLine } from './organize-api';
 	let {
 		changes,
 		busy = false,
@@ -20,20 +21,26 @@
 		onclear: () => void;
 	} = $props();
 
-	// While docked at the bottom, publish the tray's height so floating layers
-	// (the notification stack) sit above it instead of covering Review changes.
+	// While docked at the bottom, publish how much of the screen the tray covers (its own
+	// height plus the project strip it sits on, on phones) so floating layers (the
+	// notification stack) sit above it and the page can scroll its last rows clear of it.
 	let tray = $state<HTMLElement | null>(null);
 	$effect(() => {
 		const element = tray;
 		if (!changes.length || !element) return;
 		const root = document.documentElement;
 		const publish = () =>
-			root.style.setProperty('--app-bottom-dock', `${element.offsetHeight + 8}px`);
+			root.style.setProperty(
+				'--app-bottom-dock',
+				`${Math.max(0, Math.round(window.innerHeight - element.getBoundingClientRect().top)) + 8}px`
+			);
 		publish();
 		const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
 		observer?.observe(element);
+		window.addEventListener('resize', publish);
 		return () => {
 			observer?.disconnect();
+			window.removeEventListener('resize', publish);
 			root.style.removeProperty('--app-bottom-dock');
 		};
 	});
@@ -41,9 +48,9 @@
 
 <section
 	bind:this={tray}
-	class="z-30 rounded-xl border border-border bg-card p-3 shadow-ink-strong sm:p-4 {changes.length
-		? 'fixed bottom-2 left-3 right-3 mx-auto max-w-7xl'
-		: 'mt-4'}"
+	class="z-[45] rounded-xl border border-border bg-card p-3 shadow-ink-strong sm:p-4 {changes.length
+		? 'fixed bottom-[calc(0.5rem+var(--projects-dock-height,0px))] left-3 right-3 mx-auto max-w-7xl'
+		: 'mt-4 hidden md:block'}"
 	aria-label="Pending changes"
 >
 	<div class="flex flex-wrap items-center justify-between gap-2">
@@ -89,7 +96,7 @@
 								? 'doc moves'
 								: 'docs move'} too{/if}
 						{#if change.shared_with_count !== null}
-							· Shared with {change.shared_with_count} sub-projects{/if}
+							· {sharedWithLine(change.shared_with_count)}{/if}
 						{#if change.scheduled}
 							· Calendar changes need review{/if}
 					</p>
@@ -97,7 +104,7 @@
 			{/each}
 		</ol>
 	{/if}
-	<p class="mt-2 text-xs text-muted-foreground">
+	<p class="mt-2 text-xs text-muted-foreground {changes.length ? 'hidden sm:block' : ''}">
 		Changes are staged until you review their impact and apply them. Saved moves can be undone
 		from History.
 	</p>

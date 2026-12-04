@@ -25,6 +25,10 @@
 		return false;
 	}
 	export function openChat() {}
+	let arrived = $state('');
+	export function arrive(params: URLSearchParams) {
+		arrived = params.toString();
+	}
 </script>
 
 {@render crumb?.()}
@@ -33,4 +37,5 @@
 {#if embedded?.reader}<p data-testid="view-reader">
 		{embedded.reader.kind}:{embedded.reader.id}
 	</p>{/if}
+{#if arrived}<p data-testid="view-arrived">{arrived}</p>{/if}
 <section aria-label="Nested projects">{@render nested?.()}</section>

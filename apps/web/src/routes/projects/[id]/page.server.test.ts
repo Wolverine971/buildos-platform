@@ -273,7 +273,7 @@ describe('projects/[id] +page.server load (forwards to the project card)', () =>
 		await expect(load(event)).rejects.toMatchObject({ status: 307, location: '/projects' });
 	});
 
-	it('routes ?doc= deep links to the document page before any read', async () => {
+	it('opens ?doc= deep links in the card reader before any read', async () => {
 		const documentId = '22222222-2222-4222-8222-222222222222';
 		const { event, operations } = createHarness({
 			pathname: `/projects/${PROJECT_ID}?doc=${documentId}&openPublish=true`
@@ -281,7 +281,7 @@ describe('projects/[id] +page.server load (forwards to the project card)', () =>
 
 		await expect(load(event)).rejects.toMatchObject({
 			status: 307,
-			location: `/projects/${PROJECT_ID}/documents/${documentId}?openPublish=true`
+			location: `/projects?open=document:${documentId}`
 		});
 		expect(operations).toEqual([]);
 	});

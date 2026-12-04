@@ -356,6 +356,8 @@ function workerReadOpForToolName(toolName: string): string {
 		list_workspace_suggestions: 'onto.workspace.suggestions.list',
 		propose_workspace_filing: 'onto.workspace.file.propose',
 		propose_workspace_project: 'onto.workspace.project.propose',
+		// Move docs and tasks into another project (2026-12-03): a card, never a write op.
+		propose_move_to_project: 'onto.project.move.propose',
 		// Personal knowledge graph (tasker 160): its own op namespace, not onto.*.
 		search_knowledge: 'knowledge.search',
 		get_knowledge_entity: 'knowledge.get',
