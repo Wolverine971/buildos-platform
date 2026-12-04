@@ -80,3 +80,11 @@ export function withoutArrival(url: URL): URL {
 	}
 	return url;
 }
+
+/**
+ * Extras the desktop hands a card it opens itself: zooming out of a project inside another
+ * lands on the parent's Nested projects (`view=nested`), where the project you left sits.
+ */
+export function handCardArrival(projectId: string, entries: Record<string, string>) {
+	pending = { projectId, params: new URLSearchParams(entries) };
+}

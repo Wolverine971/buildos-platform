@@ -1,3 +1,5 @@
+<!-- docs/reports/ontology-graph-integrity-2026-12-03.md -->
+
 # Project graph integrity after the link cleanup
 
 BuildOS production · December 3, 2026, 4:20 p.m. Eastern · Read-only review
@@ -6,18 +8,18 @@ BuildOS production · December 3, 2026, 4:20 p.m. Eastern · Read-only review
 
 ## Verified in production
 
-| Check | Result |
-| --- | ---: |
-| Links with a missing endpoint | 0 |
-| Links with an endpoint belonging to a different project | 0 |
-| Links to retired template or output kinds | 0 |
-| Exact duplicate groups or self-links | 0 |
-| Tasks or plans with multiple canonical homes | 0 |
-| Plan or milestone with both a nested parent and a competing hierarchy parent | 0 |
-| Opposing home and support/target links covered by the cleanup | 0 |
-| Task/document pairs with both a workspace link and a reference | 0 |
-| Nodes in a cycle in the same-kind nesting and ordering checks below | 0 |
-| Links with at least one existing, soft-deleted endpoint | 147 |
+| Check                                                                        | Result |
+| ---------------------------------------------------------------------------- | -----: |
+| Links with a missing endpoint                                                |      0 |
+| Links with an endpoint belonging to a different project                      |      0 |
+| Links to retired template or output kinds                                    |      0 |
+| Exact duplicate groups or self-links                                         |      0 |
+| Tasks or plans with multiple canonical homes                                 |      0 |
+| Plan or milestone with both a nested parent and a competing hierarchy parent |      0 |
+| Opposing home and support/target links covered by the cleanup                |      0 |
+| Task/document pairs with both a workspace link and a reference               |      0 |
+| Nodes in a cycle in the same-kind nesting and ordering checks below          |      0 |
+| Links with at least one existing, soft-deleted endpoint                      |    147 |
 
 The 147 links preserve relationships when an archived or soft-deleted item is restored. Keep them. The cycle check covered task dependencies, same-kind ordering through `precedes`, `enabled` and `led_to`, and task, plan, milestone and document nesting. The scope was the project link graph. Knowledge facts, JSON document trees and historical backup rows are separate representations.
 
@@ -27,12 +29,12 @@ The cleanup backup held 2,266 edges, including nine retired-kind links and 18 ta
 
 All six existed with these names and endpoint kinds before the cleanup. Both endpoints of every link are current and unarchived.
 
-| Stored link | Count | Effect in the current reader |
-| --- | ---: | --- |
-| Task → `supports_goal` → milestone | 2 | The shared reader returns `other`. The standard name for a task aiming at a milestone is `targets_milestone`. Check the intended relationship before relabeling. |
-| Goal → `supports_goal` → goal | 1 | The shared reader returns `other` because goal support currently accepts tasks and plans as supporters. Decide whether goal-to-goal support is a product concept. |
-| Task → `supports_goal` → document and document → `supports_goal` → goal | 2 | The shared reader recognizes document use from the endpoint kinds. A consumer filtering on the stored name can interpret these differently. |
-| Task → `has_document` → document | 1 | The shared reader recognizes document use. The task workspace uses `task_has_document`, and this pair has no such row. Check whether the document should appear in the workspace or remain a reference. |
+| Stored link                                                             | Count | Effect in the current reader                                                                                                                                                                            |
+| ----------------------------------------------------------------------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Task → `supports_goal` → milestone                                      |     2 | The shared reader returns `other`. The standard name for a task aiming at a milestone is `targets_milestone`. Check the intended relationship before relabeling.                                        |
+| Goal → `supports_goal` → goal                                           |     1 | The shared reader returns `other` because goal support currently accepts tasks and plans as supporters. Decide whether goal-to-goal support is a product concept.                                       |
+| Task → `supports_goal` → document and document → `supports_goal` → goal |     2 | The shared reader recognizes document use from the endpoint kinds. A consumer filtering on the stored name can interpret these differently.                                                             |
+| Task → `has_document` → document                                        |     1 | The shared reader recognizes document use. The task workspace uses `task_has_document`, and this pair has no such row. Check whether the document should appear in the workspace or remain a reference. |
 
 I would review the two task-to-milestone links first, then the task workspace document. All six have valid endpoints, so no structural repair or bulk rerun is indicated. [Shared link interpretation](../../packages/shared-agent-ops/src/ontology/link-meaning.ts) · [Task workspace document reader](../../apps/web/src/routes/api/onto/tasks/task-document-helpers.ts)
 

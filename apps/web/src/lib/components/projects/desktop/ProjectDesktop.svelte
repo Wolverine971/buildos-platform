@@ -41,10 +41,18 @@
 	import DesktopHoverCard from './DesktopHoverCard.svelte';
 	import DesktopDock from './DesktopDock.svelte';
 	import DesktopArrangeMenu from './DesktopArrangeMenu.svelte';
-	import DesktopFolderSheet from './DesktopFolderSheet.svelte';
+	import DesktopFolderPanel from './DesktopFolderPanel.svelte';
 	import DesktopProjectCard, { type CardTab } from './DesktopProjectCard.svelte';
 	import DesktopProjectView from './DesktopProjectView.svelte';
-	import { withoutArrival } from './card-arrival';
+	import { handCardArrival, withoutArrival } from './card-arrival';
+	import { warmProjectWorkspaceData } from '$lib/components/project/workspace/workspace-data';
+	import {
+		canZoom,
+		findTile,
+		projectsZoom,
+		shown,
+		type ProjectsZoomDirection
+	} from './projects-zoom';
 	import type { ReaderItem } from './reader-model';
 	import DesktopMovePopover, {
 		type PickerOption,
@@ -113,7 +121,8 @@
 		emptyTiles,
 		titleFor,
 		onContentMoved,
-		looseCount = null
+		looseCount = null,
+		onCardShown
 	}: {
 		/** Everything the viewer can see; the rules and folders need the whole family. */
 		projects: readonly ProjectListSummary[];
@@ -141,6 +150,11 @@
 		onContentMoved?: (event: ContentMoved) => void;
 		/** Loose items in the Workspace, for the phone's Workspace / Projects switch. */
 		looseCount?: number | null;
+		/**
+		 * The project on screen changed (null: back on the grid). It follows the address
+		 * through a zoom, so the page hides and shows its own parts in the same frame.
+		 */
+		onCardShown?: (projectId: string | null) => void;
 	} = $props();
 
 	const isWorkspace = (project: ProjectListSummary) => project.kind === 'workspace';
@@ -204,7 +218,7 @@
 	let completedOpen = $state(false);
 	/** List view: projects whose rows show the projects inside them. */
 	const expandedFolders = new SvelteSet<string>();
-	/** Icons view: the folder opened as a sheet over the grid. */
+	/** Icons view: the folder opened in place on the grid (the tiles below make room). */
 	let folderId = $state<string | null>(null);
 	/** Nested rows revealed by opening a project's row unfold one by one. */
 	const revealIn =
@@ -351,7 +365,11 @@
 
 	// ---------- Open card (shallow history) ----------
 
-	const openId = $derived(page.state.desktopCard ?? null);
+	// The address says which project is open; what's on screen follows it through a zoom
+	// (zoomTo below), so Back, Forward, links and clicks all glide the same way.
+	const wantedId = $derived(page.state.desktopCard ?? null);
+	let shownId = $state<string | null>(untrack(() => page.state.desktopCard ?? null));
+	const openId = $derived(shownId);
 	// A project you can open that isn't a tile here (an admin opening someone's project from
 	// a link): its card still opens, named by its own view once that loads.
 	let outside = $state.raw<ProjectListSummary | null>(null);
@@ -432,7 +450,10 @@
 		if (drag.swallowsClick()) return;
 		hover = null;
 		clearHoverTimer();
-		if (id === openId) return;
+		if (id === wantedId) {
+			if (openId !== id) void zoomTo(id);
+			return;
+		}
 		pushState(urlFor(`project:${id}`), {
 			...page.state,
 			desktopCard: id,
@@ -444,7 +465,9 @@
 
 	// ---------- Reader (shallow history) ----------
 
-	const peek = $derived(openId ? (page.state.desktopPeek ?? null) : null);
+	// The reader's item belongs to the address's project: while the screen is still zooming
+	// toward it, the card on screen doesn't take it.
+	const peek = $derived(openId && openId === wantedId ? (page.state.desktopPeek ?? null) : null);
 	let readerReload = $state(0);
 	let cardApi = $state<{ handleKey: (event: KeyboardEvent) => boolean } | null>(null);
 
@@ -532,7 +555,11 @@
 	}
 
 	function closeCard() {
-		if (!openId) return;
+		if (!wantedId) {
+			// The address is already on the grid; only the screen lagged behind it.
+			if (openId) void zoomTo(null);
+			return;
+		}
 		restoreFocusTo = openId;
 		manualSprung = new Set();
 		const depth = page.state.desktopDepth ?? 0;
@@ -552,36 +579,174 @@
 	 */
 	export function openAt(projectId: string, item: ReaderItem | null = null): boolean {
 		if (!index.byId.has(projectId)) outside = outsideProject(projectId);
-		if (openId !== projectId) openCard(projectId);
+		if (wantedId !== projectId) openCard(projectId);
 		if (item) void tick().then(() => openItem(item));
 		return true;
 	}
 
-	// Opening lifts the card to the top of the screen so it and the dock fit;
-	// closing returns focus to the tile it came from.
-	$effect(() => {
-		const id = openId;
-		void tick().then(() => {
-			if (id !== openId) return;
-			if (id && openedEl) {
-				// The glide is asked for here: the page no longer smooth-scrolls by default.
-				openedEl.scrollIntoView({
-					block: 'start',
-					behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-						? 'auto'
-						: 'smooth'
-				});
-				openedEl.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
-			} else if (!id && (gridOpener || restoreFocusTo)) {
-				const tile = gridOpener?.isConnected
-					? gridOpener
-					: root?.querySelector<HTMLElement>(`[data-tile-id="${restoreFocusTo}"]`);
-				gridOpener = null;
-				restoreFocusTo = null;
-				tile?.focus({ preventScroll: false });
+	// ---------- Zoom ----------
+
+	/** What was pressed last (a tile, a row, a dock item), for the zoom to grow out of. */
+	let press: { id: string; element: HTMLElement; at: number } | null = null;
+	/** Where the grid was scrolled when a project opened over it, to land back there. */
+	let gridScroll = 0;
+	let zoomSeq = 0;
+
+	/** Pressing anything that opens a project starts reading it, so the zoom lands on it. */
+	function pressCapture(event: PointerEvent | MouseEvent) {
+		const target = event.target instanceof Element ? event.target : null;
+		const element = target?.closest<HTMLElement>('[data-zoom-open]');
+		const id = element?.dataset.zoomOpen;
+		if (!element || !id || !root?.contains(element)) return;
+		press = { id, element, at: Date.now() };
+		const project = index.byId.get(id);
+		// A mouse press is nearly always a click to come; a finger on a tile is as often the start
+		// of a scroll, so touch starts reading on the tap itself (the zoom waits a moment for it).
+		const willOpen =
+			event.type === 'click' ||
+			((event as PointerEvent).pointerType === 'mouse' && event.button === 0);
+		if (willOpen && project && !isWorkspace(project)) warmProjectWorkspaceData(id);
+	}
+
+	const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+	function directionOf(prev: string | null, next: string | null): ProjectsZoomDirection {
+		if (!prev) return 'in';
+		if (!next) return 'out';
+		const nextProject = index.byId.get(next) ?? null;
+		const prevProject = index.byId.get(prev) ?? null;
+		if (nextProject?.parent_project_id === prev) return 'in';
+		if (prevProject?.parent_project_id === next) return 'out';
+		return 'across';
+	}
+
+	/** Put the screen where the arriving view belongs: a project at the top, the grid back where it was. */
+	function settleScroll(next: string | null, prev: string | null) {
+		if (next) {
+			window.scrollTo({ top: 0, behavior: 'instant' });
+			return;
+		}
+		window.scrollTo({ top: gridScroll, behavior: 'instant' });
+		const tile = prev ? findTile(root ?? document, prev, 'place') : null;
+		const placed = prev
+			? root?.querySelector<HTMLElement>(`.home [data-tile-id="${CSS.escape(prev)}"]`)
+			: null;
+		// The project you left is in view when you land (the grid may have changed under it).
+		if (!tile && placed && shown(placed))
+			placed.scrollIntoView({ block: 'center', behavior: 'instant' });
+	}
+
+	/**
+	 * A project's spot on screen: its own tile, or the folder it sits in when that is closed
+	 * (a project reached from the dock zooms back into its folder).
+	 */
+	function placeOf(scope: ParentNode, id: string): HTMLElement | null {
+		const own = findTile(scope, id, 'place');
+		if (own) return own;
+		const parentId = index.byId.get(id)?.parent_project_id;
+		return parentId ? findTile(scope, parentId, 'place') : null;
+	}
+
+	async function zoomTo(next: string | null) {
+		const seq = ++zoomSeq;
+		const pressed =
+			press && press.id === next && Date.now() - press.at < 2000 ? press.element : null;
+		press = null;
+		const nextProject = next ? (index.byId.get(next) ?? null) : null;
+		const zooms = canZoom();
+		// Give the project's own reads a moment (they started when the tile was pressed), so
+		// the zoom lands on the project itself rather than a placeholder that then jumps.
+		if (zooms && next && !(nextProject && isWorkspace(nextProject))) {
+			const reads = warmProjectWorkspaceData(next);
+			if (!reads.fullReady) await Promise.race([reads.full, wait(320)]);
+		}
+		if (seq !== zoomSeq) return;
+		// Read after the wait: a zoom that landed meanwhile changed what's on screen.
+		const prev = shownId;
+		if (prev === next) return;
+		const direction = directionOf(prev, next);
+		if (!prev) gridScroll = window.scrollY;
+		// Backing out of a project inside another shows it among its siblings.
+		const landOnNested = Boolean(
+			direction === 'out' && next && prev && index.byId.get(prev)?.parent_project_id === next
+		);
+
+		const scope: ParentNode = root ?? document;
+		const tileFrom =
+			direction === 'out'
+				? prev
+					? findTile(scope, prev, 'header')
+					: null
+				: next
+					? (pressed?.querySelector<HTMLElement>('[data-desk-tile]') ?? null) ||
+						placeOf(scope, next)
+					: null;
+		await projectsZoom(
+			async () => {
+				if (landOnNested && next) handCardArrival(next, { view: 'nested' });
+				shownId = next;
+				onCardShown?.(next);
+				await tick();
+				// A project whose records were already read fills in on the next turn.
+				await wait(0);
+				await tick();
+				settleScroll(next, prev);
+			},
+			{
+				direction,
+				tileFrom,
+				tileTo: () =>
+					direction === 'out'
+						? prev
+							? placeOf(scope, prev)
+							: null
+						: next
+							? findTile(scope, next, 'header')
+							: null
 			}
-		});
+		);
+		// The address may have moved again while this zoom was starting (Back pressed in its
+		// first frame): follow it, so the screen never stays on a project the address left.
+		const want = untrack(() => wantedId);
+		if (untrack(() => shownId) !== want) {
+			void zoomTo(want);
+			return;
+		}
+		if (seq !== zoomSeq) return;
+		void tick().then(() => settleFocus(next, prev));
+	}
+
+	// The page hides its search row and panels under a card; it learns from here, from the start.
+	onMount(() => onCardShown?.(untrack(() => shownId)));
+
+	$effect(() => {
+		const next = wantedId;
+		if (next === untrack(() => shownId)) {
+			// Back to what's already on screen: drop a zoom still waiting to start.
+			zoomSeq += 1;
+			return;
+		}
+		// Only the address drives this; what the zoom reads on its way is not a reason to rerun.
+		untrack(() => void zoomTo(next));
 	});
+
+	// Opening puts focus on the project's name; closing returns it to the tile it came from.
+	function settleFocus(next: string | null, prev: string | null) {
+		if (next !== openId) return;
+		if (next && openedEl) {
+			openedEl.querySelector<HTMLElement>('h1, h2')?.focus({ preventScroll: true });
+		} else if (!next && (gridOpener || restoreFocusTo || prev)) {
+			const id = restoreFocusTo ?? prev;
+			const tile = gridOpener?.isConnected
+				? gridOpener
+				: id
+					? root?.querySelector<HTMLElement>(`[data-tile-id="${CSS.escape(id)}"]`)
+					: null;
+			gridOpener = null;
+			restoreFocusTo = null;
+			tile?.focus({ preventScroll: true });
+		}
+	}
 
 	// ---------- Dock ----------
 
@@ -1121,7 +1286,11 @@
 
 	// ---------- Folders (icons view) ----------
 
-	const folderProject = $derived(folderId ? (index.byId.get(folderId) ?? null) : null);
+	// A folder that is no longer one (its last project moved out, a search) closes.
+	$effect(() => {
+		if (folderId && (searching || view !== 'icons' || !childrenOf(folderId).length))
+			folderId = null;
+	});
 
 	function folderClick(event: MouseEvent, project: ProjectListSummary) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
@@ -1130,24 +1299,27 @@
 		if (drag.swallowsClick()) return;
 		hover = null;
 		clearHoverTimer();
-		// Closing the sheet, or a card opened from it, returns focus to the folder. Safari
-		// doesn't focus a tapped link, and the sheet hands focus back to whatever had it.
-		gridOpener = event.currentTarget as HTMLElement;
-		gridOpener.focus({ preventScroll: true });
-		folderId = project.id;
+		// Safari doesn't focus a tapped link; closing the folder hands focus back here.
+		(event.currentTarget as HTMLElement).focus({ preventScroll: true });
+		folderId = folderId === project.id ? null : project.id;
 	}
 
-	function openFromFolder(project: ProjectListSummary) {
+	function closeFolder() {
+		const id = folderId;
+		if (!id) return;
 		folderId = null;
+		root?.querySelector<HTMLElement>(`.home [data-tile-id="${CSS.escape(id)}"]`)?.focus({
+			preventScroll: true
+		});
+	}
+
+	/**
+	 * A project picked in an open folder zooms in out of it. The folder stays open behind the
+	 * card, so backing out lands where you were.
+	 */
+	function openFromFolder(project: ProjectListSummary, anchor: HTMLElement) {
+		gridOpener = anchor;
 		openCard(project.id);
-	}
-
-	/** Move… for a project inside a folder: the sheet closes so the list opens on the grid. */
-	async function moveFromFolder(project: ProjectListSummary) {
-		const anchor = gridOpener;
-		folderId = null;
-		await tick();
-		openPicker({ kind: 'project', id: project.id }, anchor?.isConnected ? anchor : null);
 	}
 
 	function isTyping(event: KeyboardEvent): boolean {
@@ -1181,9 +1353,22 @@
 				drag.cancel();
 			} else if (hover) {
 				hover = null;
-			} else if (openId && !isTyping(event) && !document.querySelector('[role="dialog"]')) {
+			} else if (
+				(openId || wantedId) &&
+				!isTyping(event) &&
+				!document.querySelector('[role="dialog"]')
+			) {
 				event.preventDefault();
 				closeCard();
+			} else if (
+				!openId &&
+				!wantedId &&
+				folderId &&
+				!isTyping(event) &&
+				!document.querySelector('[role="dialog"]')
+			) {
+				event.preventDefault();
+				closeFolder();
 			}
 			return;
 		}
@@ -1218,7 +1403,11 @@
 	class="desktop"
 	role="presentation"
 	onpointerdown={drag.pointerdown}
-	onclickcapture={swallowDropClick}
+	onpointerdowncapture={pressCapture}
+	onclickcapture={(event) => {
+		swallowDropClick(event);
+		if (!event.defaultPrevented) pressCapture(event);
+	}}
 >
 	{#if openProject}
 		<div class="opened" bind:this={openedEl}>
@@ -1486,7 +1675,9 @@
 				data-drop-kind="project"
 				data-drop-id={project.id}
 				aria-label={`${tileLabel(project)}. Opens as a folder`}
-				aria-haspopup="dialog"
+				aria-expanded={folderId === project.id}
+				aria-controls={folderId === project.id ? `folder-${project.id}` : undefined}
+				class:open-folder={folderId === project.id}
 				onclick={(event) => folderClick(event, project)}
 				oncontextmenu={(event) => tileMenu(event, project)}
 				onpointerenter={(event) => tileEnter(event, project.id)}
@@ -1500,6 +1691,22 @@
 				<span class="label">{project.name}</span>
 			</a>
 		</ErrorBoundary>
+		{#if folderId === project.id}
+			<DesktopFolderPanel
+				id="folder-{project.id}"
+				parent={project}
+				{inside}
+				label={tileLabel}
+				over={drag.over}
+				lifted={drag.lifted}
+				onOpen={openFromFolder}
+				onMenu={(child, anchor) => {
+					if (drag.dragging || drag.touchPressed) return;
+					openPicker({ kind: 'project', id: child.id }, anchor);
+				}}
+				onClose={closeFolder}
+			/>
+		{/if}
 	{:else}
 		{@const parent = searching ? parentOf(project) : null}
 		<a
@@ -1512,6 +1719,7 @@
 			]}
 			draggable="false"
 			data-tile-id={project.id}
+			data-zoom-open={project.id}
 			data-drag-kind="project"
 			data-drag-id={project.id}
 			data-drop-kind="project"
@@ -1553,6 +1761,7 @@
 			class="row-link"
 			draggable="false"
 			data-tile-id={project.id}
+			data-zoom-open={project.id}
 			data-drag-kind="project"
 			data-drag-id={project.id}
 			aria-label={tileLabel(project)}
@@ -1594,17 +1803,6 @@
 		{/each}
 	{/if}
 {/snippet}
-
-{#if folderProject}
-	<DesktopFolderSheet
-		parent={folderProject}
-		inside={childrenOf(folderProject.id)}
-		label={tileLabel}
-		onOpen={openFromFolder}
-		onMenu={(project) => void moveFromFolder(project)}
-		onClose={() => (folderId = null)}
-	/>
-{/if}
 
 {#if hoverProject && hover && !openProject}
 	<DesktopHoverCard
@@ -1793,6 +1991,9 @@
 		--cell-gap: 8px;
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(var(--cell-min), 1fr));
+		/* An open folder spans the row under it; dense keeps the tiles after the folder in the
+		   folder's own row, so only the rows below move down to make room. */
+		grid-auto-flow: row dense;
 		gap: var(--cell-gap);
 	}
 	/* Phones: four across, like a home screen. Names get two short lines. */
@@ -1827,6 +2028,15 @@
 	.tile-link:focus-visible {
 		outline: 2px solid hsl(var(--ring));
 		outline-offset: 1px;
+	}
+	/* The folder that is open: held down, so the panel under it reads as coming out of it. */
+	.tile-link.open-folder {
+		background: hsl(var(--foreground) / 0.06);
+	}
+	/* A press sinks the tile a touch before the zoom carries it into its project. */
+	.tile-link:active :global(.tile),
+	.row-link:active :global(.tile) {
+		transform: scale(0.94);
 	}
 	.label {
 		max-width: 100%;

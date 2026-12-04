@@ -1,3 +1,4 @@
+// apps/web/src/routes/auth/google/calendar-callback/+page.server.ts
 import { normalizeRedirectPath as safeRedirectPath } from '$lib/utils/auth-redirect';
 import { createHash } from 'node:crypto';
 import type { PageServerLoad } from './$types';

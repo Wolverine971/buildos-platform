@@ -1,0 +1,193 @@
+/* apps/web/src/lib/components/projects/desktop/projects-zoom.css */
+/* apps/web/src/lib/components/projects/desktop/projects-zoom.css
+   The Workspace page's zoom (projects-zoom.ts). Only while one runs: html carries
+   data-projects-zoom="in" | "out" | "across", and --projects-zoom-dx / -dy / -s: the tile the
+   zoom grows out of or shrinks into, as its offset from mid-screen and its size against the
+   screen. */
+
+html[data-projects-zoom] {
+	/* A glide, not a pop: the motion is spread over the whole zoom and settles softly. */
+	--projects-zoom-ease: cubic-bezier(0.32, 0.72, 0, 1);
+	--projects-zoom-ms: 480ms;
+}
+
+/* The page itself is the zooming picture; the top bar, the title row and the flying tile ride
+   above it. */
+html[data-projects-zoom]::view-transition-group(root),
+html[data-projects-zoom]::view-transition-group(projects-zoom-tile) {
+	animation-duration: var(--projects-zoom-ms);
+	animation-timing-function: var(--projects-zoom-ease);
+}
+html[data-projects-zoom]::view-transition-old(root),
+html[data-projects-zoom]::view-transition-new(root) {
+	animation-duration: var(--projects-zoom-ms);
+	animation-timing-function: var(--projects-zoom-ease);
+	animation-fill-mode: both;
+	transform-origin: 50% 50%;
+	/* Two whole pages over each other: plain layering, not the default brightening blend. */
+	mix-blend-mode: normal;
+}
+
+/* Still: drawn where they end up, with no movement or fade. The class rules are separate: a
+   browser that doesn't know view-transition-class drops only those, and the top bar holds. */
+html[data-projects-zoom]::view-transition-group(projects-zoom-nav) {
+	animation: none;
+	z-index: 3;
+}
+html[data-projects-zoom]::view-transition-old(projects-zoom-nav) {
+	display: none;
+}
+html[data-projects-zoom]::view-transition-new(projects-zoom-nav) {
+	animation: none;
+}
+html[data-projects-zoom]::view-transition-group(.projects-zoom-still) {
+	animation: none;
+	z-index: 3;
+}
+html[data-projects-zoom]::view-transition-old(.projects-zoom-still) {
+	display: none;
+}
+html[data-projects-zoom]::view-transition-new(.projects-zoom-still) {
+	animation: none;
+}
+
+html[data-projects-zoom]::view-transition-group(projects-zoom-tile) {
+	z-index: 2;
+}
+html[data-projects-zoom]::view-transition-old(projects-zoom-tile),
+html[data-projects-zoom]::view-transition-new(projects-zoom-tile) {
+	animation-duration: calc(var(--projects-zoom-ms) * 0.6);
+	/* The emoji tile and the header's emoji differ in shape: keep each one's proportions. */
+	height: 100%;
+	object-fit: contain;
+}
+
+/* Names other parts of the app give the project title would split it off the zoom. */
+html[data-projects-zoom] h1[style*='view-transition-name'] {
+	view-transition-name: none !important;
+}
+
+/* In: the camera moves in on the tile (the wider view swells toward it and fades) and the
+   project grows out of the tile's own box. */
+html[data-projects-zoom='in']::view-transition-old(root) {
+	animation-name: projects-zoom-past;
+}
+html[data-projects-zoom='in']::view-transition-new(root) {
+	animation-name: projects-zoom-from-tile;
+}
+
+/* Out: the project shrinks back into its tile, riding on top; the wider view settles in
+   around it, as if the camera pulled back from that tile. */
+html[data-projects-zoom='out']::view-transition-old(root) {
+	animation-name: projects-zoom-into-tile;
+	z-index: 1;
+}
+html[data-projects-zoom='out']::view-transition-new(root) {
+	animation-name: projects-zoom-back;
+}
+
+/* Across: one project glides aside for the next, both at the same depth. */
+html[data-projects-zoom='across']::view-transition-old(root) {
+	animation-name: projects-zoom-leave-across;
+}
+html[data-projects-zoom='across']::view-transition-new(root) {
+	animation-name: projects-zoom-enter-across;
+}
+
+/* The camera's move toward the tile: the tile ends up mid-screen, 1.6x. */
+@keyframes projects-zoom-past {
+	0% {
+		opacity: 1;
+		transform: none;
+	}
+	50% {
+		opacity: 0;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(
+				calc(var(--projects-zoom-dx, 0px) * -1.6),
+				calc(var(--projects-zoom-dy, 0px) * -1.6)
+			)
+			scale(1.6);
+	}
+}
+@keyframes projects-zoom-back {
+	0% {
+		opacity: 0;
+		transform: translate(
+				calc(var(--projects-zoom-dx, 0px) * -1.6),
+				calc(var(--projects-zoom-dy, 0px) * -1.6)
+			)
+			scale(1.6);
+	}
+	45% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes projects-zoom-from-tile {
+	0% {
+		opacity: 0;
+		transform: translate(var(--projects-zoom-dx, 0px), var(--projects-zoom-dy, 0px))
+			scale(calc(var(--projects-zoom-s, 0.3) * 1.4));
+		border-radius: calc(14px / var(--projects-zoom-s, 0.3));
+		box-shadow: 0 24px 80px rgb(0 0 0 / 0.22);
+	}
+	35% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 1;
+		transform: none;
+		border-radius: 0;
+		box-shadow: 0 0 0 rgb(0 0 0 / 0);
+	}
+}
+@keyframes projects-zoom-into-tile {
+	0% {
+		opacity: 1;
+		transform: none;
+		border-radius: 0;
+		box-shadow: 0 0 0 rgb(0 0 0 / 0);
+	}
+	30% {
+		box-shadow: 0 24px 80px rgb(0 0 0 / 0.22);
+	}
+	55% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(var(--projects-zoom-dx, 0px), var(--projects-zoom-dy, 0px))
+			scale(var(--projects-zoom-s, 0.3));
+		border-radius: calc(14px / var(--projects-zoom-s, 0.3));
+	}
+}
+@keyframes projects-zoom-leave-across {
+	to {
+		opacity: 0;
+		transform: translateX(-6%) scale(0.96);
+	}
+}
+@keyframes projects-zoom-enter-across {
+	from {
+		opacity: 0;
+		transform: translateX(8%) scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html[data-projects-zoom]::view-transition-group(*),
+	html[data-projects-zoom]::view-transition-old(*),
+	html[data-projects-zoom]::view-transition-new(*) {
+		animation: none !important;
+	}
+}

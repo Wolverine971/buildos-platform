@@ -67,6 +67,7 @@
 				class="dock-item"
 				title={project.name}
 				draggable="false"
+				data-zoom-open={project.id}
 				onclick={() => onOpen(project.id)}
 			>
 				<DesktopTile {project} {inside} size="sm" />
@@ -101,6 +102,7 @@
 							class="dock-item"
 							title="{child.name} (inside {project.name})"
 							draggable="false"
+							data-zoom-open={child.id}
 							onclick={() => onOpen(child.id)}
 						>
 							<DesktopTile project={child} size="xs" />

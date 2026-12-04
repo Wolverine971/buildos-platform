@@ -30839,6 +30839,7 @@ export type Database = {
           visitors_7d: number
         }[]
       }
+      hook_password_failure_flag: { Args: { event: Json }; Returns: Json }
       increment_chat_session_metrics: {
         Args: {
           p_message_increment?: number
@@ -32374,6 +32375,7 @@ export type Database = {
           replayed: boolean
         }[]
       }
+      record_password_failure: { Args: { p_email: string }; Returns: undefined }
       record_privacy_purge_failure: {
         Args: { p_row_id: string; p_source_table: string; p_sqlstate: string }
         Returns: undefined
@@ -32850,6 +32852,10 @@ export type Database = {
       reveal_answer_comparison_v1: {
         Args: { p_comparison_id: string; p_user_id: string }
         Returns: Json
+      }
+      revoke_agent_oauth_credential: {
+        Args: { p_client_id?: string; p_token_hash: string }
+        Returns: undefined
       }
       rollup_security_events: {
         Args: { p_end_date?: string; p_start_date?: string }

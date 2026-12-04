@@ -95,6 +95,69 @@ export async function loadProjectWorkspaceData(projectId: string): Promise<Proje
 }
 
 /**
+ * A project's reads started early: pressing its tile starts them, so by the time the zoom
+ * into it runs the header (and often the whole project) is already here. `value` is set once
+ * the header read lands, so the card can paint it on its first frame instead of a skeleton.
+ */
+export type WarmProjectData = {
+	promise: Promise<ProjectWorkspaceData>;
+	value: ProjectWorkspaceData | null;
+	/** The project's records too (resolves either way; never rejects). */
+	full: Promise<unknown>;
+	fullReady: boolean;
+	at: number;
+};
+
+const WARM_MS = 15_000;
+const warm = new Map<string, WarmProjectData>();
+
+function startWarm(projectId: string): WarmProjectData {
+	const entry: WarmProjectData = {
+		promise: loadProjectWorkspaceData(projectId),
+		value: null,
+		full: Promise.resolve(),
+		fullReady: false,
+		at: Date.now()
+	};
+	entry.full = entry.promise.then(
+		(data) => {
+			entry.value = data;
+			return data.deferredFullData.then(() => {
+				entry.fullReady = true;
+			});
+		},
+		() => {
+			// A failed read is the card's to show; a later open reads again.
+			if (warm.get(projectId) === entry) warm.delete(projectId);
+		}
+	);
+	return entry;
+}
+
+/** Start (or reuse) a project's reads ahead of opening it. */
+export function warmProjectWorkspaceData(projectId: string): WarmProjectData {
+	// Reads started for projects never opened don't pile up over a long visit.
+	const now = Date.now();
+	for (const [id, entry] of warm) if (now - entry.at >= WARM_MS) warm.delete(id);
+	const existing = warm.get(projectId);
+	if (existing && Date.now() - existing.at < WARM_MS) return existing;
+	const entry = startWarm(projectId);
+	warm.set(projectId, entry);
+	return entry;
+}
+
+/**
+ * The reads for a card that is opening: the warm ones when fresh (handed out once, so a later
+ * open reads the project again), otherwise new ones.
+ */
+export function takeProjectWorkspaceData(projectId: string): WarmProjectData {
+	const existing = warm.get(projectId);
+	warm.delete(projectId);
+	if (existing && Date.now() - existing.at < WARM_MS) return existing;
+	return startWarm(projectId);
+}
+
+/**
  * Inside a /projects card the card owns the address and history: docs, tasks and goals
  * open through the desktop's reader (`?open=kind:id`, Back closes it), the card handles
  * Escape and the reader keys (it calls `handleKey`), and tabs are not written to the URL.

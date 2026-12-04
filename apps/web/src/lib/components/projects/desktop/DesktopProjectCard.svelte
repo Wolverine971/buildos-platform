@@ -1021,6 +1021,10 @@
 		box-shadow: var(--shadow-ink);
 		animation: grow 180ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
+	/* Arriving in a zoom, the card is already whole in the picture the zoom grows. */
+	:global(html[data-zooming]) .card {
+		animation: none;
+	}
 	@media (min-width: 768px) {
 		.card {
 			max-height: calc(100dvh - 1.5rem);

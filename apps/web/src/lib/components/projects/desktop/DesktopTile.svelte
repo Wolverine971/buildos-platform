@@ -80,6 +80,7 @@
 	class:folder-face={Boolean(face)}
 	class:has-due={overdue > 0}
 	style:--size="{PX[size]}px"
+	data-desk-tile={project.id}
 	aria-hidden="true"
 >
 	{#if face}

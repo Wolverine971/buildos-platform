@@ -15,7 +15,7 @@
 	import ProjectJoinArrival from '$lib/components/people/ProjectJoinArrival.svelte';
 	import ProjectWorkspace from '$lib/components/project/workspace/ProjectWorkspace.svelte';
 	import {
-		loadProjectWorkspaceData,
+		takeProjectWorkspaceData,
 		type ProjectWorkspaceData
 	} from '$lib/components/project/workspace/workspace-data';
 	import { GripVertical, Minimize2, RefreshCw } from '$lib/icons/lucide';
@@ -27,7 +27,7 @@
 	import type { DesktopItem } from './desktop-rules';
 	import type { ReaderItem } from './reader-model';
 	import { clearCardArrival } from './card-arrival';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 
 	let {
 		project,
@@ -63,37 +63,54 @@
 		| { status: 'loading' }
 		| { status: 'ready'; data: ProjectWorkspaceData }
 		| { status: 'error'; message: string };
-	let load = $state.raw<Load>({ status: 'loading' });
+	// Reads started when the tile was pressed are usually in by now: the card's first frame is
+	// the project itself, which is what the zoom into it captures.
+	let reads = untrack(() => takeProjectWorkspaceData(project.id));
+	let load = $state.raw<Load>(
+		untrack(() =>
+			reads.value ? { status: 'ready', data: reads.value } : { status: 'loading' }
+		)
+	);
 	let attempt = $state(0);
 	let view = $state<ReturnType<typeof ProjectWorkspace> | null>(null);
 
 	// The desktop remounts this per project ({#key}); a retry reads again.
 	$effect(() => {
-		void attempt;
-		const id = project.id;
+		const tries = attempt;
 		let live = true;
-		load = { status: 'loading' };
-		loadProjectWorkspaceData(id).then(
-			(data) => {
-				if (live) load = { status: 'ready', data };
-			},
-			(cause: unknown) => {
-				if (live)
-					load = {
-						status: 'error',
-						message:
-							cause instanceof Error
-								? cause.message
-								: 'This project could not be opened.'
-					};
+		untrack(() => {
+			if (tries > 0) {
+				reads = takeProjectWorkspaceData(project.id);
+				load = { status: 'loading' };
 			}
-		);
+			if (reads.value) {
+				if (load.status !== 'ready') load = { status: 'ready', data: reads.value };
+				return;
+			}
+			reads.promise.then(
+				(data) => {
+					if (live) load = { status: 'ready', data };
+				},
+				(cause: unknown) => {
+					if (live)
+						load = {
+							status: 'error',
+							message:
+								cause instanceof Error
+									? cause.message
+									: 'This project could not be opened.'
+						};
+				}
+			);
+		});
 		return () => {
 			live = false;
 		};
 	});
 
-	onDestroy(() => clearCardArrival(project.id));
+	// Keyed per project; the id is read once, as the prop is gone by the time this goes.
+	const projectId = untrack(() => project.id);
+	onDestroy(() => clearCardArrival(projectId));
 
 	export function handleKey(event: KeyboardEvent): boolean {
 		return view?.handleKey(event) ?? false;
@@ -140,7 +157,9 @@
 		<header class="grid gap-3 px-4 py-4 sm:px-5">
 			{@render crumb()}
 			<div class="flex items-center gap-3">
-				<DesktopTile {project} size="md" />
+				<span class="inline-flex" data-desk-tile={project.id} data-desk-tile-role="header">
+					<DesktopTile {project} size="md" />
+				</span>
 				<h2 class="min-w-0 flex-1 truncate text-xl font-medium leading-tight">
 					{project.name}
 				</h2>
@@ -234,6 +253,7 @@
 					type="button"
 					class="min-w-0 text-left"
 					draggable="false"
+					data-zoom-open={child.id}
 					onclick={() => onOpenProject(child.id)}
 				>
 					<span class="block truncate text-sm text-foreground">{child.name}</span>
@@ -271,6 +291,10 @@
 		background: hsl(var(--card));
 		box-shadow: var(--shadow-ink);
 		animation: grow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	/* Arriving in a zoom, the card is already whole in the picture the zoom grows. */
+	:global(html[data-zooming]) .view {
+		animation: none;
 	}
 	@keyframes grow {
 		from {

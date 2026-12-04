@@ -99,6 +99,8 @@ export async function zoomTransition(
 	html.style.setProperty('--chat-zoom-ox', `${Math.round(ox)}px`);
 	html.style.setProperty('--chat-zoom-oy', `${Math.round(oy)}px`);
 	html.dataset.chatZoom = options.direction;
+	// Lists mounting into the arriving screen show as they are (stagger-in.ts).
+	html.setAttribute('data-zooming', '');
 	// The sheet is its own layer, so anything on the page behind it that carries a transition
 	// name of its own (a project title) stays behind it instead of flashing over it.
 	if (sheet) sheet.style.viewTransitionName = SHEET;
@@ -139,6 +141,7 @@ export async function zoomTransition(
 		stage!.style.viewTransitionName = '';
 		if (sheet) sheet.style.viewTransitionName = '';
 		delete html.dataset.chatZoom;
+		html.removeAttribute('data-zooming');
 		html.style.removeProperty('--chat-zoom-ox');
 		html.style.removeProperty('--chat-zoom-oy');
 	}

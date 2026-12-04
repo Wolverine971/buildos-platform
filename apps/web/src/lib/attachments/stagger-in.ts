@@ -62,9 +62,18 @@ function flush() {
 	});
 }
 
+/**
+ * A screen arriving through a zoom (the projects page and the chat set `data-zooming` on html
+ * while one runs) is captured as one picture on its first frame; rows still hidden for their
+ * turn would be missing from it and pop in after. They show as they are instead.
+ */
+function zooming(): boolean {
+	return typeof document !== 'undefined' && document.documentElement.hasAttribute('data-zooming');
+}
+
 export function staggerIn(): Attachment<HTMLElement> {
 	return (node) => {
-		if (booting) return;
+		if (booting || zooming()) return;
 		queue.push(node);
 		if (!flushScheduled) {
 			flushScheduled = true;

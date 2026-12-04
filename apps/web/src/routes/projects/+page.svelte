@@ -951,7 +951,9 @@
 			)
 	);
 	// A desktop card takes the page; search and filters come back when it closes.
-	const desktopCardOpen = $derived(Boolean(page.state.desktopCard));
+	// Follows the project on screen, not the address: the desktop zooms between them, and the
+	// search row and panels below hide and show in the same frame as the zoom.
+	let desktopCardOpen = $state(Boolean(page.state.desktopCard));
 
 	function applyProjectPatches(patches: ProjectPatch[]) {
 		const byId = new Map(patches.map(({ id, patch }) => [id, patch]));
@@ -1140,6 +1142,7 @@
 		     One line on wide screens; on phones the chips wrap onto their own row. -->
 		<header
 			class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
+			data-zoom-still
 		>
 			<div class="min-w-0 space-y-1">
 				<div class="flex items-center gap-2.5">
@@ -1527,6 +1530,7 @@
 				onContentMoved={handleContentMoved}
 				onPatch={applyProjectPatches}
 				onOpenFull={handleProjectClick}
+				onCardShown={(id) => (desktopCardOpen = Boolean(id))}
 				onDataChanged={() => {
 					void refreshProjects();
 					void refreshWorkspace();

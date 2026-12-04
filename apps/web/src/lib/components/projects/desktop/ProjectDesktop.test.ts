@@ -1,6 +1,7 @@
 // apps/web/src/lib/components/projects/desktop/ProjectDesktop.test.ts
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectListSummary } from '../project-list';
 import WorkspaceWithNavigation from '$lib/components/layout/__fixtures__/WorkspaceWithNavigation.svelte';
@@ -22,8 +23,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('$lib/components/project/workspace/ProjectWorkspace.svelte', async () => ({
 	default: (await import('./__fixtures__/ProjectViewStub.svelte')).default
 }));
-vi.mock('$lib/components/project/workspace/workspace-data', () => ({
-	loadProjectWorkspaceData: async (id: string) => ({
+vi.mock('$lib/components/project/workspace/workspace-data', () => {
+	const load = async (id: string) => ({
 		projectId: id,
 		skeleton: true,
 		project: { id, name: mocks.nameOf(id) },
@@ -31,8 +32,20 @@ vi.mock('$lib/components/project/workspace/workspace-data', () => ({
 		projectEmoji: null,
 		access: {},
 		deferredFullData: new Promise(() => undefined)
-	})
-}));
+	});
+	const reads = (id: string) => ({
+		promise: load(id),
+		value: null,
+		full: Promise.resolve(),
+		fullReady: false,
+		at: Date.now()
+	});
+	return {
+		loadProjectWorkspaceData: load,
+		takeProjectWorkspaceData: reads,
+		warmProjectWorkspaceData: reads
+	};
+});
 
 vi.mock('$app/state', async () => await import('./__fixtures__/page-state.svelte'));
 vi.mock('$app/navigation', async () => {
@@ -349,8 +362,8 @@ function renderDesktop({
 /** A project that holds others is a folder: a tap opens it, Open goes on to its card. */
 async function openFolderCard(name = 'Wayne Strategies') {
 	await fireEvent.click(screen.getByRole('link', { name: new RegExp(`^${name}`) }));
-	const sheet = await screen.findByRole('dialog', { name });
-	await fireEvent.click(within(sheet).getByRole('link', { name: new RegExp(`^Open ${name}`) }));
+	const folder = await screen.findByRole('region', { name });
+	await fireEvent.click(within(folder).getByRole('link', { name: new RegExp(`^Open ${name}`) }));
 }
 
 /** Order and view sit behind one Arrange button. */
@@ -366,8 +379,19 @@ describe('ProjectDesktop', () => {
 		localStorage.clear();
 		vi.stubGlobal('fetch', fetchMock);
 		Element.prototype.scrollIntoView = vi.fn();
-		// The folder sheet's scroll lock restores the page position on close.
+		// Zooming between the grid and a card puts the page's scroll where each one belongs.
 		window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+		// jsdom has no Web Animations; the folder's unfold uses them.
+		Element.prototype.animate = vi.fn(() => {
+			const animation = {
+				cancel: () => undefined,
+				finish: () => undefined,
+				onfinish: null as null | (() => void),
+				finished: Promise.resolve()
+			};
+			setTimeout(() => animation.onfinish?.(), 0);
+			return animation;
+		}) as unknown as typeof Element.prototype.animate;
 		vi.stubGlobal(
 			'ResizeObserver',
 			class {
@@ -396,7 +420,7 @@ describe('ProjectDesktop', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('draws a project that holds others as one folder tile that opens as a sheet', async () => {
+	it('draws a project that holds others as one folder tile that opens in place', async () => {
 		renderDesktop();
 
 		const folder = screen.getByRole('link', {
@@ -423,21 +447,34 @@ describe('ProjectDesktop', () => {
 
 		await fireEvent.click(folder);
 		expect(page.state.desktopCard).toBeUndefined();
-		const sheet = await screen.findByRole('dialog', { name: 'Wayne Strategies' });
-		expect(within(sheet).getByRole('link', { name: /^Open Wayne Strategies/ })).toBeTruthy();
-		const child = within(sheet).getByRole('link', {
+		// No pop-up: the folder opens on the grid, under its own tile.
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(folder.getAttribute('aria-expanded')).toBe('true');
+		const opened = await screen.findByRole('region', { name: 'Wayne Strategies' });
+		expect(folder.getAttribute('aria-controls')).toBe(opened.id);
+		expect(within(opened).getByRole('link', { name: /^Open Wayne Strategies/ })).toBeTruthy();
+		const child = within(opened).getByRole('link', {
 			name: /^Redline, inside Wayne Strategies/
 		});
 		expect(child.getAttribute('href')).toBe('/projects/redline');
 		await fireEvent.click(child);
 		expect(page.state.desktopCard).toBe('redline');
 		expect(await screen.findByRole('heading', { name: 'Redline' })).toBeTruthy();
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		// Backing out lands in the folder, still open, on the project you left.
 		page.state = {};
-		await waitFor(() => expect(document.activeElement).toBe(folder));
+		await waitFor(() => expect(document.activeElement).toBe(child));
+		expect(screen.getByRole('region', { name: 'Wayne Strategies' })).toBeTruthy();
+
+		// Tapping the folder again (or Escape) folds it away.
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		await waitFor(() =>
+			expect(screen.queryByRole('region', { name: 'Wayne Strategies' })).toBeNull()
+		);
+		expect(folder.getAttribute('aria-expanded')).toBe('false');
+		expect(document.activeElement).toBe(folder);
 	});
 
-	it('draws four projects inside and counts the rest, filter matches first; the sheet lists all', async () => {
+	it('draws four projects inside and counts the rest, filter matches first; the open folder lists all', async () => {
 		const parent = PROJECTS[0]!;
 		const kids = Array.from({ length: 9 }, (_, i) =>
 			project(`child-${i}`, `Child ${i}`, {
@@ -462,7 +499,7 @@ describe('ProjectDesktop', () => {
 		expect(minis[1]!.classList.contains('pulse-moving')).toBe(true);
 
 		await fireEvent.click(folder);
-		const sheet = await screen.findByRole('dialog', { name: 'Wayne Strategies' });
+		const sheet = await screen.findByRole('region', { name: 'Wayne Strategies' });
 		expect(within(sheet).getAllByRole('link', { name: /^Child/ })).toHaveLength(9);
 		const last = within(sheet).getByRole('link', { name: /^Child 8,/ });
 		expect(last.getAttribute('aria-label')).toContain('8 overdue');
@@ -511,7 +548,7 @@ describe('ProjectDesktop', () => {
 		renderDesktop({ projects: family, visible: [], completed: family });
 		await fireEvent.click(screen.getByRole('button', { name: /Completed/ }));
 		await fireEvent.click(screen.getByRole('link', { name: /^Wayne Strategies/ }));
-		const sheet = await screen.findByRole('dialog', { name: 'Wayne Strategies' });
+		const sheet = await screen.findByRole('region', { name: 'Wayne Strategies' });
 		expect(within(sheet).getByRole('link', { name: /^Redline/ })).toBeTruthy();
 	});
 
@@ -853,6 +890,50 @@ describe('ProjectDesktop', () => {
 		page.state = {};
 		await waitFor(() => expect(home.hidden).toBe(false));
 		expect(screen.getByRole('link', { name: /^Wayne Strategies/ })).toBe(tile);
+	});
+
+	it('follows the address when Back lands before a zoom has drawn its first frame', async () => {
+		// A browser with View Transitions whose update hasn't run yet when Back arrives.
+		const queued: Array<() => Promise<void>> = [];
+		const doc = document as Document & { startViewTransition?: unknown };
+		doc.startViewTransition = (update: () => Promise<void> | void) => {
+			let done = () => {};
+			const updateCallbackDone = new Promise<void>((resolve) => (done = resolve));
+			let ran = false;
+			const run = async () => {
+				if (ran) return;
+				ran = true;
+				await update();
+				done();
+			};
+			queued.push(run);
+			return {
+				ready: Promise.resolve(),
+				updateCallbackDone,
+				finished: updateCallbackDone,
+				skipTransition: () => void run()
+			};
+		};
+		try {
+			renderDesktop();
+			const tile = screen.getByRole('link', { name: /^9takes/ });
+			const home = tile.closest<HTMLElement>('.home')!;
+			await fireEvent.click(tile);
+			expect(page.state.desktopCard).toBe('nine');
+			await waitFor(() => expect(queued).toHaveLength(1));
+			// Back, before the zoom's update has run (the desktop has seen it by then).
+			page.state = {};
+			flushSync();
+			await queued[0]!();
+			// The screen catches up with the address: the grid, not a card stranded open.
+			await waitFor(() => {
+				for (const run of queued) void run();
+				expect(home.hidden).toBe(false);
+			});
+			expect(screen.queryByRole('heading', { name: '9takes' })).toBeNull();
+		} finally {
+			delete doc.startViewTransition;
+		}
 	});
 
 	it('collapses back past every card it pushed', async () => {

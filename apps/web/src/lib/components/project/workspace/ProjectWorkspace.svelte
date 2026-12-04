@@ -1706,13 +1706,20 @@
 			<div class="flex min-w-0 items-center justify-between gap-2 pb-1.5 sm:gap-3 sm:pb-3">
 				<div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
 					<div class="flex min-w-0 flex-1 items-center gap-2.5 sm:py-1">
-						<ProjectEmojiButton
-							projectId={project.id}
-							projectName={project.name || 'Untitled project'}
-							emoji={projectEmoji}
-							{canEdit}
-							onChange={(next) => (projectEmoji = next)}
-						/>
+						<!-- The Workspace's zoom flies the project's tile into this spot. -->
+						<span
+							class="inline-flex flex-none"
+							data-desk-tile={project.id}
+							data-desk-tile-role="header"
+						>
+							<ProjectEmojiButton
+								projectId={project.id}
+								projectName={project.name || 'Untitled project'}
+								emoji={projectEmoji}
+								{canEdit}
+								onChange={(next) => (projectEmoji = next)}
+							/>
+						</span>
 						<div class="min-w-0 flex-1">
 							{#if crumb}
 								{@render crumb()}
@@ -3327,6 +3334,10 @@
 		.workspace-panel {
 			animation: workspace-panel-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
 		}
+	}
+	/* Arriving through the Workspace's zoom, the panel is already settled in its picture. */
+	:global(html[data-zooming]) .workspace-panel {
+		animation: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
