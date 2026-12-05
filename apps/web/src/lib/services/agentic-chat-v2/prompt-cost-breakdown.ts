@@ -18,7 +18,8 @@ export type PromptCostBreakdown = {
 
 // 2026-09-04 (stage S7): titles follow the eleven-section lite prompt. Recent
 // activity and retrieval boundaries now render inside Location and Loaded
-// Context; Daily Brief and Active Domain Signals no longer render.
+// Context; Active Domain Signals no longer renders. Daily Brief came back 2026-12-04
+// carrying the brief itself (daily-brief-section.ts).
 const LITE_SECTION_TITLE_KEYS: Record<string, string> = {
 	'Identity and Mission': 'identity_mission',
 	'Steward Charter': 'steward_charter',
@@ -36,6 +37,7 @@ const LITE_SECTION_TITLE_KEYS: Record<string, string> = {
 	'Location and Loaded Context': 'location_loaded_context',
 	'Project Knowledge Map': 'project_knowledge_map',
 	'Project Hierarchy': 'project_family',
+	'Daily Brief': 'daily_brief',
 	'Current Time': 'current_time',
 	'Final Response Contract': 'final_response_contract'
 };

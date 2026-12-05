@@ -1709,6 +1709,31 @@ export class OntoEventSyncService extends OntoEventReadService {
 		return message.includes('not found') || message.includes('404');
 	}
 
+	/** Google refused the write for this person (403), not a passing failure. */
+	protected isGoogleForbidden(error: unknown): boolean {
+		const value = error as {
+			code?: unknown;
+			status?: unknown;
+			response?: { status?: unknown };
+		} | null;
+		const message = error instanceof Error ? error.message : '';
+		// Google also answers 403 for rate limits; those are worth retrying.
+		if (/rateLimitExceeded|userRateLimitExceeded|usageLimits|quotaExceeded/.test(message))
+			return false;
+		if (
+			[403, '403'].some(
+				(status) =>
+					status === value?.code ||
+					status === value?.status ||
+					status === value?.response?.status
+			)
+		)
+			return true;
+		return /CALENDAR_SOURCE_NOT_CAPABLE|forbiddenForNonOrganizer|requiredAccessLevel/.test(
+			message
+		);
+	}
+
 	protected isGoogleEventAlreadyDeleted(error: unknown): boolean {
 		const value = error as {
 			code?: unknown;
@@ -1808,6 +1833,12 @@ export class OntoEventSyncService extends OntoEventReadService {
 		targetUserId: string;
 		createCalendarIfMissing?: boolean;
 		restrictToTargetUser?: boolean;
+		/**
+		 * Delete only the target person's own copy and leave the event live for everyone
+		 * else: someone who did not create the event removing it from their calendar ("I'm
+		 * not going"). Never falls back to the creator's shared ids.
+		 */
+		removeTargetCopyOnly?: boolean;
 		expectedEventUpdatedAt?: string;
 		deletionSnapshot?: ProjectCalendarDeletionSnapshot;
 	}): Promise<{
@@ -1839,7 +1870,10 @@ export class OntoEventSyncService extends OntoEventReadService {
 		const eventVersion = event.updated_at ?? event.created_at;
 		const calendarUserId = guestTaskCalendarUserId(event);
 		const cleanupOtherUser = Boolean(
-			calendarUserId && calendarUserId !== input.targetUserId && input.action === 'delete'
+			(calendarUserId &&
+				calendarUserId !== input.targetUserId &&
+				input.action === 'delete') ||
+				(input.removeTargetCopyOnly && input.action === 'delete')
 		);
 		if (calendarUserId && calendarUserId !== input.targetUserId && !cleanupOtherUser) {
 			return { outcome: 'skipped', reason: 'guest_task_calendar_target_mismatch' };
@@ -1891,7 +1925,7 @@ export class OntoEventSyncService extends OntoEventReadService {
 				input.targetUserId,
 				event,
 				syncRows,
-				input.restrictToTargetUser
+				input.restrictToTargetUser || input.removeTargetCopyOnly
 			);
 			if (!mapping) {
 				if (cleanupOtherUser) return { outcome: 'skipped', reason: 'no_external_mapping' };
@@ -1991,6 +2025,13 @@ export class OntoEventSyncService extends OntoEventReadService {
 				}
 
 				const message = error instanceof Error ? error.message : 'Calendar delete failed';
+				// Google said this person may not delete it (a calendar they can only view, or an
+				// event they do not organize). Retrying cannot change that: record it as kept in
+				// Google, and stop.
+				if (this.isGoogleForbidden(error)) {
+					await failDelete(`Kept in Google Calendar: not allowed to delete (${message})`);
+					return { outcome: 'skipped', reason: 'google_forbidden' };
+				}
 				await this.logGoogleDeleteFailure({
 					error,
 					userId: input.targetUserId,

@@ -1,14 +1,13 @@
 // apps/web/src/routes/api/onto/tasks/[id]/task-delete-calendar-events.test.ts
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const deleteEventMock = vi.fn();
+// The rules for each event (who created it, future or past) live in task-calendar-removal.ts
+// and are tested there; this checks the route hands it the right request.
+const removeMock = vi.fn(async (_params: Record<string, unknown>) => []);
+const EVENT = '11111111-1111-4111-8111-111111111111';
 
-vi.mock('$lib/services/ontology/onto-event-sync.service', () => ({
-	OntoEventSyncService: vi.fn().mockImplementation(function () {
-		return {
-			deleteEvent: deleteEventMock
-		};
-	})
+vi.mock('$lib/server/ontology/task-calendar-removal', () => ({
+	removeTaskCalendarEvents: (params: Record<string, unknown>) => removeMock(params)
 }));
 
 vi.mock('$lib/services/async-activity-logger', () => ({
@@ -96,7 +95,7 @@ function createSupabaseMock(fixtures: { taskRow?: any; eventRows?: Array<{ id: s
 
 describe('DELETE /api/onto/tasks/[id] calendar cleanup', () => {
 	beforeEach(() => {
-		deleteEventMock.mockReset();
+		removeMock.mockClear();
 	});
 
 	it('deletes linked events and deletes from calendar by default', async () => {
@@ -124,15 +123,52 @@ describe('DELETE /api/onto/tasks/[id] calendar cleanup', () => {
 			}
 		} as any);
 
-		expect(deleteEventMock).toHaveBeenCalledTimes(2);
-		expect(deleteEventMock).toHaveBeenNthCalledWith(1, 'user1', {
-			eventId: 'event1',
-			syncToCalendar: true
+		expect(removeMock).toHaveBeenCalledTimes(1);
+		expect(removeMock.mock.calls[0]![0]).toMatchObject({
+			taskId: 'task1',
+			userId: 'user1',
+			actorId: 'actor1',
+			choices: undefined,
+			keepAll: false
 		});
-		expect(deleteEventMock).toHaveBeenNthCalledWith(2, 'user1', {
-			eventId: 'event2',
-			syncToCalendar: true
+	});
+
+	it("passes the confirm's per-event choices, dropping anything malformed", async () => {
+		const supabase = createSupabaseMock({
+			taskRow: {
+				id: 'task1',
+				project_id: 'proj1',
+				title: 'Task',
+				type_key: 'task.default',
+				state_key: 'todo',
+				project: { id: 'proj1', created_by: 'actor1' }
+			}
 		});
+		const { DELETE } = await import('./+server');
+		const request = new Request('http://localhost/api/onto/tasks/task1', {
+			method: 'DELETE',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				archive: true,
+				calendar_events: {
+					[EVENT]: 'keep',
+					'not-a-uuid': 'delete',
+					[EVENT.replace('1', '2')]: 'explode'
+				}
+			})
+		});
+		await DELETE({
+			params: { id: 'task1' },
+			request,
+			locals: {
+				supabase: supabase as any,
+				safeGetSession: async () => ({ user: { id: 'user1' } })
+			}
+		} as any);
+		expect(removeMock.mock.calls[0]![0]).toMatchObject({ choices: { [EVENT]: 'keep' } });
+		expect(Object.keys((removeMock.mock.calls[0]![0] as { choices: object }).choices)).toEqual([
+			EVENT
+		]);
 	});
 
 	it('respects sync_to_calendar=false', async () => {
@@ -164,11 +200,7 @@ describe('DELETE /api/onto/tasks/[id] calendar cleanup', () => {
 			}
 		} as any);
 
-		expect(deleteEventMock).toHaveBeenCalledTimes(1);
-		expect(deleteEventMock).toHaveBeenCalledWith('user1', {
-			eventId: 'event1',
-			syncToCalendar: false
-		});
+		expect(removeMock.mock.calls[0]![0]).toMatchObject({ keepAll: true });
 	});
 
 	it('skips deleting linked events when delete_linked_events=false', async () => {
@@ -200,6 +232,6 @@ describe('DELETE /api/onto/tasks/[id] calendar cleanup', () => {
 			}
 		} as any);
 
-		expect(deleteEventMock).not.toHaveBeenCalled();
+		expect(removeMock).not.toHaveBeenCalled();
 	});
 });

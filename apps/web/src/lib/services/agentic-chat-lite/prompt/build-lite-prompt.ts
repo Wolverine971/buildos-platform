@@ -46,6 +46,7 @@ import {
 	stewardProjectLabel
 } from './steward-sections';
 import { buildProjectFamilySection } from './project-family-section';
+import { buildDailyBriefSection } from './daily-brief-section';
 
 // work_capability_* dropped 2026-07-10 (WP-7): normalizeGatewayToolName maps
 // the legacy names to outcome_card_* before definitions materialize, so tool
@@ -334,6 +335,8 @@ export function buildLitePromptEnvelope(input: LitePromptInput): LitePromptEnvel
 	const knowledgeMapSection = steward ? null : buildProjectKnowledgeMapSection(focus, input.data);
 	// Project hierarchy: stewards keep it (it is not part of the doc map they drop).
 	const projectFamilySection = buildProjectFamilySection(focus.contextType, input.data);
+	// The brief a brief chat was opened from (2026-12-04: loaded but unrendered since S7).
+	const dailyBriefSection = buildDailyBriefSection(focus.contextType, input.data);
 	const currentTimeSection = buildCurrentTimeSection(timeline);
 	const startHereSection = buildProjectStartHereSection(focus, input.data, clock, {
 		steward: Boolean(steward)
@@ -440,6 +443,7 @@ export function buildLitePromptEnvelope(input: LitePromptInput): LitePromptEnvel
 							input.currentSessionId ?? null
 						)
 					}),
+					...(dailyBriefSection ? [dailyBriefSection] : []),
 					...(knowledgeMapSection ? [knowledgeMapSection] : []),
 					...(projectFamilySection ? [projectFamilySection] : []),
 					...(currentTimeSection ? [currentTimeSection] : [])

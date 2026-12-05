@@ -215,6 +215,49 @@ describe('continueInProjectTarget', () => {
 	});
 });
 
+describe('a sub-project chat that also drew on its parent', () => {
+	it('shows the parent’s picks on the parent’s own card, never as this project’s', () => {
+		const SCHOOL = { id: 'p-school', name: 'Climbing school' };
+		const activities = [
+			selectionActivity({
+				project_id: WAYNE.id,
+				projects: [{ id: SCHOOL.id, name: SCHOOL.name, p: null, hop2: 'ran' }],
+				items: [
+					{ kind: 'document', id: 'd1', label: 'Worklist', tier: 'full', sections: [] },
+					{
+						kind: 'document',
+						id: 'd9',
+						label: 'Tomas Aguilar dossier',
+						tier: 'full',
+						sections: [],
+						project_id: SCHOOL.id
+					}
+				],
+				counts: { full: 2, summary: 0, checked: 6 }
+			}),
+			step(
+				'get_onto_document_details',
+				{ document_id: 'd9' },
+				{
+					document: { id: 'd9', project_id: SCHOOL.id, title: 'Tomas Aguilar dossier' }
+				}
+			)
+		];
+		const { cards, picked } = deriveTurnCards({ activities, sessionProject: WAYNE });
+		expect(picked).toBeNull();
+		expect(cards.map((card) => card.name)).toEqual(['Wayne Strategies', 'Climbing school']);
+		expect(cards[0]!.pulled).toEqual({ count: 1, checked: 6, labels: ['Worklist'] });
+		expect(cards[1]!.pulled).toEqual({
+			count: 1,
+			checked: 0,
+			labels: ['Tomas Aguilar dossier']
+		});
+		// The read of the parent's document sits with the parent's chip.
+		expect(cards[1]!.stepIds).toHaveLength(1);
+		expect(continueInProjectTarget(activities)).toBeNull();
+	});
+});
+
 describe('carried from last turn', () => {
 	it('shows carried items apart from what the finder pulled in this turn', () => {
 		const activities = [

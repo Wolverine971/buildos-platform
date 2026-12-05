@@ -1033,7 +1033,7 @@
 		return new Promise((done) => setTimeout(done, prefersReducedMotion.current ? 0 : ms));
 	}
 
-	async function removeItem() {
+	async function removeItem(calendarEvents?: Record<string, 'delete' | 'keep'>) {
 		if (!canWrite || !current || leaving) return;
 		if (titleEditing) await finishTitleEdit();
 		if (editing) await finishEdit();
@@ -1047,7 +1047,18 @@
 			id: target.id,
 			message: `${action.done} “${name}”`,
 			failMessage: `Could not ${action.label.toLowerCase()} “${name}”. It's back in the list.`,
-			request: action.request,
+			// A task carries what to do with each of its calendar events (from the confirm).
+			request:
+				calendarEvents && target.kind === 'task'
+					? {
+							...action.request,
+							body: {
+								...((action.request.body as Record<string, unknown> | undefined) ??
+									{}),
+								calendar_events: calendarEvents
+							}
+						}
+					: action.request,
 			// Undo brings it back where you were reading.
 			onUndo: () => {
 				if (mounted) onOpen?.(target);
@@ -1100,7 +1111,9 @@
 		if (task.state_key !== 'done') return null;
 		const doneAt = task.completed_at ? new Date(task.completed_at) : null;
 		const valid = doneAt && !Number.isNaN(doneAt.getTime()) ? doneAt : null;
-		const dueAt = task.due_at ? taskDateForDisplay(task.due_at, 'end', null, task.due_date) : null;
+		const dueAt = task.due_at
+			? taskDateForDisplay(task.due_at, 'end', null, task.due_date)
+			: null;
 		let timing = '';
 		if (valid && dueAt) {
 			const day = (date: Date) =>
@@ -1109,7 +1122,9 @@
 			timing = late > 0 ? `${late} day${late === 1 ? '' : 's'} late` : 'on time';
 		}
 		return {
-			done: valid ? valid.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '',
+			done: valid
+				? valid.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+				: '',
 			doneLong: valid
 				? valid.toLocaleString(undefined, {
 						month: 'short',
@@ -1471,26 +1486,26 @@
 				{@const task = current.task}
 				{#if !phone}
 					<div class="lead">
-					<div class="states ink-seg" role="group" aria-label="Task state">
-						{#each TASK_STATES as entry (entry.key)}
-							<button
-								type="button"
-								class="state-{entry.key}"
-								aria-pressed={task.state_key === entry.key}
-								disabled={!canWrite || taskBusy}
-								onclick={() => setTaskState(entry.key)}
-							>
-								{#if entry.key === 'done'}<CircleCheck
-										class="h-3.5 w-3.5"
-									/>{:else if entry.key === 'in_progress'}<CircleDot
-										class="h-3.5 w-3.5"
-									/>{:else if entry.key === 'blocked'}<CircleSlash
-										class="h-3.5 w-3.5"
-									/>{:else}<Circle class="h-3.5 w-3.5" />{/if}
-								{entry.label}
-							</button>
-						{/each}
-					</div>
+						<div class="states ink-seg" role="group" aria-label="Task state">
+							{#each TASK_STATES as entry (entry.key)}
+								<button
+									type="button"
+									class="state-{entry.key}"
+									aria-pressed={task.state_key === entry.key}
+									disabled={!canWrite || taskBusy}
+									onclick={() => setTaskState(entry.key)}
+								>
+									{#if entry.key === 'done'}<CircleCheck
+											class="h-3.5 w-3.5"
+										/>{:else if entry.key === 'in_progress'}<CircleDot
+											class="h-3.5 w-3.5"
+										/>{:else if entry.key === 'blocked'}<CircleSlash
+											class="h-3.5 w-3.5"
+										/>{:else}<Circle class="h-3.5 w-3.5" />{/if}
+									{entry.label}
+								</button>
+							{/each}
+						</div>
 					</div>
 					<div class="facts">
 						{@render factChips()}
@@ -1731,7 +1746,9 @@
 								{#if history}
 									<div class="info-row">
 										<span class="label">Done on</span>
-										<span class="value">{history.doneLong || 'Not recorded'}</span>
+										<span class="value"
+											>{history.doneLong || 'Not recorded'}</span
+										>
 									</div>
 								{/if}
 							{/if}
@@ -1868,8 +1885,7 @@
 										{ priority: option.value },
 										{ priority: option.value }
 									);
-							}}
-							>{option.label}<span class="opt-note">{option.note}</span></button
+							}}>{option.label}<span class="opt-note">{option.note}</span></button
 						>
 					{/each}
 				{/snippet}
@@ -2085,7 +2101,11 @@
 	{:else if current?.milestone}
 		{@const milestone = current.milestone}
 		<ReaderChip
-			label={optionLabel(MILESTONE_STATES, milestone.state_key, stateLabel(milestone.state_key))}
+			label={optionLabel(
+				MILESTONE_STATES,
+				milestone.state_key,
+				stateLabel(milestone.state_key)
+			)}
 			prefix={phone ? 'Status' : undefined}
 			row={phone}
 			title="Status"
@@ -2384,9 +2404,9 @@
 		name={title}
 		action={removal.label === 'Archive' ? 'Archive' : 'Delete'}
 		undoable
-		onconfirm={() => {
+		onconfirm={(result) => {
 			confirmingRemove = false;
-			void removeItem();
+			void removeItem(result.calendarEvents);
 		}}
 		oncancel={() => (confirmingRemove = false)}
 	/>

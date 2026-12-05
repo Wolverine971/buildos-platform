@@ -18,6 +18,7 @@
 		type LinkedEntity
 	} from './linked-entities/linked-entities.types';
 	import { ENTITY_KIND_ICONS } from './linked-entities/linked-entities-icons';
+	import { CalendarDays, Repeat } from '$lib/icons/lucide';
 
 	type RemoveKind = 'task' | 'document' | 'goal' | 'plan' | 'milestone' | 'risk';
 
@@ -44,7 +45,8 @@
 		undoable?: boolean;
 		/** A choice only this kind has (a task's calendar events), under what happens. */
 		extra?: Snippet;
-		onconfirm: () => void;
+		/** Calendar choices per event id, for a task with calendar events. */
+		onconfirm: (result: { calendarEvents?: Record<string, 'delete' | 'keep'> }) => void;
 		oncancel: () => void;
 	} = $props();
 
@@ -74,6 +76,90 @@
 
 	let linked = $state<LinkedEntitiesResult | null>(null);
 	let loadFailed = $state(false);
+
+	// A task's calendar events: whoever created an event owns it. Yours can come off everyone's
+	// calendar; someone else's can only come off yours. See task-calendar-removal.ts.
+	type CalendarEvent = {
+		id: string;
+		title: string;
+		start_at: string;
+		all_day: boolean;
+		recurring: boolean;
+		created_by_you: boolean;
+		creator_name: string | null;
+		on_your_calendar: boolean;
+		your_calendar_name: string | null;
+		your_calendar_read_only: boolean;
+		teammate_copies: number;
+		is_past: boolean;
+		default_action: 'delete' | 'keep';
+	};
+	let calendarEvents = $state<CalendarEvent[] | null>(null);
+	let calendarFailed = $state(false);
+	let choices = $state<Record<string, 'delete' | 'keep'>>({});
+
+	$effect(() => {
+		if (kind !== 'task') return;
+		const taskId = id;
+		const controller = new AbortController();
+		untrack(() => {
+			calendarEvents = null;
+			calendarFailed = false;
+			choices = {};
+		});
+		fetch(`/api/onto/tasks/${taskId}/calendar-events`, { signal: controller.signal })
+			.then(async (response) => {
+				const body = await response.json().catch(() => null);
+				if (!response.ok || !body?.success) throw new Error('load failed');
+				const events = (body.data?.events ?? []) as CalendarEvent[];
+				choices = Object.fromEntries(
+					events.map((event) => [event.id, event.default_action])
+				);
+				calendarEvents = events;
+			})
+			.catch(() => {
+				if (!controller.signal.aborted) calendarFailed = true;
+			});
+		return () => controller.abort();
+	});
+
+	const canRemove = (event: CalendarEvent) =>
+		event.created_by_you || (event.on_your_calendar && !event.your_calendar_read_only);
+	function eventWhen(event: CalendarEvent): string {
+		const date = new Date(event.start_at);
+		if (Number.isNaN(date.getTime())) return '';
+		return event.all_day
+			? date.toLocaleDateString(undefined, {
+					weekday: 'short',
+					month: 'short',
+					day: 'numeric'
+				})
+			: date.toLocaleString(undefined, {
+					weekday: 'short',
+					month: 'short',
+					day: 'numeric',
+					hour: 'numeric',
+					minute: '2-digit'
+				});
+	}
+	function eventNote(event: CalendarEvent): string {
+		if (!event.created_by_you) {
+			const who = event.creator_name || 'Someone else';
+			if (event.your_calendar_read_only)
+				return `${who} created this. It's on a calendar you can only view, so it stays.`;
+			if (!event.on_your_calendar) return `${who} created this. It's not on your calendar.`;
+			return `${who} created this. It stays on their calendar and the team's.`;
+		}
+		const others = event.teammate_copies;
+		return others > 0
+			? `You created this. It's on your calendar and ${others} teammate${others === 1 ? "'s" : "s'"}.`
+			: "You created this. It's on your calendar.";
+	}
+	function confirm() {
+		onconfirm(
+			kind === 'task' && calendarEvents?.length ? { calendarEvents: { ...choices } } : {}
+		);
+	}
 
 	$effect(() => {
 		const source = { kind, id, projectId };
@@ -105,8 +191,12 @@
 
 	const rows = $derived.by(() => {
 		if (!linked) return [];
-		const out: Array<{ kind: EntityKind; entity: LinkedEntity; depth: number; apart: boolean }> =
-			[];
+		const out: Array<{
+			kind: EntityKind;
+			entity: LinkedEntity;
+			depth: number;
+			apart: boolean;
+		}> = [];
 		let step = 0;
 		for (const entry of ORDER) {
 			const list = linked[BUCKET[entry]] ?? [];
@@ -134,9 +224,15 @@
 		if (action === 'Archive' && kind === 'document')
 			return `The doc leaves your lists and search. Docs filed under it move up a level.${back}`;
 		if (action === 'Archive') {
-			const places = kind === 'task' ? 'lists, search and calendar' : 'lists and search';
+			// With Google events, the section below says what happens on calendars.
+			const places =
+				kind === 'task' && !calendarEvents?.length
+					? 'lists, search and calendar'
+					: 'lists and search';
 			const restore =
-				kind === 'risk' ? '' : ' To bring it back, open Archived at the end of the project’s Structure tab.';
+				kind === 'risk'
+					? ''
+					: ' To bring it back, open Archived at the end of the project’s Structure tab.';
 			return `The ${word} leaves your ${places}. It's kept, not erased.${restore}${back}`;
 		}
 		return `The ${word} is removed from the project and erased for good after 30 days.${back}`;
@@ -151,7 +247,7 @@
 	{loading}
 	loadingText={action === 'Archive' ? 'Archiving…' : 'Deleting…'}
 	icon="danger"
-	{onconfirm}
+	onconfirm={confirm}
 	{oncancel}
 >
 	{#snippet content()}
@@ -159,6 +255,77 @@
 			<p class="font-medium text-foreground break-words">“{name || 'Untitled'}”</p>
 			<p class="text-muted-foreground leading-relaxed">{outcome}</p>
 			{@render extra?.()}
+			{#if kind === 'task' && (calendarFailed || (calendarEvents && calendarEvents.length > 0))}
+				<div class="rounded-lg border border-border bg-muted/30 text-left">
+					<p
+						class="flex items-center gap-1.5 border-b border-border/60 px-3 py-2 text-xs font-medium text-foreground"
+					>
+						<CalendarDays class="h-3.5 w-3.5" aria-hidden="true" /> Google Calendar
+					</p>
+					{#if calendarFailed}
+						<p class="px-3 py-2 text-xs text-muted-foreground">
+							Couldn't check its calendar events. Events still to come that you
+							created will be removed; past ones stay.
+						</p>
+					{:else if calendarEvents}
+						<ul class="grid gap-2 p-2" aria-label="Calendar events for this task">
+							{#each calendarEvents as event (event.id)}
+								<li class="grid gap-1.5 rounded-md px-1.5 py-1">
+									<p class="flex min-w-0 items-center gap-1.5 text-foreground">
+										<span class="truncate font-medium">{event.title}</span>
+										{#if event.recurring}
+											<Repeat
+												class="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+												aria-label="Repeats"
+											/>
+										{/if}
+									</p>
+									<p class="text-xs text-muted-foreground">
+										{eventWhen(event)}{event.your_calendar_name
+											? ` · ${event.your_calendar_name}`
+											: ''}{event.is_past ? ' · past' : ''}
+									</p>
+									<p class="text-xs text-muted-foreground">{eventNote(event)}</p>
+									<div
+										class="inline-flex w-full rounded-lg border border-border bg-background p-0.5"
+										role="radiogroup"
+										aria-label="What happens to “{event.title}”"
+									>
+										{#each ['delete', 'keep'] as const as option (option)}
+											{@const label =
+												option === 'keep'
+													? event.created_by_you
+														? 'Keep, just unlink'
+														: 'Keep'
+													: event.created_by_you
+														? event.recurring
+															? 'Delete every repeat for everyone'
+															: 'Delete for everyone'
+														: 'Remove from mine'}
+											<button
+												type="button"
+												role="radio"
+												aria-checked={choices[event.id] === option}
+												disabled={option === 'delete' && !canRemove(event)}
+												class="min-h-9 flex-1 rounded-md px-2 text-xs font-medium transition-colors disabled:opacity-40 {choices[
+													event.id
+												] === option
+													? option === 'delete'
+														? 'bg-destructive/10 text-destructive'
+														: 'bg-muted text-foreground'
+													: 'text-muted-foreground hover:text-foreground'}"
+												onclick={() => (choices[event.id] = option)}
+											>
+												{label}
+											</button>
+										{/each}
+									</div>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			{/if}
 
 			<div class="rounded-lg border border-border bg-muted/30 text-left">
 				<p class="border-b border-border/60 px-3 py-2 text-xs text-muted-foreground">
@@ -167,7 +334,9 @@
 					{:else if !linked}
 						Checking what it's connected to…
 					{:else if rows.length === 0}
-						Not connected to anything.
+						{calendarEvents?.length
+							? 'Not connected to anything else in the project.'
+							: 'Not connected to anything.'}
 					{:else}
 						Connected to {counts.join(', ')}. These stay; they just stop showing this
 						{word}.

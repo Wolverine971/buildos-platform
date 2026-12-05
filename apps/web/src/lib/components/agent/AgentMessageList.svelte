@@ -937,11 +937,13 @@
 					'Find time for a deep-work block',
 					'Reschedule low-priority items'
 				];
+			// The brief is on screen beside the chat and in the model's context: plan from it,
+			// ask why it ranked something first, or let the rest go.
 			case 'daily_brief':
 				return [
-					"Summarize today's brief",
-					'What did I miss?',
-					'What should I tackle first?'
+					'Turn this into my plan for today',
+					'Why is this at the top?',
+					'What can wait?'
 				];
 			case 'daily_brief_update':
 				return [

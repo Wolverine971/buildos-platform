@@ -504,7 +504,8 @@ export function deriveTurnCards(input: {
 			// Project chat: the finder looked inside this one project. Carried items came from
 			// last turn; the rest the finder pulled in this turn.
 			const card = cardFor(selection.project_id);
-			const carried = selection.items.filter((item) => item.carried);
+			const own = ownProjectItems(selection);
+			const carried = own.filter((item) => item.carried);
 			if (carried.length)
 				card.carried = carried.map((item) =>
 					item.sections.length
@@ -512,9 +513,18 @@ export function deriveTurnCards(input: {
 						: item.label
 				);
 			card.pulled = pulledFrom(
-				selection.items.filter((item) => !item.carried),
+				own.filter((item) => !item.carried),
 				selection.counts.checked
 			);
+			// A sub-project chat: the finder also looked in the parent project. Its picks get
+			// the parent's own card, so a parent record never reads as this project's.
+			for (const projectId of new Set(otherProjectIds(selection))) {
+				const pulled = pulledFrom(
+					selection.items.filter((item) => item.project_id === projectId),
+					0
+				);
+				if (pulled) cardFor(projectId).pulled = pulled;
+			}
 		} else {
 			for (const project of selection.projects) {
 				const items = selection.items.filter((item) => item.project_id === project.id);
@@ -548,10 +558,8 @@ export function deriveTurnCards(input: {
 		const items =
 			!selection || !injected
 				? []
-				: selection.project_id
-					? card.projectId === selection.project_id
-						? selection.items
-						: []
+				: selection.project_id && card.projectId === selection.project_id
+					? ownProjectItems(selection)
 					: selection.items.filter((item) => item.project_id === card.projectId);
 		card.ledger = deriveTurnLedger({
 			items,
@@ -589,6 +597,20 @@ export function deriveTurnCards(input: {
 			: null;
 
 	return { cards: ordered, picked, contextLines: contextLinesFrom(selection) };
+}
+
+/** A project chat's picks from its own project: chips with no project, or this one. */
+function ownProjectItems(selection: ContextSelectionEventV1): ContextSelectionEventV1['items'] {
+	return selection.items.filter(
+		(item) => !item.project_id || item.project_id === selection.project_id
+	);
+}
+
+/** A project chat's picks from other projects (a sub-project's parent), by project id. */
+function otherProjectIds(selection: ContextSelectionEventV1): string[] {
+	return selection.items
+		.map((item) => item.project_id)
+		.filter((id): id is string => !!id && id !== selection.project_id);
 }
 
 /**

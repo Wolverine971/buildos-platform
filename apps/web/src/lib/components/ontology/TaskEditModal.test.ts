@@ -1,6 +1,5 @@
 // apps/web/src/lib/components/ontology/TaskEditModal.test.ts
 // @vitest-environment jsdom
-import { requireTestValue } from '$lib/test-helpers/require-test-value';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TaskEditModal from './TaskEditModal.svelte';
@@ -477,73 +476,65 @@ describe('TaskEditModal task loading', () => {
 		});
 	});
 
-	it('keeps the latest calendar-link status when delete confirmation is reopened', async () => {
-		const calendarRequests: Array<{
-			response: Deferred<Response>;
-			signal: AbortSignal | undefined;
-		}> = [];
+	it("deleting shows the task's calendar events and sends the choice made for each", async () => {
+		const EVENT = '11111111-1111-4111-8111-111111111111';
+		const deletes: unknown[] = [];
 		vi.stubGlobal(
 			'fetch',
 			vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
 				const url = String(input);
-				if (url.includes('/tasks/task-a/full')) {
+				const json = (data: unknown) =>
+					Promise.resolve(
+						new Response(JSON.stringify({ success: true, data }), {
+							status: 200,
+							headers: { 'content-type': 'application/json' }
+						})
+					);
+				if (url.includes('/tasks/task-a/full'))
 					return Promise.resolve(taskResponse('task-a', 'Task A'));
+				if (url.includes('/tasks/task-a/calendar-events'))
+					return json({
+						events: [
+							{
+								id: EVENT,
+								title: 'Work on Task A',
+								start_at: '2099-01-05T15:00:00.000Z',
+								all_day: false,
+								recurring: false,
+								created_by_you: true,
+								creator_name: null,
+								on_your_calendar: true,
+								your_calendar_name: 'Your main calendar',
+								your_calendar_read_only: false,
+								teammate_copies: 2,
+								is_past: false,
+								default_action: 'delete'
+							}
+						]
+					});
+				if (url.endsWith('/api/onto/tasks/task-a') && init?.method === 'DELETE') {
+					deletes.push(JSON.parse(String(init.body)));
+					return json({ message: 'Task deleted successfully' });
 				}
-				if (url.includes('/events?owner_type=task')) {
-					const response = deferred<Response>();
-					calendarRequests.push({ response, signal: init?.signal ?? undefined });
-					// Deliberately ignore abort so the request token is exercised too.
-					return response.promise;
-				}
-
-				return Promise.resolve(
-					new Response(JSON.stringify({ data: {} }), {
-						status: 200,
-						headers: { 'content-type': 'application/json' }
-					})
-				);
+				return json({});
 			})
 		);
 
 		render(TaskEditModal, {
-			props: {
-				taskId: 'task-a',
-				projectId: 'project-1',
-				onClose: vi.fn()
-			}
+			props: { taskId: 'task-a', projectId: 'project-1', onClose: vi.fn() }
 		});
-
 		await waitFor(() => expect(screen.getByDisplayValue('Task A')).toBeInTheDocument());
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-		await waitFor(() => expect(calendarRequests).toHaveLength(1));
 
-		await fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!);
-		expect(requireTestValue(calendarRequests[0]).signal?.aborted).toBe(true);
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-		await waitFor(() => expect(calendarRequests).toHaveLength(2));
-
-		requireTestValue(calendarRequests[1]).response.resolve(
-			new Response(
-				JSON.stringify({
-					data: {
-						events: [{ onto_event_sync: [{ id: 'sync-1' }], props: {} }]
-					}
-				}),
-				{ status: 200, headers: { 'content-type': 'application/json' } }
-			)
+		const events = await screen.findByRole('list', { name: 'Calendar events for this task' });
+		expect(events).toHaveTextContent(
+			"You created this. It's on your calendar and 2 teammates'."
 		);
-		await waitFor(() =>
-			expect(screen.getByRole('checkbox', { name: 'Also delete its calendar events' })).toBeInTheDocument()
-		);
+		const forEveryone = screen.getByRole('radio', { name: 'Delete for everyone' });
+		expect(forEveryone).toHaveAttribute('aria-checked', 'true');
+		await fireEvent.click(screen.getByRole('radio', { name: 'Keep, just unlink' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
 
-		requireTestValue(calendarRequests[0]).response.resolve(
-			new Response(JSON.stringify({ data: { events: [] } }), {
-				status: 200,
-				headers: { 'content-type': 'application/json' }
-			})
-		);
-		await new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-		expect(screen.getByRole('checkbox', { name: 'Also delete its calendar events' })).toBeInTheDocument();
+		await waitFor(() => expect(deletes).toEqual([{ calendar_events: { [EVENT]: 'keep' } }]));
 	});
 });

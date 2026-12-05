@@ -14,7 +14,7 @@ import {
 	loadVisibleProjects
 } from './op-execution-gateway.access';
 import { assertValidId } from './op-execution-gateway.ids';
-import { applyArchivedFilter } from './op-execution-gateway.normalization';
+import { applyArchivedFilter, ARCHIVES_WITH_DELETED_AT } from './op-execution-gateway.normalization';
 import { ExternalToolGatewayError } from './op-execution-gateway.responses';
 import type { ToolExecutionContext } from './op-execution-gateway.types';
 
@@ -154,8 +154,11 @@ export async function loadEntityForAccess(
 	let query = context.admin.from(table).select(selectColumns).eq('id', entityId);
 	if (ARCHIVABLE_ENTITY_KINDS.has(kind)) {
 		query = options.includeArchived
-			? query.is('deleted_at', null)
-			: applyArchivedFilter(query, options.archived ?? false);
+			? ARCHIVES_WITH_DELETED_AT.has(kind)
+				? // Live or archived (an archived row has deleted_at too); never deleted-only.
+					query.or('deleted_at.is.null,archived_at.not.is.null')
+				: query.is('deleted_at', null)
+			: applyArchivedFilter(query, options.archived ?? false, kind);
 	} else if (kind !== 'metric' && kind !== 'source' && !ARCHIVABLE_ENTITY_KINDS.has(kind)) {
 		query = query.is('deleted_at', null);
 	}

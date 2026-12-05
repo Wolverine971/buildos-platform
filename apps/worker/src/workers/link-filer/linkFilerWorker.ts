@@ -42,6 +42,7 @@ import {
 	selectItemsToFile
 } from './linkFiler';
 
+/** Feature flag name; a row with enabled = false switches the filer off for that person. */
 export const LINK_FILER_FLAG = 'link_filer';
 export const LINK_FILER_OPERATION_TYPE = 'link_filer';
 const DAILY_RUN_CAP = 40;
@@ -250,24 +251,24 @@ export async function processLinkFilerJob(
 	if (job.data?.userId && job.data.userId !== userId)
 		return done('skipped', { reason: 'user mismatch' });
 
-	// Kill switch: the owner's flag is read again at run time.
-	const { data: flag, error: flagError } = await db
-		.from('feature_flags')
-		.select('enabled')
-		.eq('user_id', userId)
-		.eq('feature_name', LINK_FILER_FLAG)
-		.maybeSingle();
-	if (flagError) throw new Error(`Could not read the flag: ${flagError.message}`);
-	if (!flag?.enabled) return done('skipped', { reason: 'flag off' });
+	// On for everyone unless the owner switched it off (flag row enabled = false); read again at
+	// run time so switching it off stops queued runs too. The database decides (one place).
+	const { data: enabled, error: flagError } = await db.rpc('link_filer_enabled_for', {
+		p_user_id: userId
+	});
+	if (flagError) throw new Error(`Could not read the switch: ${flagError.message}`);
+	if (enabled !== true) return done('skipped', { reason: 'switched off' });
 
 	const { data: project, error: projectError } = await db
 		.from('onto_projects')
-		.select('id, name, description, kind, deleted_at, created_by')
+		.select('id, name, description, kind, is_public, deleted_at, created_by')
 		.eq('id', projectId)
 		.maybeSingle();
 	if (projectError) throw new Error(`Could not load the project: ${projectError.message}`);
 	if (!project || project.deleted_at || project.kind === 'workspace')
 		return done('skipped', { reason: 'no project' });
+	// Public example projects are curated showcases: they never change on their own.
+	if (project.is_public) return done('skipped', { reason: 'public example' });
 	const { data: owner, error: ownerError } = await db
 		.from('onto_actors')
 		.select('id, user_id')

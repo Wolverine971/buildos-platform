@@ -1,4 +1,5 @@
 // apps/worker/src/workers/agentic-chat/host/bootstrap.ts
+import { createChatContextParentLoader } from '../provider/chat-context-parent';
 import { logAgenticChatPersistenceTrace } from '../effects/persistence-trace';
 import {
 	type LlmCallIncidentClient,
@@ -643,6 +644,8 @@ function createDefaultComposition(
 					client: input.client as unknown as ContextFinderReadClient,
 					decider: contextFinderJev,
 					loadTimezone: (userId) => resolveUserCivilTimezone(input.client, userId),
+					// A sub-project's parent, when the user can open it (family RPC).
+					loadParent: createChatContextParentLoader(input.client as never),
 					// Carry (tasker 153): last turn's working set, from its committed
 					// `last_turn_context` event (the same row web reads for continuity).
 					...(carryUserIds === 'all' || carryUserIds.length > 0

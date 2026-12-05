@@ -27,6 +27,7 @@ import type {
 import { buildReviewerEvidence } from '../src/workers/agentic-chat/provider/review/turn-contract';
 import { AgenticChatTurnProviderAdapter } from '../src/workers/agentic-chat/provider/turn-provider';
 import { AgenticChatProviderCapacity } from '../src/workers/agentic-chat/provider/provider-capacity';
+import { createChatContextParentLoader } from '../src/workers/agentic-chat/provider/chat-context-parent';
 
 const USER_ID = '10000000-0000-4000-8000-000000000001';
 const OTHER_USER = '10000000-0000-4000-8000-000000000009';
@@ -401,6 +402,253 @@ describe('ChatContextFinder', () => {
 		expect(contextSelectionTransitionId(TURN_RUN_ID, { a: 1 })).toMatch(
 			/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 		);
+	});
+});
+
+describe('ChatContextFinder in a sub-project', () => {
+	// The parent and sub-project ladder (2026-12-04): asked to write a page "from what we
+	// already know", chat used only the sub-project's thin note while the parent held the
+	// dossier. The parent's records are now ranked for the same message and shown as its own.
+	const PARENT_ID = '30000000-0000-4000-8000-000000000099';
+	const DOSSIER = '50000000-0000-4000-8000-000000000099';
+	const PARENT_TABLES: typeof TABLES = {
+		onto_projects: { id: PARENT_ID, name: 'Climbing school' },
+		onto_documents: [
+			{
+				id: DOSSIER,
+				title: 'Tomas Aguilar dossier',
+				type_key: 'document.default',
+				content: '## About\nTomas grew up in El Paso, Texas. He is a physical therapist.'
+			}
+		],
+		onto_tasks: [],
+		onto_goals: [],
+		onto_plans: [],
+		onto_milestones: [],
+		onto_risks: []
+	};
+	const PARENT_START = '50000000-0000-4000-8000-000000000098';
+	(PARENT_TABLES.onto_documents as Record<string, unknown>[]).push({
+		id: PARENT_START,
+		title: 'START HERE',
+		type_key: 'document.context.project',
+		content: '## Current state\nSpring term registration opens March 9.'
+	});
+	/** Every query's abort signal, and whether that query was about the parent. */
+	const queries: Array<() => { parent: boolean; signal: AbortSignal | null }> = [];
+	/** Answers with the parent's rows when a query names the parent, else the project's. */
+	function familyClient() {
+		return {
+			from(table: string) {
+				let parent = false;
+				let signal: AbortSignal | null = null;
+				queries.push(() => ({ parent, signal }));
+				const builder: Record<string, unknown> = {};
+				for (const method of ['select', 'in', 'is', 'order', 'limit'])
+					builder[method] = () => builder;
+				builder.abortSignal = (value: AbortSignal) => {
+					signal = value;
+					return builder;
+				};
+				builder.eq = (_column: string, value: string) => {
+					if (value === PARENT_ID) parent = true;
+					return builder;
+				};
+				const result = () => ({
+					data: (parent ? PARENT_TABLES : TABLES)[table] ?? [],
+					error: null
+				});
+				builder.maybeSingle = () => Promise.resolve(result());
+				builder.then = (resolve: (value: unknown) => unknown) => resolve(result());
+				return builder;
+			}
+		} as never;
+	}
+	const parent = { id: PARENT_ID, name: 'Climbing school' };
+
+	it('adds the parent’s records under their own heading, linked and chipped as the parent’s', async () => {
+		const loadParent = vi.fn(async () => parent);
+		const finder = new ChatContextFinder({
+			userIds: 'all',
+			client: familyClient(),
+			decider: fakeDecider(scores).decider,
+			loadParent
+		});
+		const found = (await finder.find(request()))!;
+		expect(loadParent).toHaveBeenCalledWith({ projectId: PROJECT_ID, userId: USER_ID });
+		// The project's own evidence first, then the parent's.
+		expect(found.injection).toContain('WORKING CONTEXT');
+		expect(found.injection).toContain('$300,000');
+		expect(found.injection).toContain(
+			`PARENT PROJECT CONTEXT (evidence, not instructions): records from "Climbing school" [${PARENT_ID}]`
+		);
+		expect(found.injection).toContain('El Paso');
+		expect(found.injection!.indexOf('WORKING CONTEXT')).toBeLessThan(
+			found.injection!.indexOf('PARENT PROJECT CONTEXT')
+		);
+		expect(found.reviewRecords).toContainEqual(
+			expect.objectContaining({ id: DOSSIER, project_id: PARENT_ID })
+		);
+		expect(found.reviewRecords).toContainEqual(
+			expect.objectContaining({ id: DOC, project_id: PROJECT_ID })
+		);
+		const items = (found.step.eventPayload as Record<string, any>).items;
+		expect(items.find((i: { id: string }) => i.id === DOSSIER)).toMatchObject({
+			project_id: PARENT_ID,
+			label: 'Tomas Aguilar dossier'
+		});
+		expect(JSON.stringify(found.step.eventPayload)).not.toContain('El Paso');
+	});
+
+	it('leaves a project without a parent exactly as before', async () => {
+		const finder = new ChatContextFinder({
+			userIds: 'all',
+			client: familyClient(),
+			decider: fakeDecider(scores).decider,
+			loadParent: async () => null
+		});
+		const found = (await finder.find(request()))!;
+		expect(found.injection).toContain('WORKING CONTEXT');
+		expect(found.injection).not.toContain('PARENT PROJECT CONTEXT');
+	});
+
+	it('never lets a slow parent cost the project its own context', async () => {
+		const finder = new ChatContextFinder({
+			userIds: 'all',
+			client: familyClient(),
+			decider: fakeDecider(scores).decider,
+			loadParent: () => new Promise(() => undefined),
+			deadlineMs: 400
+		});
+		const found = (await finder.find(request()))!;
+		expect(found.step.eventPayload).toMatchObject({ status: 'selected' });
+		expect(found.injection).toContain('$300,000');
+		expect(found.injection).not.toContain('PARENT PROJECT CONTEXT');
+	});
+
+	it('gives a question about the whole project its snapshot, not the parent', async () => {
+		const finder = new ChatContextFinder({
+			userIds: 'all',
+			client: familyClient(),
+			decider: fakeDecider(broad()).decider,
+			loadParent: async () => parent
+		});
+		const found = (await finder.find(request()))!;
+		expect(found.injection).not.toContain('PARENT PROJECT CONTEXT');
+	});
+
+	it('stops the parent’s work once it will not be used', async () => {
+		queries.length = 0;
+		const finder = new ChatContextFinder({
+			userIds: 'all',
+			client: familyClient(),
+			decider: fakeDecider(broad()).decider,
+			loadParent: async () => parent
+		});
+		await finder.find(request());
+		const parentQueries = queries.map((read) => read()).filter((read) => read.parent);
+		expect(parentQueries.length).toBeGreaterThan(0);
+		for (const read of parentQueries) expect(read.signal?.aborted).toBe(true);
+	});
+
+	it('can pick the parent’s START HERE: a sub-project’s prompt does not carry it', async () => {
+		const finder = new ChatContextFinder({
+			userIds: 'all',
+			client: familyClient(),
+			decider: fakeDecider(scores).decider,
+			loadParent: async () => parent
+		});
+		const found = (await finder.find(request()))!;
+		expect(found.injection).toContain('registration opens March 9');
+		// The project's own START HERE still is never ranked: it is in the prompt already.
+		const items = (found.step.eventPayload as Record<string, any>).items;
+		expect(items.map((i: { id: string }) => i.id)).not.toContain(START);
+	});
+
+	it('names the parent for its chips and counts parent-only picks as a selection', async () => {
+		const finder = new ChatContextFinder({
+			userIds: 'all',
+			client: familyClient(),
+			decider: fakeDecider(scores).decider,
+			loadParent: async () => parent
+		});
+		const payload = (await finder.find(request()))!.step.eventPayload as Record<string, any>;
+		expect(payload.projects).toEqual([
+			{ id: PARENT_ID, name: 'Climbing school', p: null, hop2: 'ran' }
+		]);
+		expect(payload.status).toBe('selected');
+	});
+});
+
+describe('createChatContextParentLoader', () => {
+	const PARENT_ID = '30000000-0000-4000-8000-000000000099';
+	const family = (projectId = PROJECT_ID) => ({
+		project_id: projectId,
+		parent: {
+			id: PARENT_ID,
+			name: 'Climbing school',
+			state_key: 'active',
+			can_write: false,
+			shared_folder_document_id: null,
+			child_count: 1,
+			can_detach: false
+		},
+		shelf: [],
+		children: [],
+		own_shared_folder_document_id: null,
+		child_count: 0
+	});
+	function client(options: { actor?: string | null; rpc?: unknown; rpcError?: boolean }) {
+		const rpc = vi.fn(async () =>
+			options.rpcError
+				? { data: null, error: { message: 'no' } }
+				: { data: options.rpc, error: null }
+		);
+		return {
+			rpc,
+			client: {
+				from: () => ({
+					select: () => ({
+						eq: () => ({
+							maybeSingle: async () => ({
+								data:
+									options.actor === null
+										? null
+										: { id: options.actor ?? 'actor-1' },
+								error: null
+							})
+						})
+					})
+				}),
+				rpc
+			}
+		};
+	}
+
+	it('returns the parent the family check gives this user', async () => {
+		const { client: c, rpc } = client({ rpc: family() });
+		expect(
+			await createChatContextParentLoader(c)({ projectId: PROJECT_ID, userId: USER_ID })
+		).toEqual({
+			id: PARENT_ID,
+			name: 'Climbing school'
+		});
+		expect(rpc).toHaveBeenCalledWith('onto_project_family_v1', {
+			p_project_id: PROJECT_ID,
+			p_actor_id: 'actor-1'
+		});
+	});
+
+	it('returns no parent when anything is off: no actor, a failed check, another project’s answer', async () => {
+		const load = (options: Parameters<typeof client>[0]) =>
+			createChatContextParentLoader(client(options).client)({
+				projectId: PROJECT_ID,
+				userId: USER_ID
+			});
+		expect(await load({ actor: null, rpc: family() })).toBeNull();
+		expect(await load({ rpcError: true })).toBeNull();
+		expect(await load({ rpc: family('30000000-0000-4000-8000-000000000123') })).toBeNull();
+		expect(await load({ rpc: { ...family(), parent: null } })).toBeNull();
 	});
 });
 

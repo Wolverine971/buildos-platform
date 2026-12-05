@@ -112,7 +112,7 @@ export async function readGatewayArchiveState(
 				const row = rows.find(
 					(r) => r.id === target.id && projectIds.includes(String(r.project_id))
 				);
-				if (!row || (row.deleted_at && !(kind === 'task' && row.archived_at))) {
+				if (!row || (row.deleted_at && !(kind !== 'document' && row.archived_at))) {
 					facts.push({ ...target, status: 'unavailable' });
 					continue;
 				}

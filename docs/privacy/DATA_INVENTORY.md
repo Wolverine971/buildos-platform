@@ -338,6 +338,16 @@ ARCHIVE changes what Archived means:
   34 tasks in one project.
 - The task stays in the Archived column with no time limit. The purge never touches it.
 - Deleting a task, archived or not, is a real delete, and the task is erased 30 days later.
+- Goals, plans and milestones archive the same way since 2026-12-04: the app's Archive button
+  (`DELETE /api/onto/{goals,plans,milestones}/[id]` with `{archive: true}`) and the connector
+  (`update_onto_{goal,plan,milestone} {archived: true}`) set `archived_at` with `deleted_at`;
+  restore (`POST .../restore`, or `archived: false`) clears both. The purge skips them
+  (`20261204210000`). `20261204220000` backfilled the 20 rows the connector had archived with
+  `archived_at` alone.
+- A task's calendar events on archive follow "whoever created the event owns it": the
+  archiver's own events come off every member's Google Calendar (upcoming, by default) or stay
+  unlinked; someone else's event comes off only the archiver's calendar. Restore puts back what
+  the archive took (`apps/web/src/lib/server/ontology/task-calendar-removal.ts`).
 - Agentic Chat never treats an archived record as current. Its context packet, digest and
   searches exclude archived records, and it reads them only through an explicit archive read,
   which marks every row (Task 113:

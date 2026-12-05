@@ -101,7 +101,15 @@ function fakeDb() {
 			};
 			return node;
 		},
-		rpc: vi.fn(async () => ({ error: null }))
+		rpc: vi.fn(async (name: string, args: any) => {
+			if (name === 'link_filer_enabled_for') {
+				const row = (state.tables.feature_flags ?? []).find(
+					(f) => f.user_id === args.p_user_id && f.feature_name === 'link_filer'
+				);
+				return { data: row ? row.enabled !== false : true, error: null };
+			}
+			return { error: null };
+		})
 	};
 	return db;
 }
@@ -587,7 +595,27 @@ describe('link filer job', () => {
 		);
 	});
 
-	it('does nothing when the owner turned the flag off', async () => {
+	it('is on for an owner with no flag row at all (on for everyone)', async () => {
+		state.tables.feature_flags = [];
+		const { result } = await run({
+			'Write the Dec 15 email': { homeId: 'plan-launch', p: 0.93 }
+		});
+		expect(result).toMatchObject({ outcome: 'filed', filed: 1 });
+	});
+
+	it('never touches a public example project', async () => {
+		state.tables.onto_projects![0]!.is_public = true;
+		const jev = fakeJev({});
+		const result = await processLinkFilerJob(job(), {
+			supabase: fakeDb(),
+			now: () => NOW,
+			jev: jev as any
+		});
+		expect(result).toMatchObject({ outcome: 'skipped', reason: 'public example' });
+		expect(jev.decide).not.toHaveBeenCalled();
+	});
+
+	it('does nothing when the owner switched it off', async () => {
 		state.tables.feature_flags![0]!.enabled = false;
 		const jev = fakeJev({});
 		const result = await processLinkFilerJob(job(), {
@@ -595,7 +623,7 @@ describe('link filer job', () => {
 			now: () => NOW,
 			jev: jev as any
 		});
-		expect(result).toMatchObject({ outcome: 'skipped', reason: 'flag off' });
+		expect(result).toMatchObject({ outcome: 'skipped', reason: 'switched off' });
 		expect(jev.decide).not.toHaveBeenCalled();
 	});
 

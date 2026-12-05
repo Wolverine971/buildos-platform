@@ -159,6 +159,10 @@ export async function signInTestAccount({ which = 'main', base, env, admin }) {
  * Inserting tasks queues background work for them (reading names out of a task is a paid model
  * call). A throwaway fixture does not need it, so drop what the seed queued for this account
  * before a worker picks it up (jobs wait about 15 s).
+ *
+ * Agent runs are left alone: other sessions test on this same account, and a scheduled job's
+ * run waits as a pending job for up to 5 minutes. Deleting it strands that run (2026-12-04:
+ * a live job test sat "queued" for 20 minutes). A fixture here never starts an agent run.
  */
 export async function dropQueuedJobs(admin, userId, since) {
 	const { error } = await admin
@@ -166,6 +170,7 @@ export async function dropQueuedJobs(admin, userId, since) {
 		.delete()
 		.eq('user_id', userId)
 		.eq('status', 'pending')
+		.neq('job_type', 'agent_run')
 		.gte('created_at', since);
 	if (error) console.log(`could not drop the fixture's queued jobs: ${error.message}`);
 }

@@ -122,6 +122,63 @@ export class OntoEventSyncService extends SharedOntoEventSyncService {
 	}
 
 	/**
+	 * Put a restored event back on calendars: every member's (project sync mode), or only
+	 * `onlyUserId`'s own copy when that was all that came off.
+	 */
+	async enqueueRestoreToCalendar(
+		userId: string,
+		event: OntoEventRow,
+		onlyUserId?: string
+	): Promise<boolean> {
+		const result = onlyUserId
+			? await this.enqueueProjectEventSyncJobs(userId, event, 'upsert', onlyUserId)
+			: await this.enqueueProjectEventSyncJobs(userId, event, 'upsert');
+		return result.enqueued > 0;
+	}
+
+	/**
+	 * Remove one person's own copy of a live event from their Google Calendar and leave the
+	 * event, and everyone else's copy, alone. Used when someone who did not create a task's
+	 * event deletes the task: like a guest in Google, they drop it from their calendar ("I'm
+	 * not going") without cancelling it for the team.
+	 */
+	async enqueueRemoveOwnCopy(userId: string, event: OntoEventRow): Promise<boolean> {
+		if (!event.project_id) return false;
+		const eventVersion = event.updated_at ?? event.created_at ?? new Date().toISOString();
+		const { error } = await createAdminSupabaseClient().rpc('add_queue_job', {
+			p_user_id: userId,
+			p_job_type: 'sync_calendar',
+			p_metadata: {
+				kind: 'onto_project_event_sync',
+				...(this.agentAccess ? { googleAgentAccess: true } : {}),
+				action: 'delete',
+				eventId: event.id,
+				projectId: event.project_id,
+				targetUserId: userId,
+				triggeredByUserId: userId,
+				restrictToTargetUser: true,
+				removeTargetCopyOnly: true,
+				createCalendarIfMissing: false,
+				eventUpdatedAt: eventVersion
+			} as unknown as Json,
+			p_priority: 5,
+			p_scheduled_for: new Date().toISOString(),
+			p_dedup_key: [
+				'onto-project-event-sync',
+				'remove-own-copy',
+				event.id,
+				userId,
+				eventVersion
+			].join(':')
+		});
+		if (error) {
+			console.error('[OntoEventSyncService] Failed to enqueue own-copy removal:', error);
+			return false;
+		}
+		return true;
+	}
+
+	/**
 	 * Web-only queue fan-out. Project-scoped calendar writes are handed to the
 	 * `sync_calendar` queue so every member mapping is processed out of band; the
 	 * worker instead writes to Google inline through the shared service.

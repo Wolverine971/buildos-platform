@@ -21,6 +21,8 @@ function isValidPayload(body: unknown): body is OntoProjectEventSyncJobMetadata 
 		(payload.eventUpdatedAt === undefined || typeof payload.eventUpdatedAt === 'string') &&
 		(payload.restrictToTargetUser === undefined ||
 			typeof payload.restrictToTargetUser === 'boolean') &&
+		(payload.removeTargetCopyOnly === undefined ||
+			typeof payload.removeTargetCopyOnly === 'boolean') &&
 		(payload.deletionSnapshot === undefined ||
 			(payload.action === 'delete' &&
 				isProjectCalendarDeletionSnapshot(payload.deletionSnapshot)))
@@ -57,6 +59,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			targetUserId: body.targetUserId,
 			createCalendarIfMissing: body.createCalendarIfMissing,
 			restrictToTargetUser: body.restrictToTargetUser,
+			removeTargetCopyOnly: body.removeTargetCopyOnly === true,
 			expectedEventUpdatedAt: body.eventUpdatedAt,
 			deletionSnapshot: body.deletionSnapshot
 		});

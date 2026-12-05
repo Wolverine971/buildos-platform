@@ -18,6 +18,25 @@ describe('applyArchivedFilter', () => {
 		expect(calls).toEqual([['not', 'archived_at', 'is', null]]);
 	});
 
+	it('reads archived goals, plans and milestones the same way (they archive with deleted_at too)', () => {
+		for (const kind of ['goal', 'plan', 'milestone']) {
+			const { query, calls } = recorder();
+			applyArchivedFilter(query, true, kind);
+			expect(calls).toEqual([['not', 'archived_at', 'is', null]]);
+		}
+	});
+
+	it('keeps deleted rows out of the archive read for documents, risks and projects', () => {
+		for (const kind of ['document', 'risk', 'project']) {
+			const { query, calls } = recorder();
+			applyArchivedFilter(query, true, kind);
+			expect(calls).toEqual([
+				['is', 'deleted_at', null],
+				['not', 'archived_at', 'is', null]
+			]);
+		}
+	});
+
 	it('keeps deleted rows out of every other archive read', () => {
 		const { query, calls } = recorder();
 		applyArchivedFilter(query, true);

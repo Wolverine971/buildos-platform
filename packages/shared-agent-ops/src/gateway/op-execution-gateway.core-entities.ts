@@ -35,6 +35,7 @@ import {
 	normalizeEntityTypeFilter,
 	normalizeOptionalDate,
 	normalizeOptionalText,
+	ARCHIVES_WITH_DELETED_AT,
 	normalizeOptionalUuid,
 	normalizeProps,
 	normalizeRiskImpactFilter,
@@ -141,7 +142,7 @@ async function listCoreEntities(
 			...(kind === 'milestone' ? { nullsFirst: true } : {})
 		})
 		.range(offset, offset + limit - 1);
-	query = applyArchivedReadFilter(query, args);
+	query = applyArchivedReadFilter(query, args, kind);
 
 	if (stateKey) {
 		query = query.eq('state_key', stateKey);
@@ -803,7 +804,18 @@ async function updateCoreEntity(
 	});
 	const updateData = buildUpdateData(access.entity);
 	if (archivedAtUpdate !== undefined) {
+		// Restoring needs an archived row (the loader also finds live ones).
+		if (
+			archivedAtUpdate === null &&
+			ARCHIVES_WITH_DELETED_AT.has(kind) &&
+			!access.entity.archived_at
+		)
+			throw new ExternalToolGatewayError('VALIDATION_ERROR', `This ${kind} is not archived.`);
 		updateData.archived_at = archivedAtUpdate;
+		// Goals, plans and milestones archive like tasks and the app's Archive button:
+		// deleted_at moves with archived_at, so every reader that hides deleted rows
+		// hides them, and the 30-day purge skips them (archived_at set).
+		if (ARCHIVES_WITH_DELETED_AT.has(kind)) updateData.deleted_at = archivedAtUpdate;
 	}
 	const meaningfulKeys = Object.keys(updateData);
 	if (meaningfulKeys.length === 0) {

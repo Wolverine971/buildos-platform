@@ -31199,6 +31199,7 @@ export type Database = {
         Returns: undefined
       }
       knowledge_viewer: { Args: { p_viewer: string }; Returns: string }
+      link_filer_enabled_for: { Args: { p_user_id: string }; Returns: boolean }
       list_account_deletion_storage_objects: {
         Args: { p_libri_library_ids?: string[]; p_user_id: string }
         Returns: {

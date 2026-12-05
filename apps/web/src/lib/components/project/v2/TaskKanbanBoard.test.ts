@@ -207,6 +207,8 @@ describe('TaskKanbanBoard workflow', () => {
 		const live = task('Park this idea', 'todo');
 		const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
 			if (url.includes('/tasks/archived')) return archivePage([]);
+			if (url.endsWith('/calendar-events'))
+				return json({ success: true, data: { events: [] } });
 			if (init?.method === 'DELETE') return json({ success: true, data: {} });
 			throw new Error(`Unexpected fetch ${url}`);
 		});
@@ -230,6 +232,71 @@ describe('TaskKanbanBoard workflow', () => {
 		});
 		expect(within(archivedColumn).getByText('Park this idea')).toBeInTheDocument();
 		expect(within(archivedColumn).getByText('archived today')).toBeInTheDocument();
+	});
+
+	it('asks first when the dropped card is on a calendar, and sends the choices', async () => {
+		const live = task('Team offsite prep', 'todo');
+		const EVENT = '11111111-1111-4111-8111-111111111111';
+		const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+			if (url.includes('/tasks/archived')) return archivePage([]);
+			if (url.endsWith('/calendar-events'))
+				return json({
+					success: true,
+					data: {
+						events: [
+							{
+								id: EVENT,
+								title: 'Offsite prep block',
+								start_at: '2099-02-01T15:00:00.000Z',
+								all_day: false,
+								recurring: false,
+								created_by_you: false,
+								creator_name: 'Ana',
+								on_your_calendar: true,
+								your_calendar_name: 'Your main calendar',
+								your_calendar_read_only: false,
+								teammate_copies: 2,
+								is_past: false,
+								default_action: 'delete'
+							}
+						]
+					}
+				});
+			if (url.includes('/linked-entities') || url.includes('/linked'))
+				return json({ success: true, data: { linkedEntities: {} } });
+			if (init?.method === 'DELETE') return json({ success: true, data: {} });
+			return json({ success: true, data: {} });
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		renderBoard([live]);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show archived tasks' }));
+		const archivedColumn = await screen.findByRole('region', { name: 'Archived column' });
+		await waitFor(() =>
+			expect(within(archivedColumn).getByText('No archived tasks')).toBeTruthy()
+		);
+
+		await drop(archivedColumn, live.id);
+
+		const events = await screen.findByRole('list', { name: 'Calendar events for this task' });
+		expect(events).toHaveTextContent(
+			"Ana created this. It stays on their calendar and the team's."
+		);
+		expect(
+			fetchMock.mock.calls.some(
+				([, init]) => (init as RequestInit | undefined)?.method === 'DELETE'
+			)
+		).toBe(false);
+		await fireEvent.click(screen.getByRole('radio', { name: 'Keep' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Archive task' }));
+
+		await waitFor(() => {
+			expect(fetchMock).toHaveBeenCalledWith(`/api/onto/tasks/${live.id}`, {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+				credentials: 'same-origin',
+				body: JSON.stringify({ archive: true, calendar_events: { [EVENT]: 'keep' } })
+			});
+		});
 	});
 
 	it('restores an archived card dragged back to a workflow column', async () => {

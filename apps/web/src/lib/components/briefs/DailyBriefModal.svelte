@@ -8,8 +8,7 @@
 		Mail,
 		LoaderCircle,
 		AlertCircle,
-		RefreshCw,
-		MessageCircle
+		RefreshCw
 	} from '$lib/icons/lucide';
 	import { onMount, onDestroy } from 'svelte';
 	import Modal from '$lib/components/ui/Modal.svelte';
@@ -542,11 +541,18 @@
 							onclick={() => onchat(displayBrief)}
 							variant="primary"
 							size="sm"
-							icon={MessageCircle}
 							disabled={isRegenerating}
-							class="flex-1 min-w-0 sm:flex-none"
+							class="flex-1 min-w-0 gap-1.5 pl-1.5 sm:flex-none"
 						>
-							Chat about brief
+							<img
+								src="/brain-bolt.webp"
+								alt=""
+								class="h-6 w-6 shrink-0 rounded object-cover"
+								width="24"
+								height="24"
+								decoding="async"
+							/>
+							Chat about this brief
 						</Button>
 					{/if}
 					<Button

@@ -28,6 +28,11 @@
 - Never send a chat message in a browser check without the owner's OK: the turn runs on the prod
   chat worker and costs money.
 - Sign in only as the test account ([TEST_ACCOUNTS.md](TEST_ACCOUNTS.md)).
+- Other sessions test on the same test account at the same time, and their cleanup can delete
+  your pending queue jobs (2026-12-04: a scheduled agent job's run waited as a pending job for 3
+  minutes, a sweep deleted it, and the run sat "queued" for 20 minutes until the stranded-run
+  sweep would have restarted it). `dropQueuedJobs` now spares `agent_run` jobs; for a live agent
+  test, still start the run right away rather than minutes out.
 - The test account can be at the limit of three active agent runs (2026-12-02: three
   `proposal_ready` runs from September with no project). A fixture `agent_runs` insert for it then
   fails with `agent_run_limit_exceeded`. Give fixture runs to the second test account
@@ -239,12 +244,23 @@
 - A fixture `chat_turn_runs` row needs `execution_generation` of 1 or more, or the card click's
   ledger insert fails a check constraint and the click answers "Could not record your choice".
 
+- **Jobs your local server queues run on production code.** Local dev writes the production
+  `queue_jobs`, and the Railway worker picks them up within seconds and calls the _deployed_ web
+  webhook, so a new job field your branch adds is ignored and old behavior runs. A fixture's jobs
+  can be gone (processed) before the script inspects them. Calendar sync jobs also compare
+  `eventUpdatedAt`: write any event change (props markers included) before queuing, or the job
+  looks stale and re-queues an upsert (`task-calendar-removal.ts`, found 2026-12-04).
 - **Queue dedup keys cover running jobs too.** `queue_jobs_dedup_key_active_idx` is unique over
   `status IN ('pending','processing')`, so a job that re-queues itself (defer, "items arrived
   mid-run") with its own dedup key gets its own running row back and nothing is scheduled. Give the
   follow-up a distinct key, e.g. `link_filer:<project>:after:<job id>`
   (`apps/worker/src/workers/link-filer/linkFilerWorker.ts`). Inserts that land while a run is
   processing are swallowed the same way: check for rows newer than the run's read at the end.
+- **The link filer is on for everyone** (since 2026-12-04, `public.link_filer_enabled_for`): about
+  2 minutes after a task, plan or milestone lands without a home, it may file it and post a note
+  into the chat that made it. Both test accounts have it switched off (`feature_flags` row
+  `link_filer` enabled = false) so chat e2e stays deterministic; `apps/worker/scripts/link-filer-eval/e2e-free.ts`
+  turns it on for its own run and restores it.
 - **`onto_project_logs.change_source` has a CHECK list** (`chat`, `form`, `brain_dump`, `api`,
   `agent_call`, `link_filer`). A new writer needs a migration, and the activity labels in
   `what-changed.service.ts`, `activity-timeline.service.ts` and `log-agent-attribution.ts`.

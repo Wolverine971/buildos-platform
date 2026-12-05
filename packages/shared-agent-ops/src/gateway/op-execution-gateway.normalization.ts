@@ -139,14 +139,26 @@ export function normalizeArchivedReadFilter(value: unknown): boolean {
 }
 
 /**
- * An archived task has deleted_at and archived_at set together (20260924190350),
- * so its archive read ignores deleted_at. Every other entity archives with
- * archived_at alone, and a deleted row stays out of both reads.
+ * Kinds whose archive sets deleted_at and archived_at together (tasks since
+ * 20260924190350; goals, plans and milestones since 2026-12-04, like the app's
+ * Archive button), so every reader that hides deleted rows hides archived ones.
+ */
+export const ARCHIVES_WITH_DELETED_AT: ReadonlySet<string> = new Set([
+	'task',
+	'goal',
+	'plan',
+	'milestone'
+]);
+
+/**
+ * An archived task, goal, plan or milestone has deleted_at and archived_at set
+ * together, so its archive read ignores deleted_at. Every other entity archives
+ * with archived_at alone, and a deleted row stays out of both reads.
  */
 export function applyArchivedFilter<
 	T extends { is: (...args: any[]) => any; not: (...args: any[]) => any }
->(query: T, archived: boolean, entity?: 'task'): T {
-	if (archived && entity === 'task') {
+>(query: T, archived: boolean, entity?: string): T {
+	if (archived && entity && ARCHIVES_WITH_DELETED_AT.has(entity)) {
 		return query.not('archived_at', 'is', null) as T;
 	}
 	const withoutDeleted = query.is('deleted_at', null) as T;
@@ -157,7 +169,7 @@ export function applyArchivedFilter<
 
 export function applyArchivedReadFilter<
 	T extends { is: (...args: any[]) => any; not: (...args: any[]) => any }
->(query: T, args: Record<string, unknown>, entity?: 'task'): T {
+>(query: T, args: Record<string, unknown>, entity?: string): T {
 	return applyArchivedFilter(query, normalizeArchivedReadFilter(args.archived), entity);
 }
 

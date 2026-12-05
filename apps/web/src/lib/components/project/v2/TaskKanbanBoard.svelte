@@ -65,6 +65,7 @@
 		X
 	} from '$lib/icons/lucide';
 	import ConfirmationModal from '$lib/components/ui/ConfirmationModal.svelte';
+	import EntityRemoveConfirm from '$lib/components/ontology/EntityRemoveConfirm.svelte';
 	import { slideMotion } from '$lib/components/project/v2/board-a11y';
 	import { toastService } from '$lib/stores/toast.store';
 	import { getRecentlyCreatedContext } from '$lib/stores/recentlyCreatedContext';
@@ -542,39 +543,13 @@
 
 		// ----- Archive (kept until restored or deleted) -----
 		if (col.dropAction === 'archive') {
-			const archivedAt = new Date().toISOString();
-			const archivedTask = {
-				...before,
-				deleted_at: archivedAt,
-				archived_at: archivedAt
-			} as Task;
-			pendingTaskIds = new Set(pendingTaskIds).add(taskId);
-			setMove(taskId, { value: archivedTask, base });
-			try {
-				const res = await fetch(`/api/onto/tasks/${taskId}`, {
-					method: 'DELETE',
-					headers: { 'Content-Type': 'application/json' },
-					credentials: 'same-origin',
-					body: JSON.stringify({ archive: true })
-				});
-				if (!res.ok) {
-					const body = (await res.json().catch(() => null)) as { error?: string } | null;
-					throw new Error(body?.error || `Archive failed (${res.status})`);
-				}
-				archivedTotal = archivedTotal + 1;
-				// It is archived on the server now, so it belongs to the archived list. The
-				// move keeps it in place until the page drops it from the active tasks.
-				archivedTasks = [...archivedTasks.filter((t) => t.id !== taskId), archivedTask];
-				settleMove(taskId);
-				onTaskMoved?.(taskId, 'archived');
-			} catch (err) {
-				setMove(taskId, earlierMove);
-				toastService.error(err instanceof Error ? err.message : 'Could not archive task');
-			} finally {
-				const next = new Set(pendingTaskIds);
-				next.delete(taskId);
-				pendingTaskIds = next;
+			// A task on someone's Google Calendar asks first (what happens to each event);
+			// one without events archives straight away.
+			if (await hasCalendarEvents(taskId)) {
+				archiveCandidate = before;
+				return;
 			}
+			await archiveDropped(before);
 			return;
 		}
 
@@ -671,6 +646,71 @@
 				next.delete(taskId);
 				pendingTaskIds = next;
 			}
+		}
+	}
+
+	// ----------------------------------------------------------------
+	// Archive a dropped card, with the confirm's calendar choices if it asked
+	// ----------------------------------------------------------------
+	let archiveCandidate = $state<Task | null>(null);
+
+	async function hasCalendarEvents(taskId: string): Promise<boolean> {
+		try {
+			const res = await fetch(`/api/onto/tasks/${taskId}/calendar-events`, {
+				credentials: 'same-origin'
+			});
+			const body = await res.json().catch(() => null);
+			// Can't tell: ask, rather than change calendars unseen.
+			if (!res.ok || !body?.success) return true;
+			return (body.data?.events ?? []).length > 0;
+		} catch {
+			return true;
+		}
+	}
+
+	async function archiveDropped(
+		before: Task,
+		calendarEvents?: Record<string, 'delete' | 'keep'>
+	) {
+		const taskId = before.id;
+		const base = sourceOf(taskId);
+		const earlierMove = moves.get(taskId);
+		const archivedAt = new Date().toISOString();
+		const archivedTask = {
+			...before,
+			deleted_at: archivedAt,
+			archived_at: archivedAt
+		} as Task;
+		pendingTaskIds = new Set(pendingTaskIds).add(taskId);
+		setMove(taskId, { value: archivedTask, base });
+		try {
+			const res = await fetch(`/api/onto/tasks/${taskId}`, {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+				credentials: 'same-origin',
+				body: JSON.stringify(
+					calendarEvents
+						? { archive: true, calendar_events: calendarEvents }
+						: { archive: true }
+				)
+			});
+			if (!res.ok) {
+				const body = (await res.json().catch(() => null)) as { error?: string } | null;
+				throw new Error(body?.error || `Archive failed (${res.status})`);
+			}
+			archivedTotal = archivedTotal + 1;
+			// It is archived on the server now, so it belongs to the archived list. The
+			// move keeps it in place until the page drops it from the active tasks.
+			archivedTasks = [...archivedTasks.filter((t) => t.id !== taskId), archivedTask];
+			settleMove(taskId);
+			onTaskMoved?.(taskId, 'archived');
+		} catch (err) {
+			setMove(taskId, earlierMove);
+			toastService.error(err instanceof Error ? err.message : 'Could not archive task');
+		} finally {
+			const next = new Set(pendingTaskIds);
+			next.delete(taskId);
+			pendingTaskIds = next;
 		}
 	}
 
@@ -1143,6 +1183,23 @@
 		</footer>
 	{/if}
 </section>
+
+{#if archiveCandidate}
+	<EntityRemoveConfirm
+		kind="task"
+		id={archiveCandidate.id}
+		{projectId}
+		name={archiveCandidate.title}
+		action="Archive"
+		onconfirm={(result) => {
+			// Read it before closing: the confirm's props go null with it.
+			const dropped = archiveCandidate;
+			archiveCandidate = null;
+			if (dropped) void archiveDropped(dropped, result.calendarEvents);
+		}}
+		oncancel={() => (archiveCandidate = null)}
+	/>
+{/if}
 
 {#if deleteCandidate}
 	<ConfirmationModal

@@ -169,13 +169,9 @@
 	let titleGenerationError = $state('');
 	let error = $state('');
 	let showDeleteConfirm = $state(false);
-	let hasCalendarLink = $state(false);
-	let deleteFromCalendar = $state(true);
 	let _hasChanges = $state(false);
 	let taskLoadController: AbortController | null = null;
 	let taskLoadRequestId = 0;
-	let calendarLinkStatusController: AbortController | null = null;
-	let calendarLinkStatusRequestId = 0;
 	let taskSessionEpoch = 0;
 	let initialForm = $state.raw<ReturnType<typeof formSnapshot> | null>(null);
 
@@ -433,14 +429,11 @@
 
 	function resetTaskSessionState() {
 		initialForm = null;
-		cancelCalendarLinkStatusLoad();
 		isSaving = false;
 		isDeleting = false;
 		isGeneratingTitle = false;
 		titleGenerationError = '';
 		showDeleteConfirm = false;
-		hasCalendarLink = false;
-		deleteFromCalendar = true;
 		showSeriesModal = false;
 		seriesModalSession = null;
 		showSeriesDeleteConfirm = false;
@@ -472,18 +465,6 @@
 
 		void loadTask(requestedTaskId, requestedProjectId);
 		return cancelTaskLoad;
-	});
-
-	$effect(() => {
-		const session = captureTaskSession();
-		if (!showDeleteConfirm) {
-			cancelCalendarLinkStatusLoad();
-			hasCalendarLink = false;
-			return;
-		}
-
-		void loadCalendarLinkStatus(session);
-		return cancelCalendarLinkStatusLoad;
 	});
 
 	async function generateTitle(): Promise<void> {
@@ -617,79 +598,6 @@
 		}
 	}
 
-	function cancelCalendarLinkStatusLoad() {
-		calendarLinkStatusRequestId += 1;
-		calendarLinkStatusController?.abort();
-		calendarLinkStatusController = null;
-	}
-
-	function isCurrentCalendarLinkStatusLoad(
-		session: TaskSession,
-		requestId: number,
-		controller: AbortController
-	): boolean {
-		return (
-			showDeleteConfirm &&
-			isCurrentTaskSession(session) &&
-			requestId === calendarLinkStatusRequestId &&
-			calendarLinkStatusController === controller &&
-			!controller.signal.aborted
-		);
-	}
-
-	async function loadCalendarLinkStatus(session: TaskSession) {
-		calendarLinkStatusController?.abort();
-		const controller = new AbortController();
-		const requestId = ++calendarLinkStatusRequestId;
-		calendarLinkStatusController = controller;
-
-		if (!session.projectId || !session.taskId) {
-			if (isCurrentCalendarLinkStatusLoad(session, requestId, controller)) {
-				hasCalendarLink = false;
-				calendarLinkStatusController = null;
-			}
-			return;
-		}
-
-		try {
-			const response = await fetch(
-				`/api/onto/projects/${session.projectId}/events?owner_type=task&owner_id=${session.taskId}&limit=10`,
-				{ signal: controller.signal }
-			);
-			if (!isCurrentCalendarLinkStatusLoad(session, requestId, controller)) return;
-
-			if (!response.ok) {
-				hasCalendarLink = false;
-				return;
-			}
-
-			const result = await response.json();
-			if (!isCurrentCalendarLinkStatusLoad(session, requestId, controller)) return;
-
-			const events = result?.data?.events ?? [];
-
-			hasCalendarLink = events.some((event: any) => {
-				const syncRows = event.onto_event_sync || [];
-				const props = event.props || {};
-				return (
-					syncRows.length > 0 ||
-					Boolean(props.external_event_id || props.external_calendar_id)
-				);
-			});
-		} catch (loadError) {
-			if (
-				(loadError as Error)?.name !== 'AbortError' &&
-				isCurrentCalendarLinkStatusLoad(session, requestId, controller)
-			) {
-				hasCalendarLink = false;
-			}
-		} finally {
-			if (isCurrentCalendarLinkStatusLoad(session, requestId, controller)) {
-				calendarLinkStatusController = null;
-			}
-		}
-	}
-
 	function formSnapshot() {
 		return {
 			title: title.trim(),
@@ -774,7 +682,7 @@
 		}
 	}
 
-	async function handleDelete() {
+	async function handleDelete(choices?: { calendarEvents?: Record<string, 'delete' | 'keep'> }) {
 		const session = captureTaskSession();
 		isDeleting = true;
 		error = '';
@@ -783,7 +691,11 @@
 			const response = await fetch(`/api/onto/tasks/${session.taskId}`, {
 				method: 'DELETE',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ sync_to_calendar: deleteFromCalendar })
+				// Per-event calendar choices from the confirm; without them the server applies
+				// the defaults (your future events off every calendar, past ones kept).
+				body: JSON.stringify(
+					choices?.calendarEvents ? { calendar_events: choices.calendarEvents } : {}
+				)
 			});
 
 			const result = await response.json();
@@ -1777,7 +1689,7 @@
 {/if}
 
 {#if showDeleteConfirm}
-	<!-- The shared confirm, plus the task's own choice about its calendar events. -->
+	<!-- The shared confirm; it lists the task's calendar events with a choice for each. -->
 	<EntityRemoveConfirm
 		kind="task"
 		id={taskId}
@@ -1787,24 +1699,7 @@
 		loading={isDeleting}
 		onconfirm={handleDelete}
 		oncancel={() => (showDeleteConfirm = false)}
-	>
-		{#snippet extra()}
-			{#if hasCalendarLink}
-				<label
-					class="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer group"
-				>
-					<input
-						type="checkbox"
-						bind:checked={deleteFromCalendar}
-						class="h-4 w-4 rounded border-border text-accent focus:ring-accent/50 focus:ring-offset-0 cursor-pointer"
-					/>
-					<span class="group-hover:text-foreground transition-colors">
-						Also delete its calendar events
-					</span>
-				</label>
-			{/if}
-		{/snippet}
-	</EntityRemoveConfirm>
+	/>
 {/if}
 
 <!-- Linked Entity Modals (Lazy Loaded) -->

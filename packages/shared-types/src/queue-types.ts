@@ -105,6 +105,8 @@ export interface OntoProjectEventSyncJobMetadata {
 	createCalendarIfMissing?: boolean;
 	/** Guest writes may use only this user's mapping, never IDs on a shared event. */
 	restrictToTargetUser?: boolean;
+	/** Delete only this user's copy; the event stays live for everyone else. */
+	removeTargetCopyOnly?: boolean;
 	eventUpdatedAt?: string;
 	/** Durable provider identity retained when a project and its mappings are removed. */
 	deletionSnapshot?: ProjectCalendarDeletionSnapshot;

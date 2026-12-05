@@ -23,9 +23,10 @@ export type LitePromptSectionKind = 'static' | 'dynamic' | 'mixed';
 //   `location_loaded_context`: one section that says what is loaded and what is
 //   retrievable, instead of three that restated each other's fetch rule.
 // - `daily_brief` retired with the surface merge; daily-brief context routes to
-//   the `global` tool surface and its brief payload rides the loaded-context
-//   index. The "you are in a daily-brief turn" sentence is already in
-//   `focus_purpose` (purpose line + brief guardrails).
+//   the `global` tool surface. The note here said its brief payload rode the
+//   loaded-context index, but that index only carries documents, so the brief
+//   never reached the model. 2026-12-04: `daily_brief` is back as a section
+//   (daily-brief-section.ts) carrying the brief itself.
 export type LitePromptSectionId =
 	| 'identity_mission'
 	// Project stewards beta: render only when the loaded project context carries
@@ -44,6 +45,8 @@ export type LitePromptSectionId =
 	// Project hierarchy phase 1: renders only when the project has a parent or
 	// readable sub-projects (project-family-section.ts).
 	| 'project_family'
+	// The brief a brief chat was opened from (daily-brief-section.ts).
+	| 'daily_brief'
 	| 'current_time'
 	| 'tool_surface_dynamic'
 	| 'final_response_contract'

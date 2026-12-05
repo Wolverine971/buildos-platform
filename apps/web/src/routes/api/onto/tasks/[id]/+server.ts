@@ -36,6 +36,12 @@
  * - Actor-based authorization
  * - Project ownership verification
  */
+import {
+	removeTaskCalendarEvents,
+	type CalendarChoice,
+	type CalendarOutcome
+} from '$lib/server/ontology/task-calendar-removal';
+import { isValidUUID } from '$lib/utils/operations/validation-utils';
 import type { RequestHandler } from './$types';
 import type { Database, Json } from '@buildos/shared-types';
 import { ApiResponse } from '$lib/utils/api-response';
@@ -51,7 +57,6 @@ import {
 import { normalizeTaskStateInput } from '../../shared/task-state';
 import { captureServerEvent } from '$lib/server/posthog';
 import { TaskEventSyncService } from '$lib/services/ontology/task-event-sync.service';
-import { OntoEventSyncService } from '$lib/services/ontology/onto-event-sync.service';
 import {
 	AutoOrganizeError,
 	ENTITY_TABLES,
@@ -802,6 +807,16 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 };
 
 // DELETE /api/onto/tasks/[id] - Soft delete (or archive) a task
+function parseCalendarChoices(value: unknown): Record<string, CalendarChoice> | undefined {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+	const out: Record<string, CalendarChoice> = {};
+	for (const [eventId, choice] of Object.entries(value as Record<string, unknown>)) {
+		if (isValidUUID(eventId) && (choice === 'delete' || choice === 'keep'))
+			out[eventId] = choice;
+	}
+	return out;
+}
+
 export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 	const session = await locals.safeGetSession();
 	if (!session?.user) {
@@ -820,6 +835,11 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 		body && typeof body === 'object'
 			? (body.delete_linked_events as boolean | undefined) !== false
 			: true;
+	// Per-event choices from the confirm ({ [eventId]: 'delete' | 'keep' }); events without one
+	// get their default (see task-calendar-removal.ts).
+	const calendarChoices = parseCalendarChoices(
+		body && typeof body === 'object' ? (body as Record<string, unknown>).calendar_events : null
+	);
 
 	try {
 		// Get user's actor ID
@@ -932,39 +952,22 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 			return ApiResponse.error('Failed to delete task', 500);
 		}
 
+		// Calendar events follow Google's rule: whoever created the event owns it. Yours come
+		// off everyone's calendar (or stay, unlinked); someone else's come off only yours.
+		let calendar: CalendarOutcome[] = [];
 		if (shouldDeleteLinkedEvents) {
 			try {
-				const { data: taskEvents, error: taskEventsError } = await supabase
-					.from('onto_events')
-					.select('id')
-					.eq('owner_entity_type', 'task')
-					.eq('owner_entity_id', params.id)
-					.is('deleted_at', null);
-
-				if (taskEventsError) {
-					console.error('[Task DELETE] Failed to load linked events:', taskEventsError);
-					await logOntologyApiError({
-						supabase,
-						error: taskEventsError,
-						endpoint: `/api/onto/tasks/${params.id}`,
-						method: 'DELETE',
-						userId: session.user.id,
-						projectId,
-						entityType: 'event',
-						operation: 'task_delete_linked_events_fetch',
-						tableName: 'onto_events'
-					});
-				} else if (taskEvents && taskEvents.length > 0) {
-					const eventService = new OntoEventSyncService(supabase);
-					for (const taskEvent of taskEvents) {
-						await eventService.deleteEvent(session.user.id, {
-							eventId: taskEvent.id,
-							syncToCalendar: shouldSyncEventsToCalendar
-						});
-					}
-				}
+				calendar = await removeTaskCalendarEvents({
+					supabase,
+					taskId: params.id,
+					userId: session.user.id,
+					actorId,
+					removedAt: now,
+					choices: calendarChoices,
+					keepAll: !shouldSyncEventsToCalendar
+				});
 			} catch (error) {
-				console.error('[Task DELETE] Failed to delete linked events:', error);
+				console.error('[Task DELETE] Failed to handle linked events:', error);
 				await logOntologyApiError({
 					supabase,
 					error,
@@ -994,7 +997,8 @@ export const DELETE: RequestHandler = async ({ params, request, locals }) => {
 		);
 
 		return ApiResponse.success({
-			message: archive ? 'Task archived' : 'Task deleted successfully'
+			message: archive ? 'Task archived' : 'Task deleted successfully',
+			calendar
 		});
 	} catch (error) {
 		console.error('Error deleting task:', error);

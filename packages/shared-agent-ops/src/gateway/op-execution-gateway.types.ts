@@ -52,7 +52,34 @@ export interface TaskEventSyncSummary {
  * The return value stays `unknown` because the port is pluggable; callers that
  * want the receipt narrow it with `asTaskEventSyncSummary`.
  */
+/** One event's fate when its task is archived (whoever created an event owns it). */
+export type TaskEventRemovalOutcome = {
+	event_id: string;
+	title: string;
+	outcome: 'deleted_for_everyone' | 'unlinked' | 'removed_from_your_calendar' | 'kept' | 'failed';
+};
+
 export interface TaskSyncPort {
+	/**
+	 * Archive a task's calendar events the way the app's confirm does: events the caller
+	 * created come off everyone's calendar (upcoming, by default) or stay unlinked (past, by
+	 * default, or `keep`); someone else's event comes off only the caller's calendar. Ports
+	 * without it (the worker) fall back to `syncTaskEvents`.
+	 */
+	archiveTaskEvents?(params: {
+		userId: string;
+		actorId: string;
+		taskId: string;
+		removedAt: string;
+		choices?: Record<string, 'delete' | 'keep'>;
+		keepAll?: boolean;
+	}): Promise<TaskEventRemovalOutcome[]>;
+	/** Put back what archiving the task at `removedAt` took off calendars. */
+	restoreTaskEvents?(params: {
+		userId: string;
+		taskId: string;
+		removedAt: string;
+	}): Promise<number>;
 	syncTaskEvents(
 		userId: string,
 		actorId: string,

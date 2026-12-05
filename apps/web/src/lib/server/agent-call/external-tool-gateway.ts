@@ -5,6 +5,10 @@ import {
 	PermissionRequestError,
 	PermissionRequestService
 } from './permission-requests.service';
+import {
+	removeTaskCalendarEvents,
+	restoreTaskCalendarEvents
+} from '$lib/server/ontology/task-calendar-removal';
 import { executePeopleTool, PEOPLE_TOOL_NAMES, PEOPLE_TOOLS } from './people-tools.service';
 import {
 	AGENT_STATUS_TOOL_NAMES,
@@ -150,7 +154,15 @@ function createCalendarPort(params: {
  * TaskSyncPort adapter: wraps TaskEventSyncService for the shared dispatcher.
  */
 function createTaskSyncPort(admin: any): TaskSyncPort {
-	return new TaskEventSyncService(admin, { agentAccess: true });
+	const sync = new TaskEventSyncService(admin, { agentAccess: true });
+	return {
+		syncTaskEvents: sync.syncTaskEvents.bind(sync) as TaskSyncPort['syncTaskEvents'],
+		// Archive and restore follow the app's confirm: whoever created an event owns it.
+		archiveTaskEvents: (params) =>
+			removeTaskCalendarEvents({ supabase: admin, agentAccess: true, ...params }),
+		restoreTaskEvents: (params) =>
+			restoreTaskCalendarEvents({ supabase: admin, agentAccess: true, ...params })
+	};
 }
 
 /**
@@ -734,7 +746,10 @@ export async function executeBuildosAgentGatewayTool(params: {
 				ok: false,
 				error: {
 					code:
-						error && typeof error === 'object' && 'code' in error && !readableArgumentError(error)
+						error &&
+						typeof error === 'object' &&
+						'code' in error &&
+						!readableArgumentError(error)
 							? error.code
 							: 'INVALID_ARGUMENTS',
 					message:

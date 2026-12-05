@@ -32,7 +32,10 @@ export type ContextSelectionChipV1 = {
 	pinned: boolean;
 	/** Section headings flagged on the card, or loaded as text. */
 	sections: string[];
-	/** Global turns: the project this record belongs to. */
+	/**
+	 * The project this record belongs to: set on global turns, and on a sub-project's
+	 * picks from its parent project (chat-context-parent.ts). Null: the turn's own project.
+	 */
 	project_id: string | null;
 	/** Carried from last turn's working set (tasker 153); loaded without a new search. */
 	carried?: boolean;

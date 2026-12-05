@@ -618,7 +618,13 @@ export const EXTERNAL_WRITE_OP_SCHEMAS: Partial<
 			archived: {
 				type: 'boolean',
 				description:
-					'Archive or restore the task. true sets archived_at; false clears archived_at.'
+					"Archive (true) or restore (false) the task. Archiving hides it from lists and search; it is kept, not erased. Its calendar events follow the app's rule, whoever created an event owns it: events the user created that are still to come come off everyone's calendar, past ones stay (just unlinked), and an event someone else created comes off only the user's calendar. The response's calendar_event_outcomes says what happened to each. Restoring puts those events back."
+			},
+			calendar_events: {
+				type: 'object',
+				additionalProperties: { type: 'string', enum: ['delete', 'keep'] },
+				description:
+					"Only with archived: true. Override the default for specific calendar events, keyed by event id: 'delete' (the user's own event: off everyone's calendar; someone else's: off the user's calendar only) or 'keep' (stays on calendars, unlinked from the task). Ask the user before deleting events other people see. calendar_sync 'none' keeps every event."
 			},
 			priority: {
 				type: ['number', 'null'],
@@ -860,7 +866,7 @@ export function withExternalArchiveUpdateParameter(
 			archived: {
 				type: 'boolean',
 				description: EXTERNAL_ARCHIVABLE_UPDATE_OPS.has(op)
-					? 'Archive or restore the entity. true sets archived_at; false clears archived_at.'
+					? 'Archive (true) or restore (false). Archiving hides it from lists and search; it is kept, not erased, and its links stay. To find archived ones to restore, list or search with archived: true.'
 					: 'When true, return archived records only. Omitted or false returns active records only.'
 			}
 		}

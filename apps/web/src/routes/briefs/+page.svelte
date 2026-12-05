@@ -25,8 +25,7 @@
 		LoaderCircle,
 		TrendingUp,
 		FileText,
-		Plus,
-		MessageCircle
+		Plus
 	} from 'lucide-svelte';
 	import {
 		BriefClientService,
@@ -1407,15 +1406,26 @@
 											? LoaderCircle
 											: RefreshCw}
 									></Button>
+									<!-- The brief's chat: the brief beside a chat that has read it. -->
 									<Button
 										type="button"
 										onclick={() => handleBriefChat(displayDailyBrief)}
-										variant="ghost"
+										variant="outline"
 										size="sm"
-										class="p-1.5 text-muted-foreground hover:text-info hover:bg-info/10"
-										title="Chat about Brief"
-										icon={MessageCircle}
-									></Button>
+										class="ml-1 gap-1.5 py-1 pl-1 pr-2.5 text-xs"
+										title="Chat about this brief"
+										aria-label="Chat about this brief"
+									>
+										<img
+											src="/brain-bolt.webp"
+											alt=""
+											class="h-6 w-6 shrink-0 rounded object-cover"
+											width="24"
+											height="24"
+											decoding="async"
+										/>
+										<span class="hidden sm:inline">Chat about this brief</span>
+									</Button>
 								</div>
 							</div>
 						</div>

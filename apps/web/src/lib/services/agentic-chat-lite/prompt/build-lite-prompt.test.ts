@@ -2631,11 +2631,10 @@ describe('audit 2026-09-02 context rendering', () => {
 		expect(envelope.systemPrompt).toContain(PROJECT_STRUCTURE_CAPABILITY_LINE);
 	});
 
-	it('keeps a daily-brief turn oriented without a dedicated Daily Brief section', () => {
-		// Stage S7 (2026-09-04): daily_brief context routes to the `global` tool
-		// surface, so it renders the same 11-section frame as any global turn. The
-		// brief payload rides the loaded-context index; the "you are in a
-		// daily-brief turn" copy is already in focus_purpose.
+	it('gives a daily-brief turn the brief itself in a Daily Brief section', () => {
+		// Stage S7 (2026-09-04) retired the Daily Brief section, saying the brief rode
+		// the loaded-context index; that index only carries documents, so the model
+		// never saw the brief. 2026-12-04: the section is back, carrying the brief.
 		const envelope = buildLitePromptEnvelope({
 			contextType: 'daily_brief',
 			entityId: 'brief-1',
@@ -2672,8 +2671,11 @@ describe('audit 2026-09-02 context rendering', () => {
 		});
 
 		const ids = envelope.sections.map((section) => section.id);
-		expect(ids).not.toContain('daily_brief');
-		expect(envelope.systemPrompt).not.toContain('## Daily Brief');
+		expect(ids).toContain('daily_brief');
+		expect(envelope.systemPrompt).toContain('## Daily Brief');
+		expect(envelope.systemPrompt).toContain('Two projects need attention.');
+		expect(envelope.systemPrompt).toContain('1. Send the beta invite');
+		expect(envelope.systemPrompt).toContain('- Launch Alpha [project-1]');
 		// The turn still knows what it is and how to behave.
 		expect(envelope.systemPrompt).toContain(
 			'Work from the daily brief as the default working set.'

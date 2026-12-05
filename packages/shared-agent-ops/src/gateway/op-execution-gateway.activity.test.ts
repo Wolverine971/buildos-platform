@@ -314,6 +314,70 @@ describe('calendar side-effect switch and receipt', () => {
 		expect(syncTaskEvents).toHaveBeenCalledOnce();
 	});
 
+	it("archiving with the app's calendar rule passes the choices, and 'none' keeps every event", async () => {
+		const syncTaskEvents = vi.fn(async () => ({ events: [], removed_event_count: 1 }));
+		const outcomes = [{ event_id: 'e1', title: 'Block', outcome: 'removed_from_your_calendar' }];
+		const archiveTaskEvents = vi.fn(async () => outcomes);
+		const EVENT = '11111111-1111-4111-8111-111111111111';
+		const archived = {
+			id: 'task-1',
+			state_key: 'todo',
+			archived_at: '2026-12-04T12:00:00.000Z'
+		};
+		const receipt = await syncUpdatedTaskSideEffects(
+			baseParams({
+				context: { userId: 'user-1', taskSync: { syncTaskEvents, archiveTaskEvents } },
+				actorId: 'actor-1',
+				existingTask: { id: 'task-1', state_key: 'todo' },
+				updatedTask: archived,
+				changedArgs: { archived: true, calendar_events: { [EVENT]: 'keep', bad: 'delete' } }
+			}) as never
+		);
+		expect(syncTaskEvents).not.toHaveBeenCalled();
+		expect(archiveTaskEvents).toHaveBeenCalledWith({
+			userId: 'user-1',
+			actorId: 'actor-1',
+			taskId: 'task-1',
+			removedAt: '2026-12-04T12:00:00.000Z',
+			choices: { [EVENT]: 'keep' },
+			keepAll: false
+		});
+		expect(receipt).toEqual({ calendar_sync: 'synced', calendar_event_outcomes: outcomes });
+
+		archiveTaskEvents.mockClear();
+		const kept = await syncUpdatedTaskSideEffects(
+			baseParams({
+				context: { userId: 'user-1', taskSync: { syncTaskEvents, archiveTaskEvents } },
+				existingTask: { id: 'task-1', state_key: 'todo' },
+				updatedTask: archived,
+				changedArgs: { archived: true },
+				calendarSync: 'none'
+			}) as never
+		);
+		expect(archiveTaskEvents).toHaveBeenCalledWith(expect.objectContaining({ keepAll: true }));
+		expect(kept.calendar_sync).toBe('skipped');
+	});
+
+	it('restoring puts back what that archive took off calendars', async () => {
+		const syncTaskEvents = vi.fn(async () => ({ events: [], removed_event_count: 0 }));
+		const restoreTaskEvents = vi.fn(async () => 2);
+		const receipt = await syncUpdatedTaskSideEffects(
+			baseParams({
+				context: { userId: 'user-1', taskSync: { syncTaskEvents, restoreTaskEvents } },
+				existingTask: { id: 'task-1', state_key: 'todo', archived_at: '2026-12-04T12:00:00Z' },
+				updatedTask: { id: 'task-1', state_key: 'todo', archived_at: null },
+				changedArgs: { archived: false }
+			}) as never
+		);
+		expect(restoreTaskEvents).toHaveBeenCalledWith({
+			userId: 'user-1',
+			taskId: 'task-1',
+			removedAt: '2026-12-04T12:00:00Z'
+		});
+		expect(syncTaskEvents).not.toHaveBeenCalled();
+		expect(receipt).toEqual({ calendar_sync: 'synced', restored_calendar_event_count: 2 });
+	});
+
 	it('passes a trusted recipient override for guest connector writes', async () => {
 		const syncTaskEvents = vi.fn(async () => ({ events: [], removed_event_count: 0 }));
 		const params = baseParams({

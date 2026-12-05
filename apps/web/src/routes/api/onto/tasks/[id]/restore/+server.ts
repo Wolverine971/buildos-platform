@@ -20,6 +20,7 @@ import {
 	logUpdateAsync
 } from '$lib/services/async-activity-logger';
 import { ensureActorId } from '$lib/services/ontology/ontology-projects.service';
+import { restoreTaskCalendarEvents } from '$lib/server/ontology/task-calendar-removal';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const { user } = await locals.safeGetSession();
@@ -153,7 +154,21 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			chatSessionId
 		);
 
-		return ApiResponse.success({ task: updated });
+		// Put back the calendar events removing the task took away (yours on every calendar,
+		// or your own copy of someone else's). Failures here never undo the restore.
+		let calendarRestored = 0;
+		try {
+			calendarRestored = await restoreTaskCalendarEvents({
+				supabase,
+				taskId,
+				userId: user.id,
+				removedAt: task.deleted_at as string
+			});
+		} catch (error) {
+			console.error('[Task Restore] Calendar restore failed:', error);
+		}
+
+		return ApiResponse.success({ task: updated, calendar_restored: calendarRestored });
 	} catch (err) {
 		console.error('[Task Restore] Unexpected error:', err);
 		return ApiResponse.internalError(err, 'Failed to restore task');

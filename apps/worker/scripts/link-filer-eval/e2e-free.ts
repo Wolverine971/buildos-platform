@@ -66,27 +66,31 @@ async function main() {
 	) as { id: string };
 	console.log(`Test account: ${user.name}`);
 
-	const created: { projectId?: string; sessionId?: string; flagExisted?: boolean } = {};
+	const created: {
+		projectId?: string;
+		sessionId?: string;
+		flagExisted?: boolean;
+		flagWas?: boolean;
+	} = {};
 	try {
 		const { data: flagBefore } = await db
 			.from('feature_flags')
-			.select('id')
+			.select('id, enabled')
 			.eq('user_id', user.id)
 			.eq('feature_name', 'link_filer')
 			.maybeSingle();
 		created.flagExisted = Boolean(flagBefore);
+		created.flagWas = (flagBefore as { enabled?: boolean } | null)?.enabled;
 		must(
-			await db
-				.from('feature_flags')
-				.upsert(
-					{
-						user_id: user.id,
-						feature_name: 'link_filer',
-						enabled: true,
-						enabled_at: new Date().toISOString()
-					},
-					{ onConflict: 'user_id,feature_name' }
-				),
+			await db.from('feature_flags').upsert(
+				{
+					user_id: user.id,
+					feature_name: 'link_filer',
+					enabled: true,
+					enabled_at: new Date().toISOString()
+				},
+				{ onConflict: 'user_id,feature_name' }
+			),
 			'flag on'
 		);
 
@@ -178,14 +182,12 @@ async function main() {
 		) as { id: string };
 		created.sessionId = session.id;
 		must(
-			await db
-				.from('chat_messages')
-				.insert({
-					session_id: session.id,
-					user_id: user.id,
-					role: 'user',
-					content: 'Add a task to record the episode one intro for the launch'
-				}),
+			await db.from('chat_messages').insert({
+				session_id: session.id,
+				user_id: user.id,
+				role: 'user',
+				content: 'Add a task to record the episode one intro for the launch'
+			}),
 			'user message'
 		);
 
@@ -203,18 +205,16 @@ async function main() {
 			'loose task'
 		) as { id: string };
 		must(
-			await db
-				.from('onto_project_logs')
-				.insert({
-					project_id: P,
-					entity_type: 'task',
-					entity_id: loose.id,
-					action: 'created',
-					changed_by: user.id,
-					changed_by_actor_id: actor.id,
-					change_source: 'agent_call',
-					chat_session_id: session.id
-				}),
+			await db.from('onto_project_logs').insert({
+				project_id: P,
+				entity_type: 'task',
+				entity_id: loose.id,
+				action: 'created',
+				changed_by: user.id,
+				changed_by_actor_id: actor.id,
+				change_source: 'agent_call',
+				chat_session_id: session.id
+			}),
 			'create log'
 		);
 
@@ -233,16 +233,14 @@ async function main() {
 			'placed task'
 		) as { id: string };
 		must(
-			await db
-				.from('onto_edges')
-				.insert({
-					project_id: P,
-					src_kind: 'plan',
-					src_id: planAds.id,
-					rel: 'has_task',
-					dst_kind: 'task',
-					dst_id: placed.id
-				}),
+			await db.from('onto_edges').insert({
+				project_id: P,
+				src_kind: 'plan',
+				src_id: planAds.id,
+				rel: 'has_task',
+				dst_kind: 'task',
+				dst_id: placed.id
+			}),
 			'placed link'
 		);
 
@@ -410,10 +408,17 @@ async function main() {
 			await db.from('chat_messages').delete().eq('session_id', created.sessionId);
 			await db.from('chat_sessions').delete().eq('id', created.sessionId);
 		}
+		// Put the account's switch back as it was (the test accounts keep the filer off).
 		if (!created.flagExisted)
 			await db
 				.from('feature_flags')
 				.delete()
+				.eq('user_id', user.id)
+				.eq('feature_name', 'link_filer');
+		else
+			await db
+				.from('feature_flags')
+				.update({ enabled: created.flagWas ?? false })
 				.eq('user_id', user.id)
 				.eq('feature_name', 'link_filer');
 		const { count } = await db

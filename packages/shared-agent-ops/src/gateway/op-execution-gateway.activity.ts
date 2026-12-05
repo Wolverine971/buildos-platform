@@ -17,6 +17,7 @@ import type { GatewayCalendarSyncMode } from './op-execution-gateway.normalizati
 import {
 	asTaskEventSyncSummary,
 	type TaskCalendarEventReceipt,
+	type TaskEventRemovalOutcome,
 	type ToolExecutionContext
 } from './op-execution-gateway.types';
 
@@ -36,7 +37,26 @@ export type GatewayCalendarSyncReceipt = {
 	calendar_sync: 'synced' | 'skipped' | 'unchanged' | 'failed';
 	calendar_events?: TaskCalendarEventReceipt[];
 	removed_calendar_event_count?: number;
+	/** Archive: what happened to each of the task's calendar events. */
+	calendar_event_outcomes?: TaskEventRemovalOutcome[];
+	/** Restore: how many events went back (in BuildOS and on calendars). */
+	restored_calendar_event_count?: number;
 };
+
+const EVENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `calendar_events: { <event id>: 'delete' | 'keep' }`; anything else is dropped. */
+export function normalizeCalendarEventChoices(
+	value: unknown
+): Record<string, 'delete' | 'keep'> | undefined {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+	const out: Record<string, 'delete' | 'keep'> = {};
+	for (const [eventId, choice] of Object.entries(value as Record<string, unknown>)) {
+		if (EVENT_ID.test(eventId) && (choice === 'delete' || choice === 'keep'))
+			out[eventId] = choice;
+	}
+	return Object.keys(out).length ? out : undefined;
+}
 
 function syncedReceipt(result: unknown): GatewayCalendarSyncReceipt {
 	const summary = asTaskEventSyncSummary(result);
@@ -189,17 +209,54 @@ export async function syncUpdatedTaskSideEffects(params: {
 		params.changedArgs.title !== undefined && !isTransitioningFromDone;
 	const isArchiving =
 		params.changedArgs.archived === true && Boolean(params.updatedTask.archived_at);
+	const isRestoring =
+		params.changedArgs.archived === false &&
+		Boolean(params.existingTask.archived_at) &&
+		!params.updatedTask.archived_at;
 	const shouldSyncEvents =
 		shouldSyncFromTitleEdit || hasSchedulingEdit || isTransitioningToDone || isArchiving;
+	const taskSync = params.context.taskSync;
 
 	let calendarReceipt: GatewayCalendarSyncReceipt =
 		params.calendarSync === 'none'
 			? { calendar_sync: 'skipped' }
 			: { calendar_sync: 'unchanged' };
 
-	if (params.calendarSync !== 'none' && shouldSyncEvents && params.context.taskSync) {
+	if (isArchiving && taskSync?.archiveTaskEvents) {
+		// The app's rule: whoever created an event owns it. calendar_sync 'none' keeps every
+		// event on every calendar (only unlinked from the archived task).
 		try {
-			const syncResult = await params.context.taskSync.syncTaskEvents(
+			const outcomes = await taskSync.archiveTaskEvents({
+				userId: params.context.userId,
+				actorId: params.actorId,
+				taskId: String(params.updatedTask.id),
+				removedAt: String(params.updatedTask.archived_at),
+				choices: normalizeCalendarEventChoices(params.changedArgs.calendar_events),
+				keepAll: params.calendarSync === 'none'
+			});
+			calendarReceipt = {
+				calendar_sync: params.calendarSync === 'none' ? 'skipped' : 'synced',
+				calendar_event_outcomes: outcomes
+			};
+		} catch (eventError) {
+			calendarReceipt = { calendar_sync: 'failed' };
+			console.warn('[External Tool Gateway] Failed to archive task events:', eventError);
+		}
+	} else if (isRestoring && taskSync?.restoreTaskEvents) {
+		try {
+			const restored = await taskSync.restoreTaskEvents({
+				userId: params.context.userId,
+				taskId: String(params.updatedTask.id),
+				removedAt: String(params.existingTask.archived_at)
+			});
+			calendarReceipt = { calendar_sync: 'synced', restored_calendar_event_count: restored };
+		} catch (eventError) {
+			calendarReceipt = { calendar_sync: 'failed' };
+			console.warn('[External Tool Gateway] Failed to restore task events:', eventError);
+		}
+	} else if (params.calendarSync !== 'none' && shouldSyncEvents && taskSync) {
+		try {
+			const syncResult = await taskSync.syncTaskEvents(
 				params.context.userId,
 				params.actorId,
 				params.updatedTask as any,
