@@ -581,7 +581,9 @@ function createTaskWriter(params: {
 				op: 'onto.task.update',
 				args: { task_id: task.id, ...fields },
 				memo,
-				taskSync: await taskSync()
+				taskSync: await taskSync(),
+				// The person answered the check-in.
+				changeChannel: 'person'
 			});
 			if (!result.ok) {
 				const message = result.error?.message ?? 'Could not update the task';

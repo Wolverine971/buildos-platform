@@ -18,7 +18,7 @@ import {
 	type ToolExecutionContext
 } from './op-execution-gateway.core';
 import { normalizeAndValidateGatewayWriteArgs } from './op-execution-gateway.validation';
-import { explainMergedProjectRefusal } from './op-execution-gateway.access';
+import { explainMergedProjectRefusal, VIEWER_CANNOT_WRITE } from './op-execution-gateway.access';
 import { bindGatewayClientSignal } from './op-execution-gateway.signal';
 
 type GatewaySupabaseClient = SupabaseClient<Database>;
@@ -133,7 +133,9 @@ export async function runGatewayReadOp(params: {
 		return { ok: true, data: result };
 	} catch (error) {
 		// A read aimed at a combined project says where it went (tasker 122).
-		const normalized = await explainMergedProjectRefusal(context, normalizeGatewayError(error));
+		const normalized = inAppViewOnlyRefusal(
+			await explainMergedProjectRefusal(context, normalizeGatewayError(error))
+		);
 		return {
 			ok: false,
 			error: {
@@ -169,6 +171,10 @@ export async function runGatewayWriteOp(params: {
 	args?: Record<string, unknown>;
 	callSessionId?: string;
 	chatSessionId?: string;
+	/** The background run this write belongs to (commit-mode runs, Inbox approvals). */
+	agentRunId?: string;
+	/** Who the change came through, where the ids cannot tell. See ToolExecutionContext. */
+	changeChannel?: ToolExecutionContext['changeChannel'];
 	calendar?: CalendarPort;
 	taskSync?: TaskSyncPort;
 	downstreamIdempotencyKey?: string;
@@ -209,6 +215,8 @@ export async function runGatewayWriteOp(params: {
 		callerId: undefined,
 		callSessionId: params.callSessionId,
 		chatSessionId: params.chatSessionId,
+		agentRunId: params.agentRunId,
+		changeChannel: params.changeChannel,
 		scope: params.scope,
 		calendar: params.calendar,
 		taskSync: params.taskSync,
@@ -236,7 +244,9 @@ export async function runGatewayWriteOp(params: {
 		};
 	} catch (error) {
 		// A write aimed at a combined project is refused, pointing at the destination.
-		const normalized = await explainMergedProjectRefusal(context, normalizeGatewayError(error));
+		const normalized = inAppViewOnlyRefusal(
+			await explainMergedProjectRefusal(context, normalizeGatewayError(error))
+		);
 		return {
 			ok: false,
 			error: {
@@ -290,4 +300,25 @@ export async function previewGatewayDocumentUpdate(params: {
 			}
 		};
 	}
+}
+
+/**
+ * A view-only member's write, as the in-app chat should hear it. The shared refusal
+ * tells the model to show `details.access_needed.say_to_user`, which only the
+ * connector path fills in (explainAccessWall), so in-app chat was pointed at a field
+ * it never received (review 2026-12-04). Here the message stands on its own.
+ */
+export function inAppViewOnlyRefusal<Code extends string>(error: {
+	code: Code;
+	message: string;
+	details?: Record<string, unknown>;
+}): { code: Code; message: string; details?: Record<string, unknown> } {
+	const plain = { code: error.code, message: error.message, details: error.details };
+	if (error.details?.reason !== VIEWER_CANNOT_WRITE) return plain;
+	const name =
+		typeof error.details.project_name === 'string' ? error.details.project_name.trim() : '';
+	return {
+		...plain,
+		message: `The user has view-only access to ${name ? `"${name}"` : 'this project'}, so nothing in it can be changed from this chat and retrying will not help. Tell them plainly, and offer to draft the change as text they can send to the project's owner or an editor.`
+	};
 }

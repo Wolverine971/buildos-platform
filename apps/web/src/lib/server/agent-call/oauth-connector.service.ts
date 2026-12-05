@@ -64,6 +64,18 @@ export const BUILDOS_OAUTH_READ_WRITE_OPS = [
 	...OPENCLAW_DEFAULT_WRITE_OPS,
 	'onto.project.create',
 	'onto.project.update',
+	// Plan structure and links (DJ, 2026-12-04): without these a fresh connection could not
+	// make a goal or tie a task to one. Every write still goes through the client's approval.
+	'onto.goal.create',
+	'onto.goal.update',
+	'onto.plan.create',
+	'onto.plan.update',
+	'onto.milestone.create',
+	'onto.milestone.update',
+	'onto.risk.create',
+	'onto.risk.update',
+	'onto.edge.link',
+	'onto.edge.unlink',
 	// Personal knowledge graph (tasker 160): private to the user. Paid research
 	// (knowledge.enrich) is user-only: no connection may hold it (policy.ts USER_ONLY_OPS).
 	'knowledge.record'

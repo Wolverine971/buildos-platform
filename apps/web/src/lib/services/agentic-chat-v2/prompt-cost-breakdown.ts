@@ -38,6 +38,8 @@ const LITE_SECTION_TITLE_KEYS: Record<string, string> = {
 	'Project Knowledge Map': 'project_knowledge_map',
 	'Project Hierarchy': 'project_family',
 	'Daily Brief': 'daily_brief',
+	Calendar: 'calendar_view',
+	'Who You Are Working With': 'viewer_scope',
 	'Current Time': 'current_time',
 	'Final Response Contract': 'final_response_contract'
 };

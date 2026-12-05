@@ -983,3 +983,213 @@ describe('global chats feed projects (JEV_GLOBAL_CONTEXT_2026-09-23)', () => {
 		expect(state.records.at(-1)!.projectId).toBeNull();
 	});
 });
+
+// Chats are private per person; a shared project's documents are not. Every member can read
+// the thinking log and START HERE, so with teammates on the project capture keeps the user's
+// words out of the log for everyone, and feeds START HERE only from the owner's chats.
+describe('shared projects keep chat words out of documents teammates can read', () => {
+	const input = {
+		sessionId: THEME_SESSION,
+		userId: USER_ID,
+		trigger: 'threshold' as const,
+		now: NOW
+	};
+	const messages = raw.sessions.find((session) => session.id === THEME_SESSION)!.messages;
+
+	/** Memory ports that also count every document write and the knowledge step. */
+	function sharedPorts(audience: 'solo' | 'shared_owner' | 'shared_teammate') {
+		const completeJson = canned(themeReplies);
+		const memory = createMemoryCheckpointPorts({ ...fixture(), audience }, completeJson);
+		const called = {
+			saveThinkingLog: 0,
+			saveStartHere: 0,
+			review: 0,
+			pending: 0,
+			knowledge: 0
+		};
+		const ports: CheckpointCapturePorts = {
+			...memory.ports,
+			saveThinkingLog: (params) => {
+				called.saveThinkingLog += 1;
+				return memory.ports.saveThinkingLog(params);
+			},
+			saveStartHere: (params) => {
+				called.saveStartHere += 1;
+				return memory.ports.saveStartHere(params);
+			},
+			stageStartHereReview: (params) => {
+				called.review += 1;
+				return memory.ports.stageStartHereReview(params);
+			},
+			loadPendingReview: (session, startHere) => {
+				called.pending += 1;
+				return memory.ports.loadPendingReview(session, startHere);
+			},
+			captureKnowledge: async () => {
+				called.knowledge += 1;
+				return null;
+			}
+		};
+		return { ports, state: memory.state, completeJson, called };
+	}
+
+	it('solo project: logs the user and updates START HERE, as before', async () => {
+		const { ports, state, completeJson, called } = sharedPorts('solo');
+		const outcome = await runChatCheckpointCapture(ports, input);
+
+		expect(outcome.status).toBe('captured');
+		expect([...completeJson.calls].sort()).toEqual(['start_here_synthesis', 'thinking_log']);
+		expect(called).toMatchObject({ saveThinkingLog: 1, saveStartHere: 1, review: 1 });
+		expect(state.thinkingLog!.content).toContain('build bridges rather than defenses');
+		expect(section(state.startHere.content, 'Decisions')).toContain('**Dual thesis**');
+		const record = state.records[0]!;
+		expect(record.audience).toBe('solo');
+		expect(record.thinkingLog?.passageCount).toBe(1);
+	});
+
+	it("shared project, owner's chat: START HERE and the review card, no thinking log", async () => {
+		const { ports, state, completeJson, called } = sharedPorts('shared_owner');
+		const outcome = await runChatCheckpointCapture(ports, input);
+
+		expect(outcome.status).toBe('captured');
+		// The thinking log model call is not made at all.
+		expect(completeJson.calls).toEqual(['start_here_synthesis']);
+		expect(called.saveThinkingLog).toBe(0);
+		expect(state.thinkingLog).toBeNull();
+		// START HERE works as for a solo project: additions now, removals in one review card.
+		expect(section(state.startHere.content, 'Decisions')).toContain('**Dual thesis**');
+		expect(section(state.startHere.content, 'Decisions')).toContain('**Exclusions dropped**');
+		expect(state.reviews.map((review) => review.status)).toEqual(['proposal_ready']);
+		const record = state.records[0]!;
+		expect(record.audience).toBe('shared_owner');
+		// Nothing for the chat's "Saved to" receipt or Undo to name as a thinking log save.
+		expect(record.thinkingLog).toBeNull();
+		expect(record.startHere?.appliedSections).toContain('Decisions');
+		expect(record.review?.sections).toEqual(['What this is', 'Open questions']);
+		expect(called.knowledge).toBe(1);
+		expect(state.watermarks.get(THEME_SESSION)).toBe(messages[messages.length - 1]!.id);
+	});
+
+	it("shared project, owner's chat: an existing thinking log is left exactly as it is", async () => {
+		const logged = { id: 'thinking-log-1', content: '# Thinking log\n\n## 2026-09-01 · Old\n' };
+		const completeJson = canned(themeReplies);
+		const { ports, state } = createMemoryCheckpointPorts(
+			{ ...fixture(), audience: 'shared_owner', thinkingLog: logged },
+			completeJson
+		);
+		await runChatCheckpointCapture(ports, input);
+
+		expect(state.thinkingLog!.content).toBe(logged.content);
+		expect(state.records[0]!.thinkingLog).toBeNull();
+		expect(completeJson.calls).toEqual(['start_here_synthesis']);
+	});
+
+	it("shared project, teammate's chat: writes nothing, calls no model, moves the watermark", async () => {
+		const { ports, state, completeJson, called } = sharedPorts('shared_teammate');
+		const outcome = await runChatCheckpointCapture(ports, input);
+
+		expect(outcome.status).toBe('noop');
+		expect(completeJson.calls).toEqual([]);
+		expect(called).toEqual({
+			saveThinkingLog: 0,
+			saveStartHere: 0,
+			review: 0,
+			pending: 0,
+			// Knowledge is the chatter's own private store, so it still runs.
+			knowledge: 1
+		});
+		expect(state.writes).toBe(0);
+		expect(state.thinkingLog).toBeNull();
+		expect(state.startHere.content).toBe(raw.startHere.content);
+		expect(state.reviews).toEqual([]);
+		// Recorded as a noop against the project, and the sweep will not see these messages again.
+		expect(state.records).toHaveLength(1);
+		expect(state.records[0]).toMatchObject({
+			status: 'noop',
+			audience: 'shared_teammate',
+			projectId: raw.project.id,
+			thinkingLog: null,
+			startHere: null,
+			review: null
+		});
+		expect(state.watermarks.get(THEME_SESSION)).toBe(messages[messages.length - 1]!.id);
+		expect(await runChatCheckpointCapture(ports, input)).toEqual({
+			status: 'skipped',
+			reason: 'nothing_new'
+		});
+		expect(completeJson.calls).toEqual([]);
+	});
+
+	// A failed member read must not cost the owner their words: nothing is written or
+	// recorded, the watermark stays, and the next sweep runs the same messages again.
+	it('leaves the chat for the next sweep when the member list could not be read', async () => {
+		const { ports, state, completeJson, called } = sharedPorts('shared_owner');
+		const outcome = await runChatCheckpointCapture(
+			{ ...ports, loadProject: () => Promise.resolve({ audience: 'unknown' }) },
+			input
+		);
+
+		expect(outcome).toEqual({ status: 'skipped', reason: 'audience_unknown' });
+		expect(completeJson.calls).toEqual([]);
+		expect(called).toEqual({
+			saveThinkingLog: 0,
+			saveStartHere: 0,
+			review: 0,
+			pending: 0,
+			knowledge: 0
+		});
+		expect(state.writes).toBe(0);
+		expect(state.records).toEqual([]);
+		expect(state.watermarks.has(THEME_SESSION)).toBe(false);
+
+		// The next sweep, with the member list readable again, captures the same messages.
+		const retry = await runChatCheckpointCapture(ports, input);
+		expect(retry.status).toBe('captured');
+		expect(completeJson.calls).toEqual(['start_here_synthesis']);
+		expect(section(state.startHere.content, 'Decisions')).toContain('**Dual thesis**');
+		expect(state.watermarks.get(THEME_SESSION)).toBe(messages[messages.length - 1]!.id);
+	});
+
+	it("a teammate's Everything chat about a shared project writes nothing either", async () => {
+		const { ports, state, completeJson, called } = sharedPorts('shared_teammate');
+		const outcome = await runChatCheckpointCapture(
+			{
+				...ports,
+				loadSession: async (params) => {
+					const session = await ports.loadSession(params);
+					return session ? { ...session, projectId: null } : null;
+				},
+				attributeProject: async () => raw.project.id
+			},
+			input
+		);
+
+		expect(outcome.status).toBe('noop');
+		expect(completeJson.calls).toEqual([]);
+		expect(called).toMatchObject({ saveThinkingLog: 0, saveStartHere: 0, review: 0 });
+		expect(state.writes).toBe(0);
+		expect(state.records[0]).toMatchObject({ audience: 'shared_teammate', thinkingLog: null });
+		expect(state.watermarks.get(THEME_SESSION)).toBe(messages[messages.length - 1]!.id);
+	});
+
+	it("an owner's Everything chat about a shared project updates START HERE only", async () => {
+		const { ports, state, completeJson, called } = sharedPorts('shared_owner');
+		const outcome = await runChatCheckpointCapture(
+			{
+				...ports,
+				loadSession: async (params) => {
+					const session = await ports.loadSession(params);
+					return session ? { ...session, projectId: null } : null;
+				},
+				attributeProject: async () => raw.project.id
+			},
+			input
+		);
+
+		expect(outcome.status).toBe('captured');
+		expect(completeJson.calls).toEqual(['start_here_synthesis']);
+		expect(called.saveThinkingLog).toBe(0);
+		expect(state.thinkingLog).toBeNull();
+		expect(section(state.startHere.content, 'Decisions')).toContain('**Dual thesis**');
+	});
+});

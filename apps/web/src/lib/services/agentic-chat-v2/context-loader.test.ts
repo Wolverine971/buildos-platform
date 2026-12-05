@@ -917,11 +917,19 @@ describe('loadFastChatPromptContext global', () => {
 				due_soon_total: 1
 			}
 		});
-		// The context RPC plus the Workspace ensure (2026-10-23), in parallel.
-		expect(supabase.rpc.mock.calls.map(([fn]: [string]) => fn)).toEqual([
-			'ensure_workspace_project',
-			'load_fastchat_context'
-		]);
+		// The context RPC plus the Workspace ensure (2026-10-23), in parallel. Then
+		// (2026-12-04) the lookup that marks projects someone else owns, beside the
+		// rollups: an actor lookup, and the summaries call when it resolves.
+		const rpcCalls = supabase.rpc.mock.calls.map(([fn]: [string]) => fn);
+		expect(rpcCalls.slice(0, 2)).toEqual(['ensure_workspace_project', 'load_fastchat_context']);
+		expect(
+			rpcCalls
+				.slice(2)
+				.every((fn: string) =>
+					['ensure_actor_for_user', 'get_onto_project_summaries_v1'].includes(fn)
+				)
+		).toBe(true);
+		expect(rpcCalls).toContain('ensure_actor_for_user');
 		// The RPC path reads: users.timezone (alongside every context load),
 		// chat_sessions for Workspace chat's recent conversations (tasker 146,
 		// beside the RPC), the one onto_tasks rollup query for every accessible
@@ -1262,9 +1270,12 @@ describe('loadFastChatPromptContext global', () => {
 		expect(
 			data.project_intelligence.overdue_or_due_soon.map((item: { id: string }) => item.id)
 		).toEqual(['goal-due-soon', 'milestone-soon', 'goal-overdue', 'milestone-overdue']);
+		// The last pair (2026-12-04) marks the projects someone else owns.
 		expect(supabase.rpc.mock.calls.map(([fn]: [string]) => fn)).toEqual([
 			'ensure_workspace_project',
 			'load_fastchat_context',
+			'ensure_actor_for_user',
+			'get_onto_project_summaries_v1',
 			'ensure_actor_for_user',
 			'get_onto_project_summaries_v1'
 		]);

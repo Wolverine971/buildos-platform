@@ -11,6 +11,34 @@ import {
 	type OntologyProjectSummary
 } from '$lib/services/ontology/ontology-projects.service';
 import { loadMemberAgentAccess } from '@buildos/shared-agent-ops/gateway/access-wall';
+import { defaultAllowedOpsForMode } from './agent-call-policy';
+
+/**
+ * The personal knowledge graph (people, companies, what is known about them) is not
+ * project-scoped. The knowledge handlers already refuse a connection the user fenced to
+ * chosen projects (trustedUserId / trustedProjectViewer in op-execution-gateway.knowledge);
+ * this also takes those tools off its menu, so agents stop calling tools that always fail
+ * (DJ, 2026-12-04, until knowledge permissions are designed). knowledge.project_lens stays:
+ * it reads only inside the granted projects.
+ */
+const PERSONAL_KNOWLEDGE_OPS = new Set<string>([
+	'knowledge.search',
+	'knowledge.get',
+	'knowledge.query',
+	'knowledge.record',
+	'knowledge.enrich',
+	'knowledge.contacts',
+	'knowledge.request_access'
+]);
+
+export function withoutPersonalKnowledgeWhenSelected<T extends AgentCallScope>(
+	scope: T,
+	projectScopeMode: BuildosAgentProjectScopeMode
+): T {
+	if (projectScopeMode !== 'selected') return scope;
+	const ops = scope.allowed_ops ?? defaultAllowedOpsForMode(scope.mode);
+	return { ...scope, allowed_ops: ops.filter((op) => !PERSONAL_KNOWLEDGE_OPS.has(op)) };
+}
 
 /** What the project owner lets this member's agents do (onto_project_members.agent_access). */
 export type MemberAgentAccess = 'off' | 'read' | 'write';
@@ -101,12 +129,15 @@ export function computeEffectiveAgentProjectScope(params: {
 		}
 	}
 
-	return {
-		...params.scope,
-		project_ids: projectIds,
-		write_project_ids: writeProjectIds,
-		owner_blocked_project_ids: ownerBlockedProjectIds
-	};
+	return withoutPersonalKnowledgeWhenSelected(
+		{
+			...params.scope,
+			project_ids: projectIds,
+			write_project_ids: writeProjectIds,
+			owner_blocked_project_ids: ownerBlockedProjectIds
+		},
+		params.projectScopeMode
+	);
 }
 
 export async function resolveEffectiveAgentProjectScope(params: {
@@ -120,12 +151,15 @@ export async function resolveEffectiveAgentProjectScope(params: {
 	const actorId = await ensureActorId(params.admin, params.userId);
 	const visibleProjects = await fetchProjectSummaries(params.admin, actorId);
 	if (visibleProjects.length === 0) {
-		return {
-			...params.scope,
-			project_ids: [],
-			write_project_ids: [],
-			owner_blocked_project_ids: []
-		};
+		return withoutPersonalKnowledgeWhenSelected(
+			{
+				...params.scope,
+				project_ids: [],
+				write_project_ids: [],
+				owner_blocked_project_ids: []
+			},
+			params.projectScopeMode
+		);
 	}
 
 	const projectIds = visibleProjects.map((project) => project.id);

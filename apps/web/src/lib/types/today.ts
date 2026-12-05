@@ -118,7 +118,7 @@ export interface WhatChangedEntry {
 	action: 'created' | 'updated' | 'deleted' | 'archived' | 'restored';
 	change_source: string | null;
 	actor_kind: WhatChangedActorKind;
-	/** Display label: "You", "Agent chat", external caller name, member name */
+	/** Display label: "You", "BuildOS chat", "Background run", external caller name, member name */
 	actor_label: string;
 	/** Number of raw log rows collapsed into this entry */
 	occurrences: number;

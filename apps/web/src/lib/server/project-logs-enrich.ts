@@ -23,6 +23,9 @@ export interface ProjectLogRowForEnrich {
 	chat_session_id?: string | null;
 	created_at: string;
 	change_source: string | null;
+	/** Who the change came through, when the row recorded it (2026-12-04). */
+	change_channel?: string | null;
+	agent_run_id?: string | null;
 }
 
 export type EnrichedProjectLog<T extends ProjectLogRowForEnrich> = T & {

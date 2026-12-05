@@ -1331,6 +1331,7 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 								project_id: run.project_id
 							},
 							mutationMode,
+							agentRunId: run.id,
 							calendar: calendar ?? undefined,
 							web
 						},

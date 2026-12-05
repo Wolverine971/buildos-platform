@@ -301,6 +301,7 @@ export async function maybeLogAgentCallProjectActivity(params: {
 				after_data: config.action === 'deleted' ? null : snapshot,
 				changed_by: params.userId,
 				change_source: 'agent_call',
+				change_channel: 'connector',
 				external_agent_caller_id: params.callerId,
 				agent_call_session_id: params.callSessionId,
 				created_at: params.completedAt ?? new Date().toISOString()

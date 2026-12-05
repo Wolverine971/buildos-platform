@@ -358,7 +358,15 @@ describe('total assembled prompt size budget', () => {
 		// 12,487. The per-turn rules this fixture never rendered also leave the
 		// system prompt in production, so it is the same bytes every turn. Cap at
 		// measured + ~1%.
-		expect(breakdown.system_prompt.chars).toBeLessThanOrEqual(12_610);
+		// RE-BASELINED 2026-12-04 (chat hierarchy review): this cap was already red on
+		// main at 12,750. The 263 chars past the last recorded 12,487 arrived
+		// unrecorded between 10-17 and 12-04, so a failing check could not catch the
+		// next growth. This change adds 15: the documents rule no longer assumes the
+		// person chatting owns the project ("the project's own pages", "the person
+		// you work for"). Measured 12,765. Cap at measured + ~1%. Later the same day
+		// the opening line stopped promising Thinking log saves in shared projects
+		// (+51, measured 12,816, still inside this cap).
+		expect(breakdown.system_prompt.chars).toBeLessThanOrEqual(12_890);
 		// Postdeploy 2026-09-04: add the executable relationship tool and explicit
 		// endpoint references, plus the nested estimate schema. Keep the system
 		// prose cap unchanged; the worker defers the contract from opening passes.
@@ -437,8 +445,12 @@ describe('total assembled prompt size budget', () => {
 		// trimmed first. Measured payload 103,944 -> 106,352 chars (+2,408, 26,588 est
 		// tokens). Jev mounts it only on turns about document text, so only unnarrowed
 		// passes pay it. Caps at measured + ~0.5%.
-		expect(breakdown.provider_payload_estimate.chars).toBeLessThanOrEqual(106_885);
-		expect(breakdown.provider_payload_estimate.est_tokens).toBeLessThanOrEqual(26_722);
+		// RE-BASELINED 2026-12-04 (chat hierarchy review): already red on main at 107,746
+		// chars. The 1,394 past the last recorded 106,352 is tool-schema growth that
+		// landed on 12-04 without a note here. This change adds 15 (the documents rule
+		// above). Measured 107,761 chars, 26,941 est tokens. Caps at measured + ~0.5%.
+		expect(breakdown.provider_payload_estimate.chars).toBeLessThanOrEqual(108_300);
+		expect(breakdown.provider_payload_estimate.est_tokens).toBeLessThanOrEqual(27_075);
 		// Per-turn multiplier guard: ratchet this down when the pass count drops
 		// instead of hiding pass-count drift.
 		// 2026-12-03 (rearrange documents): measured 77,457 est tokens per turn (three
@@ -447,7 +459,10 @@ describe('total assembled prompt size budget', () => {
 		// schedule). Cap at measured + ~0.5%.
 		// 2026-12-03 (changes to several documents): measured 79,764 (three passes of
 		// propose_document_changes). Cap at measured + ~0.5%.
-		expect(providerPayloadTokensPerTurn).toBeLessThanOrEqual(80_165);
+		// 2026-12-04 (chat hierarchy review): measured 80,823, already over at 80,811
+		// before this change (the unrecorded tool growth above, three passes). Cap at
+		// measured + ~0.5%.
+		expect(providerPayloadTokensPerTurn).toBeLessThanOrEqual(81_230);
 		// RE-BASELINED 2026-11-22 (guided search, any kind): the two guided-search schemas
 		// grew 491 chars (kinds and more details on find, channels on explore). Measured
 		// 66,279 est tokens per turn (+369 across three passes); the payload caps above
@@ -459,7 +474,10 @@ describe('total assembled prompt size budget', () => {
 		// tokens per turn (+504 across three passes). Cap at measured + ~0.5%.
 		// 2026-12-03 (changes to several documents): propose_document_changes. Measured
 		// 70,368 est tokens per turn (+1,806 across three passes). Cap at measured + ~0.5%.
-		expect(toolSchemaTokensPerTurn).toBeLessThanOrEqual(70_720);
+		// 2026-12-04 (chat hierarchy review): measured 71,205, already over before this
+		// change, which touches no tool schema. It is the same unrecorded 12-04 tool
+		// growth; whoever added it owes the note. Cap at measured + ~0.5%.
+		expect(toolSchemaTokensPerTurn).toBeLessThanOrEqual(71_560);
 		// A single verbose schema can dominate every pass even while the aggregate
 		// surface remains under budget. Keep that failure attributable by tool.
 		// 2026-09-10: the batch lane removed the contract DSL from acting-model

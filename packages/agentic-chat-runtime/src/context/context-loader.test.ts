@@ -112,10 +112,12 @@ describe('portable context loading', () => {
 			p_focus_entity_id: undefined
 		});
 		// The project family (hierarchy phase 1) loads after the RPC authorized the project.
-		expect(rpc.mock.calls.map(([fn]) => fn)).toEqual([
-			'load_fastchat_context',
-			'onto_project_family_v1'
-		]);
+		// Since 2026-12-04 the person's role and other projects load beside it (one
+		// actor lookup, then the summaries call), also only after the RPC.
+		const calls = rpc.mock.calls.map(([fn]) => fn);
+		expect(calls[0]).toBe('load_fastchat_context');
+		expect(calls).toContain('onto_project_family_v1');
+		expect(calls).toContain('ensure_actor_for_user');
 		expect(context).toMatchObject({
 			contextLoadSource: 'rpc',
 			projectId: PROJECT_ID,
@@ -255,7 +257,9 @@ describe('project family (hierarchy phase 1)', () => {
 			shelf: [{ id: 'doc-1', title: 'Voice guide' }]
 		});
 		expect(rpc).toHaveBeenCalledWith('onto_project_family_v1', { p_project_id: PROJECT_ID });
-		expect(rpc.mock.calls.map(([fn]) => fn)).not.toContain('ensure_actor_for_user');
+		// One family call: a signed-in client is never retried with a named actor.
+		// (The actor lookup that does run belongs to the viewer scope, not the family.)
+		expect(rpc.mock.calls.filter(([fn]) => fn === 'onto_project_family_v1')).toHaveLength(1);
 	});
 
 	it('names the actor and retries when a service client is refused without one', async () => {

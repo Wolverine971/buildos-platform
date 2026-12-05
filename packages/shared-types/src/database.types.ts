@@ -19716,7 +19716,9 @@ export type Database = {
           action: string
           after_data: Json | null
           agent_call_session_id: string | null
+          agent_run_id: string | null
           before_data: Json | null
+          change_channel: string | null
           change_source: string | null
           changed_by: string
           changed_by_actor_id: string | null
@@ -19733,7 +19735,9 @@ export type Database = {
           action: string
           after_data?: Json | null
           agent_call_session_id?: string | null
+          agent_run_id?: string | null
           before_data?: Json | null
+          change_channel?: string | null
           change_source?: string | null
           changed_by: string
           changed_by_actor_id?: string | null
@@ -19749,7 +19753,9 @@ export type Database = {
           action?: string
           after_data?: Json | null
           agent_call_session_id?: string | null
+          agent_run_id?: string | null
           before_data?: Json | null
+          change_channel?: string | null
           change_source?: string | null
           changed_by?: string
           changed_by_actor_id?: string | null
@@ -19767,6 +19773,13 @@ export type Database = {
             columns: ["agent_call_session_id"]
             isOneToOne: false
             referencedRelation: "agent_call_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onto_project_logs_agent_run_id_fkey"
+            columns: ["agent_run_id"]
+            isOneToOne: false
+            referencedRelation: "agent_runs"
             referencedColumns: ["id"]
           },
           {

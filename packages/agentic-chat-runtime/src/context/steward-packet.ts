@@ -18,6 +18,7 @@
 // steward: every other project chat is unchanged.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@buildos/shared-types';
+import { projectLogChannelNote, readProjectLogChannel } from '@buildos/shared-types';
 
 export const STEWARD_CHARTER_DOCUMENT_TYPE_KEY = 'document.context.steward_charter';
 /** Key under `user_project_behavioral_profiles.dimensions` that holds steward state. */
@@ -203,6 +204,9 @@ export type StewardEdgeRow = {
 export type StewardLogRow = {
 	created_at: string;
 	change_source: string | null;
+	/** Who the change came through, when the row recorded it (2026-12-04). */
+	change_channel?: string | null;
+	agent_run_id?: string | null;
 	chat_session_id: string | null;
 	external_agent_caller_id: string | null;
 	entity_type: string;
@@ -583,22 +587,30 @@ export function buildStewardLiveFacts(rows: StewardFactRows, nowIso: string): St
 }
 
 /**
- * Who made a ledger change, in words the steward can say. A connector write
- * names its caller; an in-app chat write carries the chat session (the chat
- * gateway records those as `agent_call` too, which the activity timeline
- * mislabels "Connected agent").
+ * Who made a ledger change, in words the steward can say. The rule for who a change
+ * came through and its wording are shared with every screen (2026-12-04): a
+ * connector write names its caller, an in-app chat write is "BuildOS chat", a
+ * background run and BuildOS's own work are named as such. A change the person made
+ * by hand is "App".
  */
 export function resolveChangeSource(
-	log: Pick<StewardLogRow, 'change_source' | 'chat_session_id' | 'external_agent_caller_id'>,
+	log: Pick<
+		StewardLogRow,
+		| 'change_source'
+		| 'change_channel'
+		| 'agent_run_id'
+		| 'chat_session_id'
+		| 'external_agent_caller_id'
+	>,
 	callerLabels: Map<string, string>
 ): string {
-	if (log.external_agent_caller_id) {
-		return callerLabels.get(log.external_agent_caller_id) ?? 'Outside agent';
+	if (readProjectLogChannel(log) === 'connector') {
+		return (
+			(log.external_agent_caller_id && callerLabels.get(log.external_agent_caller_id)) ||
+			'Outside agent'
+		);
 	}
-	if (log.chat_session_id || log.change_source === 'chat') return 'BuildOS chat';
-	if (log.change_source === 'brain_dump') return 'Brain dump';
-	if (log.change_source === 'agent_call') return 'BuildOS agent run';
-	return 'App';
+	return projectLogChannelNote(log) ?? 'App';
 }
 
 function callerLabel(caller: StewardCallerRow): string {
@@ -817,7 +829,7 @@ export async function loadProjectStewardPacket(params: {
 				supabase
 					.from('onto_project_logs')
 					.select(
-						'created_at, change_source, chat_session_id, external_agent_caller_id, entity_type, after_title:after_data->>title, after_name:after_data->>name, event:after_data->>event'
+						'created_at, change_source, change_channel, agent_run_id, chat_session_id, external_agent_caller_id, entity_type, after_title:after_data->>title, after_name:after_data->>name, event:after_data->>event'
 					)
 					.eq('project_id', projectId)
 					.gte('created_at', sinceIso)

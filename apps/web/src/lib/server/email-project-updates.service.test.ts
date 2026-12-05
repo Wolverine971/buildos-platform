@@ -458,7 +458,9 @@ describe('decideEmailUpdate', () => {
 				description: 'From an email from Jane Doe <jane@acme.com>: "Deck"',
 				due_at: '2026-11-14',
 				calendar_sync: 'none'
-			}
+			},
+			// The person approved the card, so the change log names them, not an agent.
+			changeChannel: 'person'
 		});
 		expect(ops.find((op) => op.action === 'update')?.payload).toMatchObject({
 			status: 'applied',

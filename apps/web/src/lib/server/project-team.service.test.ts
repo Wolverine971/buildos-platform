@@ -74,6 +74,24 @@ describe('agentKeyForLog', () => {
 		);
 		expect(agentKeyForLog({ change_source: 'api', external_agent_caller_id: null })).toBeNull();
 	});
+
+	it('trusts the channel the row recorded', () => {
+		// A person's click that ran through the agent write path (Undo, a check-in answer).
+		expect(
+			agentKeyForLog({
+				change_source: 'agent_call',
+				change_channel: 'person',
+				external_agent_caller_id: null
+			})
+		).toBeNull();
+		expect(
+			agentKeyForLog({
+				change_source: 'agent_call',
+				change_channel: 'agent_run',
+				external_agent_caller_id: null
+			})
+		).toBe('buildos');
+	});
 });
 
 describe('agentDisplayName', () => {

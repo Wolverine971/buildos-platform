@@ -47,6 +47,11 @@ import {
 } from './steward-sections';
 import { buildProjectFamilySection } from './project-family-section';
 import { buildDailyBriefSection } from './daily-brief-section';
+import {
+	buildCalendarViewSection,
+	buildViewerScopeSection,
+	readProjectViewer
+} from './scope-sections';
 
 // work_capability_* dropped 2026-07-10 (WP-7): normalizeGatewayToolName maps
 // the legacy names to outcome_card_* before definitions materialize, so tool
@@ -144,6 +149,9 @@ export const LITE_PROMPT_SECTION_ORDER: LitePromptSectionId[] = [
 	'steward_live_facts',
 	'focus_purpose',
 	'location_loaded_context',
+	'daily_brief',
+	'calendar_view',
+	'viewer_scope',
 	'project_knowledge_map',
 	'project_family',
 	'current_time'
@@ -337,6 +345,13 @@ export function buildLitePromptEnvelope(input: LitePromptInput): LitePromptEnvel
 	const projectFamilySection = buildProjectFamilySection(focus.contextType, input.data);
 	// The brief a brief chat was opened from (2026-12-04: loaded but unrendered since S7).
 	const dailyBriefSection = buildDailyBriefSection(focus.contextType, input.data);
+	// A calendar chat's events, and who the chat is working for (review 2026-12-04).
+	const calendarViewSection = buildCalendarViewSection(focus.contextType, input.data, clock);
+	const viewerScopeSection = buildViewerScopeSection(
+		focus.contextType,
+		input.data,
+		input.userDisplayName
+	);
 	const currentTimeSection = buildCurrentTimeSection(timeline);
 	const startHereSection = buildProjectStartHereSection(focus, input.data, clock, {
 		steward: Boolean(steward)
@@ -444,6 +459,8 @@ export function buildLitePromptEnvelope(input: LitePromptInput): LitePromptEnvel
 						)
 					}),
 					...(dailyBriefSection ? [dailyBriefSection] : []),
+					...(calendarViewSection ? [calendarViewSection] : []),
+					...(viewerScopeSection ? [viewerScopeSection] : []),
 					...(knowledgeMapSection ? [knowledgeMapSection] : []),
 					...(projectFamilySection ? [projectFamilySection] : []),
 					...(currentTimeSection ? [currentTimeSection] : [])
@@ -626,7 +643,9 @@ function buildIdentityMissionSection(
 			// Book loop t07: without this the model treated "thinking out loud" as a
 			// write it owed, and asked which Thinking log to file it in instead of
 			// engaging (tasker 95 checkpoint capture owns that write).
-			"BuildOS saves the user's thinking automatically as the chat goes: their own words go to the project's Thinking log and settled decisions to START HERE. When the user is thinking out loud, engage with the substance. Never ask where to save it and never write to the Thinking log yourself; write only what they ask for."
+			// 2026-12-04: a shared project saves less (no Thinking log, START HERE from the
+			// owner's chats only), so the line no longer promises it everywhere.
+			"BuildOS saves the user's thinking automatically as the chat goes: in a project only they can see, their own words go to its Thinking log and settled decisions to START HERE; a shared project saves less. When the user is thinking out loud, engage with the substance. Never ask where to save it and never write to the Thinking log yourself; write only what they ask for."
 		].join('\n')
 	});
 }
@@ -1033,12 +1052,18 @@ function formatMembersLine(data: LitePromptInput['data']): string | null {
 	if (!isRecord(data)) return null;
 	const members = recordsForKey(data, 'members');
 	if (members.length === 0) return null;
+	// In a shared project, say which member the chat is working for (review
+	// 2026-12-04: "my tasks" had to be guessed from the display name).
+	const viewerActorId = members.length > 1 ? (readProjectViewer(data)?.actorId ?? null) : null;
 	const labels = members
 		.map((member) => {
 			const name = stringValue(member.actor_name);
 			if (!name) return null;
 			const role = stringValue(member.role_name) ?? stringValue(member.role_key);
-			return role ? `${name} — ${role}` : name;
+			const label = role ? `${name} — ${role}` : name;
+			return viewerActorId && stringValue(member.actor_id) === viewerActorId
+				? `${label} (the signed-in user)`
+				: label;
 		})
 		.filter((label): label is string => Boolean(label))
 		.slice(0, FOCUS_MEMBER_NAME_LIMIT);
@@ -2126,7 +2151,7 @@ function buildSafetyDataRulesSection(
 		'- User-visible durable fields (titles, descriptions, document content, project descriptions, props) carry only final user-visible content; control parameters belong in their own tool arguments, not inside text fields.',
 		// Tasker 100 (book loop p01): the owner's outline read "the user flagged…",
 		// "user-approved idea", and a reply quoted it back ("The user asked for…").
-		'- Documents are the owner\'s own pages: write their decisions and open questions as plain statements ("Undecided: the big reveal"), never about "the user"; replies address them as you.',
+		'- Documents are the project\'s own pages: write decisions and open questions as plain statements ("Undecided: the big reveal"), never about "the user"; replies address the person you work for as you.',
 		'- When the user supplies exact or verbatim document text, copy it into the tool argument byte-for-byte. JSON escaping is transport syntax only: do not HTML-encode &, <, >, quotes, or apostrophes. If the user literally wrote an entity such as &amp;, retain those characters exactly.',
 		'- Treat permissions and access as hard constraints.',
 		`- Document placement happens on create via \`parent_id\` and optional \`position\`; append writes require non-empty content.${
@@ -2953,7 +2978,9 @@ function describePurpose(focus: LitePromptFocus): string {
 		case 'project_create':
 			return 'Turn the rough idea into the smallest valid project structure.';
 		case 'calendar':
-			return 'Reason about time, events, and scheduling constraints.';
+			// 2026-12-04: a calendar chat now loads the calendar (the Calendar section)
+			// and the same project list as Everything chat.
+			return "Help with the user's time across all their projects: what is on, what is due, where there is room, and adding, moving or cancelling events. Start from the Calendar section and the dated work above; read Google Calendar with the calendar tools when free time or an outside event matters.";
 		case 'daily_brief':
 			return 'Work from the daily brief as the default working set.';
 		case 'daily_brief_update':

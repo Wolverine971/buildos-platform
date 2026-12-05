@@ -722,6 +722,8 @@ export async function commitChangeSet(params: {
 			scope,
 			op: change.op,
 			args,
+			// An Inbox approval applies what a run proposed: the change belongs to the run.
+			agentRunId: runId,
 			downstreamIdempotencyKey: `agent-run:${runId}:${change.id}`
 		});
 

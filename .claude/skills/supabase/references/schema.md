@@ -223,7 +223,7 @@ accepted_at `string?` · accepted_by_actor_id `string?` · access `string` · ag
 
 ### onto_project_logs
 
-action `string` · after_data `Json?` · agent_call_session_id `string?` · before_data `Json?` · change_source `string?` · changed_by `string` · changed_by_actor_id `string?` · chat_session_id `string?` · created_at `string` · entity_id `string` · entity_type `string` · external_agent_caller_id `string?` · id `string` · project_id `string`
+action `string` · after_data `Json?` · agent_call_session_id `string?` · agent_run_id `string?` · before_data `Json?` · change_channel `string?` · change_source `string?` · changed_by `string` · changed_by_actor_id `string?` · chat_session_id `string?` · created_at `string` · entity_id `string` · entity_type `string` · external_agent_caller_id `string?` · id `string` · project_id `string`
 
 ### onto_project_member_visits
 

@@ -1,0 +1,882 @@
+<!-- docs/research/chat-hierarchy-and-shared-projects-2026-12-04/artifacts/chat-on-every-page.html -->
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Chat on every page</title>
+		<link
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+			rel="stylesheet"
+		/>
+		<style>
+			/* VOICE: a founder's decision page. Findings first, plain words, short lines.
+   IDEA: a scorecard per page, like a field report: what people will ask, what the chat can do.
+   PICTURE: per page, a small mock of where the bolt sits, beside the job list with status chips.
+   COLOUR and TYPE: BuildOS paper and ink, orange accent; green / amber / red only for status. Inter.
+   LAYOUT: verdict tiles, surprises, four page sections, the plumbing diagram, the recommended order. */
+			:root {
+				color-scheme: light dark;
+				--bg: light-dark(#f6f4ef, #161513);
+				--card: light-dark(#fffdf8, #201f1c);
+				--ink: light-dark(#1b1a17, #ece9e2);
+				--mute: light-dark(#6b675e, #a19c91);
+				--line: light-dark(#e2ddd2, #34322d);
+				--acc: #c0581b;
+				--ok: light-dark(#1f7a4d, #5fcf93);
+				--okbg: light-dark(#e3f3ea, #163325);
+				--part: light-dark(#9a6a00, #e8b84a);
+				--partbg: light-dark(#fbf0d6, #3a2e12);
+				--no: light-dark(#b3261e, #ff8a80);
+				--nobg: light-dark(#fbe3e1, #3d1a18);
+			}
+			:root[data-theme='light'] {
+				color-scheme: light;
+			}
+			:root[data-theme='dark'] {
+				color-scheme: dark;
+			}
+			* {
+				box-sizing: border-box;
+				min-width: 0;
+			}
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--ink);
+				font:
+					16px/1.55 Inter,
+					system-ui,
+					sans-serif;
+				overflow-x: clip;
+			}
+			.wrap {
+				max-width: 1240px;
+				margin: 0 auto;
+				padding: clamp(24px, 4vw, 56px) max(5vw, 16px);
+			}
+			h1 {
+				font-size: clamp(30px, 4vw, 46px);
+				line-height: 1.08;
+				margin: 0 0 12px;
+				text-wrap: balance;
+				font-weight: 700;
+			}
+			.lede {
+				max-width: 70ch;
+				color: var(--mute);
+				margin: 0;
+			}
+			.lede b {
+				color: var(--ink);
+			}
+			h2 {
+				font-size: 24px;
+				line-height: 1.2;
+				margin: 0 0 6px;
+				font-weight: 650;
+			}
+			h3 {
+				font-size: 16px;
+				margin: 0 0 6px;
+				font-weight: 600;
+			}
+			.sec {
+				border-top: 1px solid var(--line);
+				margin-top: 36px;
+				padding-top: 30px;
+			}
+			.sub {
+				color: var(--mute);
+				margin: 0 0 18px;
+				max-width: 72ch;
+			}
+			.tiles {
+				display: grid;
+				grid-template-columns: repeat(4, minmax(0, 1fr));
+				gap: 14px;
+				margin-top: 26px;
+			}
+			.tile {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 16px;
+				padding: 16px 18px;
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+			}
+			.tile .name {
+				font-weight: 650;
+				font-size: 17px;
+				display: flex;
+				align-items: center;
+				gap: 8px;
+			}
+			.tile .verdict {
+				font-size: 15px;
+			}
+			.tile .gap {
+				font-size: 13px;
+				color: var(--mute);
+			}
+			.bar {
+				display: flex;
+				height: 8px;
+				border-radius: 99px;
+				overflow: hidden;
+				background: var(--line);
+			}
+			.bar i {
+				display: block;
+			}
+			.bar .o {
+				background: var(--ok);
+			}
+			.bar .p {
+				background: var(--part);
+			}
+			.bar .n {
+				background: var(--no);
+			}
+			.counts {
+				font-size: 13px;
+				color: var(--mute);
+				display: flex;
+				gap: 10px;
+				flex-wrap: wrap;
+			}
+			.chip {
+				display: inline-flex;
+				align-items: center;
+				gap: 5px;
+				font-size: 12px;
+				font-weight: 600;
+				border-radius: 99px;
+				padding: 2px 9px;
+				white-space: nowrap;
+			}
+			.chip.o {
+				color: var(--ok);
+				background: var(--okbg);
+			}
+			.chip.p {
+				color: var(--part);
+				background: var(--partbg);
+			}
+			.chip.n {
+				color: var(--no);
+				background: var(--nobg);
+			}
+			.flags {
+				display: grid;
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: 14px;
+			}
+			.flag {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-left: 4px solid var(--no);
+				border-radius: 12px;
+				padding: 14px 16px;
+			}
+			.flag p {
+				margin: 0;
+				color: var(--mute);
+				font-size: 15px;
+			}
+			.page {
+				display: grid;
+				grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+				gap: 22px;
+				align-items: start;
+			}
+			.mock {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 16px;
+				padding: 14px;
+				display: grid;
+				gap: 10px;
+			}
+			.mock .lbl {
+				font-size: 12px;
+				color: var(--mute);
+			}
+			.mbar {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				flex-wrap: wrap;
+				border: 1px solid var(--line);
+				border-radius: 12px;
+				padding: 10px 12px;
+				background: var(--bg);
+			}
+			.mbar .t {
+				font-weight: 650;
+				margin-right: auto;
+			}
+			.mbtn {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				border: 1px solid var(--line);
+				background: var(--card);
+				border-radius: 8px;
+				padding: 4px 9px;
+				font-size: 13px;
+				white-space: nowrap;
+			}
+			.mbtn.bolt {
+				border-color: var(--acc);
+				box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent);
+			}
+			.mbtn img {
+				width: 20px;
+				height: 20px;
+			}
+			.mline {
+				height: 8px;
+				border-radius: 4px;
+				background: var(--line);
+			}
+			.jobs {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 16px;
+				overflow: hidden;
+			}
+			.job {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) auto;
+				gap: 4px 12px;
+				padding: 10px 16px;
+				border-top: 1px solid var(--line);
+			}
+			.job:first-child {
+				border-top: 0;
+			}
+			.job .q {
+				font-weight: 500;
+			}
+			.job .why {
+				grid-column: 1/-1;
+				font-size: 13px;
+				color: var(--mute);
+			}
+			.plans {
+				display: grid;
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: 14px;
+				margin-top: 16px;
+			}
+			.plan {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 14px 16px;
+			}
+			.plan ul {
+				margin: 6px 0 0;
+				padding-left: 18px;
+				color: var(--mute);
+				font-size: 15px;
+			}
+			.plan .tag {
+				font-size: 12px;
+				font-weight: 600;
+				color: var(--acc);
+			}
+			.pipe {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 16px;
+				padding: 18px;
+				overflow-x: auto;
+			}
+			.pipe table {
+				border-collapse: collapse;
+				width: 100%;
+				min-width: 720px;
+				font-size: 14px;
+			}
+			.pipe th {
+				text-align: left;
+				font-size: 12px;
+				color: var(--mute);
+				font-weight: 600;
+				padding: 6px 10px;
+				border-bottom: 1px solid var(--line);
+			}
+			.pipe td {
+				padding: 9px 10px;
+				border-bottom: 1px solid var(--line);
+				vertical-align: top;
+			}
+			.pipe tr:last-child td {
+				border-bottom: 0;
+			}
+			.steps {
+				display: flex;
+				gap: 6px;
+				align-items: center;
+				flex-wrap: wrap;
+				margin: 0 0 14px;
+				font-size: 13px;
+				color: var(--mute);
+			}
+			.steps span.s {
+				background: var(--bg);
+				border: 1px solid var(--line);
+				border-radius: 8px;
+				padding: 4px 9px;
+				color: var(--ink);
+			}
+			.order {
+				counter-reset: n;
+				display: grid;
+				gap: 12px;
+				padding: 0;
+				margin: 0;
+				list-style: none;
+			}
+			.order li {
+				counter-increment: n;
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 14px 16px 14px 58px;
+				position: relative;
+			}
+			.order li::before {
+				content: counter(n);
+				position: absolute;
+				left: 16px;
+				top: 14px;
+				width: 28px;
+				height: 28px;
+				border-radius: 50%;
+				background: var(--acc);
+				color: #fff;
+				font-weight: 700;
+				display: grid;
+				place-items: center;
+				font-size: 14px;
+			}
+			.order p {
+				margin: 4px 0 0;
+				color: var(--mute);
+				font-size: 15px;
+			}
+			.paid {
+				background: var(--card);
+				border: 1px dashed var(--line);
+				border-radius: 14px;
+				padding: 14px 16px;
+				margin-top: 16px;
+				font-size: 15px;
+			}
+			.paid ul {
+				margin: 6px 0 0;
+				padding-left: 18px;
+				color: var(--mute);
+			}
+			.small {
+				font-size: 13px;
+				color: var(--mute);
+			}
+			@media (max-width: 900px) {
+				.tiles {
+					grid-template-columns: repeat(2, minmax(0, 1fr));
+				}
+				.page {
+					grid-template-columns: minmax(0, 1fr);
+				}
+			}
+			@media (max-width: 600px) {
+				.tiles,
+				.flags,
+				.plans {
+					grid-template-columns: minmax(0, 1fr);
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div class="wrap">
+			<h1>Chat on every page: what people will ask, and whether the chat can do it</h1>
+			<p class="lede">
+				Four researchers read the code for Calendar, the Daily brief, Knowledge and People.
+				The chat can already <b>do</b> most of the work (it can move events, mark tasks
+				done, look people up). What it mostly can't do is
+				<b>know what you're looking at</b>. And two flows that look finished are quietly
+				broken. Nothing was run or changed; this is all from reading the code.
+			</p>
+
+			<div class="tiles" id="tiles"></div>
+
+			<section class="sec">
+				<h2>Surprises</h2>
+				<p class="sub">Things that look done but aren't.</p>
+				<div class="flags">
+					<div class="flag">
+						<h3>Brief chat never shows the AI the brief</h3>
+						<p>
+							"Chat about brief" exists and loads your brief, priorities and each
+							project's part. Then the step that writes the AI's instructions drops
+							all of it (since a September cleanup). So it's a Workspace chat with a
+							"brief" label. I confirmed this in the code myself.
+						</p>
+					</div>
+					<div class="flag">
+						<h3>The Person chat has never worked live</h3>
+						<p>
+							It's fully built and its wiring is tested. But the free browser check
+							never clicks "A person", no paid test covers it, and your one real try
+							(Nov 21) ended with "I didn't apply this". The fix was only checked in
+							dry runs.
+						</p>
+					</div>
+					<div class="flag">
+						<h3>Calendar chat from Today passes the event as typed words</h3>
+						<p>
+							Tapping an event on Today opens a "calendar" chat, but the event only
+							lives in the opening sentence ("Let's talk about my 9am…"). The chat
+							loads no events at all. That breaks the house rule that meaning comes
+							through a structured field, not text.
+						</p>
+					</div>
+					<div class="flag">
+						<h3>"People" is project sharing, not your contacts</h3>
+						<p>
+							/people goes to Profile, People &amp; agents: who you share projects
+							with. Your contacts live in Knowledge. And the in-app chat has no
+							sharing tools at all (only the outside connector does).
+						</p>
+					</div>
+				</div>
+			</section>
+
+			<div id="pages"></div>
+
+			<section class="sec">
+				<h2>How the chat knows what it's about</h2>
+				<p class="sub">
+					Every chat goes through the same five steps. A topic only counts if it makes it
+					all the way to step 4, the AI's instructions.
+				</p>
+				<div class="steps">
+					<span class="s">1 Page button</span>→<span class="s">2 Chat window</span>→<span
+						class="s"
+						>3 Server loads the topic</span
+					>→<span class="s">4 AI's instructions</span>→<span class="s"
+						>5 Tools it can use</span
+					>
+				</div>
+				<div class="pipe">
+					<table>
+						<thead>
+							<tr>
+								<th>Topic</th>
+								<th>Reaches the AI?</th>
+								<th>What actually happens</th>
+							</tr>
+						</thead>
+						<tbody id="pipe"></tbody>
+					</table>
+				</div>
+				<p class="sub" style="margin-top: 14px">
+					The fix that serves every page: a <b>page topic</b> field. The page says exactly
+					what's on screen ("week of Dec 7, the 3pm event is open", or "Sam Lee, from the
+					Launch project"). The server looks it up and hands it to the AI. It follows the
+					same recipe that made person chat work (about 8 places to touch, all known). The
+					new page button I built last round becomes the one way every page passes it.
+				</p>
+			</section>
+
+			<section class="sec">
+				<h2>My recommended order</h2>
+				<p class="sub">
+					Each step ships something people see. You pick small or big per page; the next
+					step doesn't wait on the big versions.
+				</p>
+				<ol class="order">
+					<li>
+						<h3>Fix brief chat (small, it's a bug)</h3>
+						<p>
+							Put the brief's text, top priorities and mentioned items into the AI's
+							instructions. Swap in brief starters ("Plan my day from this", "Why is
+							this first?", "Mark these done"). Put the bolt on the existing brief
+							buttons. Free check: print what the AI receives and see the brief in it.
+						</p>
+					</li>
+					<li>
+						<h3>Build the page topic field once</h3>
+						<p>
+							The shared plumbing above. Also teach the paid test runner to send a
+							topic, which it can't today, so steps 3 and 4 can be proven.
+						</p>
+					</li>
+					<li>
+						<h3>Calendar bolt</h3>
+						<p>
+							Small: bolt in the calendar header; the chat knows the week in view and
+							the item open in the side panel; better starters. Big: a "find free
+							time" tool, a card to approve several moves at once, and "Plan my week".
+						</p>
+					</li>
+					<li>
+						<h3>Knowledge bolt and a real Person chat test</h3>
+						<p>
+							Small: bolt in the Knowledge header (about the open entry, or your whole
+							list); a project's People tab keeps the project; the free browser check
+							actually clicks "A person". Then one paid person-chat run, with your OK.
+						</p>
+					</li>
+					<li>
+						<h3>Leave People (sharing) without a bolt for now</h3>
+						<p>
+							The chat can't see or change who has access, so a button there would
+							disappoint. Revisit if you want "who can see X / invite Jane" in chat.
+						</p>
+					</li>
+				</ol>
+				<div class="paid">
+					<b>Paid tests these need (none run, each needs your OK when we get there):</b>
+					<ul>
+						<li>Brief: a new "plan my day from this brief" chat test (none exists).</li>
+						<li>
+							Calendar: the existing availability test, plus "move my 3pm" and "block
+							time for overdue tasks" on the test account with Google connected (those
+							write to Google for real).
+						</li>
+						<li>
+							Person: one run that asks, saves a fact and researches. Research is
+							about $0.007 a lookup, capped at $0.03, plus the chat model's cost.
+						</li>
+					</ul>
+					<p class="small" style="margin: 8px 0 0">
+						I'll quote each run's model and cost when I ask.
+					</p>
+				</div>
+			</section>
+		</div>
+
+		<script>
+			{
+				const B = '<img src="brain-bolt.webp" alt="">';
+				const L = { o: 'Works', p: 'Partly', n: 'Missing' };
+				const pages = [
+					{
+						id: 'calendar',
+						name: 'Calendar',
+						verdict: 'The chat can already read, add and move events, Google ones too.',
+						gap: 'It doesn’t know which week you’re viewing, can’t find free time, and has no card to approve several changes.',
+						mockTitle: 'Calendar page header',
+						mock: `<div class="mbar"><span class="t">December 2026</span><span class="mbtn">Day</span><span class="mbtn">Week</span><span class="mbtn">Month</span><span class="mbtn">Filters</span><span class="mbtn bolt">${B} Calendar chat</span></div><div class="mline" style="width:80%"></div><div class="mline" style="width:60%"></div>`,
+						mockNote:
+							'Opens a chat that already knows the week in view and the event or task open in the side panel.',
+						jobs: [
+							[
+								'What’s on Thursday / this week?',
+								'o',
+								'Works, but it doesn’t know which week you’re looking at.'
+							],
+							['Add dentist Friday 10am', 'o', 'Saves to Google too.'],
+							['Move my 3pm to tomorrow', 'o', 'Google events too.'],
+							['What’s due or slipping this week?', 'o', ''],
+							['Push what I won’t get to', 'o', ''],
+							[
+								'Find an hour for X this week',
+								'p',
+								'No free-time tool; the AI works out the gaps itself.'
+							],
+							[
+								'Block focus time for my overdue tasks',
+								'p',
+								'No card to approve all the blocks at once.'
+							],
+							[
+								'Clear tomorrow afternoon',
+								'p',
+								'No preview before cancelling real Google events.'
+							],
+							[
+								'Schedule this task Thursday 2 to 4',
+								'p',
+								'The item open in the side panel isn’t passed to the chat.'
+							],
+							[
+								'Prep me for my next meeting',
+								'p',
+								'Finds the event; tying it to the right project is up to the AI.'
+							],
+							['Plan my week', 'n', 'No week version of "Plan my day".']
+						],
+						lean: [
+							'Bolt in the calendar header',
+							'Chat knows the week in view and the open item',
+							'Starters: "What’s on this week", "Find an hour for…", "Block time for overdue tasks"',
+							'About a day'
+						],
+						big: [
+							'Chat starts with the events already loaded',
+							'"Find free time" tool that respects your hours',
+							'Card to approve several moves or blocks at once',
+							'"Plan my week", and the same bolt on project calendars',
+							'Several days'
+						]
+					},
+					{
+						id: 'brief',
+						name: 'Daily brief',
+						verdict:
+							'Has its own chat window (brief left, chat right). But the AI never sees the brief.',
+						gap: 'The brief is loaded, then dropped before the AI reads it. No way to change brief settings or say "this was wrong".',
+						mockTitle: 'Brief window and Today’s brief',
+						mock: `<div class="mbar"><span class="t">Daily brief · Fri Dec 4</span><span class="mbtn bolt">${B} Chat about this brief</span></div><div class="mline" style="width:90%"></div><div class="mline" style="width:70%"></div><div class="mline" style="width:76%"></div>`,
+						mockNote:
+							'Keep the side-by-side brief chat window; swap its button for the bolt, and add a chat link to the brief email.',
+						jobs: [
+							[
+								'Turn this into my plan for today',
+								'p',
+								'The brief and its priorities don’t reach the AI.'
+							],
+							[
+								'Mark these done',
+								'p',
+								'The AI has to find the tasks again; the brief’s item list isn’t passed in.'
+							],
+							[
+								'Why is this at the top?',
+								'n',
+								'Neither the brief nor its ranking reasons reach the AI.'
+							],
+							[
+								'Tell me more about item 3',
+								'p',
+								'Works if the AI looks the item up itself.'
+							],
+							[
+								'Move or snooze overdue tasks',
+								'o',
+								'Ordinary task and calendar actions.'
+							],
+							[
+								'Pause a project / leave it out of my brief',
+								'p',
+								'Pausing works; "leave it out" has no action.'
+							],
+							['Draft the follow-up it mentions', 'p', 'Same missing brief text.'],
+							['Save a quick note while reading', 'o', 'Goes to your Workspace.'],
+							[
+								'Change what my brief covers, or when it comes',
+								'n',
+								'No action for brief settings.'
+							],
+							['This was wrong, fix it', 'n', 'Nowhere to send that feedback.'],
+							[
+								'What changed since yesterday?',
+								'p',
+								'Loaded, then dropped like the rest.'
+							]
+						],
+						lean: [
+							'Pass the brief, priorities and mentioned items to the AI',
+							'Brief starters: "Plan my day from this", "Why is this first?", "Mark these done"',
+							'Bolt on the brief buttons, chat link in the email',
+							'Under a day'
+						],
+						big: [
+							'A brief-settings action (what it covers, when, leave a project out)',
+							'"This was wrong" that feeds tomorrow’s brief',
+							'Done / Snooze / Ask on each priority',
+							'Chat on each project’s brief',
+							'Several days'
+						]
+					},
+					{
+						id: 'knowledge',
+						name: 'Knowledge',
+						verdict:
+							'Chat about one person or company is fully built: it loads everything you know about them.',
+						gap: 'Never proven live. No chat about your whole list. Can’t merge entries from chat.',
+						mockTitle: 'Knowledge header and an open entry',
+						mock: `<div class="mbar"><span class="t">Knowledge</span><span class="mbtn">Search</span><span class="mbtn bolt">${B} Ask about your people</span></div><div class="mbar"><span class="t">Sam Lee · Acme</span><span class="mbtn">Merge</span><span class="mbtn bolt">${B} Ask</span></div>`,
+						mockNote:
+							'Header bolt: about the open entry if one is open, otherwise your whole list. Each entry’s "Ask in chat" becomes the bolt.',
+						jobs: [
+							[
+								'What do I know about Sam?',
+								'o',
+								'Starts with his details, look-alikes, and every task and doc naming him.'
+							],
+							[
+								'Find out more about him',
+								'o',
+								'Paid web research, only because you asked in BuildOS.'
+							],
+							[
+								'Remember: Sam moved to Acme',
+								'o',
+								'Saves it. Known bug: the end-of-chat summary saves a reworded copy.'
+							],
+							['Where does Sam show up in my projects?', 'o', ''],
+							[
+								'What’s Sam’s email?',
+								'o',
+								'After one lookup; contact details are kept out of the opening context.'
+							],
+							[
+								'Make a task to follow up with Sam',
+								'p',
+								'Can do it; its instructions only mention answering, saving and research.'
+							],
+							[
+								'Summarize this site or video',
+								'p',
+								'Reads web pages; can’t pull a YouTube transcript.'
+							],
+							[
+								'Who do I know at Acme, or in fintech?',
+								'p',
+								'The search tools exist; there’s just no button to ask from the list.'
+							],
+							[
+								'Merge these two / wrong type',
+								'n',
+								'No merge in chat; it says "use the card".'
+							],
+							['Clean up my duplicates', 'n', 'Only on the page (Tidy up).'],
+							[
+								'Who should I reconnect with?',
+								'n',
+								'No "last talked" data to rank by.'
+							]
+						],
+						lean: [
+							'Bolt in the Knowledge header (open entry or whole list)',
+							'A project’s People tab keeps the project in the chat',
+							'Free browser check clicks "A person" and sees the chat open',
+							'One paid person-chat run, with your OK',
+							'About a day'
+						],
+						big: [
+							'Merge / change-type card in chat',
+							'"Last contact" so "who should I reconnect with" works',
+							'Person starters: "Catch me up", "Find more", "Add a note"',
+							'3 or 4 paid tests: ask, save, research, "who do I know at"',
+							'Several days'
+						]
+					},
+					{
+						id: 'people',
+						name: 'People (sharing)',
+						verdict: 'This page is who you share projects with, not your contacts.',
+						gap: 'The in-app chat has no sharing tools at all. Only the outside connector does.',
+						mockTitle: 'Profile, People & agents',
+						mock: `<div class="mbar"><span class="t">People &amp; agents</span><span class="mbtn">Invite</span></div><div class="mline" style="width:70%"></div><div class="mline" style="width:55%"></div>`,
+						mockNote:
+							'No bolt here yet: a chat that can’t see or change access would only disappoint.',
+						jobs: [
+							['Who can see Project X?', 'n', 'No sharing tools in the in-app chat.'],
+							['Invite Jane to Launch', 'n', 'Same.'],
+							['Remove someone’s access', 'n', 'Same.'],
+							[
+								'From a project’s People tab: what’s Sam doing here?',
+								'p',
+								'The chat knows Sam but not which project you came from.'
+							]
+						],
+						lean: [
+							'No bolt on this page for now',
+							'Fix the project People tab so its chat keeps the project (part of the Knowledge step)'
+						],
+						big: [
+							'Sharing tools in chat: who can see, invite, remove',
+							'Then a bolt on this page',
+							'Several days'
+						]
+					}
+				];
+				const count = (jobs) =>
+					jobs.reduce((a, [, s]) => (a[s]++, a), { o: 0, p: 0, n: 0 });
+				const esc = (s) =>
+					s.replace(
+						/[&<>"]/g,
+						(c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
+					);
+				document.getElementById('tiles').innerHTML = pages
+					.map((p) => {
+						const c = count(p.jobs),
+							t = p.jobs.length;
+						return `<a class="tile" href="#${p.id}" style="color:inherit;text-decoration:none"><div class="name">${p.name}</div>
+      <div class="bar"><i class="o" style="width:${(c.o / t) * 100}%"></i><i class="p" style="width:${(c.p / t) * 100}%"></i><i class="n" style="width:${(c.n / t) * 100}%"></i></div>
+      <div class="counts"><span>${c.o} work</span><span>${c.p} partly</span><span>${c.n} missing</span></div>
+      <div class="verdict">${esc(p.verdict)}</div><div class="gap">${esc(p.gap)}</div></a>`;
+					})
+					.join('');
+				document.getElementById('pages').innerHTML = pages
+					.map(
+						(p) => `
+    <section class="sec" id="${p.id}">
+      <h2>${p.name}</h2>
+      <p class="sub">${esc(p.verdict)} ${esc(p.gap)}</p>
+      <div class="page">
+        <div class="mock"><div class="lbl">${esc(p.mockTitle)}: where the bolt goes</div>${p.mock}<div class="lbl">${esc(p.mockNote)}</div></div>
+        <div class="jobs">${p.jobs.map(([q, s, why]) => `<div class="job"><span class="q">“${esc(q)}”</span><span class="chip ${s}">${L[s]}</span>${why ? `<span class="why">${esc(why)}</span>` : ''}</div>`).join('')}</div>
+      </div>
+      <div class="plans">
+        <div class="plan"><span class="tag">Small version</span><ul>${p.lean.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+        <div class="plan"><span class="tag">Big version</span><ul>${p.big.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+      </div>
+    </section>`
+					)
+					.join('');
+				const pipe = [
+					[
+						'A project',
+						'o',
+						'Yes',
+						'Its tasks, docs and plans are loaded and written in. Project tools.'
+					],
+					[
+						'A task (or doc) open in the reader',
+						'o',
+						'Yes',
+						'Passed as a structured focus.'
+					],
+					[
+						'One person or company (Knowledge)',
+						'o',
+						'Yes',
+						'Everything you know about them, added to each turn.'
+					],
+					['Your Workspace', 'o', 'Yes', 'Overview and recent conversations.'],
+					['Daily brief', 'n', 'No', 'Loaded at step 3, dropped at step 4.'],
+					[
+						'Calendar',
+						'n',
+						'No',
+						'Only a label. The event, if any, lives in the opening sentence.'
+					],
+					[
+						'Your whole Knowledge list',
+						'n',
+						'No',
+						'No way to say "about my people" yet.'
+					],
+					['Sharing (People page)', 'n', 'No', 'No topic and no tools.']
+				];
+				document.getElementById('pipe').innerHTML = pipe
+					.map(
+						([t, s, y, what]) =>
+							`<tr><td><b>${esc(t)}</b></td><td><span class="chip ${s}">${y}</span></td><td>${esc(what)}</td></tr>`
+					)
+					.join('');
+			}
+		</script>
+	</body>
+</html>

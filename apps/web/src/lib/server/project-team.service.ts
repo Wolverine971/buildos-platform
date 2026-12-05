@@ -10,7 +10,11 @@
 // is also a member of. Other members' idle agents are never listed.
 
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
-import { PROJECT_LOG_ARCHIVE_CHANGE_KEY, projectLogChange } from '@buildos/shared-types';
+import {
+	PROJECT_LOG_ARCHIVE_CHANGE_KEY,
+	projectLogChange,
+	readProjectLogChannel
+} from '@buildos/shared-types';
 import { commentPlainText } from '$lib/utils/comment-plain-text';
 import type {
 	ProjectTeamActivity,
@@ -76,6 +80,8 @@ export interface TeamLogRow {
 	changed_by: string | null;
 	changed_by_actor_id: string | null;
 	change_source: string | null;
+	/** Who the change came through, when the row recorded it (2026-12-04). */
+	change_channel?: string | null;
 	external_agent_caller_id: string | null;
 	created_at: string;
 	title: string | null;
@@ -140,16 +146,13 @@ export function agentDisplayName(
 
 /** Which agent made a change: a connected caller, the BuildOS assistant, or nobody (the person). */
 export function agentKeyForLog(
-	log: Pick<TeamLogRow, 'change_source' | 'external_agent_caller_id'>
+	log: Pick<TeamLogRow, 'change_source' | 'change_channel' | 'external_agent_caller_id'>
 ): string | null {
 	if (log.external_agent_caller_id) return `caller:${log.external_agent_caller_id}`;
-	if (
-		log.change_source === 'agent_call' ||
-		log.change_source === 'chat' ||
-		log.change_source === 'link_filer'
-	)
-		return BUILDOS_AGENT_KEY;
-	return null;
+	// The shared rule (2026-12-04). A person's own click that runs through the agent
+	// write path (Undo, a check-in answer) is now the person's, not an agent's.
+	const channel = readProjectLogChannel(log);
+	return channel === 'person' || channel === 'unknown' ? null : BUILDOS_AGENT_KEY;
 }
 
 export function verbForAction(action: string): Exclude<ProjectTeamVerb, 'looked'> {
@@ -566,7 +569,7 @@ export async function loadProjectTeam(params: {
 		db
 			.from('onto_project_logs')
 			.select(
-				'id, project_id, entity_type, entity_id, action, changed_by, changed_by_actor_id, change_source, external_agent_caller_id, created_at, after_title:after_data->>title, after_name:after_data->>name, before_title:before_data->>title, before_name:before_data->>name, archive_change:after_data->>archive_change'
+				'id, project_id, entity_type, entity_id, action, changed_by, changed_by_actor_id, change_source, change_channel, external_agent_caller_id, created_at, after_title:after_data->>title, after_name:after_data->>name, before_title:before_data->>title, before_name:before_data->>name, archive_change:after_data->>archive_change'
 			)
 			.in('project_id', scopeIds)
 			.gte('created_at', windowStart)
@@ -610,6 +613,7 @@ export async function loadProjectTeam(params: {
 			changed_by: row.changed_by ?? null,
 			changed_by_actor_id: row.changed_by_actor_id ?? null,
 			change_source: row.change_source ?? null,
+			change_channel: row.change_channel ?? null,
 			external_agent_caller_id: row.external_agent_caller_id ?? null,
 			created_at: row.created_at,
 			title:

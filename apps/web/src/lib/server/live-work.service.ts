@@ -1128,7 +1128,7 @@ export async function loadLiveWork(params: {
 			? db
 					.from('onto_project_logs')
 					.select(
-						'id, project_id, entity_type, entity_id, action, changed_by, changed_by_actor_id, change_source, external_agent_caller_id, created_at, after_title:after_data->>title, after_name:after_data->>name, before_title:before_data->>title, before_name:before_data->>name, after_state:after_data->>state_key, before_state:before_data->>state_key'
+						'id, project_id, entity_type, entity_id, action, changed_by, changed_by_actor_id, change_source, change_channel, external_agent_caller_id, created_at, after_title:after_data->>title, after_name:after_data->>name, before_title:before_data->>title, before_name:before_data->>name, after_state:after_data->>state_key, before_state:before_data->>state_key'
 					)
 					.in('project_id', scopeIds)
 					.neq('entity_type', 'edge')
@@ -1144,7 +1144,9 @@ export async function loadLiveWork(params: {
 	const queuedScheduledRunIds = ((runsResult.data ?? []) as LiveRunRow[])
 		.filter(
 			(run) =>
-				run.user_id === viewerUserId && run.status === 'queued' && run.trigger === 'scheduled'
+				run.user_id === viewerUserId &&
+				run.status === 'queued' &&
+				run.trigger === 'scheduled'
 		)
 		.map((run) => run.id);
 	const queuedJobsResult = queuedScheduledRunIds.length
@@ -1232,6 +1234,7 @@ export async function loadLiveWork(params: {
 			return [];
 		const agentKey = agentKeyForLog({
 			change_source: row.change_source ?? null,
+			change_channel: row.change_channel ?? null,
 			external_agent_caller_id: row.external_agent_caller_id ?? null
 		});
 		const agentName =
@@ -1550,8 +1553,8 @@ export async function loadLiveWork(params: {
 		),
 		background,
 		changes,
-		scheduled: ((scheduledResult.data ?? []) as Array<Record<string, any>>).flatMap(
-			(row): LiveScheduledRow[] =>
+		scheduled: ((scheduledResult.data ?? []) as Array<Record<string, any>>)
+			.flatMap((row): LiveScheduledRow[] =>
 				row.id && row.project_id && row.user_id && row.next_run_at
 					? [
 							{
@@ -1568,28 +1571,33 @@ export async function loadLiveWork(params: {
 							}
 						]
 					: []
-		).concat(
-			((queuedJobsResult.data ?? []) as Array<Record<string, any>>).flatMap(
-				(row): LiveScheduledRow[] =>
-					row.id && row.project_id && row.user_id && row.last_run_at && row.last_run_id
-						? [
-								{
-									id: row.id,
-									project_id: row.project_id,
-									user_id: row.user_id,
-									label: typeof row.label === 'string' ? row.label : '',
-									frequency: row.schedule_frequency ?? null,
-									time_of_day: null,
-									day_of_week: row.schedule_day_of_week ?? null,
-									timezone: row.schedule_timezone || 'UTC',
-									next_run_at: row.last_run_at,
-									schedule_error: null,
-									run_id: row.last_run_id
-								}
-							]
-						: []
 			)
-		),
+			.concat(
+				((queuedJobsResult.data ?? []) as Array<Record<string, any>>).flatMap(
+					(row): LiveScheduledRow[] =>
+						row.id &&
+						row.project_id &&
+						row.user_id &&
+						row.last_run_at &&
+						row.last_run_id
+							? [
+									{
+										id: row.id,
+										project_id: row.project_id,
+										user_id: row.user_id,
+										label: typeof row.label === 'string' ? row.label : '',
+										frequency: row.schedule_frequency ?? null,
+										time_of_day: null,
+										day_of_week: row.schedule_day_of_week ?? null,
+										timezone: row.schedule_timezone || 'UTC',
+										next_run_at: row.last_run_at,
+										schedule_error: null,
+										run_id: row.last_run_id
+									}
+								]
+							: []
+				)
+			),
 		automatic: [
 			...((reviewsResult.data ?? []) as Array<Record<string, any>>).map(
 				(row): LiveAutomaticRow => ({

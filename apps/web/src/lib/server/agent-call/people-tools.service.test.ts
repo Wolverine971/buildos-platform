@@ -142,8 +142,9 @@ describe('people tools', () => {
 			args: {
 				p_handle: 'djwayne',
 				p_role: 'viewer',
-				p_project_hint: '9takes',
-				p_note: 'Helping with outreach',
+				// Agent-written text never reaches the other person.
+				p_project_hint: null,
+				p_note: null,
 				p_caller_id: 'caller-1',
 				p_oauth_grant_id: 'grant-1',
 				p_agent_label: 'Claude',
@@ -151,6 +152,9 @@ describe('people tools', () => {
 			}
 		});
 		expect(result).toMatchObject({ ok: true, result: { status: 'pending', request_id: 'r1' } });
+		expect(JSON.stringify(result)).toContain(
+			'Notes and project names from agents are not sent'
+		);
 		expect(mocks.sendPeopleRequestReceivedEmail).toHaveBeenCalledWith('r1', { admin });
 	});
 
@@ -328,7 +332,10 @@ describe('people tools', () => {
 			]);
 			expect(result).toEqual({
 				ok: true,
-				result: { found: true, ...toAgentJson(publishedView as any, 'https://build-os.com') }
+				result: {
+					found: true,
+					...toAgentJson(publishedView as any, 'https://build-os.com')
+				}
 			});
 			expect(result.result).toMatchObject({
 				handle: 'djwayne',
@@ -405,7 +412,12 @@ describe('people tools', () => {
 								error: null
 							}
 						: {
-								data: { found: true, is_self: false, handle: 'djwayne', name: 'DJ Wayne' },
+								data: {
+									found: true,
+									is_self: false,
+									handle: 'djwayne',
+									name: 'DJ Wayne'
+								},
 								error: null
 							}
 				);
@@ -455,7 +467,9 @@ describe('people tools', () => {
 			const hidden = fakeAdmin((name) =>
 				name === 'builder_profile_target'
 					? {
-							data: [{ user_id: 'user-dj', username: 'djwayne', status: 'published' }],
+							data: [
+								{ user_id: 'user-dj', username: 'djwayne', status: 'published' }
+							],
 							error: null
 						}
 					: { data: { found: false }, error: null }

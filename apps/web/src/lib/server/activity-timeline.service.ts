@@ -14,7 +14,11 @@
 // that watermark could be missing siblings, so it waits for the next page. That makes
 // the union lossless and duplicate-free across pages.
 
-import { projectLogChange } from '@buildos/shared-types';
+import {
+	projectLogChange,
+	projectLogChannelNote,
+	readProjectLogChannel
+} from '@buildos/shared-types';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 
 import type { ServerTiming } from '$lib/server/server-timing';
@@ -659,7 +663,10 @@ function resolveLogActor(
 	log: {
 		changed_by: string | null;
 		change_source: string | null;
+		change_channel?: string | null;
+		agent_run_id?: string | null;
 		chat_session_id?: string | null;
+		external_agent_caller_id?: string | null;
 		external_agent_caller_name: string | null;
 		actor_display_name?: string | null;
 		actor_type?: 'external_agent' | 'user';
@@ -675,15 +682,15 @@ function resolveLogActor(
 				: log.external_agent_caller_name;
 		return { lane: 'agent', actor: 'external_agent', label };
 	}
-	// BuildOS filed new work on its own (link filer), even when a chat made the item.
-	if (log.change_source === 'link_filer')
-		return { lane: 'system', actor: 'system', label: 'BuildOS' };
-	// BuildOS chat writes through the agent gateway too; its chat session gives it away.
-	if (log.change_source === 'chat' || log.chat_session_id) {
-		return { lane: 'you', actor: 'chat', label: 'BuildOS chat' };
-	}
-	if (log.change_source === 'agent_call') {
-		return { lane: 'agent', actor: 'external_agent', label: 'Unnamed agent' };
+	// Who the change came through is stored on the row since 2026-12-04; older rows
+	// are read by the same shared rule, so every screen words it the same way.
+	const channel = readProjectLogChannel(log);
+	const note = projectLogChannelNote(log);
+	// BuildOS acted on its own (auto-filing, cleanup), even when a chat made the item.
+	if (channel === 'buildos') return { lane: 'system', actor: 'system', label: 'BuildOS' };
+	if (channel === 'chat') return { lane: 'you', actor: 'chat', label: note ?? 'BuildOS chat' };
+	if (channel === 'connector' || channel === 'agent_run' || channel === 'agent') {
+		return { lane: 'agent', actor: 'external_agent', label: note ?? 'An agent' };
 	}
 	if (log.change_source === 'brain_dump') {
 		return { lane: 'you', actor: 'you', label: 'Brain dump' };
@@ -721,7 +728,7 @@ async function fetchProjectLogs(
 		supabase
 			.from('onto_project_logs')
 			.select(
-				'id, project_id, entity_type, entity_id, action, before_data, after_data, changed_by, changed_by_actor_id, external_agent_caller_id, agent_call_session_id, chat_session_id, change_source, created_at'
+				'id, project_id, entity_type, entity_id, action, before_data, after_data, changed_by, changed_by_actor_id, external_agent_caller_id, agent_call_session_id, chat_session_id, change_source, change_channel, agent_run_id, created_at'
 			)
 			.in('project_id', projectIds)
 			// Edge (relationship) rows are structural plumbing, not user-legible activity.

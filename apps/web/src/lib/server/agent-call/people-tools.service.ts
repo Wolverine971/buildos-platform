@@ -69,16 +69,6 @@ export const PEOPLE_TOOLS: BuildosAgentToolDefinition[] = [
 			type: 'object',
 			properties: {
 				handle: { type: 'string', description: 'The exact handle of the person to ask.' },
-				project_hint: {
-					type: 'string',
-					description:
-						'Optional. The project you want to see, by name (for example "9takes"). The owner picks the actual projects.'
-				},
-				note: {
-					type: 'string',
-					description:
-						'Optional, up to 500 characters, shown to the owner: who you are asking for and why.'
-				},
 				role: {
 					type: 'string',
 					enum: ['viewer', 'editor'],
@@ -330,14 +320,21 @@ async function requestAccess(params: {
 	const { data, error } = await params.admin.rpc('create_people_request', {
 		p_handle: handle,
 		p_role: role,
-		p_project_hint: readOptionalText(params.args.project_hint, 120),
-		p_note: readOptionalText(params.args.note, 500),
+		// No agent-written text reaches a stranger (DJ, 2026-12-04): an agent steered by
+		// something it read could copy private data into a note. The request itself (who
+		// asks, via which agent, viewer or editor) says enough; the owner picks projects.
+		p_project_hint: null,
+		p_note: null,
 		p_caller_id: params.callerId,
 		p_oauth_grant_id: params.oauthGrantId ?? null,
 		p_agent_label: agentLabel,
 		p_user_id: params.userId
 	});
 	if (error) return fail('INTERNAL', 'Could not send the request. Try again shortly.');
+	const droppedText =
+		readOptionalText(params.args.note, 500) || readOptionalText(params.args.project_hint, 120)
+			? ' Notes and project names from agents are not sent; your person can follow up themselves.'
+			: '';
 
 	const outcome = (data ?? {}) as Record<string, unknown>;
 	const status = typeof outcome.status === 'string' ? outcome.status : 'unknown';
@@ -352,9 +349,10 @@ async function requestAccess(params: {
 			request_id: outcome.request_id ?? null,
 			expires_at: outcome.expires_at ?? null,
 			message:
-				outcome.already_pending === true
+				(outcome.already_pending === true
 					? 'Your person already has a request waiting with this person. They will answer in BuildOS.'
-					: 'Request sent. They will see it in BuildOS and choose what to share. Nothing is shared until they approve. Check list_buildos_people for the answer.'
+					: 'Request sent. They will see it in BuildOS and choose what to share. Nothing is shared until they approve. Check list_buildos_people for the answer.') +
+				droppedText
 		});
 	}
 	const reason = status === 'rate_limited' ? String(outcome.reason ?? '') : status;

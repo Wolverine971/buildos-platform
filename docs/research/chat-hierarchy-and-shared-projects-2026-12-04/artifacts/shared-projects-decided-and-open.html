@@ -1,0 +1,753 @@
+<!-- docs/research/chat-hierarchy-and-shared-projects-2026-12-04/artifacts/shared-projects-decided-and-open.html -->
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Shared projects: decided and open</title>
+		<link
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+			rel="stylesheet"
+		/>
+		<style>
+			/* VOICE: a decision ledger. Short lines, your words, nothing restated.
+   IDEA: a sorting table: what's settled on the left, what's still loose on the right, one simple model on top.
+   PICTURE: the model diagram: two records in the middle, every log and view hanging off them.
+   COLOUR and TYPE: BuildOS paper and ink, orange accent; green for decided, amber for open. Inter.
+   LAYOUT: the model, decided list, open questions with what answers each, research status, ready-to-build fixes. */
+			:root {
+				color-scheme: light dark;
+				--bg: light-dark(#f6f4ef, #161513);
+				--card: light-dark(#fffdf8, #201f1c);
+				--ink: light-dark(#1b1a17, #ece9e2);
+				--mute: light-dark(#6b675e, #a19c91);
+				--line: light-dark(#e2ddd2, #34322d);
+				--acc: #c0581b;
+				--ok: light-dark(#1f7a4d, #5fcf93);
+				--okbg: light-dark(#e3f3ea, #163325);
+				--part: light-dark(#9a6a00, #e8b84a);
+				--partbg: light-dark(#fbf0d6, #3a2e12);
+				--no: light-dark(#b3261e, #ff8a80);
+			}
+			:root[data-theme='light'] {
+				color-scheme: light;
+			}
+			:root[data-theme='dark'] {
+				color-scheme: dark;
+			}
+			* {
+				box-sizing: border-box;
+				min-width: 0;
+			}
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--ink);
+				font:
+					16px/1.55 Inter,
+					system-ui,
+					sans-serif;
+				overflow-x: clip;
+			}
+			.wrap {
+				max-width: 1240px;
+				margin: 0 auto;
+				padding: clamp(24px, 4vw, 56px) max(5vw, 16px);
+			}
+			h1 {
+				font-size: clamp(30px, 4vw, 46px);
+				line-height: 1.08;
+				margin: 0 0 12px;
+				text-wrap: balance;
+				font-weight: 700;
+			}
+			h2 {
+				font-size: 24px;
+				line-height: 1.2;
+				margin: 0 0 6px;
+				font-weight: 650;
+			}
+			h3 {
+				font-size: 16px;
+				margin: 0 0 4px;
+				font-weight: 600;
+			}
+			.lede {
+				max-width: 72ch;
+				color: var(--mute);
+				margin: 0;
+			}
+			.lede b {
+				color: var(--ink);
+			}
+			.sec {
+				border-top: 1px solid var(--line);
+				margin-top: 34px;
+				padding-top: 28px;
+			}
+			.sub {
+				color: var(--mute);
+				margin: 0 0 16px;
+				max-width: 76ch;
+			}
+			.model {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+				gap: 16px;
+				align-items: center;
+				margin-top: 22px;
+			}
+			.col {
+				display: grid;
+				gap: 10px;
+			}
+			.box {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 12px 14px;
+			}
+			.box .k {
+				font-size: 12px;
+				font-weight: 700;
+				color: var(--mute);
+			}
+			.box p {
+				margin: 4px 0 0;
+				font-size: 14px;
+				color: var(--mute);
+			}
+			.box.rec {
+				border: 2px solid var(--acc);
+			}
+			.box.view {
+				border-style: dashed;
+			}
+			.box .st {
+				font-size: 11px;
+				font-weight: 700;
+				border-radius: 99px;
+				padding: 1px 8px;
+				margin-left: 6px;
+				vertical-align: 1px;
+			}
+			.st.o {
+				background: var(--okbg);
+				color: var(--ok);
+			}
+			.st.p {
+				background: var(--partbg);
+				color: var(--part);
+			}
+			.arrow {
+				font-size: 13px;
+				color: var(--mute);
+				text-align: center;
+			}
+			.eq {
+				font-family: ui-monospace, Menlo, monospace;
+				font-size: 13px;
+				background: var(--bg);
+				border: 1px solid var(--line);
+				border-radius: 8px;
+				padding: 6px 8px;
+				margin-top: 6px;
+				color: var(--ink);
+			}
+			.list {
+				display: grid;
+				gap: 10px;
+			}
+			.item {
+				display: grid;
+				grid-template-columns: 28px minmax(0, 1fr) auto;
+				gap: 10px;
+				align-items: start;
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 12px;
+				padding: 12px 14px;
+			}
+			.item .n {
+				width: 24px;
+				height: 24px;
+				border-radius: 50%;
+				background: var(--ok);
+				color: #fff;
+				font-weight: 700;
+				font-size: 13px;
+				display: grid;
+				place-items: center;
+			}
+			.item.open .n {
+				background: var(--part);
+			}
+			.item p {
+				margin: 3px 0 0;
+				color: var(--mute);
+				font-size: 14px;
+			}
+			.tag {
+				font-size: 12px;
+				font-weight: 600;
+				border-radius: 99px;
+				padding: 2px 10px;
+				white-space: nowrap;
+				border: 1px solid var(--line);
+			}
+			.tag.now {
+				background: var(--acc);
+				border-color: var(--acc);
+				color: #fff;
+			}
+			.tag.next {
+				color: var(--acc);
+				border-color: var(--acc);
+			}
+			.tag.later {
+				color: var(--mute);
+			}
+			.tag.you {
+				background: var(--partbg);
+				color: var(--part);
+				border-color: transparent;
+			}
+			.tag.res {
+				background: var(--okbg);
+				color: var(--ok);
+				border-color: transparent;
+			}
+			.opts {
+				margin: 6px 0 0;
+				padding-left: 18px;
+				font-size: 14px;
+			}
+			.opts li {
+				margin: 2px 0;
+			}
+			.opts .rec {
+				font-size: 11px;
+				font-weight: 700;
+				color: var(--acc);
+				margin-left: 4px;
+			}
+			.answer {
+				margin-top: 8px;
+				font-size: 14px;
+				border-left: 3px solid var(--ok);
+				padding-left: 10px;
+			}
+			.answer b {
+				color: var(--ok);
+			}
+			.tracks {
+				display: grid;
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+				gap: 14px;
+			}
+			.track {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 14px 16px;
+			}
+			.track .status {
+				font-size: 12px;
+				font-weight: 700;
+				color: var(--part);
+			}
+			.track.done .status {
+				color: var(--ok);
+			}
+			.track p {
+				margin: 6px 0 0;
+				font-size: 14px;
+				color: var(--mute);
+			}
+			.track ul {
+				margin: 8px 0 0;
+				padding-left: 18px;
+				font-size: 14px;
+			}
+			@media (max-width: 900px) {
+				.model,
+				.tracks {
+					grid-template-columns: minmax(0, 1fr);
+				}
+				.arrow {
+					transform: rotate(90deg);
+				}
+			}
+			@media (max-width: 600px) {
+				.item {
+					grid-template-columns: 24px minmax(0, 1fr);
+				}
+				.item .tag {
+					grid-column: 2;
+					justify-self: start;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div class="wrap">
+			<h1>Shared projects and the chat: what's decided, what's still open</h1>
+			<p class="lede">
+				Your last message, sorted. <b>Decided</b> is what you said clearly. <b>Open</b> is
+				what has more than one good answer, each marked as yours to call or answerable by
+				research. On top is one model I think it all simplifies to. The research has checked
+				it.
+			</p>
+
+			<section class="sec">
+				<h2>The simple version</h2>
+				<p class="sub">
+					Three things exist: <b>people</b>, <b>agents</b> (each belongs to a person) and
+					<b>places</b> (Everything › project › thing). BuildOS keeps two records, and
+					every log and list you described is a view over them.
+					<span id="modelstatus"></span>
+				</p>
+				<div class="model">
+					<div class="col">
+						<div class="box">
+							<div class="k">PEOPLE</div>
+							<h3>You, teammates</h3>
+							<p>Each person owns their own Everything. Projects can be shared.</p>
+						</div>
+						<div class="box">
+							<div class="k">AGENTS</div>
+							<h3>Always someone's</h3>
+							<p>
+								Your Claude, a background run, the in-app chat. They act for one
+								person, inside that person's access.
+							</p>
+						</div>
+						<div class="box">
+							<div class="k">PLACES</div>
+							<h3>The tree</h3>
+							<p>
+								Everything › project › thing. Chat zooms up and down it and can
+								search anywhere you're allowed.
+							</p>
+						</div>
+					</div>
+					<div class="col">
+						<div class="box rec">
+							<div class="k">RECORD 1</div>
+							<h3>What happened <span class="st p" id="r1st">checking</span></h3>
+							<p>
+								Every change: who (person), through what (themselves, chat, their
+								Claude, BuildOS), where, when.
+							</p>
+						</div>
+						<div class="box rec">
+							<div class="k">RECORD 2</div>
+							<h3>
+								What each person has seen
+								<span class="st p" id="r2st">checking</span>
+							</h3>
+							<p>
+								When they last looked at a project or thing, what their brief told
+								them, what they've been notified of.
+							</p>
+						</div>
+						<div class="box rec">
+							<div class="k">PLUS</div>
+							<h3>Each person's chats <span class="st o">exists, private</span></h3>
+							<p>Private to the person. Never shown to teammates.</p>
+						</div>
+					</div>
+					<div class="col">
+						<div class="box view">
+							<div class="k">VIEW</div>
+							<h3>Agent log</h3>
+							<div class="eq">what happened, done by my agents</div>
+						</div>
+						<div class="box view">
+							<div class="k">VIEW</div>
+							<h3>Chat log: private and public</h3>
+							<div class="eq">
+								private: my chats, rolled up, only me<br />public: what I decided
+								and changed, signed
+							</div>
+						</div>
+						<div class="box view">
+							<div class="k">VIEW</div>
+							<h3>What you don't know yet</h3>
+							<div class="eq">
+								what happened in my projects, by others or<br />their agents, since
+								I last saw it
+							</div>
+						</div>
+						<div class="box view">
+							<div class="k">VIEW</div>
+							<h3>My plate</h3>
+							<div class="eq">
+								assigned to me first, then what my<br />projects need, then browse
+								others' work
+							</div>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2>Decided</h2>
+				<p class="sub">
+					From your words. Tagged by when: <span class="tag now">Fix now</span>
+					<span class="tag next">Build next</span> <span class="tag later">Later</span>
+				</p>
+				<div class="list" id="decided"></div>
+			</section>
+
+			<section class="sec">
+				<h2>Still open</h2>
+				<p class="sub">
+					Each one is marked <span class="tag you">Your call</span> or
+					<span class="tag res">Research answers it</span>. My recommendation is marked
+					where I have one.
+				</p>
+				<div class="list" id="open"></div>
+			</section>
+
+			<section class="sec">
+				<h2>Build order</h2>
+				<p class="sub">
+					With the research in, here's what I'd build and in what order. The "Fix now"
+					items have no open questions. Each step ships on its own.
+				</p>
+				<div class="list">
+					<div class="item">
+						<span class="n">1</span>
+						<div>
+							<h3>Stop the shared-log leak (today, small)</h3>
+							<p>
+								In shared projects, only the owner's chats are captured until
+								per-person logs exist. Teammates' review cards for START HERE
+								removals go to the owner. Nothing has leaked yet; this keeps it that
+								way.
+							</p>
+						</div>
+						<span class="tag now">Fix now</span>
+					</div>
+					<div class="item">
+						<span class="n">2</span>
+						<div>
+							<h3>Chat knows who you are (small)</h3>
+							<p>
+								Mark you in the Members line with your role and access. View-only
+								members get the read-only tool set. At Everything, shared projects
+								say who shared them and your role. "My plate" puts things assigned
+								to you first, then what your projects need.
+							</p>
+						</div>
+						<span class="tag now">Fix now</span>
+					</div>
+					<div class="item">
+						<span class="n">3</span>
+						<div>
+							<h3>One honest record of who changed what (medium)</h3>
+							<p>
+								Store the channel on every change (you, your chat, your Claude, a
+								background run, BuildOS). Link background-run changes back to their
+								run, log the ~6 paths that write nothing, and use one label function
+								everywhere. Chat sees names on changes ("Jane moved 3 tasks").
+							</p>
+						</div>
+						<span class="tag now">Fix now</span>
+					</div>
+					<div class="item">
+						<span class="n">4</span>
+						<div>
+							<h3>Agent log and live agent work in chat (medium)</h3>
+							<p>
+								"What my agents did" as a view over step 3. The chat can read live
+								agent work and your Inbox count: "Your Claude is working on the
+								launch post, 3 changes wait for you."
+							</p>
+						</div>
+						<span class="tag next">Build next</span>
+					</div>
+					<div class="item">
+						<span class="n">5</span>
+						<div>
+							<h3>Private and public chat logs (larger)</h3>
+							<p>
+								Private chat log in its own per-person store (what capture writes
+								instead of the shared doc). Public chat log: a signed summary of
+								what you decided and changed. Today's Thinking logs move to their
+								creator's private log, with a read-only copy kept.
+							</p>
+						</div>
+						<span class="tag next">Build next</span>
+					</div>
+					<div class="item">
+						<span class="n">6</span>
+						<div>
+							<h3>"What you don't know yet" (medium)</h3>
+							<p>
+								First per project (works with today's data), then per item once the
+								small "last seen" table exists. Shown in chat at every zoom level
+								and on the project's Team section.
+							</p>
+						</div>
+						<span class="tag next">Build next</span>
+					</div>
+					<div class="item">
+						<span class="n">7</span>
+						<div>
+							<h3>Zoom and lens in chat (larger)</h3>
+							<p>
+								The header breadcrumb and lens, the same conversation across moves,
+								and the AI searching up and down the tree. Calendar and Brief go
+								fully green here.
+							</p>
+						</div>
+						<span class="tag next">Build next</span>
+					</div>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2>What the research found</h2>
+				<p class="sub">
+					Three read-only researchers, from the code (plus one count of real projects,
+					numbers only).
+				</p>
+				<div class="tracks" id="tracks"></div>
+			</section>
+		</div>
+		<script>
+			window.MODEL = {
+				status: '<b>Research says the bet holds.</b> Record 1 already exists (one change table with who, where and before/after). Record 2 exists per project; per item it needs one small new table. The one exception is the private chat log, which needs its own private storage.',
+				r1st: { label: 'exists, 3 fixes', cls: 'o' },
+				r2st: { label: 'per project yes, per item no', cls: 'p' }
+			};
+			window.RESULTS = {
+				'q-know':
+					'From most to least reliable: you or your agent made the change; you were assigned, tagged or mentioned on it; you commented or read its comments; it changed before you last opened the project (per project only, so it over-counts); it was in your brief (shown, not necessarily read). To make it per item, add one small table filled by the "who’s here" check-in the app already sends every 25 seconds. Your chats count only in <i>your own</i> view, never in what a teammate sees about you.',
+				'q-agentlog':
+					'A view. Every change already lands in one table with the person, the item and before/after. The catch: chat, your Claude and background runs are all stored as the same "agent" label today, so we add one honest channel value (you, your chat, your Claude, a background run, BuildOS).',
+				'q-where':
+					'The private log can’t be a project document: today every member can read every document in a project, and there’s no "private" setting. So: the private chat log gets its own per-person table (the same pattern Knowledge uses for private contacts in shared projects). The public chat log and agent log can be project documents or a feed, signed.',
+				'q-existing':
+					'The old entries have no author, so they can’t be split by person. Move each project’s log into the private log of whoever created it, and keep a read-only copy. Checked: 20 projects have a Thinking log; 4 are shared with an editor; no teammate’s words have been captured yet.',
+				'q-labels':
+					'Six places each guess the label differently. Fix: store the channel when the change is saved, plus one shared label function: "DJ", "DJ via chat", "DJ’s Claude", "BuildOS".'
+			};
+			window.TRACKS = {
+				changes: [
+					'<b>One table already records nearly every change</b> with the person, item and before/after.',
+					'Three fixes: an honest channel value, a link back to the background run, and log calls on ~6 paths that write nothing today (undoing a filing, docs under a task, and a few more).',
+					'Live agent work and the Inbox count already exist, but only in the web app. The chat runs elsewhere and can’t read them yet.'
+				],
+				seen: [
+					'<b>Per project:</b> "last opened" per member already exists and powers "since you last looked".',
+					'<b>Per item:</b> only a live "here now" mark, overwritten every 25 seconds. No history.',
+					'Brief contents per day: yes. Brief read: only a weak email-open signal.',
+					'Notifications: per item for assignments, tags and mentions only.'
+				],
+				thinking: [
+					'<b>Capture is on for everyone</b>, not just you. It copies people’s own words almost verbatim, unsigned, into one shared document.',
+					'START HERE: a teammate’s chat can add to it, and the review card for removals goes to the teammate, not the owner.',
+					'Only one place reads the Thinking log (the empty-project quote). START HERE is read everywhere: chat, brief, review.',
+					'Checked live: 4 shared projects at risk, 0 teammate captures so far.'
+				]
+			};
+		</script>
+		<script>
+			{
+				const esc = (s) =>
+					String(s).replace(
+						/[&<>"]/g,
+						(c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
+					);
+				const TAG = { now: 'Fix now', next: 'Build next', later: 'Later' };
+				const decided = [
+					[
+						'Zoom in and out is the paradigm',
+						'Everything › project › thing. Zooming or switching lens keeps the same conversation, and the AI searches up and down the tree on its own to find things.',
+						'next'
+					],
+					['Chats are private to each person', 'A teammate never sees your chat.', 'now'],
+					[
+						'No more one shared Thinking log',
+						'Each person gets their own. A teammate’s words never land unsigned in a shared log.',
+						'now'
+					],
+					[
+						'Rename it: chat log, in two versions',
+						'Private chat log (yours only) and public chat log (a signed record of what you decided and changed).',
+						'next'
+					],
+					[
+						'Agent log, and it always belongs to a person',
+						'What your agents did: tasks updated, things changed.',
+						'next'
+					],
+					[
+						'Per-person "what you don’t know yet"',
+						'Gap analysis: what each person hasn’t caught up on. "That would be amazing."',
+						'next'
+					],
+					[
+						'The chat must know who you are in the project',
+						'Your name, your role, whether you can edit.',
+						'now'
+					],
+					['Names on who changed what', '"Jane moved 3 tasks", not an id.', 'now'],
+					[
+						'View-only members aren’t offered edits',
+						'Don’t load edit tools for someone who can only view.',
+						'now'
+					],
+					[
+						'My plate: assigned to you first',
+						'Then what your projects need. You can browse what others are doing and hop in to help. At Everything, "my plate" covers all your projects.',
+						'now'
+					],
+					[
+						'Chat sees what agents are doing now',
+						'"Your Claude is working on the launch post", plus what’s waiting in your Inbox.',
+						'next'
+					],
+					['Agents act for people; they don’t become teammates', 'Not now.', 'later'],
+					[
+						'Assigning tasks to agents waits',
+						'Comes with remote systems. Not now.',
+						'later'
+					],
+					['Brief chat gets the brief', 'Done last round, not committed yet.', 'now']
+				];
+				const open = [
+					{
+						id: 'q-public',
+						q: 'What goes in your public chat log, and who decides?',
+						opts: [
+							'BuildOS writes a short signed summary when a chat ends: decisions and changes only, never your raw words. You can edit or hide it. (recommended)',
+							'You publish it by hand.',
+							'Only the changes, no decisions.'
+						],
+						who: 'you'
+					},
+					{
+						id: 'q-know',
+						q: 'What does "you know about it" mean for the gap view?',
+						opts: [
+							'You made it, your agent made it, you opened it after it changed, or it was in a brief you received.',
+							'Only what you opened or did yourself (stricter).'
+						],
+						who: 'res',
+						track: 'seen'
+					},
+					{
+						id: 'q-agentlog',
+						q: 'Is the agent log a new log, or a view of the change record?',
+						opts: [
+							'A view: filter "what happened" to your agents. (recommended if Record 1 is complete)',
+							'A separate log the agents write.'
+						],
+						who: 'res',
+						track: 'changes'
+					},
+					{
+						id: 'q-where',
+						q: 'Where do the per-person logs live?',
+						opts: [
+							'As documents in the project, visible only to their author (the private one) or to members (the public one).',
+							'In a dedicated feed, not documents.'
+						],
+						who: 'res',
+						track: 'thinking'
+					},
+					{
+						id: 'q-existing',
+						q: 'What happens to today’s shared Thinking logs?',
+						opts: [
+							'Keep them as-is and read-only, start per-person logs from now.',
+							'Split old entries by author where we can tell.'
+						],
+						who: 'res',
+						track: 'thinking'
+					},
+					{
+						id: 'q-starthere',
+						q: 'Who can change a shared project’s START HERE from chat?',
+						opts: [
+							'Only through a card any member approves, signed. (recommended)',
+							'Owner’s chats only.',
+							'Anyone who can edit, as today.'
+						],
+						who: 'you'
+					},
+					{
+						id: 'q-help',
+						q: 'What does "hop in and help" look like in chat?',
+						opts: [
+							'"What is Jane working on, what’s stuck?" from project chat, then offer to take a task.',
+							'A teammate view on the project page first, chat later.'
+						],
+						who: 'you'
+					},
+					{
+						id: 'q-labels',
+						q: 'One name for agent work everywhere',
+						opts: ['"DJ’s Claude", "DJ via chat", "DJ", "BuildOS". (recommended)'],
+						who: 'res',
+						track: 'changes'
+					}
+				];
+				const tracks = [
+					{
+						key: 'changes',
+						title: 'How changes are recorded',
+						q: 'Does every change land in one record, with the person, the agent and the place?',
+						answers:
+							'Agent log, names on changes, one label per agent, chat seeing live agent work.'
+					},
+					{
+						key: 'seen',
+						title: 'What each person has seen',
+						q: 'What do we already store about what someone looked at, was told, or was notified of?',
+						answers: 'The gap view: what "you know about it" can honestly mean today.'
+					},
+					{
+						key: 'thinking',
+						title: 'The Thinking log today',
+						q: 'Who writes it, who reads it, how widely is it switched on, and what does a per-person split take?',
+						answers: 'Where per-person logs live, old logs, how urgent the leak is.'
+					}
+				];
+				document.getElementById('decided').innerHTML = decided
+					.map(
+						([t, d, w], i) =>
+							`<div class="item"><span class="n">✓</span><div><h3>${esc(t)}</h3><p>${esc(d)}</p></div><span class="tag ${w}">${TAG[w]}</span></div>`
+					)
+					.join('');
+				const RESULTS = window.RESULTS || {};
+				document.getElementById('open').innerHTML = open
+					.map((o) => {
+						const r = RESULTS[o.id];
+						return `<div class="item open" id="${o.id}"><span class="n">?</span><div><h3>${esc(o.q)}</h3><ol class="opts">${o.opts.map((x) => `<li>${esc(x.replace(' (recommended)', ''))}${x.includes('(recommended)') ? '<span class="rec">Recommended</span>' : ''}</li>`).join('')}</ol>${r ? `<div class="answer"><b>Research says:</b> ${r}</div>` : ''}</div><span class="tag ${o.who === 'you' ? 'you' : 'res'}">${o.who === 'you' ? 'Your call' : 'Research answers it'}</span></div>`;
+					})
+					.join('');
+				const TR = window.TRACKS || {};
+				document.getElementById('tracks').innerHTML = tracks
+					.map((t) => {
+						const r = TR[t.key];
+						return `<div class="track${r ? ' done' : ''}"><div class="status">${r ? 'Done' : 'Running'}</div><h3>${esc(t.title)}</h3><p>${esc(t.q)}</p>${r ? `<ul>${r.map((x) => `<li>${x}</li>`).join('')}</ul>` : `<p><b>Answers:</b> ${esc(t.answers)}</p>`}</div>`;
+					})
+					.join('');
+				const M = window.MODEL;
+				if (M) {
+					document.getElementById('modelstatus').innerHTML = M.status;
+					for (const id of ['r1st', 'r2st']) {
+						const el = document.getElementById(id);
+						el.textContent = M[id].label;
+						el.className = `st ${M[id].cls}`;
+					}
+				}
+			}
+		</script>
+	</body>
+</html>

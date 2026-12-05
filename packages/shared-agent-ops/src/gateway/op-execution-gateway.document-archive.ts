@@ -81,7 +81,10 @@ export function isDocumentArchiveReviewSnapshot(
 	);
 }
 
-type Params = Pick<ToolExecutionContext, 'admin' | 'userId' | 'scope' | 'chatSessionId'> & {
+type Params = Pick<
+	ToolExecutionContext,
+	'admin' | 'userId' | 'scope' | 'chatSessionId' | 'changeChannel'
+> & {
 	args: Record<string, unknown>;
 	/** The caller's write deadline; cancels every database request of the archive. */
 	signal?: AbortSignal;
@@ -251,7 +254,8 @@ export async function runReviewedDocumentArchive(
 			},
 			params.userId,
 			'agent_call',
-			params.chatSessionId
+			params.chatSessionId,
+			params.changeChannel ? { changeChannel: params.changeChannel } : undefined
 		);
 		return {
 			ok: true,

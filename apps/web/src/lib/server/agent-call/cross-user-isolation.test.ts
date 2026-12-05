@@ -1866,9 +1866,18 @@ describe('knowledge graph: another person’s private entries stay invisible', (
 	const SAM_CONTACT = 'd1000000-0000-4000-8000-00000000c001';
 	const EVE_CONTACT = 'd3000000-0000-4000-8000-00000000c001';
 	const PUBLIC_ORG = 'd9000000-0000-4000-8000-00000000c001';
-	// The graph is the whole account's contact book: only connections to all projects use it.
-	const callWholeAccount = (op: BuildosAgentAllowedOp, args: Record<string, unknown>) =>
-		call(op, args, 'all_unrestricted');
+	// The graph is the whole account's contact book: only connections to all projects use it,
+	// so resolve the scope as one (a fenced scope drops the knowledge ops entirely).
+	const callWholeAccount = async (op: BuildosAgentAllowedOp, args: Record<string, unknown>) => {
+		scope = (await resolveEffectiveAgentProjectScope({
+			admin: db,
+			userId: USER.sam,
+			callerId: CALLER,
+			projectScopeMode: 'all_unrestricted',
+			scope: { mode: 'read_write' }
+		})) as typeof scope;
+		return call(op, args, 'all_unrestricted');
+	};
 
 	function entity(id: string, name: string, owner: string | null, kind = 'person'): FakeRow {
 		return {

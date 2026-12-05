@@ -1,0 +1,796 @@
+<!-- docs/research/chat-hierarchy-and-shared-projects-2026-12-04/artifacts/what-the-ai-knows-level-by-level.html -->
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>What the AI knows, level by level</title>
+		<link
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+			rel="stylesheet"
+		/>
+		<style>
+			/* VOICE: a founder looking under the hood: real AI instructions, plain labels on top.
+   IDEA: a zoom map. Rows are how far in you are (Workspace, Project, one thing); columns are the lens (Work, Calendar, Brief, People).
+   PICTURE: the grid itself, each cell coloured by how much the AI really gets; click a cell to read what it gets.
+   COLOUR and TYPE: BuildOS paper and ink, orange accent; green / amber / red for status only. Inter, mono for the AI's text.
+   LAYOUT: fix callout, the map with its reading pane, the zoom proposal, the path to all green. */
+			:root {
+				color-scheme: light dark;
+				--bg: light-dark(#f6f4ef, #161513);
+				--card: light-dark(#fffdf8, #201f1c);
+				--ink: light-dark(#1b1a17, #ece9e2);
+				--mute: light-dark(#6b675e, #a19c91);
+				--line: light-dark(#e2ddd2, #34322d);
+				--acc: #c0581b;
+				--ok: light-dark(#1f7a4d, #5fcf93);
+				--okbg: light-dark(#e3f3ea, #163325);
+				--part: light-dark(#9a6a00, #e8b84a);
+				--partbg: light-dark(#fbf0d6, #3a2e12);
+				--no: light-dark(#b3261e, #ff8a80);
+				--nobg: light-dark(#fbe3e1, #3d1a18);
+				--grey: light-dark(#d9d4c8, #3a3833);
+			}
+			:root[data-theme='light'] {
+				color-scheme: light;
+			}
+			:root[data-theme='dark'] {
+				color-scheme: dark;
+			}
+			* {
+				box-sizing: border-box;
+				min-width: 0;
+			}
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--ink);
+				font:
+					16px/1.55 Inter,
+					system-ui,
+					sans-serif;
+				overflow-x: clip;
+			}
+			.wrap {
+				max-width: 1240px;
+				margin: 0 auto;
+				padding: clamp(24px, 4vw, 56px) max(5vw, 16px);
+			}
+			h1 {
+				font-size: clamp(30px, 4vw, 46px);
+				line-height: 1.08;
+				margin: 0 0 12px;
+				text-wrap: balance;
+				font-weight: 700;
+			}
+			h2 {
+				font-size: 24px;
+				line-height: 1.2;
+				margin: 0 0 6px;
+				font-weight: 650;
+			}
+			h3 {
+				font-size: 16px;
+				margin: 0 0 4px;
+				font-weight: 600;
+			}
+			.lede {
+				max-width: 72ch;
+				color: var(--mute);
+				margin: 0;
+			}
+			.lede b {
+				color: var(--ink);
+			}
+			.sec {
+				border-top: 1px solid var(--line);
+				margin-top: 36px;
+				padding-top: 30px;
+			}
+			.sub {
+				color: var(--mute);
+				margin: 0 0 18px;
+				max-width: 74ch;
+			}
+			.fix {
+				display: grid;
+				grid-template-columns: auto minmax(0, 1fr);
+				gap: 16px;
+				align-items: center;
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-left: 4px solid var(--ok);
+				border-radius: 14px;
+				padding: 16px 18px;
+				margin-top: 24px;
+			}
+			.fix .num {
+				font-size: 34px;
+				font-weight: 700;
+				line-height: 1;
+				white-space: nowrap;
+			}
+			.fix .num small {
+				font-size: 14px;
+				color: var(--mute);
+				font-weight: 500;
+			}
+			.fix p {
+				margin: 0;
+				color: var(--mute);
+			}
+			.map {
+				display: grid;
+				grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+				gap: 20px;
+				align-items: start;
+			}
+			.grid {
+				display: grid;
+				grid-template-columns: 110px repeat(4, minmax(0, 1fr));
+				gap: 8px;
+			}
+			.grid .h {
+				font-size: 13px;
+				font-weight: 600;
+				color: var(--mute);
+				padding: 4px 6px;
+				align-self: end;
+			}
+			.grid .rh {
+				font-size: 14px;
+				font-weight: 650;
+				padding: 8px 6px;
+				align-self: center;
+			}
+			.grid .rh small {
+				display: block;
+				font-weight: 400;
+				color: var(--mute);
+				font-size: 12px;
+			}
+			.cell {
+				border: 1px solid var(--line);
+				border-radius: 12px;
+				padding: 10px;
+				min-height: 112px;
+				background: var(--card);
+				text-align: left;
+				font: inherit;
+				color: inherit;
+				cursor: pointer;
+				display: flex;
+				flex-direction: column;
+				gap: 6px;
+				position: relative;
+			}
+			.cell:focus-visible {
+				outline: 3px solid var(--acc);
+				outline-offset: 2px;
+			}
+			.cell.o {
+				background: var(--okbg);
+				border-color: color-mix(in srgb, var(--ok) 40%, var(--line));
+			}
+			.cell.p {
+				background: var(--partbg);
+				border-color: color-mix(in srgb, var(--part) 40%, var(--line));
+			}
+			.cell.n {
+				background: var(--nobg);
+				border-color: color-mix(in srgb, var(--no) 40%, var(--line));
+			}
+			.cell[aria-pressed='true'] {
+				box-shadow: 0 0 0 3px var(--acc);
+			}
+			.cell .st {
+				font-size: 12px;
+				font-weight: 700;
+			}
+			.cell.o .st {
+				color: var(--ok);
+			}
+			.cell.p .st {
+				color: var(--part);
+			}
+			.cell.n .st {
+				color: var(--no);
+			}
+			.cell .t {
+				font-size: 13px;
+				line-height: 1.35;
+			}
+			.cell .new {
+				align-self: flex-start;
+				font-size: 11px;
+				font-weight: 700;
+				background: var(--acc);
+				color: #fff;
+				border-radius: 99px;
+				padding: 1px 7px;
+			}
+			.pane {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 16px;
+				padding: 16px;
+				position: sticky;
+				top: 16px;
+				max-height: calc(100vh - 32px);
+				overflow: auto;
+			}
+			.pane .meta {
+				font-size: 13px;
+				color: var(--mute);
+				margin: 2px 0 12px;
+			}
+			.stack {
+				display: flex;
+				height: 22px;
+				border-radius: 6px;
+				overflow: hidden;
+				margin: 6px 0 4px;
+				background: var(--line);
+			}
+			.stack i {
+				display: block;
+				height: 100%;
+			}
+			.stack .s {
+				background: var(--grey);
+			}
+			.stack .d {
+				background: var(--acc);
+			}
+			.stack .k {
+				background: var(--ok);
+			}
+			.legend {
+				display: flex;
+				gap: 14px;
+				flex-wrap: wrap;
+				font-size: 12px;
+				color: var(--mute);
+				margin-bottom: 12px;
+			}
+			.legend span::before {
+				content: '';
+				display: inline-block;
+				width: 10px;
+				height: 10px;
+				border-radius: 2px;
+				margin-right: 5px;
+				vertical-align: -1px;
+				background: var(--c);
+			}
+			details.blk {
+				border: 1px solid var(--line);
+				border-radius: 10px;
+				margin-top: 8px;
+				background: var(--bg);
+			}
+			details.blk summary {
+				cursor: pointer;
+				padding: 8px 12px;
+				font-weight: 600;
+				font-size: 14px;
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: space-between;
+				gap: 2px 8px;
+			}
+			details.blk summary span {
+				color: var(--mute);
+				font-weight: 500;
+				font-size: 12px;
+				white-space: nowrap;
+			}
+			pre {
+				margin: 0;
+				padding: 10px 12px;
+				font:
+					12px/1.5 'JetBrains Mono',
+					ui-monospace,
+					monospace;
+				white-space: pre-wrap;
+				overflow-wrap: anywhere;
+				border-top: 1px solid var(--line);
+				max-height: 420px;
+				overflow: auto;
+			}
+			.empty {
+				color: var(--mute);
+				font-size: 14px;
+				padding: 8px 0;
+			}
+			.zoom {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 16px;
+				padding: 18px;
+				display: grid;
+				gap: 14px;
+			}
+			.hdr {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				flex-wrap: wrap;
+				border: 1px solid var(--line);
+				border-radius: 12px;
+				padding: 10px 12px;
+				background: var(--bg);
+				font-size: 14px;
+			}
+			.hdr img {
+				width: 22px;
+				height: 22px;
+			}
+			.crumb {
+				border: 1px solid var(--line);
+				background: var(--card);
+				border-radius: 8px;
+				padding: 3px 9px;
+				white-space: nowrap;
+			}
+			.crumb.on {
+				border-color: var(--acc);
+				font-weight: 600;
+			}
+			.sep {
+				color: var(--mute);
+			}
+			.lens {
+				margin-left: auto;
+				display: flex;
+				gap: 4px;
+				flex-wrap: wrap;
+			}
+			.lens span {
+				border: 1px solid var(--line);
+				border-radius: 99px;
+				padding: 2px 10px;
+				font-size: 13px;
+				background: var(--card);
+				white-space: nowrap;
+			}
+			.lens span.on {
+				background: var(--acc);
+				border-color: var(--acc);
+				color: #fff;
+			}
+			table.plan {
+				border-collapse: collapse;
+				width: 100%;
+				font-size: 14px;
+			}
+			table.plan th {
+				text-align: left;
+				font-size: 12px;
+				color: var(--mute);
+				font-weight: 600;
+				padding: 6px 8px;
+				border-bottom: 1px solid var(--line);
+			}
+			table.plan td {
+				padding: 8px;
+				border-bottom: 1px solid var(--line);
+				vertical-align: top;
+			}
+			table.plan td:first-child {
+				font-weight: 600;
+				white-space: nowrap;
+			}
+			.scroll {
+				overflow-x: auto;
+			}
+			.phases {
+				display: grid;
+				gap: 12px;
+				counter-reset: n;
+				padding: 0;
+				margin: 0;
+				list-style: none;
+			}
+			.phases li {
+				counter-increment: n;
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 14px 16px 14px 58px;
+				position: relative;
+			}
+			.phases li::before {
+				content: counter(n);
+				position: absolute;
+				left: 16px;
+				top: 14px;
+				width: 28px;
+				height: 28px;
+				border-radius: 50%;
+				background: var(--acc);
+				color: #fff;
+				font-weight: 700;
+				display: grid;
+				place-items: center;
+				font-size: 14px;
+			}
+			.phases li.done::before {
+				content: '✓';
+				background: var(--ok);
+			}
+			.phases p {
+				margin: 4px 0 0;
+				color: var(--mute);
+				font-size: 15px;
+			}
+			.phases .turns {
+				margin-top: 6px;
+				font-size: 13px;
+				color: var(--ink);
+			}
+			@media (max-width: 980px) {
+				.map {
+					grid-template-columns: minmax(0, 1fr);
+				}
+				.pane {
+					position: static;
+					max-height: none;
+				}
+			}
+			@media (max-width: 600px) {
+				.grid {
+					grid-template-columns: 72px repeat(4, minmax(0, 1fr));
+					gap: 5px;
+				}
+				.cell {
+					min-height: 84px;
+					padding: 7px;
+				}
+				.cell .t {
+					display: none;
+				}
+				.grid .rh small {
+					display: none;
+				}
+				.grid .rh {
+					font-size: 12px;
+					overflow-wrap: anywhere;
+					padding: 4px 2px;
+				}
+				.fix {
+					grid-template-columns: minmax(0, 1fr);
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div class="wrap">
+			<h1>What the AI knows when you open chat, level by level</h1>
+			<p class="lede">
+				Rows are how far you've zoomed in: your <b>Workspace</b>, <b>one project</b>, or
+				<b>one thing</b> in it. Columns are the lens: <b>Work</b>, <b>Calendar</b>,
+				<b>Brief</b>, <b>People</b>. Each colored cell is real: I built the AI's actual
+				instructions for the test account at that level (free, no AI call). Click a cell to
+				read exactly what the AI receives.
+			</p>
+
+			<div class="fix">
+				<div class="num">0 → 4,222 <small>characters</small></div>
+				<div>
+					<h3>Fixed today: brief chat now gets the brief</h3>
+					<p>
+						Before, a chat opened from your brief got none of it. Now it gets the
+						brief's top half (Executive Brief, Calendar, Attention Required…) with every
+						task link, the priority list, and one line per project. New suggested
+						questions too: "Turn this into my plan for today", "Why is this at the
+						top?", "What can wait?". Click Workspace × Brief to read it.
+					</p>
+				</div>
+			</div>
+
+			<section class="sec">
+				<h2>The map today</h2>
+				<p class="sub">
+					Green: the AI gets the right context. Amber: some of it, or built but unproven.
+					Red: it gets nothing useful for that lens.
+				</p>
+				<div class="map">
+					<div class="grid" id="grid"></div>
+					<aside class="pane" id="pane" aria-live="polite"></aside>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2>How zooming could work</h2>
+				<p class="sub">
+					Your idea, made concrete. Every chat has two settings:
+					<b>where it's zoomed</b> (Workspace › Project › one thing, which chat already
+					does) and <b>a lens</b> (Work, Calendar, Brief, People), which is new. The page
+					you open chat from sets both, and you can change either from the chat's header
+					without leaving the conversation. The lens decides what gets loaded before you
+					type, which playbook the AI follows, and the suggested questions.
+				</p>
+				<div class="zoom">
+					<div class="hdr">
+						<img src="brain-bolt.webp" alt="" /><span class="crumb">Everything</span
+						><span class="sep">›</span><span class="crumb on">Spring Launch ▾</span
+						><span class="lens"
+							><span>Work</span><span class="on">Calendar</span><span>Brief</span
+							><span>People</span></span
+						>
+					</div>
+					<p class="sub" style="margin: 0">
+						Example: opened from Spring Launch's calendar. Tap "Everything" to zoom out
+						to all projects' calendars, or tap "Work" to stay in the project but talk
+						tasks.
+					</p>
+					<div class="scroll">
+						<table class="plan">
+							<thead>
+								<tr>
+									<th>Lens</th>
+									<th>Workspace (all projects)</th>
+									<th>One project</th>
+									<th>One thing</th>
+									<th>Extra tools and playbook</th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr>
+									<td>Work</td>
+									<td>Every project's status, overdue, recent chats (today)</td>
+									<td>Tasks, goals, docs, events (today)</td>
+									<td>The task or doc itself (today)</td>
+									<td>Today's tools</td>
+								</tr>
+								<tr>
+									<td>Calendar</td>
+									<td>
+										Next 2 weeks of events and due dates across every project
+										and Google
+									</td>
+									<td>
+										This project's events and due dates, its calendar setting,
+										your other calendars faintly
+									</td>
+									<td>The event or scheduled task you clicked</td>
+									<td>
+										Find free time, approve several moves on one card, calendar
+										playbook
+									</td>
+								</tr>
+								<tr>
+									<td>Brief</td>
+									<td>Today's brief (fixed today)</td>
+									<td>That project's brief</td>
+									<td>One item in the brief, with why it's there</td>
+									<td>
+										Done / snooze on items, change what the brief covers, "this
+										was wrong"
+									</td>
+								</tr>
+								<tr>
+									<td>People</td>
+									<td>Who you know, grouped, with recent mentions</td>
+									<td>People named in this project</td>
+									<td>One person or company (built)</td>
+									<td>Merge card, "who should I reconnect with"</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<p class="small sub" style="margin: 0">
+						Under the hood this stays one chat engine. The lens is a structured field
+						next to the zoom, not text the AI has to interpret, so it follows the "never
+						classify language with regex" rule.
+					</p>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2>Path to all green</h2>
+				<p class="sub">
+					Each step ships something you can see. Calendar and Brief go fully green by step
+					4.
+				</p>
+				<ol class="phases">
+					<li class="done">
+						<h3>Brief chat gets the brief (done, uncommitted)</h3>
+						<p>
+							Brief section in the AI's instructions, new suggested questions,
+							Brainbolt on the brief buttons.
+						</p>
+						<div class="turns">Turns green: Workspace × Brief</div>
+					</li>
+					<li>
+						<h3>Lens becomes part of every chat</h3>
+						<p>
+							One field beside the zoom, the lens chips in the chat header, and
+							lens-aware suggestions. Every page's Brainbolt opens with its lens set.
+							The paid test runner learns to send zoom and lens, so each cell can be
+							proven.
+						</p>
+						<div class="turns">Foundation for everything below</div>
+					</li>
+					<li>
+						<h3>Calendar, all green</h3>
+						<p>
+							Preload events at each zoom level. Add a "find free time" tool, one card
+							to approve several moves, "Plan my week", and the clicked event passed
+							for real (not as typed words). Brainbolt on the calendar page and each
+							project's calendar.
+						</p>
+						<div class="turns">
+							Turns green: all three Calendar cells. Fixes the 5 partly + 1 missing
+							calendar jobs
+						</div>
+					</li>
+					<li>
+						<h3>Brief, all green</h3>
+						<p>
+							Done / Snooze / Ask on each priority. Let chat change what your brief
+							covers and when, add "this was wrong" feedback that shapes tomorrow's
+							brief, and chat on each project's brief.
+						</p>
+						<div class="turns">
+							Turns green: Project × Brief, One thing × Brief. Fixes the remaining
+							partly and missing brief jobs
+						</div>
+					</li>
+					<li>
+						<h3>People lens</h3>
+						<p>
+							Chat about your whole list, keep the project when you chat from a People
+							tab, a merge card, and the first live test of person chat.
+						</p>
+						<div class="turns">Turns green: the People column</div>
+					</li>
+				</ol>
+			</section>
+		</div>
+		<script src="data.js"></script>
+		<script>
+			{
+				const D = window.LADDER || {};
+				const esc = (s) =>
+					String(s).replace(
+						/[&<>"]/g,
+						(c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
+					);
+				const lenses = ['Work', 'Calendar', 'Brief', 'People'];
+				const rows = [
+					{ name: 'Workspace', note: 'all projects' },
+					{ name: 'One project', note: 'e.g. Spring Launch' },
+					{ name: 'One thing', note: 'task, doc, event, person' }
+				];
+				const cells = [
+					[
+						{
+							s: 'o',
+							t: 'Every project’s status, overdue and due soon, recent chats.',
+							dump: 'workspace'
+						},
+						{
+							s: 'n',
+							t: 'Loads nothing: no events, no projects. Just “reason about time”.',
+							dump: 'calendar'
+						},
+						{
+							s: 'o',
+							t: 'Today’s brief: summary, calendar, attention items, project index.',
+							dump: 'brief',
+							isNew: true
+						},
+						{
+							s: 'n',
+							t: 'No chat about all your people. The search tools exist, but there’s no button.'
+						}
+					],
+					[
+						{
+							s: 'o',
+							t: 'Tasks, goals, docs, members, events in a window.',
+							dump: 'project'
+						},
+						{
+							s: 'p',
+							t: 'Project chat sees this project’s events, but has no calendar mode: no playbook, starters or Google overlay.',
+							dump: 'project'
+						},
+						{ s: 'n', t: 'Project briefs have no chat.' },
+						{ s: 'p', t: 'A project’s People tab opens chat without the project.' }
+					],
+					[
+						{
+							s: 'o',
+							t: 'One task or doc, with the doc’s full text.',
+							dump: 'task',
+							alt: 'document'
+						},
+						{ s: 'p', t: 'One event: only in the chat’s opening sentence.' },
+						{ s: 'p', t: 'One brief item: the AI can look it up; no item buttons.' },
+						{
+							s: 'p',
+							t: 'One person: everything you know on them. Built, never proven live.',
+							dump: 'person'
+						}
+					]
+				];
+				const label = { o: 'Good', p: 'Partly', n: 'Missing' };
+				const grid = document.getElementById('grid');
+				let html = '<div></div>' + lenses.map((l) => `<div class="h">${l}</div>`).join('');
+				rows.forEach((r, ri) => {
+					html += `<div class="rh">${r.name}<small>${r.note}</small></div>`;
+					cells[ri].forEach((c, ci) => {
+						html += `<button class="cell ${c.s}" data-r="${ri}" data-c="${ci}" aria-pressed="false" aria-label="${r.name}, ${lenses[ci]}: ${label[c.s]}"><span class="st">${label[c.s]}</span>${c.isNew ? '<span class="new">Fixed today</span>' : ''}<span class="t">${esc(c.t)}</span></button>`;
+					});
+				});
+				grid.innerHTML = html;
+				const pane = document.getElementById('pane');
+				const block = (title, chars, body, open) =>
+					`<details class="blk"${open ? ' open' : ''}><summary>${esc(title)}<span>${chars.toLocaleString()} chars</span></summary>${body ? `<pre>${esc(body)}</pre>` : ''}</details>`;
+				function renderDump(key) {
+					const L = D[key];
+					if (!L) return '';
+					const total = L.sections.reduce((a, s) => a + s.chars, 0);
+					const stat = L.sections
+						.filter((s) => s.static)
+						.reduce((a, s) => a + s.chars, 0);
+					const know = L.sections
+						.filter((s) => s.id === 'knowledge_focus')
+						.reduce((a, s) => a + s.chars, 0);
+					const dyn = total - stat - know;
+					const pct = (n) => ((n / total) * 100).toFixed(1) + '%';
+					// The section this level adds (the brief, the person) opens first.
+					const lead = (s) =>
+						s.id === 'daily_brief' || s.id === 'knowledge_focus' ? 0 : 1;
+					const dynSecs = L.sections
+						.filter((s) => !s.static)
+						.sort((a, b) => lead(a) - lead(b));
+					return `<div class="meta">Chat kind: ${esc(L.contextType)} · tool set: ${esc(L.profile)} (${L.tools} tools) · ${total.toLocaleString()} characters in all</div>
+      <div class="stack"><i class="s" style="width:${pct(stat)}"></i><i class="d" style="width:${pct(dyn)}"></i>${know ? `<i class="k" style="width:${pct(know)}"></i>` : ''}</div>
+      <div class="legend"><span style="--c:var(--grey)">Same rules in every chat ${stat.toLocaleString()}</span><span style="--c:var(--acc)">About this level ${dyn.toLocaleString()}</span>${know ? `<span style="--c:var(--ok)">Person details ${know.toLocaleString()}</span>` : ''}</div>
+      ${dynSecs.map((s, i) => block(s.title, s.chars, s.content, i < 3)).join('')}
+      ${block(
+			'The same rules in every chat (who it is, how to work, safety, dates, how to answer)',
+			stat,
+			Object.entries(D._static || {})
+				.map(([k, v]) => `## ${k}\n${v}…`)
+				.join('\n\n'),
+			false
+		)}`;
+				}
+				function show(ri, ci) {
+					grid.querySelectorAll('.cell').forEach((b) =>
+						b.setAttribute(
+							'aria-pressed',
+							String(+b.dataset.r === ri && +b.dataset.c === ci)
+						)
+					);
+					const c = cells[ri][ci];
+					let body = `<h3>${rows[ri].name} × ${lenses[ci]}</h3><p class="empty">${esc(c.t)}</p>`;
+					if (c.dump) {
+						body += renderDump(c.dump);
+						if (c.alt)
+							body +=
+								`<h3 style="margin-top:18px">Same level, a document instead</h3>` +
+								renderDump(c.alt);
+						if (ri === 1 && ci === 1)
+							body =
+								`<h3>One project × Calendar</h3><p class="empty">There’s no calendar chat for a project. This is the plain project chat: look for "events in the window" in Location. The events are there, but nothing tells the AI this is a calendar conversation.</p>` +
+								renderDump('project');
+					} else {
+						body += `<p class="empty">No chat exists at this level yet, so there is nothing to show. Step ${ci === 2 ? 4 : ci === 3 ? 5 : 3} of the path below builds it.</p>`;
+					}
+					pane.innerHTML = body;
+				}
+				grid.addEventListener('click', (e) => {
+					const b = e.target.closest('.cell');
+					if (b) show(+b.dataset.r, +b.dataset.c);
+				});
+				show(0, 2);
+			}
+		</script>
+	</body>
+</html>

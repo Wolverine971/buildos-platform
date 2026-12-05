@@ -105,7 +105,7 @@ describe('logSourceLabel', () => {
 	});
 
 	it('admits when the agent was not recorded', () => {
-		expect(logSourceLabel({ change_source: 'agent_call' })).toBe('an unnamed agent');
+		expect(logSourceLabel({ change_source: 'agent_call' })).toBe('an agent');
 	});
 
 	it('leaves ordinary edits alone', () => {

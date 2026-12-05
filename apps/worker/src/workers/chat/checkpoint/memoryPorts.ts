@@ -7,6 +7,7 @@
 import { stripStartHereManagedRegions } from '@buildos/shared-agent-ops/ontology/start-here';
 import type { PromptEntity, PromptMessage, PromptSavedChange } from './capturePrompts';
 import type {
+	CheckpointAudience,
 	CheckpointCapturePorts,
 	CheckpointDocument,
 	CheckpointRecord
@@ -15,6 +16,8 @@ import type {
 export type MemoryCheckpointFixture = {
 	timezone: string;
 	project: { id: string; name: string | null; created_at: string | null };
+	/** Who else can read the project's documents (default: solo, nobody else). */
+	audience?: CheckpointAudience;
 	startHere: { id: string; content: string };
 	thinkingLog?: { id: string; content: string } | null;
 	entities: PromptEntity[];
@@ -117,7 +120,10 @@ export function createMemoryCheckpointPorts(
 			};
 		},
 		async loadProject() {
+			const audience = fixture.audience ?? 'solo';
+			if (audience === 'shared_teammate') return { audience };
 			return {
+				audience,
 				name: fixture.project.name,
 				createdAt: fixture.project.created_at,
 				timezone: fixture.timezone,

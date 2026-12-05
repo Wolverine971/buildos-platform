@@ -176,6 +176,12 @@ describe('buildLitePromptEnvelope', () => {
 					id !== 'project_start_here' &&
 					// Project hierarchy renders only for a project with a parent or sub-projects.
 					id !== 'project_family' &&
+					// The brief renders only in a brief chat, the calendar only in a calendar
+					// chat, and "who you are working with" only when there is a shared
+					// project or another project to name.
+					id !== 'daily_brief' &&
+					id !== 'calendar_view' &&
+					id !== 'viewer_scope' &&
 					// Steward sections render only with a project steward packet.
 					id !== 'steward_charter' &&
 					id !== 'steward_live_facts' &&

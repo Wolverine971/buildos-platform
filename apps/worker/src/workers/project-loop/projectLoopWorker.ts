@@ -279,11 +279,16 @@ function getProjectLoopJev(): JevClient | null {
  */
 const loadGateway = () => import('@buildos/shared-agent-ops/gateway/op-execution-gateway');
 const CLEANUP_AUTO_APPLY_WRITERS: CleanupAutoApplyWriters = {
-	runGatewayWriteOp: async (params) => (await loadGateway()).runGatewayWriteOp(params as never),
+	// BuildOS's own cleanup: say so on the change log instead of "an unnamed agent".
+	runGatewayWriteOp: async (params) =>
+		(await loadGateway()).runGatewayWriteOp({ ...params, changeChannel: 'buildos' } as never),
 	previewGatewayDocumentArchive: async (params) =>
 		(await loadGateway()).previewGatewayDocumentArchive(params as never),
 	runReviewedDocumentArchive: async (params) =>
-		(await loadGateway()).runReviewedDocumentArchive(params as never)
+		(await loadGateway()).runReviewedDocumentArchive({
+			...params,
+			changeChannel: 'buildos'
+		} as never)
 };
 
 async function failRun(

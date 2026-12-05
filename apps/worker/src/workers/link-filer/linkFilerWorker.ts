@@ -549,6 +549,7 @@ export async function processLinkFilerJob(
 					changed_by: userId,
 					changed_by_actor_id: owner.id,
 					change_source: 'link_filer',
+					change_channel: 'buildos',
 					chat_session_id: origin?.sessionId ?? null,
 					after_data: {
 						filed_under: {

@@ -174,6 +174,31 @@ describe('loadActivityTimeline', () => {
 					change_source: 'api',
 					entity_id: 'task-you',
 					created_at: '2026-07-24T04:00:00.000Z'
+				}),
+				// Rows written since 2026-12-04 record who the change came through.
+				logRow('log-run', {
+					change_source: 'agent_call',
+					change_channel: 'agent_run',
+					agent_run_id: 'run-1',
+					entity_id: 'task-run',
+					project_id: 'project-2',
+					created_at: '2026-07-24T03:00:00.000Z'
+				}),
+				// BuildOS's own fix keeps the chat that triggered it and is still BuildOS's.
+				logRow('log-buildos', {
+					change_source: 'agent_call',
+					change_channel: 'buildos',
+					chat_session_id: 'chat-1',
+					entity_id: 'task-buildos',
+					created_at: '2026-07-24T02:00:00.000Z'
+				}),
+				// A person's click that ran through the agent write path.
+				logRow('log-click', {
+					change_source: 'agent_call',
+					change_channel: 'person',
+					entity_id: 'task-click',
+					project_id: 'project-2',
+					created_at: '2026-07-24T01:00:00.000Z'
 				})
 			]
 		});
@@ -181,9 +206,12 @@ describe('loadActivityTimeline', () => {
 		const page = await loadActivityTimeline({ supabase, ...BASE_ARGS });
 
 		expect(page.entries.map((entry) => [entry.lane, entry.actor, entry.actor_label])).toEqual([
-			['agent', 'external_agent', 'Unnamed agent'],
+			['agent', 'external_agent', 'An agent'],
 			['you', 'chat', 'BuildOS chat'],
 			['you', 'chat', 'BuildOS chat'],
+			['you', 'you', 'You'],
+			['agent', 'external_agent', 'Background run'],
+			['system', 'system', 'BuildOS'],
 			['you', 'you', 'You']
 		]);
 	});

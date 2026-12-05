@@ -41,7 +41,10 @@ import type {
 	ProjectContextData,
 	ProjectTableContext,
 	ProjectTaskRollup,
-	LinkedEdge
+	LinkedEdge,
+	CalendarViewContext,
+	CalendarViewEvent,
+	ViewerProjectRef
 } from './context-models';
 import { buildDocStructureSummary, collectDocStructureIds } from './context-models';
 import type { MasterPromptContext } from './prompt-context';
@@ -88,6 +91,13 @@ const PROJECT_CONTEXT_TASK_LIMIT = 18;
 const PROJECT_CONTEXT_DOCUMENT_LIMIT = 20;
 const PROJECT_CONTEXT_EVENT_LIMIT = 16;
 const GLOBAL_CONTEXT_ENTITY_FETCH_LIMIT = GLOBAL_CONTEXT_PROJECT_LIMIT * 4;
+/** Other projects named in a project chat (names and ids only). */
+const OTHER_PROJECTS_CONTEXT_LIMIT = 12;
+/** A calendar chat's opening view: BuildOS events from a day back to two weeks out. */
+const CALENDAR_VIEW_PAST_HOURS = 24;
+const CALENDAR_VIEW_FUTURE_DAYS = 14;
+const CALENDAR_VIEW_EVENT_LIMIT = 40;
+const CALENDAR_VIEW_DESCRIPTION_MAX_CHARS = 600;
 const START_HERE_CANDIDATE_FETCH_LIMIT = 20;
 /** Table documents listed for the Knowledge Map (BuildOS Tables, 2026-10-04). */
 const PROJECT_TABLES_CONTEXT_LIMIT = 40;
@@ -2540,6 +2550,189 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 	}
 
 	/**
+	 * Every project the person can open, with their role on each. One actor lookup
+	 * and the same summaries call Workspace chat and the project list use, so the
+	 * visibility rule cannot drift. Fails open: null means the prompt says nothing
+	 * about roles or other projects, never a failed load.
+	 */
+	async function loadViewerProjects(
+		supabase: SupabaseClient<Database>,
+		userId: string,
+		onError?: LoadContextParams['onError']
+	): Promise<{ actorId: string; projects: ViewerProjectRef[] } | null> {
+		try {
+			const actorId = await ensureActorId(supabase as any, userId);
+			const summaries = await fetchProjectSummaries(supabase as any, actorId);
+			const projects = summaries
+				// The Workspace is the person's own loose shelf, never an "other project".
+				.filter((row) => row.kind !== 'workspace' && typeof row.id === 'string')
+				.sort(
+					(a, b) =>
+						(Date.parse(String(b.updated_at ?? '')) || 0) -
+						(Date.parse(String(a.updated_at ?? '')) || 0)
+				)
+				.map((row) => ({
+					id: row.id,
+					name: normalizeOptionalText(row.name) ?? 'Untitled project',
+					state_key: normalizeOptionalText(row.state_key as string | null),
+					shared_with_me: row.is_shared === true,
+					my_role: row.access_role ?? null,
+					my_access: row.access_level ?? null
+				}));
+			return { actorId, projects };
+		} catch (error) {
+			reportContextLoadError(onError, 'query.viewer_projects', error, { userId });
+			return null;
+		}
+	}
+
+	/**
+	 * Who the chat is working for in this project, and the person's other projects
+	 * by name. The member row wins for the role (it is this project's own record);
+	 * the summaries row covers an owner with no member row.
+	 */
+	function withProjectViewerScope<T extends ProjectContextData>(
+		data: T,
+		viewer: { actorId: string; projects: ViewerProjectRef[] } | null
+	): T {
+		if (!viewer) return data;
+		const projectId = data.project.id;
+		const member = data.members.find((entry) => entry.actor_id === viewer.actorId) ?? null;
+		const own = viewer.projects.find((entry) => entry.id === projectId) ?? null;
+		const roleKey = member?.role_key ?? own?.my_role ?? null;
+		const family = data.project_family ?? null;
+		const familyIds = new Set<string>(
+			[family?.parent?.id, ...(family?.children ?? []).map((child) => child.id)].filter(
+				(id): id is string => typeof id === 'string'
+			)
+		);
+		// The parent and sub-projects already render in Project Hierarchy.
+		const others = viewer.projects.filter(
+			(entry) => entry.id !== projectId && !familyIds.has(entry.id)
+		);
+		return {
+			...data,
+			viewer: {
+				actor_id: viewer.actorId,
+				role_key: roleKey,
+				access: member?.access ?? own?.my_access ?? null,
+				is_owner: roleKey === 'owner' || (own ? !own.shared_with_me : false)
+			},
+			other_projects:
+				others.length > 0
+					? {
+							total: others.length,
+							items: others.slice(0, OTHER_PROJECTS_CONTEXT_LIMIT)
+						}
+					: null
+		};
+	}
+
+	/** Projects in the index that someone else owns, so Everything chat can say so. */
+	function sharedProjectRefs(
+		viewer: { actorId: string; projects: ViewerProjectRef[] } | null
+	): ViewerProjectRef[] | null {
+		if (!viewer) return null;
+		return viewer.projects.filter((entry) => entry.shared_with_me);
+	}
+
+	function mapCalendarViewEvent(row: Record<string, unknown>): CalendarViewEvent | null {
+		const id =
+			normalizeOptionalText(row.event_id as string | null) ??
+			normalizeOptionalText(row.calendar_item_id as string | null) ??
+			normalizeOptionalText(row.id as string | null);
+		const startAt = normalizeOptionalText(row.start_at as string | null);
+		if (!id || !startAt) return null;
+		return {
+			id,
+			title: normalizeOptionalText(row.title as string | null) ?? 'Untitled event',
+			start_at: startAt,
+			end_at: normalizeOptionalText(row.end_at as string | null),
+			all_day: row.all_day === true,
+			project_id: normalizeOptionalText(row.project_id as string | null),
+			state_key: normalizeOptionalText(row.state_key as string | null)
+		};
+	}
+
+	/**
+	 * A calendar chat's opening view. Events come from `list_calendar_items`, the
+	 * same call the Today and Calendar pages use, so the chat sees what the page
+	 * shows (BuildOS events across every project the person can open). The event
+	 * the chat was opened from is read by id, so it reaches the model as a record
+	 * and not as words in the first message. Fails open on every read.
+	 */
+	async function loadCalendarView(
+		supabase: SupabaseClient<Database>,
+		openedEntityId: string | null,
+		onError?: LoadContextParams['onError']
+	): Promise<CalendarViewContext | null> {
+		const now = Date.now();
+		const windowStart = new Date(now - CALENDAR_VIEW_PAST_HOURS * 60 * 60 * 1000).toISOString();
+		const windowEnd = new Date(now + CALENDAR_VIEW_FUTURE_DAYS * DAY_IN_MS).toISOString();
+		const openedId = isUuid(openedEntityId) ? openedEntityId : null;
+		const [itemsRes, openedRes] = await Promise.all([
+			supabase.rpc('list_calendar_items', {
+				p_start: windowStart,
+				p_end: windowEnd,
+				p_include_events: true,
+				p_include_task_range: false,
+				p_include_task_start: false,
+				p_include_task_due: false,
+				// One past the cap, to know whether more exist.
+				p_limit: CALENDAR_VIEW_EVENT_LIMIT + 1
+			}),
+			openedId
+				? supabase
+						.from('onto_events')
+						.select(
+							'id, title, start_at, end_at, all_day, project_id, state_key, location, description'
+						)
+						.eq('id', openedId)
+						.is('deleted_at', null)
+						.maybeSingle()
+				: Promise.resolve({ data: null, error: null })
+		]);
+		if (itemsRes.error) {
+			reportContextLoadError(onError, 'rpc.calendar_view.items', itemsRes.error, {});
+		}
+		if (openedRes.error) {
+			reportContextLoadError(onError, 'query.calendar_view.opened_event', openedRes.error, {
+				eventId: openedId
+			});
+		}
+		const rows = Array.isArray(itemsRes.data)
+			? (itemsRes.data as Array<Record<string, unknown>>)
+			: [];
+		const events = rows
+			.map(mapCalendarViewEvent)
+			.filter((event): event is CalendarViewEvent => event !== null)
+			.sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
+		const openedRow = openedRes.data as Record<string, unknown> | null;
+		const openedBase = openedRow
+			? mapCalendarViewEvent(openedRow)
+			: // An id that is not an event row (a calendar item id): take it from the list.
+				(events.find((event) => event.id === openedId) ?? null);
+		const description = normalizeOptionalText(openedRow?.description as string | null);
+		const opened = openedBase
+			? {
+					...openedBase,
+					location: normalizeOptionalText(openedRow?.location as string | null),
+					description: description
+						? description.slice(0, CALENDAR_VIEW_DESCRIPTION_MAX_CHARS)
+						: null
+				}
+			: null;
+		if (itemsRes.error && !opened) return null;
+		return {
+			window_start: windowStart,
+			window_end: windowEnd,
+			events: events.slice(0, CALENDAR_VIEW_EVENT_LIMIT),
+			truncated: events.length > CALENDAR_VIEW_EVENT_LIMIT,
+			opened_event: opened
+		};
+	}
+
+	/**
 	 * START HERE, the project family (hierarchy phase 1), and, for a user with an
 	 * active steward on this project, the steward packet (project stewards beta).
 	 * All load only after the project RPC (or the fallback loader) has authorized
@@ -3337,6 +3530,35 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 			};
 		}
 
+		// A calendar chat is Everything chat plus the calendar: the same project list
+		// and pressing work, then BuildOS's events for the next two weeks and the
+		// event it was opened from. Before 2026-12-04 it loaded only the Workspace id,
+		// so it knew less than Everything chat and nothing about the calendar.
+		if (contextType === 'calendar') {
+			const [everything, calendarView] = await Promise.all([
+				loadFastChatPromptContextBody({
+					...params,
+					contextType: 'global',
+					entityId: undefined,
+					projectFocus: null
+				}),
+				loadCalendarView(supabase, entityId ?? null, params.onError)
+			]);
+			const everythingData =
+				everything.data && typeof everything.data === 'object'
+					? (everything.data as Record<string, unknown>)
+					: null;
+			if (!everythingData && !calendarView) return { ...baseContext, data: null };
+			return {
+				...baseContext,
+				contextLoadSource: everything.contextLoadSource,
+				data: {
+					...(everythingData ?? {}),
+					...(calendarView ? { calendar_view: calendarView } : {})
+				} as MasterPromptContext['data']
+			};
+		}
+
 		const rpcContextType = resolveRpcContextType({ contextType, projectFocus });
 		let fallbackContextLoadSource: FastChatContextLoadSource = rpcContextType
 			? 'rpc_null_fallback'
@@ -3346,7 +3568,6 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 		const resolveWorkspace =
 			rpcContextType === 'global' ||
 			contextType === 'global' ||
-			contextType === 'calendar' ||
 			(rpcContextType === 'project' && params.includeWorkspace === true);
 		const workspaceIdPromise: Promise<string | null> = resolveWorkspace
 			? loadGlobalWorkspaceProjectId(supabase, params.onError)
@@ -3379,14 +3600,16 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 						const base = buildGlobalContextFromRpc(rpcPayload, workspaceId);
 						// The RPC's project rows carry no parent or kind column, so they are
 						// read here, beside the rollups (no added round trip).
-						const [withRollups, hierarchyRows] = await Promise.all([
+						const [withRollups, hierarchyRows, viewerProjects] = await Promise.all([
 							attachGlobalTaskRollups(supabase, base, params.onError),
 							loadGlobalProjectHierarchyRows(
 								supabase,
 								base.project_index.map((entry) => entry.id),
 								params.onError
-							)
+							),
+							loadViewerProjects(supabase, userId, params.onError)
 						]);
+						const sharedProjects = sharedProjectRefs(viewerProjects);
 						const withParents =
 							hierarchyRows === null
 								? withRollups
@@ -3402,9 +3625,11 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 							workspaceId ?? workspaceIdFromKindRows(hierarchyRows)
 						);
 						const layOfTheLand = layOfTheLandPromise ? await layOfTheLandPromise : null;
-						const data = layOfTheLand
-							? { ...marked, lay_of_the_land: layOfTheLand }
-							: marked;
+						const data = {
+							...marked,
+							...(layOfTheLand ? { lay_of_the_land: layOfTheLand } : {}),
+							...(sharedProjects ? { shared_projects: sharedProjects } : {})
+						};
 						return { ...baseContext, contextLoadSource: 'rpc', data };
 					}
 					reportContextLoadError(
@@ -3426,26 +3651,32 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 							? { ...builtProjectContext, workspace_project_id: workspaceId }
 							: builtProjectContext;
 					if (projectContext) {
-						const [projectContextWithStartHere, focusedTable] = await Promise.all([
-							attachProjectStartHere(
-								supabase,
-								projectContext,
-								userId,
-								params.onError
-							),
-							focusType && focusEntityId
-								? loadFocusedTableContext(
-										supabase,
-										rpcPayload.focus_entity_full as Record<
-											string,
-											unknown
-										> | null,
-										focusType,
-										focusEntityId,
-										params.onError
-									)
-								: Promise.resolve(null)
-						]);
+						const [loadedProjectContext, focusedTable, viewerProjects] =
+							await Promise.all([
+								attachProjectStartHere(
+									supabase,
+									projectContext,
+									userId,
+									params.onError
+								),
+								focusType && focusEntityId
+									? loadFocusedTableContext(
+											supabase,
+											rpcPayload.focus_entity_full as Record<
+												string,
+												unknown
+											> | null,
+											focusType,
+											focusEntityId,
+											params.onError
+										)
+									: Promise.resolve(null),
+								loadViewerProjects(supabase, userId, params.onError)
+							]);
+						const projectContextWithStartHere = withProjectViewerScope(
+							loadedProjectContext,
+							viewerProjects
+						);
 						const resolvedProjectName =
 							projectContextWithStartHere.project.name ??
 							baseContext.projectName ??
@@ -3511,20 +3742,15 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 				params.onError
 			);
 			const layOfTheLand = layOfTheLandPromise ? await layOfTheLandPromise : null;
-			const data = layOfTheLand
-				? { ...withRollups, lay_of_the_land: layOfTheLand }
-				: withRollups;
-			return { ...baseContext, contextLoadSource: fallbackContextLoadSource, data };
-		}
-
-		// Calendar chats load no project data, but a note or task saved from one still
-		// needs a home: the Workspace (tasker 146 F8).
-		if (contextType === 'calendar') {
-			const workspaceId = await workspaceIdPromise;
-			return {
-				...baseContext,
-				data: workspaceId ? { workspace_project_id: workspaceId } : null
+			const sharedProjects = sharedProjectRefs(
+				await loadViewerProjects(supabase, userId, params.onError)
+			);
+			const data = {
+				...withRollups,
+				...(layOfTheLand ? { lay_of_the_land: layOfTheLand } : {}),
+				...(sharedProjects ? { shared_projects: sharedProjects } : {})
 			};
+			return { ...baseContext, contextLoadSource: fallbackContextLoadSource, data };
 		}
 
 		return { ...baseContext, data: null };

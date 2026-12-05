@@ -342,6 +342,10 @@ export type GlobalContextData = {
 	workspace_project_id?: string | null;
 	/** Recent conversations and the Workspace shelf; absent on older snapshots. */
 	lay_of_the_land?: GlobalLayOfTheLand;
+	/** Projects in the index that someone else owns, with this person's role. */
+	shared_projects?: ViewerProjectRef[];
+	/** Calendar chats only: the next two weeks of BuildOS events. */
+	calendar_view?: CalendarViewContext | null;
 	project_intelligence?: FastChatProjectIntelligence;
 	context_meta?: {
 		generated_at: string;
@@ -383,6 +387,62 @@ export type ProjectTableContext = {
 	columns: string[];
 };
 
+/**
+ * Who the chat is working for in this project: their member row, so the prompt can
+ * say "you are an editor here" and mark them on the Members line. Absent when the
+ * lookup failed (the prompt then says nothing about the role).
+ */
+export type ProjectViewerScope = {
+	actor_id: string;
+	role_key: string | null;
+	access: string | null;
+	is_owner: boolean;
+};
+
+/** One of the person's other projects: name and id only, nothing else is loaded. */
+export type ViewerProjectRef = {
+	id: string;
+	name: string;
+	state_key: string | null;
+	/** True when someone else owns it. */
+	shared_with_me: boolean;
+	my_role: string | null;
+	my_access: string | null;
+};
+
+/** The person's other projects beside the one a project chat is in. */
+export type OtherProjectsScope = {
+	total: number;
+	items: ViewerProjectRef[];
+};
+
+/** One BuildOS calendar event in a calendar chat's opening view. */
+export type CalendarViewEvent = {
+	id: string;
+	title: string;
+	start_at: string;
+	end_at: string | null;
+	all_day: boolean;
+	project_id: string | null;
+	state_key: string | null;
+	location?: string | null;
+};
+
+/**
+ * A calendar chat's opening view: BuildOS's own events for the next two weeks
+ * across every project the person can open, and the event the chat was opened
+ * from when there is one. Google-only events are not here; the calendar tools
+ * read those.
+ */
+export type CalendarViewContext = {
+	window_start: string;
+	window_end: string;
+	events: CalendarViewEvent[];
+	/** True when more events exist in the window than were loaded. */
+	truncated: boolean;
+	opened_event?: (CalendarViewEvent & { description?: string | null }) | null;
+};
+
 export type ProjectContextData = {
 	project: LightProject;
 	doc_structure: DocStructureSummary | null;
@@ -411,6 +471,10 @@ export type ProjectContextData = {
 	 * asked for it and the chat is not on the Workspace itself.
 	 */
 	workspace_project_id?: string | null;
+	/** Who the chat is working for here (role and access). */
+	viewer?: ProjectViewerScope | null;
+	/** The person's other projects, names and ids only. */
+	other_projects?: OtherProjectsScope | null;
 };
 
 export type EntityContextData = ProjectContextData & {

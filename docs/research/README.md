@@ -27,6 +27,8 @@ reference for shipped features. Each synthesis lists which ones it covers.
   `agentic-chat-session-spend-2026-09-25.md`, `write-review-reasons-2026-10.md`
 - Shipped feature research: `task-entity-layer-2026-10-07.md`, `doc-task-consolidation-2026-10-03/`,
   `knowledge-shared-projects-2026-11-18.md`
+- Chat hierarchy and shared projects (2026-12-04, under adversarial review):
+  [`chat-hierarchy-and-shared-projects-2026-12-04/`](chat-hierarchy-and-shared-projects-2026-12-04/README.md)
 - [YouTube library](youtube-library/README.md): the live video, transcript and skill-draft pipeline
   used by `/youtube-to-skill` and `/skill-gap-audit`
 

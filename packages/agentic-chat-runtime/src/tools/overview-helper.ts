@@ -1,5 +1,6 @@
 // packages/agentic-chat-runtime/src/tools/overview-helper.ts
 import type { ProjectHierarchyRefV1 } from '@buildos/shared-types';
+import { projectLogAuthorLabel, readProjectLogChannel } from '@buildos/shared-types';
 import { buildActivityLogSummary } from './activity-log-summary';
 
 /**
@@ -84,6 +85,11 @@ export type ProjectLogRow = {
 	changed_by?: string | null;
 	changed_by_actor_id?: string | null;
 	change_source?: string | null;
+	/** Who the change came through, when the row recorded it (2026-12-04). */
+	change_channel?: string | null;
+	agent_run_id?: string | null;
+	chat_session_id?: string | null;
+	external_agent_caller_id?: string | null;
 	after_data?: Record<string, unknown> | null;
 	before_data?: Record<string, unknown> | null;
 };
@@ -131,6 +137,17 @@ type OverviewActivity = {
 	changed_by: string | null;
 	changed_by_actor_id: string | null;
 	change_source: string | null;
+	/**
+	 * Who made the change, in words: "Jane", "Jane via BuildOS chat", "Jane's
+	 * connected agent", "Jane's background run", "BuildOS". Null when the person is
+	 * not a current member (the ids above still say who). Before 2026-12-04 the chat
+	 * got ids only, so "what did Jane change?" could not be answered by name.
+	 */
+	changed_by_label: string | null;
+	/** person, chat, connector, agent_run, buildos, agent (unnamed) or unknown. */
+	changed_through: string;
+	/** True when the person the chat is working for made the change. */
+	changed_by_is_current_user?: boolean;
 	created_at: string;
 };
 
@@ -555,7 +572,40 @@ function sortEvents(events: EventRow[]): EventRow[] {
 	});
 }
 
-function buildActivity(rows: ProjectLogRow[], limit: number): OverviewActivity[] {
+/** The member who made a change: by actor when the row has one, else by user. */
+function memberForLog(row: ProjectLogRow, members: ProjectMemberRow[]): ProjectMemberRow | null {
+	return (
+		members.find(
+			(member) =>
+				(row.changed_by_actor_id && member.actor_id === row.changed_by_actor_id) ||
+				(row.changed_by && normalizeActor(member.actor)?.user_id === row.changed_by)
+		) ?? null
+	);
+}
+
+function activityAuthor(
+	row: ProjectLogRow,
+	people: { members: ProjectMemberRow[]; currentActorId?: string | null }
+): Pick<OverviewActivity, 'changed_by_label' | 'changed_through' | 'changed_by_is_current_user'> {
+	const channel = readProjectLogChannel(row);
+	const member = memberForLog(row, people.members);
+	const actor = member ? normalizeActor(member.actor) : null;
+	const name = typeof actor?.name === 'string' && actor.name.trim() ? actor.name.trim() : null;
+	return {
+		// BuildOS's own work needs no person; anything else needs a name to say.
+		changed_by_label: name || channel === 'buildos' ? projectLogAuthorLabel(row, name) : null,
+		changed_through: channel,
+		...(people.currentActorId && member
+			? { changed_by_is_current_user: member.actor_id === people.currentActorId }
+			: {})
+	};
+}
+
+function buildActivity(
+	rows: ProjectLogRow[],
+	limit: number,
+	people: { members: ProjectMemberRow[]; currentActorId?: string | null } = { members: [] }
+): OverviewActivity[] {
 	return [...rows]
 		.sort((a, b) => toTimestamp(b.created_at) - toTimestamp(a.created_at))
 		.slice(0, limit)
@@ -578,6 +628,7 @@ function buildActivity(rows: ProjectLogRow[], limit: number): OverviewActivity[]
 				changed_by: row.changed_by ?? null,
 				changed_by_actor_id: row.changed_by_actor_id ?? null,
 				change_source: row.change_source ?? null,
+				...activityAuthor(row, people),
 				created_at: row.created_at
 			};
 		});
@@ -618,7 +669,9 @@ export function buildWorkspaceOverviewPayload(
 			isUpcomingEvent(event.start_at, nowMs)
 		);
 		const members = membersByProject.get(project.id) ?? [];
-		const recentActivity = buildActivity(logsByProject.get(project.id) ?? [], ACTIVITY_LIMIT);
+		const recentActivity = buildActivity(logsByProject.get(project.id) ?? [], ACTIVITY_LIMIT, {
+			members
+		});
 		const counts = buildProjectCounts({
 			tasks,
 			milestones,
@@ -844,7 +897,10 @@ export function buildProjectOverviewPayload(
 			impact: risk.impact ?? null,
 			updated_at: risk.updated_at ?? null
 		}));
-	const recentActivity = buildActivity(params.projectLogs, PROJECT_ACTIVITY_LIMIT);
+	const recentActivity = buildActivity(params.projectLogs, PROJECT_ACTIVITY_LIMIT, {
+		members: params.members ?? [],
+		currentActorId: params.currentActorId
+	});
 	const allCollaborators = [...(params.members ?? [])].sort(
 		sortCollaborators(params.currentActorId)
 	);

@@ -281,6 +281,35 @@ function getEntityName(
 }
 
 /**
+ * True when another person is an active member of the project. Agent member rows do
+ * not count. Fails closed: when the members cannot be read the project is treated as
+ * shared, so chat text is never used on a guess.
+ */
+async function projectHasOtherPeople(projectId: string, userId: string): Promise<boolean> {
+	try {
+		const { data, error } = await supabase
+			.from('onto_project_members')
+			.select('actor:onto_actors!onto_project_members_actor_id_fkey(user_id, kind)')
+			.eq('project_id', projectId)
+			.is('removed_at', null);
+		if (error) throw error;
+		return ((data ?? []) as Array<{ actor: unknown }>).some((row) => {
+			const actor = (Array.isArray(row.actor) ? row.actor[0] : row.actor) as {
+				user_id?: string | null;
+				kind?: string | null;
+			} | null;
+			return Boolean(actor) && actor?.kind !== 'agent' && actor?.user_id !== userId;
+		});
+	} catch (error) {
+		console.warn(
+			`⚠️ Could not read the members of project ${projectId}; writing the next step without chat text`,
+			error
+		);
+		return true;
+	}
+}
+
+/**
  * Generate next steps using LLM
  */
 async function generateNextSteps(
@@ -370,13 +399,19 @@ async function generateNextSteps(
 
 	const taskGoalLinks = await fetchTaskGoalLinks(projectId, Array.from(taskIds));
 
-	// Get recent messages for context
-	const { data: messages } = await supabase
-		.from('chat_messages')
-		.select('role, content')
-		.eq('session_id', sessionId)
-		.order('created_at', { ascending: false })
-		.limit(10);
+	// Recent messages for context, in a project only this person can see. The next step
+	// is shown to every member, and chats are private per person: in a shared project it
+	// is written from what the chat saved (which members can already see), never from
+	// what was said (review 2026-12-04, the same rule as checkpoint capture).
+	const shared = await projectHasOtherPeople(projectId, userId);
+	const { data: messages } = shared
+		? { data: [] as Array<{ role: string; content: string }> }
+		: await supabase
+				.from('chat_messages')
+				.select('role, content')
+				.eq('session_id', sessionId)
+				.order('created_at', { ascending: false })
+				.limit(10);
 
 	// Build context for LLM
 	const context: NextStepGenerationContext = {

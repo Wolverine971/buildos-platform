@@ -99,9 +99,13 @@ describe('processSessionActivityAndNextSteps', () => {
 		calls: Call[];
 	}>;
 	let tablesRead: string[];
+	let members: Array<{ actor: { user_id: string | null; kind: string } }>;
+	let membersError: { message: string } | null;
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		members = [{ actor: { user_id: 'user-1', kind: 'human' } }];
+		membersError = null;
 		mockOwnerCanReachProject.mockResolvedValue(true);
 		session = {
 			id: 'session-1',
@@ -174,6 +178,12 @@ describe('processSessionActivityAndNextSteps', () => {
 							: [],
 						error: null
 					}));
+				case 'onto_project_members':
+					return query(() =>
+						membersError
+							? { data: null, error: membersError }
+							: { data: members, error: null }
+					);
 				case 'onto_goals':
 				case 'onto_project_logs':
 				case 'onto_documents':
@@ -189,6 +199,36 @@ describe('processSessionActivityAndNextSteps', () => {
 					throw new Error(`Unexpected table: ${table}`);
 			}
 		});
+	});
+
+	it('uses the chat text only in a project nobody else can see', async () => {
+		await processSessionActivityAndNextSteps('session-1', 'user-1');
+		expect(tablesRead).toContain('chat_messages');
+		expect(mockGetJSONResponse.mock.calls[0][0].userPrompt).toContain(
+			'Add a task to outline chapter 3.'
+		);
+	});
+
+	it('leaves the chat text out when another person is a member', async () => {
+		members.push({ actor: { user_id: 'user-2', kind: 'human' } });
+		const result = await processSessionActivityAndNextSteps('session-1', 'user-1');
+		expect(result).toEqual({ nextStepUpdated: true, projectId: PROJECT_ID });
+		expect(tablesRead).not.toContain('chat_messages');
+		const prompt = mockGetJSONResponse.mock.calls[0][0].userPrompt;
+		expect(prompt).not.toContain('Add a task to outline chapter 3.');
+		// Still written from what the chat saved, which every member can already see.
+		expect(prompt).toContain('## Recent Changes in This Session');
+	});
+
+	it('does not count an agent member, and treats an unreadable member list as shared', async () => {
+		members.push({ actor: { user_id: null, kind: 'agent' } });
+		await processSessionActivityAndNextSteps('session-1', 'user-1');
+		expect(tablesRead).toContain('chat_messages');
+
+		tablesRead.length = 0;
+		membersError = { message: 'boom' };
+		await processSessionActivityAndNextSteps('session-1', 'user-1');
+		expect(tablesRead).not.toContain('chat_messages');
 	});
 
 	it('writes the next step from the changes the chat saved', async () => {

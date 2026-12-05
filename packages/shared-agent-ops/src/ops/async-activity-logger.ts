@@ -34,9 +34,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@buildos/shared-types';
 import {
 	archiveChangeBetween,
+	inferProjectLogChannel,
 	PROJECT_LOG_ARCHIVE_CHANGE_KEY,
 	type ProjectLogEntityType,
 	type ProjectLogAction,
+	type ProjectLogChangeChannel,
 	type ProjectLogChangeSource
 } from '@buildos/shared-types';
 
@@ -57,6 +59,14 @@ export interface ActivityLogParams {
 	chatSessionId?: string;
 	externalAgentCallerId?: string | null;
 	agentCallSessionId?: string | null;
+	/**
+	 * Who the change came through. Set it where the ids below cannot tell: BuildOS's
+	 * own workers, and a person's click that runs through the agent write path.
+	 * Otherwise it is worked out from the ids and the source (inferProjectLogChannel).
+	 */
+	changeChannel?: ProjectLogChangeChannel | null;
+	/** The background run the change came from. */
+	agentRunId?: string | null;
 }
 
 export interface BulkActivityLogParams {
@@ -67,6 +77,29 @@ export interface ActivityLogActorContext {
 	changedByActorId?: string | null;
 	externalAgentCallerId?: string | null;
 	agentCallSessionId?: string | null;
+	changeChannel?: ProjectLogChangeChannel | null;
+	agentRunId?: string | null;
+}
+
+/**
+ * The two columns that say who a change came through (2026-12-04). Stored at write
+ * time so no reader has to guess. A channel that cannot be told stays null.
+ */
+function channelColumns(params: ActivityLogParams): {
+	change_channel: ProjectLogChangeChannel | null;
+	agent_run_id: string | null;
+} {
+	const agentRunId = params.agentRunId ?? null;
+	return {
+		change_channel: inferProjectLogChannel({
+			change_channel: params.changeChannel ?? null,
+			change_source: params.changeSource ?? null,
+			chat_session_id: params.chatSessionId ?? null,
+			external_agent_caller_id: params.externalAgentCallerId ?? null,
+			agent_run_id: agentRunId
+		}),
+		agent_run_id: agentRunId
+	};
 }
 
 // =============================================================================
@@ -150,7 +183,8 @@ async function performLogInsert(
 		external_agent_caller_id: params.externalAgentCallerId ?? null,
 		agent_call_session_id: params.agentCallSessionId ?? null,
 		change_source: params.changeSource ?? null,
-		chat_session_id: params.chatSessionId ?? null
+		chat_session_id: params.chatSessionId ?? null,
+		...channelColumns(params)
 	};
 
 	const { error } = await supabase.from('onto_project_logs').insert(insertData as any);
@@ -178,7 +212,8 @@ async function performBulkLogInsert(
 		external_agent_caller_id: log.externalAgentCallerId ?? null,
 		agent_call_session_id: log.agentCallSessionId ?? null,
 		change_source: log.changeSource ?? null,
-		chat_session_id: log.chatSessionId ?? null
+		chat_session_id: log.chatSessionId ?? null,
+		...channelColumns(log)
 	}));
 
 	const { error } = await supabase.from('onto_project_logs').insert(insertData as any);
@@ -218,7 +253,9 @@ export function logCreateAsync(
 		changeSource,
 		chatSessionId,
 		externalAgentCallerId: actorContext?.externalAgentCallerId,
-		agentCallSessionId: actorContext?.agentCallSessionId
+		agentCallSessionId: actorContext?.agentCallSessionId,
+		changeChannel: actorContext?.changeChannel,
+		agentRunId: actorContext?.agentRunId
 	});
 }
 
@@ -249,7 +286,9 @@ export function logUpdateAsync(
 		changeSource,
 		chatSessionId,
 		externalAgentCallerId: actorContext?.externalAgentCallerId,
-		agentCallSessionId: actorContext?.agentCallSessionId
+		agentCallSessionId: actorContext?.agentCallSessionId,
+		changeChannel: actorContext?.changeChannel,
+		agentRunId: actorContext?.agentRunId
 	});
 }
 
@@ -279,7 +318,9 @@ export function logDeleteAsync(
 		changeSource,
 		chatSessionId,
 		externalAgentCallerId: actorContext?.externalAgentCallerId,
-		agentCallSessionId: actorContext?.agentCallSessionId
+		agentCallSessionId: actorContext?.agentCallSessionId,
+		changeChannel: actorContext?.changeChannel,
+		agentRunId: actorContext?.agentRunId
 	});
 }
 
@@ -311,6 +352,8 @@ export function logArchiveAsync(
 		changeSource,
 		chatSessionId,
 		externalAgentCallerId: actorContext?.externalAgentCallerId,
-		agentCallSessionId: actorContext?.agentCallSessionId
+		agentCallSessionId: actorContext?.agentCallSessionId,
+		changeChannel: actorContext?.changeChannel,
+		agentRunId: actorContext?.agentRunId
 	});
 }

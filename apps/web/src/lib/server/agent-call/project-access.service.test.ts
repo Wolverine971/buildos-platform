@@ -32,6 +32,48 @@ const projects = [
 ];
 
 describe('external agent project access policy', () => {
+	it('keeps people and companies away from connections fenced to chosen projects', () => {
+		const personal = [
+			'knowledge.search',
+			'knowledge.get',
+			'knowledge.query',
+			'knowledge.record',
+			'knowledge.contacts',
+			'knowledge.request_access'
+		];
+		const fenced = computeEffectiveAgentProjectScope({
+			scope: {
+				mode: 'read_write',
+				allowed_ops: ['onto.task.list', 'knowledge.project_lens', ...(personal as any[])]
+			},
+			projectScopeMode: 'selected',
+			projects,
+			permissions: [{ project_id: 'owned-standard', access_mode: 'read_write' }]
+		});
+		for (const op of personal) expect(fenced.allowed_ops).not.toContain(op);
+		// The project lens stays: it only reads inside the granted projects.
+		expect(fenced.allowed_ops).toEqual(['onto.task.list', 'knowledge.project_lens']);
+
+		// A default op list (allowed_ops omitted) is filtered too.
+		const fencedDefault = computeEffectiveAgentProjectScope({
+			scope: { mode: 'read_only' },
+			projectScopeMode: 'selected',
+			projects,
+			permissions: []
+		});
+		expect(fencedDefault.allowed_ops?.length).toBeGreaterThan(0);
+		expect(fencedDefault.allowed_ops).not.toContain('knowledge.search');
+
+		// Connections with every project keep the knowledge graph.
+		const open = computeEffectiveAgentProjectScope({
+			scope: { mode: 'read_only' },
+			projectScopeMode: 'all_unrestricted',
+			projects,
+			permissions: []
+		});
+		expect(open.allowed_ops).toBeUndefined();
+	});
+
 	it('automatically includes current owned standard projects', () => {
 		const scope = computeEffectiveAgentProjectScope({
 			scope: { mode: 'read_write' },

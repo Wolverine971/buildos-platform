@@ -315,7 +315,7 @@ async function loadOverviewProjectData(
 		supabaseAny
 			.from('onto_project_logs')
 			.select(
-				'project_id, entity_type, entity_id, action, created_at, changed_by, changed_by_actor_id, change_source, after_data, before_data'
+				'project_id, entity_type, entity_id, action, created_at, changed_by, changed_by_actor_id, change_source, change_channel, agent_run_id, chat_session_id, external_agent_caller_id, after_data, before_data'
 			)
 			.in('project_id', projectIds)
 			.order('created_at', { ascending: false })

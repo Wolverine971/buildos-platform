@@ -233,9 +233,9 @@
 								<span
 									class="mt-1.5 block text-sm leading-relaxed text-muted-foreground"
 								>
-									Also create and update projects, tasks, and documents —
-									including new projects, even when scoped to selected projects
-									below.
+									Also create and update projects, tasks, documents, goals, plans,
+									milestones, and risks, and link them together. This includes new
+									projects, even when scoped to selected projects below.
 								</span>
 							</span>
 						</label>

@@ -858,7 +858,9 @@ export async function decideEmailUpdate(params: {
 			write_project_ids: [row.project_id]
 		},
 		op,
-		args
+		args,
+		// The person approved this card.
+		changeChannel: 'person'
 	});
 	if (!result.ok) {
 		const message = result.error?.message ?? 'Could not apply this.';

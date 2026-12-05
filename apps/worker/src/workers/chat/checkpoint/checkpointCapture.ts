@@ -20,6 +20,11 @@
 // A run that fails after the thinking log is saved is retried over the same
 // messages (the watermark moves only at the end), so the log write recognises
 // the entry its earlier attempt wrote and does not add it twice.
+//
+// Shared projects (CheckpointAudience): chats are private per person; a shared project's
+// documents are not. With teammates on the project there is no thinking log entry for
+// anyone, and START HERE is fed only by the owner's chats. A teammate's chat writes nothing
+// to the documents and costs no document model calls. Knowledge is private, so it still runs.
 import {
 	START_HERE_AUTHORED_SECTION_NAMES,
 	START_HERE_SECTION_MAX_CHARS,
@@ -71,7 +76,17 @@ export type CheckpointSession = {
 
 export type CheckpointDocument = { id: string; content: string; updatedAt: string | null };
 
+/**
+ * Who else can read what capture writes into this project's documents.
+ * - solo: nobody else is on the project. Thinking log and START HERE as always.
+ * - shared_owner: the project has teammates and this is its owner's chat. START HERE only.
+ * - shared_teammate: the project has teammates and this is a teammate's chat. Nothing is
+ *   written to the documents.
+ */
+export type CheckpointAudience = 'solo' | 'shared_owner' | 'shared_teammate';
+
 export type CheckpointProject = {
+	audience: 'solo' | 'shared_owner';
 	name: string | null;
 	createdAt: string | null;
 	timezone: string;
@@ -79,6 +94,15 @@ export type CheckpointProject = {
 	thinkingLog: CheckpointDocument | null;
 	entities: PromptEntity[];
 };
+
+/** A teammate's chat in a shared project: the documents are not loaded and not written. */
+export type CheckpointProjectSkip = { audience: 'shared_teammate' };
+
+/**
+ * Who is on the project could not be read. Nothing is written and nothing is recorded, so the
+ * next sweep tries the same messages again.
+ */
+export type CheckpointProjectUnknown = { audience: 'unknown' };
 
 export type PendingStartHereReview = {
 	/** Unreviewed START HERE proposals for the project; all are replaced by a new one. */
@@ -96,6 +120,8 @@ export type CheckpointRecord = {
 	throughMessageId: string;
 	throughMessageAt: string;
 	userMessageCount: number;
+	/** Who could read the project's documents when this ran; null when no project was loaded. */
+	audience: CheckpointAudience | null;
 	thinkingLog: { documentId: string; entry: string; passageCount: number } | null;
 	startHere: {
 		documentId: string;
@@ -126,9 +152,13 @@ export type CheckpointCapturePorts = {
 		priorMessages: PromptMessage[];
 		savedChanges: PromptSavedChange[];
 	}>;
+	/**
+	 * The project and who can read its documents, or null when it is gone. Covers project
+	 * chats and global chats attributed to a project alike.
+	 */
 	loadProject(
 		session: CheckpointSession & { projectId: string }
-	): Promise<CheckpointProject | null>;
+	): Promise<CheckpointProject | CheckpointProjectSkip | CheckpointProjectUnknown | null>;
 	loadPendingReview(
 		session: CheckpointSession & { projectId: string },
 		startHere: CheckpointDocument
@@ -186,7 +216,7 @@ export type CheckpointCapturePorts = {
 };
 
 export type CheckpointOutcome =
-	| { status: 'skipped'; reason: 'session_not_found' | 'nothing_new' }
+	| { status: 'skipped'; reason: 'session_not_found' | 'nothing_new' | 'audience_unknown' }
 	| { status: 'noop' | 'captured'; record: CheckpointRecord };
 
 const CUSTOM_SECTION_PROMPT_MAX_CHARS = 4000;
@@ -318,6 +348,7 @@ export async function runChatCheckpointCapture(
 		throughMessageId: last.id,
 		throughMessageAt: last.created_at,
 		userMessageCount: userMessages.length,
+		audience: null,
 		thinkingLog: null,
 		startHere: null,
 		review: null,
@@ -362,6 +393,24 @@ export async function runChatCheckpointCapture(
 		await finish();
 		return { status: record.status === 'captured' ? 'captured' : 'noop', record };
 	}
+	if (project.audience === 'unknown') {
+		// Who can read the project's documents could not be checked, so nothing is written and
+		// no model is called. No checkpoint is saved and the watermark stays where it is: the
+		// next sweep picks these messages up again, and the owner's words are not lost.
+		return { status: 'skipped', reason: 'audience_unknown' };
+	}
+	record.audience = project.audience;
+	if (project.audience === 'shared_teammate') {
+		// Chats are private per person; a shared project's documents are not. A teammate's
+		// chat is not copied into them: no model calls, no log entry, no START HERE change and
+		// no review card. finish() still saves private knowledge and moves the watermark, so
+		// the sweep does not pick these messages up again.
+		await finish();
+		return { status: record.status === 'captured' ? 'captured' : 'noop', record };
+	}
+	// With teammates on the project, the owner's words are not copied into the thinking log
+	// either (teammates could read them), so that model call is not made at all.
+	const logsThinking = project.audience === 'solo';
 
 	const timezone = project.timezone;
 	const today = civilParts(now, timezone).date;
@@ -404,19 +453,21 @@ export async function runChatCheckpointCapture(
 	);
 
 	const [logReply, synthesisReply] = await Promise.all([
-		ports.completeJson({
-			systemPrompt: THINKING_LOG_SYSTEM_PROMPT,
-			userPrompt: buildThinkingLogPrompt({
-				projectName: project.name,
-				recentEntryHeadings: recentLogHeadings(project.thinkingLog?.content),
-				newMessages,
-				stamp
-			}),
-			userId: session.userId,
-			operation: 'thinking_log',
-			sessionId: session.id,
-			projectId
-		}),
+		logsThinking
+			? ports.completeJson({
+					systemPrompt: THINKING_LOG_SYSTEM_PROMPT,
+					userPrompt: buildThinkingLogPrompt({
+						projectName: project.name,
+						recentEntryHeadings: recentLogHeadings(project.thinkingLog?.content),
+						newMessages,
+						stamp
+					}),
+					userId: session.userId,
+					operation: 'thinking_log',
+					sessionId: session.id,
+					projectId
+				})
+			: null,
 		ports.completeJson({
 			systemPrompt: START_HERE_SYNTHESIS_SYSTEM_PROMPT,
 			userPrompt: buildStartHereSynthesisPrompt({
@@ -453,7 +504,7 @@ export async function runChatCheckpointCapture(
 			message: passage.message,
 			text: faithfulPassage(passage.text, passage.message.content)
 		}));
-	if (passages.length > 0) {
+	if (logsThinking && passages.length > 0) {
 		const lastPassage = validInstant(passages[passages.length - 1]!.message.created_at) ?? now;
 		const date = civilParts(lastPassage, timezone).date;
 		const time = civilClock(lastPassage, timezone);

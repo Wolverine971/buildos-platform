@@ -360,7 +360,18 @@ describe('resolveChangeSource', () => {
 		expect(resolveChangeSource({ ...base, chat_session_id: 's1' }, labels)).toBe(
 			'BuildOS chat'
 		);
-		expect(resolveChangeSource(base, labels)).toBe('BuildOS agent run');
+		expect(resolveChangeSource(base, labels)).toBe('An agent');
+		// Rows written since 2026-12-04 record who the change came through.
+		expect(resolveChangeSource({ ...base, change_channel: 'agent_run' }, labels)).toBe(
+			'Background run'
+		);
+		expect(
+			resolveChangeSource(
+				{ ...base, change_channel: 'buildos', chat_session_id: 'c-1' },
+				labels
+			)
+		).toBe('BuildOS');
+		expect(resolveChangeSource({ ...base, change_channel: 'person' }, labels)).toBe('App');
 		expect(resolveChangeSource({ ...base, change_source: 'api' }, labels)).toBe('App');
 	});
 });

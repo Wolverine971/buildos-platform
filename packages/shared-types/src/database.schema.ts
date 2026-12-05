@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-04T03:40:00.238Z
+// Generated on: 2026-12-05T05:07:35.298Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -3765,7 +3765,9 @@ export type DatabaseSchema = {
 		action: string;
 		after_data: Json | null;
 		agent_call_session_id: string | null;
+		agent_run_id: string | null;
 		before_data: Json | null;
+		change_channel: string | null;
 		change_source: string | null;
 		changed_by: string;
 		changed_by_actor_id: string | null;

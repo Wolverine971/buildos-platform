@@ -1,0 +1,1411 @@
+<!-- docs/research/chat-hierarchy-and-shared-projects-2026-12-04/artifacts/chat-hierarchy.html -->
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Chat hierarchy</title>
+		<link
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+			rel="stylesheet"
+		/>
+		<style>
+			/* VOICE: a review sheet for one founder: the shape first, then exactly what loads, then questions.
+   IDEA: a family tree of chats. Everything at the root, projects as children, things as grandchildren; lenses ride on each level.
+   PICTURE: the tree itself, every node a button coloured by today's state; the pseudocode beside it.
+   COLOUR and TYPE: BuildOS paper and ink, orange accent; green / amber / red only for state. Inter and JetBrains Mono.
+   LAYOUT: rule of the tree, tree + code pane, the zoom rule, questions. */
+			:root {
+				color-scheme: light dark;
+				--bg: light-dark(#f6f4ef, #161513);
+				--card: light-dark(#fffdf8, #201f1c);
+				--ink: light-dark(#1b1a17, #ece9e2);
+				--mute: light-dark(#6b675e, #a19c91);
+				--line: light-dark(#e2ddd2, #34322d);
+				--acc: #c0581b;
+				--ok: light-dark(#1f7a4d, #5fcf93);
+				--okbg: light-dark(#e3f3ea, #163325);
+				--part: light-dark(#9a6a00, #e8b84a);
+				--partbg: light-dark(#fbf0d6, #3a2e12);
+				--no: light-dark(#b3261e, #ff8a80);
+				--nobg: light-dark(#fbe3e1, #3d1a18);
+				--codebg: light-dark(#f1ede4, #1b1a18);
+			}
+			:root[data-theme='light'] {
+				color-scheme: light;
+			}
+			:root[data-theme='dark'] {
+				color-scheme: dark;
+			}
+			* {
+				box-sizing: border-box;
+				min-width: 0;
+			}
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--ink);
+				font:
+					16px/1.55 Inter,
+					system-ui,
+					sans-serif;
+				overflow-x: clip;
+			}
+			.wrap {
+				max-width: 1280px;
+				margin: 0 auto;
+				padding: clamp(24px, 4vw, 56px) max(5vw, 16px);
+			}
+			h1 {
+				font-size: clamp(30px, 4vw, 46px);
+				line-height: 1.08;
+				margin: 0 0 12px;
+				text-wrap: balance;
+				font-weight: 700;
+			}
+			h2 {
+				font-size: 24px;
+				line-height: 1.2;
+				margin: 0 0 6px;
+				font-weight: 650;
+			}
+			h3 {
+				font-size: 16px;
+				margin: 0 0 4px;
+				font-weight: 600;
+			}
+			.lede {
+				max-width: 74ch;
+				color: var(--mute);
+				margin: 0;
+			}
+			.lede b {
+				color: var(--ink);
+			}
+			.sec {
+				border-top: 1px solid var(--line);
+				margin-top: 34px;
+				padding-top: 28px;
+			}
+			.sub {
+				color: var(--mute);
+				margin: 0 0 16px;
+				max-width: 76ch;
+			}
+			.keys {
+				display: flex;
+				gap: 14px;
+				flex-wrap: wrap;
+				font-size: 13px;
+				color: var(--mute);
+				margin: 16px 0 0;
+			}
+			.keys b {
+				font-weight: 600;
+			}
+			.dot {
+				display: inline-block;
+				width: 10px;
+				height: 10px;
+				border-radius: 50%;
+				vertical-align: -1px;
+				margin-right: 5px;
+			}
+			.dot.o {
+				background: var(--ok);
+			}
+			.dot.p {
+				background: var(--part);
+			}
+			.dot.n {
+				background: var(--no);
+			}
+			.dot.i {
+				background: var(--line);
+				border: 1px solid var(--mute);
+			}
+			.layout {
+				display: grid;
+				grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+				gap: 22px;
+				align-items: start;
+			}
+			.tree,
+			.tree ul {
+				list-style: none;
+				margin: 0;
+				padding: 0;
+			}
+			.tree ul {
+				margin-left: 22px;
+				padding-left: 16px;
+				border-left: 2px solid var(--line);
+			}
+			.tree li {
+				position: relative;
+				margin: 8px 0;
+			}
+			.tree ul > li::before {
+				content: '';
+				position: absolute;
+				left: -16px;
+				top: 22px;
+				width: 14px;
+				border-top: 2px solid var(--line);
+			}
+			.group {
+				font-size: 12px;
+				font-weight: 600;
+				color: var(--mute);
+				margin: 14px 0 4px;
+				letter-spacing: 0.01em;
+			}
+			.node {
+				width: 100%;
+				text-align: left;
+				font: inherit;
+				color: inherit;
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 12px;
+				padding: 10px 12px;
+				cursor: pointer;
+				display: grid;
+				gap: 4px;
+			}
+			.node:focus-visible,
+			.chip:focus-visible {
+				outline: 3px solid var(--acc);
+				outline-offset: 2px;
+			}
+			.node.big {
+				border-width: 2px;
+				padding: 12px 14px;
+			}
+			.node[aria-pressed='true'] {
+				box-shadow: 0 0 0 3px var(--acc);
+			}
+			.node .nm {
+				font-weight: 650;
+				display: flex;
+				align-items: center;
+				gap: 6px;
+			}
+			.node .ds {
+				font-size: 13px;
+				color: var(--mute);
+				line-height: 1.35;
+			}
+			.lenses {
+				display: flex;
+				gap: 6px;
+				flex-wrap: wrap;
+				margin-top: 6px;
+			}
+			.chip {
+				font: inherit;
+				font-size: 12px;
+				font-weight: 600;
+				border-radius: 99px;
+				padding: 3px 10px;
+				cursor: pointer;
+				border: 1px solid var(--line);
+				background: var(--bg);
+				color: var(--ink);
+				display: inline-flex;
+				align-items: center;
+				gap: 5px;
+			}
+			.chip[aria-pressed='true'] {
+				border-color: var(--acc);
+				box-shadow: 0 0 0 2px var(--acc);
+			}
+			.chip .dot {
+				width: 8px;
+				height: 8px;
+				margin: 0;
+			}
+			.pane {
+				position: sticky;
+				top: 16px;
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 16px;
+				padding: 16px;
+				max-height: calc(100vh - 32px);
+				overflow: auto;
+			}
+			.pane .path {
+				font-size: 13px;
+				color: var(--mute);
+				margin-bottom: 4px;
+			}
+			.pane .state {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				font-size: 13px;
+				font-weight: 600;
+				border-radius: 99px;
+				padding: 2px 10px;
+				margin: 4px 0 10px;
+			}
+			.state.o {
+				background: var(--okbg);
+				color: var(--ok);
+			}
+			.state.p {
+				background: var(--partbg);
+				color: var(--part);
+			}
+			.state.n {
+				background: var(--nobg);
+				color: var(--no);
+			}
+			pre.code {
+				margin: 0;
+				padding: 14px;
+				background: var(--codebg);
+				border: 1px solid var(--line);
+				border-radius: 10px;
+				font:
+					13px/1.6 'JetBrains Mono',
+					ui-monospace,
+					monospace;
+				white-space: pre-wrap;
+				overflow-wrap: anywhere;
+			}
+			.code .c {
+				color: var(--mute);
+			}
+			.code .add {
+				color: var(--ok);
+				font-weight: 600;
+			}
+			.code .miss {
+				color: var(--no);
+				font-weight: 600;
+			}
+			.code .k {
+				color: var(--acc);
+				font-weight: 600;
+			}
+			.legend {
+				font-size: 12px;
+				color: var(--mute);
+				margin-top: 8px;
+				display: flex;
+				gap: 12px;
+				flex-wrap: wrap;
+			}
+			.legend code {
+				font-family: 'JetBrains Mono', monospace;
+			}
+			.rule {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+				gap: 18px;
+				align-items: start;
+			}
+			.zoomdiag {
+				display: grid;
+				gap: 8px;
+			}
+			.zrow {
+				display: grid;
+				grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+				gap: 6px;
+				font-size: 13px;
+				align-items: stretch;
+			}
+			.zrow div {
+				border: 1px solid var(--line);
+				border-radius: 8px;
+				padding: 6px 8px;
+				background: var(--card);
+			}
+			.zrow .lbl {
+				background: none;
+				border: 0;
+				font-weight: 600;
+				padding-left: 0;
+			}
+			.zrow .full {
+				background: var(--acc);
+				color: #fff;
+				border-color: var(--acc);
+				font-weight: 600;
+			}
+			.zrow .light {
+				background: var(--partbg);
+				border-color: color-mix(in srgb, var(--part) 40%, var(--line));
+			}
+			.zrow .none {
+				color: var(--mute);
+				border-style: dashed;
+			}
+			.zrow.h div {
+				background: none;
+				border: 0;
+				color: var(--mute);
+				font-size: 12px;
+				font-weight: 600;
+				padding: 0 2px;
+			}
+			.qs {
+				display: grid;
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: 14px;
+			}
+			.q {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 14px 16px;
+			}
+			.q ol {
+				margin: 8px 0 0;
+				padding-left: 20px;
+				font-size: 15px;
+			}
+			.q li {
+				margin: 4px 0;
+			}
+			.q .rec {
+				font-size: 12px;
+				font-weight: 700;
+				color: var(--acc);
+				margin-left: 4px;
+			}
+			.q p {
+				margin: 6px 0 0;
+				color: var(--mute);
+				font-size: 14px;
+			}
+
+			.scroll {
+				overflow-x: auto;
+			}
+			.stackd {
+				display: grid;
+				gap: 6px;
+				margin-top: 22px;
+			}
+			.band2 {
+				display: grid;
+				grid-template-columns: 150px minmax(0, 1fr);
+				gap: 12px;
+				align-items: center;
+				border: 1px solid var(--line);
+				border-radius: 12px;
+				padding: 10px 14px;
+				background: var(--card);
+			}
+			.band2 .bl {
+				font-weight: 650;
+			}
+			.band2 .bl small {
+				display: block;
+				font-weight: 400;
+				color: var(--mute);
+				font-size: 12px;
+			}
+			.band2 .bd {
+				font-size: 14px;
+				color: var(--mute);
+			}
+			.band2 .bd b {
+				color: var(--ink);
+			}
+			.band2.env {
+				border-left: 5px solid var(--ink);
+			}
+			.band2.who {
+				border-left: 5px solid var(--acc);
+			}
+			.band2.where {
+				border-left: 5px solid var(--ok);
+			}
+			.band2.lens {
+				border-left: 5px solid var(--part);
+			}
+			.kinds {
+				display: grid;
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+				gap: 14px;
+			}
+			.kind {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 14px 16px;
+			}
+			.kind .tag {
+				font-size: 12px;
+				font-weight: 700;
+				color: var(--acc);
+			}
+			.kind p {
+				margin: 6px 0 0;
+				font-size: 14px;
+				color: var(--mute);
+			}
+			.kind ul {
+				margin: 8px 0 0;
+				padding-left: 18px;
+				font-size: 14px;
+			}
+			.actors {
+				display: flex;
+				gap: 6px;
+				flex-wrap: wrap;
+				margin: 0 0 12px;
+			}
+			.actors .lbl {
+				font-size: 13px;
+				font-weight: 600;
+				color: var(--mute);
+				align-self: center;
+				margin-right: 4px;
+			}
+			.atable {
+				border-collapse: collapse;
+				width: 100%;
+				font-size: 14px;
+				min-width: 760px;
+			}
+			.atable th {
+				text-align: left;
+				font-size: 12px;
+				color: var(--mute);
+				font-weight: 600;
+				padding: 6px 8px;
+				border-bottom: 1px solid var(--line);
+			}
+			.atable td {
+				padding: 9px 8px;
+				border-bottom: 1px solid var(--line);
+				vertical-align: top;
+			}
+			.atable td:first-child {
+				font-weight: 600;
+			}
+			.risks {
+				display: grid;
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: 14px;
+			}
+			.risk {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-left: 4px solid var(--no);
+				border-radius: 12px;
+				padding: 12px 14px;
+			}
+			.risk.amber {
+				border-left-color: var(--part);
+			}
+			.risk p {
+				margin: 4px 0 0;
+				color: var(--mute);
+				font-size: 14px;
+			}
+			@media (max-width: 900px) {
+				.kinds,
+				.risks {
+					grid-template-columns: minmax(0, 1fr);
+				}
+				.band2 {
+					grid-template-columns: minmax(0, 1fr);
+				}
+			}
+			@media (max-width: 980px) {
+				.layout,
+				.rule {
+					grid-template-columns: minmax(0, 1fr);
+				}
+				.pane {
+					position: static;
+					max-height: none;
+				}
+			}
+			@media (max-width: 600px) {
+				.qs {
+					grid-template-columns: minmax(0, 1fr);
+				}
+				.zrow {
+					grid-template-columns: 70px repeat(3, minmax(0, 1fr));
+					font-size: 11px;
+				}
+				.tree ul {
+					margin-left: 8px;
+					padding-left: 12px;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div class="wrap">
+			<h1>The chat hierarchy, with who's talking and who's involved</h1>
+			<p class="lede">
+				Every chat answers four questions, top to bottom. The tree you liked is the third.
+				This version adds the two you raised: <b>who is talking</b> (you, a teammate, or an
+				agent working for someone) and <b>who is involved</b> at each level. Pick who's
+				talking above the tree, then click any box to see the pseudocode for what loads,
+				people included.
+			</p>
+			<div class="stackd">
+				<div class="band2 env">
+					<div class="bl">1 · Environment<small>always the same</small></div>
+					<div class="bd">
+						<b>BuildOS.</b> Today the AI is told it's "a proactive project assistant
+						operating inside BuildOS, working for the signed-in user", and that BuildOS
+						is a graph of projects, goals, tasks and docs. It isn't told the map:
+						Everything vs projects, Unsorted, the brief, the Inbox, your agents.
+					</div>
+				</div>
+				<div class="band2 who">
+					<div class="bl">2 · Who's talking<small>sets what it may change</small></div>
+					<div class="bd">
+						<b>You</b>, a <b>teammate</b> (can edit or view only) in a shared project,
+						or an <b>agent working for one of you</b>. Everything always belongs to one
+						person. Projects can be shared.
+					</div>
+				</div>
+				<div class="band2 where">
+					<div class="bl">3 · Where<small>the tree</small></div>
+					<div class="bd">
+						<b>Everything</b> (all your projects) › <b>one project</b> (› sub-project) ›
+						<b>one thing</b>. People and events with no project sit at the top.
+					</div>
+				</div>
+				<div class="band2 lens">
+					<div class="bl">4 · Lens<small>what to preload</small></div>
+					<div class="bd"><b>Work</b>, <b>Calendar</b>, <b>Brief</b>, <b>People</b>.</div>
+				</div>
+			</div>
+			<div class="keys">
+				<span><span class="dot o"></span><b>Works today</b></span
+				><span><span class="dot p"></span><b>Partly</b></span
+				><span><span class="dot n"></span><b>Missing</b></span
+				><span><span class="dot i"></span>Not its own chat</span>
+			</div>
+
+			<section class="sec">
+				<h2>"People" means three different things</h2>
+				<p class="sub">
+					This is where the words get tangled. Each kind lives at a different level and
+					gets handled differently.
+				</p>
+				<div class="kinds">
+					<div class="kind">
+						<span class="tag">Teammates</span>
+						<h3>People with access</h3>
+						<p>
+							Real BuildOS users who are members of a shared project, as owner, editor
+							or viewer. They change things and get notified.
+						</p>
+						<ul>
+							<li>Exist only at the <b>project</b> level and below</li>
+							<li>Your Everything and Unsorted are never shared</li>
+							<li>Each person's chat is private to them</li>
+						</ul>
+					</div>
+					<div class="kind">
+						<span class="tag">Agents</span>
+						<h3>AI working for someone</h3>
+						<p>
+							Your Claude or ChatGPT through the connector, background agent runs, the
+							in-app chat, a project's steward. Today every agent works for one
+							person. None is a member of its own.
+						</p>
+						<ul>
+							<li>Reach what their person can, often narrower</li>
+							<li>
+								In someone else's project: add only, no deletes, 50 changes a day
+							</li>
+							<li>Shown as "your Claude", not as a teammate</li>
+						</ul>
+					</div>
+					<div class="kind">
+						<span class="tag">Contacts</span>
+						<h3>People you know</h3>
+						<p>
+							Entries in Knowledge: who your work is about. They have no access to
+							anything.
+						</p>
+						<ul>
+							<li>Live at the <b>top</b>, private to you</li>
+							<li>
+								In a shared project, teammates see only public or project facts;
+								contact details need your OK
+							</li>
+							<li>That's the People lens</li>
+						</ul>
+					</div>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2>The tree</h2>
+				<div class="actors" id="actors"><span class="lbl">Who's talking:</span></div>
+				<div class="layout">
+					<ul class="tree" id="tree"></ul>
+					<aside class="pane" id="pane" aria-live="polite"></aside>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2>The agents, and how far each one reaches</h2>
+				<p class="sub">
+					From the code today. They all act for one person; what changes is how far they
+					reach and what needs your OK.
+				</p>
+				<div class="scroll">
+					<table class="atable">
+						<thead>
+							<tr>
+								<th>Agent</th>
+								<th>Works for</th>
+								<th>Reaches</th>
+								<th>Changes things?</th>
+								<th>Needs your OK</th>
+								<th>Does chat know about it?</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td>The in-app chat</td>
+								<td>You</td>
+								<td>Wherever you opened it</td>
+								<td>Yes, as you</td>
+								<td>Bigger changes show a card</td>
+								<td>It is the chat</td>
+							</tr>
+							<tr>
+								<td>Your Claude / ChatGPT (connector)</td>
+								<td>The person who connected it</td>
+								<td>
+									All your projects, or the ones you picked, plus Unsorted.
+									Others' projects only if the owner allows agents and you approve
+								</td>
+								<td>
+									Yes. In others' projects: add only, change its own items, no
+									deletes, 50 a day
+								</td>
+								<td>
+									Access to a new project; an exact edit in someone else's project
+								</td>
+								<td>
+									<span class="chip" style="cursor: default"
+										><span class="dot n"></span>No</span
+									>
+									chat can't see "Claude is working on X"
+								</td>
+							</tr>
+							<tr>
+								<td>Background agent run</td>
+								<td>The person who started it</td>
+								<td>One project, or all of yours</td>
+								<td>Holds changes for review by default</td>
+								<td>Approve in the AI Inbox</td>
+								<td>
+									<span class="chip" style="cursor: default"
+										><span class="dot p"></span>Partly</span
+									>
+									chat can start one inside a project, can't see running ones
+								</td>
+							</tr>
+							<tr>
+								<td>Project steward (beta)</td>
+								<td>The owner</td>
+								<td>One project</td>
+								<td>Through project chat</td>
+								<td>The owner switches it on</td>
+								<td>
+									<span class="chip" style="cursor: default"
+										><span class="dot o"></span>Yes</span
+									>
+									sees recent changes, labeled by who made them
+								</td>
+							</tr>
+							<tr>
+								<td>BuildOS's own workers</td>
+								<td>You</td>
+								<td>Brief, auto-filing, reviews</td>
+								<td>Filing yes (with Undo), others suggest</td>
+								<td>Suggestions land in the Inbox</td>
+								<td>
+									<span class="chip" style="cursor: default"
+										><span class="dot p"></span>Partly</span
+									>
+									only through the brief
+								</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2>What breaks once projects are shared</h2>
+				<p class="sub">
+					Checked in code. The first one is a decision for you before more people share
+					projects.
+				</p>
+				<div class="risks">
+					<div class="risk">
+						<h3>A teammate's chat words go into the shared Thinking log, unsigned</h3>
+						<p>
+							When an editor chats about a shared project, their words are copied
+							almost verbatim into the project's Thinking log, which every member
+							reads. The entry says only "From chat 'title'". Options: sign each entry
+							with the person's name, or only capture the owner's chats. I checked
+							this one myself.
+						</p>
+					</div>
+					<div class="risk">
+						<h3>View-only members are offered edits that fail</h3>
+						<p>
+							Saving is blocked correctly, but the AI isn't told you can only view,
+							and the edit tools still load. So it offers a change, then errors.
+						</p>
+					</div>
+					<div class="risk amber">
+						<h3>The chat can't tell which member is you</h3>
+						<p>
+							It sees "Members: Jane (Owner), DJ (Editor)" with nothing marking you,
+							so "my tasks" has to be guessed from your name.
+						</p>
+					</div>
+					<div class="risk amber">
+						<h3>"What's on my plate" includes teammates' work</h3>
+						<p>
+							Everything chat's overdue list covers every project you can open, with
+							no "assigned to you" filter. Shared projects also look exactly like your
+							own.
+						</p>
+					</div>
+					<div class="risk amber">
+						<h3>No names on who changed what</h3>
+						<p>
+							"What did Jane change since yesterday?" can't be answered well: changes
+							come back with person ids, not names, and comments aren't visible to
+							chat at all.
+						</p>
+					</div>
+					<div class="risk amber">
+						<h3>Agents are labels, not actors</h3>
+						<p>
+							You can't assign a task to Claude, and the same change is labeled three
+							ways on different screens ("Agent chat", "BuildOS chat", "Connected
+							agent").
+						</p>
+					</div>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2>One rule for every level</h2>
+				<p class="sub">
+					Every chat's context is built the same way, so zooming in or out is just moving
+					one step up or down the tree. The parent turns into a light frame (names and
+					ids, enough to place things), and the level you're on gets full detail.
+				</p>
+				<div class="rule">
+					<pre class="code" id="rulecode"></pre>
+					<div class="zoomdiag">
+						<div class="zrow h">
+							<div></div>
+							<div>Everything</div>
+							<div>Project</div>
+							<div>One thing</div>
+						</div>
+						<div class="zrow">
+							<div class="lbl">At Everything</div>
+							<div class="full">
+								Full: every project's status and what needs attention
+							</div>
+							<div class="light">
+								Light: one line per project (detail for the top 8)
+							</div>
+							<div class="light">Only overdue and due-soon items</div>
+						</div>
+						<div class="zrow">
+							<div class="lbl">In a project</div>
+							<div class="none">Almost none: just where Unsorted is</div>
+							<div class="full">Full: tasks, goals, docs, events</div>
+							<div class="light">Listed: up to 18 tasks, 20 docs</div>
+						</div>
+						<div class="zrow">
+							<div class="lbl">On one thing</div>
+							<div class="none">Almost none: just where Unsorted is</div>
+							<div class="full">Full: the whole project stays loaded</div>
+							<div class="full">Full: the task, or the doc's whole text</div>
+						</div>
+						<p class="sub" style="margin: 4px 0 0; font-size: 13px">
+							Today, zooming in keeps the whole project loaded, but the frame above it
+							shrinks to almost nothing: a project chat doesn't know your other
+							projects exist. A person chat is the odd one out: it carries the whole
+							Everything frame plus the person.
+						</p>
+					</div>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2>Questions for you</h2>
+				<p class="sub">
+					The shapes I'm least sure of. My recommendation is marked; push back on any of
+					them.
+				</p>
+				<div class="qs">
+					<div class="q">
+						<h3>1. Should agents become teammates?</h3>
+						<ol>
+							<li>
+								Not yet. Keep them as "DJ's Claude", working for one person and
+								limited to that person's access, but show them by name on the Team
+								list and in "who changed what".<span class="rec">Recommended</span>
+							</li>
+							<li>Make agents members you can invite and assign tasks to.</li>
+						</ol>
+						<p>
+							Option 1 keeps permissions simple. Option 2 is where "assign this to
+							Claude" eventually lands.
+						</p>
+					</div>
+					<div class="q">
+						<h3>2. In a shared project, what of your chat is shared?</h3>
+						<ol>
+							<li>
+								Your chat stays private. What it saves (tasks, docs, Thinking log
+								entries) is shared and signed with your name.<span class="rec"
+									>Recommended</span
+								>
+							</li>
+							<li>Only the owner's chats feed the Thinking log.</li>
+							<li>Chats about a shared project are visible to the team.</li>
+						</ol>
+					</div>
+					<div class="q">
+						<h3>3. What does "my plate" mean at Everything?</h3>
+						<ol>
+							<li>
+								Things assigned to you, plus unassigned things in projects you own.
+								Teammates' tasks show as "waiting on Jane".<span class="rec"
+									>Recommended</span
+								>
+							</li>
+							<li>Everything in every project you can open (today).</li>
+						</ol>
+					</div>
+					<div class="q">
+						<h3>4. Should chat see what agents are doing right now?</h3>
+						<ol>
+							<li>
+								Yes, read-only: "Your Claude is working on the launch post", and
+								what's waiting in your Inbox.<span class="rec">Recommended</span>
+							</li>
+							<li>No, agents stay on the live panel only.</li>
+						</ol>
+					</div>
+					<div class="q">
+						<h3>5. Where does a person (contact) live?</h3>
+						<ol>
+							<li>
+								At the top, beside projects, private to you. A project's People tab
+								opens "Sam, from Spring Launch".<span class="rec">Recommended</span>
+							</li>
+							<li>Inside each project they appear in.</li>
+						</ol>
+					</div>
+					<div class="q">
+						<h3>6. Does zooming or switching lens keep the conversation?</h3>
+						<ol>
+							<li>
+								Same conversation, a line marks the move.<span class="rec"
+									>Recommended</span
+								>
+							</li>
+							<li>Each move starts a fresh chat.</li>
+						</ol>
+					</div>
+				</div>
+			</section>
+		</div>
+
+		<script>
+			{
+				const esc = (s) =>
+					String(s).replace(
+						/[&<>"]/g,
+						(c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
+					);
+				// Pseudocode: lines starting with "+" are proposed, "✗" missing today, "//" plain notes.
+				const N = {
+					'everything.work': {
+						path: 'Everything · Work',
+						name: 'Everything (Workspace chat)',
+						s: 'o',
+						state: 'Works today',
+						code: `chat(EVERYTHING · Work)
+  rules          ← same in every chat: who it is, how to work,
+                   safety, dates, how to answer   // ~10.6k chars
+  projects       ← every project you can open: name, state,
+                   open and overdue counts, top goal, parent
+                   (full detail for the top 8)
+  attention      ← overdue + due in 7 days, all projects (≤16)
+                   upcoming in 30 days · changes in the last 7
+  unsorted       ← newest 8 loose notes and tasks (titles)
+                   + up to 4 "file these?" suggestions
+  recent_chats   ← last 8 conversations from 21 days, topic only
+  tools          = everything set (71), narrowed each turn
+  suggestions    = "What's pressing?" · "Where am I at?"
+                   · "Pick up where we left off"`
+					},
+					'everything.calendar': {
+						path: 'Everything · Calendar',
+						name: 'Calendar across projects',
+						s: 'n',
+						state: 'Missing: loads nothing',
+						code: `chat(EVERYTHING · Calendar)
+  rules
+✗ today: nothing else. Just "Reason about time, events,
+✗ and scheduling constraints." No events, no projects.
++ events         ← Google + BuildOS, 7 days back to 14 ahead,
++                  every project, each tagged with its project
++ dated_tasks    ← due or scheduled in the same window
++ your_hours     ← working hours + time zone
++ on_screen      ← the week you're viewing, and the event or
++                  task open in the side panel (by id)
++ projects       ← one line each (name + id), so "put it in
++                  Launch" resolves
+  tools          = calendar: list / get / create / update /
+                   delete (today) + task dates (today)
++                  + find_free_time
++                  + propose_schedule  // one card, approve many
++ playbook       = calendar_management, loaded up front
+  suggestions    = "What's on this week?" · "Find an hour for…"
+                   · "Block time for overdue tasks"`
+					},
+					'everything.brief': {
+						path: 'Everything · Brief',
+						name: 'Daily brief',
+						s: 'o',
+						state: 'Works: fixed today, not committed',
+						code: `chat(EVERYTHING · Brief)
+  rules
+  brief          ← today's brief, top half: Executive Brief,
+                   Start Here, Calendar, Attention Required…
+                   with every task link (ids)          // ≤9k chars
+  priorities     ← the brief's priority list (≤8)
+  project_index  ← one line per project it covers (name + id);
+                   the full write-up is read by tool
+  unsorted_id    // where a quick note goes
++ why            ← why each item ranked where it did
++ settings       ← what the brief covers, when it arrives
+  tools          = everything set
++                  + change_brief_settings
++                  + brief_feedback   // "this was wrong"
+  suggestions    = "Turn this into my plan for today"
+                   · "Why is this at the top?" · "What can wait?"`
+					},
+					'everything.people': {
+						path: 'Everything · People',
+						name: 'Everyone you know',
+						s: 'n',
+						state: 'Missing: no way to open it',
+						code: `chat(EVERYTHING · People)
+  rules
+✗ today: no button opens this chat.
++ people_index   ← who you know: name, kind, one-liner,
++                  how often and when last mentioned
++                  (top ~40 by recent mention)
++ orgs           ← companies with the people at them
++ needs_care     ← look-alikes to merge, thin entries
+  tools          = knowledge: search / query / get / record
+                   (today) + research (costs money, only when
+                   you ask, today)
++                  + propose_merge   // a card, like filing
+  suggestions    + "Who do I know at…" · "Who haven't I talked
++                  to lately?" · "Clean up duplicates"`
+					},
+					'top.person': {
+						path: 'Everything › one person',
+						name: 'One person or company',
+						s: 'p',
+						state: 'Partly: built, never proven live',
+						code: `chat(EVERYTHING › person x)
+  rules
+  frame          ← EVERYTHING · Work (projects, attention,
+                   recent chats)               // the whole thing
+  person         ← the entry: kind, one-liner, facts with
+                   their sources, look-alikes, every task and
+                   doc naming them (grouped by project), past
+                   research, what's still missing
+                   // placed after your message, rebuilt each
+                   // turn so new saves show
++ came_from      ← the project, when opened from its People tab
+  tools          = kept on: get / search / record / research
+                   knowledge, web search, web read
+  suggestions    + "Catch me up" · "Find more" · "Add a note"`
+					},
+					'top.event': {
+						path: 'Everything › one event',
+						name: 'One event (no project)',
+						s: 'n',
+						state: 'Missing: only in the opening sentence',
+						code: `chat(EVERYTHING › event e)
+  rules
+✗ today: Today's page opens a calendar chat whose first
+✗ message says "Let's talk about my 9am…". The event itself
+✗ is never loaded (and the calendar chat loads nothing).
+  frame          ← EVERYTHING · Calendar
++ event          ← title, time, attendees, notes, Google link,
++                  linked project or task (by id)
++ around_it      ← what's before and after it that day
+  tools          = calendar lens tools
+  suggestions    + "Prep me for this" · "Move it"
++                  · "What else is that day?"`
+					},
+					'top.unsorted': {
+						path: 'Everything › Unsorted',
+						name: 'Unsorted (loose notes and tasks)',
+						s: 'i',
+						state: 'Part of Everything, not its own chat',
+						code: `// Not its own chat today.
+// EVERYTHING · Work already loads the newest 8 loose items
+// and up to 4 filing suggestions, and files them with a card.
+// The Unsorted card's Brainbolt opens Everything chat.
+// Every project chat also carries the Unsorted id, so
+// "that's not for this project" has somewhere to go.`
+					},
+					'project.work': {
+						path: 'Project · Work',
+						name: 'Project chat',
+						s: 'o',
+						state: 'Works today',
+						code: `chat(PROJECT p · Work)
+  rules
+  project        ← name, state, description (≤320 chars),
+                   START HERE doc, members, primary goal
+  work           ← tasks ≤18 (overdue and due soon first),
+                   goals ≤12, milestones ≤12, plans ≤12,
+                   docs ≤20 + the doc tree, tables ≤40
+  attention      ← this project's overdue, due soon,
+                   upcoming 30 days, changes in 7 (≤12)
+  events         ← this project's events, 7 days back to
+                   14 ahead (≤16)
+  family         ← its parent and shared docs, or the
+                   sub-projects inside it
+  unsorted_id    // "not for this project" goes there
+  steward        ← the project's charter, if approved
+✗ other projects ← not loaded: it can't see your other
+✗                  projects without a tool call
+  tools          = project set (83), narrowed each turn
+                   + audit and forecast playbooks
+  suggestions    = "Summarize where this stands"
+                   · "Draft the next update" · "What should we do next?"`
+					},
+					'project.calendar': {
+						path: 'Project · Calendar',
+						name: 'This project’s calendar',
+						s: 'p',
+						state: 'Partly: sees events, no calendar mode',
+						code: `chat(PROJECT p · Calendar)
+  inherits PROJECT p · Work      // events are already there
++ events         ← wider: this project's events and dated
++                  tasks, 7 days back to 30 ahead
++ calendar       ← which Google calendar this project syncs to
++ busy_elsewhere ← your other projects' and Google events,
++                  as busy blocks only (no details)
++ on_screen      ← the item open in the project calendar
+  tools          = get / set project calendar (today)
++                  + find_free_time + propose_schedule
++ playbook       = calendar_management
+  suggestions    + "What's coming up here?"
++                  · "Schedule the next 3 tasks" · "Push what's slipping"`
+					},
+					'project.brief': {
+						path: 'Project · Brief',
+						name: 'This project’s brief',
+						s: 'n',
+						state: 'Missing: project briefs have no chat',
+						code: `chat(PROJECT p · Brief)
+  inherits PROJECT p · Work
++ brief          ← this project's latest brief write-up:
++                  status, recent changes, goals, blockers,
++                  next step
++ why            ← what it flagged and why
+  tools          + brief_feedback + leave_out_of_brief
+  suggestions    + "What changed?" · "Why is this blocked?"
++                  · "Do the next step"`
+					},
+					'project.people': {
+						path: 'Project · People',
+						name: 'People in this project',
+						s: 'p',
+						state: 'Partly: People tab chat drops the project',
+						code: `chat(PROJECT p · People)
+  inherits PROJECT p · Work
+✗ today: "Ask in chat" on a project's People tab opens
+✗ a person chat without the project.
++ people         ← everyone named in this project's tasks
++                  and docs, with where
++ teammates      ← who has access, and their roles
+  tools          = knowledge tools (today)
+                   // sharing tools ("invite Jane") later`
+					},
+					sub: {
+						path: 'Project › sub-project',
+						name: 'A sub-project',
+						s: 'o',
+						state: 'Works today',
+						code: `chat(PROJECT parent › child)
+  = PROJECT child · Work, plus:
+  family         ← "Part of parent": the parent's records
+                   are readable, its shared docs are listed
+                   (edits go through a card)
+  // The parent's own chat lists its sub-projects
+  // (name, state, next step) and can work in them.`
+					},
+					'item.task': {
+						path: 'Project › one task',
+						name: 'Task',
+						s: 'o',
+						state: 'Works today',
+						code: `chat(PROJECT p › task t)
+  inherits PROJECT p · Work       // whole project, in full
+  focus          ← the task: status, dates, priority,
+                   description (≤280), linked goal, plan, docs
+                   // "it" and "this" mean the task
+  suggestions    = "Tell me about t" · "What needs to happen
+                   next on t?" · "Update t"`
+					},
+					'item.doc': {
+						path: 'Project › one document',
+						name: 'Document',
+						s: 'o',
+						state: 'Works today',
+						code: `chat(PROJECT p › doc d)
+  inherits PROJECT p · Work
+  focus          ← the doc's whole text ("already loaded, don't
+                   read it again"), state, where it sits in the tree
+  suggestions    = "Tell me about d" · "What needs to happen
+                   next on d?" · "Update d"`
+					},
+					'item.other': {
+						path: 'Project › goal, plan, milestone, risk',
+						name: 'Goal, plan, milestone, risk',
+						s: 'o',
+						state: 'Works today',
+						code: `chat(PROJECT p › goal | plan | milestone | risk x)
+  inherits PROJECT p · Work
+  focus          ← the item and what's linked to it
+  // same pattern as a task; each is a focus type today`
+					},
+					'item.event': {
+						path: 'Project › one event',
+						name: 'Event',
+						s: 'n',
+						state: 'Missing: no "event" focus',
+						code: `chat(PROJECT p › event e)
+✗ today: "event" is not a thing chat can focus on
+✗ (focus types: task, goal, plan, document, milestone,
+✗ risk, requirement).
+  inherits PROJECT p · Calendar
++ focus          ← the event, and its task if it's a
++                  scheduled task
++ around_it      ← the rest of that day`
+					}
+				};
+				const lensKeys = ['Work', 'Calendar', 'Brief', 'People'];
+				const chips = (level) =>
+					`<div class="lenses">${lensKeys
+						.map((l) => {
+							const k = `${level}.${l.toLowerCase()}`;
+							return `<button class="chip" data-k="${k}" aria-pressed="false"><span class="dot ${N[k].s}"></span>${l}</button>`;
+						})
+						.join('')}</div>`;
+				const node = (k, desc, big) =>
+					`<button class="node${big ? ' big' : ''}" data-k="${k}" aria-pressed="false"><span class="nm"><span class="dot ${N[k].s}"></span>${esc(N[k].name)}</span>${desc ? `<span class="ds">${esc(desc)}</span>` : ''}</button>`;
+				document.getElementById('tree').innerHTML = `
+    <li>${node('everything.work', 'Across all your projects. Opens from the Workspace page header, Plan my day and History.', true)}${chips('everything')}
+      <ul>
+        <li><div class="group">Lives at the top, not inside one project</div></li>
+        <li>${node('top.person', 'From Knowledge, or a project’s People tab')}</li>
+        <li>${node('top.event', 'A Google event with no project, tapped on Today')}</li>
+        <li>${node('top.unsorted', '')}</li>
+        <li><div class="group">Zoom into one project</div></li>
+        <li>${node('project.work', 'Opens from the project’s Brainbolt', true)}${chips('project')}
+          <ul>
+            <li>${node('sub', 'Nested inside a parent project')}</li>
+            <li><div class="group">Zoom into one thing</div></li>
+            <li>${node('item.task', '')}</li>
+            <li>${node('item.doc', '')}</li>
+            <li>${node('item.other', '')}</li>
+            <li>${node('item.event', '')}</li>
+          </ul>
+        </li>
+      </ul>
+    </li>`;
+				const hl = (code) =>
+					esc(code)
+						.split('\n')
+						.map((line) => {
+							if (/^\+/.test(line)) return `<span class="add">${line}</span>`;
+							if (/^✗/.test(line)) return `<span class="miss">${line}</span>`;
+							if (/^\s+\S+\s+✗/.test(line))
+								return line.replace(/(✗.*)$/, '<span class="miss">$1</span>');
+							if (/^\s+\S+\s+✓/.test(line))
+								return line.replace(/(✓)/, '<span class="add">$1</span>');
+							return line
+								.replace(/(\/\/.*)$/, '<span class="c">$1</span>')
+								.replace(
+									/^(chat\(.*?\)|  inherits [^/]*|  = [^,]*)/,
+									'<span class="k">$1</span>'
+								);
+						})
+						.join('\n');
+				const ACTORS = [
+					{ k: 'you', label: 'You (owner)' },
+					{ k: 'edit', label: 'Teammate who can edit' },
+					{ k: 'view', label: 'Teammate, view only' },
+					{ k: 'agent', label: 'Your Claude (connector)' }
+				];
+				let actor = 'you';
+				const level = (k) =>
+					k.startsWith('everything') || k.startsWith('top')
+						? 'top'
+						: k.startsWith('item')
+							? 'thing'
+							: 'project';
+				function actorBlock(k) {
+					const lv = level(k);
+					const head = `  environment    ← "a proactive project assistant operating inside
+                   BuildOS, working for the signed-in user"
+                   + BuildOS is a project graph (goals, tasks, docs…)
++                  + the map: your Everything, projects, Unsorted,
++                    the brief, the Inbox, who your agents are`;
+					if (actor === 'agent') {
+						return `${head}
+// Agents don't use this chat. Your Claude reaches the same tree
+// through the connector: tools only, no preloaded context.
+  actor          ← the person who connected it (acts as them)
+  reach          ← ${lv === 'top' ? 'all your projects, or the ones you picked, + Unsorted' : 'this project if it is yours, or if the owner allows\n                   agents and you approved this connection'}
+${lv === 'top' ? '' : "  rules_here     ← in someone else's project: add tasks and docs,\n                   change only its own items, no deletes, 50 a day\n"}  status         ← one line "what I'm doing", per project only
+✗ ${lv === 'thing' ? 'no status on one task or doc' : "your in-app chat can't see this status"}`;
+					}
+					if (lv === 'top' && actor !== 'you') {
+						return `${head}
+// Everything always belongs to one person. A teammate sees
+// their own Everything, never yours. Your Unsorted and your
+// contacts are private (the database refuses to share them).`;
+					}
+					const base = `${head}
+  actor          ← your name + time zone`;
+					if (lv === 'top')
+						return `${base}\n  owns           = this Everything (always one person)`;
+					const role =
+						actor === 'you'
+							? 'you own this project'
+							: actor === 'edit'
+								? 'you can edit; Jane owns this project'
+								: 'you can view only; Jane owns this project';
+					let extra = `\n+ you_here       ← "${role}"\n✗ today: the Members line doesn't mark which one is you`;
+					if (actor === 'view')
+						extra += `\n+ tools          = read-only set\n✗ today: edit tools still load; saves fail with "view only"`;
+					if (actor === 'edit')
+						extra += `\n  privacy        // your chat is private to you\n✗ but its words are copied into the shared Thinking log,\n✗ unsigned (see "What breaks" below)`;
+					return base + extra;
+				}
+				const PEOPLE = {
+					top: `people_here:
+  you            ✓ name, time zone
+  shared_with_me ✗ projects others shared with you look like
+                   your own ("shared by Jane, you can edit" is dropped)
+  my_plate       ✗ overdue list includes teammates' tasks
+                   (no "assigned to you" filter)
+  my_agents      ✗ what your agents are doing now, Inbox waiting
+  invites        ✗ pending invites to projects
+  contacts       // private to you; loaded only in the People lens`,
+					project: `people_here:
+  members        ✓ names + roles (up to 8)
++ which_is_you   ✗ not marked
+  assignees      ✗ not loaded up front (only by reading a task)
+  changed_by     ✗ recent changes carry ids, not names
+  comments       ✗ chat can't read or post them
+  agents_here    ✗ "Jane's Claude is working on…"
+  named_people   ~ contacts named in the work (People lens);
+                   teammates see only public or project facts`,
+					thing: `people_here:
+  assignee       ✗ only by reading the task's details
+  changed_by     ✗ who last changed it, and when
+  comments       ✗ the thread on it
+  mentioned      ~ contacts linked to it
+  agent_on_it    ✗ status exists per project, not per task`
+				};
+				const peopleBlock = (k) => (k === 'top.unsorted' ? '' : PEOPLE[level(k)]);
+				document
+					.getElementById('actors')
+					.insertAdjacentHTML(
+						'beforeend',
+						ACTORS.map(
+							(a) =>
+								`<button class="chip" data-actor="${a.k}" aria-pressed="${a.k === actor}">${esc(a.label)}</button>`
+						).join('')
+					);
+				document.getElementById('actors').addEventListener('click', (e) => {
+					const b = e.target.closest('[data-actor]');
+					if (!b) return;
+					actor = b.dataset.actor;
+					document
+						.querySelectorAll('[data-actor]')
+						.forEach((x) =>
+							x.setAttribute('aria-pressed', String(x.dataset.actor === actor))
+						);
+					show(current);
+				});
+				let current = 'everything.work';
+				const pane = document.getElementById('pane');
+				function show(k) {
+					document
+						.querySelectorAll('[data-k]')
+						.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
+					const n = N[k];
+					current = k;
+					const pb = peopleBlock(k);
+					const full = `${n.code.split('\n')[0]}\n${actorBlock(k)}\n${n.code.split('\n').slice(1).join('\n')}${pb ? `\n\n${pb}` : ''}`;
+					pane.innerHTML = `<div class="path">${esc(n.path)} \u00b7 talking: ${esc(ACTORS.find((a) => a.k === actor).label)}</div><h3>${esc(n.name)}</h3><span class="state ${n.s === 'i' ? '' : n.s}"><span class="dot ${n.s}"></span>${esc(n.state)}</span><pre class="code">${hl(full)}</pre>
+      <div class="legend"><span><code>←</code> loaded before you type</span><span><code>=</code> tools, playbook, suggestions</span><span style="color:var(--ok)"><code>+</code> proposed</span><span style="color:var(--no)"><code>✗</code> missing today</span></div>`;
+				}
+				document.addEventListener('click', (e) => {
+					const b = e.target.closest('[data-k]');
+					if (b) show(b.dataset.k);
+				});
+				show('everything.work');
+				document.getElementById('rulecode').innerHTML = hl(`// one rule, every level
+context(who, where, lens) =
+    environment               // BuildOS: what it is, what the AI is
+  + rules                     // identical everywhere, ~10,600 chars
+  + who(where)                // you / teammate (edit, view) / agent:
+                              //   name, role here, what it may change
+  + frame(parent of where)    // light: names + ids, enough to place it
+  + detail(where)             // full: what you're looking at
+  + people(where)             // who's involved at this level
+  + lens(where)               // extra loads, tools, playbook, suggestions
+tools = lens tools ∩ what who may do here
+
+zoom in   → where = child   // parent shrinks to the frame
+zoom out  → where = parent  // child shrinks to one line
+lens      → same where, swap the lens block
+
+// where ∈ EVERYTHING | PROJECT p (› child) | thing in p | person | event
+// lens  ∈ Work (default) | Calendar | Brief | People
+// who comes from the sign-in; where and lens are fields from
+// the page, never guessed from your words`);
+			}
+		</script>
+	</body>
+</html>

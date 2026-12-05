@@ -57,6 +57,21 @@ describe('OAuth connector helpers', () => {
 		);
 	});
 
+	it('lets a read/write connection build plan structure and link records', () => {
+		expect(BUILDOS_OAUTH_READ_WRITE_OPS).toEqual(
+			expect.arrayContaining([
+				'onto.goal.create',
+				'onto.plan.create',
+				'onto.milestone.create',
+				'onto.risk.create',
+				'onto.edge.link',
+				'onto.edge.unlink'
+			])
+		);
+		// Paid research stays user-only.
+		expect(BUILDOS_OAUTH_READ_WRITE_OPS).not.toContain('knowledge.enrich');
+	});
+
 	it('rejects unsupported OAuth scopes', () => {
 		expect(() => parseOAuthScopes('buildos.delete')).toThrow(OAuthConnectorError);
 	});

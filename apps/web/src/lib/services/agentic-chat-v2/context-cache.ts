@@ -21,7 +21,11 @@ export const FASTCHAT_CONTEXT_CACHE_TTL_MS = 2 * 60 * 1000;
 // conversations and the Workspace shelf). An older snapshot would open Workspace
 // chat without them until it expired.
 // 9: child project entries carry their actor-specific write capability.
-export const FASTCHAT_CONTEXT_CACHE_VERSION = 9;
+// 10 (2026-12-04, chat hierarchy review): calendar snapshots carry the Everything
+// context and a `calendar_view`; project snapshots carry `viewer` and
+// `other_projects`; global snapshots carry `shared_projects`. An older calendar
+// snapshot holds only the Workspace id, so the chat would open blind until it expired.
+export const FASTCHAT_CONTEXT_CACHE_VERSION = 10;
 
 export type FastChatPromptContextSnapshot = {
 	contextType: ChatContextType;

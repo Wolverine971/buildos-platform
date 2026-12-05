@@ -316,7 +316,9 @@ describe('calendar side-effect switch and receipt', () => {
 
 	it("archiving with the app's calendar rule passes the choices, and 'none' keeps every event", async () => {
 		const syncTaskEvents = vi.fn(async () => ({ events: [], removed_event_count: 1 }));
-		const outcomes = [{ event_id: 'e1', title: 'Block', outcome: 'removed_from_your_calendar' }];
+		const outcomes = [
+			{ event_id: 'e1', title: 'Block', outcome: 'removed_from_your_calendar' }
+		];
 		const archiveTaskEvents = vi.fn(async () => outcomes);
 		const EVENT = '11111111-1111-4111-8111-111111111111';
 		const archived = {
@@ -364,7 +366,11 @@ describe('calendar side-effect switch and receipt', () => {
 		const receipt = await syncUpdatedTaskSideEffects(
 			baseParams({
 				context: { userId: 'user-1', taskSync: { syncTaskEvents, restoreTaskEvents } },
-				existingTask: { id: 'task-1', state_key: 'todo', archived_at: '2026-12-04T12:00:00Z' },
+				existingTask: {
+					id: 'task-1',
+					state_key: 'todo',
+					archived_at: '2026-12-04T12:00:00Z'
+				},
 				updatedTask: { id: 'task-1', state_key: 'todo', archived_at: null },
 				changedArgs: { archived: false }
 			}) as never

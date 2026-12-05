@@ -449,3 +449,76 @@ describe('overview-helper', () => {
 		expect(payload.upcoming_events?.[0]?.id).toBe('event-1');
 	});
 });
+
+describe('who made a recent change', () => {
+	const project = {
+		id: 'proj-1',
+		name: 'Launch Alpha',
+		state_key: 'active',
+		updated_at: '2026-12-04T00:00:00.000Z'
+	};
+	const members = [
+		{
+			id: 'm-1',
+			project_id: 'proj-1',
+			actor_id: 'actor-dj',
+			role_key: 'owner',
+			access: 'admin',
+			actor: { id: 'actor-dj', user_id: 'user-dj', name: 'DJ' }
+		},
+		{
+			id: 'm-2',
+			project_id: 'proj-1',
+			actor_id: 'actor-jane',
+			role_key: 'editor',
+			access: 'write',
+			actor: { id: 'actor-jane', user_id: 'user-jane', name: 'Jane' }
+		}
+	];
+	const log = (extra: Record<string, unknown>, minute: number) => ({
+		project_id: 'proj-1',
+		entity_type: 'task',
+		entity_id: `task-${minute}`,
+		action: 'updated',
+		created_at: `2026-12-04T10:${String(minute).padStart(2, '0')}:00.000Z`,
+		changed_by: 'user-jane',
+		change_source: 'agent_call',
+		after_data: { title: `Task ${minute}` },
+		...extra
+	});
+
+	it('gives the chat a name and what the change came through, not just ids', () => {
+		const payload = buildProjectOverviewPayload({
+			now: new Date('2026-12-04T12:00:00.000Z'),
+			project,
+			tasks: [],
+			milestones: [],
+			risks: [],
+			events: [],
+			members,
+			currentActorId: 'actor-dj',
+			projectLogs: [
+				log({ change_channel: 'chat', chat_session_id: 'chat-1' }, 50),
+				log({ change_channel: 'agent_run', agent_run_id: 'run-1' }, 30),
+				log({ change_channel: 'buildos', changed_by: 'user-dj' }, 20),
+				log({ change_source: 'api', changed_by: 'user-dj' }, 10),
+				// Someone who is no longer a member: no name to say, the id still tells.
+				log({ change_source: 'api', changed_by: 'user-gone' }, 5)
+			]
+		} as never);
+		const activity = (payload.recent_activity ?? []).map((entry) => [
+			entry.changed_by_label,
+			entry.changed_through,
+			entry.changed_by_is_current_user
+		]);
+		expect(activity).toEqual([
+			['Jane via BuildOS chat', 'chat', false],
+			["Jane's background run", 'agent_run', false],
+			['BuildOS', 'buildos', true],
+			['DJ', 'person', true],
+			[null, 'person', undefined]
+		]);
+		// The chat session a teammate used never reaches the tool result.
+		expect(JSON.stringify(payload.recent_activity)).not.toContain('chat-1');
+	});
+});

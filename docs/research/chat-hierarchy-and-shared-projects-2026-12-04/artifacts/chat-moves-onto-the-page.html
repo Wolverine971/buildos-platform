@@ -1,0 +1,350 @@
+<!-- docs/research/chat-hierarchy-and-shared-projects-2026-12-04/artifacts/chat-moves-onto-the-page.html -->
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Chat moves onto the page</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+			rel="stylesheet"
+		/>
+		<style>
+			/* VOICE: plain product review, screenshots first, a line of words each.
+   IDEA: a contact sheet: numbered frames you can point at in feedback.
+   PICTURE: the real screens, large, with the bolt circled.
+   COLOUR and TYPE: BuildOS paper and ink with its orange accent; Inter.
+   LAYOUT: one band per page (Workspace, project, Today, History), desktop wide + phone narrow side by side. */
+			:root {
+				color-scheme: light dark;
+				--bg: light-dark(#f6f4ef, #161513);
+				--card: light-dark(#fffdf8, #201f1c);
+				--ink: light-dark(#1b1a17, #ece9e2);
+				--mute: light-dark(#6b675e, #a19c91);
+				--line: light-dark(#e2ddd2, #34322d);
+				--acc: #c0581b;
+			}
+			:root[data-theme='light'] {
+				color-scheme: light;
+			}
+			:root[data-theme='dark'] {
+				color-scheme: dark;
+			}
+			* {
+				box-sizing: border-box;
+				min-width: 0;
+			}
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--ink);
+				font:
+					16px/1.55 Inter,
+					system-ui,
+					sans-serif;
+				overflow-x: clip;
+			}
+			.band {
+				padding: clamp(24px, 4vw, 56px) max(5vw, 16px);
+				max-width: 1320px;
+				margin: 0 auto;
+			}
+			h1 {
+				font-size: clamp(30px, 4vw, 46px);
+				line-height: 1.05;
+				margin: 0 0 12px;
+				text-wrap: balance;
+				font-weight: 700;
+			}
+			.lede {
+				max-width: 66ch;
+				color: var(--mute);
+				margin: 0;
+			}
+			.lede b {
+				color: var(--ink);
+				font-weight: 600;
+			}
+			h2 {
+				font-size: 22px;
+				margin: 0 0 4px;
+				font-weight: 600;
+				display: flex;
+				gap: 10px;
+				align-items: baseline;
+			}
+			h2 .n {
+				font-size: 13px;
+				color: #fff;
+				background: var(--acc);
+				border-radius: 999px;
+				padding: 1px 9px;
+				font-weight: 600;
+			}
+			.sec {
+				border-top: 1px solid var(--line);
+				padding-top: 28px;
+				margin-top: 28px;
+			}
+			.sec p.what {
+				margin: 0 0 16px;
+				color: var(--mute);
+				max-width: 70ch;
+			}
+			.row {
+				display: grid;
+				grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr);
+				gap: 18px;
+				align-items: start;
+			}
+			.row.one {
+				grid-template-columns: minmax(0, 1fr);
+			}
+			.row.two {
+				grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			}
+			figure {
+				margin: 0;
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 10px;
+			}
+			figure img {
+				display: block;
+				width: 100%;
+				height: auto;
+				border-radius: 8px;
+				cursor: zoom-in;
+			}
+			figcaption {
+				font-size: 13px;
+				color: var(--mute);
+				padding: 8px 4px 2px;
+			}
+			figcaption b {
+				color: var(--ink);
+				font-weight: 600;
+			}
+			.notes {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+				gap: 14px;
+				margin-top: 8px;
+			}
+			.note {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 16px 18px;
+			}
+			.note h3 {
+				margin: 0 0 6px;
+				font-size: 16px;
+			}
+			.note p {
+				margin: 0;
+				color: var(--mute);
+				font-size: 15px;
+			}
+			dialog {
+				border: 0;
+				padding: 0;
+				background: transparent;
+				max-width: 96vw;
+				max-height: 94vh;
+			}
+			dialog img {
+				max-width: 96vw;
+				max-height: 94vh;
+				border-radius: 10px;
+				display: block;
+			}
+			dialog::backdrop {
+				background: rgb(0 0 0/0.7);
+			}
+			@media (max-width: 760px) {
+				.row,
+				.row.two {
+					grid-template-columns: minmax(0, 1fr);
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div class="band">
+			<h1>The chat button moved out of the top bar and onto each page</h1>
+			<p class="lede">
+				The Brainbolt in the top bar is gone. Each page now has its own bolt, and it opens a
+				chat about <b>what that page shows</b>: your Workspace, the project you have open,
+				your day, or an old chat. Real screens from the test account, wide and on an iPhone.
+				Click any shot to enlarge.
+			</p>
+
+			<section class="sec">
+				<h2><span class="n">1</span> Workspace page</h2>
+				<p class="what">
+					A "Workspace chat" button sits beside Calendar and New project (on phones it's
+					just the bolt). It opens the usual "What do you want to talk about?" chat about
+					your whole Workspace. While a project is open, this button steps aside and the
+					project's own bolt takes over.
+				</p>
+				<div class="row">
+					<figure>
+						<img
+							src="wide-1-projects.jpg"
+							alt="Workspace page on desktop with the Workspace chat button in the header"
+						/>
+						<figcaption>
+							<b>1a</b> Desktop: top bar has no chat button; "Workspace chat" is in
+							the page header
+						</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="phone-1-projects.jpg"
+							alt="Workspace page on a phone with the bolt beside Calendar and New"
+						/>
+						<figcaption><b>1b</b> Phone: bolt beside Calendar and New</figcaption>
+					</figure>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2><span class="n">2</span> A project, opened in the Workspace</h2>
+				<p class="what">
+					The project's own bolt (it was already on desktop) opens a chat about that
+					project only. On phones it used to be hidden because the top bar had one, so it
+					now shows there too. To make room, the project's name gets its own full-width
+					line under the icons on phones (same header height; before, the name was
+					squeezed to about "ZZ Laun…").
+				</p>
+				<div class="row">
+					<figure>
+						<img
+							src="wide-3-project-card.jpg"
+							alt="Project open on desktop with the bolt next to Collapse"
+						/>
+						<figcaption>
+							<b>2a</b> Desktop: bolt beside Collapse; the Workspace button is gone
+							while a project is open
+						</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="phone-3-project-card.jpg"
+							alt="Project open on a phone with the bolt in the icon row and the name below"
+						/>
+						<figcaption>
+							<b>2b</b> Phone: bolt on the icon row, name on its own line
+						</figcaption>
+					</figure>
+				</div>
+				<div class="row one" style="margin-top: 18px">
+					<figure>
+						<img
+							src="wide-4-project-chat.jpg"
+							alt="Project chat open about ZZ Launch plan"
+						/>
+						<figcaption>
+							<b>2c</b> Clicking the project's bolt: "All of ZZ Launch plan, ask about
+							ZZ Launch plan…"
+						</figcaption>
+					</figure>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2><span class="n">3</span> Today: Plan my day</h2>
+				<p class="what">
+					"Plan my day" now carries the Brainbolt in place of the speech-bubble icon. Same
+					day chat as before.
+				</p>
+				<div class="row">
+					<figure>
+						<img src="wide-5-today.jpg" alt="Today page with the bolt on Plan my day" />
+						<figcaption><b>3a</b> Desktop</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="phone-5-today.jpg"
+							alt="Today page on a phone with the bolt on Plan my day"
+						/>
+						<figcaption><b>3b</b> Phone</figcaption>
+					</figure>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2><span class="n">4</span> History</h2>
+				<p class="what">
+					Every tile has a grey, faded bolt in its bottom-right corner. Hover a tile (or
+					tab to it) and the bolt turns full color. On phones it stays grey, since there's
+					no hover.
+				</p>
+				<div class="row">
+					<figure>
+						<img
+							src="wide-7-history-hover.jpg"
+							alt="History page, first tile hovered with a colored bolt, others grey"
+						/>
+						<figcaption>
+							<b>4a</b> Desktop: pointer on "Planning the week", its bolt is in color,
+							the rest are grey
+						</figcaption>
+					</figure>
+					<figure>
+						<img
+							src="phone-6-history.jpg"
+							alt="History on a phone with grey bolts on each tile"
+						/>
+						<figcaption><b>4b</b> Phone</figcaption>
+					</figure>
+				</div>
+			</section>
+
+			<section class="sec">
+				<h2><span class="n">5</span> What else changed</h2>
+				<div class="notes">
+					<div class="note">
+						<h3>"Agents working" still shows</h3>
+						<p>
+							That count used to ride on the chat button. The AI Inbox button already
+							shows the same dot, so nothing is lost.
+						</p>
+					</div>
+					<div class="note">
+						<h3>Minimized chats still come back</h3>
+						<p>
+							A minimized chat about the same project or Workspace reopens instead of
+							starting a new one, same as before.
+						</p>
+					</div>
+					<div class="note">
+						<h3>Pages with no chat button now</h3>
+						<p>
+							Knowledge, Calendar, Briefs and People have no bolt yet. Each one is a
+							one-line add if you want them.
+						</p>
+					</div>
+				</div>
+			</section>
+		</div>
+		<dialog id="zoom"><img alt="" /></dialog>
+		<script>
+			{
+				const d = document.getElementById('zoom'),
+					zi = d.querySelector('img');
+				document.querySelectorAll('figure img').forEach((img) =>
+					img.addEventListener('click', () => {
+						zi.src = img.src;
+						zi.alt = img.alt;
+						d.showModal();
+					})
+				);
+				d.addEventListener('click', () => d.close());
+			}
+		</script>
+	</body>
+</html>

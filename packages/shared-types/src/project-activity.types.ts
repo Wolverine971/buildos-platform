@@ -92,6 +92,140 @@ export type ProjectLogChangeSource =
 	| 'link_filer';
 
 /**
+ * Who a change came through. Stored on the row (`change_channel`) since 2026-12-04.
+ * Before that, chat, connector, background-run and BuildOS's own changes all carried
+ * change_source 'agent_call' and every reader guessed the difference its own way.
+ */
+export type ProjectLogChangeChannel =
+	/** The person, by hand in the app. */
+	| 'person'
+	/** The person's in-app chat. */
+	| 'chat'
+	/** The person's connected agent (Claude, ChatGPT, Codex). */
+	| 'connector'
+	/** A background agent run the person started, or its Inbox approval. */
+	| 'agent_run'
+	/** BuildOS's own workers (auto-filing, cleanup, freshness). */
+	| 'buildos';
+
+export const PROJECT_LOG_CHANGE_CHANNELS: readonly ProjectLogChangeChannel[] = [
+	'person',
+	'chat',
+	'connector',
+	'agent_run',
+	'buildos'
+];
+
+/** The columns of a log row that say who a change came through. */
+export type ProjectLogChannelFields = {
+	change_channel?: string | null;
+	change_source?: string | null;
+	chat_session_id?: string | null;
+	external_agent_caller_id?: string | null;
+	agent_run_id?: string | null;
+};
+
+function storedProjectLogChannel(value: unknown): ProjectLogChangeChannel | null {
+	return typeof value === 'string' &&
+		(PROJECT_LOG_CHANGE_CHANNELS as readonly string[]).includes(value)
+		? (value as ProjectLogChangeChannel)
+		: null;
+}
+
+/**
+ * The channel for a change, from what is known about it. Writers use it to fill
+ * `change_channel`; readers use it for rows that have none. The stored value wins.
+ * Null when nothing tells: an 'agent_call' with no run, agent or chat id.
+ *
+ * Order matters: BuildOS's auto-filing keeps the chat session that triggered it, and
+ * a connector write can carry a chat id, so the more specific ids are read first.
+ */
+export function inferProjectLogChannel(row: ProjectLogChannelFields): ProjectLogChangeChannel | null {
+	const stored = storedProjectLogChannel(row.change_channel);
+	if (stored) return stored;
+	if (row.agent_run_id) return 'agent_run';
+	if (row.external_agent_caller_id) return 'connector';
+	if (row.change_source === 'link_filer') return 'buildos';
+	if (row.chat_session_id || row.change_source === 'chat') return 'chat';
+	if (
+		row.change_source === 'form' ||
+		row.change_source === 'api' ||
+		row.change_source === 'brain_dump'
+	) {
+		return 'person';
+	}
+	return null;
+}
+
+/**
+ * A row's channel for display. `agent` is an old 'agent_call' row that recorded no
+ * id (some agent acting for the person, which one is not known); `unknown` is a row
+ * with no source at all.
+ */
+export type ProjectLogChannelRead = ProjectLogChangeChannel | 'agent' | 'unknown';
+
+export function readProjectLogChannel(row: ProjectLogChannelFields): ProjectLogChannelRead {
+	return inferProjectLogChannel(row) ?? (row.change_source === 'agent_call' ? 'agent' : 'unknown');
+}
+
+/**
+ * The short "through what" note for a change, or null when the person's name says it
+ * all. One wording for every screen. `label` stands alone ("Background run"); `via`
+ * reads after the word via ("via a background run").
+ */
+export function projectLogChannelNote(
+	row: ProjectLogChannelFields,
+	options: { agentName?: string | null; form?: 'label' | 'via' } = {}
+): string | null {
+	const via = options.form === 'via';
+	switch (readProjectLogChannel(row)) {
+		case 'chat':
+			return 'BuildOS chat';
+		case 'connector':
+			return options.agentName?.trim() || (via ? 'a connected agent' : 'Connected agent');
+		case 'agent_run':
+			return via ? 'a background run' : 'Background run';
+		case 'buildos':
+			return 'BuildOS';
+		case 'agent':
+			return via ? 'an agent' : 'An agent';
+		case 'person':
+			if (row.change_source !== 'brain_dump') return null;
+			return via ? 'brain dump' : 'Brain dump';
+		default:
+			return null;
+	}
+}
+
+/**
+ * One line for who made a change: "Jane", "Jane via BuildOS chat", "Jane's Claude",
+ * "Jane's background run", "BuildOS". Agents always act for a person, so the person
+ * is named with them. Pass "You" as the name for the viewer's own changes.
+ */
+export function projectLogAuthorLabel(
+	row: ProjectLogChannelFields,
+	personName: string | null | undefined,
+	agentName?: string | null
+): string {
+	const channel = readProjectLogChannel(row);
+	if (channel === 'buildos') return 'BuildOS';
+	const name = personName?.trim() || 'Someone';
+	const possessive = name === 'You' ? 'Your' : `${name}'s`;
+	switch (channel) {
+		case 'chat':
+			return `${name} via BuildOS chat`;
+		case 'connector':
+			return `${possessive} ${agentName?.trim() || 'connected agent'}`;
+		case 'agent_run':
+			return `${possessive} background run`;
+		case 'agent':
+			return `${possessive} agent`;
+		default:
+			return name;
+	}
+}
+
+/**
  * Who generated the next step
  */
 export type NextStepSource = 'ai' | 'user';
@@ -118,6 +252,8 @@ export interface ProjectLogEntry {
 	external_agent_caller_id?: string | null;
 	agent_call_session_id?: string | null;
 	change_source: ProjectLogChangeSource | null;
+	change_channel?: ProjectLogChangeChannel | null;
+	agent_run_id?: string | null;
 	chat_session_id: string | null;
 	created_at: string;
 }
@@ -137,6 +273,8 @@ export interface ProjectLogInsert {
 	external_agent_caller_id?: string | null;
 	agent_call_session_id?: string | null;
 	change_source?: ProjectLogChangeSource | null;
+	change_channel?: ProjectLogChangeChannel | null;
+	agent_run_id?: string | null;
 	chat_session_id?: string | null;
 }
 

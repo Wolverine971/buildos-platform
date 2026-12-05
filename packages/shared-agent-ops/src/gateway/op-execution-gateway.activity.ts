@@ -73,13 +73,22 @@ function syncedReceipt(result: unknown): GatewayCalendarSyncReceipt {
 export function getExternalAgentActivityContext(
 	context: ToolExecutionContext
 ): ActivityLogActorContext | undefined {
-	if (!context.callerId && !context.callSessionId) {
+	if (
+		!context.callerId &&
+		!context.callSessionId &&
+		!context.agentRunId &&
+		!context.changeChannel
+	) {
 		return undefined;
 	}
 
 	return {
 		externalAgentCallerId: context.callerId ?? null,
-		agentCallSessionId: context.callSessionId ?? null
+		agentCallSessionId: context.callSessionId ?? null,
+		// Who the change came through (2026-12-04): the run it belongs to, and the
+		// channel a worker or a person's click names outright.
+		agentRunId: context.agentRunId ?? null,
+		changeChannel: context.changeChannel ?? null
 	};
 }
 

@@ -14,7 +14,10 @@ import {
 	loadVisibleProjects
 } from './op-execution-gateway.access';
 import { assertValidId } from './op-execution-gateway.ids';
-import { applyArchivedFilter, ARCHIVES_WITH_DELETED_AT } from './op-execution-gateway.normalization';
+import {
+	applyArchivedFilter,
+	ARCHIVES_WITH_DELETED_AT
+} from './op-execution-gateway.normalization';
 import { ExternalToolGatewayError } from './op-execution-gateway.responses';
 import type { ToolExecutionContext } from './op-execution-gateway.types';
 

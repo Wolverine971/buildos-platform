@@ -51,6 +51,8 @@ export interface AgentOpContext {
 	 * review-before-commit runs (review_required).
 	 */
 	mutationMode?: AgentRunMutationMode;
+	/** The run's id, stored on each change it makes so "who did this" can name the run. */
+	agentRunId?: string;
 	/** Optional runtime capability for calendar reads/writes in Agent Runs. */
 	calendar?: CalendarPort;
 	/** Optional, worker-only web research capability. */
@@ -282,7 +284,8 @@ async function executeWriteOp(
 		scope,
 		op,
 		args,
-		calendar: ctx.calendar
+		calendar: ctx.calendar,
+		agentRunId: ctx.agentRunId
 	});
 
 	if (result.ok) {

@@ -3,6 +3,7 @@
 // ChatGPT...), whose agent it is, and the name its owner gave the connection.
 // Shared by the project change history and the per-item history so both say
 // "Your Codex (Codex-all-projects) added" instead of "via agent call".
+import { projectLogChannelNote } from '@buildos/shared-types';
 import { agentDisplayName } from '$lib/server/project-team.service';
 
 export interface AgentCallerRow {
@@ -136,18 +137,17 @@ export async function loadAgentAttributions(
 
 /**
  * The "via ..." note for a log row, or null when the actor already says it all.
- * BuildOS's own chat writes through the agent gateway and gets stamped
- * `agent_call`; its chat session id is what tells it apart from an outside agent.
+ * The wording and the rule for who a change came through are shared by every
+ * screen (projectLogChannelNote, 2026-12-04).
  */
 export function logSourceLabel(log: {
 	change_source: string | null;
+	change_channel?: string | null;
+	agent_run_id?: string | null;
 	chat_session_id?: string | null;
 	external_agent_caller_id?: string | null;
 }): string | null {
+	// A named connected agent is shown as the actor itself.
 	if (log.external_agent_caller_id) return null;
-	if (log.change_source === 'link_filer') return 'BuildOS';
-	if (log.chat_session_id || log.change_source === 'chat') return 'BuildOS chat';
-	if (log.change_source === 'brain_dump') return 'brain dump';
-	if (log.change_source === 'agent_call') return 'an unnamed agent';
-	return null;
+	return projectLogChannelNote(log, { form: 'via' });
 }

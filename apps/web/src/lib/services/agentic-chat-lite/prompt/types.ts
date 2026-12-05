@@ -47,6 +47,10 @@ export type LitePromptSectionId =
 	| 'project_family'
 	// The brief a brief chat was opened from (daily-brief-section.ts).
 	| 'daily_brief'
+	// A calendar chat's events, and who the chat is working for: role in a shared
+	// project, other projects by name, projects someone else owns (scope-sections.ts).
+	| 'calendar_view'
+	| 'viewer_scope'
 	| 'current_time'
 	| 'tool_surface_dynamic'
 	| 'final_response_contract'

@@ -293,7 +293,9 @@ async function runUndoStep(params: {
 			write_project_ids: [projectId]
 		},
 		op: 'onto.task.update',
-		args: { task_id: step.taskId, archived: false, calendar_sync: 'none' }
+		args: { task_id: step.taskId, archived: false, calendar_sync: 'none' },
+		// The person clicked Undo.
+		changeChannel: 'person'
 	});
 	return result.ok
 		? { ok: true }

@@ -40,6 +40,7 @@ import {
 	latestSavedChanges
 } from './capturePrompts';
 import type {
+	CheckpointAudience,
 	CheckpointCapturePorts,
 	CheckpointDocument,
 	CheckpointRecord,
@@ -96,6 +97,95 @@ export class CheckpointConflictError extends Error {
 		super(`Document ${documentId} changed during checkpoint capture`);
 		this.name = 'CheckpointConflictError';
 	}
+}
+
+/** An active member row, with the kind of its actor when the read returned it. */
+export type CheckpointMemberRow = {
+	actor_id: string;
+	role_key: string;
+	/** 'human' or 'agent'; null when unknown, which counts as a person. */
+	kind?: string | null;
+};
+
+/**
+ * Who else can read this project's documents, from the chatting person's side. Chats are
+ * private per person; a shared project's documents are not.
+ * - Shared: another person is on the project. That is any active member who is not the chatter,
+ *   or the creator when the chatter did not create it (a creator can always read their project,
+ *   with or without a member row).
+ * - Only people count. A member row can belong to an agent actor (the owner row of a project
+ *   an agent created, for one), and an agent is not a teammate who reads the documents. An
+ *   actor of unknown kind counts as a person.
+ * - Owner: the chatter created the project or is an active member with the owner role.
+ */
+export function checkpointAudience(params: {
+	/** The chatting person's actor. */
+	actorId: string;
+	createdBy: string | null | undefined;
+	/** Active members only (removed_at is null). */
+	members: ReadonlyArray<CheckpointMemberRow>;
+}): CheckpointAudience {
+	const creator = params.createdBy === params.actorId;
+	const agents = new Set(
+		params.members.filter((member) => member.kind === 'agent').map((member) => member.actor_id)
+	);
+	const anotherPerson = (actorId: string | null | undefined) =>
+		actorId !== params.actorId && !(actorId && agents.has(actorId));
+	const shared =
+		anotherPerson(params.createdBy) ||
+		params.members.some((member) => anotherPerson(member.actor_id));
+	if (!shared) return 'solo';
+	const owner =
+		creator ||
+		params.members.some(
+			(member) => member.actor_id === params.actorId && member.role_key === 'owner'
+		);
+	return owner ? 'shared_owner' : 'shared_teammate';
+}
+
+/**
+ * Reads the project's active members and decides the audience, or null when the member list
+ * cannot be read. The caller then writes nothing and leaves the chat for the next sweep.
+ */
+async function loadCheckpointAudience(params: {
+	projectId: string;
+	actorId: string;
+	createdBy: string | null | undefined;
+}): Promise<CheckpointAudience | null> {
+	let failure: string;
+	try {
+		const { data, error } = await supabase
+			.from('onto_project_members')
+			.select(
+				'actor_id, role_key, actor:onto_actors!onto_project_members_actor_id_fkey(kind)'
+			)
+			.eq('project_id', params.projectId)
+			.is('removed_at', null);
+		if (!error) {
+			return checkpointAudience({
+				actorId: params.actorId,
+				createdBy: params.createdBy,
+				members: (
+					(data ?? []) as Array<{ actor_id: string; role_key: string; actor: unknown }>
+				).map((row) => {
+					const actor = asRecord(Array.isArray(row.actor) ? row.actor[0] : row.actor);
+					return {
+						actor_id: row.actor_id,
+						role_key: row.role_key,
+						kind: typeof actor?.kind === 'string' ? actor.kind : null
+					};
+				})
+			});
+		}
+		failure = error.message;
+	} catch (error) {
+		failure = error instanceof Error ? error.message : String(error);
+	}
+	console.warn(
+		`⚠️ Checkpoint capture could not read the members of project ${params.projectId}; writing nothing and leaving the chat for the next sweep:`,
+		failure
+	);
+	return null;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -244,6 +334,27 @@ export function createSupabaseCheckpointPorts(options?: {
 	knowledge?: Partial<Pick<ChatKnowledgePorts, 'decider' | 'resolveIdentity'>>;
 }): CheckpointCapturePorts {
 	const watermarks = new Map<string, { at: string | null }>();
+	// What loadProject decided for each chat and project, checked again at every document write.
+	const audiences = new Map<string, CheckpointAudience>();
+	const audienceKey = (session: { id: string; projectId: string }) =>
+		`${session.id}:${session.projectId}`;
+	/**
+	 * Last check before a document write. A shared project's thinking log is never written, and
+	 * its START HERE only from the owner's chat. No audience on record means no write.
+	 */
+	function assertMayWrite(
+		session: { id: string; projectId: string },
+		document: 'thinking log' | 'START HERE'
+	): void {
+		const audience = audiences.get(audienceKey(session));
+		const allowed =
+			audience === 'solo' || (audience === 'shared_owner' && document === 'START HERE');
+		if (!allowed) {
+			throw new Error(
+				`Checkpoint capture may not write the ${document} of project ${session.projectId} (audience: ${audience ?? 'not loaded'})`
+			);
+		}
+	}
 	const completeJson =
 		options?.completeJson ?? createCheckpointCompleteJson({ signal: options?.signal });
 
@@ -428,7 +539,7 @@ export function createSupabaseCheckpointPorts(options?: {
 		async loadProject(session) {
 			const { data: project, error } = await supabase
 				.from('onto_projects')
-				.select('id, name, description, created_at')
+				.select('id, name, description, created_at, created_by')
 				.eq('id', session.projectId)
 				// The Workspace holds loose items and has no START HERE: never capture into it.
 				.eq('kind', 'project')
@@ -437,6 +548,20 @@ export function createSupabaseCheckpointPorts(options?: {
 			if (error) throw error;
 			if (!project) return null;
 			const actorId = await ensureActorId(supabase, session.userId);
+			// Decided before any document is read or created, so a teammate's chat in a shared
+			// project touches neither. Global chats attributed to a project come through here too.
+			const audience = await loadCheckpointAudience({
+				projectId: session.projectId,
+				actorId,
+				createdBy: project.created_by
+			});
+			if (!audience) {
+				// No audience on record, so the document writes below refuse too.
+				audiences.delete(audienceKey(session));
+				return { audience: 'unknown' };
+			}
+			audiences.set(audienceKey(session), audience);
+			if (audience === 'shared_teammate') return { audience };
 			const [ensured, timezone, thinkingLog, entities] = await Promise.all([
 				ensureProjectStartHereDocument({
 					supabase,
@@ -446,21 +571,25 @@ export function createSupabaseCheckpointPorts(options?: {
 					projectDescription: project.description ?? null
 				}),
 				resolveUserCivilTimezone(supabase, session.userId),
-				supabase
-					.from('onto_documents')
-					.select('id, content, updated_at')
-					.eq('project_id', session.projectId)
-					.eq('type_key', THINKING_LOG_TYPE_KEY)
-					.is('deleted_at', null)
-					.order('created_at', { ascending: true })
-					.limit(1)
-					.maybeSingle(),
+				// A shared project's thinking log is never written, so it is not read either.
+				audience === 'solo'
+					? supabase
+							.from('onto_documents')
+							.select('id, content, updated_at')
+							.eq('project_id', session.projectId)
+							.eq('type_key', THINKING_LOG_TYPE_KEY)
+							.is('deleted_at', null)
+							.order('created_at', { ascending: true })
+							.limit(1)
+							.maybeSingle()
+					: { data: null, error: null },
 				loadEntities(session.projectId)
 			]);
 			if (!ensured.ok) throw new Error(ensured.error);
 			if (ensured.skipped) return null;
 			if (thinkingLog.error) throw thinkingLog.error;
 			return {
+				audience,
 				name: project.name ?? null,
 				createdAt: project.created_at ?? null,
 				timezone: timezone ?? 'UTC',
@@ -569,6 +698,7 @@ export function createSupabaseCheckpointPorts(options?: {
 		},
 
 		async saveThinkingLog({ session, document, content }) {
+			assertMayWrite(session, 'thinking log');
 			if (document) await assertUnchanged(document);
 			const result = document
 				? await runGatewayWriteOp({
@@ -582,7 +712,8 @@ export function createSupabaseCheckpointPorts(options?: {
 							update_strategy: 'replace',
 							allow_large_deletion: true
 						},
-						chatSessionId: session.id
+						chatSessionId: session.id,
+						changeChannel: 'buildos'
 					})
 				: await runGatewayWriteOp({
 						admin: supabase,
@@ -596,7 +727,8 @@ export function createSupabaseCheckpointPorts(options?: {
 							description: 'Your own words from project chats, newest first.',
 							content
 						},
-						chatSessionId: session.id
+						chatSessionId: session.id,
+						changeChannel: 'buildos'
 					});
 			if (!result.ok)
 				throw new Error(
@@ -609,6 +741,7 @@ export function createSupabaseCheckpointPorts(options?: {
 		},
 
 		async saveStartHere({ session, document, content }) {
+			assertMayWrite(session, 'START HERE');
 			await assertUnchanged(document);
 			const result = await runGatewayWriteOp({
 				admin: supabase,
@@ -621,7 +754,9 @@ export function createSupabaseCheckpointPorts(options?: {
 					update_strategy: 'replace',
 					allow_large_deletion: true
 				},
-				chatSessionId: session.id
+				chatSessionId: session.id,
+				// BuildOS saved this from the chat on its own; the person did not ask for the write.
+				changeChannel: 'buildos'
 			});
 			if (!result.ok)
 				throw new Error(
@@ -631,6 +766,7 @@ export function createSupabaseCheckpointPorts(options?: {
 		},
 
 		async stageStartHereReview({ session, document, content, rationale, supersedeRunIds }) {
+			assertMayWrite(session, 'START HERE');
 			const staged = await stageGatewayWriteOp({
 				admin: supabase,
 				userId: session.userId,
@@ -740,6 +876,7 @@ export function createSupabaseCheckpointPorts(options?: {
 					review_run_id: record.review?.runId ?? null,
 					review_sections: record.review?.sections ?? [],
 					details: {
+						audience: record.audience,
 						skipped: record.skipped,
 						invariant_violations: record.invariantViolations,
 						dropped_links: record.droppedLinks,

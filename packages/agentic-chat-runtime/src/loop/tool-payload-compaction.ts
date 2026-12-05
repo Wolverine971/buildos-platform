@@ -1854,7 +1854,16 @@ function compactOverviewActivity(
 		action: item?.action,
 		title: toTextPreview(item?.title, 120) ?? undefined,
 		description: toTextPreview(item?.description, textBudget) ?? undefined,
-		changed_by: item?.changed_by ?? undefined,
+		// The name the model can say ("Jane via BuildOS chat") replaces the user id it
+		// could not (2026-12-04); the id stays only when no name is known.
+		...(typeof item?.changed_by_label === 'string' && item.changed_by_label
+			? {
+					changed_by_label: toTextPreview(item.changed_by_label, 80) ?? undefined,
+					...(item?.changed_by_is_current_user === true
+						? { changed_by_is_current_user: true }
+						: {})
+				}
+			: { changed_by: item?.changed_by ?? undefined }),
 		created_at: item?.created_at
 	}));
 }

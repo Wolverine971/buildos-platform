@@ -62,6 +62,10 @@
 - Dev servers bind IPv6: `curl 127.0.0.1:5173` can return 000 while the server runs. Use `localhost`.
 - "does not provide an export named X" usually means stale `packages/*/dist` from a long-running
   `tsup --watch`. Restart `pnpm dev`.
+- App type checks read package types from `packages/*/dist`, not `src`. After adding a parameter
+  or export to `shared-types` or `shared-agent-ops`, run `pnpm --filter <package> build` before
+  the worker `typecheck` or the web `check`, or they report "property does not exist" on code
+  that is correct (2026-12-04: three false errors in the web check).
 - `test-gate` refuses the whole shell command, not just the test part. Write files in a separate
   step, then run the test alone.
 
@@ -157,6 +161,13 @@
   no IPv6 (the direct database host is IPv6-only; seen 2026-12-04). `supabase db query --linked`
   can fail the same session with a 403 `database_write` login-role error. Neither is the migration's
   fault: leave it unapplied, say so, and rehearse from a network with IPv6.
+- **The 403 `database_write` (and `projects_read`) error is the CLI's token, not the network.**
+  The Mac keychain holds two "Supabase CLI" entries: account `access-token` (old, limited, Jan 2026) and account `supabase` (where `supabase login --token` saves a new one). The active profile
+  in `~/.supabase/profile` (`buildos-migrations`) reads the old one, so a fresh login changes
+  nothing and plain `supabase login` just says "You are now logged in". Pass the new token per
+  command without printing it: `SUPABASE_ACCESS_TOKEN="$(security find-generic-password -s
+'Supabase CLI' -a supabase -w)" supabase db query --linked -f <file>` (strip a
+  `go-keyring-base64:` prefix and base64-decode if present). Found 2026-12-04.
 
 - If `supabase db query --linked` reports `failed to parse environment file: .env`, run it
   from a temporary directory with the repo's `project-ref`, `linked-project.json`, and

@@ -211,7 +211,9 @@ export async function runAutoApply(params: {
 				[candidate.field]: candidate.to,
 				calendar_sync: 'none'
 			},
-			chatSessionId: params.triggerSessionId ?? undefined
+			chatSessionId: params.triggerSessionId ?? undefined,
+			// BuildOS made this fix on its own; the chat session only says what triggered it.
+			changeChannel: 'buildos'
 		});
 		const written = (result.data?.task ?? null) as { updated_at?: unknown } | null;
 		const afterUpdatedAt = typeof written?.updated_at === 'string' ? written.updated_at : null;

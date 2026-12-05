@@ -236,7 +236,7 @@ export async function processCaptureChatCheckpointJob(
 		const record = outcome.record;
 		const knowledge = record.knowledge;
 		await job.log(
-			`Checkpoint ${outcome.status}: log ${record.thinkingLog?.passageCount ?? 0} passage(s), applied [${record.startHere?.appliedSections.join(', ') ?? ''}], review [${record.review?.sections.join(', ') ?? ''}], knowledge ${knowledge ? `${knowledge.status} (${knowledge.fact_ids.length} fact(s), ${knowledge.entities.length} entr${knowledge.entities.length === 1 ? 'y' : 'ies'}${knowledge.gate.ran ? `, gate p=${knowledge.gate.p_some ?? knowledge.gate.error}` : ''}${knowledge.error ? `, error: ${knowledge.error}` : ''})` : 'off'}`
+			`Checkpoint ${outcome.status}: documents ${record.audience ?? 'no project'}, log ${record.thinkingLog?.passageCount ?? 0} passage(s), applied [${record.startHere?.appliedSections.join(', ') ?? ''}], review [${record.review?.sections.join(', ') ?? ''}], knowledge ${knowledge ? `${knowledge.status} (${knowledge.fact_ids.length} fact(s), ${knowledge.entities.length} entr${knowledge.entities.length === 1 ? 'y' : 'ies'}${knowledge.gate.ran ? `, gate p=${knowledge.gate.p_some ?? knowledge.gate.error}` : ''}${knowledge.error ? `, error: ${knowledge.error}` : ''})` : 'off'}`
 		);
 		return {
 			success: true,

@@ -5,6 +5,7 @@ import type {
 	AgentCallScope,
 	BuildosAgentProjectScopeMode,
 	BuildosAgentScopeMode,
+	ProjectLogChangeChannel,
 	RegistryOp
 } from '@buildos/shared-types';
 import type { OntologyProjectSummary } from '../ontology/ontology-projects.service';
@@ -119,6 +120,13 @@ export type ToolExecutionContext = {
 	callSessionId?: string;
 	/** Internal BuildOS chat session; never an external agent_call_sessions id. */
 	chatSessionId?: string;
+	/** The background run this write belongs to; stored on the change log row. */
+	agentRunId?: string;
+	/**
+	 * Who the change came through, where the ids cannot tell: BuildOS's own workers
+	 * ('buildos') and a person's click that runs through this write path ('person').
+	 */
+	changeChannel?: ProjectLogChangeChannel;
 	scope: AgentCallScope;
 	calendar?: CalendarPort;
 	taskSync?: TaskSyncPort;
