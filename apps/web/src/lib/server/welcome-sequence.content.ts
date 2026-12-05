@@ -6,6 +6,7 @@ import {
 	START_PROJECT_CTA
 } from '$lib/constants/brand';
 import { generateMinimalEmailHTML } from '$lib/utils/emailTemplate';
+import { agentsArtUrl, inviteArtUrl } from '$lib/server/email-art/email-art-links';
 import {
 	getEmail3Branch,
 	getEmail4Branch,
@@ -139,6 +140,13 @@ function getWelcomeUrls(baseUrl: string, state: WelcomeSequenceProductState) {
 	};
 }
 
+/** A picture in an email. The plain-text version gets `text` in its place. */
+type EmailArt = { art: string; alt: string; text: string };
+
+function artHtml(art: EmailArt): string {
+	return `<img src="${escapeHtml(art.art)}" alt="${escapeHtml(art.alt)}" width="560" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:12px;margin:20px 0;" />`;
+}
+
 // Keep the first-session copy identical in text and HTML; escape each paragraph once.
 function buildProjectInvitation(
 	state: WelcomeSequenceProductState,
@@ -147,15 +155,25 @@ function buildProjectInvitation(
 	subject: string,
 	ctaLabel: string,
 	ctaUrl: string,
-	paragraphs: string[]
+	paragraphs: (string | EmailArt | null)[]
 ): WelcomeEmailContent {
-	const body = [getPlainGreeting(state.name), ...paragraphs, `${ctaLabel}: ${ctaUrl}`, 'DJ'].join(
-		'\n\n'
-	);
+	const parts = paragraphs.filter((part): part is string | EmailArt => part !== null);
+	const body = [
+		getPlainGreeting(state.name),
+		...parts
+			.map((part) => (typeof part === 'string' ? part : part.text))
+			.filter((line) => line.length > 0),
+		`${ctaLabel}: ${ctaUrl}`,
+		'DJ'
+	].join('\n\n');
 	const html = wrapEmailHtml(
 		subject,
-		[getPlainGreeting(state.name), ...paragraphs]
-			.map((paragraph) => `<p>${escapeHtml(paragraph).replaceAll('\n', '<br />')}</p>`)
+		[getPlainGreeting(state.name), ...parts]
+			.map((part) =>
+				typeof part === 'string'
+					? `<p>${escapeHtml(part).replaceAll('\n', '<br />')}</p>`
+					: artHtml(part)
+			)
 			.join('\n'),
 		ctaLabel,
 		ctaUrl
@@ -167,12 +185,24 @@ function connectUrl(baseUrl: string): string {
 	return `${baseUrl}/integrations`;
 }
 
+const AGENTS_TEXT = 'ChatGPT, Claude, Claude Code, Codex, Gemini, or any app that speaks MCP.';
+
 // Invited in: they joined someone else's project and have none of their own yet.
 function buildJoinedEmail1(
 	state: WelcomeSequenceProductState,
 	baseUrl: string
 ): WelcomeEmailContent {
 	const name = state.joinedProjectName ?? 'your project';
+	const owner = state.joinedOwnerName?.trim() || null;
+	const invitee = firstName(state.name) ?? 'You';
+	const picture = state.joinedProjectName
+		? inviteArtUrl(baseUrl, {
+				project: state.joinedProjectName,
+				inviter: owner ?? 'Your teammate',
+				agents: state.joinedOwnerApps ?? [],
+				invitee
+			})
+		: null;
 	return buildProjectInvitation(
 		state,
 		'email_1',
@@ -181,10 +211,18 @@ function buildJoinedEmail1(
 		`Open ${name}`,
 		`${baseUrl}/projects/${state.joinedProjectId}`,
 		[
-			`You joined ${name} on BuildOS.`,
-			'Two easy ways to get going:',
-			`1. Connect the AI you already use, like ChatGPT or Claude, and ask it to catch you up on ${name}. Setup takes about two minutes: ${connectUrl(baseUrl)}`,
-			'2. Open the project and look around: the tasks, the docs, and what is next.',
+			owner
+				? `${owner} invited you to ${name} on BuildOS.`
+				: `You joined ${name} on BuildOS.`,
+			picture
+				? {
+						art: picture,
+						alt: `${owner ?? 'Your teammate'} and their AI apps connected to ${name}. You, with a dashed line: not connected yet. Work with whatever AI you want, wherever you want.`,
+						text: 'Work with whatever AI you want, wherever you want. Just stay connected.'
+					}
+				: null,
+			`Connect the AI you already use and it stays on the same page as ${owner ?? 'everyone else'}: ask it what's new in ${name}. Setup takes about two minutes: ${connectUrl(baseUrl)}`,
+			'Or open the project and look around: the tasks, the docs, and what is next.',
 			'When you want a project of your own, tell BuildOS what you are working on and it sets one up.'
 		]
 	);
@@ -203,9 +241,14 @@ function buildJoinedEmail2(
 		'Connect your AI',
 		connectUrl(baseUrl),
 		[
-			`If you use ChatGPT, Claude, or Codex, connect it to BuildOS and it can read ${name} for you.`,
-			`When BuildOS asks which projects it can see, make sure ${name} is ticked.`,
-			`Then ask it: "What's going on in ${name}, and where could I help?"`,
+			'If you use any of these, you can connect them to BuildOS:',
+			{
+				art: agentsArtUrl(baseUrl),
+				alt: 'ChatGPT, Claude, Claude Code, Codex, Gemini and any MCP app, all connecting to BuildOS',
+				text: AGENTS_TEXT
+			},
+			`Then it can read ${name} for you. When BuildOS asks which projects it can see, make sure ${name} is ticked.`,
+			`Then ask it: "What's new in ${name}, and where could I help?"`,
 			'You choose which projects it can see, and you can turn it off anytime.'
 		]
 	);

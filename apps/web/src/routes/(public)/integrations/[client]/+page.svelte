@@ -6,13 +6,29 @@
 	import ClaudeTerminalSetup from '$lib/components/agent-setup/ClaudeTerminalSetup.svelte';
 	import CodexTerminalSetup from '$lib/components/agent-setup/CodexTerminalSetup.svelte';
 	import ChatGPTBrowserSetup from '$lib/components/agent-setup/ChatGPTBrowserSetup.svelte';
+	import { onMount } from 'svelte';
 	import { ArrowLeft, Copy, ExternalLink } from '$lib/icons/lucide';
+	import AppIcon from '$lib/components/agent-setup/connect/AppIcon.svelte';
+	import GuideSteps from '$lib/components/agent-setup/connect/GuideSteps.svelte';
+	import ConnectLiveCheck from '$lib/components/agent-setup/connect/ConnectLiveCheck.svelte';
+	import ConnectProblemForm from '$lib/components/agent-setup/connect/ConnectProblemForm.svelte';
+	import {
+		connectApp,
+		type ConnectMethod
+	} from '$lib/components/agent-setup/connect/connect-guides';
+	import { clients } from '../clients';
 	import SEOHead from '$lib/components/SEOHead.svelte';
 	import { isValidUUID } from '$lib/utils/operations/validation-utils';
 	import { copyTextToClipboard } from '$lib/utils/public-page-url';
 	import type { PageData } from './$types';
 
 	let { data }: { data: Pick<PageData, 'client'> } = $props();
+	const walkthrough = $derived(connectApp(data.client.walkthrough));
+	let method = $state<ConnectMethod>('signin');
+	/** When this page opened: the live check only counts connections made after it. */
+	let openedAt = $state(0);
+	onMount(() => (openedAt = Date.now()));
+	const problemApps = clients.map((client) => ({ value: client.slug, label: client.name }));
 	const intents = [
 		{ value: 'read', label: 'Find and read work' },
 		{ value: 'write', label: 'Create and edit work' }
@@ -115,25 +131,85 @@
 	)}
 {/snippet}
 
-<div class="bg-muted/30 px-4 py-8 text-foreground sm:py-14">
-	<div class="mx-auto max-w-2xl">
+<div class="px-4 pb-16 pt-8 text-foreground sm:pt-12">
+	<div class="mx-auto max-w-6xl">
 		<a
-			class="inline-flex items-center gap-2 text-sm text-muted-foreground hover:underline"
+			class="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:underline"
 			href={'/integrations' + page.url.hash}
-			><ArrowLeft class="h-4 w-4" aria-hidden="true" /> Choose another agent</a
+			><ArrowLeft class="h-4 w-4" aria-hidden="true" /> All connection guides</a
 		>
-		<h1 class="mb-6 mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-			Connect {data.client.name} to BuildOS
-		</h1>
+		<header class="mt-3 flex flex-wrap items-start gap-4">
+			<span class="big-icon"><AppIcon app={data.client.icon} /></span>
+			<div class="min-w-0 flex-1">
+				<h1 class="text-3xl font-semibold tracking-tight [text-wrap:balance] sm:text-4xl">
+					Connect {data.client.name} to BuildOS
+				</h1>
+				<p class="mt-2 max-w-2xl text-muted-foreground">{data.client.detail}</p>
+				<ul class="facts">
+					<li>{data.client.where}</li>
+					<li>{data.client.how}</li>
+					<li>About 2 minutes</li>
+				</ul>
+			</div>
+		</header>
 		{#if data.client.slug === 'claude-web' || data.client.slug === 'claude-code'}
-			<p class="mb-5 text-sm">
+			<p class="mt-4 text-sm">
 				Using Claude Code at claude.ai/code?
 				<a class={linkStyle} href={'/integrations/claude-code-web' + page.url.hash}
 					>Open the cloud session guide</a
 				>.
 			</p>
 		{/if}
+		{#if data.client.slug === 'other-apps'}
+			<p class="mt-4 text-sm">
+				Using OpenClaw? <a class={linkStyle} href="/docs/integrations/openclaw/setup"
+					>OpenClaw setup notes</a
+				>. More clients and raw settings:
+				<a class={linkStyle} href="/docs/connect-agents">Connect external agents</a>.
+			</p>
+		{/if}
 
+		{#if walkthrough}
+			<section class="mt-10" aria-labelledby="setup-title">
+				<h2 id="setup-title" class="section-title">Set it up</h2>
+				<p class="mt-1 text-muted-foreground">
+					Every click, with a picture of where it is. Click a screenshot to see it full size.
+				</p>
+				<div class="mt-5">
+					<GuideSteps app={walkthrough} bind:method />
+				</div>
+			</section>
+
+			<section class="mt-12" aria-labelledby="worked-title">
+				<h2 id="worked-title" class="section-title">Check it worked</h2>
+				<p class="mt-1 max-w-2xl text-muted-foreground">
+					Signed in to BuildOS in this browser? This line turns green the moment
+					{data.client.name} connects. Then ask it "What’s new in my projects?"
+				</p>
+				<div class="mt-4 max-w-2xl">
+					{#if openedAt}
+						<ConnectLiveCheck
+							compact
+							appName={walkthrough.name}
+							{method}
+							since={openedAt}
+							active={true}
+							helpHref="#details-title"
+						/>
+					{/if}
+				</div>
+			</section>
+		{/if}
+
+		<section class="details mt-12" aria-labelledby="details-title">
+			<h2 id="details-title" class="section-title">
+				{walkthrough ? 'Plans, permissions and fixes' : 'Set it up'}
+			</h2>
+			<p class="mb-5 mt-1 text-muted-foreground">
+				{walkthrough
+					? 'The details: what your plan allows, shared projects, checking project access, and what to do when something is blocked.'
+					: 'Each step, including shared projects and what to do when something is blocked.'}
+			</p>
 		<ol class="steps rounded-xl border border-border bg-card shadow-ink">
 			<li>
 				<h2>What should your agent do?</h2>
@@ -168,8 +244,11 @@
 					<CodexTerminalSetup {intent} {endpoint} {copyBlock} />
 				{:else if claudeBrowser}
 					<ClaudeBrowserSetup {cloud} {endpoint} {connectorUrl} />
-				{:else}
+				{:else if data.client.slug === 'chatgpt'}
 					<ChatGPTBrowserSetup {intent} {connectorUrl} />
+				{:else}
+					<h2>Connect BuildOS in {data.client.name}</h2>
+					<p>Follow the steps in Set it up above, then approve and check below.</p>
 				{/if}
 			</li>
 			<li>
@@ -291,10 +370,42 @@
 			</li>
 		</ol>
 		<p aria-live="polite" class="mt-2 text-sm text-muted-foreground">{copied}</p>
+		</section>
+
+		<div class="mt-12 max-w-3xl">
+			<ConnectProblemForm apps={problemApps} app={data.client.slug} />
+		</div>
 	</div>
 </div>
 
 <style>
+	.big-icon :global(.tile) {
+		width: 3.5rem;
+		height: 3.5rem;
+	}
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin: 0.85rem 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.facts li {
+		padding: 0.2rem 0.65rem;
+		border-radius: 999px;
+		background: hsl(var(--muted));
+		font-size: 0.8rem;
+		color: hsl(var(--muted-foreground));
+	}
+	.section-title {
+		font-size: 1.5rem;
+		font-weight: 600;
+		letter-spacing: -0.01em;
+	}
+	.details {
+		max-width: 48rem;
+	}
 	.steps {
 		counter-reset: step;
 	}

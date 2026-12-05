@@ -7,14 +7,11 @@
 // fonts), then resvg (WebAssembly) rasterizes the SVG. Colors are Inkprint's light "paper" tokens.
 
 import satori from 'satori';
-import { initWasm, Resvg } from '@resvg/resvg-wasm';
-import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm?inline';
 import decodeWebp, { init as initWebpDecoder } from '@jsquash/webp/decode.js';
 import webpDecoderWasm from '@jsquash/webp/codec/dec/webp_dec.wasm?inline';
 import { deflateSync } from 'node:zlib';
 import { env as publicEnv } from '$env/dynamic/public';
-import inter400 from './fonts/inter-latin-400-normal.woff?inline';
-import inter700 from './fonts/inter-latin-700-normal.woff?inline';
+import { dataUriBytes, loadFonts, svgToPng } from '$lib/server/image-render';
 import type { BuilderProfileView } from '$lib/builder-profile/types';
 import { buildLogGrid, buildLogTotals, initialsOf } from '$lib/builder-profile/format';
 
@@ -45,22 +42,6 @@ function h(
 	extra: Record<string, unknown> = {}
 ): Node {
 	return { type, props: { style, ...extra, ...(children == null ? {} : { children }) } };
-}
-
-let fonts: { name: string; data: ArrayBuffer; weight: 400 | 700; style: 'normal' }[] | null = null;
-
-function dataUriBytes(uri: string): ArrayBuffer {
-	const base64 = uri.slice(uri.indexOf(',') + 1);
-	const buffer = Buffer.from(base64, 'base64');
-	return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
-}
-
-function loadFonts() {
-	fonts ??= [
-		{ name: 'Inter', data: dataUriBytes(inter400), weight: 400, style: 'normal' },
-		{ name: 'Inter', data: dataUriBytes(inter700), weight: 700, style: 'normal' }
-	];
-	return fonts;
 }
 
 function clip(text: string | null | undefined, max: number): string {
@@ -495,20 +476,6 @@ export async function renderBuilderShareCard(
 		height: SHARE_CARD_HEIGHT,
 		fonts: loadFonts()
 	});
-	await loadRasterizer();
-	const png = new Resvg(svg, { fitTo: { mode: 'width', value: SHARE_CARD_WIDTH } })
-		.render()
-		.asPng();
-	return Buffer.from(png);
+	return svgToPng(svg, SHARE_CARD_WIDTH);
 }
 
-// SVG → PNG in WebAssembly. A native rasterizer (sharp) can't load on Vercel: its libvips
-// shared library isn't bundled into the function. The wasm is inlined like the fonts.
-let rasterizer: Promise<void> | null = null;
-function loadRasterizer(): Promise<void> {
-	rasterizer ??= initWasm(dataUriBytes(resvgWasm)).catch((error) => {
-		rasterizer = null;
-		throw error;
-	});
-	return rasterizer;
-}

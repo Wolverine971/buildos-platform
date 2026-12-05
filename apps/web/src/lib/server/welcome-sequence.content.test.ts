@@ -1,5 +1,7 @@
 // apps/web/src/lib/server/welcome-sequence.content.test.ts
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('$env/dynamic/private', () => ({ env: { PRIVATE_EMAIL_LINK_SECRET: 'test-secret' } }));
 
 import {
 	buildWelcomeEmailContent,
@@ -473,6 +475,49 @@ describe('welcome sequence content', () => {
 		expect(second.branchKey).toBe('joined_project');
 		expect(second.subject).toBe('Let your AI catch you up on Spring Launch');
 		expect(second.ctaUrl).toBe(`${BASE_URL}/integrations`);
+	});
+
+	it('shows the invite as a picture: who invited them, their apps, and the project', () => {
+		const email = buildWelcomeEmailContent(
+			'email_1',
+			createProgress(),
+			createState({
+				...JOINED,
+				name: 'Phil Valeo',
+				joinedOwnerName: 'DJ Wayne',
+				joinedOwnerApps: ['claude-code', 'chatgpt']
+			}),
+			BASE_URL
+		);
+		expect(email.body).toContain('DJ Wayne invited you to Spring Launch on BuildOS.');
+		expect(email.body).toContain('Work with whatever AI you want, wherever you want.');
+		expect(email.html.match(/Work with whatever AI you want/g)?.length).toBe(1);
+		const src = email.html.match(/<img src="([^"]*email-art[^"]*)"/)?.[1]?.replaceAll('&amp;', '&');
+		expect(src).toContain(`${BASE_URL}/api/public/email-art/invite.png?d=`);
+		const data = JSON.parse(
+			Buffer.from(new URL(src!).searchParams.get('d')!, 'base64url').toString('utf8')
+		);
+		expect(data).toEqual({
+			p: 'Spring Launch',
+			i: 'DJ Wayne',
+			n: 'Phil',
+			a: ['claude-code', 'chatgpt']
+		});
+		// The plain-text version has no empty gap where the picture sits.
+		expect(email.body).not.toContain('\n\n\n');
+	});
+
+	it('shows the apps they can connect as a picture on day 1', () => {
+		const email = buildWelcomeEmailContent(
+			'email_2',
+			createProgress({ sentAt: { email_1: STARTED_AT } }),
+			createState({ ...JOINED, name: 'Sam Lee' }),
+			BASE_URL
+		);
+		expect(email.html).toContain('Hi Sam,');
+		expect(email.html).toContain('If you use any of these, you can connect them to BuildOS:');
+		expect(email.html).toContain(`<img src="${BASE_URL}/api/public/email-art/agents.png"`);
+		expect(email.body).toContain('ChatGPT, Claude, Claude Code, Codex, Gemini');
 	});
 
 	it('escapes a joined project name in the email HTML', () => {

@@ -1,4 +1,5 @@
 // apps/web/src/lib/server/welcome-sequence.logic.ts
+import type { ArtAgent } from './email-art/email-art-links';
 export const WELCOME_SEQUENCE_VERSION = '2026-03-16';
 export const WELCOME_SEQUENCE_STEPS = [
 	'email_1',
@@ -30,6 +31,10 @@ export interface WelcomeSequenceProductState {
 	/** The latest project they joined but did not create (an invite or invite link). */
 	joinedProjectId: string | null;
 	joinedProjectName: string | null;
+	/** Who invited them (the joined project's owner), for the day-0 picture. */
+	joinedOwnerName?: string | null;
+	/** The AI apps the owner has connected, newest first (up to 3). */
+	joinedOwnerApps?: ArtAgent[];
 	emailDailyBriefEnabled: boolean;
 	smsChannelEnabled: boolean;
 	calendarConnected: boolean;

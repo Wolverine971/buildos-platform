@@ -467,6 +467,7 @@ export const CONNECT_APPS: ConnectApp[] = [
 		id: 'gemini',
 		name: 'Gemini',
 		where: 'Web app or CLI',
+		guide: { href: '/integrations/gemini', label: 'Gemini' },
 		signin: {
 			quick: [
 				'Settings (the gear), then Developer Mode',
@@ -554,7 +555,7 @@ export const CONNECT_APPS: ConnectApp[] = [
 		id: 'other',
 		name: 'Other apps',
 		where: 'Cursor, OpenClaw, scripts',
-		guide: { href: '/docs/connect-agents', label: 'other apps' },
+		guide: { href: '/integrations/other-apps', label: 'other apps' },
 		signin: {
 			quick: [
 				'Add a new MCP server of type HTTP',

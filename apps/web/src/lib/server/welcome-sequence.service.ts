@@ -1,5 +1,6 @@
 // apps/web/src/lib/server/welcome-sequence.service.ts
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { artAgentForProvider, type ArtAgent } from '$lib/server/email-art/email-art-links';
 import type { Database } from '@buildos/shared-types';
 import { dev } from '$app/environment';
 import { PUBLIC_APP_URL } from '$env/static/public';
@@ -157,7 +158,7 @@ interface WelcomeProjectLookup {
 	count: number;
 	latestProject: { id: string; updated_at: string | null } | null;
 	/** The latest project they joined but did not create (an invite or invite link). */
-	joinedProject: { id: string; name: string } | null;
+	joinedProject: { id: string; name: string; ownerName: string | null; ownerApps: ArtAgent[] } | null;
 }
 
 function applyRowUpdate(
@@ -1477,6 +1478,8 @@ export class WelcomeSequenceService {
 			latestProjectId: projectLookup.latestProject?.id ?? null,
 			joinedProjectId: projectLookup.joinedProject?.id ?? null,
 			joinedProjectName: projectLookup.joinedProject?.name ?? null,
+			joinedOwnerName: projectLookup.joinedProject?.ownerName ?? null,
+			joinedOwnerApps: projectLookup.joinedProject?.ownerApps ?? [],
 			emailDailyBriefEnabled,
 			smsChannelEnabled,
 			calendarConnected:
@@ -1598,7 +1601,7 @@ export class WelcomeSequenceService {
 	 */
 	private async loadJoinedProject(
 		ownerIds: string[]
-	): Promise<{ id: string; name: string } | null> {
+	): Promise<{ id: string; name: string; ownerName: string | null; ownerApps: ArtAgent[] } | null> {
 		const actorId = ownerIds[0];
 		if (!actorId) return null;
 		const { data, error } = await this.supabase
@@ -1634,9 +1637,45 @@ export class WelcomeSequenceService {
 			if (row.agent_access === 'off') continue;
 			if (project.created_by && ownerIds.includes(project.created_by)) continue;
 			const name = project.name?.trim();
-			if (name) return { id: project.id, name };
+			if (name) return { id: project.id, name, ...(await this.loadProjectOwner(project.created_by)) };
 		}
 		return null;
+	}
+
+	/**
+	 * Who invited them and which AI apps that person has connected, for the picture in the
+	 * invited-friend email. Best effort: on any failure the picture just shows no apps.
+	 */
+	private async loadProjectOwner(
+		actorId: string | null
+	): Promise<{ ownerName: string | null; ownerApps: ArtAgent[] }> {
+		const none = { ownerName: null, ownerApps: [] as ArtAgent[] };
+		if (!actorId) return none;
+		try {
+			const { data: actor } = await this.supabase
+				.from('onto_actors')
+				.select('name, user_id')
+				.eq('id', actorId)
+				.maybeSingle();
+			const ownerName = actor?.name?.trim() || null;
+			if (!actor?.user_id) return { ownerName, ownerApps: [] };
+			const { data: callers } = await this.supabase
+				.from('external_agent_callers')
+				.select('provider, last_used_at')
+				.eq('user_id', actor.user_id)
+				.eq('status', 'active')
+				.order('last_used_at', { ascending: false, nullsFirst: false })
+				.limit(20);
+			const ownerApps: ArtAgent[] = [];
+			for (const caller of callers ?? []) {
+				const app = artAgentForProvider(caller.provider);
+				if (!ownerApps.includes(app)) ownerApps.push(app);
+			}
+			return { ownerName, ownerApps: ownerApps.slice(0, 3) };
+		} catch (error) {
+			console.warn('[WelcomeSequence] Failed to load project owner:', error);
+			return none;
+		}
 	}
 
 	private async hydrateSentStepsFromEmailLogs(

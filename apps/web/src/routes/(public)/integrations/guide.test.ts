@@ -12,6 +12,9 @@ vi.mock('$app/state', () => ({ page: route }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 afterEach(cleanup);
 
+/** The "Plans, permissions and fixes" section (the picture steps above repeat some values). */
+const details = () => document.getElementById('details-title')!.closest('section') as HTMLElement;
+
 function openGuide(slug: string, hash = '') {
 	const client = clients.find((entry) => entry.slug === slug);
 	if (!client) throw new Error('Unknown fixture client');
@@ -48,7 +51,10 @@ describe('browser agent guides', () => {
 		['write', 'https://build-os.com/mcp/buildos']
 	])('shows the corresponding ChatGPT server for %s access', (intent, endpoint) => {
 		openGuide('chatgpt', '#intent=' + intent);
-		expect(screen.getByText(endpoint, { selector: 'code' })).toBeInTheDocument();
+		// The plans-and-fixes section shows the server for the chosen access.
+		expect(
+			within(details()).getByText(endpoint, { selector: 'code' })
+		).toBeInTheDocument();
 		if (intent === 'read') {
 			expect(screen.getByText(/Use the project UUID/)).toHaveTextContent('project link');
 			expect(screen.getByRole('button', { name: 'Copy Project lookup' })).toBeInTheDocument();
@@ -103,7 +109,7 @@ describe('terminal project guides', () => {
 			screen.getByText('claude mcp get plugin:buildos:buildos', { selector: 'code' })
 		).toBeInTheDocument();
 		expect(
-			screen.getByText(/claude plugin marketplace add/, { selector: 'code' })
+			within(details()).getByText(/claude plugin marketplace add/, { selector: 'code' })
 		).toHaveTextContent('--sparse .claude-plugin plugins/buildos');
 	});
 });
