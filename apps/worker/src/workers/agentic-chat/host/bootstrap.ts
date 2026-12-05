@@ -126,8 +126,7 @@ export type AgenticChatBootstrapHealth = {
 /**
  * The settings this worker is running with, read from its parsed config so the
  * answer is what the code does, not what an env file says. Model names, on/off
- * switches and limits only: never keys, URLs or user ids (allowlists are
- * reported as a count). Reported on /health and logged once at startup
+ * switches and limits only: never keys, URLs or user ids. Reported on /health and logged once at startup
  * (agentic chat teardown 2026-10-18: production values the code can't confirm).
  */
 export type AgenticChatEffectiveSettingsV1 = {
@@ -146,8 +145,6 @@ export type AgenticChatEffectiveSettingsV1 = {
 		providerIncidents: boolean;
 		liveVision: boolean;
 		consumptionBilling: boolean;
-		/** Context finder (project + global chat): 'all', or how many users are on the allowlist. */
-		contextFinderChatUsers: 'all' | number;
 	};
 	limits: {
 		concurrency: number;
@@ -167,7 +164,6 @@ export function summarizeAgenticChatEffectiveSettingsV1(
 		config.provider.routes,
 		config.provider.reviewer
 	)[0]!;
-	const chatUsers = config.contextFinderChatUserIds ?? [];
 	return {
 		version: 1,
 		actingModel: acting.model,
@@ -182,8 +178,7 @@ export function summarizeAgenticChatEffectiveSettingsV1(
 			holdUncommissionedWrites: config.holdUncommissionedWrites === true,
 			providerIncidents: config.providerIncidentsEnabled !== false,
 			liveVision: config.liveVisionEnabled,
-			consumptionBilling: config.consumptionBillingEnabled,
-			contextFinderChatUsers: chatUsers === 'all' ? 'all' : chatUsers.length
+			consumptionBilling: config.consumptionBillingEnabled
 		},
 		limits: {
 			concurrency: config.consumer.concurrency,
@@ -617,72 +612,57 @@ function createDefaultComposition(
 				});
 	// Ordinary project chat: Jev-ranked "Working from" chips (CONTEXT_FINDER_2026-09-22.md).
 	// Global chat: Jev picks the projects first, then digs (JEV_GLOBAL_CONTEXT_2026-09-23.md).
-	// Both run for the allowlisted users only (AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS).
-	const contextFinderUserIds = input.config.contextFinderChatUserIds ?? [];
-	const carryUserIds = input.config.carryUserIds ?? [];
-	const contextFinderJev =
-		contextFinderUserIds === 'all' || contextFinderUserIds.length > 0
-			? new JevClient({
-					apiKey: (
-						input.config.provider.routes.find((route) => route.kind === 'openrouter') ??
-						input.config.provider.routes[0]!
-					).apiKey,
-					timeoutMs: CHAT_CONTEXT_FINDER_JEV_TIMEOUT_MS,
-					maxRequestBytes: 96_000,
-					retryOnce: false,
-					// About 26% of Jev calls land in a 2-3 s lane, independently; a hedge
-					// rescues most (48/48 hop-1 calls under 1.4 s hedged vs 7 timeouts unhedged).
-					hedgeAfterMs: CHAT_CONTEXT_FINDER_HEDGE_MS,
-					usage: usageLogger,
-					...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
-					title: 'BuildOS Context Finder (chat)'
-				})
-			: null;
-	// One carry for both finders (AGENTIC_CHAT_CARRY_USER_IDS). Records from a project other
-	// than the chat's own are read only after the tools' own access check says this user can
-	// read that project now.
-	const carry: ChatCarryOption | null =
-		carryUserIds === 'all' || carryUserIds.length > 0
-			? {
-					userIds: carryUserIds,
-					load: ({ sessionId, userId }) =>
-						loadSessionWorkingSet(input.client, sessionId, userId),
-					projectAccess: createChatCarryProjectAccess(input.client)
-				}
-			: null;
-	const contextFinder = contextFinderJev
-		? composeContextFinders(
-				new ChatContextFinder({
-					userIds: contextFinderUserIds,
-					// Service client; the turn's project access was checked at admission.
-					client: input.client as unknown as ContextFinderReadClient,
-					decider: contextFinderJev,
-					loadTimezone: (userId) => resolveUserCivilTimezone(input.client, userId),
-					// A sub-project's parent, when the user can open it (family RPC).
-					loadParent: createChatContextParentLoader(input.client as never),
-					// Carry (tasker 153): last turn's working set, from its committed
-					// `last_turn_context` event (the same row web reads for continuity).
-					...(carry ? { carry } : {}),
-					// A broad request's snapshot carries the open cleanup set, sized to
-					// fit it (get_project_cleanup's projection, at the snapshot budget).
-					loadCleanup: async (projectId) =>
-						projectProjectCleanupViewForChat(
-							await loadProjectCleanupView(input.client as never, projectId, {
-								verify: false
-							}),
-							PROJECT_SNAPSHOT_LIMITS.cleanupChars
-						)
-				}),
-				new ChatWorkspaceFinder({
-					userIds: contextFinderUserIds,
-					// Service client; the loader scopes to the user's accessible projects.
-					client: input.client as unknown as WorkspaceFinderReadClient,
-					decider: contextFinderJev,
-					// The same carry in an Everything chat: the set belongs to the chat.
-					...(carry ? { carry } : {})
-				})
-			)
-		: undefined;
+	// Both run for every account (the per-account allowlists were retired 2026-12-05).
+	const contextFinderJev = new JevClient({
+		apiKey: (
+			input.config.provider.routes.find((route) => route.kind === 'openrouter') ??
+			input.config.provider.routes[0]!
+		).apiKey,
+		timeoutMs: CHAT_CONTEXT_FINDER_JEV_TIMEOUT_MS,
+		maxRequestBytes: 96_000,
+		retryOnce: false,
+		// About 26% of Jev calls land in a 2-3 s lane, independently; a hedge
+		// rescues most (48/48 hop-1 calls under 1.4 s hedged vs 7 timeouts unhedged).
+		hedgeAfterMs: CHAT_CONTEXT_FINDER_HEDGE_MS,
+		usage: usageLogger,
+		...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
+		title: 'BuildOS Context Finder (chat)'
+	});
+	// One carry for both finders. Records from a project other than the chat's own are read
+	// only after the tools' own access check says this user can read that project now.
+	const carry: ChatCarryOption = {
+		load: ({ sessionId, userId }) => loadSessionWorkingSet(input.client, sessionId, userId),
+		projectAccess: createChatCarryProjectAccess(input.client)
+	};
+	const contextFinder = composeContextFinders(
+		new ChatContextFinder({
+			// Service client; the turn's project access was checked at admission.
+			client: input.client as unknown as ContextFinderReadClient,
+			decider: contextFinderJev,
+			loadTimezone: (userId) => resolveUserCivilTimezone(input.client, userId),
+			// A sub-project's parent, when the user can open it (family RPC).
+			loadParent: createChatContextParentLoader(input.client as never),
+			// Carry (tasker 153): last turn's working set, from its committed
+			// `last_turn_context` event (the same row web reads for continuity).
+			carry,
+			// A broad request's snapshot carries the open cleanup set, sized to
+			// fit it (get_project_cleanup's projection, at the snapshot budget).
+			loadCleanup: async (projectId) =>
+				projectProjectCleanupViewForChat(
+					await loadProjectCleanupView(input.client as never, projectId, {
+						verify: false
+					}),
+					PROJECT_SNAPSHOT_LIMITS.cleanupChars
+				)
+		}),
+		new ChatWorkspaceFinder({
+			// Service client; the loader scopes to the user's accessible projects.
+			client: input.client as unknown as WorkspaceFinderReadClient,
+			decider: contextFinderJev,
+			// The same carry in an Everything chat: the set belongs to the chat.
+			carry
+		})
+	);
 	// web_navigate: Jev picks links, code fetches politely, Tavily renders pages a
 	// plain fetch cannot read. Same OpenRouter credential as the acting route.
 	const webNavigationJev = new JevClient({
@@ -800,7 +780,7 @@ function createDefaultComposition(
 		providerClient,
 		semanticReviewerClient,
 		...(toolSelector ? { toolSelector } : {}),
-		...(contextFinder ? { contextFinder } : {}),
+		contextFinder,
 		webNavigator,
 		webContentCheck,
 		knowledgeSearch,

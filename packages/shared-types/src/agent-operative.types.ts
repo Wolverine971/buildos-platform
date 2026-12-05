@@ -71,6 +71,8 @@ export interface AgentOperativeRowShape {
 	schedule_error: string | null;
 	/** The chat that set up the job; each run reports back there. */
 	source_session_id: string | null;
+	/** Websites the person typed in the job editor; runs may open only these (and chat-typed ones). */
+	web_addresses?: string[];
 	created_at: string;
 	updated_at: string;
 }

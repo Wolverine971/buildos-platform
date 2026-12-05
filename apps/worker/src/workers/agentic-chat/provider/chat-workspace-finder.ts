@@ -42,7 +42,6 @@ import {
 import {
 	type AgenticChatContextFinderPort,
 	type ChatContextFinding,
-	allowsContextFinderUser,
 	contextEvidenceChips,
 	contextInjectionReceipt,
 	contextSelectionTransitionId,
@@ -82,8 +81,6 @@ const MAX_CHIPS = 30;
 export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 	constructor(
 		private readonly options: {
-			/** Allowlisted ids, or 'all'. An empty list ranks nobody. */
-			userIds: readonly string[] | 'all';
 			/** Service client: access is decided by the accessible-projects RPC in the loader. */
 			client: WorkspaceFinderReadClient;
 			decider: WorkspaceFinderDecider & ContextFinderDecider;
@@ -131,7 +128,6 @@ export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 	async find(request: AgenticChatTurnProviderRequestV1): Promise<ChatContextFinding | null> {
 		if (request.projectId || !WORKSPACE_FINDER_CONTEXT_TYPES.has(request.contextType))
 			return null;
-		if (!allowsContextFinderUser(this.options.userIds, request.userId)) return null;
 		const turn = turnConversation(request);
 		if (!turn) return null;
 
@@ -146,11 +142,9 @@ export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 			: null;
 		const keepIds = doorRecordIds(anchors);
 		// Read beside the project cards, with its own short limit; a failed or slow read only
-		// means this turn starts fresh. No carry option, or a user outside it: no read at all.
+		// means this turn starts fresh. No carry option: no read at all.
 		const priorSet =
-			carryOption &&
-			request.sessionId &&
-			allowsContextFinderUser(carryOption.userIds, request.userId)
+			carryOption && request.sessionId
 				? withinMs(
 						carryOption.load({ sessionId: request.sessionId, userId: request.userId }),
 						carryOption.readMs ?? CHAT_CONTEXT_FINDER_CARRY_READ_MS

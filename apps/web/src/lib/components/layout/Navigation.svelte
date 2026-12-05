@@ -381,6 +381,8 @@
 		remainingCount: number;
 	}) {
 		showAiInboxModal = false;
+		// Lists of scheduled jobs refresh after the Inbox (where jobs are edited) closes.
+		window.dispatchEvent(new CustomEvent('buildos:ai-inbox-closed'));
 		if (summary) setAiInboxRemainingCount(summary.remainingCount);
 		if (summary?.hasChanges) void loadAiInboxCount({ force: true });
 	}

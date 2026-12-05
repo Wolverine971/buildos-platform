@@ -4947,6 +4947,7 @@ export type Database = {
           source_session_id: string | null
           updated_at: string
           user_id: string
+          web_addresses: string[]
         }
         ComputedFields: never
         Insert: {
@@ -4975,6 +4976,7 @@ export type Database = {
           source_session_id?: string | null
           updated_at?: string
           user_id: string
+          web_addresses?: string[]
         }
         Update: {
           allowed_ops?: string[] | null
@@ -5002,6 +5004,7 @@ export type Database = {
           source_session_id?: string | null
           updated_at?: string
           user_id?: string
+          web_addresses?: string[]
         }
         Relationships: [
           {

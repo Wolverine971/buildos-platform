@@ -200,6 +200,8 @@ export interface LiveAutomaticRow {
 	updated_at: string;
 	finished_at: string | null;
 	suggestion_count: number;
+	/** Whose review or audit it is: its suggestions land in that person's Inbox. */
+	user_id?: string | null;
 }
 
 /** One background job from the queue (or one logged model call), tied to its project. */
@@ -213,6 +215,10 @@ export interface LiveBackgroundRow {
 	running: boolean;
 	started_at: string | null;
 	finished_at: string | null;
+	/** The one item the job worked on, when it names one ("task_details" on a task). */
+	item?: { type: string; id: string } | null;
+	/** The chat the job worked on (chat memory, chat titles). */
+	session_id?: string | null;
 }
 
 /** One change to a project item (onto_project_logs), with its hand and agent worked out. */
@@ -553,14 +559,25 @@ export function assembleLiveWork(
 			state: live ? (row.status === 'queued' ? 'waiting' : 'working') : 'done',
 			startedAt: row.started_at ?? row.created_at,
 			lastSeenAt: row.finished_at ?? row.updated_at,
-			open: null
+			// What it found waits in its owner's Inbox; that line opens it there.
+			open:
+				!live && row.suggestion_count > 0 && row.user_id === viewerUserId
+					? { kind: 'suggestions' }
+					: null
 		});
 	}
 
 	// Everything else BuildOS does in the background, named by the catalog. Agent work
 	// shows while it runs. Finished work folds into one "just happened" line per kind:
 	// your own jobs, and sweeps nobody started. A teammate's helpers are left out.
-	const trail = new Map<string, { row: LiveBackgroundRow; count: number }>();
+	type Trail = {
+		row: LiveBackgroundRow;
+		count: number;
+		/** The one item (or chat) every job in the line worked on; null once they differ. */
+		item: LiveBackgroundRow['item'];
+		sessionId: string | null;
+	};
+	const trail = new Map<string, Trail>();
 	for (const row of rows.background ?? []) {
 		const kind = backgroundWorkByKey(row.kind);
 		if (!kind || kind.visibility === 'hidden') continue;
@@ -586,24 +603,38 @@ export function assembleLiveWork(
 					: member
 						? `BuildOS · for ${firstName(member.name)}`
 						: 'BuildOS',
-				item: null,
+				item: row.item ? { ...row.item, title: null } : null,
 				state: 'working',
 				startedAt: row.started_at,
 				lastSeenAt: row.started_at,
-				open: null
+				open: mine && row.session_id ? { kind: 'chat', sessionId: row.session_id } : null
 			});
 			continue;
 		}
 		if (row.user_id && !mine) continue;
 		const key = `${row.project_id}|${row.kind}`;
 		const current = trail.get(key);
-		if (!current) trail.set(key, { row, count: 1 });
+		if (!current)
+			trail.set(key, {
+				row,
+				count: 1,
+				item: row.item ?? null,
+				sessionId: row.session_id ?? null
+			});
 		else {
 			current.count += 1;
 			if (ms(row.finished_at) > ms(current.row.finished_at)) current.row = row;
+			if (
+				current.item &&
+				(!row.item ||
+					row.item.type !== current.item.type ||
+					row.item.id !== current.item.id)
+			)
+				current.item = null;
+			if (current.sessionId && row.session_id !== current.sessionId) current.sessionId = null;
 		}
 	}
-	for (const { row, count } of trail.values()) {
+	for (const { row, count, item, sessionId } of trail.values()) {
 		const kind = backgroundWorkByKey(row.kind)!;
 		cards.push({
 			id: `trail:${row.project_id}:${row.kind}`,
@@ -615,11 +646,12 @@ export function assembleLiveWork(
 			mine: row.user_id === viewerUserId,
 			runsOn: 'BuildOS',
 			doing: 'BuildOS · automatic',
-			item: null,
+			// A line about one item or one chat opens it; a line about several opens nothing.
+			item: item ? { ...item, title: null } : null,
 			state: 'done',
 			startedAt: row.started_at,
 			lastSeenAt: row.finished_at,
-			open: null
+			open: row.user_id === viewerUserId && sessionId ? { kind: 'chat', sessionId } : null
 		});
 	}
 
@@ -895,6 +927,21 @@ function metadataText(metadata: unknown, key: string): string | null {
 	return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+/** Where a kind of job names the one item it works on, so its line can open that item. */
+const BACKGROUND_ITEM_KEYS: Record<string, { key: string; type: string }> = {
+	task_details: { key: 'taskId', type: 'task' },
+	table_fill: { key: 'documentId', type: 'document' }
+};
+
+function backgroundJobItem(
+	kindKey: string,
+	metadata: unknown
+): { type: string; id: string } | null {
+	const where = BACKGROUND_ITEM_KEYS[kindKey];
+	const id = where ? metadataText(metadata, where.key) : null;
+	return where && id ? { type: where.type, id } : null;
+}
+
 /**
  * Ties each queue job to its project, the way the catalog says that kind keeps it:
  * on the job itself, or through the chat, document or merge the job is about. Jobs
@@ -985,7 +1032,9 @@ async function resolveBackgroundRows(
 			user_id: job.user_id,
 			running: job.status === 'processing',
 			started_at: job.started_at,
-			finished_at: job.completed_at
+			finished_at: job.completed_at,
+			item: backgroundJobItem(kind.key, job.metadata),
+			session_id: from === 'chat_session' ? metadataText(job.metadata, 'sessionId') : null
 		});
 	}
 	return rows;
@@ -1091,7 +1140,7 @@ export async function loadLiveWork(params: {
 		db
 			.from('project_loop_runs')
 			.select(
-				'id, project_id, status, created_at, started_at, updated_at, finished_at, suggestion_count'
+				'id, project_id, user_id, status, created_at, started_at, updated_at, finished_at, suggestion_count'
 			)
 			.in('project_id', scopeIds)
 			.or(
@@ -1104,7 +1153,7 @@ export async function loadLiveWork(params: {
 		db
 			.from('project_audits')
 			.select(
-				'id, project_id, status, created_at, started_at, updated_at, finished_at, generated_suggestion_count'
+				'id, project_id, user_id, status, created_at, started_at, updated_at, finished_at, generated_suggestion_count'
 			)
 			.in('project_id', scopeIds)
 			.in('status', ['queued', 'running'])
@@ -1609,7 +1658,8 @@ export async function loadLiveWork(params: {
 					started_at: row.started_at ?? null,
 					updated_at: row.updated_at,
 					finished_at: row.finished_at ?? null,
-					suggestion_count: Number(row.suggestion_count) || 0
+					suggestion_count: Number(row.suggestion_count) || 0,
+					user_id: row.user_id ?? null
 				})
 			),
 			...((auditsResult.data ?? []) as Array<Record<string, any>>).map(
@@ -1622,7 +1672,8 @@ export async function loadLiveWork(params: {
 					started_at: row.started_at ?? null,
 					updated_at: row.updated_at,
 					finished_at: row.finished_at ?? null,
-					suggestion_count: Number(row.generated_suggestion_count) || 0
+					suggestion_count: Number(row.generated_suggestion_count) || 0,
+					user_id: row.user_id ?? null
 				})
 			)
 		]

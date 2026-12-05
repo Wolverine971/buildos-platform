@@ -427,7 +427,7 @@ client_id `string` · created_at `string` · expires_at `string` · external_age
 
 ### agent_operatives
 
-allowed_ops `string[]?` · budgets `NonNullable<Json>` · context_type `string` · created_at `string` · expected_output `string?` · goal `string` · id `string` · instructions `string?` · label `string` · last_run_at `string?` · last_run_id `string?` · next_run_at `string?` · project_id `string?` · review_required `boolean` · schedule_day_of_week `number?` · schedule_enabled `boolean` · schedule_error `string?` · schedule_frequency `string?` · schedule_locked_at `string?` · schedule_time_of_day `string?` · schedule_timezone `string` · scope_mode `string` · source_session_id `string?` · updated_at `string` · user_id `string`
+allowed_ops `string[]?` · budgets `NonNullable<Json>` · context_type `string` · created_at `string` · expected_output `string?` · goal `string` · id `string` · instructions `string?` · label `string` · last_run_at `string?` · last_run_id `string?` · next_run_at `string?` · project_id `string?` · review_required `boolean` · schedule_day_of_week `number?` · schedule_enabled `boolean` · schedule_error `string?` · schedule_frequency `string?` · schedule_locked_at `string?` · schedule_time_of_day `string?` · schedule_timezone `string` · scope_mode `string` · source_session_id `string?` · updated_at `string` · user_id `string` · web_addresses `string[]`
 
 ### agent_permission_feature
 

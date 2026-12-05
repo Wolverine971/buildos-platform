@@ -33,7 +33,11 @@ function run(patch: Partial<WebAddressApprovalRun> = {}): WebAddressApprovalRun 
 function admin(options: {
 	sessionOwner?: string;
 	messages?: Array<{ content: string; role?: string; user_id?: string }>;
-	operative?: { user_id: string; source_session_id: string | null } | null;
+	operative?: {
+		user_id: string;
+		source_session_id: string | null;
+		web_addresses?: string[];
+	} | null;
 }) {
 	return {
 		from(table: string) {
@@ -180,6 +184,71 @@ describe('resolveApprovedWebAddresses', () => {
 			run()
 		);
 		expect(result.approved).toEqual([]);
+	});
+
+	it('a job made in the editor opens the websites typed into its Websites field', async () => {
+		const result = await resolveApprovedWebAddresses(
+			admin({
+				operative: {
+					user_id: USER,
+					source_session_id: null,
+					web_addresses: ['https://example.com/pricing']
+				}
+			}),
+			run({ parent_session_id: null, operative_id: 'op-1', trigger: 'scheduled' })
+		);
+		// The field's address opens; the job text's other address (never typed) does not.
+		expect(result.approved).toEqual(['https://example.com/pricing']);
+		expect(result.refused).toEqual(['https://example.com/']);
+	});
+
+	it('a website typed only in the editor opens even when the job text never names it', async () => {
+		const result = await resolveApprovedWebAddresses(
+			admin({
+				operative: {
+					user_id: USER,
+					source_session_id: null,
+					web_addresses: ['https://news.example.org/']
+				}
+			}),
+			run({
+				parent_session_id: null,
+				operative_id: 'op-1',
+				goal: 'Summarize the news page into my doc',
+				instructions: null
+			})
+		);
+		expect(result.approved).toEqual(['https://news.example.org/']);
+	});
+
+	it('ignores the Websites field of a job that belongs to someone else, and global jobs', async () => {
+		const other = await resolveApprovedWebAddresses(
+			admin({
+				operative: {
+					user_id: 'someone-else',
+					source_session_id: null,
+					web_addresses: ['https://example.com/']
+				}
+			}),
+			run({ parent_session_id: null, operative_id: 'op-1' })
+		);
+		expect(other.approved).toEqual([]);
+		const global = await resolveApprovedWebAddresses(
+			admin({
+				operative: {
+					user_id: USER,
+					source_session_id: null,
+					web_addresses: ['https://example.com/']
+				}
+			}),
+			run({
+				parent_session_id: null,
+				operative_id: 'op-1',
+				context_type: 'global',
+				project_id: null
+			})
+		);
+		expect(global.approved).toEqual([]);
 	});
 
 	it('a job with no chat (made in the editor, or its chat was deleted): no web', async () => {

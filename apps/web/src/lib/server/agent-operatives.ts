@@ -55,6 +55,61 @@ export interface NormalizedOperativeWrite {
 	schedule_timezone: string;
 	next_run_at: string | null;
 	schedule_error: string | null;
+	/**
+	 * Websites the person typed into the editor; runs of this job may open only these
+	 * (plus addresses typed in its chat). Present only when the request sent the field,
+	 * so a save that leaves it out keeps what was there.
+	 */
+	web_addresses?: string[];
+}
+
+/** At most this many websites per job (matches the database check). */
+export const MAX_JOB_WEB_ADDRESSES = 5;
+
+/**
+ * The editor's "Websites it may read" field: one address per line (or a list). A bare
+ * "example.com" becomes "https://example.com/". Only http(s) addresses without a login.
+ */
+export function normalizeJobWebAddresses(value: unknown): { addresses?: string[]; error?: string } {
+	const parts =
+		typeof value === 'string'
+			? value.split(/[\n,]+/)
+			: Array.isArray(value)
+				? value
+				: value === null
+					? []
+					: null;
+	if (!parts) return { error: '`web_addresses` must be a list of web addresses' };
+	const addresses: string[] = [];
+	for (const part of parts) {
+		if (typeof part !== 'string')
+			return { error: '`web_addresses` must be a list of web addresses' };
+		const raw = part.trim();
+		if (!raw) continue;
+		const withScheme = raw.includes('://') ? raw : `https://${raw}`;
+		let url: URL;
+		try {
+			url = new URL(withScheme);
+		} catch {
+			return { error: `"${raw.slice(0, 80)}" is not a web address` };
+		}
+		if (
+			!['http:', 'https:'].includes(url.protocol) ||
+			url.username ||
+			url.password ||
+			!url.hostname.includes('.')
+		) {
+			return { error: `"${raw.slice(0, 80)}" is not a web address` };
+		}
+		url.hash = '';
+		const address = url.toString();
+		if (address.length > 2_000) return { error: 'A web address is too long' };
+		if (!addresses.includes(address)) addresses.push(address);
+	}
+	if (addresses.length > MAX_JOB_WEB_ADDRESSES) {
+		return { error: `A job can read at most ${MAX_JOB_WEB_ADDRESSES} websites` };
+	}
+	return { addresses };
 }
 
 interface DispatchOperativeRunParams {
@@ -396,6 +451,14 @@ export function normalizeOperativePayload(
 		}
 	}
 
+	let webAddresses: string[] | undefined;
+	if (payload.web_addresses !== undefined) {
+		const parsed = normalizeJobWebAddresses(payload.web_addresses);
+		if (parsed.error) return { error: parsed.error };
+		// Only a job that works in one project reads websites.
+		webAddresses = contextType === 'project' ? parsed.addresses! : [];
+	}
+
 	return {
 		value: {
 			label,
@@ -420,7 +483,8 @@ export function normalizeOperativePayload(
 			schedule_day_of_week: scheduleFrequency === 'weekly' ? scheduleDayOfWeek : null,
 			schedule_timezone: scheduleTimezone,
 			next_run_at: nextRunAt,
-			schedule_error: scheduleError
+			schedule_error: scheduleError,
+			...(webAddresses !== undefined ? { web_addresses: webAddresses } : {})
 		}
 	};
 }

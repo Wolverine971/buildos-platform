@@ -295,8 +295,6 @@ describe('Dedicated Agentic Chat startup configuration', () => {
 			specialistWorkflowsEnabled: false,
 			publishedSpecialistsEnabled: false,
 			contextFinderEnabled: false,
-			contextFinderChatUserIds: [],
-			carryUserIds: [],
 			documentReadToolsEnabled: false,
 			documentEvidenceHandoffEnabled: false,
 			liveVisionEnabled: false,

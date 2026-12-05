@@ -141,6 +141,7 @@
 	} from './workspace-data';
 	import ProjectProgressOverview from '$lib/components/project/ProjectProgressOverview.svelte';
 	import ProjectTeamSection from '$lib/components/project/ProjectTeamSection.svelte';
+	import ScheduledJobsList from '$lib/components/agent/ScheduledJobsList.svelte';
 	import ProjectStatusPill from '$lib/components/project/ProjectStatusPill.svelte';
 	import ProjectCalendarButton from '$lib/components/project/ProjectCalendarButton.svelte';
 	import type { ProjectCalendarSummary } from '$lib/components/project/project-calendar-summary';
@@ -2314,6 +2315,13 @@
 													: undefined}
 												shareLabel={access.canAdmin ? 'Share' : 'People'}
 											/>
+										</ErrorBoundary>
+
+										<ErrorBoundary
+											area="project-scheduled-jobs"
+											context={{ projectId: project.id }}
+										>
+											<ScheduledJobsList projectId={project.id} />
 										</ErrorBoundary>
 
 										{#if !nested}

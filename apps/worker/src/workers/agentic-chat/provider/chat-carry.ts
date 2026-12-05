@@ -62,10 +62,8 @@ export type ChatContextFinderWorkingSetLoader = (input: {
  */
 export type ChatCarryProjectAccess = (userId: string) => (projectId: string) => Promise<boolean>;
 
-/** Carry (tasker 153): which users carry, and how the stored set and other projects are read. */
+/** Carry (tasker 153): how the stored set and other projects are read. */
 export type ChatCarryOption = {
-	/** Ids or 'all'; an empty list carries for nobody. */
-	userIds: readonly string[] | 'all';
 	load: ChatContextFinderWorkingSetLoader;
 	/**
 	 * Re-checks access before a record of a project other than the chat's own is read. Absent:

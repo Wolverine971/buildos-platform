@@ -1,0 +1,126 @@
+{
+	"window": {
+		"from": "2026-11-14",
+		"to": "2026-12-05",
+		"days": 21
+	},
+	"modelCalls": 1977,
+	"totalUsd": 3.656,
+	"chatModels": {
+		"deepseek/deepseek-v4.1-flash": 690,
+		"deepseek/deepseek-v4.1-flash-20260910": 1,
+		"openai/gpt-6-luna": 141,
+		"z-ai/glm-5.3": 4,
+		"deepseek/deepseek-v4-pro": 1
+	},
+	"perKind": [
+		{
+			"kind": "agentic_chat_worker_stream",
+			"calls": 837,
+			"avgUsd": 0.003625,
+			"typicalMs": 2109,
+			"slowMs": 14372,
+			"totalUsd": 3.034,
+			"avgPromptTokens": 16332
+		},
+		{
+			"kind": "agentic_chat_document_draft",
+			"calls": 481,
+			"avgUsd": 0.000611,
+			"typicalMs": 3231,
+			"slowMs": 17557,
+			"totalUsd": 0.294,
+			"avgPromptTokens": 2880
+		},
+		{
+			"kind": "agentic_chat_tool_selection",
+			"calls": 238,
+			"avgUsd": 0.000789,
+			"typicalMs": 336,
+			"slowMs": 490,
+			"totalUsd": 0.188,
+			"avgPromptTokens": 18778
+		},
+		{
+			"kind": "agentic_chat_context_finder_global",
+			"calls": 100,
+			"avgUsd": 0.000592,
+			"typicalMs": 294,
+			"slowMs": 427,
+			"totalUsd": 0.059,
+			"avgPromptTokens": 14097
+		},
+		{
+			"kind": "agentic_chat_context_finder_chat",
+			"calls": 245,
+			"avgUsd": 0.000213,
+			"typicalMs": 203,
+			"slowMs": 397,
+			"totalUsd": 0.052,
+			"avgPromptTokens": 5081
+		},
+		{
+			"kind": "agentic_chat_document_draft_check",
+			"calls": 60,
+			"avgUsd": 0.00025,
+			"typicalMs": 3030,
+			"slowMs": 6582,
+			"totalUsd": 0.015,
+			"avgPromptTokens": 1203
+		},
+		{
+			"kind": "agentic_chat_web_search",
+			"calls": 11,
+			"avgUsd": 0.001,
+			"typicalMs": 1244,
+			"slowMs": 2282,
+			"totalUsd": 0.011,
+			"avgPromptTokens": 0
+		},
+		{
+			"kind": "agentic_chat_web_navigation",
+			"calls": 5,
+			"avgUsd": 0.000675,
+			"typicalMs": 193,
+			"slowMs": 31315,
+			"totalUsd": 0.003,
+			"avgPromptTokens": 831
+		}
+	],
+	"perMessage": {
+		"all": {
+			"messages": 269,
+			"typicalUsd": 0.00701,
+			"avgUsd": 0.01239,
+			"typicalPasses": 2,
+			"avgPasses": 3.11,
+			"typicalModelSeconds": 5.6,
+			"avgModelSeconds": 11.8,
+			"pickerCalls": 1.28,
+			"pickerUsd": 0.00041
+		},
+		"withPicker": {
+			"messages": 217,
+			"typicalUsd": 0.00777,
+			"avgUsd": 0.01395,
+			"typicalPasses": 2,
+			"avgPasses": 3.23,
+			"typicalModelSeconds": 5.3,
+			"avgModelSeconds": 12.5,
+			"pickerCalls": 1.59,
+			"pickerUsd": 0.00051
+		},
+		"withoutPicker": {
+			"messages": 52,
+			"typicalUsd": 0.00492,
+			"avgUsd": 0.00589,
+			"typicalPasses": 2,
+			"avgPasses": 2.63,
+			"typicalModelSeconds": 6.8,
+			"avgModelSeconds": 8.9,
+			"pickerCalls": 0,
+			"pickerUsd": 0
+		}
+	},
+	"unmatchedPickerCalls": 0
+}

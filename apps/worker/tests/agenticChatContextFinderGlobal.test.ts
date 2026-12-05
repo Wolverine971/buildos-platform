@@ -189,7 +189,7 @@ function request(
 }
 
 describe('ChatWorkspaceFinder', () => {
-	it('only runs for allowlisted users on global turns', async () => {
+	it('only runs on turns without a project', async () => {
 		const { decide, decider } = fakeDecider({
 			scope: 'projects',
 			dig: 0.9,
@@ -197,19 +197,16 @@ describe('ChatWorkspaceFinder', () => {
 			ninetakes: 0.1
 		});
 		const finder = new ChatWorkspaceFinder({
-			userIds: [USER_ID],
 			client: fakeClient().client,
 			decider
 		});
 		expect(await finder.find(request({ projectId: REDLINE }))).toBeNull();
 		expect(await finder.find(request({ contextType: 'project_create' }))).toBeNull();
-		expect(await finder.find(request({ userId: SESSION_ID }))).toBeNull();
 		expect(decide).not.toHaveBeenCalled();
 	});
 
 	it('digs into the focused project and injects its records', async () => {
 		const finder = new ChatWorkspaceFinder({
-			userIds: [USER_ID],
 			client: fakeClient().client,
 			decider: fakeDecider({ scope: 'projects', dig: 0.9, redline: 0.94, ninetakes: 0.08 })
 				.decider
@@ -288,7 +285,6 @@ describe('ChatWorkspaceFinder', () => {
 			ninetakes: 0.1
 		});
 		const finder = new ChatWorkspaceFinder({
-			userIds: [USER_ID],
 			client: fakeClient().client,
 			decider
 		});
@@ -309,7 +305,6 @@ describe('ChatWorkspaceFinder', () => {
 
 	it('shows nothing and injects nothing when the message needs no saved work', async () => {
 		const finder = new ChatWorkspaceFinder({
-			userIds: [USER_ID],
 			client: fakeClient().client,
 			decider: fakeDecider({ scope: 'none', dig: 0.1, redline: 0.8, ninetakes: 0.1 }).decider
 		});
@@ -330,7 +325,6 @@ describe('ChatWorkspaceFinder', () => {
 			ninetakes: 0.1
 		});
 		const finder = new ChatWorkspaceFinder({
-			userIds: [USER_ID],
 			client: fakeClient().client,
 			decider
 		});
@@ -355,7 +349,6 @@ describe('ChatWorkspaceFinder', () => {
 
 	it('fails open when the project cards cannot be loaded', async () => {
 		const broken = new ChatWorkspaceFinder({
-			userIds: [USER_ID],
 			client: fakeClient({ failCards: true }).client,
 			decider: fakeDecider({ scope: 'projects', dig: 0.9, redline: 0.9, ninetakes: 0.1 })
 				.decider
@@ -370,7 +363,6 @@ describe('ChatWorkspaceFinder', () => {
 		const controller = new AbortController();
 		controller.abort(new Error('cancelled'));
 		const finder = new ChatWorkspaceFinder({
-			userIds: [USER_ID],
 			client: fakeClient().client,
 			decider: fakeDecider({ scope: 'projects', dig: 0.9, redline: 0.9, ninetakes: 0.1 })
 				.decider
@@ -429,7 +421,6 @@ describe('ChatWorkspaceFinder carry', () => {
 		options: {
 			hop1?: Parameters<typeof fakeDecider>[0];
 			client?: ReturnType<typeof fakeClient>;
-			carryUserIds?: string[];
 		} = {}
 	) => {
 		const fake = options.client ?? fakeClient();
@@ -438,11 +429,10 @@ describe('ChatWorkspaceFinder carry', () => {
 			fake,
 			load,
 			finder: new ChatWorkspaceFinder({
-				userIds: [USER_ID],
 				client: fake.client,
 				decider: fakeDecider(options.hop1 ?? digging).decider,
 				now: () => 0,
-				carry: { userIds: options.carryUserIds ?? [USER_ID], load, ...access }
+				carry: { load, ...access }
 			})
 		};
 	};
@@ -574,11 +564,9 @@ describe('ChatWorkspaceFinder carry', () => {
 		// A check that never answers costs this turn the carry, never the ranking.
 		const fake = fakeClient();
 		const slow = new ChatWorkspaceFinder({
-			userIds: [USER_ID],
 			client: fake.client,
 			decider: fakeDecider(digging).decider,
 			carry: {
-				userIds: [USER_ID],
 				load: async () => STORED,
 				projectAccess: () => () => new Promise<boolean>(() => undefined),
 				elsewhereMs: 20
@@ -593,7 +581,6 @@ describe('ChatWorkspaceFinder carry', () => {
 	it('sends the same opening request as before, with no extra read, when nothing is carried', async () => {
 		const plainClient = fakeClient();
 		const without = (await new ChatWorkspaceFinder({
-			userIds: [USER_ID],
 			client: plainClient.client,
 			decider: fakeDecider(digging).decider,
 			now: () => 0
@@ -609,12 +596,6 @@ describe('ChatWorkspaceFinder carry', () => {
 			expect(access.asked).toEqual([]);
 			expect(fake.calls).toEqual(plainClient.calls);
 		}
-		// Outside the carry list the stored set is not even read.
-		const outside = finderWith(STORED, canRead(REDLINE), { carryUserIds: [SESSION_ID] });
-		const found = (await outside.finder.find(request()))!;
-		expect(outside.load).not.toHaveBeenCalled();
-		expect(found.injection).toBe(without.injection);
-		expect(JSON.stringify(stable(found))).toBe(JSON.stringify(stable(without)));
 	});
 
 	// 2026-12-05: calendar and daily brief chats run this finder too, so the carry their
@@ -774,13 +755,11 @@ describe('ChatWorkspaceFinder doors (calendar and daily brief chats)', () => {
 		options: {
 			hop1?: Parameters<typeof fakeDecider>[0];
 			fake?: ReturnType<typeof filteringClient>;
-			userIds?: string[];
 		} = {}
 	) => {
 		const fake = options.fake ?? filteringClient();
 		const { decide, decider } = fakeDecider(options.hop1 ?? digging);
 		const finder = new ChatWorkspaceFinder({
-			userIds: options.userIds ?? [USER_ID],
 			client: fake.client,
 			decider,
 			now: () => 0
@@ -1011,21 +990,8 @@ describe('ChatWorkspaceFinder doors (calendar and daily brief chats)', () => {
 		}
 	});
 
-	it('asks Jev nothing and reads nothing for a user outside the allowlist', async () => {
-		for (const contextType of ['calendar', 'daily_brief']) {
-			const { found, decide, fake } = await run(
-				{ contextType, doorAnchors: eventAnchors() },
-				{ userIds: [] }
-			);
-			expect(found).toBeNull();
-			expect(decide).not.toHaveBeenCalled();
-			expect(fake.reads).toEqual([]);
-		}
-	});
-
 	it('fails open when the cards cannot be loaded, anchors or not', async () => {
 		const finder = new ChatWorkspaceFinder({
-			userIds: [USER_ID],
 			client: fakeClient({ failCards: true }).client,
 			decider: fakeDecider(digging).decider
 		});

@@ -217,8 +217,9 @@ for DJ's account first. It reuses this core unchanged. The UX spec is
 - `turn-provider.ts`: the finder starts before live vision and tool selection and runs
   concurrently with them. The event is yielded before the first provider pass, so it arrives
   before any answer text. `on` appends `renderContextEvidenceBlock` via `appendSystemInstruction`.
-- Config: `AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS` (a comma-separated allowlist, or `*` for
-  everyone; empty ranks nobody). Allowlisted users always get `on` (chips plus injection).
+- Config: none since 2026-12-05. Every account gets `on` (chips plus injection), and the carry
+  from the chat's last turns. The account allowlists `AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS`
+  and `AGENTIC_CHAT_CARRY_USER_IDS` were retired; the worker no longer reads them.
   The `AGENTIC_CHAT_CONTEXT_FINDER_CHAT` mode switch and `AGENTIC_CHAT_CONTEXT_FINDER_BROAD` were
   retired on 2026-10-25 (tasker 136); the worker no longer reads them.
   Wired through `bootstrap.ts` → `composition-root.ts`. Independent of the specialist flag.
@@ -269,7 +270,7 @@ for DJ's account first. It reuses this core unchanged. The UX spec is
    unknown event types, and old workers never emit it.
 2. On the Railway `agentic-chat-worker`, set:
     - `AGENTIC_CHAT_CONTEXT_FINDER_CHAT=chips`
-    - `AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS=255735ad-a34b-4ca9-942c-397ed8cc1435`
+    - `AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS=<one account id>` (retired 2026-12-05: on for everyone)
 3. Watch `llm_usage_logs` operation `agentic_chat_context_finder_chat` for cost, and the
    `context_selection` rows in `chat_turn_events` for latency (`elapsed_ms`) and failures.
 

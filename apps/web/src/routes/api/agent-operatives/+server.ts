@@ -15,16 +15,21 @@ export const GET: RequestHandler = async ({ url, locals: { safeGetSession, supab
 
 	const limit = Math.min(Number(url.searchParams.get('limit') || 100), 200);
 	const scheduled = url.searchParams.get('scheduled');
+	const projectId = url.searchParams.get('project_id');
+	// The Jobs lists (project page, Workspace) also want each job's project name and
+	// how its last run went.
+	const withLastRun = url.searchParams.get('include') === 'last_run';
 
 	let query = (supabase as any)
 		.from('agent_operatives')
-		.select('*')
+		.select(withLastRun ? '*, project:onto_projects(name)' : '*')
 		.eq('user_id', user.id)
 		.order('updated_at', { ascending: false })
 		.limit(limit);
 
 	if (scheduled === 'true') query = query.eq('schedule_enabled', true);
 	else if (scheduled === 'false') query = query.eq('schedule_enabled', false);
+	if (projectId) query = query.eq('project_id', projectId);
 
 	const { data, error } = await query;
 	if (error) {
@@ -36,7 +41,28 @@ export const GET: RequestHandler = async ({ url, locals: { safeGetSession, supab
 		);
 	}
 
-	return ApiResponse.success({ operatives: data ?? [] });
+	if (!withLastRun) return ApiResponse.success({ operatives: data ?? [] });
+
+	const rows = (data ?? []) as Array<Record<string, any>>;
+	const runIds = rows.map((row) => row.last_run_id).filter((id): id is string => Boolean(id));
+	const runs = new Map<string, { status: string; completed_at: string | null }>();
+	if (runIds.length) {
+		const { data: runRows } = await (supabase as any)
+			.from('agent_runs')
+			.select('id, status, completed_at')
+			.eq('user_id', user.id)
+			.in('id', runIds);
+		for (const run of (runRows ?? []) as Array<Record<string, any>>) {
+			runs.set(run.id, { status: run.status, completed_at: run.completed_at ?? null });
+		}
+	}
+	return ApiResponse.success({
+		operatives: rows.map(({ project, ...row }) => ({
+			...row,
+			project_name: project?.name ?? null,
+			last_run: row.last_run_id ? (runs.get(row.last_run_id) ?? null) : null
+		}))
+	});
 };
 
 export const POST: RequestHandler = async ({ request, locals: { safeGetSession } }) => {

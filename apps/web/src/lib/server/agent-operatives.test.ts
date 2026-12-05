@@ -1,6 +1,10 @@
 // apps/web/src/lib/server/agent-operatives.test.ts
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { calculateOneTimeRunAt, normalizeOperativePayload } from './agent-operatives';
+import {
+	calculateOneTimeRunAt,
+	normalizeJobWebAddresses,
+	normalizeOperativePayload
+} from './agent-operatives';
 
 afterEach(() => vi.useRealTimers());
 
@@ -137,5 +141,63 @@ describe('one-time scheduled jobs (2026-12-03)', () => {
 				existing as never
 			).value?.schedule_enabled
 		).toBe(true);
+	});
+});
+
+describe('Websites it may read (2026-12-05)', () => {
+	it('turns typed lines into clean web addresses', () => {
+		expect(
+			normalizeJobWebAddresses(
+				'example.com/pricing\n  https://news.example.org/#top \n\nexample.com/pricing'
+			)
+		).toEqual({ addresses: ['https://example.com/pricing', 'https://news.example.org/'] });
+		expect(normalizeJobWebAddresses([])).toEqual({ addresses: [] });
+		expect(normalizeJobWebAddresses(null)).toEqual({ addresses: [] });
+	});
+
+	it('refuses what is not a public web address, and more than 5', () => {
+		for (const bad of [
+			'javascript:alert(1)',
+			'ftp://example.com',
+			'https://user:pw@example.com',
+			'not a site',
+			'localhost'
+		]) {
+			expect(normalizeJobWebAddresses(bad).error, bad).toBeTruthy();
+		}
+		expect(
+			normalizeJobWebAddresses(['a.com', 'b.com', 'c.com', 'd.com', 'e.com', 'f.com']).error
+		).toMatch(/at most 5/);
+		expect(normalizeJobWebAddresses({}).error).toBeTruthy();
+	});
+
+	it('saves the field only when sent, and never on a job outside one project', () => {
+		const project = normalizeOperativePayload({
+			goal: 'Read the pricing page and update my notes',
+			context_type: 'project',
+			project_id: PROJECT,
+			web_addresses: 'example.com/pricing'
+		});
+		expect(project.value?.web_addresses).toEqual(['https://example.com/pricing']);
+		const untouched = normalizeOperativePayload({
+			goal: 'Read the pricing page',
+			context_type: 'project',
+			project_id: PROJECT
+		});
+		expect(untouched.value && 'web_addresses' in untouched.value).toBe(false);
+		const global = normalizeOperativePayload({
+			goal: 'Read the pricing page',
+			context_type: 'global',
+			web_addresses: 'example.com'
+		});
+		expect(global.value?.web_addresses).toEqual([]);
+		expect(
+			normalizeOperativePayload({
+				goal: 'x',
+				context_type: 'project',
+				project_id: PROJECT,
+				web_addresses: 'javascript:alert(1)'
+			}).error
+		).toBeTruthy();
 	});
 });

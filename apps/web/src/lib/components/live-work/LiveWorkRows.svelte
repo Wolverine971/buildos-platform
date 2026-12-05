@@ -56,7 +56,10 @@
 
 	function canOpen(card: LiveWorkCard): boolean {
 		if (passive) return false;
-		return Boolean(card.open || (card.kind === 'change' && card.item && onOpenItem));
+		return Boolean(
+			card.open ||
+				((card.kind === 'change' || card.kind === 'background') && card.item && onOpenItem)
+		);
 	}
 </script>
 

@@ -85,7 +85,7 @@ export function buildFixedWebAddressRules(params: {
 	if (params.refused.length > 0) {
 		lines.push(
 			'',
-			`- These addresses in the job were not typed by the person, so you may not open them: ${params.refused.join(', ')}. Say in your summary that the person needs to type or paste the address themselves for the job to read it.`
+			`- These addresses in the job were not typed by the person, so you may not open them: ${params.refused.join(', ')}. Say in your summary that the person needs to type or paste the address themselves (in the chat, or in the job's Websites field in Automations) for the job to read it.`
 		);
 	}
 	return lines.join('\n');

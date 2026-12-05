@@ -57,6 +57,9 @@
 	let label = $state('');
 	let goal = $state('');
 	let instructions = $state('');
+	// Websites the job may read, one per line. Typed here by the person, so a run may open
+	// them (apps/worker/src/workers/agent-run/webAddressApproval.ts).
+	let webAddresses = $state('');
 	let expectedOutput = $state('');
 	let contextType = $state<ContextType>('global');
 	let projectId = $state('');
@@ -126,6 +129,7 @@
 		label = row?.label ?? '';
 		goal = row?.goal ?? '';
 		instructions = row?.instructions ?? '';
+		webAddresses = (row?.web_addresses ?? []).join('\n');
 		expectedOutput = row?.expected_output ?? '';
 		contextType = row?.context_type === 'project' ? 'project' : 'global';
 		projectId = row?.project_id ?? '';
@@ -244,6 +248,12 @@
 			expected_output: expectedOutput.trim() || undefined,
 			context_type: contextType,
 			project_id: contextType === 'project' ? projectId : undefined,
+			// Sent only when it has something or used to, so saving a job never touches
+			// the field needlessly.
+			...(contextType === 'project' &&
+			(webAddresses.trim() || (operative?.web_addresses ?? []).length > 0)
+				? { web_addresses: webAddresses }
+				: {}),
 			scope_mode: scopeMode,
 			review: scopeMode === 'read_write' ? review : false,
 			schedule: {
@@ -391,6 +401,23 @@
 						{/each}
 					</select>
 				{/if}
+			</div>
+			<div class="space-y-1.5">
+				<label for={`${formId}-websites`} class="text-sm font-medium text-foreground">
+					Websites it may read
+				</label>
+				<textarea
+					id={`${formId}-websites`}
+					bind:value={webAddresses}
+					rows="2"
+					disabled={submitting}
+					placeholder="example.com/pricing"
+					class="{inputClass()} resize-y"
+				></textarea>
+				<p class="text-xs text-muted-foreground">
+					One per line, up to 5. It opens only these pages, each once per run, and never
+					searches the web.
+				</p>
 			</div>
 		{/if}
 

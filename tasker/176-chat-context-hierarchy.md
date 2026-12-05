@@ -2,7 +2,7 @@
 
 # 176: The chat's context hierarchy (research, then a design DJ can look at)
 
-**Status:** BUILDING (ambitious version), started 2026-12-05 on DJ's go. Paid check done ($0.99). · **Priority:** P1 · **Opened:** 2026-12-04 · **Sibling:** 175 (the fixes that came out of the same review)
+**Status:** BUILT 2026-12-05 (ambitious version, all 8 pieces), not committed, not deployed. Paid check done ($0.99). Next: deploy, switch the reach tools on, paid live check, compare real usage before and after. · **Priority:** P1 · **Opened:** 2026-12-04 · **Sibling:** 175 (the fixes that came out of the same review)
 
 **DJ (2026-12-04):** "We need the proper hierarchy so we can chat about multiple things, and so that the agent within the chat can flexibly go up and down the hierarchy of whatever we're talking about. That is the underlying thing that I want to get right."
 
@@ -14,7 +14,7 @@
 - Recommended: one address (the one item the chat was opened on), then a fixed "You are here" frame, the picker told where the chat is and run at every chat button, and four reach tools that are never trimmed. Reading never moves the chat.
 - Conversations tested too (2026-12-05, 5 scripted chats, twice): with a picker that follows the thread, follow-ups need about half a lookup even with nothing carried. When it loses the thread, today's project-only carry barely helps (1.22 lookups against 1.53 with nothing); a trail that belongs to the chat and that the picker re-checks was best (0.64). So the trail moves into the lean build.
 - DJ said "I love this. Let's do this" on 2026-12-05, then asked for the conversation test. Build not started.
-- DJ, 2026-12-05: "Do the ambitious version, but first do the paid rerun." Paid rerun done on deepseek/deepseek-v4-flash with real Jev, $0.99: all three pieces together is 4.5 to 1.4 lookups and 38% cheaper per answer; the reach tools are the steadiest win; the map alone saves nothing; plain carry that belongs to the chat was the only conversation version with every answer right (46 of 46 against 43 of 46 with nothing carried). Numbers in the research README.
+- DJ, 2026-12-05: "Do the ambitious version, but first do the paid rerun." Paid rerun done on deepseek/deepseek-v4-flash with real Jev, $0.99: all three pieces together is 4.5 to 1.4 lookups and 38% cheaper per answer on the chat model alone (about 17% once the picker's own calls are counted, see Speed and cost); the reach tools are the steadiest win; the map alone saves nothing; plain carry that belongs to the chat was the only conversation version with every answer right (46 of 46 against 43 of 46 with nothing carried). Numbers in the research README.
 - Build order (by measured value): 1 where-it-sits resolver, 7 reach tools (open, list; search_all_projects and list_calendar_events promoted), 4 carry belongs to the chat, 2 short frame with assignees, 5 per-door check, 3 picker at every door, 8 capture filed by where a message was worked, 6 one address end to end.
 - (Answered) lean or ambitious; OK for $1 to $2 to rerun on deepseek/deepseek-v4-flash with real Jev (single questions and conversations); picker for everyone; whether the chat may ever move itself.
 
@@ -24,7 +24,7 @@
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | "Where does this sit" lookup for any id                                                                                                                                    | BUILT, 38 tests                                                                                                   | `packages/shared-agent-ops/src/ontology/where-it-sits.ts`                                                                        |
 | 7   | Reach tools `open_item` and `list_items`, never trimmed, `search_all_projects` in project chats                                                                            | BUILT behind `AGENTIC_CHAT_REACH_TOOLS_ENABLED` (web, default off)                                                | `packages/agentic-chat-runtime/src/tools/reach-reads.ts`, `catalog/definitions/reach.ts`, worker `provider/jev-tool-selector.ts` |
-| 4   | Carry belongs to the chat (any project, Everything chats too)                                                                                                              | BUILT, same allowlist as before (`AGENTIC_CHAT_CARRY_USER_IDS`)                                                   | `working-set/working-set.ts`, worker `provider/chat-carry.ts`, `chat-carry-access.ts`                                            |
+| 4   | Carry belongs to the chat (any project, Everything chats too)                                                                                                              | BUILT, on for every account                                                                                       | `working-set/working-set.ts`, worker `provider/chat-carry.ts`, `chat-carry-access.ts`                                            |
 | 2   | Short "You Are Here" block (where the opened item sits, its neighbors, your assigned tasks in a shared project)                                                            | BUILT, zero characters for a solo project with no focus                                                           | `context/you-are-here-frame.ts`, web `prompt/you-are-here-section.ts`                                                            |
 | 5   | Check per chat button                                                                                                                                                      | BUILT (fixture tests always on; the free ladder asserts the task level)                                           | `build-lite-prompt.test.ts`, `prompt-ladder.dump.test.ts`                                                                        |
 | 3   | Picker for calendar and brief chats, pointed at what the button was on (the event's project and task, the brief's projects)                                                | BUILT, 185 tests. Person chats skipped: the worker gets only counts for a person, no project ids                  | worker `provider/chat-door-anchors.ts`, `chat-workspace-finder.ts`                                                               |
@@ -34,12 +34,57 @@
 Deploy notes:
 
 - Deploy web and worker from the same commit. Turn `AGENTIC_CHAT_REACH_TOOLS_ENABLED=true` on (web) only after the worker is live: a worker that does not know a tool name refuses the turn.
-- The picker and the carry reach only the accounts in `AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS` and `AGENTIC_CHAT_CARRY_USER_IDS` (`*` means everyone).
+- The picker and the carry are on for every account (2026-12-05, DJ's call). `AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS` and `AGENTIC_CHAT_CARRY_USER_IDS` are no longer read; delete them from Railway whenever, a value left there does nothing.
 - Checked 2026-12-05: web `check` 0 errors across 9,288 files; runtime and worker type checks clean; 1,066 tests pass across the touched areas (shared ops 38, runtime 361, worker 440, web 227).
 - Checked live and free on the test account: `open_item` and `list_items` against the real database (`REACH_LIVE=1`, `apps/web/src/lib/services/agentic-chat-v2/reach-tools.live.test.ts`), the frame at the task level (the ladder), the address endpoint and the calendar page button in a browser.
 - NOT checked: any real chat with the AI using the new pieces (needs a paid live check after deploy, DJ's OK each time); the shared-project assigned list and the event side-panel button on real data (the test account has neither a teammate nor events); capture leaving out other-project turns on real chats.
 - Known limits: person chats do not point the picker (the worker only gets counts); `list_items` under one project is about 20 to 25 database reads in parallel waves; a turn that worked only in another project is left out of capture and not filed anywhere else; the calendar chat button is hidden on phones (the header was fitted to 360px).
 - Open decision after a live check: drop the per-kind lookup tools that `open_item` and `list_items` cover. The measured saving came from replacing them, and this build only adds.
+
+## Speed and cost (2026-12-05)
+
+No before-and-after on live chats exists yet: nothing is deployed. Two sets of numbers do exist.
+
+**Measured in the paid test** (questions that need to reach outside what the chat was opened on, 28 runs each):
+
+| Per answer                         | Before  | With all the pieces | Change            |
+| ---------------------------------- | ------- | ------------------- | ----------------- |
+| Lookups                            | 4.5     | 1.4                 | 70% fewer         |
+| Times the chat model is called     | 3.1     | 1.9                 | about 1 fewer     |
+| Seconds (chat model only)          | 6.8     | 5.0                 | 26% faster        |
+| Cost, chat model only              | $0.0019 | $0.0012             | 38% cheaper       |
+| Cost with the picker's calls added | $0.0019 | $0.0016             | about 17% cheaper |
+| Answered with no lookup at all     | 0 of 28 | 10 of 28            |                   |
+
+Follow-up messages: 46 of 46 right with the new carry, 44 of 46 with the old carry, 43 of 46 with nothing carried.
+
+**Real chats, 2026-11-14 to 2026-12-05** (269 messages, `node apps/web/scripts/chat-usage-baseline.mjs`, free and read-only; snapshot in `docs/research/chat-hierarchy-bench-2026-12-05/real-usage-before-2026-12-05.json`):
+
+| Per message                          | Real number                                                                  |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| Cost                                 | $0.007 typical, $0.012 average                                               |
+| Times the chat model is called       | 2 typical, 3.1 average                                                       |
+| One call of the chat model           | 2.1 s typical, 14 s at the slow end                                          |
+| Chat model time                      | 5.6 s typical, 11.8 s average                                                |
+| The picker                           | $0.0005 and 1.6 calls a message, 0.2 to 0.3 s a call (about 4% of a message) |
+| Messages that already had the picker | 217 of 269 (81%)                                                             |
+| All chat model spend in the 21 days  | $3.66                                                                        |
+
+**Projection (a guess, not a measurement):**
+
+- Speed: one avoided call of the chat model is about 2 seconds. Questions that reach outside the chat should be 1 to 2 seconds faster. Ordinary messages stay about the same.
+- Cost: no meaningful change to the bill. Overall average maybe 5 to 10% cheaper; 15% of $3.66 is about 50 cents in three weeks.
+- Quality is the larger change: follow-ups keep the thread, and calendar and brief chats stop starting from zero.
+- Removing the two account lists changes little for existing traffic (81% of messages already had the picker).
+
+**Why the real gain will be smaller than the test:** the test only asked questions that need to reach outside the chat; the test replaced the old lookup tools and the build adds the new ones beside them (about 3% more sent per call); real messages are about five times bigger than the test's.
+
+**Two things the test got wrong, found afterwards:**
+
+- The "38% cheaper" left out the picker's own calls (about $0.0004 a message in the test, $0.0005 in real chats).
+- The paid test ran on `deepseek/deepseek-v4-flash`. Production's chat model is `deepseek/deepseek-v4.1-flash` (set by `AGENTIC_CHAT_OPENROUTER_MODEL` on Railway; 690 of 837 real passes, with `openai/gpt-6-luna` on 141). The ranking of the approaches should carry over; the dollar figures are for the older sibling.
+
+**To get the real answer:** a week or two after deploy, run `node apps/web/scripts/chat-usage-baseline.mjs --days 14` and compare with the snapshot. Free.
 
 ## The question
 

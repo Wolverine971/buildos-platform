@@ -177,19 +177,6 @@ type AgenticChatBaseConfig = {
 	contextFinderEnabled?: boolean;
 	/** Workflow steps whose hidden reasoning is off. Default: none (definitions' `low`). */
 	workflowReasoning?: AgenticChatWorkflowReasoningPolicyV1;
-	/**
-	 * AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS: users whose chats get Jev-picked context:
-	 * project chat ranks the project's records ("Working from" chips, injected), global chat
-	 * picks the projects a message is about. Ids, or 'all' (env value `*`); empty ranks nobody.
-	 */
-	contextFinderChatUserIds?: string[] | 'all';
-	/**
-	 * AGENTIC_CHAT_CARRY_USER_IDS (tasker 153): users whose follow-ups, in a project chat or
-	 * an Everything chat, start with what the chat's last turns used, already loaded ("Carried
-	 * from last turn"). Ids, or 'all' (`*`); empty carries for nobody. Needs the context
-	 * finder on for the same users.
-	 */
-	carryUserIds?: string[] | 'all';
 	liveVisionEnabled: boolean;
 	consumptionBillingEnabled: boolean;
 	consumer: AgenticChatConsumerConfig;
@@ -290,17 +277,9 @@ export function loadAgenticChatConfig(
 	// AGENTIC_CHAT_CONTEXT_FINDER_BROAD, AGENTIC_CHAT_PROVIDER_INCIDENT_DRAIN,
 	// AGENTIC_CHAT_CONTEXT_FINDER_CHAT, AGENTIC_CHAT_CONTEXT_FINDER_GLOBAL and
 	// AGENTIC_CHAT_CONTINUATION_REASONING. Each one's "on" behavior is now the only one.
-	// `*` opens the context finder to every user; otherwise a comma-separated id allowlist.
-	const contextFinderChatUserIds: string[] | 'all' =
-		environment.AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS?.trim() === '*'
-			? 'all'
-			: parseChatWorkflowPrototypeUsers(
-					environment.AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS
-				);
-	const carryUserIds: string[] | 'all' =
-		environment.AGENTIC_CHAT_CARRY_USER_IDS?.trim() === '*'
-			? 'all'
-			: parseChatWorkflowPrototypeUsers(environment.AGENTIC_CHAT_CARRY_USER_IDS);
+	// Retired 2026-12-05 the same way: the two account allowlists
+	// AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS and AGENTIC_CHAT_CARRY_USER_IDS. Every
+	// account's chats now get picked context and the carry from the chat's last turns.
 	const specialistWorkflowsEnabled = parseBoolean(
 		environment.AGENTIC_CHAT_SPECIALIST_WORKFLOWS_ENABLED,
 		false,
@@ -406,8 +385,6 @@ export function loadAgenticChatConfig(
 		documentEvidenceHandoffEnabled,
 		contextFinderEnabled,
 		workflowReasoning,
-		contextFinderChatUserIds,
-		carryUserIds,
 		liveVisionEnabled,
 		consumptionBillingEnabled,
 		consumer,

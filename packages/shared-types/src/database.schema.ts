@@ -209,6 +209,7 @@ export type DatabaseSchema = {
 		source_session_id: string | null;
 		updated_at: string;
 		user_id: string;
+		web_addresses: string[];
 	};
 	agent_permission_feature: {
 		enabled: boolean;

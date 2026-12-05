@@ -343,6 +343,81 @@ describe('background jobs from the queue', () => {
 		expect(project.cards.map((card) => card.who)).toEqual(['Summarized 2 changed documents']);
 	});
 
+	it('a line about one task opens that task; a line about several opens nothing', () => {
+		const done = { running: false, finished_at: ago(60_000) };
+		const one = assembleLiveWork(
+			rows({
+				background: [
+					job({
+						id: 'a',
+						kind: 'task_details',
+						...done,
+						item: { type: 'task', id: 't1' }
+					}),
+					job({
+						id: 'b',
+						kind: 'task_details',
+						...done,
+						item: { type: 'task', id: 't1' }
+					})
+				]
+			}),
+			asDj
+		)[SHARED]!;
+		expect(one.cards[0]).toMatchObject({ item: { type: 'task', id: 't1', title: null } });
+		const two = assembleLiveWork(
+			rows({
+				background: [
+					job({
+						id: 'a',
+						kind: 'task_details',
+						...done,
+						item: { type: 'task', id: 't1' }
+					}),
+					job({
+						id: 'b',
+						kind: 'task_details',
+						...done,
+						item: { type: 'task', id: 't2' }
+					})
+				]
+			}),
+			asDj
+		)[SHARED]!;
+		expect(two.cards[0]!.item).toBeNull();
+	});
+
+	it('chat memory opens its chat for the chat’s owner only', () => {
+		const data = rows({ background: [job({ session_id: 'chat-1' })] });
+		expect(assembleLiveWork(data, asDj)[SHARED]!.cards[0]!.open).toEqual({
+			kind: 'chat',
+			sessionId: 'chat-1'
+		});
+		expect(assembleLiveWork(data, asPhil)[SHARED]!.cards[0]!.open).toBeNull();
+	});
+
+	it('a finished review that found things opens its owner’s Suggestions', () => {
+		const review = {
+			id: 'review-1',
+			kind: 'review' as const,
+			project_id: SHARED,
+			status: 'completed',
+			created_at: ago(300_000),
+			started_at: ago(290_000),
+			updated_at: ago(60_000),
+			finished_at: ago(60_000),
+			suggestion_count: 3,
+			user_id: DJ.user
+		};
+		const card = (data: LiveWorkRows, viewer: typeof asDj) =>
+			assembleLiveWork(data, viewer)[SHARED]!.cards.find((c) => c.kind === 'automatic')!;
+		expect(card(rows({ automatic: [review] }), asDj).open).toEqual({ kind: 'suggestions' });
+		expect(card(rows({ automatic: [review] }), asPhil).open).toBeNull();
+		expect(
+			card(rows({ automatic: [{ ...review, suggestion_count: 0 }] }), asDj).open
+		).toBeNull();
+	});
+
 	it('drops jobs by people who are not on the project and leftovers still marked running', () => {
 		const data = rows({
 			background: [

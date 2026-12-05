@@ -41,7 +41,9 @@ export type LiveWorkOpen =
 	/** A scheduled job opens its editor in the AI Inbox's Automations tab. */
 	| { kind: 'scheduled_job'; jobId: string }
 	/** Your outside agent opens its session: what it said, read and changed here. */
-	| { kind: 'agent_session'; projectId: string; agentId: string };
+	| { kind: 'agent_session'; projectId: string; agentId: string }
+	/** A review that found things opens them in the AI Inbox's Suggestions tab. */
+	| { kind: 'suggestions' };
 
 export interface LiveWorkItem {
 	type: string;

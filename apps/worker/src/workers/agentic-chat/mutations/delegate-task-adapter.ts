@@ -359,7 +359,7 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 		if (enabled >= MAX_ENABLED_SCHEDULED_JOBS) {
 			throw knownFailure(
 				'delegate_task_schedule_limit',
-				`The user already has ${enabled} scheduled jobs switched on (the limit is ${MAX_ENABLED_SCHEDULED_JOBS}). Tell them to turn one off in Inbox, Agents before adding another.`
+				`The user already has ${enabled} scheduled jobs switched on (the limit is ${MAX_ENABLED_SCHEDULED_JOBS}). Tell them to turn one off in Inbox, Automations before adding another.`
 			);
 		}
 
@@ -426,7 +426,7 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 					(brief.review
 						? 'Each run stages its changes for the user to approve and reports back in this chat. '
 						: 'Each run applies its changes without asking first and reports back in this chat. ') +
-					'The user can change or stop it in Inbox, Agents.'
+					'The user can change or stop it in Inbox, Automations.'
 			},
 			TOOL_NAME
 		);

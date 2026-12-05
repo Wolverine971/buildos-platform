@@ -143,14 +143,12 @@ const broad =
 const CLEANUP = { items: [{ id: 'cleanup-1', title: 'Merge the two budget drafts' }] };
 
 describe('ChatContextFinder', () => {
-	it('skips users outside the allowlist and turns without a project', async () => {
+	it('skips turns without a project', async () => {
 		const { decide, decider } = fakeDecider(scores);
 		const finder = new ChatContextFinder({
-			userIds: [USER_ID],
 			client: fakeClient(),
 			decider
 		});
-		expect(await finder.find(request({ userId: OTHER_USER }))).toBeNull();
 		expect(await finder.find(request({ projectId: null }))).toBeNull();
 		expect(decide).not.toHaveBeenCalled();
 	});
@@ -161,7 +159,6 @@ describe('ChatContextFinder', () => {
 		const run = async (overrides: Partial<AgenticChatTurnProviderRequestV1>) => {
 			const { decide, decider } = fakeDecider(scores);
 			const found = (await new ChatContextFinder({
-				userIds: [USER_ID],
 				client: fakeClient(),
 				decider,
 				now: () => 0
@@ -186,19 +183,16 @@ describe('ChatContextFinder', () => {
 		}
 	});
 
-	it('ranks every user when the allowlist is all', async () => {
+	it('ranks for every account', async () => {
 		const finder = new ChatContextFinder({
-			userIds: 'all',
 			client: fakeClient(),
 			decider: fakeDecider(scores).decider
 		});
 		expect(await finder.find(request({ userId: OTHER_USER }))).not.toBeNull();
-		expect(await finder.find(request({ projectId: null }))).toBeNull();
 	});
 
 	it('publishes visible chips without record text and injects the evidence block', async () => {
 		const finder = new ChatContextFinder({
-			userIds: [USER_ID],
 			client: fakeClient(),
 			decider: fakeDecider(scores).decider
 		});
@@ -277,10 +271,9 @@ describe('ChatContextFinder', () => {
 		}));
 		const jev = fakeDecider(scores);
 		const finder = new ChatContextFinder({
-			userIds: [USER_ID],
 			client: fakeClient(),
 			decider: jev.decider,
-			carry: { userIds: [USER_ID], load }
+			carry: { load }
 		});
 		const found = (await finder.find(request()))!;
 		expect(load).toHaveBeenCalledWith({
@@ -344,10 +337,9 @@ describe('ChatContextFinder', () => {
 		// The project load fails: nothing is injected, but the set passes through for the
 		// finalizer to fade instead of being erased.
 		const failed = new ChatContextFinder({
-			userIds: [USER_ID],
 			client: fakeClient(true),
 			decider: fakeDecider(scores).decider,
-			carry: { userIds: [USER_ID], load: async () => stored }
+			carry: { load: async () => stored }
 		});
 		const missed = (await failed.find(request()))!;
 		expect(missed.injection).toBeNull();
@@ -359,10 +351,9 @@ describe('ChatContextFinder', () => {
 
 		// A carry read that never answers costs this turn its carry, not the finder.
 		const slow = new ChatContextFinder({
-			userIds: [USER_ID],
 			client: fakeClient(),
 			decider: fakeDecider(scores).decider,
-			carry: { userIds: [USER_ID], load: () => new Promise(() => undefined), readMs: 20 }
+			carry: { load: () => new Promise(() => undefined), readMs: 20 }
 		});
 		const found = (await slow.find(request()))!;
 		expect(found.step.eventPayload).toMatchObject({ status: 'selected', injected: true });
@@ -381,21 +372,20 @@ describe('ChatContextFinder', () => {
 			scanned_count: 0
 		}));
 		const finder = new ChatContextFinder({
-			userIds: 'all',
 			client: fakeClient(),
 			decider: fakeDecider(scores).decider,
-			carry: { userIds: [USER_ID], load }
+			carry: { load }
 		});
 		const mine = (await finder.find(request()))!;
 		expect(mine.injection).not.toContain('Carried from last turn');
 		expect(mine.step.eventPayload).not.toHaveProperty('carry_in');
+		// The carry is read for every account.
 		await finder.find(request({ userId: OTHER_USER }));
-		expect(load).toHaveBeenCalledTimes(1);
+		expect(load).toHaveBeenCalledTimes(2);
 	});
 
 	it('fails open when the project cannot be loaded', async () => {
 		const finder = new ChatContextFinder({
-			userIds: [USER_ID],
 			client: fakeClient(true),
 			decider: fakeDecider(scores).decider
 		});
@@ -414,7 +404,6 @@ describe('ChatContextFinder', () => {
 			decide: () => new Promise(() => undefined)
 		} as unknown as ContextFinderDecider;
 		const finder = new ChatContextFinder({
-			userIds: [USER_ID],
 			client: fakeClient(),
 			decider: slow,
 			deadlineMs: 20
@@ -597,11 +586,10 @@ describe('the carry belongs to the chat', () => {
 			scoped,
 			jev,
 			finder: new ChatContextFinder({
-				userIds: [USER_ID],
 				client: scoped.client,
 				decider: jev.decider,
 				now: () => 0,
-				carry: { userIds: [USER_ID], load: async () => stored, ...access }
+				carry: { load: async () => stored, ...access }
 			})
 		};
 	};
@@ -764,10 +752,9 @@ describe('the carry belongs to the chat', () => {
 		for (const access of [failing, slow]) {
 			const scoped = scopedClient();
 			const finder = new ChatContextFinder({
-				userIds: [USER_ID],
 				client: scoped.client,
 				decider: fakeDecider(scores).decider,
-				carry: { userIds: [USER_ID], load: async () => STORED, elsewhereMs: 20, ...access }
+				carry: { load: async () => STORED, elsewhereMs: 20, ...access }
 			});
 			const found = (await finder.find(request()))!;
 			// The turn still gets its own project's carry and its ranking.
@@ -793,10 +780,9 @@ describe('the carry belongs to the chat', () => {
 	it('passes a multi-project set through unchanged when the finder fails', async () => {
 		const access = canRead(LEASE);
 		const finder = new ChatContextFinder({
-			userIds: [USER_ID],
 			client: fakeClient(true),
 			decider: fakeDecider(scores).decider,
-			carry: { userIds: [USER_ID], load: async () => STORED, ...access }
+			carry: { load: async () => STORED, ...access }
 		});
 		const found = (await finder.find(request()))!;
 		expect(found.injection).toBeNull();
@@ -808,7 +794,6 @@ describe('the carry belongs to the chat', () => {
 	it('sends the same opening request as before, with no extra read, when nothing is carried', async () => {
 		const plain = scopedClient();
 		const without = (await new ChatContextFinder({
-			userIds: [USER_ID],
 			client: plain.client,
 			decider: fakeDecider(scores).decider,
 			now: () => 0
@@ -995,7 +980,6 @@ describe('ChatContextFinder in a sub-project', () => {
 	it('adds the parent’s records under their own heading, linked and chipped as the parent’s', async () => {
 		const loadParent = vi.fn(async () => parent);
 		const finder = new ChatContextFinder({
-			userIds: 'all',
 			client: familyClient(),
 			decider: fakeDecider(scores).decider,
 			loadParent
@@ -1028,7 +1012,6 @@ describe('ChatContextFinder in a sub-project', () => {
 
 	it('leaves a project without a parent exactly as before', async () => {
 		const finder = new ChatContextFinder({
-			userIds: 'all',
 			client: familyClient(),
 			decider: fakeDecider(scores).decider,
 			loadParent: async () => null
@@ -1040,7 +1023,6 @@ describe('ChatContextFinder in a sub-project', () => {
 
 	it('never lets a slow parent cost the project its own context', async () => {
 		const finder = new ChatContextFinder({
-			userIds: 'all',
 			client: familyClient(),
 			decider: fakeDecider(scores).decider,
 			loadParent: () => new Promise(() => undefined),
@@ -1054,7 +1036,6 @@ describe('ChatContextFinder in a sub-project', () => {
 
 	it('gives a question about the whole project its snapshot, not the parent', async () => {
 		const finder = new ChatContextFinder({
-			userIds: 'all',
 			client: familyClient(),
 			decider: fakeDecider(broad()).decider,
 			loadParent: async () => parent
@@ -1066,7 +1047,6 @@ describe('ChatContextFinder in a sub-project', () => {
 	it('stops the parent’s work once it will not be used', async () => {
 		queries.length = 0;
 		const finder = new ChatContextFinder({
-			userIds: 'all',
 			client: familyClient(),
 			decider: fakeDecider(broad()).decider,
 			loadParent: async () => parent
@@ -1079,7 +1059,6 @@ describe('ChatContextFinder in a sub-project', () => {
 
 	it('can pick the parent’s START HERE: a sub-project’s prompt does not carry it', async () => {
 		const finder = new ChatContextFinder({
-			userIds: 'all',
 			client: familyClient(),
 			decider: fakeDecider(scores).decider,
 			loadParent: async () => parent
@@ -1093,7 +1072,6 @@ describe('ChatContextFinder in a sub-project', () => {
 
 	it('names the parent for its chips and counts parent-only picks as a selection', async () => {
 		const finder = new ChatContextFinder({
-			userIds: 'all',
 			client: familyClient(),
 			decider: fakeDecider(scores).decider,
 			loadParent: async () => parent
@@ -1189,7 +1167,6 @@ describe('ChatContextFinder broad-request off-ramp', () => {
 			...jev,
 			loadCleanup,
 			finder: new ChatContextFinder({
-				userIds: [USER_ID],
 				client: fakeClient(),
 				decider: jev.decider,
 				loadCleanup,
@@ -1295,24 +1272,20 @@ describe('ChatContextFinder broad-request off-ramp', () => {
 	});
 });
 
-describe('AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS', () => {
+describe('retired context finder settings', () => {
 	const env = {
 		PRIVATE_OPENROUTER_API_KEY: 'provider-secret',
 		AGENTIC_CHAT_OPENROUTER_MODEL: 'deepseek/deepseek-v4-flash'
 	};
 
-	it('ranks nobody by default, and parses the allowlist', () => {
-		expect(loadAgenticChatConfig(env).contextFinderChatUserIds).toEqual([]);
-		expect(
-			loadAgenticChatConfig({
-				...env,
-				AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS: ` ${USER_ID.toUpperCase()}, not-a-uuid`
-			}).contextFinderChatUserIds
-		).toEqual([USER_ID]);
-		expect(
-			loadAgenticChatConfig({ ...env, AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS: ' * ' })
-				.contextFinderChatUserIds
-		).toBe('all');
+	it('ignores the retired account allowlists, whatever a deployed service still has set', () => {
+		const config = loadAgenticChatConfig({
+			...env,
+			AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS: 'not-a-uuid',
+			AGENTIC_CHAT_CARRY_USER_IDS: ` ${USER_ID.toUpperCase()}`
+		});
+		expect(config).not.toHaveProperty('contextFinderChatUserIds');
+		expect(config).not.toHaveProperty('carryUserIds');
 	});
 
 	it('ignores the retired mode switches, whatever a deployed service still has set', () => {
@@ -1571,50 +1544,6 @@ Unverified pointer ${START}`;
 					})
 				).request
 			).not.toHaveProperty('doorAnchors');
-		});
-
-		it('sends the same opening request, with no Jev call, for a user outside the allowlist', async () => {
-			const sentWith = async (contextFinder?: ChatWorkspaceFinder) => {
-				const client = textClient();
-				const invocation = await new AgenticChatTurnProviderAdapter({
-					client,
-					capacity: new AgenticChatProviderCapacity({ configured: true, concurrency: 1 }),
-					...(contextFinder ? { contextFinder } : {})
-				}).prepare({
-					executionInput: executionInput({
-						context: calendar,
-						contextPayload: openedOnEvent
-					}),
-					processingToken: '90000000-0000-4000-8000-000000000009',
-					signal: new AbortController().signal
-				});
-				const steps: AgenticChatProviderStepV1[] = [];
-				for await (const step of invocation.stream()) steps.push(step);
-				const sent = client.stream.mock.calls[0]![0];
-				return { steps, sent };
-			};
-			const { decide, decider } = fakeDecider(scores);
-			const reads = vi.fn();
-			const gated = await sentWith(
-				new ChatWorkspaceFinder({
-					userIds: [],
-					client: {
-						from: (table: string) => (reads(table), {}),
-						rpc: (fn: string) => (reads(fn), {})
-					} as never,
-					decider: decider as never
-				})
-			);
-			const none = await sentWith();
-			expect(decide).not.toHaveBeenCalled();
-			expect(reads).not.toHaveBeenCalled();
-			expect(gated.sent.messages).toEqual(none.sent.messages);
-			expect(gated.sent.tools).toEqual(none.sent.tools);
-			expect(
-				gated.steps.some(
-					(step) => step.type === 'semantic' && step.eventType === 'context_selection'
-				)
-			).toBe(false);
 		});
 	});
 });

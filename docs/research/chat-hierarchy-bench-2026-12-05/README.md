@@ -85,7 +85,10 @@ About 540 chat runs and 517 Jev calls. Jev: 113 ms p50, 222 ms p95, about $0.000
 What it changed:
 
 - The plan holds with smaller gains than the stand-in showed: all three is about 70% fewer
-  lookups and 38% cheaper per answer.
+  lookups and 38% cheaper per answer on the chat model alone. "Cost each" in the tables above
+  leaves out the picker's own calls (about 2 Jev calls, $0.0004, per picked message). With them
+  added, all three is about $0.0016 against $0.0019: roughly 17% cheaper. The picker alone is
+  about break-even on cost and wins on lookups and speed.
 - The reach tools are the steadiest win (a quarter cheaper with no picker), so they are built first.
 - The map alone saves nothing on the real model, long or short. It stays, short, because the
   tools need ids and "my tasks" needs assignees.
@@ -94,6 +97,38 @@ What it changed:
 - Also tried and dropped: a stricter picker (full tier at 0.7 or more) and a shorter frame.
   Neither was better (`frame_lite`, `lite_scout`, `paths_lite`, `paths_lite_scout` in
   `summary-deepseek.json`).
+
+## Real chats, the "before" numbers (2026-11-14 to 2026-12-05)
+
+From `llm_usage_logs`, read-only: `node apps/web/scripts/chat-usage-baseline.mjs` (free). Snapshot:
+[real-usage-before-2026-12-05.json](real-usage-before-2026-12-05.json). 269 messages, $3.66 of
+chat model spend in 21 days.
+
+| Per message                          | Real number                                                       |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| Cost                                 | $0.007 typical, $0.012 average                                    |
+| Times the chat model is called       | 2 typical, 3.1 average                                            |
+| One call of the chat model           | 2.1 s typical, 14 s at the slow end, 16K prompt tokens on average |
+| Chat model time                      | 5.6 s typical, 11.8 s average                                     |
+| The picker                           | $0.0005 and 1.6 calls a message, 0.2 to 0.3 s a call              |
+| Messages that already had the picker | 217 of 269 (81%)                                                  |
+
+What it means for the bench numbers:
+
+- Real messages cost about five times the bench's ($0.007 against $0.0019), so the picker's
+  fixed cost is about 4% of a message and fixed savings are a smaller share.
+- One avoided call of the chat model is about 2 seconds. The bench cut about one call (3.1 to
+  1.9) on questions that reach outside the chat.
+- The rows "with picker" and "without picker" in the snapshot are different chats by different
+  accounts. They are not a test of the picker. The fair test is the same script after deploy:
+  `node apps/web/scripts/chat-usage-baseline.mjs --days 14`.
+- The paid check ran on `deepseek/deepseek-v4-flash`. Production's chat model is
+  `deepseek/deepseek-v4.1-flash` (`AGENTIC_CHAT_OPENROUTER_MODEL` on Railway; 690 of 837 real
+  passes, `openai/gpt-6-luna` on 141). Read that env value before any paid rerun, not the
+  constant in code.
+
+Rough projection (a guess): 1 to 2 seconds faster on questions that reach outside the chat,
+about the same on ordinary messages, 5 to 10% cheaper overall, which is cents at this volume.
 
 ## Limits
 
@@ -114,8 +149,9 @@ What it changed:
   The "tools are 88% of a message" figure is the untrimmed list. There is no always-kept set of
   tools for moving around.
 - A project chat has no search across projects (`search_all_projects` is Everything chat only).
-- The context finder runs in project and Everything chats, for allowlisted accounts. It never
-  runs for brief or calendar chats, and from inside a project it sees that project and its direct
+- The context finder runs in project and Everything chats, for allowlisted accounts (changed
+  2026-12-05: every account, and brief and calendar chats too). At the time it never
+  ran for brief or calendar chats, and from inside a project it sees that project and its direct
   parent only.
 - The working set is stamped with one project and discarded when the project changes.
 - Where a chat is lives in four places: `context_type` + `entity_id`, `projectFocus`,

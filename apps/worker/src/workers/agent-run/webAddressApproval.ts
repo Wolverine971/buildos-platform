@@ -13,8 +13,12 @@
 // opens it exactly as the person typed it, never the model's copy (which could differ in
 // ways a site can read: extra slashes, an empty "?", http or www).
 //
+// A scheduled job also has a "Websites it may read" field in its editor (Automations).
+// The person types those addresses there, in their own session, and chat never writes the
+// field, so they count as typed by the person too (2026-12-05).
+//
 // Everything else gets no web while it works in a project: runs across all projects
-// ("global"), jobs made in the editor (a job
+// ("global"), jobs made in the editor with no websites typed into it (a job
 // whose chat was deleted looks the same, so neither can be trusted), one-off runs from the
 // agent-run form (its "Retry" re-sends text a model may have written), event-started
 // runs, child runs and runs from review suggestions.
@@ -120,20 +124,34 @@ type AdminClient = {
 	from(table: string): any;
 };
 
-/** The chat behind the run: its own, or the one the job that started it was made in. */
-async function chatSessionOf(
-	admin: AdminClient,
-	run: WebAddressApprovalRun
-): Promise<string | null> {
-	if (run.parent_session_id) return run.parent_session_id;
-	if (!run.operative_id) return null;
+type JobSources = {
+	/** The chat behind the run: its own, or the one its job was made in. */
+	sessionId: string | null;
+	/** Addresses the person typed into the job's editor. */
+	editorAddresses: string[];
+};
+
+/** The chat behind the run and the websites typed into its job's editor. */
+async function jobSourcesOf(admin: AdminClient, run: WebAddressApprovalRun): Promise<JobSources> {
+	const sources: JobSources = { sessionId: run.parent_session_id, editorAddresses: [] };
+	if (!run.operative_id) return sources;
+	// '*' so a database without the web_addresses column yet still answers.
 	const { data, error } = await admin
 		.from('agent_operatives')
-		.select('user_id, source_session_id')
+		.select('*')
 		.eq('id', run.operative_id)
 		.maybeSingle();
-	if (error || !data || data.user_id !== run.user_id) return null;
-	return typeof data.source_session_id === 'string' ? data.source_session_id : null;
+	if (error || !data || data.user_id !== run.user_id) return sources;
+	if (!sources.sessionId && typeof data.source_session_id === 'string') {
+		sources.sessionId = data.source_session_id;
+	}
+	if (Array.isArray(data.web_addresses)) {
+		sources.editorAddresses = (data.web_addresses as unknown[])
+			.map((value) => canonicalizePublicHttpUrl(value))
+			.filter((value): value is string => Boolean(value))
+			.slice(0, MAX_FIXED_WEB_ADDRESSES);
+	}
+	return sources;
 }
 
 async function personsChatWords(
@@ -166,7 +184,14 @@ export async function resolveApprovedWebAddresses(
 	admin: AdminClient,
 	run: WebAddressApprovalRun
 ): Promise<WebAddressApproval> {
-	const jobAddresses = addressesInJob(run);
+	const inJobText = addressesInJob(run);
+	let sources: JobSources;
+	try {
+		sources = await jobSourcesOf(admin, run);
+	} catch {
+		sources = { sessionId: null, editorAddresses: [] };
+	}
+	const jobAddresses = [...new Set([...sources.editorAddresses, ...inJobText])];
 	if (jobAddresses.length === 0) return NONE;
 	const refuseAll = { approved: [], refused: jobAddresses };
 	if (run.depth > 0 || run.parent_run_id || run.source_suggestion_id) return refuseAll;
@@ -176,10 +201,11 @@ export async function resolveApprovedWebAddresses(
 		return refuseAll;
 	}
 	try {
-		const sessionId = await chatSessionOf(admin, run);
-		if (!sessionId) return refuseAll;
-		const words = await personsChatWords(admin, run.user_id, sessionId);
-		return words ? approveWebAddresses(jobAddresses, words) : refuseAll;
+		const chatWords = sources.sessionId
+			? ((await personsChatWords(admin, run.user_id, sources.sessionId)) ?? [])
+			: [];
+		const typed = [...sources.editorAddresses, ...chatWords];
+		return typed.length ? approveWebAddresses(jobAddresses, typed) : refuseAll;
 	} catch {
 		return refuseAll;
 	}

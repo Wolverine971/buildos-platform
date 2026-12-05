@@ -4,7 +4,9 @@
 // opens its run detail (steps, Stop, review), a chat opens that conversation, a
 // scheduled job opens its editor in the AI Inbox (Automations), where it can be
 // changed or switched off, and an outside agent (Claude Code, Codex) opens its
-// session: what it said, read and changed (AgentSessionHost).
+// session: what it said, read and changed (AgentSessionHost). A project review that
+// found things opens them in the AI Inbox (Suggestions); BuildOS's helpers that
+// worked on one item open that item instead (the card's `item`, not `open`).
 import type { LiveWorkCard } from '$lib/types/live-work';
 import { openAgentRunCard } from '$lib/services/agent-run-notification.bridge';
 
@@ -20,6 +22,12 @@ export function openLiveWorkCard(card: LiveWorkCard): void {
 			new CustomEvent('buildos:open-agent-session', {
 				detail: { projectId: open.projectId, agentId: open.agentId }
 			})
+		);
+		return;
+	}
+	if (open.kind === 'suggestions') {
+		window.dispatchEvent(
+			new CustomEvent('buildos:open-ai-inbox', { detail: { section: 'suggestions' } })
 		);
 		return;
 	}

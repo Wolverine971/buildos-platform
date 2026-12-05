@@ -273,6 +273,9 @@ try {
 			caller_id: callerId
 		});
 		if (revoked.status !== 200) console.log(`could not revoke the test key ${callerId}`);
+		// Revoking only marks the row; delete it so the test account stays empty
+		// (docs/testing/TEST_ACCOUNTS.md).
+		await admin.from('external_agent_callers').delete().eq('id', callerId);
 	}
 	await cleanup();
 	console.log(failures ? `${failures} FAILED` : 'ALL PASS');

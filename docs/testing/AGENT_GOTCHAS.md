@@ -165,13 +165,10 @@
   can fail the same session with a 403 `database_write` login-role error. Neither is the migration's
   fault: leave it unapplied, say so, and rehearse from a network with IPv6.
 - **The 403 `database_write` (and `projects_read`) error is the CLI's token, not the network.**
-  The Mac keychain holds two "Supabase CLI" entries: account `access-token` (old, limited, Jan 2026) and account `supabase` (where `supabase login --token` saves a new one). The active profile
-  in `~/.supabase/profile` (`buildos-migrations`) reads the old one, so a fresh login changes
-  nothing and plain `supabase login` just says "You are now logged in". Pass the new token per
-  command without printing it: `SUPABASE_ACCESS_TOKEN="$(security find-generic-password -s
-'Supabase CLI' -a supabase -w)" supabase db query --linked -f <file>` (strip a
-  `go-keyring-base64:` prefix and base64-decode if present). Found 2026-12-04.
-
+  Inside the repo the CLI takes `SUPABASE_ACCESS_TOKEN` from the root `.env.local` ahead of the
+  keychain (`supabase projects list --debug` says "Using access token from env var"), so
+  `supabase login` changes nothing there. When a token is replaced, update that line too (it was
+  updated 2026-12-05; the old keychain entry and `~/.supabase/access-token` file were removed).
 - If `supabase db query --linked` reports `failed to parse environment file: .env`, run it
   from a temporary directory with the repo's `project-ref`, `linked-project.json`, and
   `pooler-url` copied into its `supabase/.temp/`. Pass the SQL file by absolute path. For

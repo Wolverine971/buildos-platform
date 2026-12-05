@@ -2,7 +2,8 @@
 
 # Agentic Chat architecture
 
-**Status:** current reference. Last verified 2026-11-30 against commit `5a654055b`.
+**Status:** current reference. Last verified 2026-11-30 against commit `5a654055b`; the
+"Where a chat is" section was added 2026-12-05 (tasker 176).
 
 This is the map of how one chat message becomes an answer: which process runs each stage, where
 the code lives, and what must stay true. It replaces the 2026-09-02 turn-executor audit as the
@@ -26,6 +27,43 @@ One deploy flag widens the `global` and `project` surfaces: with
 whatever kind it is) and `list_items` (list one kind of thing under any place) are mounted, and
 project chats keep `search_all_projects`. The worker knows both tools either way, so deploy the
 worker first. Jev never trims those three once a turn carries them.
+
+## Where a chat is, and how it reaches further (2026-12-05, tasker 176)
+
+A chat is opened on one thing (a project, a task, a document, an event, a brief, a person) or on
+nothing (the Everything chat). Reading never moves the chat. Five pieces let it reach up, down
+and sideways from there:
+
+- **One address for chat buttons (web).** A page calls `openContextChat({ id, kind })` or
+  `openContextChat({ view: 'calendar' | 'everything' })`
+  (`apps/web/src/lib/components/agent/open-context-chat.ts`). The shell asks
+  `GET /api/agent/v2/address`, which resolves the id and returns the launch props
+  (`chat-address.ts`). The send request, the saved chat and the phone app still use the older
+  fields (`context.type` + `entityId`, `projectFocus`, `knowledgeFocus`); the address is turned
+  into them.
+- **"Where does this sit" lookup.** `resolveWhereItSits`
+  (`packages/shared-agent-ops/src/ontology/where-it-sits.ts`) answers, for any id, its kind,
+  home project, parent project and chain of parents (goal, plan, folder). The pieces below use it.
+- **"You are here" block (web, prompt).** Section `you_are_here`
+  (`packages/agentic-chat-runtime/src/context/you-are-here-frame.ts`, rendered by
+  `agentic-chat-lite/prompt/you-are-here-section.ts`): where the opened item sits, what is beside
+  it, and in a shared project which tasks are the person's. At most 1,800 characters; zero
+  characters and zero reads for a solo project with nothing opened.
+- **Picker and carry (worker, opening pass).** The context finder runs for every account, in
+  project, Everything, calendar and brief chats. A calendar or brief chat with no project points
+  it at what the button was on (`provider/chat-door-anchors.ts`: the event's project and task,
+  the brief's projects). The carry (what the chat's last turns used) belongs to the chat, not to
+  one project, and access to another project's records is re-checked every message
+  (`provider/chat-carry.ts`, `chat-carry-access.ts`). There is no per-account switch.
+- **Reach tools.** `open_item` and `list_items`, described under "One engine".
+
+After the turn, capture leaves out a turn whose tool calls touched only other projects, so a
+question about one project asked inside another project's chat is not filed under the wrong one
+(`apps/worker/src/workers/chat/checkpoint/checkpointCapture.ts`). Those words are not filed
+anywhere else yet.
+
+Measured effect and the real-usage numbers to compare against after deploy:
+[chat-hierarchy-bench-2026-12-05](../research/chat-hierarchy-bench-2026-12-05/README.md).
 
 ## Turn lifecycle
 
@@ -67,8 +105,8 @@ browser / phone ──POST /api/agent/v2/turns──► web admission (Vercel)
    `begin_agentic_chat_turn_execution` fence. No model call happens before that fence.
 5. **Provider loop (worker).** `streamActingPass` runs the opening pass and every continuation.
    On the opening pass, Jev tool selection (which tool schemas the model sees) and the context
-   finder (which project records to inject, published as `context_selection` chips) run
-   concurrently. Both fail open. Each model response is one tool batch, compiled into an execution
+   finder (which records to inject, published as `context_selection` chips; every account, and
+   project, Everything, calendar and brief chats) run concurrently. Both fail open. Each model response is one tool batch, compiled into an execution
    graph and run with up to 4 concurrent reads. The `TurnPhase` reducer decides what runs next and
    which tools each phase may call (`surfaceFor`). Budgets: 16 tool rounds, 40 tool calls, 300 s
    provider budget, 360 s hard cap per turn.
@@ -90,7 +128,8 @@ browser / phone ──POST /api/agent/v2/turns──► web admission (Vercel)
    completion lane, not a bare failure.
 9. **After the turn (general worker, never in the turn's path).** The scheduler sweeps idle chats
    into `classify_chat_session` (title, summary, topics; the browser close is the fast path) and
-   `capture_chat_checkpoint` (knowledge capture and project next step). Undo of chat writes runs
+   `capture_chat_checkpoint` (knowledge capture and project next step; a turn that worked only
+   in other projects is left out of a project chat's capture). Undo of chat writes runs
    through the proposal-card and capture-checkpoint undo endpoints.
 
 **Stop and dead workers.** Stop calls `/api/agent/v2/turns/[id]/cancel`. The worker observes the

@@ -46,6 +46,7 @@
 	import PullToRefresh from '$lib/components/pwa/PullToRefresh.svelte';
 	import TodayRow from '$lib/components/dashboard/TodayRow.svelte';
 	import RecentActivityPanels from '$lib/components/dashboard/RecentActivityPanels.svelte';
+	import ScheduledJobsList from '$lib/components/agent/ScheduledJobsList.svelte';
 	import ProjectTrashSection from '$lib/components/project/ProjectTrashSection.svelte';
 	import { prefetchDashboardCalendar } from '$lib/services/dashboard-calendar-cache';
 	import type { UserDashboardAnalytics } from '$lib/types/dashboard-analytics';
@@ -1575,6 +1576,9 @@
 			     card has the page; left out for an empty account (nothing to show yet). -->
 			{#if !(realProjects.length === 0 && !projectsLoading)}
 				<div class="border-t border-border pt-4" hidden={desktopCardOpen}>
+					<ErrorBoundary area="workspace-scheduled-jobs">
+						<ScheduledJobsList />
+					</ErrorBoundary>
 					<RecentActivityPanels recent={dashboard?.recent ?? null} />
 				</div>
 			{/if}

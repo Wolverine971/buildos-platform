@@ -271,7 +271,40 @@ ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 
 		<tr><td>One address for chat buttons</td><td>Any page opens a chat about any item with one line. The calendar page has a chat button, and an event's side panel has "Chat about this event".</td><td><span class="tag ok">built</span></td></tr>
 		<tr><td>Check per chat button</td><td>A test fails if a chat button loses its context again.</td><td><span class="tag ok">built</span></td></tr>
 		</tbody></table></div>
-	<p class="small muted">Checked: 1,066 tests, the whole-app type check, and a free live run of the new tools against the real database as the test account. Not checked: a real conversation with the AI using the new pieces. That needs a deploy and a paid live check.</p>
+	<p class="small muted">Checked: 1,066 tests, the whole-app type check, and a free live run of the new tools against the real database as the test account. Not checked: a real conversation with the AI using the new pieces. That needs a deploy and a paid live check. The picker and the carry are now on for every account.</p>
+</section>
+
+<section class="stack">
+	<div class="kicker">Speed and cost</div>
+	<h2>What it should do to speed and cost</h2>
+	<p class="small muted">No before-and-after on live chats yet, because nothing is deployed. These are the test's measurements, your real chats from the last 21 days, and my guess.</p>
+	<div class="cols">
+		<div class="card stack"><h3>Measured in the test</h3><p class="small muted">Questions that reach outside what the chat was opened on.</p>
+			<div class="scroll"><table>
+			<thead><tr><th>Per answer</th><th>Before</th><th>After</th></tr></thead><tbody>
+			<tr><td>Lookups</td><td class="mono">4.5</td><td class="mono"><b>1.4</b></td></tr>
+			<tr><td>Times the AI is called</td><td class="mono">3.1</td><td class="mono"><b>1.9</b></td></tr>
+			<tr><td>Seconds</td><td class="mono">6.8</td><td class="mono"><b>5.0</b></td></tr>
+			<tr><td>Cost, picker included</td><td class="mono">$0.0019</td><td class="mono"><b>$0.0016</b></td></tr>
+			<tr><td>Answered with no lookup</td><td class="mono">0 of 28</td><td class="mono"><b>10 of 28</b></td></tr>
+			</tbody></table></div></div>
+		<div class="card stack"><h3>Your real chats, last 21 days</h3><p class="small muted">269 messages, before any of this shipped.</p>
+			<div class="scroll"><table>
+			<thead><tr><th>Per message</th><th>Real number</th></tr></thead><tbody>
+			<tr><td>Cost</td><td class="mono">$0.007 typical, $0.012 average</td></tr>
+			<tr><td>Times the AI is called</td><td class="mono">2 typical, 3 average</td></tr>
+			<tr><td>One AI call</td><td class="mono">about 2 seconds</td></tr>
+			<tr><td>The picker</td><td class="mono">$0.0005, a quarter second</td></tr>
+			<tr><td>Already had the picker</td><td class="mono">217 of 269</td></tr>
+			<tr><td>All chat spend</td><td class="mono">$3.66</td></tr>
+			</tbody></table></div></div>
+	</div>
+	<div class="cols">
+		<div class="card stack"><span class="tag ok">Speed</span><h3>1 to 2 seconds off the hard questions</h3><p class="small">Each avoided AI call is about 2 seconds, and the test cut about one. Ordinary messages stay about the same.</p></div>
+		<div class="card stack"><span class="tag part">Cost</span><h3>No real change to the bill</h3><p class="small">Maybe 5 to 10% cheaper overall. At $3.66 for three weeks, that is cents.</p></div>
+		<div class="card stack"><span class="tag ok">Quality</span><h3>This is the larger change</h3><p class="small">Follow-ups keep the thread (46 of 46 right, against 43 of 46), and calendar and brief chats stop starting from zero.</p></div>
+	</div>
+	<p class="small muted">Why the real gain will be smaller than the test: the test only asked the hard questions, it replaced the old lookup tools where the build adds the new ones beside them, and real messages are about five times bigger. One more caveat: the paid test ran on the previous version of the chat model, not the one production uses now. The real answer is a free comparison of these same numbers a week or two after deploy.</p>
 </section>
 
 <section class="stack">
@@ -301,7 +334,7 @@ ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 
 			</tbody></table></div>
 	</div>
 	<div class="cols">
-		<div class="card stack"><span class="tag ok">Held</span><h3>All three together is the best version</h3><p class="small">About 70% fewer lookups, 38% cheaper and a quarter faster per answer. Every single-question answer was right in every version.</p></div>
+		<div class="card stack"><span class="tag ok">Held</span><h3>All three together is the best version</h3><p class="small">About 70% fewer lookups, one fewer call of the AI and a quarter faster per answer. About 17% cheaper once the picker's own cost is counted (I first said 38%, which left that out). Every single-question answer was right in every version.</p></div>
 		<div class="card stack"><span class="tag ok">Stronger than I said</span><h3>The open-anything tools are the steadiest win</h3><p class="small">A quarter cheaper with no picker at all, in every variant I tried. They are now first in the build, not last.</p></div>
 		<div class="card stack"><span class="tag no">I was wrong</span><h3>The map saves nothing by itself</h3><p class="small">Long or short, it did not cut lookups on the real model, and one run with the long version wandered through every project (26 lookups). It stays, short, because the tools need the ids and "my tasks" needs the assignees. It is not where the saving comes from.</p></div>
 		<div class="card stack"><span class="tag no">I was wrong</span><h3>"Let the picker decide what to carry" lost</h3><p class="small">Real Jev is noisier than my stand-in. It is good when the message names the thing and loaded ten unrelated records on 5 of 14 questions when it did not. Plain carry (the last two messages' records, in full, for the whole chat) was the only version with every answer right.</p></div>

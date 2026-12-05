@@ -8,7 +8,9 @@ import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 const HERE = new URL('.', import.meta.url).pathname;
 const LEDGER = `${HERE}paid-ledger.json`;
 const CAP = Number(process.env.BENCH_SPEND_CAP_USD ?? '2.5');
-export const ACTING_MODEL = 'deepseek/deepseek-v4-flash';
+// The 2026-12-05 run used this. Production's chat model that day was deepseek/deepseek-v4.1-flash
+// (AGENTIC_CHAT_OPENROUTER_MODEL on Railway): check that value before a rerun, or set BENCH_ACTING_MODEL.
+export const ACTING_MODEL = process.env.BENCH_ACTING_MODEL ?? 'deepseek/deepseek-v4-flash';
 export const JEV_MODEL = 'typesafe/jev-1.13';
 // apps/worker/src/workers/agentic-chat/host/config.ts and packages/smart-llm (2026-12-05).
 const ACTING_PROVIDER = {

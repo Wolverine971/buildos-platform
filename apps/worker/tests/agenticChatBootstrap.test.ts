@@ -644,8 +644,7 @@ describe('summarizeAgenticChatEffectiveSettingsV1', () => {
 			},
 			switches: {
 				jevToolSelection: 'on',
-				providerIncidents: true,
-				contextFinderChatUsers: 2
+				providerIncidents: true
 			},
 			limits: { maxToolRounds: 16, maxToolCalls: 40, orchestrationTokenBudget: 80_000 }
 		});
@@ -658,7 +657,9 @@ describe('summarizeAgenticChatEffectiveSettingsV1', () => {
 			'providerIncidentDrain',
 			'continuationReasoning',
 			'contextFinderChat',
-			'contextFinderGlobal'
+			'contextFinderGlobal',
+			// Retired 2026-12-05: every account gets picked context.
+			'contextFinderChatUsers'
 		])
 			expect(settings.switches).not.toHaveProperty(key);
 		const serialized = JSON.stringify(settings);

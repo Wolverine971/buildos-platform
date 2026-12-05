@@ -51,13 +51,6 @@ import {
 import type { AgenticChatProviderStepV1, AgenticChatTurnProviderRequestV1 } from './contracts';
 import type { ChatContextParent, ChatContextParentLoader } from './chat-context-parent';
 
-export function allowsContextFinderUser(
-	userIds: readonly string[] | 'all',
-	userId: string
-): boolean {
-	return userIds === 'all' || userIds.includes(userId.toLowerCase());
-}
-
 export type ChatContextFinding = {
 	step: Extract<AgenticChatProviderStepV1, { type: 'semantic' }>;
 	/** Evidence block to append to the opening request; null when nothing was found. */
@@ -133,8 +126,6 @@ export type ChatContextFinderTimezoneLoader = (userId: string) => Promise<string
 export class ChatContextFinder implements AgenticChatContextFinderPort {
 	constructor(
 		private readonly options: {
-			/** Allowlisted ids, or 'all'. An empty list ranks nobody. */
-			userIds: readonly string[] | 'all';
 			client: ContextFinderReadClient;
 			decider: ContextFinderDecider;
 			/** Adds the open cleanup set to a broad request's snapshot. */
@@ -190,8 +181,7 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 
 	async find(request: AgenticChatTurnProviderRequestV1): Promise<ChatContextFinding | null> {
 		const projectId = request.projectId;
-		if (!projectId || !allowsContextFinderUser(this.options.userIds, request.userId))
-			return null;
+		if (!projectId) return null;
 		const turn = turnConversation(request);
 		if (!turn) return null;
 
@@ -211,9 +201,7 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 		// Read beside the project load, with its own short limit; a failed or slow read only
 		// means this turn starts fresh.
 		const priorSet =
-			carryOption &&
-			request.sessionId &&
-			allowsContextFinderUser(carryOption.userIds, request.userId)
+			carryOption && request.sessionId
 				? withinMs(
 						carryOption.load({ sessionId: request.sessionId, userId: request.userId }),
 						carryOption.readMs ?? CHAT_CONTEXT_FINDER_CARRY_READ_MS
