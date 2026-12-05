@@ -1,0 +1,57 @@
+{
+	"zero": {
+		"correct": "43/46",
+		"followLookups": 3.22,
+		"followRounds": 1.97,
+		"zero": "8/36",
+		"tokens": 27529,
+		"usd": 0.00185,
+		"carry": 0,
+		"refetched": 32,
+		"misses": "C1t4 C1t4 C2t1"
+	},
+	"today": {
+		"correct": "44/46",
+		"followLookups": 2.42,
+		"followRounds": 1.31,
+		"zero": "15/36",
+		"tokens": 21557,
+		"usd": 0.00158,
+		"carry": 1570,
+		"refetched": 14,
+		"misses": "C1t4 C1t4"
+	},
+	"chat": {
+		"correct": "46/46",
+		"followLookups": 1.67,
+		"followRounds": 0.92,
+		"zero": "15/36",
+		"tokens": 18976,
+		"usd": 0.00145,
+		"carry": 3898,
+		"refetched": 12,
+		"misses": ""
+	},
+	"trail": {
+		"correct": "46/46",
+		"followLookups": 2.22,
+		"followRounds": 1.47,
+		"zero": "11/36",
+		"tokens": 23866,
+		"usd": 0.00165,
+		"carry": 2415,
+		"refetched": 25,
+		"misses": ""
+	},
+	"ranked": {
+		"correct": "45/46",
+		"followLookups": 2.61,
+		"followRounds": 1.67,
+		"zero": "8/36",
+		"tokens": 26300,
+		"usd": 0.00178,
+		"carry": 2347,
+		"refetched": 32,
+		"misses": "C1t4"
+	}
+}

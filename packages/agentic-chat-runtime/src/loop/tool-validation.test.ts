@@ -5,6 +5,8 @@ import { REQUEST_TURN_CLARIFICATION_TOOL_DEFINITION } from '../catalog/definitio
 import { provideAgenticChatLoopToolCatalog } from './tool-catalog';
 import { executeAgenticChatStandardControlToolV1 } from './turn-contract';
 import { validateToolCalls } from './tool-validation';
+import { REACH_TOOL_DEFINITIONS } from '../catalog/definitions/reach';
+import { LIST_ITEMS_UNDER_ERROR, OPEN_ITEM_ID_ERROR } from './reach-tools';
 
 beforeAll(() => {
 	provideAgenticChatLoopToolCatalog(() => ({ ops: {}, byToolName: {} }));
@@ -306,5 +308,59 @@ describe('missing required parameter feedback', () => {
 		expect(issues[0]!.errors).toEqual([
 			'get_onto_task_details is missing required parameter "task_id"'
 		]);
+	});
+});
+
+// 2026-12-05: the reach reads take an id of any kind, so the `<kind>_id` UUID check does not
+// see their arguments. A name or an invented id is refused before execution with text the
+// repair round can act on.
+describe('reach read arguments', () => {
+	const ID = '10000000-0000-4000-8000-000000000001';
+	const openItem = REACH_TOOL_DEFINITIONS.find((tool) => tool.function.name === 'open_item')!;
+	const listItems = REACH_TOOL_DEFINITIONS.find((tool) => tool.function.name === 'list_items')!;
+	const call = (name: string, args: Record<string, unknown>): ChatToolCall => ({
+		id: `call:${name}`,
+		type: 'function',
+		function: { name, arguments: JSON.stringify(args) }
+	});
+	const errorsFor = (name: string, args: Record<string, unknown>): string[] =>
+		validateToolCalls([call(name, args)], [openItem, listItems]).flatMap(
+			(issue) => issue.errors
+		);
+
+	it('accepts a real id, and "everything" as a place', () => {
+		expect(errorsFor('open_item', { id: ID })).toEqual([]);
+		expect(errorsFor('list_items', { under: ID, kind: 'task' })).toEqual([]);
+		expect(errorsFor('list_items', { under: 'everything', kind: 'task' })).toEqual([]);
+		expect(errorsFor('list_items', { under: 'Everything', kind: 'goal' })).toEqual([]);
+	});
+
+	it('refuses a name or a cut-off id and says where an id comes from', () => {
+		for (const bad of ['Launch plan', '10000000', `${ID.slice(0, 20)}...`]) {
+			expect(errorsFor('open_item', { id: bad })).toEqual([OPEN_ITEM_ID_ERROR]);
+			expect(errorsFor('list_items', { under: bad, kind: 'task' })).toEqual([
+				LIST_ITEMS_UNDER_ERROR
+			]);
+		}
+		expect(OPEN_ITEM_ID_ERROR).toContain('from the context or from a tool result');
+		expect(LIST_ITEMS_UNDER_ERROR).toContain('from the context or from a tool result');
+	});
+
+	it('reports a missing id as a missing parameter, once', () => {
+		expect(errorsFor('open_item', {})).toEqual([
+			'open_item is missing required parameter "id": A UUID from the context or a tool result.'
+		]);
+		expect(errorsFor('list_items', { kind: 'task' })).toEqual([
+			'list_items is missing required parameter "under"'
+		]);
+	});
+
+	it('leaves every other tool alone', () => {
+		expect(
+			validateToolCalls(
+				[call('get_field_info', { id: 'not-an-id', under: 'nowhere' })],
+				[openItem, listItems]
+			)
+		).toEqual([]);
 	});
 });

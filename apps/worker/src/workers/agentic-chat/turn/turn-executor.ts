@@ -1,5 +1,5 @@
 // apps/worker/src/workers/agentic-chat/turn/turn-executor.ts
-import { readTurnWorkingSetV1 } from '@buildos/agentic-chat-runtime/working-set';
+import { readTurnWorkingSet } from '@buildos/agentic-chat-runtime/working-set';
 import { workerSourceProvenance } from '../../../lib/sourceProvenance';
 import { hasSuccessfulDurableEffects } from '@buildos/agentic-chat-runtime/loop';
 import {
@@ -580,14 +580,13 @@ export class AgenticChatTurnExecutor {
 							);
 						}
 						// Carry (tasker 153): what the finder loaded from last turn, for the finalizer.
+						// The set belongs to the chat, so it is read the same way in every chat kind.
 						if (step.eventType === 'context_selection') {
 							const payload = step.eventPayload as Record<string, unknown>;
-							if (typeof payload.project_id === 'string') {
-								terminalContext.carriedIn =
-									readTurnWorkingSetV1(payload.carry_in, payload.project_id) ??
-									terminalContext.carriedIn ??
-									null;
-							}
+							terminalContext.carriedIn =
+								readTurnWorkingSet(payload.carry_in) ??
+								terminalContext.carriedIn ??
+								null;
 						}
 						if (isSemanticReviewStart(step)) {
 							captureRuntimeTiming(runtimeTiming, (timing) =>

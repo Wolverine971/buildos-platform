@@ -331,6 +331,45 @@ export type GlobalLayOfTheLand = {
 	workspace_shelf: GlobalWorkspaceShelf | null;
 };
 
+/** One step of a path, or one named record: its kind, id and title. */
+export type FramePlace = { kind: string; id: string; title: string };
+
+/** A record next to the opened item. `date` is its due date (a goal's target date). */
+export type FrameItem = FramePlace & { state_key?: string | null; date?: string | null };
+
+/** A capped list: `total` counts every match, `items` holds the ones kept. */
+export type FrameList = { items: FrameItem[]; total: number };
+
+/**
+ * "You Are Here": where the item a chat was opened on sits, what is next to it, and, in a
+ * shared project, which open tasks belong to the signed-in person. Facts about that one item
+ * and that one person only: no project tree. Every part is optional and the whole frame is
+ * absent when there is nothing to say (a plain chat on a solo project).
+ */
+export type YouAreHereFrame = {
+	/** Parents of the opened item, outermost first, not including the item itself. */
+	path?: FramePlace[];
+	/** A focused task. */
+	task?: {
+		/** Names of the people it is assigned to. Empty means nobody; absent means not loaded. */
+		assignees?: string[];
+		/** Tasks that come before it (it waits on them). */
+		waits_on?: FrameList;
+		/** Tasks that come after it (they wait on it). */
+		comes_before?: FrameList;
+		/** Other tasks under its nearest plan, milestone or goal, open ones first. */
+		beside?: FrameList & { container: FramePlace };
+	};
+	/** A focused goal, plan or milestone: what sits directly under it. */
+	inside?: FrameList;
+	/** A focused document: the tasks linked to it, each with its own path. */
+	linked_tasks?: { items: Array<FrameItem & { path: FramePlace[] }>; total: number };
+	/** A calendar chat opened from an event: the task that event belongs to. */
+	owner_task?: FrameItem & { assignees?: string[] };
+	/** Shared project only: the signed-in person's open tasks in this project. */
+	assigned_to_viewer?: FrameList;
+};
+
 export type GlobalContextData = {
 	projects: GlobalContextProjectBundle[];
 	project_index: GlobalProjectIndexEntry[];
@@ -346,6 +385,8 @@ export type GlobalContextData = {
 	shared_projects?: ViewerProjectRef[];
 	/** Calendar chats only: the next two weeks of BuildOS events. */
 	calendar_view?: CalendarViewContext | null;
+	/** Calendar chats opened from an event that belongs to a task: where that event sits. */
+	frame?: YouAreHereFrame;
 	project_intelligence?: FastChatProjectIntelligence;
 	context_meta?: {
 		generated_at: string;
@@ -475,6 +516,8 @@ export type ProjectContextData = {
 	viewer?: ProjectViewerScope | null;
 	/** The person's other projects, names and ids only. */
 	other_projects?: OtherProjectsScope | null;
+	/** Where the opened item sits and whose tasks are whose. Absent when there is nothing to say. */
+	frame?: YouAreHereFrame;
 };
 
 export type EntityContextData = ProjectContextData & {

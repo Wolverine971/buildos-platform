@@ -2,9 +2,44 @@
 
 # 176: The chat's context hierarchy (research, then a design DJ can look at)
 
-**Status:** OPEN, nothing built. Research and design first. · **Priority:** P1 · **Opened:** 2026-12-04 · **Sibling:** 175 (the fixes that came out of the same review)
+**Status:** BUILDING (ambitious version), started 2026-12-05 on DJ's go. Paid check done ($0.99). · **Priority:** P1 · **Opened:** 2026-12-04 · **Sibling:** 175 (the fixes that came out of the same review)
 
 **DJ (2026-12-04):** "We need the proper hierarchy so we can chat about multiple things, and so that the agent within the chat can flexibly go up and down the hierarchy of whatever we're talking about. That is the underlying thing that I want to get right."
+
+## Result (2026-12-05)
+
+- Page for DJ: https://claude.ai/artifact/C49Ko9qD5ByuyJLvwmoMSr
+- Bench, numbers and limits: [docs/research/chat-hierarchy-bench-2026-12-05/](../docs/research/chat-hierarchy-bench-2026-12-05/README.md)
+- Seven approaches raced on 14 questions (196 free runs, a small Claude model standing in for the chat model and for Jev). Lookups per question: today 2.9, a map alone 2.6, the picker alone 0.7, map + picker 0.4, map + open-anything tools + picker 0.3.
+- Recommended: one address (the one item the chat was opened on), then a fixed "You are here" frame, the picker told where the chat is and run at every chat button, and four reach tools that are never trimmed. Reading never moves the chat.
+- Conversations tested too (2026-12-05, 5 scripted chats, twice): with a picker that follows the thread, follow-ups need about half a lookup even with nothing carried. When it loses the thread, today's project-only carry barely helps (1.22 lookups against 1.53 with nothing); a trail that belongs to the chat and that the picker re-checks was best (0.64). So the trail moves into the lean build.
+- DJ said "I love this. Let's do this" on 2026-12-05, then asked for the conversation test. Build not started.
+- DJ, 2026-12-05: "Do the ambitious version, but first do the paid rerun." Paid rerun done on deepseek/deepseek-v4-flash with real Jev, $0.99: all three pieces together is 4.5 to 1.4 lookups and 38% cheaper per answer; the reach tools are the steadiest win; the map alone saves nothing; plain carry that belongs to the chat was the only conversation version with every answer right (46 of 46 against 43 of 46 with nothing carried). Numbers in the research README.
+- Build order (by measured value): 1 where-it-sits resolver, 7 reach tools (open, list; search_all_projects and list_calendar_events promoted), 4 carry belongs to the chat, 2 short frame with assignees, 5 per-door check, 3 picker at every door, 8 capture filed by where a message was worked, 6 one address end to end.
+- (Answered) lean or ambitious; OK for $1 to $2 to rerun on deepseek/deepseek-v4-flash with real Jev (single questions and conversations); picker for everyone; whether the chat may ever move itself.
+
+## Build status (all 8 pieces BUILT 2026-12-05, nothing committed, nothing deployed)
+
+| #   | Piece                                                                                                                                                                      | State                                                                                                             | Where                                                                                                                            |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | "Where does this sit" lookup for any id                                                                                                                                    | BUILT, 38 tests                                                                                                   | `packages/shared-agent-ops/src/ontology/where-it-sits.ts`                                                                        |
+| 7   | Reach tools `open_item` and `list_items`, never trimmed, `search_all_projects` in project chats                                                                            | BUILT behind `AGENTIC_CHAT_REACH_TOOLS_ENABLED` (web, default off)                                                | `packages/agentic-chat-runtime/src/tools/reach-reads.ts`, `catalog/definitions/reach.ts`, worker `provider/jev-tool-selector.ts` |
+| 4   | Carry belongs to the chat (any project, Everything chats too)                                                                                                              | BUILT, same allowlist as before (`AGENTIC_CHAT_CARRY_USER_IDS`)                                                   | `working-set/working-set.ts`, worker `provider/chat-carry.ts`, `chat-carry-access.ts`                                            |
+| 2   | Short "You Are Here" block (where the opened item sits, its neighbors, your assigned tasks in a shared project)                                                            | BUILT, zero characters for a solo project with no focus                                                           | `context/you-are-here-frame.ts`, web `prompt/you-are-here-section.ts`                                                            |
+| 5   | Check per chat button                                                                                                                                                      | BUILT (fixture tests always on; the free ladder asserts the task level)                                           | `build-lite-prompt.test.ts`, `prompt-ladder.dump.test.ts`                                                                        |
+| 3   | Picker for calendar and brief chats, pointed at what the button was on (the event's project and task, the brief's projects)                                                | BUILT, 185 tests. Person chats skipped: the worker gets only counts for a person, no project ids                  | worker `provider/chat-door-anchors.ts`, `chat-workspace-finder.ts`                                                               |
+| 8   | A turn that worked only in another project is not filed under this one                                                                                                     | BUILT, 86 tests. Left-out words are not filed anywhere else yet; sub-projects count as other projects             | worker `chat/checkpoint/checkpointCapture.ts`                                                                                    |
+| 6   | One address for chat buttons: `openContextChat({ id, kind })` or `{ view: 'calendar' }`. Calendar page has a chat button; the event side panel has "Chat about this event" | BUILT, 61 tests. The send request, saved chat and phone app keep today's fields (the address is turned into them) | web `components/agent/chat-address.ts`, `routes/api/agent/v2/address`                                                            |
+
+Deploy notes:
+
+- Deploy web and worker from the same commit. Turn `AGENTIC_CHAT_REACH_TOOLS_ENABLED=true` on (web) only after the worker is live: a worker that does not know a tool name refuses the turn.
+- The picker and the carry reach only the accounts in `AGENTIC_CHAT_CONTEXT_FINDER_CHAT_USER_IDS` and `AGENTIC_CHAT_CARRY_USER_IDS` (`*` means everyone).
+- Checked 2026-12-05: web `check` 0 errors across 9,288 files; runtime and worker type checks clean; 1,066 tests pass across the touched areas (shared ops 38, runtime 361, worker 440, web 227).
+- Checked live and free on the test account: `open_item` and `list_items` against the real database (`REACH_LIVE=1`, `apps/web/src/lib/services/agentic-chat-v2/reach-tools.live.test.ts`), the frame at the task level (the ladder), the address endpoint and the calendar page button in a browser.
+- NOT checked: any real chat with the AI using the new pieces (needs a paid live check after deploy, DJ's OK each time); the shared-project assigned list and the event side-panel button on real data (the test account has neither a teammate nor events); capture leaving out other-project turns on real chats.
+- Known limits: person chats do not point the picker (the worker only gets counts); `list_items` under one project is about 20 to 25 database reads in parallel waves; a turn that worked only in another project is left out of capture and not filed anywhere else; the calendar chat button is hidden on phones (the header was fitted to 360px).
+- Open decision after a live check: drop the per-kind lookup tools that `open_item` and `list_items` cover. The measured saving came from replacing them, and this build only adds.
 
 ## The question
 

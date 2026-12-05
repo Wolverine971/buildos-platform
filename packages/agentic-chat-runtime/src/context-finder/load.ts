@@ -130,6 +130,91 @@ export async function loadContextFinderProject(
 	};
 }
 
+/** A record to load by id, with the kind that says which table it lives in. */
+export type ContextFinderRecordPointer = {
+	kind: 'document' | 'task' | 'goal' | 'plan' | 'milestone' | 'risk';
+	id: string;
+};
+
+/** Most pointers one by-id load takes; a chat's carry holds 12 used and 12 seen records. */
+export const CONTEXT_FINDER_RECORDS_BY_ID_MAX = 24;
+
+const FAMILY_OF_KIND: Record<ContextFinderRecordPointer['kind'], (typeof FAMILIES)[number][0]> = {
+	document: 'documents',
+	task: 'tasks',
+	goal: 'goals',
+	plan: 'plans',
+	milestone: 'milestones',
+	risk: 'risks'
+};
+
+/**
+ * A handful of one project's records by id (what a chat carried in from a project other than
+ * its own): the same columns and the same "not deleted, not archived" rule as the full load,
+ * with each document's text. Every read is scoped to `projectId`, so an id that sits in
+ * another project comes back as nothing. Null when the project is gone.
+ *
+ * The caller supplies the authority, as with every loader here: check that the user can read
+ * the project before calling this with a service client.
+ */
+export async function loadContextFinderRecordsById(
+	client: ContextFinderReadClient,
+	projectId: string,
+	pointers: readonly ContextFinderRecordPointer[],
+	signal: AbortSignal
+): Promise<ContextFinderProjectV1 | null> {
+	const wanted = new Map<string, Set<string>>();
+	for (const pointer of pointers.slice(0, CONTEXT_FINDER_RECORDS_BY_ID_MAX)) {
+		const key = FAMILY_OF_KIND[pointer.kind];
+		if (!key) continue;
+		wanted.set(key, (wanted.get(key) ?? new Set<string>()).add(pointer.id));
+	}
+	const families = FAMILIES.filter(([key]) => wanted.has(key));
+	const project = client
+		.from('onto_projects')
+		.select('id,name,description')
+		.eq('id', projectId)
+		.is('deleted_at', null)
+		.abortSignal(signal)
+		.maybeSingle();
+	const reads = families.map(([key, table, columns]) =>
+		client
+			.from(table)
+			.select(`${columns},project_id${key === 'documents' ? ',content' : ''}`)
+			.eq('project_id', projectId)
+			.in('id', [...wanted.get(key)!])
+			.is('deleted_at', null)
+			.is('archived_at', null)
+			.abortSignal(signal)
+	);
+	const [projectRow, ...rows] = await Promise.all([project, ...reads]);
+	if (projectRow.error) throw new ContextFinderLoadError('onto_projects');
+	const row = projectRow.data as { id?: string; name?: string; description?: string } | null;
+	if (!row?.id) return null;
+	const loaded: Omit<ContextFinderProjectV1, 'project' | 'documentText'> = {
+		documents: [],
+		tasks: [],
+		goals: [],
+		plans: [],
+		milestones: [],
+		risks: []
+	};
+	families.forEach(([key, table], i) => {
+		const result = rows[i]!;
+		if (result.error || !Array.isArray(result.data)) throw new ContextFinderLoadError(table);
+		// The id and project filters are checked again on what came back, so a row from
+		// another project can never ride in on a reader that ignored one of them.
+		const ids = wanted.get(key)!;
+		loaded[key] = currentRows(key, result.data as Record<string, unknown>[]).filter(
+			(record) => ids.has(String(record.id)) && record.project_id === projectId
+		);
+	});
+	return {
+		project: { id: row.id, name: String(row.name ?? ''), description: row.description ?? null },
+		...loaded
+	};
+}
+
 /**
  * The project with `content` on the given document rows, for hosts that quote or diff
  * specific documents (drift, replays). Rows that already carry text are left alone; the

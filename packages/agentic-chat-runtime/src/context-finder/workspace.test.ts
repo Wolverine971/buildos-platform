@@ -366,6 +366,76 @@ describe('findWorkspaceContext', () => {
 		expect(context.zoom[0]!.evidence!.full[0]!.title).toBe('Notes 1');
 	});
 
+	// A calendar chat opened from an event: the task the event belongs to stays among the
+	// records ranked, however large its project is. It is a candidate, never a forced pick.
+	it('keeps a named record among the ones ranked in a project too large to rank whole', async () => {
+		const OWNER = id(9001);
+		const big = project(1, {
+			tasks: [
+				...Array.from({ length: 700 }, (_, i) => ({
+					id: id(5000 + i),
+					title: `Task ${i}`,
+					state_key: 'todo',
+					description: `Filler ${i} `.repeat(30),
+					updated_at: '2026-09-18T00:00:00Z'
+				})),
+				// Finished and oldest: the first record the byte bound drops.
+				{
+					id: OWNER,
+					title: 'Prep the walkthrough call',
+					state_key: 'done',
+					description: 'Agenda and open questions.',
+					updated_at: '2020-01-01T00:00:00Z'
+				}
+			]
+		});
+		const run = async (keepIds?: ReadonlySet<string>) => {
+			const sent: { state: Record<string, any>; questions: Record<string, unknown> }[] = [];
+			const inner = fakeDecider({
+				scope: 'projects',
+				projectScores: { 'Project 1': 0.9 },
+				recordScores: { 'Prep the walkthrough call': 0.9 }
+			});
+			const context = await findWorkspaceContext({
+				projects: [project(1), project(2)],
+				loadProject: async () => big,
+				decider: {
+					decide: (request, options) => {
+						sent.push(request as never);
+						return inner.decide(request, options);
+					}
+				},
+				message: 'prep me for this call',
+				...(keepIds ? { keepIds } : {})
+			});
+			const records = sent.find((request) => !('scope' in request.questions))!;
+			return { context, sent, records };
+		};
+		const titles = (request: { state: Record<string, any> }) =>
+			(request.state.packets as { title: string }[]).map((packet) => packet.title);
+
+		const without = await run();
+		expect(without.context.zoom[0]!.evidence!.ranker!.unchecked).toBeGreaterThan(0);
+		expect(titles(without.records)).not.toContain('Prep the walkthrough call');
+
+		const kept = await run(new Set([OWNER]));
+		expect(kept.context.zoom[0]!.evidence!.ranker!.unchecked).toBeGreaterThan(0);
+		expect(titles(kept.records)).toContain('Prep the walkthrough call');
+		// Picked because it was scored, like any record: not a pin.
+		const picked = kept.context.zoom[0]!.evidence!.full.find((item) => item.id === OWNER)!;
+		expect(picked).toMatchObject({ kind: 'task', p: 0.9 });
+		expect(picked.pinned).toBeUndefined();
+		expect(kept.context.zoom[0]!.plan!.source).toBe('jev');
+		// Hop 1 is asked exactly what it was asked before.
+		expect(JSON.stringify(kept.sent[0])).toBe(JSON.stringify(without.sent[0]));
+
+		// An id that is not in the project, or an empty set, changes nothing.
+		for (const none of [new Set<string>(), new Set([id(424242)])]) {
+			const same = await run(none);
+			expect(JSON.stringify(same.sent)).toBe(JSON.stringify(without.sent));
+		}
+	});
+
 	it('says nothing matched instead of loading weak guesses', async () => {
 		const context = await findWorkspaceContext({
 			projects,

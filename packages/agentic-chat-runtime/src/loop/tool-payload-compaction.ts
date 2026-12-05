@@ -3,6 +3,11 @@ import type { ChatToolCall, ChatToolResult } from '@buildos/shared-types';
 import { inferMaterializedToolsFromEntityResults } from './entity-result-materialization';
 import { collectRecordReferences } from './record-references';
 import {
+	LIST_ITEMS_TOOL_NAME,
+	OPEN_ITEM_DETAIL_TOOL_BY_KIND,
+	OPEN_ITEM_TOOL_NAME
+} from './reach-tools';
+import {
 	DOCUMENT_INLINE_BODY_MAX_CHARS,
 	DOCUMENT_PREVIEW_CHARS,
 	DOCUMENT_SECTION_INDEX_MAX_ENTRIES,
@@ -55,6 +60,20 @@ const DOCUMENT_LIST_TOOL_NAMES: ReadonlySet<string> = new Set([
 	'search_onto_documents'
 ]);
 const MAX_DOCUMENT_LIST_ROWS = 50;
+// Reach reads (2026-12-05). open_item returns what the per-kind detail read returns, trimmed by
+// that read's own rules, plus where the item sits and (goal, plan, milestone) what is inside.
+// Its budget is the largest detail budget (a document) plus room for those two additions, so
+// the outer guard never re-cuts a document body the document rules already fitted.
+const OPEN_ITEM_WHERE_MAX_CHARS = 800;
+const OPEN_ITEM_INSIDE_MAX_CHARS = 6000;
+const MAX_MODEL_OPEN_ITEM_PAYLOAD_CHARS = MAX_MODEL_DOCUMENT_PAYLOAD_CHARS + 1200;
+// list_items returns up to 50 one-object rows (~330 chars each with where and assignees). It
+// fits itself by whole rows and says how many it left out, so the count stays honest.
+const MAX_MODEL_LIST_ITEMS_PAYLOAD_CHARS = MAX_MODEL_DOCUMENT_PAYLOAD_CHARS;
+const LIST_ITEMS_COMPACT_TARGET_CHARS =
+	MAX_MODEL_LIST_ITEMS_PAYLOAD_CHARS - TOOL_PAYLOAD_NOTICE_MARGIN_CHARS;
+const LIST_ITEMS_TITLE_MAX_CHARS = 120;
+const LIST_ITEMS_WHERE_MAX_CHARS = 160;
 const MAX_WEB_VISIT_CONTENT_CHARS = 8000;
 const MIN_WEB_VISIT_CONTENT_CHARS = 1500;
 const MAX_WEB_SEARCH_SNIPPET_CHARS = 1600;
@@ -283,6 +302,10 @@ function resolvePayloadBudget(toolName: string | undefined): number {
 	if (TABLE_READ_TOOL_NAMES.has(toolName?.trim().toLowerCase() ?? ''))
 		return MAX_MODEL_WEB_PAYLOAD_CHARS;
 	if (toolName?.trim().toLowerCase() === 'get_document_tree') return MAX_MODEL_TREE_PAYLOAD_CHARS;
+	if (toolName?.trim().toLowerCase() === OPEN_ITEM_TOOL_NAME)
+		return MAX_MODEL_OPEN_ITEM_PAYLOAD_CHARS;
+	if (toolName?.trim().toLowerCase() === LIST_ITEMS_TOOL_NAME)
+		return MAX_MODEL_LIST_ITEMS_PAYLOAD_CHARS;
 	// 50 one-line rows are ~10K; at 6K a 42-document project listed fewer than half.
 	if (DOCUMENT_LIST_TOOL_NAMES.has(toolName?.trim().toLowerCase() ?? ''))
 		return MAX_MODEL_WEB_PAYLOAD_CHARS;
@@ -411,7 +434,83 @@ function compactDirectToolPayload(toolName: string, payload: unknown): unknown {
 	if (GUIDED_SEARCH_TOOL_NAMES.has(normalizedToolName)) {
 		return compactGuidedSearchPayload(payload);
 	}
+	if (normalizedToolName === OPEN_ITEM_TOOL_NAME) {
+		return compactOpenItemPayload(payload);
+	}
+	if (normalizedToolName === LIST_ITEMS_TOOL_NAME) {
+		return compactListItemsPayload(payload);
+	}
 	return applyToolPayloadSizeGuard(payload, TOOL_COMPACT_TARGET_CHARS);
+}
+
+/**
+ * open_item: the detail part is trimmed by the rules of the per-kind read it came from (so a
+ * document opened by id is cut exactly like get_onto_document_details), and the two additions
+ * (`where_it_sits`, `inside`) are bounded on their own and never trade space with it.
+ */
+function compactOpenItemPayload(payload: unknown): unknown {
+	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+		return payload;
+	}
+	const { kind, where_it_sits: where, inside, ...details } = payload as Record<string, unknown>;
+	const detailTool = typeof kind === 'string' ? OPEN_ITEM_DETAIL_TOOL_BY_KIND[kind] : undefined;
+	const compactedDetails = detailTool
+		? compactDirectToolPayload(detailTool, details)
+		: applyToolPayloadSizeGuard(details, TOOL_COMPACT_TARGET_CHARS);
+	const detailRecord =
+		compactedDetails && typeof compactedDetails === 'object' && !Array.isArray(compactedDetails)
+			? (compactedDetails as Record<string, unknown>)
+			: { data: compactedDetails };
+	return {
+		...(kind !== undefined ? { kind } : {}),
+		...(where !== undefined
+			? { where_it_sits: applyToolPayloadSizeGuard(where, OPEN_ITEM_WHERE_MAX_CHARS) }
+			: {}),
+		...detailRecord,
+		...(inside !== undefined && inside !== null
+			? { inside: applyToolPayloadSizeGuard(inside, OPEN_ITEM_INSIDE_MAX_CHARS) }
+			: {})
+	};
+}
+
+/**
+ * list_items: one object per row. A row's `kind` repeats the list's own `kind`, so it is left
+ * out for the model. Long titles and paths are shortened; if the page still does not fit, whole
+ * rows leave from the end and `items_omitted` says how many, so `total` is never misread.
+ */
+function compactListItemsPayload(payload: unknown): unknown {
+	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+		return payload;
+	}
+	const record = payload as Record<string, unknown>;
+	if (!Array.isArray(record.items)) {
+		return applyToolPayloadSizeGuard(payload, TOOL_COMPACT_TARGET_CHARS);
+	}
+	const shorten = (value: unknown, maxChars: number): unknown =>
+		typeof value === 'string' && value.length > maxChars
+			? `${value.slice(0, maxChars - 3).trimEnd()}...`
+			: value;
+	const rows = record.items.map((item) => {
+		if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+		const { kind: _kind, ...row } = item as Record<string, unknown>;
+		return {
+			...row,
+			title: shorten(row.title, LIST_ITEMS_TITLE_MAX_CHARS),
+			where: shorten(row.where, LIST_ITEMS_WHERE_MAX_CHARS)
+		};
+	});
+	const build = (count: number): Record<string, unknown> => ({
+		...record,
+		items: rows.slice(0, count),
+		...(count < rows.length ? { items_omitted: rows.length - count } : {})
+	});
+	let count = rows.length;
+	let fitted = build(count);
+	while (count > 1 && (serializedLength(fitted) ?? 0) > LIST_ITEMS_COMPACT_TARGET_CHARS) {
+		count -= 1;
+		fitted = build(count);
+	}
+	return fitted;
 }
 
 const CONTENT_WARNING_MAX_CHARS = 300;

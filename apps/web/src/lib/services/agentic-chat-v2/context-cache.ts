@@ -25,7 +25,10 @@ export const FASTCHAT_CONTEXT_CACHE_TTL_MS = 2 * 60 * 1000;
 // context and a `calendar_view`; project snapshots carry `viewer` and
 // `other_projects`; global snapshots carry `shared_projects`. An older calendar
 // snapshot holds only the Workspace id, so the chat would open blind until it expired.
-export const FASTCHAT_CONTEXT_CACHE_VERSION = 10;
+// 11 (2026-12-05, You Are Here): project and calendar snapshots can carry a `frame` (where
+// the opened item sits, its neighbors, the person's own tasks in a shared project). An older
+// snapshot has none, so a shared project would keep guessing "my tasks" until it expired.
+export const FASTCHAT_CONTEXT_CACHE_VERSION = 11;
 
 export type FastChatPromptContextSnapshot = {
 	contextType: ChatContextType;

@@ -67,6 +67,25 @@ describe('Agentic Chat worker tool policy', () => {
 		).toEqual([]);
 	});
 
+	// 2026-12-05: the reach reads run on the worker's read lane. The worker knows the names
+	// whether or not the web has turned on AGENTIC_CHAT_REACH_TOOLS_ENABLED, which is what
+	// lets the worker deploy first.
+	it('executes the reach reads as reads, not mutations', () => {
+		for (const name of ['open_item', 'list_items']) {
+			expect(AGENTIC_CHAT_WORKER_EXECUTABLE_TOOL_NAMES_V1, name).toContain(name);
+			expect(AGENTIC_CHAT_WORKER_EXECUTABLE_MUTATION_TOOL_NAMES_V1, name).not.toContain(
+				name as never
+			);
+			expect(AGENTIC_CHAT_WORKER_UNAVAILABLE_TOOL_NAMES_V1, name).not.toContain(
+				name as never
+			);
+			expect(AGENTIC_CHAT_WORKER_OMITTED_TOOL_NAMES_V1, name).not.toContain(name as never);
+		}
+		expect(findAgenticChatWorkerUnavailableToolNamesV1(['open_item', 'list_items'])).toEqual(
+			[]
+		);
+	});
+
 	it('executes the five email tools, including the browser OAuth handoff', () => {
 		for (const name of [
 			'get_external_account_status',

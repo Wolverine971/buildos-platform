@@ -7,7 +7,8 @@ import type {
 } from '@buildos/shared-types';
 import type { UsageLogger } from '@buildos/smart-llm';
 import { describe, expect, it, vi } from 'vitest';
-import { ONTOLOGY_WRITE_TOOLS } from '@buildos/agentic-chat-runtime/catalog';
+import { ONTOLOGY_WRITE_TOOLS, TOOL_OPERATIONS } from '@buildos/agentic-chat-runtime/catalog';
+import { getAgenticChatLoopToolCatalog } from '@buildos/agentic-chat-runtime/loop';
 import type { AgenticChatExecutionObservationPortV1 } from '../src/workers/agentic-chat/effects/execution-observation';
 import { loadAgenticChatConfig } from '../src/workers/agentic-chat/host/config';
 import type { AgenticChatWorkerExecutionInputV1 } from '../src/workers/agentic-chat/turn/execution-input';
@@ -24,6 +25,7 @@ import {
 	JEV_WRITE_COMMISSION_THRESHOLD,
 	JevToolSelector,
 	type JevToolSelectionReceipt,
+	alwaysKeptReachToolNames,
 	buildJevToolSelectionBody,
 	commissionedWriteToolNamesFrom,
 	mountToolPins,
@@ -277,6 +279,170 @@ describe('mountToolPins', () => {
 		expect(
 			mountToolPins(held, surface, ['update_onto_document']).tools.map((t) => t.function.name)
 		).toEqual([]);
+	});
+});
+
+// 2026-12-05: open_item and list_items (and the cross-project search beside them) are how a
+// turn follows any id it is shown. When the web sends them they are kept like the controls,
+// and Jev is not asked about them. A request without them is selected exactly as before.
+describe('reach reads are never trimmed away', () => {
+	const REACH_SURFACE = [
+		'request_turn_clarification',
+		'open_item',
+		'list_items',
+		'get_project_overview',
+		'search_all_projects',
+		'read_document_section',
+		'list_onto_tasks',
+		'web_search'
+	];
+
+	it('keeps them when Jev scores them 0, and when Jev gives no score at all', () => {
+		const tools = REACH_SURFACE.map(tool);
+		expect(
+			selectJevToolDefinitions(tools, {
+				open_item: 0,
+				list_items: 0,
+				search_all_projects: 0,
+				get_project_overview: 0.9,
+				read_document_section: 0,
+				list_onto_tasks: 0,
+				web_search: 0
+			}).map((t) => t.function.name)
+		).toEqual([
+			'request_turn_clarification',
+			'open_item',
+			'list_items',
+			'get_project_overview',
+			'search_all_projects',
+			// A long document opened by id is continued with this read.
+			'read_document_section'
+		]);
+		expect(
+			selectJevToolDefinitions(tools, { get_project_overview: 0.9 }).map(
+				(t) => t.function.name
+			)
+		).toEqual([
+			'request_turn_clarification',
+			'open_item',
+			'list_items',
+			'get_project_overview',
+			'search_all_projects',
+			'read_document_section'
+		]);
+	});
+
+	it('names only tools the request carries, and nothing on a request without a reach read', () => {
+		expect([...alwaysKeptReachToolNames(REACH_SURFACE.map(tool))].sort()).toEqual([
+			'list_items',
+			'open_item',
+			'search_all_projects'
+		]);
+		expect([...alwaysKeptReachToolNames(['open_item', 'web_search'].map(tool))]).toEqual([
+			'open_item'
+		]);
+		// Today's surfaces: the cross-project search stays Jev's call, as before.
+		const today = [
+			'get_project_overview',
+			'search_all_projects',
+			'list_onto_tasks',
+			'web_search'
+		];
+		expect(alwaysKeptReachToolNames(today.map(tool)).size).toBe(0);
+		expect(
+			selectJevToolDefinitions(today.map(tool), {
+				get_project_overview: 0.9,
+				search_all_projects: 0.1,
+				list_onto_tasks: 0.1,
+				web_search: 0.1
+			}).map((t) => t.function.name)
+		).toEqual(['get_project_overview']);
+		expect(
+			Object.keys(buildJevToolSelectionBody(request({ tools: today.map(tool) }))!.questions)
+		).toEqual(['current_turn_write_commission', ...today]);
+	});
+
+	it('does not ask Jev about them, and keeps each question pointed at its catalog entry', () => {
+		const body = buildJevToolSelectionBody(request({ tools: REACH_SURFACE.map(tool) }))!;
+		const asked = [
+			'get_project_overview',
+			'read_document_section',
+			'list_onto_tasks',
+			'web_search'
+		];
+		expect(Object.keys(body.questions)).toEqual(['current_turn_write_commission', ...asked]);
+		expect(body.state.catalog.map((entry) => entry.name)).toEqual(asked);
+		asked.forEach((name, index) => {
+			expect(
+				(body.questions[name] as { instructions: { question: string } }).instructions
+					.question
+			).toContain(`\`catalog[${index}]\` (${name})`);
+		});
+		const serialized = JSON.stringify(body);
+		for (const name of ['open_item', 'list_items', 'search_all_projects']) {
+			expect(serialized, name).not.toContain(name);
+		}
+	});
+
+	it('keeps them through a real selection pass and names them as callable', async () => {
+		// Jev answers only what it was asked: the reach reads have no answer at all.
+		const fetchImpl = vi.fn(async () =>
+			jevResponse({
+				get_project_overview: 0.02,
+				read_document_section: 0.01,
+				list_onto_tasks: 0.9,
+				web_search: 0.03
+			})
+		);
+		const { instance, receipts } = selector(fetchImpl as unknown as typeof fetch);
+		const selected = await instance.select(request({ tools: REACH_SURFACE.map(tool) }));
+		const kept = [
+			'request_turn_clarification',
+			'open_item',
+			'list_items',
+			'search_all_projects',
+			'read_document_section',
+			'list_onto_tasks'
+		];
+		expect(selected.tools.map((t) => t.function.name)).toEqual(kept);
+		expect(receipts[0]).toMatchObject({ status: 'selected', selectedToolNames: kept });
+		expect(selected.messages.at(-1)?.content).toContain('open_item, list_items');
+	});
+
+	it('still holds writes on a turn that carries the reach reads', async () => {
+		const tools = [...REACH_SURFACE.map(tool), ...ONTOLOGY_WRITE_TOOLS.slice(0, 1)].map(
+			(definition) => definition as AgenticChatTurnProviderToolV1
+		);
+		const writeName = tools.at(-1)!.function.name;
+		const fetchImpl = vi.fn(async () =>
+			jevResponse({
+				get_project_overview: 0.9,
+				read_document_section: 0,
+				list_onto_tasks: 0,
+				web_search: 0,
+				[writeName]: 0.9
+			})
+		);
+		const { instance } = selector(fetchImpl as unknown as typeof fetch, {
+			holdUncommissionedWrites: true
+		});
+		const selected = await instance.select(request({ tools }));
+		const names = selected.tools.map((t) => t.function.name);
+		expect(names).toEqual(expect.arrayContaining(['open_item', 'list_items']));
+		expect(names).not.toContain(writeName);
+		expect(selected.heldWriteToolNames).toEqual([writeName]);
+	});
+
+	it('binds both reach reads to their catalog ops in the worker loop catalog', () => {
+		const catalog = getAgenticChatLoopToolCatalog();
+		for (const name of ['open_item', 'list_items']) {
+			expect(catalog.byToolName[name], name).toMatchObject({
+				op: TOOL_OPERATIONS[name]!.op,
+				kind: 'read'
+			});
+		}
+		expect(catalog.byToolName.open_item!.op).toBe('onto.item.get');
+		expect(catalog.byToolName.list_items!.op).toBe('onto.item.list');
 	});
 });
 

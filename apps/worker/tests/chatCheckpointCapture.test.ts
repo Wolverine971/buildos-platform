@@ -3,10 +3,12 @@
 // Chat checkpoint capture (tasker/95) over the frozen book-loop fixture, with
 // canned model replies and in-memory ports: no database and no model calls.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	type CheckpointCapturePorts,
+	type CheckpointTurnProjects,
 	findLoggedThinkingEntry,
+	messagesOfTurnsElsewhere,
 	runChatCheckpointCapture
 } from '../src/workers/chat/checkpoint/checkpointCapture';
 import {
@@ -982,6 +984,46 @@ describe('global chats feed projects (JEV_GLOBAL_CONTEXT_2026-09-23)', () => {
 		expect(state.writes).toBe(0);
 		expect(state.records.at(-1)!.projectId).toBeNull();
 	});
+
+	// 2026-12-05: calendar and daily brief chats now run the Everything finder, so their turns
+	// carry the same receipts. Their words still file under no project: the receipts are not
+	// even read, whatever they would say.
+	it('never attributes a calendar or daily brief chat, even with a clear receipt', async () => {
+		const projectId = fixture().project.id;
+		const run = async (contextType: string | null | undefined) => {
+			const { ports, state, seen } = globalPorts(projectId);
+			const outcome = await runChatCheckpointCapture(
+				{
+					...ports,
+					loadSession: async (params) => {
+						const session = await ports.loadSession(params);
+						return session
+							? contextType === undefined
+								? session
+								: { ...session, contextType }
+							: null;
+					}
+				},
+				{ sessionId: THEME_SESSION, userId: USER_ID, trigger: 'threshold', now: NOW }
+			);
+			return { outcome, state, seen };
+		};
+		for (const contextType of ['calendar', 'daily_brief', 'project_create', null]) {
+			const { outcome, state, seen } = await run(contextType);
+			expect(seen).toEqual([]);
+			expect(outcome.status).toBe('noop');
+			expect(state.writes).toBe(0);
+			expect(state.thinkingLog).toBeNull();
+			expect(state.records.at(-1)!.projectId).toBeNull();
+		}
+		// The kinds it handled before are unchanged.
+		for (const contextType of ['global', 'general', undefined]) {
+			const { outcome, state, seen } = await run(contextType);
+			expect(seen).toHaveLength(1);
+			expect(outcome.status).toBe('captured');
+			expect(state.records.at(-1)!.projectId).toBe(projectId);
+		}
+	});
 });
 
 // Chats are private per person; a shared project's documents are not. Every member can read
@@ -1191,5 +1233,429 @@ describe('shared projects keep chat words out of documents teammates can read', 
 		expect(called.saveThinkingLog).toBe(0);
 		expect(state.thinkingLog).toBeNull();
 		expect(section(state.startHere.content, 'Decisions')).toContain('**Dual thesis**');
+	});
+});
+
+// A project chat can read and act in other projects without moving there ("when is the cabinet
+// install in my kitchen project?", asked in the Book chat). A turn whose tool calls touched
+// only other projects' records is not copied into this project's documents. The rule reads what
+// the tool calls touched, never the words.
+describe('a turn that worked only in another project is not filed here', () => {
+	const input = {
+		sessionId: THEME_SESSION,
+		userId: USER_ID,
+		trigger: 'threshold' as const,
+		now: NOW
+	};
+	const HOME = raw.project.id;
+	const KITCHEN = '7c1e2a52-0d1b-4f0e-9a41-3d5f6b7a8c90';
+	const messages = raw.sessions.find((session) => session.id === THEME_SESSION)!.messages;
+	const [user1, reply1, user2, reply2] = messages as [
+		(typeof messages)[number],
+		(typeof messages)[number],
+		(typeof messages)[number],
+		(typeof messages)[number]
+	];
+	const lastId = reply2.id;
+	// How each message opens, as both prompts show it.
+	const said = {
+		user1: "I don't care about exclusions",
+		reply1: "I'll pull the current project record",
+		user2: 'Stability or anti-fragility',
+		reply2: 'Read-only turn'
+	};
+	const turn = (
+		message: { id: string },
+		reply: { id: string } | null,
+		projectIds: string[]
+	): CheckpointTurnProjects => ({
+		userMessageId: message.id,
+		assistantMessageId: reply?.id ?? null,
+		projectIds
+	});
+
+	/** Memory ports with the per-turn lookup, every prompt kept, and each step counted. */
+	function elsewherePorts(
+		turns: CheckpointTurnProjects[] | Error | null,
+		options: {
+			audience?: 'solo' | 'shared_owner' | 'shared_teammate';
+			replies?: Replies;
+		} = {}
+	) {
+		const model = canned(options.replies ?? themeReplies);
+		const prompts: Record<string, string> = {};
+		const completeJson: CheckpointCapturePorts['completeJson'] = (params) => {
+			prompts[params.operation] = params.userPrompt;
+			return model(params);
+		};
+		const memory = createMemoryCheckpointPorts(
+			{ ...fixture(), audience: options.audience ?? 'solo' },
+			completeJson
+		);
+		const called = { lookup: [] as string[][], loadProject: 0, knowledge: [] as string[][] };
+		const ports: CheckpointCapturePorts = {
+			...memory.ports,
+			loadProject: (session) => {
+				called.loadProject += 1;
+				return memory.ports.loadProject(session);
+			},
+			captureKnowledge: async ({ newMessages }) => {
+				called.knowledge.push(newMessages.map((message) => message.id));
+				return null;
+			},
+			...(turns === null
+				? {}
+				: {
+						loadTurnProjects: async (
+							_session: unknown,
+							asked: readonly { id: string }[]
+						) => {
+							called.lookup.push(asked.map((message) => message.id));
+							if (turns instanceof Error) throw turns;
+							return turns;
+						}
+					})
+		};
+		return { ports, state: memory.state, model, prompts, called };
+	}
+
+	it('leaves the turn out of both prompts, keeps the rest, and still moves the watermark', async () => {
+		const { ports, state, model, prompts, called } = elsewherePorts([
+			turn(user1, reply1, [KITCHEN]),
+			turn(user2, reply2, [HOME])
+		]);
+		const outcome = await runChatCheckpointCapture(ports, input);
+
+		expect(outcome.status).toBe('captured');
+		// One lookup for the whole batch.
+		expect(called.lookup).toEqual([messages.map((message) => message.id)]);
+		expect(model.calls.sort()).toEqual(['start_here_synthesis', 'thinking_log']);
+		for (const prompt of [prompts.thinking_log!, prompts.start_here_synthesis!]) {
+			expect(prompt).not.toContain(said.user1);
+			expect(prompt).not.toContain(user1.id);
+			expect(prompt).toContain(said.user2);
+		}
+		expect(prompts.start_here_synthesis).not.toContain(said.reply1);
+		expect(prompts.start_here_synthesis).toContain(said.reply2);
+		// The turn that worked here is captured as always.
+		expect(state.thinkingLog!.content).toContain('build bridges rather than defenses');
+		expect(section(state.startHere.content, 'Decisions')).toContain('**Dual thesis**');
+		const record = state.records[0]!;
+		expect(record).toMatchObject({ projectId: HOME, audience: 'solo', leftOutElsewhere: 2 });
+		// The watermark and the count cover the whole batch, so nothing is looked at again.
+		expect(record.userMessageCount).toBe(2);
+		expect(record.throughMessageId).toBe(lastId);
+		expect(state.watermarks.get(THEME_SESSION)).toBe(lastId);
+		// Knowledge belongs to the person, not to a project: it still reads every message.
+		expect(called.knowledge).toEqual([messages.map((message) => message.id)]);
+		expect(await runChatCheckpointCapture(ports, input)).toEqual({
+			status: 'skipped',
+			reason: 'nothing_new'
+		});
+	});
+
+	it('cannot cite a left-out message as evidence', async () => {
+		// The only evidence for the new decision is the message of the turn that was left out.
+		const { ports, state } = elsewherePorts(
+			[turn(user1, reply1, [KITCHEN]), turn(user2, reply2, [HOME])],
+			{
+				replies: {
+					log: { topic: '', passages: [{ message_id: user1.id, text: t04 }] },
+					synthesis: {
+						edits: [
+							{
+								heading: 'Decisions',
+								add: [{ markdown: '- **Exclusions dropped**: not needed.' }],
+								evidence: [user1.id],
+								rationale: 'From the kitchen turn.'
+							}
+						]
+					}
+				}
+			}
+		);
+		const outcome = await runChatCheckpointCapture(ports, input);
+
+		expect(outcome.status).toBe('noop');
+		expect(state.writes).toBe(0);
+		expect(state.thinkingLog).toBeNull();
+		expect(state.records[0]!.skipped).toContainEqual({
+			heading: 'Decisions',
+			reason: 'no_evidence'
+		});
+	});
+
+	it('keeps a turn that touched both projects', async () => {
+		const { ports, state, prompts } = elsewherePorts([
+			turn(user1, reply1, [KITCHEN, HOME.toUpperCase()]),
+			turn(user2, reply2, [HOME])
+		]);
+		await runChatCheckpointCapture(ports, input);
+
+		expect(prompts.thinking_log).toContain(said.user1);
+		expect(prompts.start_here_synthesis).toContain(said.user1);
+		expect(prompts.start_here_synthesis).toContain(said.reply1);
+		expect(state.records[0]!.leftOutElsewhere).toBe(0);
+		expect(section(state.startHere.content, 'Decisions')).toContain('**Exclusions dropped**');
+	});
+
+	it('keeps a turn with no tool calls, and a turn the lookup knows nothing about', async () => {
+		// The first turn touched no record; the second has no turn row at all.
+		const { ports, state, prompts } = elsewherePorts([turn(user1, reply1, [])]);
+		const outcome = await runChatCheckpointCapture(ports, input);
+
+		expect(outcome.status).toBe('captured');
+		expect(prompts.thinking_log).toContain(said.user1);
+		expect(prompts.thinking_log).toContain(said.user2);
+		expect(state.records[0]!.leftOutElsewhere).toBe(0);
+	});
+
+	it('keeps everything when what the turns touched cannot be read', async () => {
+		const plain = elsewherePorts(null);
+		await runChatCheckpointCapture(plain.ports, input);
+
+		const failed = elsewherePorts(new Error('statement timeout'));
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			const outcome = await runChatCheckpointCapture(failed.ports, input);
+
+			expect(outcome.status).toBe('captured');
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(String(warn.mock.calls[0]![0])).toContain('keeping every message');
+		} finally {
+			warn.mockRestore();
+		}
+		// Exactly what capture did before the rule existed.
+		expect(failed.prompts).toEqual(plain.prompts);
+		expect(failed.state.startHere.content).toBe(plain.state.startHere.content);
+		expect(failed.state.thinkingLog!.content).toBe(plain.state.thinkingLog!.content);
+		expect(failed.state.records[0]!.leftOutElsewhere).toBe(0);
+		expect(failed.state.watermarks.get(THEME_SESSION)).toBe(lastId);
+	});
+
+	it('writes nothing and still moves the watermark when every turn worked elsewhere', async () => {
+		const { ports, state, model, called } = elsewherePorts([
+			turn(user1, reply1, [KITCHEN]),
+			turn(user2, reply2, [KITCHEN])
+		]);
+		const outcome = await runChatCheckpointCapture(ports, input);
+
+		expect(outcome.status).toBe('noop');
+		// No model call, no project or document read, no write, no review card.
+		expect(model.calls).toEqual([]);
+		expect(called.loadProject).toBe(0);
+		expect(state.writes).toBe(0);
+		expect(state.thinkingLog).toBeNull();
+		expect(state.startHere.content).toBe(raw.startHere.content);
+		expect(state.reviews).toEqual([]);
+		expect(state.records).toHaveLength(1);
+		expect(state.records[0]).toMatchObject({
+			status: 'noop',
+			projectId: HOME,
+			audience: null,
+			leftOutElsewhere: 4,
+			userMessageCount: 2,
+			throughMessageId: lastId,
+			thinkingLog: null,
+			startHere: null,
+			review: null
+		});
+		expect(called.knowledge).toHaveLength(1);
+		// The sweep will not see these messages again.
+		expect(state.watermarks.get(THEME_SESSION)).toBe(lastId);
+		expect(await runChatCheckpointCapture(ports, input)).toEqual({
+			status: 'skipped',
+			reason: 'nothing_new'
+		});
+		expect(model.calls).toEqual([]);
+	});
+
+	it('takes the reply by its place in the chat when the turn names none', async () => {
+		const { ports, prompts } = elsewherePorts([
+			turn(user1, null, [KITCHEN]),
+			turn(user2, null, [HOME])
+		]);
+		await runChatCheckpointCapture(ports, input);
+
+		expect(prompts.start_here_synthesis).not.toContain(said.user1);
+		expect(prompts.start_here_synthesis).not.toContain(said.reply1);
+		expect(prompts.start_here_synthesis).toContain(said.user2);
+		expect(prompts.start_here_synthesis).toContain(said.reply2);
+	});
+
+	it('leaves the turn out of the earlier messages shown for context too', async () => {
+		const plain = elsewherePorts(null);
+		plain.state.watermarks.set(THEME_SESSION, reply1.id);
+		await runChatCheckpointCapture(plain.ports, input);
+		// Without the rule the earlier turn is shown as context.
+		expect(plain.prompts.start_here_synthesis).toContain(said.user1);
+
+		const { ports, state, prompts, called } = elsewherePorts([turn(user1, reply1, [KITCHEN])]);
+		state.watermarks.set(THEME_SESSION, reply1.id);
+		await runChatCheckpointCapture(ports, input);
+
+		expect(called.lookup).toEqual([messages.map((message) => message.id)]);
+		expect(prompts.start_here_synthesis).not.toContain(said.user1);
+		expect(prompts.start_here_synthesis).not.toContain(said.reply1);
+		expect(prompts.start_here_synthesis).toContain(said.user2);
+		// Only new messages are counted as left out.
+		expect(state.records[0]!.leftOutElsewhere).toBe(0);
+	});
+
+	it('does not show the synthesis model a record saved into another project', async () => {
+		const { ports, prompts } = elsewherePorts([]);
+		await runChatCheckpointCapture(
+			{
+				...ports,
+				loadMessages: async (session) => ({
+					...(await ports.loadMessages(session)),
+					savedChanges: [
+						{
+							tool: 'create_onto_task',
+							kind: 'task',
+							title: 'Cabinet install',
+							projectId: KITCHEN
+						},
+						{
+							tool: 'update_onto_document',
+							kind: 'document',
+							title: 'Chapter outline',
+							projectId: HOME
+						},
+						// A receipt that names no project is shown, as before.
+						{ tool: 'update_onto_task', kind: 'task', title: 'Draft chapter 3' }
+					]
+				})
+			},
+			input
+		);
+
+		const prompt = prompts.start_here_synthesis!;
+		expect(prompt).not.toContain('Cabinet install');
+		expect(prompt).toContain('- [c1] update_onto_document: document "Chapter outline"');
+		expect(prompt).toContain('- [c2] update_onto_task: task "Draft chapter 3"');
+	});
+
+	it('an Everything chat is attributed as before: no turn is looked up or left out', async () => {
+		const { ports, state, prompts, called } = elsewherePorts([
+			turn(user1, reply1, [KITCHEN]),
+			turn(user2, reply2, [KITCHEN])
+		]);
+		const outcome = await runChatCheckpointCapture(
+			{
+				...ports,
+				loadSession: async (params) => {
+					const session = await ports.loadSession(params);
+					return session ? { ...session, projectId: null, contextType: 'global' } : null;
+				},
+				attributeProject: async () => HOME
+			},
+			input
+		);
+
+		expect(outcome.status).toBe('captured');
+		expect(called.lookup).toEqual([]);
+		expect(prompts.thinking_log).toContain(said.user1);
+		expect(state.records[0]).toMatchObject({ projectId: HOME, leftOutElsewhere: 0 });
+		expect(section(state.startHere.content, 'Decisions')).toContain('**Exclusions dropped**');
+	});
+
+	it('the shared-project rule still decides what happens to the turns that are left', async () => {
+		const turns = [turn(user1, reply1, [KITCHEN]), turn(user2, reply2, [HOME])];
+
+		const owner = elsewherePorts(turns, { audience: 'shared_owner' });
+		expect((await runChatCheckpointCapture(owner.ports, input)).status).toBe('captured');
+		expect(owner.model.calls).toEqual(['start_here_synthesis']);
+		expect(owner.prompts.start_here_synthesis).not.toContain(said.user1);
+		expect(owner.state.thinkingLog).toBeNull();
+		expect(owner.state.records[0]).toMatchObject({
+			audience: 'shared_owner',
+			leftOutElsewhere: 2
+		});
+
+		const teammate = elsewherePorts(turns, { audience: 'shared_teammate' });
+		expect((await runChatCheckpointCapture(teammate.ports, input)).status).toBe('noop');
+		expect(teammate.model.calls).toEqual([]);
+		expect(teammate.state.writes).toBe(0);
+		expect(teammate.state.records[0]).toMatchObject({ audience: 'shared_teammate' });
+		expect(teammate.state.watermarks.get(THEME_SESSION)).toBe(lastId);
+
+		// Who is on the project could not be read: nothing is recorded, the next sweep retries.
+		const unknown = elsewherePorts(turns);
+		expect(
+			await runChatCheckpointCapture(
+				{ ...unknown.ports, loadProject: () => Promise.resolve({ audience: 'unknown' }) },
+				input
+			)
+		).toEqual({ status: 'skipped', reason: 'audience_unknown' });
+		expect(unknown.state.records).toEqual([]);
+		expect(unknown.state.watermarks.has(THEME_SESSION)).toBe(false);
+	});
+});
+
+describe('messagesOfTurnsElsewhere', () => {
+	const HOME = '445dd429-db93-4878-90a9-b3ab1627a9f2';
+	const OTHER = '7c1e2a52-0d1b-4f0e-9a41-3d5f6b7a8c90';
+	const message = (id: string, role: string) => ({
+		id,
+		role,
+		content: id,
+		created_at: '2026-12-05T10:00:00.000Z'
+	});
+	const chat = [
+		message('u1', 'user'),
+		message('a1', 'assistant'),
+		message('u2', 'user'),
+		message('a2', 'assistant'),
+		message('a2b', 'assistant'),
+		message('u3', 'user'),
+		message('a3', 'assistant')
+	];
+	const leftOut = (turns: CheckpointTurnProjects[]) => [
+		...messagesOfTurnsElsewhere({ projectId: HOME, messages: chat, turns })
+	];
+
+	it('leaves out only a turn that touched a record, and none in this project', () => {
+		expect(
+			leftOut([
+				{ userMessageId: 'u1', assistantMessageId: 'a1', projectIds: [] },
+				{ userMessageId: 'u2', assistantMessageId: 'a2', projectIds: [OTHER, HOME] },
+				{ userMessageId: 'u3', assistantMessageId: 'a3', projectIds: [OTHER] }
+			])
+		).toEqual(['u3', 'a3']);
+		expect(leftOut([])).toEqual([]);
+	});
+
+	it('compares project ids without regard to case', () => {
+		expect(
+			leftOut([
+				{ userMessageId: 'u1', assistantMessageId: 'a1', projectIds: [HOME.toUpperCase()] }
+			])
+		).toEqual([]);
+	});
+
+	it('without a named reply, takes the assistant messages up to the next user message', () => {
+		expect(
+			leftOut([{ userMessageId: 'u2', assistantMessageId: null, projectIds: [OTHER] }])
+		).toEqual(['u2', 'a2', 'a2b']);
+		// A user message that is not among the loaded ones takes nothing else with it.
+		expect(
+			leftOut([{ userMessageId: 'gone', assistantMessageId: null, projectIds: [OTHER] }])
+		).toEqual(['gone']);
+	});
+
+	it('counts the rows of a retried turn together', () => {
+		expect(
+			leftOut([
+				{ userMessageId: 'u1', assistantMessageId: null, projectIds: [OTHER] },
+				{ userMessageId: 'u1', assistantMessageId: 'a1', projectIds: [HOME] }
+			])
+		).toEqual([]);
+		expect(
+			leftOut([
+				{ userMessageId: 'u1', assistantMessageId: null, projectIds: [] },
+				{ userMessageId: 'u1', assistantMessageId: 'a1', projectIds: [OTHER] }
+			])
+		).toEqual(['u1', 'a1']);
 	});
 });

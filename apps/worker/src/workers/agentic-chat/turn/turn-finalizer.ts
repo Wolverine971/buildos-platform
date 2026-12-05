@@ -9,6 +9,7 @@ import { buildFailedPartialText, collectUncertainEffects } from './failed-partia
 import { randomUUID } from 'node:crypto';
 import { workerSourceProvenance } from '../../../lib/sourceProvenance';
 import {
+	LAST_TURN_CONTEXT_BUDGET_CHARS,
 	PROJECT_FOLLOW_UP,
 	buildFailedCleanupContinuation,
 	buildLastTurnContextDraftV1
@@ -17,7 +18,7 @@ import {
 	buildAgenticChatCompletionReceiptV1,
 	resolveRequestExpectationOutcome
 } from '@buildos/agentic-chat-runtime/loop';
-import { buildTurnWorkingSetV1 } from '@buildos/agentic-chat-runtime/working-set';
+import { buildTurnWorkingSet } from '@buildos/agentic-chat-runtime/working-set';
 import { contractSha256 } from '../provider/validation';
 import { resolveReviewedTurnContractFromExecutions } from './reviewed-turn-contract';
 import {
@@ -771,6 +772,17 @@ export class AgenticChatTurnFinalizer {
 	}
 }
 
+/** Chat kinds whose turns can read records. A project being created has none yet. */
+const CARRY_CONTEXT_TYPES: ReadonlySet<ChatContextType> = new Set<ChatContextType>([
+	'project',
+	'global',
+	'general',
+	'calendar',
+	'daily_brief'
+]);
+/** Room for the timestamp the database adds to the packet after this draft. */
+const CARRY_PACKET_MARGIN = 128;
+
 function buildTerminalLastTurnContext(
 	executionInput: AgenticChatWorkerExecutionInputV1,
 	assistantText: string,
@@ -790,13 +802,25 @@ function buildTerminalLastTurnContext(
 		contextShift: terminalContext.contextShift,
 		toolExecutions: terminalContext.toolExecutions
 	});
-	// Project chat (tasker 153): what this turn used, so the next turn starts with it loaded.
-	// A turn that moved to another project starts fresh there.
-	if (contextType !== 'project' || !entityId || terminalContext.contextShift) return draft;
-	const carriedIn =
-		terminalContext.carriedIn?.project_id === entityId ? terminalContext.carriedIn : null;
-	const workingSet = buildTurnWorkingSetV1({
-		projectId: entityId,
+	// Carry (tasker 153): what this turn used, so the next turn in this chat starts with it
+	// loaded. The set belongs to the chat: every chat kind that can read records writes one,
+	// and each record keeps the project it sits in.
+	if (!CARRY_CONTEXT_TYPES.has(contextType)) return draft;
+	if (contextType === 'project' && !entityId) return draft;
+	// The home of a result row that names no project. A turn that moved the chat has no single
+	// home, so only rows that name their own project are kept: a project is never guessed.
+	const contextProjectId =
+		typeof requestContext.projectId === 'string' && requestContext.projectId.trim()
+			? requestContext.projectId
+			: null;
+	const homeProjectId = terminalContext.contextShift
+		? null
+		: contextType === 'project'
+			? entityId
+			: contextProjectId;
+	const carriedIn = terminalContext.carriedIn ?? null;
+	const workingSet = buildTurnWorkingSet({
+		projectId: homeProjectId,
 		carriedIn: carriedIn?.carry ?? [],
 		previousScanned: carriedIn?.scanned ?? [],
 		executions: terminalContext.toolExecutions.map((execution) => ({
@@ -806,5 +830,21 @@ function buildTerminalLastTurnContext(
 			success: execution.result?.success === true
 		}))
 	});
-	return workingSet ? { ...draft, working_set: workingSet as unknown as Json } : draft;
+	return workingSet ? withWorkingSetIfItFits(draft, workingSet as unknown as Json) : draft;
+}
+
+/**
+ * The packet with the working set on it, or the packet alone when the set would push it past
+ * the size budget. The set is optional recall and never the reason a packet is trimmed: web
+ * bounds this packet again when it reads it, so the next turn's prompt is the one it would
+ * have had without any carry.
+ */
+export function withWorkingSetIfItFits<T extends object>(
+	draft: T,
+	workingSet: Json
+): T | (T & { working_set: Json }) {
+	const withSet = { ...draft, working_set: workingSet };
+	return JSON.stringify(withSet).length <= LAST_TURN_CONTEXT_BUDGET_CHARS - CARRY_PACKET_MARGIN
+		? withSet
+		: draft;
 }

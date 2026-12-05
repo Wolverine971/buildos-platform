@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { TOOL_METADATA } from '../catalog/metadata';
 import type { AgenticChatSharedReadContextV1 } from './ontology-reads';
+import { AGENTIC_CHAT_TOOL_STORAGE_CLASSES_V1 } from './tool-storage-projection';
 import {
 	AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1,
 	executeAgenticChatSharedReadToolV1,
@@ -31,13 +32,39 @@ describe('shared read dispatch', () => {
 		// get_knowledge_entity, query_knowledge) + the shared-project knowledge lens added
 		// 2026-11-18 (tasker 168: get_project_knowledge_lens) + the PDF page read added
 		// 2026-11-29 (read_onto_asset_pages) + the rearrange-documents card added 2026-12-03
-		// (propose_document_tree) + the document changes card (propose_document_changes).
-		expect(AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1).toHaveLength(62);
+		// (propose_document_tree) + the document changes card (propose_document_changes)
+		// + the two reach reads added 2026-12-05 (open_item, list_items).
+		expect(AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1).toHaveLength(64);
 		for (const toolName of AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1) {
 			expect(TOOL_METADATA[toolName], `${toolName} is missing TOOL_METADATA`).toBeDefined();
 			expect(isAgenticChatSharedReadToolNameV1(toolName)).toBe(true);
 		}
 		expect(isAgenticChatSharedReadToolNameV1('update_onto_task')).toBe(false);
+	});
+
+	it('lists the reach reads as worker reads with a stored-as-is result', () => {
+		for (const toolName of ['open_item', 'list_items']) {
+			expect(isAgenticChatSharedReadToolNameV1(toolName), toolName).toBe(true);
+			expect(TOOL_METADATA[toolName]?.category, toolName).not.toBe('write');
+			expect(AGENTIC_CHAT_TOOL_STORAGE_CLASSES_V1[toolName], toolName).toBe('workspace');
+		}
+	});
+
+	it('refuses a name where the reach reads need an id, before any read runs', async () => {
+		await expect(
+			executeAgenticChatSharedReadToolV1({
+				toolName: 'open_item',
+				context: unusedContext,
+				arguments: { id: 'the launch plan' }
+			})
+		).rejects.toThrow(/a UUID copied from the context or from a tool result/);
+		await expect(
+			executeAgenticChatSharedReadToolV1({
+				toolName: 'list_items',
+				context: unusedContext,
+				arguments: { under: 'my project', kind: 'task' }
+			})
+		).rejects.toThrow(/or the word "everything"/);
 	});
 
 	it('dispatches a typed context-free utility through the shared envelope', async () => {

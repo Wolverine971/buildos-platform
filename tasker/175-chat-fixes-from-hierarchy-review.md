@@ -2,7 +2,7 @@
 
 # 175: Chat fixes from the hierarchy review
 
-**Status:** All 6 BUILT 2026-12-04, not committed or deployed. The one database change is live in production (DJ's OK, 12-04). · **Opened:** 2026-12-04 · **Sibling:** 176 (the underlying hierarchy)
+**Status:** DONE 2026-12-05. All 6 fixes built, deployed (`aedf24e09`), the copied Thinking logs moved to DJ's Workspace, and the paid live check passed ($0.0113). Small follow-ups under Left. · **Opened:** 2026-12-04 · **Sibling:** 176 (the underlying hierarchy)
 
 **DJ (2026-12-04):** "Let's start working on the problems that you identified and fixing those."
 
@@ -68,17 +68,30 @@ DJ did not answer the review's four questions before asking for the build, so th
 - **Live and free, on the test account:** the harness ran twice. A project chat named the second sample project, a calendar chat carried the Calendar block, a brief chat carried the brief, and no sample rows were left behind.
 - **Not run:** any paid or live AI chat. The capture rule has never run against real shared-project chats; its tests use fixtures.
 
+## Done after the build (2026-12-05)
+
+- **Deployed.** DJ shipped commit `aedf24e09`; the free preflight confirmed web and worker are on it.
+- **The four shared Thinking logs moved to DJ's private Workspace** (DJ: "move the thinking logs"). They came out of BuildOS, The Cadre, The Cadre Content Operations and UXM Training Website, 14 entries in all (the 12 chat captures the review counted, plus two longer notes added to the BuildOS log on October 28). Each is now a plain note titled "Thinking log (from <project>)", readable only by DJ. No shared project has a Thinking log any more, and the saved versions followed the documents. The old change-log rows in those projects hold titles only, no words.
+    - How it was done: the app's own Move, one batch per log, so each shows in Organize history with Undo. Move refuses Thinking logs by design, so each was first turned into a plain note. To put one back: Undo its batch, then set its title to "Thinking log" and its type to `document.context.thinking_log`.
+    - Batches: UXM `863c9777`, Content Operations `ae922507`, BuildOS `01f38c1b`, The Cadre `2c35f0be`.
+
+- **Paid live check run and passed** (DJ: "then do the live paid check"). Three real chat messages on production as the two test accounts, model `deepseek/deepseek-v4.1-flash`, cost **$0.0113**. Script: `apps/web/scripts/chat-context-live.mjs` (has a free `--fixture-only` mode).
+    - Brief chat: named the item under "Attention Required" with no lookups, in 3.6 seconds.
+    - Calendar chat, opened on one event: gave that event's place and notes, listed the week, and flagged an overlap.
+    - Shared project chat as the teammate: said the teammate is a Collaborator who can add and change things and that BuildOS Test owns the project, and added the task asked for.
+    - Change log: the new task is stored under the teammate, as made through BuildOS chat. The owner's task history shows the teammate's name.
+    - Capture job, 10 minutes later: read the teammate's chat and copied nothing. No Thinking log was created, no document changed, and the project's next step ("Order Quartzline targets to advance range day prep.") came from the saved task, not from what the teammate said.
+    - One check in the script failed on wording only: it looked for the word "editor" and the chat said "Collaborator", the name the Team section shows. The script now accepts both.
+    - Not covered: an owner's chat in a shared project (START HERE from the owner only), a view-only member, and the 13-case battery.
+
 ## Left
 
-1. **Deploy.** The capture rule, the next-step rule and the background workers run in the worker (Railway); the rest is web. Nothing is live until both ship. The database is ready for either order.
-2. **Words already copied.** 12 captures of the owner's chat words sit in the Thinking logs of 4 shared projects, readable by teammates. DJ's call: leave them, or move those logs into the owner's Workspace (a production data change).
-3. **One paid live check after deploy**, when DJ OKs it: a brief chat, a calendar chat, and a two-account shared-project chat as the teammate. The ask will name the model and the cost.
-4. **"My tasks" still needs a lookup.** Assignees are not loaded up front at any level, so the chat is told to check before calling a task yours. Loading them belongs with 176.
-5. **About 16 kinds of change still write no log row** (document moves in the app, applying a suggested edit, changing a project's parent, and others listed in the review). They show on no screen and notify nobody. Not started; do them when one is missed.
-6. **The steward's own opening line** still says words go to the Thinking log (`apps/web/src/lib/services/agentic-chat-lite/prompt/steward-sections.ts`). The steward is the dormant beta; left alone.
+1. **"My tasks" still needs a lookup.** Assignees are not loaded up front at any level, so the chat is told to check before calling a task yours. Loading them belongs with 176.
+2. **About 16 kinds of change still write no log row** (document moves in the app, applying a suggested edit, changing a project's parent, and others listed in the review). They show on no screen and notify nobody. Not started; do them when one is missed.
+3. **The steward's own opening line** still says words go to the Thinking log (`apps/web/src/lib/services/agentic-chat-lite/prompt/steward-sections.ts`). The steward is the dormant beta; left alone.
 
 Checked and closed: the iPhone app has no calendar chat, so nothing to fix there.
 
 ## Exit
 
-DJ's call on the copied words made, both services deployed, and the one paid live check passed.
+Met 2026-12-05: the copied words are moved, both services are deployed, and the paid live check passed. What is listed under Left is follow-up, not part of this exit.

@@ -10,6 +10,9 @@
 		type CalendarPanelAction
 	} from '$lib/components/scheduling/CalendarItemPanel.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import { openContextChat } from '$lib/components/agent/open-context-chat';
+	import type { ChatAddress } from '$lib/components/agent/chat-address';
+	import { warmAgentChatModal } from '$lib/components/agent/load-agent-chat-modal';
 	import { debounce } from '$lib/utils/performance-optimization';
 	import {
 		planQuickReschedule,
@@ -656,6 +659,22 @@
 		detailLoading = false;
 	}
 
+	// What an item's chat is about: the task for a task's own dates, otherwise the event.
+	// A Google-only event has neither id, so it offers no chat.
+	function chatAddressOf(item: CalendarItem | null): ChatAddress | null {
+		if (item?.item_type === 'task' && item.task_id) return { id: item.task_id, kind: 'task' };
+		if (item?.event_id) return { id: item.event_id, kind: 'event' };
+		return null;
+	}
+
+	function openItemChat() {
+		const address = chatAddressOf(selectedItem);
+		if (!address) return;
+		// Like the editors, the chat takes over from the side panel instead of stacking on it.
+		closeDetail();
+		openContextChat(address);
+	}
+
 	async function loadTaskEditModal() {
 		if (!TaskEditModalComponent) {
 			const mod = await import('$lib/components/ontology/TaskEditModal.svelte');
@@ -776,6 +795,30 @@
 				{/snippet}
 
 				{#snippet toolbarEnd()}
+					<!-- Same button as the Workspace header's chat, about the calendar. From sm up
+					     only: the phone header was fitted to 360px and has no room for one more
+					     button without a third row (an event's panel has its own chat button). -->
+					<Button
+						variant="outline"
+						size="sm"
+						onclick={() => openContextChat({ view: 'calendar' })}
+						onpointerenter={warmAgentChatModal}
+						onfocus={warmAgentChatModal}
+						ontouchstart={warmAgentChatModal}
+						class="hidden shrink-0 gap-1.5 px-1 text-xs sm:inline-flex md:pl-1.5 md:pr-3 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1"
+						aria-label="Open Calendar chat"
+						title="Chat about your calendar"
+					>
+						<img
+							src="/brain-bolt.webp"
+							alt=""
+							class="h-6 w-6 shrink-0 rounded object-cover"
+							width="24"
+							height="24"
+							decoding="async"
+						/>
+						<span class="hidden md:inline">Calendar chat</span>
+					</Button>
 					<Button
 						variant="ghost"
 						size="sm"
@@ -894,6 +937,7 @@
 		onReschedule={handleReschedule}
 		onEditTask={openTaskEditor}
 		onEditEvent={openEventEditor}
+		onChat={chatAddressOf(selectedItem) ? openItemChat : undefined}
 	/>
 {/if}
 

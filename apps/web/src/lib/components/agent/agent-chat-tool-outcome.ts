@@ -58,6 +58,15 @@ const COUNTED_ARRAYS: Array<[key: string, singular: string]> = [
 	['outline', 'heading']
 ];
 
+/** list_items says which kind it listed in its own `kind` field (an enum, not prose). */
+const LIST_ITEMS_NOUNS: Record<string, string> = {
+	task: 'task',
+	document: 'document',
+	goal: 'goal',
+	plan: 'plan',
+	milestone: 'milestone'
+};
+
 export function describeToolOutcome(
 	toolName: string | undefined,
 	toolResult: unknown
@@ -112,6 +121,14 @@ export function describeToolOutcome(
 		case 'scan_email_inbox': {
 			const relevant = countOf(payload.relevant_count);
 			return relevant === null ? undefined : formatCount(relevant, 'relevant email');
+		}
+		// Reach read (2026-12-05): rows of one kind under any place, with an exact total.
+		case 'list_items': {
+			const noun = LIST_ITEMS_NOUNS[String(payload.kind)];
+			const count =
+				countOf(payload.total) ??
+				(Array.isArray(payload.items) ? payload.items.length : null);
+			return noun && count !== null ? formatCount(count, noun) : undefined;
 		}
 		case 'list_email_accounts': {
 			const inboxes =

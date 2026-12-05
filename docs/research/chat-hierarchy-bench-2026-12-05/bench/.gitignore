@@ -1,0 +1,6 @@
+results/
+tmp/
+empty/
+index.html
+paid-ledger.json
+*.log

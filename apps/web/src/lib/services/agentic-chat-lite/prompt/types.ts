@@ -40,6 +40,9 @@ export type LitePromptSectionId =
 	| 'situational_rules'
 	| 'project_start_here'
 	| 'focus_purpose'
+	// Where the opened item sits, what is next to it, and whose tasks are whose in a shared
+	// project. Renders only when the loader attached a frame (you-are-here-section.ts).
+	| 'you_are_here'
 	| 'location_loaded_context'
 	| 'project_knowledge_map'
 	// Project hierarchy phase 1: renders only when the project has a parent or

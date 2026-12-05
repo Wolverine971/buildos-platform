@@ -102,6 +102,10 @@ export const TOOL_OPERATIONS: Readonly<Record<string, ToolOperation>> = Object.f
 	propose_workspace_project: { op: 'onto.workspace.project.propose', kind: 'read' },
 	// Move docs and tasks into another project (2026-12-03): a card; the click moves.
 	propose_move_to_project: { op: 'onto.project.move.propose', kind: 'read' },
+	// Reach reads (2026-12-05): open any id, list one kind under any place. Chat only: the
+	// ops are not on the outside connector's allowlist and have no external op handler.
+	open_item: { op: 'onto.item.get', kind: 'read' },
+	list_items: { op: 'onto.item.list', kind: 'read' },
 	// --- Ontology writes ---
 	create_onto_task: { op: 'onto.task.create', kind: 'write' },
 	create_onto_goal: { op: 'onto.goal.create', kind: 'write' },

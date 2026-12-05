@@ -66,6 +66,9 @@
   or export to `shared-types` or `shared-agent-ops`, run `pnpm --filter <package> build` before
   the worker `typecheck` or the web `check`, or they report "property does not exist" on code
   that is correct (2026-12-04: three false errors in the web check).
+- The BuildOS Test account is connected to DJ's real Google calendar (since 2026-09-24, for the
+  battery's calendar case). Any calendar read or calendar chat as that account returns his real
+  personal events. Keep that output out of docs, trackers, commits and saved logs.
 - `test-gate` refuses the whole shell command, not just the test part. Write files in a separate
   step, then run the test alone.
 

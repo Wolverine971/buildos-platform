@@ -30,11 +30,14 @@ import {
 const WORKER_TOOLS = resolveWorkerPromptTools(getGatewaySurfaceForContextType('project')).tools;
 const WORKER_SCAFFOLD = buildWorkerPromptScaffold({});
 
+/** Flag-on growth of the project tool surface, in chars per pass. See the reach test below. */
+const REACH_SCHEMA_CHARS_CAP = 2_310;
+
 afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-function buildCanonicalProjectEnvelope() {
+function buildCanonicalProjectEnvelope(tools = WORKER_TOOLS) {
 	return buildLitePromptEnvelope({
 		contextType: 'project',
 		entityId: 'project-1',
@@ -42,7 +45,7 @@ function buildCanonicalProjectEnvelope() {
 		projectName: 'Launch Alpha',
 		now: '2026-04-14T19:00:00Z',
 		timezone: 'America/New_York',
-		tools: WORKER_TOOLS,
+		tools,
 		scaffold: WORKER_SCAFFOLD,
 		data: {
 			project: {
@@ -490,5 +493,73 @@ describe('total assembled prompt size budget', () => {
 			toolSurface.tools.find((tool) => tool.estimatedTokens === largestToolSchemaTokens)?.name
 		).toBe('update_onto_task');
 		expect(largestToolSchemaTokens).toBeLessThanOrEqual(950);
+	});
+
+	// 2026-12-05 (reach reads): open_item and list_items mount only when the web sets
+	// AGENTIC_CHAT_REACH_TOOLS_ENABLED=true, so the canonical turn above (the flag-off turn,
+	// what ships by default) is untouched. This is the flag-on turn: the same project chat
+	// with the two reach schemas and the cross-project search.
+	it('adds only the reach schemas to the canonical turn when the flag is on', () => {
+		vi.stubEnv('LIBRI_INTEGRATION_ENABLED', 'false');
+
+		const reachTools = resolveWorkerPromptTools(
+			getGatewaySurfaceForContextType('project', { reachTools: true })
+		);
+		expect(reachTools.unavailableToolNames).toEqual([]);
+		const offNames = WORKER_TOOLS.map((tool) => tool.function.name);
+		const onNames = reachTools.tools.map((tool) => tool.function.name);
+		expect(offNames).not.toContain('open_item');
+		expect(offNames).not.toContain('list_items');
+		expect(offNames).not.toContain('search_all_projects');
+		expect(onNames.filter((name) => !offNames.includes(name))).toEqual([
+			'open_item',
+			'list_items',
+			'search_all_projects'
+		]);
+		expect(onNames.filter((name) => offNames.includes(name))).toEqual(offNames);
+
+		const userMessage = 'What should I focus on today to keep the beta on track?';
+		const measure = (tools: typeof WORKER_TOOLS) => ({
+			breakdown: buildPromptCostBreakdown({
+				systemPrompt: buildCanonicalProjectEnvelope(tools).systemPrompt,
+				history: [],
+				userMessage,
+				tools
+			}),
+			surface: buildToolSurfaceSizeReport({
+				profile: 'canonical_project_turn',
+				contextType: 'project',
+				tools
+			})
+		});
+		const off = measure(WORKER_TOOLS);
+		const on = measure(reachTools.tools);
+		const size = (name: string) => on.surface.tools.find((tool) => tool.name === name)!.chars;
+
+		process.stderr.write(
+			`REACH_MEASURED open_item=${size('open_item')} list_items=${size('list_items')} search_all_projects=${size('search_all_projects')} system_prompt_delta=${on.breakdown.system_prompt.chars - off.breakdown.system_prompt.chars} payload_delta=${on.breakdown.provider_payload_estimate.chars - off.breakdown.provider_payload_estimate.chars} tool_tokens=${on.surface.estimatedTokens}\n`
+		);
+		expect(size('open_item')).toBeLessThanOrEqual(700);
+		expect(size('list_items')).toBeLessThanOrEqual(700);
+		// The schemas are the whole cost: three definitions and their separating commas.
+		expect(on.surface.totalChars - off.surface.totalChars).toBe(
+			size('open_item') + size('list_items') + size('search_all_projects') + 3
+		);
+		// Measured 2026-12-05: open_item 506, list_items 699, search_all_projects 1,084:
+		// +2,292 chars of schema per pass (about 573 est tokens, 1,719 across three passes).
+		// The system prompt does not change. Jev drops the rest of the surface as before,
+		// but these three are always kept, so every flag-on pass pays them. Cap at
+		// measured + ~1%.
+		expect(on.surface.totalChars - off.surface.totalChars).toBeLessThanOrEqual(
+			REACH_SCHEMA_CHARS_CAP
+		);
+		expect(on.surface.estimatedTokens - off.surface.estimatedTokens).toBeLessThanOrEqual(
+			Math.ceil(REACH_SCHEMA_CHARS_CAP / 4)
+		);
+		// The largest single schema is still the same tool, well clear of the reach reads.
+		const largest = [...on.surface.tools].sort((a, b) => b.chars - a.chars)[0];
+		expect(largest?.name).toBe(
+			[...off.surface.tools].sort((a, b) => b.chars - a.chars)[0]?.name
+		);
 	});
 });

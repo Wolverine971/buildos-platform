@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 	toastRemove: vi.fn(),
 	toastSuccess: vi.fn(),
 	toastError: vi.fn(),
+	logClientError: vi.fn(async (_error: unknown, _context: Record<string, unknown>) => {}),
 	// Set once the fixtures exist; the project view's loader names projects with it.
 	nameOf: (id: string): string => id
 }));
@@ -85,6 +86,9 @@ vi.mock('$lib/components/agent/load-agent-chat-modal', async () => {
 		warmAgentChatModal: vi.fn()
 	};
 });
+vi.mock('$lib/utils/ontology-client-logger', () => ({
+	logOntologyClientError: mocks.logClientError
+}));
 vi.mock('$lib/stores/toast.store', () => ({
 	TOAST_DURATION: { STANDARD: 5000, LONG: 7000 },
 	toastService: {
@@ -659,6 +663,94 @@ describe('ProjectDesktop', () => {
 		page.state = { desktopCard: 'loose' };
 		await screen.findByRole('heading', { name: 'Unsorted' });
 		expect(await open('Workspace')).toBe(home);
+	});
+
+	// A button can also say what its chat is about. A view opens at once; an id is looked up.
+	it('opens the chat a button names by address, and brings the same one back', async () => {
+		const TASK = 'c3000000-0000-4000-8000-000000000003';
+		const focus = {
+			focusType: 'task',
+			focusEntityId: TASK,
+			focusEntityName: 'Call Ana',
+			projectId: 'redline',
+			projectName: 'Redline'
+		};
+		const addressCalls = () =>
+			fetchMock.mock.calls.filter(([url]) => url.startsWith('/api/agent/v2/address'));
+		const answerTask = () =>
+			fetchMock.mockImplementationOnce(async () =>
+				ok({
+					place: { kind: 'task', id: TASK, title: 'Call Ana' },
+					launch: { contextType: 'global', initialProjectFocus: focus }
+				})
+			);
+		const minimize = (chat: HTMLElement) =>
+			fireEvent.click(within(chat).getByRole('button', { name: 'Minimize' }));
+		render(WorkspaceWithNavigation, { projects: PROJECTS });
+		await screen.findByRole('navigation');
+		await tick();
+
+		openContextChat({ view: 'calendar' });
+		const calendar = await screen.findByRole('dialog', { name: 'Chat' });
+		expect(calendar).toHaveAttribute('data-context', 'calendar');
+		expect(addressCalls()).toHaveLength(0);
+		await minimize(calendar);
+		openContextChat({ view: 'calendar' });
+		expect(await screen.findByRole('dialog', { name: 'Chat' })).toBe(calendar);
+		await minimize(calendar);
+
+		// A different thing: the calendar chat goes to the stack and the task's chat opens.
+		answerTask();
+		openContextChat({ id: TASK, kind: 'task' });
+		const task = await screen.findByRole('dialog', { name: 'Chat' });
+		expect(task).not.toBe(calendar);
+		expect(addressCalls().map(([url]) => url)).toEqual([
+			`/api/agent/v2/address?id=${TASK}&kind=task`
+		]);
+		expect(JSON.parse(within(task).getByRole('status').textContent!)).toEqual(focus);
+		await minimize(task);
+
+		answerTask();
+		openContextChat({ id: TASK, kind: 'task' });
+		expect(await screen.findByRole('dialog', { name: 'Chat' })).toBe(task);
+		expect(mocks.logClientError).not.toHaveBeenCalled();
+	});
+
+	it("opens the page's own chat when an address is unknown or its lookup fails", async () => {
+		const UNKNOWN = 'd4000000-0000-4000-8000-000000000004';
+		render(WorkspaceWithNavigation, { projects: PROJECTS });
+		await screen.findByRole('navigation');
+		await tick();
+
+		// Not found, or not readable by this person.
+		fetchMock.mockImplementationOnce(
+			async () =>
+				new Response(JSON.stringify({ success: false, error: 'Item not found' }), {
+					status: 404,
+					headers: { 'Content-Type': 'application/json' }
+				})
+		);
+		openContextChat({ id: UNKNOWN, kind: 'goal' });
+		const fallback = await screen.findByRole('dialog', { name: 'Chat' });
+		expect(fallback).toHaveAttribute('data-context', 'global');
+		expect(within(fallback).getByRole('status').textContent).toBe('null');
+		expect(mocks.logClientError).toHaveBeenCalledTimes(1);
+		expect(mocks.logClientError.mock.calls[0]![1]).toMatchObject({
+			endpoint: '/api/agent/v2/address',
+			operation: 'chat_address_lookup',
+			entityId: UNKNOWN,
+			entityType: 'goal',
+			metadata: { status: 404 }
+		});
+		await fireEvent.click(within(fallback).getByRole('button', { name: 'Minimize' }));
+
+		// The network is down: the same page chat comes back, never an empty window.
+		fetchMock.mockImplementationOnce(async () => {
+			throw new TypeError('Failed to fetch');
+		});
+		openContextChat({ id: UNKNOWN });
+		expect(await screen.findByRole('dialog', { name: 'Chat' })).toBe(fallback);
+		expect(mocks.logClientError).toHaveBeenCalledTimes(2);
 	});
 
 	it('opens a project card in shallow history as the project view, its sub-projects beside', async () => {

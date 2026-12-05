@@ -29,6 +29,8 @@ reference for shipped features. Each synthesis lists which ones it covers.
   `knowledge-shared-projects-2026-11-18.md`
 - Chat hierarchy and shared projects (2026-12-04, under adversarial review):
   [`chat-hierarchy-and-shared-projects-2026-12-04/`](chat-hierarchy-and-shared-projects-2026-12-04/README.md)
+- Chat hierarchy bench (2026-12-05, seven ways to give the chat its bearings, raced for free):
+  [`chat-hierarchy-bench-2026-12-05/`](chat-hierarchy-bench-2026-12-05/README.md)
 - [YouTube library](youtube-library/README.md): the live video, transcript and skill-draft pipeline
   used by `/youtube-to-skill` and `/skill-gap-audit`
 

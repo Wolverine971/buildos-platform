@@ -28,6 +28,8 @@ import { buildReviewerEvidence } from '../src/workers/agentic-chat/provider/revi
 import { AgenticChatTurnProviderAdapter } from '../src/workers/agentic-chat/provider/turn-provider';
 import { AgenticChatProviderCapacity } from '../src/workers/agentic-chat/provider/provider-capacity';
 import { createChatContextParentLoader } from '../src/workers/agentic-chat/provider/chat-context-parent';
+import { ChatWorkspaceFinder } from '../src/workers/agentic-chat/provider/chat-workspace-finder';
+import { createChatCarryProjectAccess } from '../src/workers/agentic-chat/provider/chat-carry-access';
 
 const USER_ID = '10000000-0000-4000-8000-000000000001';
 const OTHER_USER = '10000000-0000-4000-8000-000000000009';
@@ -151,6 +153,37 @@ describe('ChatContextFinder', () => {
 		expect(await finder.find(request({ userId: OTHER_USER }))).toBeNull();
 		expect(await finder.find(request({ projectId: null }))).toBeNull();
 		expect(decide).not.toHaveBeenCalled();
+	});
+
+	// 2026-12-05: calendar and daily brief chats without a project run the Everything finder.
+	// With a project id they are this finder's, exactly as a project chat is.
+	it('serves a calendar or daily brief turn that has a project exactly like a project turn', async () => {
+		const run = async (overrides: Partial<AgenticChatTurnProviderRequestV1>) => {
+			const { decide, decider } = fakeDecider(scores);
+			const found = (await new ChatContextFinder({
+				userIds: [USER_ID],
+				client: fakeClient(),
+				decider,
+				now: () => 0
+			}).find(request(overrides)))!;
+			return { found, sent: decide.mock.calls.map(([sent]) => JSON.stringify(sent)) };
+		};
+		const project = await run({});
+		for (const contextType of ['calendar', 'daily_brief']) {
+			const door = await run({
+				contextType,
+				entityId: '60000000-0000-4000-8000-000000000009',
+				// Anchors are the Everything finder's; this finder is keyed on the project id.
+				doorAnchors: {
+					projectIds: [PROJECT_ID],
+					records: [{ kind: 'task', id: TASK, project_id: PROJECT_ID }]
+				}
+			});
+			expect(door.sent).toEqual(project.sent);
+			expect(door.found.injection).toBe(project.found.injection);
+			expect(door.found.step.eventPayload).toEqual(project.found.step.eventPayload);
+			expect(door.found.toolPins).toEqual(project.found.toolPins);
+		}
 	});
 
 	it('ranks every user when the allowlist is all', async () => {
@@ -336,7 +369,10 @@ describe('ChatContextFinder', () => {
 		expect(found.injection).not.toContain('Carried from last turn');
 	});
 
-	it('ignores a carry for another project, and users outside the carry list', async () => {
+	// Before 2026-12-05 a set stamped with another project was thrown away whole. The set now
+	// belongs to the chat (see "the carry belongs to the chat" below); what still holds here is
+	// that a set naming nothing carries nothing, and that the carry list gates the read.
+	it('carries nothing from a set that names nothing, or for users outside the carry list', async () => {
 		const load = vi.fn(async () => ({
 			version: 1,
 			project_id: 'other-project',
@@ -402,6 +438,496 @@ describe('ChatContextFinder', () => {
 		expect(contextSelectionTransitionId(TURN_RUN_ID, { a: 1 })).toMatch(
 			/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 		);
+	});
+});
+
+// 2026-12-05. Measured on the production model: carry that belongs to the chat took follow-up
+// questions from 3.2 lookups and 43/46 right to 1.7 lookups and 46/46 right. Each carried
+// record names its own project; one from a project other than the chat's is loaded only after
+// the user's access to that project is checked again.
+describe('the carry belongs to the chat', () => {
+	const LEASE = '30000000-0000-4000-8000-0000000000b0';
+	const SECRET = '30000000-0000-4000-8000-0000000000c0';
+	const LEASE_TASK = '50000000-0000-4000-8000-0000000000b1';
+	const LEASE_DOC = '50000000-0000-4000-8000-0000000000b2';
+	const LEASE_SEEN = '50000000-0000-4000-8000-0000000000b3';
+	const SECRET_TASK = '50000000-0000-4000-8000-0000000000c1';
+
+	const ROWS: Record<string, Record<string, unknown>[]> = {
+		onto_projects: [
+			{ id: PROJECT_ID, name: 'Grace', description: 'School launch' },
+			{ id: LEASE, name: 'Lease hunt' },
+			{ id: SECRET, name: 'Someone else’s project' }
+		],
+		onto_documents: [
+			...(TABLES.onto_documents as Record<string, unknown>[]).map((row) => ({
+				...row,
+				project_id: PROJECT_ID
+			})),
+			{
+				id: LEASE_DOC,
+				project_id: LEASE,
+				title: 'Lease terms',
+				type_key: 'document.default',
+				content: '## Rent\n$4,200 a month, three year term.\n## Deposit\nTwo months.'
+			}
+		],
+		onto_tasks: [
+			{
+				id: TASK,
+				project_id: PROJECT_ID,
+				title: 'Develop initial budget',
+				state_key: 'todo'
+			},
+			{
+				id: LEASE_TASK,
+				project_id: LEASE,
+				title: 'Call the landlord',
+				state_key: 'todo',
+				description: 'Ask about the side entrance.'
+			},
+			{ id: LEASE_SEEN, project_id: LEASE, title: 'Tour the site', state_key: 'todo' },
+			{
+				id: SECRET_TASK,
+				project_id: SECRET,
+				title: 'Private payroll task',
+				state_key: 'todo',
+				description: 'Salaries: do not share.'
+			}
+		],
+		onto_goals: [],
+		onto_plans: [],
+		onto_milestones: [],
+		onto_risks: []
+	};
+
+	/**
+	 * Unlike `fakeClient`, this one applies the filters it is given, so a read scoped to one
+	 * project only ever returns that project's rows. `reads` lists every table read with the
+	 * project it was scoped to.
+	 */
+	function scopedClient(rows = ROWS) {
+		const reads: { table: string; projectId: string | null }[] = [];
+		return {
+			reads,
+			client: {
+				from(table: string) {
+					const tests: ((row: Record<string, unknown>) => boolean)[] = [];
+					const read = { table, projectId: null as string | null };
+					reads.push(read);
+					const result = () => ({
+						data: (rows[table] ?? []).filter((row) => tests.every((test) => test(row))),
+						error: null
+					});
+					const builder: Record<string, unknown> = {};
+					for (const method of ['select', 'order', 'limit', 'abortSignal'])
+						builder[method] = () => builder;
+					builder.eq = (column: string, value: unknown) => {
+						if (
+							column === 'project_id' ||
+							(table === 'onto_projects' && column === 'id')
+						)
+							read.projectId = String(value);
+						tests.push((row) => row[column] === value);
+						return builder;
+					};
+					builder.in = (column: string, values: unknown[]) => {
+						tests.push((row) => values.includes(row[column]));
+						return builder;
+					};
+					builder.is = (column: string, value: unknown) => {
+						tests.push((row) => (row[column] ?? null) === value);
+						return builder;
+					};
+					builder.maybeSingle = () =>
+						Promise.resolve({ data: result().data[0] ?? null, error: null });
+					builder.then = (resolve: (value: unknown) => unknown) => resolve(result());
+					return builder;
+				}
+			} as never
+		};
+	}
+
+	const carryItem = (
+		id: string,
+		kind: string,
+		projectId: string,
+		over: Record<string, unknown> = {}
+	) => ({
+		id,
+		kind,
+		title: 'stale title',
+		anchors: [],
+		headings: [],
+		version: null,
+		chars: 80,
+		idle: 0,
+		project_id: projectId,
+		...over
+	});
+	/** Last turn, in the Grace project chat: one of Grace's sections, and a task in Lease hunt. */
+	const STORED = {
+		version: 2,
+		carry: [
+			carryItem(DOC, 'document', PROJECT_ID, { anchors: ['budget'], headings: ['Budget'] }),
+			carryItem(LEASE_TASK, 'task', LEASE),
+			carryItem(LEASE_DOC, 'document', LEASE, { anchors: ['rent'], headings: ['Rent'] })
+		],
+		scanned: [{ id: LEASE_SEEN, kind: 'task', title: 'stale', project_id: LEASE }],
+		scanned_count: 1
+	};
+	const canRead = (...allowed: string[]) => {
+		const asked: string[] = [];
+		return {
+			asked,
+			projectAccess: (userId: string) => async (projectId: string) => {
+				expect(userId).toBe(USER_ID);
+				asked.push(projectId);
+				return allowed.includes(projectId);
+			}
+		};
+	};
+	const finderWith = (
+		stored: unknown,
+		access: { projectAccess?: (userId: string) => (projectId: string) => Promise<boolean> },
+		scoped = scopedClient()
+	) => {
+		const jev = fakeDecider(scores);
+		return {
+			scoped,
+			jev,
+			finder: new ChatContextFinder({
+				userIds: [USER_ID],
+				client: scoped.client,
+				decider: jev.decider,
+				now: () => 0,
+				carry: { userIds: [USER_ID], load: async () => stored, ...access }
+			})
+		};
+	};
+
+	it('loads a task and a section carried from another project, under that project’s name', async () => {
+		const access = canRead(LEASE);
+		const { finder, scoped, jev } = finderWith(STORED, access);
+		const found = (await finder.find(request()))!;
+		// The chat's own record reads as before; the other project's records say whose they are.
+		expect(found.injection).toContain(`--- ↺ document ${DOC} · Founder Call Parse › Budget\n`);
+		expect(found.injection).toContain(
+			`--- ↺ task ${LEASE_TASK} · task Call the landlord · from project "Lease hunt" (project_id ${LEASE})\n`
+		);
+		expect(found.injection).toContain('Ask about the side entrance.');
+		expect(found.injection).toContain(
+			`--- ↺ document ${LEASE_DOC} · Lease terms › Rent · from project "Lease hunt" (project_id ${LEASE})\n`
+		);
+		expect(found.injection).toContain('$4,200 a month');
+		// Only the carried section of the other project's document, never the rest of it.
+		expect(found.injection).not.toContain('Two months.');
+		expect(found.injection).toContain(`task ${LEASE_SEEN} Tour the site (from "Lease hunt")`);
+		expect(found.injection).not.toContain('stale');
+		// Access was asked once, for the other project only: the chat's own project was
+		// checked at admission, as before.
+		expect(access.asked).toEqual([LEASE]);
+		// Every read of the other project is scoped to it, and only the carried kinds are read.
+		expect(
+			scoped.reads.filter((read) => read.projectId === LEASE).map((read) => read.table)
+		).toEqual(['onto_projects', 'onto_documents', 'onto_tasks']);
+		// The other project's records were never offered to the ranker.
+		const state = JSON.stringify(jev.decide.mock.calls);
+		expect(state).not.toContain('Call the landlord');
+		expect(state).not.toContain('Lease terms');
+
+		const payload = found.step.eventPayload as Record<string, any>;
+		const chip = (id: string) => payload.items.find((item: { id: string }) => item.id === id);
+		expect(chip(LEASE_TASK)).toMatchObject({ carried: true, given: 'text', project_id: LEASE });
+		expect(chip(DOC)).toMatchObject({ carried: true });
+		expect(chip(DOC)).not.toHaveProperty('project_id');
+		expect(payload.projects).toEqual([{ id: LEASE, name: 'Lease hunt', p: null, hop2: 'ran' }]);
+		expect(payload.counts).toMatchObject({ carried: 3 });
+		expect(payload.carry_in).toMatchObject({ version: 2, scanned_count: 1 });
+		expect(
+			payload.carry_in.carry.map((item: { id: string; project_id: string }) => [
+				item.id,
+				item.project_id
+			])
+		).toEqual([
+			[DOC, PROJECT_ID],
+			[LEASE_TASK, LEASE],
+			[LEASE_DOC, LEASE]
+		]);
+		expect(found.reviewRecords).toContainEqual({
+			kind: 'task',
+			id: LEASE_TASK,
+			title: 'Call the landlord',
+			project_id: LEASE
+		});
+		expect(JSON.stringify(payload)).not.toContain('$4,200');
+		expect(found.toolPins).toEqual(
+			expect.arrayContaining(['read_document_section', 'get_onto_task_details'])
+		);
+	});
+
+	it('loads nothing from a project the user can no longer read, and drops it from the set', async () => {
+		for (const access of [canRead(), {}]) {
+			const { finder, scoped } = finderWith(STORED, access);
+			const found = (await finder.find(request()))!;
+			expect(found.injection).toContain(`↺ document ${DOC} · Founder Call Parse › Budget`);
+			for (const gone of [
+				LEASE,
+				LEASE_TASK,
+				LEASE_DOC,
+				LEASE_SEEN,
+				'Lease',
+				'landlord',
+				'$4,200'
+			])
+				expect(found.injection).not.toContain(gone);
+			// Not one row of that project was read.
+			expect(scoped.reads.filter((read) => read.projectId === LEASE)).toEqual([]);
+			const payload = found.step.eventPayload as Record<string, any>;
+			expect(payload.carry_in.carry.map((item: { id: string }) => item.id)).toEqual([DOC]);
+			expect(payload.carry_in.scanned).toEqual([]);
+			expect(payload).not.toHaveProperty('projects');
+			expect(JSON.stringify(found.reviewRecords)).not.toContain(LEASE);
+		}
+	});
+
+	it('loads nothing for a forged, moved or deleted pointer', async () => {
+		const forged = {
+			version: 2,
+			carry: [
+				// A project the user cannot read at all.
+				carryItem(SECRET_TASK, 'task', SECRET),
+				// Its task filed under a project the user can read, and under the chat's own.
+				carryItem(SECRET_TASK, 'task', LEASE),
+				carryItem(LEASE_TASK, 'task', PROJECT_ID),
+				// The right project, the wrong kind; and a record that no longer exists.
+				carryItem(LEASE_DOC, 'task', LEASE),
+				carryItem('50000000-0000-4000-8000-00000000dead', 'task', LEASE)
+			],
+			scanned: [
+				{ id: SECRET_TASK, kind: 'task', title: 'Private payroll task', project_id: LEASE }
+			],
+			scanned_count: 1
+		};
+		const access = canRead(LEASE);
+		const { finder } = finderWith(forged, access);
+		const found = (await finder.find(request()))!;
+		expect(found.injection).not.toContain('Carried from last turn');
+		expect(found.injection).not.toContain('Looked at before');
+		for (const hidden of [SECRET_TASK, 'payroll', 'Salaries', 'landlord'])
+			expect(found.injection).not.toContain(hidden);
+		const payload = found.step.eventPayload as Record<string, any>;
+		expect(payload.carry_in).toMatchObject({ carry: [], scanned: [] });
+		expect(JSON.stringify(payload)).not.toContain(SECRET_TASK);
+		expect(access.asked.sort()).toEqual([LEASE, SECRET].sort());
+	});
+
+	it('keeps a chat’s set when the chat moved to another project', async () => {
+		// Written while the chat sat in Lease hunt (the old one-project shape); the chat has
+		// since moved to Grace.
+		const before = {
+			version: 1,
+			project_id: LEASE,
+			carry: [
+				{
+					id: LEASE_TASK,
+					kind: 'task',
+					title: 'Call the landlord',
+					anchors: [],
+					headings: [],
+					version: null,
+					chars: 80,
+					idle: 0
+				}
+			],
+			scanned: [],
+			scanned_count: 0
+		};
+		const { finder } = finderWith(before, canRead(LEASE));
+		const found = (await finder.find(request()))!;
+		expect(found.injection).toContain(
+			`↺ task ${LEASE_TASK} · task Call the landlord · from project "Lease hunt"`
+		);
+		const payload = found.step.eventPayload as Record<string, any>;
+		expect(payload.carry_in.carry).toEqual([
+			expect.objectContaining({ id: LEASE_TASK, project_id: LEASE })
+		]);
+	});
+
+	it('holds another project’s items for the next turn when its check fails or is slow', async () => {
+		const failing = {
+			projectAccess: () => async () => {
+				throw new Error('access check unavailable');
+			}
+		};
+		const slow = { projectAccess: () => () => new Promise<boolean>(() => undefined) };
+		for (const access of [failing, slow]) {
+			const scoped = scopedClient();
+			const finder = new ChatContextFinder({
+				userIds: [USER_ID],
+				client: scoped.client,
+				decider: fakeDecider(scores).decider,
+				carry: { userIds: [USER_ID], load: async () => STORED, elsewhereMs: 20, ...access }
+			});
+			const found = (await finder.find(request()))!;
+			// The turn still gets its own project's carry and its ranking.
+			expect(found.step.eventPayload).toMatchObject({ status: 'selected', injected: true });
+			expect(found.injection).toContain(`↺ document ${DOC} · Founder Call Parse › Budget`);
+			expect(found.injection).not.toContain('landlord');
+			expect(found.injection).not.toContain(LEASE);
+			expect(scoped.reads.filter((read) => read.projectId === LEASE)).toEqual([]);
+			// Not shown, not lost: the items are still in the set the finalizer fades.
+			const payload = found.step.eventPayload as Record<string, any>;
+			expect(payload.carry_in.carry.map((item: { id: string }) => item.id)).toEqual([
+				DOC,
+				LEASE_TASK,
+				LEASE_DOC
+			]);
+			expect(payload.carry_in.scanned.map((item: { id: string }) => item.id)).toEqual([
+				LEASE_SEEN
+			]);
+			expect(JSON.stringify(found.reviewRecords)).not.toContain(LEASE_TASK);
+		}
+	});
+
+	it('passes a multi-project set through unchanged when the finder fails', async () => {
+		const access = canRead(LEASE);
+		const finder = new ChatContextFinder({
+			userIds: [USER_ID],
+			client: fakeClient(true),
+			decider: fakeDecider(scores).decider,
+			carry: { userIds: [USER_ID], load: async () => STORED, ...access }
+		});
+		const found = (await finder.find(request()))!;
+		expect(found.injection).toBeNull();
+		const payload = found.step.eventPayload as Record<string, any>;
+		expect(payload).toMatchObject({ status: 'unavailable', failure: 'load_or_rank_failed' });
+		expect(payload.carry_in).toEqual(STORED);
+	});
+
+	it('sends the same opening request as before, with no extra read, when nothing is carried', async () => {
+		const plain = scopedClient();
+		const without = (await new ChatContextFinder({
+			userIds: [USER_ID],
+			client: plain.client,
+			decider: fakeDecider(scores).decider,
+			now: () => 0
+		}).find(request()))!;
+		for (const stored of [
+			null,
+			undefined,
+			'junk',
+			{ version: 7 },
+			{ version: 2, carry: [], scanned: [] }
+		]) {
+			const access = canRead(LEASE);
+			const { finder, scoped } = finderWith(stored, access);
+			const found = (await finder.find(request()))!;
+			// Byte for byte: the text added to the prompt, its hash, the tools kept for it and
+			// the whole published event (which holds that hash).
+			expect(found.injection).toBe(without.injection);
+			expect(found.toolPins).toEqual(without.toolPins);
+			expect(found.reviewRecords).toEqual(without.reviewRecords);
+			expect(JSON.stringify(found.step)).toBe(JSON.stringify(without.step));
+			// No access check and not one read more than a turn without the carry.
+			expect(access.asked).toEqual([]);
+			expect(scoped.reads).toEqual(plain.reads);
+		}
+	});
+
+	it('writes the same carried block as before for a set that stayed in the chat’s project', async () => {
+		const own = (version: 1 | 2) => ({
+			version,
+			...(version === 1 ? { project_id: PROJECT_ID } : {}),
+			carry: [
+				{
+					...carryItem(DOC, 'document', PROJECT_ID, {
+						anchors: ['budget'],
+						headings: ['Budget']
+					}),
+					...(version === 1 ? { project_id: undefined } : {})
+				},
+				{
+					...carryItem(TASK, 'task', PROJECT_ID, { idle: 1 }),
+					...(version === 1 ? { project_id: undefined } : {})
+				}
+			],
+			scanned: [
+				{
+					kind: 'document',
+					id: START,
+					title: 'x',
+					...(version === 2 ? { project_id: PROJECT_ID } : {})
+				}
+			],
+			scanned_count: 1
+		});
+		const access = canRead();
+		const v1 = (await finderWith(own(1), access).finder.find(request()))!;
+		const v2 = (await finderWith(own(2), access).finder.find(request()))!;
+		expect(v2.injection).toBe(v1.injection);
+		expect(v2.injection).toContain(
+			[
+				"Carried from last turn (already loaded below; don't read these sections again):",
+				`--- ↺ document ${DOC} · Founder Call Parse › Budget`,
+				'## Budget\n$300,000 for land.',
+				`--- ↺ task ${TASK} · task Develop initial budget`
+			].join('\n')
+		);
+		expect(v2.injection).toContain(
+			`Looked at before, not loaded (read one if you need it): document ${START} START HERE`
+		);
+		expect(JSON.stringify(v2.step)).toBe(JSON.stringify(v1.step));
+		expect(access.asked).toEqual([]);
+	});
+});
+
+describe('createChatCarryProjectAccess', () => {
+	const PROJECT_B = '30000000-0000-4000-8000-0000000000b0';
+	function rpcClient(member: boolean | Error) {
+		const calls: { fn: string; args: Record<string, unknown> }[] = [];
+		return {
+			calls,
+			client: {
+				rpc(fn: string, args: Record<string, unknown>) {
+					calls.push({ fn, args });
+					if (fn === 'ensure_actor_for_user')
+						return Promise.resolve({ data: 'actor-1', error: null });
+					return Promise.resolve(
+						member instanceof Error
+							? { data: null, error: member }
+							: { data: member, error: null }
+					);
+				}
+			} as never
+		};
+	}
+
+	it('asks the tools’ own member check, for this user’s actor, read access', async () => {
+		const { client, calls } = rpcClient(true);
+		const canReadProject = createChatCarryProjectAccess(client)(USER_ID);
+		expect(await canReadProject(PROJECT_B)).toBe(true);
+		expect(await canReadProject(PROJECT_ID)).toBe(true);
+		expect(calls).toEqual([
+			{ fn: 'ensure_actor_for_user', args: { p_user_id: USER_ID } },
+			{
+				fn: 'actor_has_project_member_access',
+				args: { p_actor_id: 'actor-1', p_project_id: PROJECT_B, p_required_access: 'read' }
+			},
+			{
+				fn: 'actor_has_project_member_access',
+				args: { p_actor_id: 'actor-1', p_project_id: PROJECT_ID, p_required_access: 'read' }
+			}
+		]);
+	});
+
+	it('answers no for a project the user cannot read, and throws when the check itself fails', async () => {
+		expect(
+			await createChatCarryProjectAccess(rpcClient(false).client)(USER_ID)(PROJECT_B)
+		).toBe(false);
+		await expect(
+			createChatCarryProjectAccess(rpcClient(new Error('db down')).client)(USER_ID)(PROJECT_B)
+		).rejects.toThrow('db down');
 	});
 });
 
@@ -814,7 +1340,12 @@ describe('context finder inside a turn', () => {
 		} as unknown as ChatToolDefinition;
 	}
 
-	function executionInput(): AgenticChatWorkerExecutionInputV1 {
+	function executionInput(
+		overrides: {
+			context?: { type: string; entityId: string | null; projectId: string | null };
+			contextPayload?: Record<string, unknown>;
+		} = {}
+	): AgenticChatWorkerExecutionInputV1 {
 		const claim = {
 			outcome: 'claimed',
 			executionMayStart: true,
@@ -837,7 +1368,7 @@ describe('context finder inside a turn', () => {
 			history: [],
 			prepared: {
 				sourcePreparedPromptId: null,
-				contextPayload: {},
+				contextPayload: (overrides.contextPayload ?? {}) as never,
 				conversationSummary: null,
 				surfaceProfile: 'project_default',
 				systemPrompt: 'System prompt\n',
@@ -861,7 +1392,11 @@ describe('context finder inside a turn', () => {
 				streamRunId: 'stream-run-1',
 				message: 'How much is this going to cost?',
 				attachments: [],
-				context: { type: 'project', entityId: PROJECT_ID, projectId: PROJECT_ID }
+				context: (overrides.context ?? {
+					type: 'project',
+					entityId: PROJECT_ID,
+					projectId: PROJECT_ID
+				}) as never
 			},
 			timingBaseline: {
 				admittedAt: '2026-09-23T11:59:57.000Z',
@@ -964,5 +1499,122 @@ Unverified pointer ${START}`;
 		const sent = client.stream.mock.calls[0]![0].messages;
 		expect(sent.at(-1)).toMatchObject({ role: 'system' });
 		expect(String(sent.at(-1)!.content)).toContain('$300,000');
+	});
+
+	// 2026-12-05 (tasker 176): what a calendar or daily brief chat was opened on reaches the
+	// finder from the turn's structured context data, never from the message.
+	describe('door anchors', () => {
+		const EVENT = '60000000-0000-4000-8000-000000000009';
+		const calendar = { type: 'calendar', entityId: EVENT, projectId: null };
+		const openedOnEvent = {
+			data: {
+				calendar_view: {
+					events: [],
+					opened_event: { id: EVENT, title: 'Budget call', project_id: PROJECT_ID }
+				},
+				frame: { owner_task: { kind: 'task', id: TASK, title: 'Develop initial budget' } }
+			}
+		};
+		const seenBy = async (overrides: Parameters<typeof executionInput>[0]) => {
+			const client = textClient();
+			const find = vi.fn<(request: AgenticChatTurnProviderRequestV1) => Promise<null>>(() =>
+				Promise.resolve(null)
+			);
+			const invocation = await new AgenticChatTurnProviderAdapter({
+				client,
+				capacity: new AgenticChatProviderCapacity({ configured: true, concurrency: 1 }),
+				contextFinder: { find }
+			}).prepare({
+				executionInput: executionInput(overrides),
+				processingToken: '90000000-0000-4000-8000-000000000009',
+				signal: new AbortController().signal
+			});
+			for await (const _step of invocation.stream()) void _step;
+			return { request: find.mock.calls[0]![0], client };
+		};
+
+		it("hands the finder a calendar chat's event project and owner task", async () => {
+			const { request: seen } = await seenBy({
+				context: calendar,
+				contextPayload: openedOnEvent
+			});
+			expect(seen.contextType).toBe('calendar');
+			expect(seen.projectId).toBeNull();
+			expect(seen.doorAnchors).toEqual({
+				projectIds: [PROJECT_ID],
+				records: [{ kind: 'task', id: TASK, project_id: PROJECT_ID }]
+			});
+		});
+
+		it("hands the finder a brief chat's projects", async () => {
+			const { request: seen } = await seenBy({
+				context: { type: 'daily_brief', entityId: EVENT, projectId: null },
+				contextPayload: {
+					data: { brief_id: EVENT, project_briefs: [{ project_id: PROJECT_ID }] }
+				}
+			});
+			expect(seen.doorAnchors).toEqual({ projectIds: [PROJECT_ID], records: [] });
+		});
+
+		it('hands over nothing for older turns without the data, and for other chat kinds', async () => {
+			// A calendar turn prepared before the data existed.
+			expect((await seenBy({ context: calendar })).request).not.toHaveProperty('doorAnchors');
+			// The same data on a project or Everything turn is not an anchor.
+			expect((await seenBy({ contextPayload: openedOnEvent })).request).not.toHaveProperty(
+				'doorAnchors'
+			);
+			expect(
+				(
+					await seenBy({
+						context: { type: 'global', entityId: null, projectId: null },
+						contextPayload: openedOnEvent
+					})
+				).request
+			).not.toHaveProperty('doorAnchors');
+		});
+
+		it('sends the same opening request, with no Jev call, for a user outside the allowlist', async () => {
+			const sentWith = async (contextFinder?: ChatWorkspaceFinder) => {
+				const client = textClient();
+				const invocation = await new AgenticChatTurnProviderAdapter({
+					client,
+					capacity: new AgenticChatProviderCapacity({ configured: true, concurrency: 1 }),
+					...(contextFinder ? { contextFinder } : {})
+				}).prepare({
+					executionInput: executionInput({
+						context: calendar,
+						contextPayload: openedOnEvent
+					}),
+					processingToken: '90000000-0000-4000-8000-000000000009',
+					signal: new AbortController().signal
+				});
+				const steps: AgenticChatProviderStepV1[] = [];
+				for await (const step of invocation.stream()) steps.push(step);
+				const sent = client.stream.mock.calls[0]![0];
+				return { steps, sent };
+			};
+			const { decide, decider } = fakeDecider(scores);
+			const reads = vi.fn();
+			const gated = await sentWith(
+				new ChatWorkspaceFinder({
+					userIds: [],
+					client: {
+						from: (table: string) => (reads(table), {}),
+						rpc: (fn: string) => (reads(fn), {})
+					} as never,
+					decider: decider as never
+				})
+			);
+			const none = await sentWith();
+			expect(decide).not.toHaveBeenCalled();
+			expect(reads).not.toHaveBeenCalled();
+			expect(gated.sent.messages).toEqual(none.sent.messages);
+			expect(gated.sent.tools).toEqual(none.sent.tools);
+			expect(
+				gated.steps.some(
+					(step) => step.type === 'semantic' && step.eventType === 'context_selection'
+				)
+			).toBe(false);
+		});
 	});
 });

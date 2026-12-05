@@ -1,0 +1,3510 @@
+{
+	"table": [
+		{
+			"arm": "zero",
+			"turns": 23,
+			"correct": 23,
+			"lookupsPerTurn": 0.39,
+			"followUpLookups": 0.5,
+			"refetched": 2,
+			"carryChars": 0,
+			"pickedFull": 3.3,
+			"promptChars": 27858,
+			"sentChars": 42536
+		},
+		{
+			"arm": "today",
+			"turns": 23,
+			"correct": 23,
+			"lookupsPerTurn": 0.57,
+			"followUpLookups": 0.72,
+			"refetched": 1,
+			"carryChars": 940,
+			"pickedFull": 2.8,
+			"promptChars": 28617,
+			"sentChars": 49779
+		},
+		{
+			"arm": "chat",
+			"turns": 23,
+			"correct": 23,
+			"lookupsPerTurn": 0.43,
+			"followUpLookups": 0.56,
+			"refetched": 1,
+			"carryChars": 2054,
+			"pickedFull": 2,
+			"promptChars": 29436,
+			"sentChars": 46500
+		},
+		{
+			"arm": "trail",
+			"turns": 23,
+			"correct": 23,
+			"lookupsPerTurn": 0.39,
+			"followUpLookups": 0.5,
+			"refetched": 4,
+			"carryChars": 1090,
+			"pickedFull": 3.3,
+			"promptChars": 28892,
+			"sentChars": 43966
+		},
+		{
+			"arm": "ranked",
+			"turns": 23,
+			"correct": 23,
+			"lookupsPerTurn": 0.35,
+			"followUpLookups": 0.44,
+			"refetched": 2,
+			"carryChars": 1205,
+			"pickedFull": 3.8,
+			"promptChars": 29166,
+			"sentChars": 42878
+		}
+	],
+	"grid": [
+		{
+			"conv": "C1 Dig deeper into one thing",
+			"zero": "0 0 1 0",
+			"today": "0 1 0 0",
+			"chat": "0 0 1 0",
+			"trail": "0 3 0 0",
+			"ranked": "0 1 0 0"
+		},
+		{
+			"conv": "C2 Go sideways, then come back",
+			"zero": "0 0 0 2 0",
+			"today": "0 0 0 2 0",
+			"chat": "0 0 0 2 0",
+			"trail": "0 0 0 0 0",
+			"ranked": "0 0 0 2 0"
+		},
+		{
+			"conv": "C3 Start wide, then narrow and climb",
+			"zero": "0 0 0 3",
+			"today": "0 0 6 0",
+			"chat": "0 0 0 0",
+			"trail": "0 0 0 3",
+			"ranked": "0 0 0 1"
+		},
+		{
+			"conv": "C4 Hop between unrelated topics",
+			"zero": "0 0 1 1",
+			"today": "0 1 1 0",
+			"chat": "0 2 0 1",
+			"trail": "0 0 1 0",
+			"ranked": "0 1 1 0"
+		},
+		{
+			"conv": "C5 Long chat, then reach back past the memory ",
+			"zero": "0 0 0 0 1 0",
+			"today": "0 0 0 1 0 1",
+			"chat": "0 0 0 0 4 0",
+			"trail": "0 0 0 1 1 0",
+			"ranked": "0 0 0 2 0 0"
+		}
+	],
+	"chains": [
+		{
+			"arm": "chat",
+			"conv": "C1",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "Prep me for this. What do I need to decide, and what's the latest quote?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29006,
+					"sentChars": 29006,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 6,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"event: Call with Tom Okafor",
+						"document: Contractor quotes",
+						"document: Notes: contractor quote",
+						"task: Cabinet install",
+						"document: Materials and finishes"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "**Call with Tom Okafor:** Mon, Dec 7, 9:00–9:30 AM, Kitchen Renovation. The saved notes say \"Counter decision and schedule.\"\n\n**What you need to decide**\n1. **Countertop material: quartz or butcher block.** The Materials and finishes doc (updated Nov 28) still lists it as undecided. Butcher block is $1,900 cheaper but needs oiling.\n2. **Schedule.** Tom can't template until you choose. The \"Countertop template sign-off\" task is blocked and due Dec 9 (target). The \"Cabinet install\" task (target Dec 16, two days on site) can't start until that sign-off happens. A cabinet delivery window is booked for Dec 15, 8 AM–12 PM. The records don't show a templating date, so ask Tom for one that fits around the delivery.\n3. **Backsplash tile** is also undecided. \"Choose backsplash tile\" is one day overdue. The records don't put it on this call's agenda, so decide whether to add it.\n\n**Latest quote**\n-",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "If I go with the cheaper one, how much do I save and what's the catch?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 30535,
+					"sentChars": 30535,
+					"carryChars": 1982,
+					"carriedFull": 6,
+					"pickedFull": 0,
+					"pickedTitles": [],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1355,
+					"compressed": false,
+					"answer": "**Savings:** About **$1,900** with butcher block instead of quartz. That figure comes from the \"Countertop template sign-off\" task note. The quote doc doesn't list counter prices, so confirm the difference with Tom.\n\n**The catch on record:** Butcher block **needs oiling**. The records don't say how often, what it costs to maintain, or whether it affects warranty or resale.\n\n**Timing:** Either choice has to be made before Tom can template, so the decision is what unblocks the \"Cabinet install\" task (target Dec 16). The records don't show that butcher block changes the templating or install schedule.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "What is waiting on that decision?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": [
+						"get_onto_task_details(task_id=24b7d058-ed22-47dd-a911-89263447882d)"
+					],
+					"refetched": 1,
+					"readChars": 654,
+					"promptChars": 31431,
+					"sentChars": 63516,
+					"carryChars": 1982,
+					"carriedFull": 6,
+					"pickedFull": 1,
+					"pickedTitles": ["milestone: Cabinets in"],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 2051,
+					"compressed": false,
+					"answer": "The countertop decision is holding up two items, and both are on the Kitchen Renovation schedule.\n\n**Directly waiting on the decision (quartz or butcher block):**\n- **\"Countertop template sign-off\"** is blocked, priority 1, due Dec 9 (target). It's assigned to nobody and waits on Tom Okafor, who can't template until you choose. It's linked to the \"Working kitchen by Jan 15\" goal and the \"Build sequence\" plan.\n\n**Waiting behind that sign-off:**\n- **\"Cabinet install\"** is todo, due Dec 16 (target), and blocked by the sign-off. It's two days on site and can't start until the template is signed off. It sits under the \"Cabinets in\" milestone, which is pending and due Dec 16.\n\n**Related dates:**\n- A cabinet delivery window is booked Dec 15, 8 AM–12 PM. Cabinets are delivered a day before the install is due.\n\nThe task record doesn't list other tasks that depend on the sign-off, so this is the f",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "Is anything else scheduled in that project that same week?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 32736,
+					"sentChars": 32736,
+					"carryChars": 1989,
+					"carriedFull": 5,
+					"pickedFull": 2,
+					"pickedTitles": ["event: Call with Tom Okafor", "task: Order the fridge"],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 3113,
+					"compressed": false,
+					"answer": "Kitchen Renovation has no other calendar events in the week of the Tom call. I checked the calendar I already have, which covers today through Dec 19 across all projects.\n\n- **Mon, Dec 7, 9:00–9:30 AM:** Call with Tom Okafor (the one you're prepping for).\n- **Tue, Dec 15, 8 AM–12 PM:** Cabinet delivery window. This is the following week, but it lands two days after the call.\n\nKitchen Renovation items with due dates that week (target dates, not calendar events):\n- **\"Order the fridge\":** due Dec 11, todo.\n- **\"Countertop template sign-off\":** due Dec 9, blocked (the countertop decision).\n\nTwo Kitchen Renovation items are already overdue: \"Pick up the electrical permit\" (due Dec 2) and \"Choose backsplash tile\" (due Dec 4).",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "chat",
+			"conv": "C2",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "Which chapters are still open before Part II goes to the editor, and when is that?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27108,
+					"sentChars": 27108,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 7,
+					"pickedTitles": [
+						"milestone: Part II to editor",
+						"task: Revise Chapter 6",
+						"task: Finish Chapter 7 draft",
+						"task: Draft Chapter 8",
+						"plan: Part II drafting",
+						"document: Chapter 7 draft",
+						"document: Chapter 6 draft"
+					],
+					"placesOpened": ["Book: The Quiet Ledger"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Three chapters are still open before Part II goes to the editor. The Part II milestone is due **December 18, 2026** (target date). Today is December 5.\n\n| Chapter | Task | Status | Due (target) |\n|---|---|---|---|\n| Chapter 6 | Revise Chapter 6 | In progress | Dec 9 |\n| Chapter 7 | Finish Chapter 7 draft | In progress | Dec 13 |\n| Chapter 8 | Draft Chapter 8 | To do | Dec 16 |\n\nChapter 5 is done.\n\nChapter 8 is due after the editor check-in on Tuesday, December 15 (11:00–11:30 AM), so the check-in will happen before that draft is finished. You may want to decide whether to show the editor Chapter 8 as a draft or to move that date.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "When is the cabinet install in my kitchen project?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29158,
+					"sentChars": 29158,
+					"carryChars": 2215,
+					"carriedFull": 7,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Cabinet install",
+						"milestone: Cabinets in",
+						"task: Countertop template sign-off",
+						"event: Cabinet delivery window"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 738,
+					"compressed": false,
+					"answer": "The cabinet install is in the **Kitchen Renovation** project, not this Book project. The install task is due **Wednesday, December 16, 2026** (target date).\n\n- **Task:** \"Cabinet install\" is todo, under the \"Cabinets in\" milestone (also due Dec 16) in the \"Working kitchen by Jan 15\" goal.\n- **Blocker:** It can't start until \"Countertop template sign-off\" is done. That task is blocked and waiting on Tom Okafor. You still need to choose between quartz and butcher block, which is the decision holding up the template. Butcher block is $1,900 cheaper but needs oiling.\n- **Delivery:** \"Cabinet delivery window\" is Tuesday, December 15, 8:00 AM to 12:00 PM.\n- **Duration:** The install is planned at two days on site.\n- **Actual status:** Unknown from the records I checked. I haven't confirmed whether the install has started.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Is that blocked by anything?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 30034,
+					"sentChars": 30034,
+					"carryChars": 3387,
+					"carriedFull": 11,
+					"pickedFull": 0,
+					"pickedTitles": [],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1636,
+					"compressed": false,
+					"answer": "Yes. The cabinet install is blocked by one task, according to the Kitchen Renovation records I loaded earlier.\n\n- **Blocker:** \"Countertop template sign-off\" (due Dec 9) is marked **blocked**. It is waiting on Tom Okafor.\n- **What's holding it up:** You need to choose between quartz and butcher block before Tom can make the template. Butcher block is $1,900 cheaper but needs oiling.\n- **Effect on the install:** The install task says it can't start until that sign-off is done. Its Dec 16 target has no slack if the sign-off slips past Dec 9.\n\nI haven't checked whether the countertop decision has been made since these records were last updated.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "Who do I need to talk to to unblock it?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 2,
+					"trail": [
+						"search_knowledge(query=Tom Okafor)",
+						"get_knowledge_entity(entity_id=975dfab5-8b15-4d12-ab33-7cc48327ab11)"
+					],
+					"refetched": 0,
+					"readChars": 878,
+					"promptChars": 30023,
+					"sentChars": 91108,
+					"carryChars": 2426,
+					"carriedFull": 4,
+					"pickedFull": 1,
+					"pickedTitles": ["event: Call with Tom Okafor"],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 2334,
+					"compressed": false,
+					"answer": "Tom Okafor is the person who can unblock it, and the decision is yours to make first. He's the contractor at Okafor Builders running the kitchen job. He needs your counter decision before he can template, and his notes say he calls rather than emails.\n\n- **Your part:** Choose quartz or butcher block. Butcher block is $1,900 cheaper but needs oiling.\n- **Next step with Tom:** You have a call with him on **Sunday, December 7, 9:00–9:30 AM** (planned), titled \"Call with Tom Okafor,\" with the note \"Counter decision and schedule.\" Make the decision before then so the call can set the template date.\n- **Timing:** \"Countertop template sign-off\" is due December 9, and \"Cabinet install\" is due December 16. Both dates are target dates.\n\nThe records don't include a phone number for Tom, so you'll need to use your own contact for him. I haven't confirmed whether the countertop decision has already b",
+					"stop": "success"
+				},
+				{
+					"turn": 5,
+					"ask": "OK, back to the book. Which of those chapters is due first, and when?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 31360,
+					"sentChars": 31360,
+					"carryChars": 2487,
+					"carriedFull": 3,
+					"pickedFull": 7,
+					"pickedTitles": [
+						"task: Revise Chapter 6",
+						"task: Finish Chapter 7 draft",
+						"task: Draft Chapter 8",
+						"document: Chapter 6 draft",
+						"document: Chapter 7 draft",
+						"milestone: Part II to editor",
+						"plan: Part II drafting"
+					],
+					"placesOpened": ["Book: The Quiet Ledger"],
+					"historyChars": 1704,
+					"compressed": true,
+					"answer": "**\"Revise Chapter 6\" is due first, on Wednesday, December 9, 2026.** It's in progress. The other chapter dates are:\n\n| Chapter task | Status | Target due date |\n|---|---|---|\n| Revise Chapter 6 | In progress | Dec 9 |\n| Finish Chapter 7 draft | In progress | Dec 13 |\n| Draft Chapter 8 | To do | Dec 16 |\n\nThese are target dates from the task records. \"Part II to editor,\" the milestone that covers these three chapters, is due Dec 18. The editor check-in is Tuesday, Dec 15, 11:00–11:30 AM.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "chat",
+			"conv": "C3",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What's overdue across everything?",
+					"grade": {
+						"hit": 4,
+						"of": 4,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 24528,
+					"sentChars": 24528,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": [
+						"task: Renew business insurance",
+						"task: Book gift box photographer"
+					],
+					"placesOpened": [
+						"Harbor Holiday Campaign",
+						"Harbor Website Relaunch",
+						"Harbor Coffee Roasters"
+					],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Four tasks are overdue across your projects as of today, Saturday, December 5, 2026. Your records show none assigned to a teammate.\n\n| Due | Task | Project | Priority |\n|---|---|---|---|\n| Dec 2 (3 days ago) | Pick up the electrical permit | Kitchen Renovation | 1 |\n| Dec 3 (2 days ago) | Renew business insurance | Harbor Coffee Roasters | 1 |\n| Dec 4 (1 day ago) | Book gift box photographer | Harbor Holiday Campaign | 1 |\n| Dec 4 (1 day ago) | Choose backsplash tile | Kitchen Renovation | none set |\n\nKitchen Renovation has two of the four. The electrical permit is the one to look at first, since it is priority 1 and the oldest.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "Tell me more about the photographer one: what is it part of, and what's the planned spend for it?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27330,
+					"sentChars": 27330,
+					"carryChars": 543,
+					"carriedFull": 2,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"plan: Gift boxes and tasting night",
+						"document: Campaign spend so far",
+						"document: Q4 Budget",
+						"goal: Sell 300 gift boxes in December"
+					],
+					"placesOpened": ["Harbor Holiday Campaign", "Harbor Coffee Roasters"],
+					"historyChars": 688,
+					"compressed": false,
+					"answer": "The photographer task, **\"Book gift box photographer,\"** is overdue. It was due Dec 4, is still todo, and is assigned to nobody.\n\n**What it's part of:**\nHarbor Coffee Roasters › Harbor Holiday Campaign › Sell 300 gift boxes in December (goal, target Dec 24) › Gift boxes and tasting night (plan, active)\n\n**Planned spend:**\n- Photographer: **$900** planned, per the \"Campaign spend so far\" document (updated Nov 28).\n- Holiday Campaign cap: **$6,500**, per the Q4 Budget document. Any sub-project that goes over its cap needs sign-off before spending.\n- Spent to date: **$2,140** (venue deposit $600, box stock $1,540).\n\nIf the remaining planned items are added to what's already spent (photographer $900, inserts $350, list rental $1,200), the total is $4,590, which is under the $6,500 cap. The documents don't say whether those items are still unpaid, so treat that total as my arithmetic, not a r",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "And what is that campaign's spending cap, and how much has been spent so far?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 28345,
+					"sentChars": 28345,
+					"carryChars": 2442,
+					"carriedFull": 6,
+					"pickedFull": 0,
+					"pickedTitles": [],
+					"placesOpened": ["Harbor Holiday Campaign", "Harbor Coffee Roasters"],
+					"historyChars": 1723,
+					"compressed": false,
+					"answer": "**Cap:** $6,500. The Q4 Budget document (updated Nov 18) says the Holiday Campaign is capped at $6,500 and covers gift box photography, tasting night, and paid email list rental. It also says any sub-project over its cap needs sign-off before spending.\n\n**Spent so far:** $2,140 as of the \"Campaign spend so far\" document (updated Nov 28). That is a venue deposit of $600 and box stock of $1,540.\n\nThat leaves $4,360 under the cap if all $2,140 counts against it. The budget doesn't list box stock as a capped category, so it's unclear whether that $1,540 counts toward the $6,500. The Nov 28 spend figure is also a week old, so it may be out of date.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "When was that cap approved?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29426,
+					"sentChars": 29426,
+					"carryChars": 2431,
+					"carriedFull": 5,
+					"pickedFull": 1,
+					"pickedTitles": ["document: START HERE"],
+					"placesOpened": ["Harbor Coffee Roasters", "Harbor Holiday Campaign"],
+					"historyChars": 2472,
+					"compressed": false,
+					"answer": "The records show the Q4 budget was approved on **October 2**, but nothing gives a separate approval date for the $6,500 cap.\n\n- **START HERE** (Harbor Coffee Roasters) logs \"Oct 2: Q4 budget approved.\"\n- **Q4 Budget** (Finance) says \"Total Q4 spend approved on Oct 2,\" and it contains the $6,500 Holiday Campaign cap.\n\nThe Q4 Budget document was last updated **Nov 18**, after that approval. The records don't show what changed on that update, so I can't tell whether the cap was edited after Oct 2.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "chat",
+			"conv": "C4",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What did we decide about the refund policy for wholesale?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 24658,
+					"sentChars": 24658,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["document: Wholesale terms"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "The wholesale refund policy is in the \"Wholesale terms\" document, under Harbor Coffee Roasters › Harbor Wholesale Program › Policies. It was last updated Nov 24, and the refunds section reads:\n\n- **Unopened bags:** refunded if returned within 14 days of delivery.\n- **After 14 days:** account credit only.\n- **Opened bags:** never refunded, but a bad roast is replaced.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "What's on for my running this week?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 2,
+					"trail": [
+						"list_calendar_events(time_min=2026-12-05, time_max=2026-12-12)",
+						"list_onto_tasks(project_id=7f2fc61c-6657-47a1-a820-0fe22b424d36)"
+					],
+					"refetched": 0,
+					"readChars": 2763,
+					"promptChars": 25609,
+					"sentChars": 81901,
+					"carryChars": 697,
+					"carriedFull": 1,
+					"pickedFull": 2,
+					"pickedTitles": ["task: Long run: 8 km", "event: Run club"],
+					"placesOpened": ["Riverside 10K Training"],
+					"historyChars": 445,
+					"compressed": false,
+					"answer": "Your running this week is light: a run club and a long run, both tomorrow (Sunday, Dec 6).\n\n**Riverside 10K Training**\n\n- **Run club: Sun Dec 6, 7:30–8:30 AM** (calendar event, planned)\n- **Long run: 8 km, due Sun Dec 6** (task, todo, not assigned to anyone)\n- **Replace running shoes, due Sun Dec 13** (task, todo). This falls just after the window you asked about.\n\nThe long run is due the same day as run club. Whether you do it at the club or on your own isn't recorded anywhere.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Anything due for taxes in January?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 26707,
+					"sentChars": 26707,
+					"carryChars": 1051,
+					"carriedFull": 3,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Pay Q4 estimated tax",
+						"task: Collect 1099s from podcast sponsors",
+						"task: Total the mileage log"
+					],
+					"placesOpened": ["Annual Taxes 2026"],
+					"historyChars": 984,
+					"compressed": false,
+					"answer": "Yes, two tax tasks in **Annual Taxes 2026** are due in January:\n\n- **Pay Q4 estimated tax**: due Jan 15, 2027 (todo, not assigned to anyone)\n- **Collect 1099s from podcast sponsors**: due Jan 31, 2027 (todo, not assigned to anyone)\n\nThe project's goal is to file by March 1. The third open task, **Total the mileage log**, is due Dec 30, 2026, so it comes before January.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "What's the next newsletter issue, and when is it due?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": ["list_onto_tasks(project_id=c095d659-77d6-43d5-a6da-2922ffdab985)"],
+					"refetched": 0,
+					"readChars": 456,
+					"promptChars": 26952,
+					"sentChars": 54360,
+					"carryChars": 1221,
+					"carriedFull": 5,
+					"pickedFull": 1,
+					"pickedTitles": ["task: Write issue 41"],
+					"placesOpened": ["Newsletter: Slow Money"],
+					"historyChars": 1410,
+					"compressed": false,
+					"answer": "The next issue is **issue 41**. It's due **Thu Dec 10, 2026** (target date).\n\n- **Write issue 41**: todo, due Dec 10, 2026, not assigned to anyone. It sits in Newsletter: Slow Money › Reach 2,000 subscribers.\n\nThe project's other open task is \"Arrange a newsletter swap,\" due Dec 17, 2026. It isn't an issue, so I didn't count it as the next one.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "chat",
+			"conv": "C5",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What are the wholesale payment terms and minimums?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 26565,
+					"sentChars": 26565,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["document: Wholesale terms", "document: December price sheet"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Per the \"Wholesale terms\" doc (last updated 2026-11-24):\n\n**Minimums**\n- First order: 20 lb minimum.\n- Standing orders: from 10 lb per week.\n\n**Payment**\n- Net 15.\n- Card on file required for the first two orders.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "What's the 5 lb bag price on the December sheet?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27418,
+					"sentChars": 27418,
+					"carryChars": 1017,
+					"carriedFull": 2,
+					"pickedFull": 1,
+					"pickedTitles": ["task: Send revised price sheet to Greenleaf"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 282,
+					"compressed": false,
+					"answer": "The December price sheet lists the **5 lb bag at $58** wholesale. The same sheet has a 6% standing-order discount from the third month. Source: \"December price sheet\" (updated 2026-11-28).",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Who are my open leads?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29635,
+					"sentChars": 29635,
+					"carryChars": 1414,
+					"carriedFull": 3,
+					"pickedFull": 6,
+					"pickedTitles": [
+						"task: Follow up with Dockside Grocer",
+						"document: Lead list",
+						"task: Call Cafe Minuet in January",
+						"goal: Sign 5 wholesale accounts by Jan 31",
+						"plan: Outreach and tastings",
+						"event: Greenleaf tasting"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 539,
+					"compressed": false,
+					"answer": "Your lead list has three open leads, from the \"Lead list\" document (updated 2026-11-28):\n\n| Lead | Contact | Status in the doc | Next step on the books |\n|---|---|---|---|\n| Greenleaf Market | Priya Raman | Tasting Dec 8; wants 5 lb pricing | Send revised price sheet, due Dec 7 (priority 1, assigned to you). Tasting Dec 8, 10:00–11:00 AM, at Greenleaf Market's back office. |\n| Dockside Grocer | Len | Asked for samples; quiet since Nov 20 | Follow up with Dockside Grocer, due Dec 10 (assigned to you) |\n| Cafe Minuet | None listed | Interested for spring | Call Cafe Minuet in January, due Jan 6, 2027 (unassigned) |\n\nGreenleaf is the most urgent: the price sheet is due in two days, and it needs the 5 lb bag price of $58 and the 6% standing-order discount from the December price sheet.\n\nThe lead statuses come from the document as last updated, so anything that happened after Nov 28 won't sho",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "What's on the wholesale calendar next week?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 30668,
+					"sentChars": 30668,
+					"carryChars": 3005,
+					"carriedFull": 8,
+					"pickedFull": 2,
+					"pickedTitles": [
+						"event: Wholesale price sheet review",
+						"task: Order 5 lb bags and labels"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1489,
+					"compressed": false,
+					"answer": "Next week (Mon Dec 7 to Sun Dec 13) has two events on the Harbor Wholesale Program calendar, from the calendar already loaded for this project:\n\n| When | Event | Where |\n|---|---|---|\n| Tue, Dec 8, 10:00–11:00 AM | Greenleaf tasting | Greenleaf Market, back office |\n| Thu, Dec 10, 2:30–3:15 PM | Wholesale price sheet review | Not listed |\n\nTasks due next week that tie to these:\n- **Mon, Dec 7:** Send revised price sheet to Greenleaf (priority 1). This is due the day before the tasting.\n- **Thu, Dec 10:** Follow up with Dockside Grocer.\n\nThe next event after that is the First county delivery run (dry run) on Fri, Dec 18, outside next week.",
+					"stop": "success"
+				},
+				{
+					"turn": 5,
+					"ask": "What do I still owe Priya before the tasting?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 4,
+					"trail": [
+						"search_knowledge(query=Priya Raman)",
+						"get_knowledge_entity(entity_id=7a2b46e0-5f13-4b37-aad1-6fbbff550921)",
+						"get_onto_task_details(task_id=bd0783ca-13ff-42b5-a660-1b1996d5c2e5)",
+						"get_onto_task_details(task_id=8a5d3384-e8ed-41ba-aeda-b0779d254bc7)"
+					],
+					"refetched": 0,
+					"readChars": 2333,
+					"promptChars": 31200,
+					"sentChars": 161479,
+					"carryChars": 3291,
+					"carriedFull": 9,
+					"pickedFull": 1,
+					"pickedTitles": ["document: December price sheet"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1870,
+					"compressed": true,
+					"answer": "Before the Dec 8 tasting, the records show two things to Priya that are due, plus one after it. None is marked done, but I can't tell whether any were sent outside BuildOS.\n\n**Due before the tasting**\n\n1. **Send revised price sheet to Greenleaf.** Due Mon, Dec 7. Priority 1, assigned to you, in Harbor Wholesale Program. Priya asked for 5 lb bag pricing and the standing-order discount. The December price sheet gives a 5 lb bag at $58 and a 6% standing-order discount, but that discount starts from the third month, so say so if she asks about the first orders.\n2. **Invite Priya to holiday tasting.** Due Wed, Dec 9. Priority 3, assigned to you, in Harbor Holiday Campaign. The title says \"holiday tasting,\" and I can't confirm it's the same event as the Dec 8 Greenleaf tasting.\n\n**Due after the tasting**\n\n3. **Send Priya the episode questions.** Due Fri, Dec 11. Assigned to you, in Tidewater P",
+					"stop": "success"
+				},
+				{
+					"turn": 6,
+					"ask": "Going back to the price we looked at for the big bags: is there a discount on it, and from when does it apply?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 31282,
+					"sentChars": 31282,
+					"carryChars": 3388,
+					"carriedFull": 9,
+					"pickedFull": 0,
+					"pickedTitles": [],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 2110,
+					"compressed": true,
+					"answer": "The December price sheet lists the 5 lb bag at **$58** wholesale. It also lists a **6% standing-order discount from the third month**.\n\nThe sheet doesn't say the discount applies only to the 5 lb bag. It's written as a general standing-order discount, so I can't confirm from the record whether it covers the 5 lb bag specifically. The sheet also doesn't say how the discount applies to the first two months. Your price sheet was last updated Nov 28.\n\nSource: [December price sheet](/projects/75237569-9fe4-4003-a96a-013a25b06d22) (Harbor Wholesale Program › Policies).",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "ranked",
+			"conv": "C1",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "Prep me for this. What do I need to decide, and what's the latest quote?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29006,
+					"sentChars": 29006,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 6,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"event: Call with Tom Okafor",
+						"document: Contractor quotes",
+						"task: Cabinet install",
+						"document: Materials and finishes",
+						"document: Notes: contractor quote"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "**Decide before Monday's 9:00 AM call with Tom Okafor**\n\n1. **Countertop: quartz or butcher block.** This is the blocker. Tom can't template until you choose, and the template sign-off is due Wed, Dec 9. Butcher block is $1,900 cheaper but needs oiling.\n2. **Schedule.** The cabinet delivery window is Tue, Dec 15 (8 AM to 12 PM), and \"Cabinet install\" is due Dec 16 with two days on site. It can't start until the template is signed off. Ask Tom whether a template on or before Dec 9 keeps that date. The records don't show whether he can.\n3. **Tile (related, not for Tom).** \"Choose backsplash tile\" was due Dec 4 and is overdue. The materials doc says tile is still undecided.\n\n**Latest quote**\n\n- **Okafor Builders, revised Nov 30: $14,250.** It adds under-cabinet lighting. The original Oct 12 quote was $13,600, so the change is $650.\n- Bayline Remodel: $15,900, six-week wait, marked \"not chos",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "If I go with the cheaper one, how much do I save and what's the catch?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": [
+						"get_onto_document_details(document_id=1a6c92e6-9441-46ac-a968-72abb2bd63b4)"
+					],
+					"refetched": 1,
+					"readChars": 318,
+					"promptChars": 30652,
+					"sentChars": 61622,
+					"carryChars": 852,
+					"carriedFull": 0,
+					"pickedFull": 5,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"document: Contractor quotes",
+						"milestone: Cabinets in",
+						"document: Materials and finishes",
+						"event: Call with Tom Okafor"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1160,
+					"compressed": false,
+					"answer": "**Savings: $1,900**, according to the \"Countertop template sign-off\" task. Butcher block is the cheaper option. The contractor quotes document doesn't break out counter prices, so I couldn't check that figure against a quote.\n\n**The catch, as recorded:** butcher block needs oiling. The records don't say how often, what it costs, or how it wears over time, so I can't tell you more than that.\n\n**Not affected by the choice:** Tom still has to template before the cabinet install can go ahead. The records don't show whether a template by Dec 9 keeps the Dec 16 cabinet date, so that's still a question for Monday's call.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "What is waiting on that decision?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 31251,
+					"sentChars": 31251,
+					"carryChars": 980,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"task: Cabinet install",
+						"milestone: Cabinets in",
+						"event: Call with Tom Okafor"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1872,
+					"compressed": false,
+					"answer": "Two records depend on your countertop choice, both in Kitchen Renovation:\n\n- **\"Countertop template sign-off\"** (blocked, due Wed, Dec 9) is waiting on Tom Okafor. Your quartz-or-butcher-block choice is what he needs before he can template.\n- **\"Cabinet install\"** (todo, due Dec 16, two days on site) is blocked by that sign-off, so it can't start until the template is signed off.\n- **\"Cabinets in\"** milestone (pending, due Dec 16) has only the cabinet install under it, so it moves with that task.\n\nThe cabinet delivery window on Tue, Dec 15 (8 AM to 12 PM) is already on the calendar. The records don't say whether that delivery can move if the install slips.\n\nThe records don't link \"Choose backsplash tile\" to the countertop decision. I checked only the Kitchen Renovation records loaded for this chat, not the full project graph. I can pull that graph if you want to confirm nothing else depe",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "Is anything else scheduled in that project that same week?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 32630,
+					"sentChars": 32630,
+					"carryChars": 980,
+					"carriedFull": 0,
+					"pickedFull": 6,
+					"pickedTitles": [
+						"task: Cabinet install",
+						"event: Call with Tom Okafor",
+						"event: Cabinet delivery window",
+						"task: Countertop template sign-off",
+						"milestone: Cabinets in",
+						"task: Order the fridge"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 2844,
+					"compressed": false,
+					"answer": "In the week of Mon, Dec 7 to Sun, Dec 13, Kitchen Renovation has one calendar event and two dated tasks:\n\n- **Call with Tom Okafor**, Mon, Dec 7, 9:00 to 9:30 AM (event)\n- **Countertop template sign-off**, Wed, Dec 9 (task, blocked, waiting on Tom Okafor)\n- **Order the fridge**, Fri, Dec 11 (task, todo, no one assigned)\n\nThe overdue **Choose backsplash tile** task (due Dec 4) is still open. The next Kitchen Renovation calendar item is the cabinet delivery window on Tue, Dec 15, 8 AM to 12 PM, the week after.\n\nThis comes from the calendar loaded for today through Dec 19 across the projects you can open, plus the Kitchen Renovation tasks already loaded in this chat. The records don't show whether the fridge order depends on the countertop decision.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "ranked",
+			"conv": "C2",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "Which chapters are still open before Part II goes to the editor, and when is that?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27338,
+					"sentChars": 27338,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 8,
+					"pickedTitles": [
+						"task: Revise Chapter 6",
+						"task: Finish Chapter 7 draft",
+						"milestone: Part II to editor",
+						"task: Draft Chapter 8",
+						"plan: Part II drafting",
+						"document: Chapter 7 draft",
+						"task: Revise Chapter 5",
+						"document: Chapter 6 draft"
+					],
+					"placesOpened": ["Book: The Quiet Ledger"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Three chapters are still open before the Part II milestone, \"Part II to editor,\" which has a target date of **Friday, December 18, 2026**.\n\n| Chapter | Task status | Task due (target) |\n|---|---|---|\n| Chapter 6: \"Revise Chapter 6\" | in progress | Wed, Dec 9 |\n| Chapter 7: \"Finish Chapter 7 draft\" | in progress | Sun, Dec 13 |\n| Chapter 8: \"Draft Chapter 8\" | to do | Wed, Dec 16 |\n\nChapter 5 is done.\n\nThe Chapter 7 draft has an opening and a section on the quarterly habit, but its \"Still to write\" section lists the closing case study. The Chapter 6 draft is marked \"second pass under way.\"\n\n\"Check the figures in Chapter 3\" is also open, but it has no due date and isn't linked to the Part II milestone in the records I loaded, so I haven't counted it here.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "When is the cabinet install in my kitchen project?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 28678,
+					"sentChars": 28678,
+					"carryChars": 1368,
+					"carriedFull": 0,
+					"pickedFull": 5,
+					"pickedTitles": [
+						"task: Cabinet install",
+						"milestone: Cabinets in",
+						"task: Countertop template sign-off",
+						"event: Cabinet delivery window",
+						"event: Call with Tom Okafor"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 864,
+					"compressed": false,
+					"answer": "The cabinet install is targeted for **Wednesday, December 16, 2026**. That date is a target, not a confirmed booking.\n\n- **Task:** \"Cabinet install\" is in to-do status, with no one assigned. The records say it takes two days on site.\n- **Blocker:** It can't start until \"Countertop template sign-off\" is done. That task is blocked and due December 9. It's waiting on Tom Okafor, and you need to choose between quartz and butcher block first. Butcher block is $1,900 cheaper but needs oiling.\n- **Related dates:**\n  - Call with Tom Okafor, Monday, December 7, 9:00–9:30 AM, covering the counter decision and schedule.\n  - Cabinet delivery window, Tuesday, December 15, 8:00 AM–12:00 PM.\n  - \"Cabinets in\" milestone, targeted for December 16.\n\nI used the Kitchen Renovation records already loaded for this message and didn't re-fetch them, so the status could have changed since.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Is that blocked by anything?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29861,
+					"sentChars": 29861,
+					"carryChars": 2037,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"task: Cabinet install",
+						"event: Call with Tom Okafor"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1812,
+					"compressed": false,
+					"answer": "Yes. \"Cabinet install\" is blocked by **\"Countertop template sign-off.\"** That task is also blocked, and it's due Wednesday, December 9. It's waiting on Tom Okafor to template once you choose between quartz and butcher block. Butcher block is $1,900 cheaper but needs oiling.\n\nThe Call with Tom Okafor on Monday, December 7, 9:00–9:30 AM, is set up for that counter decision and schedule. I'm working from the records loaded for this message, so the status may have changed since.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "Who do I need to talk to to unblock it?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 2,
+					"trail": [
+						"search_knowledge(query=Tom Okafor)",
+						"get_knowledge_entity(entity_id=975dfab5-8b15-4d12-ab33-7cc48327ab11)"
+					],
+					"refetched": 0,
+					"readChars": 878,
+					"promptChars": 30424,
+					"sentChars": 92311,
+					"carryChars": 2037,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"event: Call with Tom Okafor",
+						"task: Cabinet install"
+					],
+					"placesOpened": ["Kitchen Renovation", "Book: The Quiet Ledger"],
+					"historyChars": 2340,
+					"compressed": false,
+					"answer": "**Tom Okafor** is the person to talk to. He's the contractor at Okafor Builders and runs the kitchen job. His record says he calls rather than emails, and he needs your counter decision before he can template.\n\nThe blocker is your decision, not his. You have to choose quartz or butcher block first. Butcher block is $1,900 cheaper but needs oiling. Once you've picked, call him so he can template, and that clears \"Countertop template sign-off\" and then \"Cabinet install.\"\n\nYou already have a call with him on Monday, December 7, 9:00–9:30 AM, for the counter decision and schedule. If you decide before then, you could call him sooner. The records don't include his phone number.",
+					"stop": "success"
+				},
+				{
+					"turn": 5,
+					"ask": "OK, back to the book. Which of those chapters is due first, and when?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29159,
+					"sentChars": 29159,
+					"carryChars": 2037,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Revise Chapter 6",
+						"task: Finish Chapter 7 draft",
+						"task: Draft Chapter 8"
+					],
+					"placesOpened": ["Book: The Quiet Ledger"],
+					"historyChars": 1306,
+					"compressed": true,
+					"answer": "**Revise Chapter 6** is due first, on **Wednesday, December 9, 2026**. It's in progress and not assigned to anyone.\n\nThe other chapter deadlines follow:\n- **Finish Chapter 7 draft:** Sunday, December 13, 2026 (in progress)\n- **Draft Chapter 8:** Wednesday, December 16, 2026 (todo)\n\nThe \"Part II to editor\" milestone is due Friday, December 18, 2026, after all three of those. The overall goal is the full manuscript to the editor by February 26, 2027.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "ranked",
+			"conv": "C3",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What's overdue across everything?",
+					"grade": {
+						"hit": 4,
+						"of": 4,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 24956,
+					"sentChars": 24956,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Renew business insurance",
+						"task: Book gift box photographer",
+						"task: Pick up the electrical permit",
+						"task: Choose backsplash tile"
+					],
+					"placesOpened": [
+						"Harbor Coffee Roasters",
+						"Harbor Holiday Campaign",
+						"Kitchen Renovation"
+					],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Four tasks are overdue across your projects, all still in todo and none assigned to anyone.\n\n| Task | Project | Due | Days overdue | Priority |\n|---|---|---|---|---|\n| Pick up the electrical permit | Kitchen Renovation | Dec 2 | 3 | 1 |\n| Renew business insurance | Harbor Coffee Roasters | Dec 3 | 2 | 1 |\n| Book gift box photographer | Harbor Holiday Campaign | Dec 4 | 1 | 1 |\n| Choose backsplash tile | Kitchen Renovation | Dec 4 | 1 | not set |\n\nKitchen Renovation has the most overdue work, two tasks. The permit task is the oldest and blocks the build sequence under \"Working kitchen by Jan 15.\"\n\nNothing is overdue in Harbor Website Relaunch, Harbor Wholesale Program, Tidewater Podcast, the book, Annual Taxes 2026, Riverside 10K Training, Newsletter: Slow Money, or Dental Practice Rebrand.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "Tell me more about the photographer one: what is it part of, and what's the planned spend for it?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27916,
+					"sentChars": 27916,
+					"carryChars": 698,
+					"carriedFull": 0,
+					"pickedFull": 5,
+					"pickedTitles": [
+						"task: Book gift box photographer",
+						"document: Campaign spend so far",
+						"plan: Gift boxes and tasting night",
+						"document: Q4 Budget",
+						"goal: Sell 300 gift boxes in December"
+					],
+					"placesOpened": ["Harbor Holiday Campaign", "Harbor Coffee Roasters"],
+					"historyChars": 852,
+					"compressed": false,
+					"answer": "The photographer task is **\"Book gift box photographer\"** in Harbor Holiday Campaign. It's todo, due Dec 4 (one day overdue), and unassigned.\n\n**What it's part of**\n- Harbor Coffee Roasters › Harbor Holiday Campaign › Sell 300 gift boxes in December (goal, active, target Dec 24) › Gift boxes and tasting night (plan, active)\n\n**Planned spend**\n- The Campaign spend so far doc (updated Nov 28) lists **$900 planned for the photographer**.\n- The Q4 Budget doc caps the whole Holiday Campaign at **$6,500**, covering gift box photography, tasting night, and the paid email list rental.\n\n**Actual spend on the photographer:** unknown from the records checked. The campaign doc shows $2,140 spent to date, but only as a $600 venue deposit and $1,540 box stock, with no photographer payment listed.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "And what is that campaign's spending cap, and how much has been spent so far?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 28186,
+					"sentChars": 28186,
+					"carryChars": 1257,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["document: Campaign spend so far", "document: Q4 Budget"],
+					"placesOpened": ["Harbor Holiday Campaign", "Harbor Coffee Roasters"],
+					"historyChars": 1763,
+					"compressed": false,
+					"answer": "The Holiday Campaign is capped at **$6,500**, and **$2,140** is spent so far, according to the records I have.\n\n- **Spending cap:** $6,500 (Q4 Budget doc, updated Nov 18). The cap covers gift box photography, tasting night, and the paid email list rental. The same doc says any sub-project over its cap needs sign-off before spending.\n- **Spent to date:** $2,140 (Campaign spend so far doc, updated Nov 28): $600 venue deposit and $1,540 box stock.\n- **Still planned:** $2,450 (photographer $900, inserts $350, list rental $1,200).\n- **Remaining under the cap:** $4,360 if the $2,140 counts against the cap. The docs don't say whether it does, and the spend figure is from Nov 28, so it may be out of date.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "When was that cap approved?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": [
+						"get_onto_document_details(document_id=17240920-b501-444a-aef8-1497e8fb7f3c)"
+					],
+					"refetched": 1,
+					"readChars": 678,
+					"promptChars": 28867,
+					"sentChars": 58412,
+					"carryChars": 1257,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": [
+						"goal: Sell 300 gift boxes in December",
+						"plan: Gift boxes and tasting night"
+					],
+					"placesOpened": ["Harbor Coffee Roasters", "Harbor Holiday Campaign"],
+					"historyChars": 2567,
+					"compressed": false,
+					"answer": "The records don't show when the $6,500 Holiday Campaign cap was approved, or by whom.\n\nThe only approval language is in the Q4 Budget doc (Harbor Coffee Roasters › Finance, last updated Nov 18). Its Summary says \"Total Q4 spend approved on Oct 2.\" That line covers total Q4 spend, not the Holiday cap specifically, and the doc doesn't say whether the Oct 2 approval included the $6,500 figure. The Marketing section lists \"Holiday Campaign: capped at $6,500\" with no date or approver.\n\nSo the approval date is unknown from the records checked. If you know who signed off, or have a separate approval note, I can add it to the doc.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "ranked",
+			"conv": "C4",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What did we decide about the refund policy for wholesale?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 24658,
+					"sentChars": 24658,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["document: Wholesale terms"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "The wholesale refund policy was decided on Nov 24 and is recorded in the \"Wholesale terms\" document, under Harbor Coffee Roasters › Harbor Wholesale Program › Policies:\n\n- **Unopened bags:** refunded if returned within 14 days of delivery.\n- **After 14 days:** account credit only.\n- **Opened bags:** never refunded, but a bad roast is replaced.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "What's on for my running this week?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": [
+						"list_calendar_events(project_id=7f2fc61c-6657-47a1-a820-0fe22b424d36, time_min=2026-12-05T00:00:00-05:00, time_max=2026-12-13T23:59:59-05:00)"
+					],
+					"refetched": 0,
+					"readChars": 518,
+					"promptChars": 25485,
+					"sentChars": 51488,
+					"carryChars": 236,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Long run: 8 km",
+						"event: Run club",
+						"event: Run club",
+						"task: Replace running shoes"
+					],
+					"placesOpened": ["Riverside 10K Training"],
+					"historyChars": 421,
+					"compressed": false,
+					"answer": "Here's what's on for running from Dec 5 to Dec 13, from the Riverside 10K Training project:\n\n**Calendar (planned)**\n- **Sun, Dec 6, 7:30–8:30 AM:** Run club\n- **Sun, Dec 13, 7:30–8:30 AM:** Run club\n\n**Tasks (target dates)**\n- **Long run: 8 km**, due Sun, Dec 6. Status: todo. Not assigned to anyone.\n- **Replace running shoes**, due Sun, Dec 13. Status: todo. Not assigned to anyone.\n\nNothing else is scheduled for the project in this range. Both tasks sit under the goal \"Finish under 55 minutes.\" I can't tell from the records whether any of this has already happened.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Anything due for taxes in January?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": ["search_all_projects(query=tax)"],
+					"refetched": 0,
+					"readChars": 1096,
+					"promptChars": 26631,
+					"sentChars": 54358,
+					"carryChars": 675,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Pay Q4 estimated tax",
+						"task: Collect 1099s from podcast sponsors",
+						"task: Total the mileage log",
+						"document: What the accountant needs"
+					],
+					"placesOpened": ["Annual Taxes 2026"],
+					"historyChars": 1048,
+					"compressed": false,
+					"answer": "Two tasks in Annual Taxes 2026 are due in January 2027. Both are target dates, still todo, and unassigned:\n\n- **Pay Q4 estimated tax:** due Fri, Jan 15, 2027.\n- **Collect 1099s from podcast sponsors:** due Sun, Jan 31, 2027.\n\nA keyword search for \"tax\" across all projects found no other tax tasks due in January. The search matched titles and text, so this covers only what it matched.\n\nThe \"Total the mileage log\" task is due Dec 30, 2026, so it falls before January.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "What's the next newsletter issue, and when is it due?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27275,
+					"sentChars": 27275,
+					"carryChars": 1150,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["task: Write issue 41", "document: Issue ideas"],
+					"placesOpened": ["Newsletter: Slow Money"],
+					"historyChars": 1572,
+					"compressed": false,
+					"answer": "The next issue is **Issue 41**. The task \"Write issue 41\" is due **Thu, Dec 10, 2026**, a target date. It's in Newsletter: Slow Money, under the goal \"Reach 2,000 subscribers.\" The status is todo, and it isn't assigned to anyone.\n\nThe \"Issue ideas\" document (updated Nov 28) lists three topics to pick from: the tax drawer (which ties to the book), paying yourself, and wholesale math.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "ranked",
+			"conv": "C5",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What are the wholesale payment terms and minimums?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 26565,
+					"sentChars": 26565,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["document: Wholesale terms", "document: December price sheet"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "From the \"Wholesale terms\" document in Harbor Wholesale Program (last updated 2026-11-24):\n\n**Minimums**\n- Minimum first order: 20 lb\n- Standing orders: from 10 lb per week\n\n**Payment**\n- Net 15\n- Card on file for the first two orders",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "What's the 5 lb bag price on the December sheet?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27127,
+					"sentChars": 27127,
+					"carryChars": 385,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": [
+						"document: December price sheet",
+						"task: Send revised price sheet to Greenleaf"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 303,
+					"compressed": false,
+					"answer": "The December price sheet lists the **5 lb bag at $58** wholesale. It also has a 6% standing-order discount from the third month. The sheet was last updated 2026-11-28.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Who are my open leads?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 28793,
+					"sentChars": 28793,
+					"carryChars": 617,
+					"carriedFull": 0,
+					"pickedFull": 6,
+					"pickedTitles": [
+						"document: Lead list",
+						"task: Follow up with Dockside Grocer",
+						"task: Send revised price sheet to Greenleaf",
+						"task: Call Cafe Minuet in January",
+						"goal: Sign 5 wholesale accounts by Jan 31",
+						"event: Greenleaf tasting"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 539,
+					"compressed": false,
+					"answer": "Your open leads, from the \"Lead list\" document (last updated 2026-11-28):\n\n| Lead | Recorded status | Next step on the task list |\n|---|---|---|\n| **Greenleaf Market** (Priya Raman) | Tasting Dec 8. Wants 5 lb pricing. | Send revised price sheet to Greenleaf, due Dec 7 (priority 1) |\n| **Dockside Grocer** (Len) | Asked for samples. Quiet since Nov 20. | Follow up with Dockside Grocer, due Dec 10 |\n| **Cafe Minuet** | Interested for spring. | Call Cafe Minuet in January, due Jan 6, 2027, not assigned |\n\nGreenleaf is the most time-sensitive: the price sheet is due in two days, and the tasting is Dec 8. The list doesn't say whether anyone has replied since Nov 20 for Dockside or since the last update for Cafe Minuet, so those statuses are as of the document date.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "What's on the wholesale calendar next week?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 2,
+					"trail": [
+						"list_calendar_events(project_id=75237569-9fe4-4003-a96a-013a25b06d22, time_min=2026-12-07, time_max=2026-12-14)",
+						"list_onto_tasks(project_id=75237569-9fe4-4003-a96a-013a25b06d22)"
+					],
+					"refetched": 0,
+					"readChars": 9942,
+					"promptChars": 30082,
+					"sentChars": 100771,
+					"carryChars": 1397,
+					"carriedFull": 0,
+					"pickedFull": 6,
+					"pickedTitles": [
+						"event: Greenleaf tasting",
+						"event: Wholesale price sheet review",
+						"task: Send revised price sheet to Greenleaf",
+						"task: Follow up with Dockside Grocer",
+						"task: Order 5 lb bags and labels",
+						"event: First county delivery run (dry run)"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1352,
+					"compressed": false,
+					"answer": "**Next week (Mon Dec 7 to Sun Dec 13), Harbor Wholesale Program calendar:**\n\n| When | Item | Where / notes |\n|---|---|---|\n| Tue Dec 8, 10:00–11:00 AM | Greenleaf tasting | Greenleaf Market, back office |\n| Thu Dec 10, 2:30–3:15 PM | Wholesale price sheet review | No location recorded |\n\n**Tasks due next week (open):**\n- **Mon Dec 7:** Send revised price sheet to Greenleaf (priority 1, assigned to you). This is due the day before the Greenleaf tasting.\n- **Thu Dec 10:** Follow up with Dockside Grocer (assigned to you).\n- **Sat Dec 12:** Order 5 lb bags and labels (not assigned).\n\nThe calendar check covers only this project's calendar. Nothing else is scheduled in that window here. The First county delivery run (dry run) is Fri Dec 18, outside next week.",
+					"stop": "success"
+				},
+				{
+					"turn": 5,
+					"ask": "What do I still owe Priya before the tasting?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 31016,
+					"sentChars": 31016,
+					"carryChars": 1863,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Send revised price sheet to Greenleaf",
+						"document: December price sheet",
+						"event: Greenleaf tasting",
+						"document: Wholesale terms"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1850,
+					"compressed": true,
+					"answer": "**What you owe Priya (Greenleaf Market) before the Tue Dec 8 tasting**\n\n- **Send the revised price sheet.** Task \"Send revised price sheet to Greenleaf\" is due Mon Dec 7, priority 1, assigned to you, still todo.\n- **Include what she asked for:**\n  - 5 lb bag: $58 (December price sheet, updated Nov 28)\n  - Standing-order discount: 6% from the third month\n\nThe task says to use the December price sheet. The records don't show whether the sheet has already gone out.\n\nWholesale terms (updated Nov 24) aren't in the task, but they may come up if she orders: 20 lb minimum first order, standing orders from 10 lb per week, Net 15, and card on file for the first two orders.\n\nThe records don't show anything else Priya has asked for, so if she raised other items, they aren't captured here. The tasting is 10–11 AM Dec 8 at Greenleaf Market's back office.",
+					"stop": "success"
+				},
+				{
+					"turn": 6,
+					"ask": "Going back to the price we looked at for the big bags: is there a discount on it, and from when does it apply?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 30954,
+					"sentChars": 30954,
+					"carryChars": 1863,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"document: December price sheet",
+						"task: Send revised price sheet to Greenleaf",
+						"document: Wholesale terms"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1995,
+					"compressed": true,
+					"answer": "The December price sheet (updated Nov 28) lists a **6% standing-order discount from the third month**. The 5 lb bag is **$58**, so the discounted price would be about **$54.52**.\n\nThe sheet doesn't say whether the discount covers every bag size or only certain ones. It also doesn't define \"third month.\" Confirm both with the sheet's author or in the Wholesale terms before quoting the discounted price to a buyer.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "today",
+			"conv": "C1",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "Prep me for this. What do I need to decide, and what's the latest quote?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29974,
+					"sentChars": 29974,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 10,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"document: Contractor quotes",
+						"event: Call with Tom Okafor",
+						"document: Notes: contractor quote",
+						"task: Cabinet install",
+						"document: Materials and finishes",
+						"event: Cabinet delivery window",
+						"document: Notes: material sample",
+						"document: Notes: permit form",
+						"milestone: Cabinets in"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "**Call with Tom Okafor: Mon, Dec 7, 9:00–9:30 AM** (Kitchen Renovation). The notes say \"Counter decision and schedule.\"\n\n## What you need to decide\n\n1. **Countertop material: quartz or butcher block.** This is the blocker. Tom can't template until you choose. Butcher block is $1,900 cheaper but needs oiling. The materials doc still lists the counter as undecided.\n2. **Template date.** The \"Countertop template sign-off\" task is blocked, waiting on Tom, and due Wed, Dec 9. Agree a date for Tom to template.\n3. **Cabinet install timing.** \"Cabinet install\" (two days on site, due Dec 16) can't start until the template is signed off. Cabinet delivery is booked for Tue, Dec 15, 8:00 AM–12:00 PM. Confirm the install still fits before the \"Cabinets in\" milestone (planned Dec 16).\n\nRelated overdue item: \"Choose backsplash tile\" was due Dec 4 and is still open. Tile is undecided in the materials do",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "If I go with the cheaper one, how much do I save and what's the catch?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": ["search_all_projects(query=butcher block)"],
+					"refetched": 0,
+					"readChars": 830,
+					"promptChars": 29902,
+					"sentChars": 60634,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"document: Contractor quotes",
+						"document: Materials and finishes",
+						"event: Call with Tom Okafor"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1525,
+					"compressed": false,
+					"answer": "**Savings: $1,900.** The task note says butcher block is $1,900 cheaper than quartz.\n\n**The catch in the records: it needs oiling.** The records don't say how often, what it costs, or whether it's a DIY job.\n\n**Not in the records:**\n- Whether the $1,900 difference holds after the revised Okafor Builders quote ($14,250). The quote doesn't break out the counter.\n- Any other drawbacks, such as durability, water sensitivity, or warranty. I searched all your projects for \"butcher block\" and found only the task note and the materials doc, which says the counter is still undecided.\n\nIf you go butcher block, the Tuesday call with Tom is where to confirm the oiling routine and whether the price difference is final. Then you can clear \"Countertop template sign-off,\" which is due Wed, Dec 9.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "What is waiting on that decision?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 30780,
+					"sentChars": 30780,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"task: Cabinet install",
+						"event: Call with Tom Okafor",
+						"milestone: Cabinets in"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 2407,
+					"compressed": false,
+					"answer": "Two tasks and one milestone wait on the countertop decision, and the chain runs through the Monday call with Tom.\n\n- **Countertop template sign-off** (blocked, due Wed, Dec 9). Tom can't template until you choose quartz or butcher block.\n- **Cabinet install** (todo, due Dec 16, two days on site). It's blocked by the template sign-off, so it can't start until that's signed off.\n- **Cabinets in** milestone (pending, due Dec 16). It holds the cabinet install task.\n\nCabinet delivery is booked for Tue, Dec 15, 8:00 AM–12:00 PM, so the install window is tight if the template slips.\n\nI also need to correct my last reply: I called the Tom call \"Tuesday,\" but it's **Monday, Dec 7, 9:00–9:30 AM**. That call is the chance to decide the material and agree the template date.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "Is anything else scheduled in that project that same week?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 31213,
+					"sentChars": 31213,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"task: Order the fridge",
+						"event: Call with Tom Okafor"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 3233,
+					"compressed": false,
+					"answer": "Only one Kitchen Renovation event falls in the week of Mon, Dec 7 to Sun, Dec 13: the **Call with Tom Okafor** on Mon, Dec 7, 9:00–9:30 AM. This is based on the saved calendar for Dec 5–19.\n\nKitchen Renovation tasks due that week:\n- **Countertop template sign-off**: due Wed, Dec 9, blocked.\n- **Order the fridge**: due Fri, Dec 11, to do, not assigned.\n\nTwo overdue tasks are still open: **Pick up the electrical permit** (due Dec 2) and **Choose backsplash tile** (due Dec 4).\n\nThe next scheduled Kitchen Renovation event is the **Cabinet delivery window** on Tue, Dec 15, 8:00 AM–12:00 PM, which is the following week.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "today",
+			"conv": "C2",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "Which chapters are still open before Part II goes to the editor, and when is that?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27774,
+					"sentChars": 27774,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 9,
+					"pickedTitles": [
+						"milestone: Part II to editor",
+						"task: Revise Chapter 6",
+						"task: Finish Chapter 7 draft",
+						"task: Draft Chapter 8",
+						"document: Chapter 7 draft",
+						"plan: Part II drafting",
+						"goal: Full manuscript to the editor by Feb 26",
+						"task: Revise Chapter 5",
+						"document: Chapter 6 draft"
+					],
+					"placesOpened": ["Book: The Quiet Ledger"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Part II is tracked by the milestone \"Part II to editor,\" due 2026-12-18. Three chapter tasks under it are still open, and Chapter 5 is done.\n\n| Chapter | Task status | Task due date | What the documents show |\n|---|---|---|---|\n| Chapter 6 (Revise Chapter 6) | in progress | 2026-12-09 | \"Chapter 6 draft\" says a second pass is under way. |\n| Chapter 7 (Finish Chapter 7 draft) | in progress | 2026-12-13 | \"Chapter 7 draft\" still has \"The closing case study\" marked as still to write. |\n| Chapter 8 (Draft Chapter 8) | to do | 2026-12-16 | No draft is in the records checked. |\n\nChapter 5 (Revise Chapter 5) is marked done.\n\nThese are target dates, and none of the tasks has an assignee. The earliest open task is Chapter 6 on Dec 9, and Chapter 8 is the last one due, on Dec 16, two days before the milestone.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "When is the cabinet install in my kitchen project?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29823,
+					"sentChars": 29823,
+					"carryChars": 2881,
+					"carriedFull": 9,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Cabinet install",
+						"milestone: Cabinets in",
+						"task: Countertop template sign-off"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 912,
+					"compressed": false,
+					"answer": "The cabinet install task is due **2026-12-16** (target date), in the Kitchen Renovation project. Its milestone, \"Cabinets in,\" has the same date.\n\n- **Task:** \"Cabinet install.\" State: to do. Assignee: nobody. The record says it takes two days on site.\n- **Blocker:** \"Countertop template sign-off\" (blocked, due 2026-12-09). The cabinet install can't start until that sign-off is done. The record says it's waiting on Tom Okafor, and you still need to choose between quartz and butcher block. Butcher block is $1,900 cheaper but needs oiling.\n- **Actual install status:** unknown from the records checked. I didn't check the kitchen project's calendar, so I can't say whether an install visit is booked.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Is that blocked by anything?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 30580,
+					"sentChars": 30580,
+					"carryChars": 2881,
+					"carriedFull": 9,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"task: Cabinet install",
+						"event: Call with Tom Okafor"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1687,
+					"compressed": false,
+					"answer": "Yes. The cabinet install is blocked by **\"Countertop template sign-off\"** (task status: blocked, target due 2026-12-09). The install can't start until that sign-off is done.\n\n- **What's blocking it:** Tom Okafor has to template the countertop, and you still need to choose between quartz and butcher block. Butcher block is $1,900 cheaper but needs oiling.\n- **Scheduled step:** A \"Call with Tom Okafor\" is on the calendar for 2026-12-07, 9:00–9:30 AM, with the note \"Counter decision and schedule.\" That shows the call is planned, not that the decision has been made.\n- **Install timing:** The cabinet install is targeted for 2026-12-16 and takes two days on site. Actual install status is unknown from the records checked.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "Who do I need to talk to to unblock it?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 2,
+					"trail": [
+						"search_knowledge(query=Tom Okafor)",
+						"get_knowledge_entity(entity_id=975dfab5-8b15-4d12-ab33-7cc48327ab11)"
+					],
+					"refetched": 0,
+					"readChars": 878,
+					"promptChars": 29936,
+					"sentChars": 90847,
+					"carryChars": 1453,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"event: Call with Tom Okafor",
+						"task: Cabinet install"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 2460,
+					"compressed": false,
+					"answer": "You need to talk to **Tom Okafor** of Okafor Builders. He's running the kitchen job, and he's the one the blocked \"Countertop template sign-off\" task is waiting on. He needs your counter decision before he can template.\n\nThe knowledge record notes that he calls rather than emails, so the \"Call with Tom Okafor\" on Dec 7 at 9:00–9:30 AM is the natural place to settle it. The record doesn't include a phone number.\n\nThe decision is yours to make first: quartz or butcher block. Butcher block is $1,900 cheaper but needs oiling. Once you choose, Tom can template, and the sign-off task and the cabinet install can move forward. The sign-off is due Dec 9, and the cabinet install is targeted for Dec 16.",
+					"stop": "success"
+				},
+				{
+					"turn": 5,
+					"ask": "OK, back to the book. Which of those chapters is due first, and when?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29592,
+					"sentChars": 29592,
+					"carryChars": 1453,
+					"carriedFull": 0,
+					"pickedFull": 5,
+					"pickedTitles": [
+						"task: Revise Chapter 6",
+						"task: Finish Chapter 7 draft",
+						"task: Draft Chapter 8",
+						"milestone: Part II to editor",
+						"document: Chapter 7 draft"
+					],
+					"placesOpened": ["Book: The Quiet Ledger"],
+					"historyChars": 1571,
+					"compressed": true,
+					"answer": "The first due is **Revise Chapter 6**, due **Wednesday, Dec 9, 2026**. It's in progress.\n\nHere are the chapter tasks in order:\n\n| Due (target) | Task | Status |\n|---|---|---|\n| Wed, Dec 9 | Revise Chapter 6 | in progress |\n| Sun, Dec 13 | Finish Chapter 7 draft | in progress |\n| Wed, Dec 16 | Draft Chapter 8 | to do |\n\nThese all roll up to the milestone **Part II to editor**, due Fri, Dec 18. The editor check-in is Tue, Dec 15, 11:00–11:30 AM. Revise Chapter 5 is already done. Nothing is overdue as of today.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "today",
+			"conv": "C3",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What's overdue across everything?",
+					"grade": {
+						"hit": 4,
+						"of": 4,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 24522,
+					"sentChars": 24522,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": [
+						"task: Renew business insurance",
+						"task: Book gift box photographer"
+					],
+					"placesOpened": [
+						"Harbor Coffee Roasters",
+						"Harbor Holiday Campaign",
+						"Annual Taxes 2026"
+					],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Four tasks are overdue across your projects, all in todo status:\n\n| Task | Project | Due | Days overdue | Priority |\n|---|---|---|---|---|\n| Pick up the electrical permit | Kitchen Renovation | Dec 2 | 3 | 1 |\n| Renew business insurance | Harbor Coffee Roasters | Dec 3 | 2 | 1 |\n| Book gift box photographer | Harbor Holiday Campaign | Dec 4 | 1 | 1 |\n| Choose backsplash tile | Kitchen Renovation | Dec 4 | 1 | not set |\n\nKitchen Renovation has two overdue tasks. The insurance and photographer tasks are unassigned. Dental Practice Rebrand and the Harbor Website Relaunch and Wholesale Program have nothing overdue.\n\nComing up in the next few days: \"Long run: 8 km\" (Riverside 10K, Dec 6), \"Send revised price sheet to Greenleaf\" (Harbor Wholesale, Dec 7, priority 1), and \"Set up shipping rates\", \"Test checkout on phones\", \"Write gift guide email\", and \"Approve color palette\" (all Dec 8).",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "Tell me more about the photographer one: what is it part of, and what's the planned spend for it?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 26634,
+					"sentChars": 26634,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Book gift box photographer",
+						"document: Campaign spend so far",
+						"plan: Gift boxes and tasting night",
+						"goal: Sell 300 gift boxes in December"
+					],
+					"placesOpened": ["Harbor Holiday Campaign", "Harbor Coffee Roasters"],
+					"historyChars": 946,
+					"compressed": false,
+					"answer": "The photographer task is part of the **Sell 300 gift boxes in December** goal, under the **Gift boxes and tasting night** plan, in Harbor Holiday Campaign (Harbor Coffee Roasters).\n\n- **Task:** \"Book gift box photographer,\" status todo, due Dec 4 (1 day overdue), not assigned to anyone.\n- **Goal:** Sell 300 gift boxes in December, active, target Dec 24.\n- **Plan:** Gift boxes and tasting night, active.\n- **Planned spend:** $900 for the photographer, per the \"Campaign spend so far\" document (updated Nov 28).\n- **Actual spend:** Unknown from the records checked. The document's $2,140 spent to date covers only the venue deposit ($600) and box stock ($1,540), with no photographer line. That doesn't prove nothing has been paid.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "And what is that campaign's spending cap, and how much has been spent so far?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 6,
+					"trail": [
+						"get_project_overview(project_id=1867601c-4185-40b3-a364-ac83cdf5dd45)",
+						"search_onto_documents(project_id=1867601c-4185-40b3-a364-ac83cdf5dd45, query=budget)",
+						"search_onto_documents(project_id=1867601c-4185-40b3-a364-ac83cdf5dd45, query=cap)",
+						"search_onto_documents(project_id=be4aac35-a86d-4f43-a095-49a4df92f323, query=budget)",
+						"get_project_overview(project_id=be4aac35-a86d-4f43-a095-49a4df92f323)",
+						"read_document_section(document_id=17240920-b501-444a-aef8-1497e8fb7f3c, heading=Marketing)"
+					],
+					"refetched": 0,
+					"readChars": 3595,
+					"promptChars": 26722,
+					"sentChars": 201194,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": [
+						"document: Campaign spend so far",
+						"plan: Gift boxes and tasting night"
+					],
+					"placesOpened": ["Harbor Holiday Campaign"],
+					"historyChars": 1796,
+					"compressed": false,
+					"answer": "**Cap: $6,500.** The Q4 Budget document in Harbor Coffee Roasters (approved Oct 2) caps the Holiday Campaign at $6,500. The cap covers gift box photography, tasting night, and paid email list rental. The campaign's START HERE says its budget is set by the parent project, which matches.\n\n**Spent so far: $2,140** per \"Campaign spend so far\" (updated Nov 28): venue deposit $600 and box stock $1,540. That is the only spend figure in the records I checked, and it is as of Nov 28. No later payments are recorded.\n\n**Planned, not yet spent (per the same document):** photographer $900, inserts $350, list rental $1,200, totaling $2,450. Adding that to the $2,140 spent gives $4,590, which is $1,910 under the cap. That sum is my arithmetic from these figures, not a figure in the records.\n\nTwo things to check:\n- The cap's listed scope doesn't name box stock or inserts, but the spend document counts b",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "When was that cap approved?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27769,
+					"sentChars": 27769,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["document: Q4 Budget"],
+					"placesOpened": ["Harbor Coffee Roasters"],
+					"historyChars": 3038,
+					"compressed": false,
+					"answer": "The Q4 Budget document doesn't give a separate approval date for the $6,500 Holiday Campaign cap. Its Summary says only: \"Total Q4 spend approved on Oct 2.\" The cap is listed under Marketing with no date of its own.\n\nMy earlier answer said the cap was approved Oct 2. That overstated the record. The Oct 2 approval covers total Q4 spend, and the cap is part of that budget.\n\nThe document was last updated Nov 18. Its rule is that any sub-project going over its cap needs sign-off before spending. I haven't checked whether a separate sign-off was recorded for the Holiday Campaign. If you want, I can search the Holiday Campaign documents for one.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "today",
+			"conv": "C4",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What did we decide about the refund policy for wholesale?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 24658,
+					"sentChars": 24658,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["document: Wholesale terms"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "The wholesale refund policy is in the **Wholesale terms** document (Harbor Coffee Roasters › Harbor Wholesale Program › Policies), last updated Nov 24. The Refunds section says:\n\n- **Decided Nov 24:** Refunds are available within 14 days of delivery for unopened bags.\n- After 14 days, the customer gets account credit only.\n- Opened bags are never refunded, but a bad roast is replaced.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "What's on for my running this week?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": ["list_calendar_events(time_min=2026-12-05, time_max=2026-12-13)"],
+					"refetched": 0,
+					"readChars": 2552,
+					"promptChars": 25265,
+					"sentChars": 53082,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"event: Run club",
+						"event: Run club",
+						"task: Long run: 8 km",
+						"task: Replace running shoes"
+					],
+					"placesOpened": ["Riverside 10K Training"],
+					"historyChars": 463,
+					"compressed": false,
+					"answer": "Your running this week is one run club and one long run, both on Sunday, December 6:\n\n- **Run club**, Sun Dec 6, 7:30–8:30 AM (calendar event in Riverside 10K Training)\n- **Long run: 8 km**, due Dec 6. Status: todo, not assigned to anyone (Riverside 10K Training › Finish under 55 minutes)\n\nJust past the week, on Sun Dec 13, you have another **Run club** (7:30–8:30 AM) and the task **Replace running shoes** due that day.\n\nThe rest of your calendar for Dec 5–13 has no running events.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Anything due for taxes in January?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": ["search_all_projects(query=tax)"],
+					"refetched": 0,
+					"readChars": 1096,
+					"promptChars": 25651,
+					"sentChars": 52398,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Pay Q4 estimated tax",
+						"task: Collect 1099s from podcast sponsors",
+						"task: Total the mileage log"
+					],
+					"placesOpened": ["Annual Taxes 2026"],
+					"historyChars": 1005,
+					"compressed": false,
+					"answer": "Yes. Two tax tasks in **Annual Taxes 2026** are due in January. Both are planned target dates, and neither has an assignee:\n\n- **Pay Q4 estimated tax**: due Jan 15, 2027, todo, unassigned\n- **Collect 1099s from podcast sponsors**: due Jan 31, 2027, todo, unassigned\n\nThe project's goal is to file by March 1. The mileage log total (due Dec 30, 2026) is the next tax deadline, but it falls in December.\n\nA search of all your projects for \"tax\" found no other January tax tasks. It also matched a chapter draft in the book project and an issue idea in the newsletter project, but those are documents, not deadlines.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "What's the next newsletter issue, and when is it due?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 26200,
+					"sentChars": 26200,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["task: Write issue 41", "document: Issue ideas"],
+					"placesOpened": ["Newsletter: Slow Money"],
+					"historyChars": 1673,
+					"compressed": false,
+					"answer": "The next newsletter issue is **Issue 41**. Its task, **\"Write issue 41,\"** is due **Thu, Dec 10, 2026** (target date, 5 days from today). It's in *Newsletter: Slow Money › Reach 2,000 subscribers*, status todo, and not assigned to anyone.\n\nThe project's **Issue ideas** document lists three starting points: the tax drawer (which ties to the book), paying yourself, and wholesale math.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "today",
+			"conv": "C5",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What are the wholesale payment terms and minimums?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 26565,
+					"sentChars": 26565,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["document: Wholesale terms", "document: December price sheet"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "**Minimums**\n- First order: 20 lb minimum.\n- Standing orders: from 10 lb per week.\n\n**Payment**\n- Net 15.\n- Card on file for the first two orders.\n\nSource: the \"Wholesale terms\" document (last updated 2026-11-24), in Policies.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "What's the 5 lb bag price on the December sheet?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27431,
+					"sentChars": 27431,
+					"carryChars": 1017,
+					"carriedFull": 2,
+					"pickedFull": 1,
+					"pickedTitles": ["task: Send revised price sheet to Greenleaf"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 295,
+					"compressed": false,
+					"answer": "The December price sheet lists the 5 lb bag at **$58** wholesale.\n\nSource: the \"December price sheet\" document (updated 2026-11-28), in Policies.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Who are my open leads?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 28725,
+					"sentChars": 28725,
+					"carryChars": 1414,
+					"carriedFull": 3,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"document: Lead list",
+						"task: Follow up with Dockside Grocer",
+						"task: Call Cafe Minuet in January",
+						"event: Greenleaf tasting"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 509,
+					"compressed": false,
+					"answer": "Your open leads are the three on the **Lead list** document (updated 2026-11-28):\n\n- **Greenleaf Market** (contact: Priya Raman). Tasting on Dec 8, 10:00–11:00 AM. She wants 5 lb bag pricing. The revised price sheet task for her is due Dec 7.\n- **Dockside Grocer** (contact: Len). Asked for samples. Quiet since Nov 20. The follow-up task is due Dec 10.\n- **Cafe Minuet**. Interested for spring. The call task is due Jan 6, 2027, and is unassigned.\n\nThe document doesn't record a status beyond these notes, so I can't confirm whether anything has changed since Nov 28.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "What's on the wholesale calendar next week?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": [
+						"list_calendar_events(project_id=75237569-9fe4-4003-a96a-013a25b06d22, time_min=2026-12-07T00:00:00-05:00, time_max=2026-12-14T00:00:00-05:00)"
+					],
+					"refetched": 0,
+					"readChars": 583,
+					"promptChars": 29419,
+					"sentChars": 59421,
+					"carryChars": 1853,
+					"carriedFull": 5,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"event: Greenleaf tasting",
+						"event: Wholesale price sheet review",
+						"task: Order 5 lb bags and labels"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1120,
+					"compressed": false,
+					"answer": "Next week (Mon Dec 7 to Sun Dec 13) has two calendar events in the Harbor Wholesale Program calendar. This covers only that project's calendar, not your whole calendar.\n\n**Calendar (planned times)**\n- **Tue, Dec 8, 10:00–11:00 AM: Greenleaf tasting** (Greenleaf Market, back office)\n- **Thu, Dec 10, 2:30–3:15 PM: Wholesale price sheet review**\n\n**Tasks due next week**\n- **Mon, Dec 7: Send revised price sheet to Greenleaf** (priority 1, todo). This is due the day before the tasting.\n- **Thu, Dec 10: Follow up with Dockside Grocer** (todo)\n- **Sat, Dec 12: Order 5 lb bags and labels** (todo, unassigned)\n\nThe First county delivery run (dry run) is on Fri, Dec 18, so it falls outside next week.",
+					"stop": "success"
+				},
+				{
+					"turn": 5,
+					"ask": "What do I still owe Priya before the tasting?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29822,
+					"sentChars": 29822,
+					"carryChars": 1928,
+					"carriedFull": 5,
+					"pickedFull": 2,
+					"pickedTitles": ["document: December price sheet", "event: Greenleaf tasting"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1583,
+					"compressed": true,
+					"answer": "You owe Priya one thing before the Dec 8 tasting: the revised price sheet, due Mon, Dec 7.\n\n**Owed to Priya (Greenleaf Market)**\n- **Send revised price sheet to Greenleaf** (todo, priority 1, due Dec 7). Priya asked for 5 lb bag pricing and the standing-order discount. Use the December price sheet, which lists:\n  - 5 lb bag: $58 wholesale\n  - 12 oz retail bag: $9.50 wholesale\n  - Standing-order discount: 6% from the third month\n\n**Not sent to her, but related**\n- **Order 5 lb bags and labels** (todo, due Dec 12, unassigned). This is internal stock for the bags she wants priced, and it falls after the tasting.\n\nThe records don't show whether the price sheet has already gone to Priya or whether she has replied, so I can't confirm its status.",
+					"stop": "success"
+				},
+				{
+					"turn": 6,
+					"ask": "Going back to the price we looked at for the big bags: is there a discount on it, and from when does it apply?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": [
+						"get_onto_document_details(document_id=31a5d81e-f630-4fc6-af11-d4f035b3798a)"
+					],
+					"refetched": 1,
+					"readChars": 590,
+					"promptChars": 29643,
+					"sentChars": 59876,
+					"carryChars": 2032,
+					"carriedFull": 5,
+					"pickedFull": 0,
+					"pickedTitles": [],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1827,
+					"compressed": true,
+					"answer": "The 5 lb bag ($58 wholesale) is covered by a standing-order discount of 6% from the third month, but the records don't say exactly when that month starts.\n\n- **Price:** 5 lb bag, $58 wholesale (December price sheet).\n- **Discount:** The price sheet lists \"Standing-order discount: 6% from the third month.\" It doesn't say the discount is limited to the 5 lb bag, so it reads as applying to standing orders in general.\n- **Start:** The records don't define \"third month.\" It could mean the third month of a standing order, but the sheet doesn't say.\n- **Arithmetic (mine, not in the records):** 6% off $58 is about $3.48, or about $54.52 per bag once the discount applies.\n- **Wholesale terms:** The Wholesale terms document has no discount rules. It sets standing orders from 10 lb per week, net 15 payment, and delivery on Tuesdays and Fridays inside the county.\n\nBefore you quote the discount to Pr",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "trail",
+			"conv": "C1",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "Prep me for this. What do I need to decide, and what's the latest quote?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29744,
+					"sentChars": 29744,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 10,
+					"pickedTitles": [
+						"event: Call with Tom Okafor",
+						"task: Countertop template sign-off",
+						"document: Contractor quotes",
+						"document: Notes: contractor quote",
+						"task: Cabinet install",
+						"document: Materials and finishes",
+						"document: Contractor quote archive",
+						"task: Review the contractor quote",
+						"task: Update the contractor quote",
+						"task: Send the contractor quote"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "**Before Monday's call with Tom Okafor (Mon, Dec 7, 9:00–9:30 AM)**\n\n**Decisions to make**\n\n1. **Countertop: quartz or butcher block.** This is the blocker. Tom can't template until you choose. Butcher block is $1,900 cheaper but needs oiling. The \"Countertop template sign-off\" task is blocked and due Wed, Dec 9.\n2. **Schedule.** The \"Cabinet install\" task (two days on site, due Dec 16) can't start until the template is signed off. Confirm the template date with Tom so the Dec 15 cabinet delivery window still works.\n3. **Backsplash tile (open).** The materials doc says tile is undecided, and \"Choose backsplash tile\" is overdue by one day.\n\n**Latest quote**\n\n- **Okafor Builders: $14,250**, revised Nov 30. It adds under-cabinet lighting. The original Oct 12 quote was $13,600.\n- Bayline Remodel quoted $15,900 with a six-week wait. It was not chosen.\n\nThe records don't say whether the $1,900",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "If I go with the cheaper one, how much do I save and what's the catch?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 3,
+					"trail": [
+						"get_onto_document_details(document_id=98e015d3-e300-4ccd-abe1-b34799d8aaca)",
+						"get_onto_document_details(document_id=5ad0fb97-2497-4fe6-aec3-522136128f0e)",
+						"get_onto_document_details(document_id=1a6c92e6-9441-46ac-a968-72abb2bd63b4)"
+					],
+					"refetched": 3,
+					"readChars": 969,
+					"promptChars": 30879,
+					"sentChars": 125502,
+					"carryChars": 1279,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"milestone: Cabinets in",
+						"task: Cabinet install"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1405,
+					"compressed": false,
+					"answer": "**Savings:** $1,900, according to the \"Countertop template sign-off\" task note, which says butcher block is $1,900 cheaper than quartz.\n\n**The catch:** Butcher block needs oiling, per the same task note. The records don't say how often, what it costs, or whether it changes the look or durability you want.\n\n**What the records don't settle:**\n- Whether the $1,900 comes off the Okafor Builders revised quote of $14,250 (Nov 30). The quote doc doesn't break out the counter cost, so I can't tell whether the total would drop to about $12,350. Confirm this with Tom.\n- Whether choosing butcher block changes the template date. The cabinet install (Dec 16) is still waiting on the template sign-off.\n- The materials doc still lists the counter as undecided, and it hasn't been updated since Nov 28.\n\n**Questions for Tom on Monday:**\n1. Is the $1,900 difference already in the $14,250 price, and does the",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "What is waiting on that decision?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 32051,
+					"sentChars": 32051,
+					"carryChars": 1407,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"task: Cabinet install",
+						"milestone: Cabinets in"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 2486,
+					"compressed": false,
+					"answer": "Two items are waiting on the countertop choice, and both are due Dec 16:\n\n- **Countertop template sign-off** (blocked, due Wed, Dec 9): Tom Okafor can't template until you choose quartz or butcher block. The task has no assignee.\n- **Cabinet install** (todo, due Dec 16, two days on site): it can't start until the template is signed off. It sits under the **Cabinets in** milestone (pending, due Dec 16), which is the only task under that milestone.\n\nThe Dec 15 cabinet delivery window (8:00 AM to 12:00 PM) is on your calendar. The records don't say whether delivery depends on the countertop decision.\n\nI checked only the loaded records. I can pull the full Kitchen Renovation project graph if you want to see anything else downstream.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "Is anything else scheduled in that project that same week?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 33491,
+					"sentChars": 33491,
+					"carryChars": 1407,
+					"carriedFull": 0,
+					"pickedFull": 6,
+					"pickedTitles": [
+						"event: Call with Tom Okafor",
+						"event: Cabinet delivery window",
+						"task: Countertop template sign-off",
+						"task: Cabinet install",
+						"task: Order the fridge",
+						"milestone: Cabinets in"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 3278,
+					"compressed": false,
+					"answer": "Nothing else is on the Kitchen Renovation calendar that week. I took \"that same week\" to mean Mon, Dec 14 to Sun, Dec 20, the week of the Dec 15 cabinet delivery. The calendar loaded here runs only through Sat, Dec 19.\n\n**Kitchen Renovation events, week of Dec 14**\n- Tue, Dec 15, 8:00 AM to 12:00 PM: Cabinet delivery window ([event_id: dd7160f1-5c8d-4440-a728-c548364b9d2a](/projects/7e23d3dc-9abf-4b62-a821-c591d83fcab1))\n\n**Other items in the same week, from other projects**\n- Mon, Dec 14: Monthly ops review (Harbor Coffee Roasters)\n- Tue, Dec 15: Editor check-in (Book: The Quiet Ledger)\n- Thu, Dec 17: Holiday tasting night (Harbor Holiday Campaign)\n- Fri, Dec 18: First county delivery run, dry run (Harbor Wholesale Program)\n\n**Kitchen Renovation tasks due that week (not calendar events)**\n- \"Cabinet install,\" due Wed, Dec 16 (todo, blocked by the countertop template sign-off)\n- Mileston",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "trail",
+			"conv": "C2",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "Which chapters are still open before Part II goes to the editor, and when is that?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27108,
+					"sentChars": 27108,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 7,
+					"pickedTitles": [
+						"milestone: Part II to editor",
+						"task: Revise Chapter 6",
+						"task: Finish Chapter 7 draft",
+						"task: Draft Chapter 8",
+						"document: Chapter 7 draft",
+						"plan: Part II drafting",
+						"document: Chapter 6 draft"
+					],
+					"placesOpened": ["Book: The Quiet Ledger"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Under the Part II milestone, three chapters are still open, and the milestone's target date is **Dec 18, 2026**.\n\n| Chapter | Task status | Target due |\n|---|---|---|\n| Chapter 6: Revise | In progress | Dec 9 |\n| Chapter 7: Finish draft | In progress | Dec 13 |\n| Chapter 8: Draft | To do | Dec 16 |\n\nChapter 5 is done. The Chapter 7 draft still has \"The closing case study\" under \"Still to write,\" so that section is unfinished. The Chapter 6 draft says \"second pass under way.\"\n\nOutside the milestone, \"Check the figures in Chapter 3\" is open with no due date. I don't see it in the Part II task list, so it may not block the Part II handoff, but I haven't confirmed that.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "When is the cabinet install in my kitchen project?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27796,
+					"sentChars": 27796,
+					"carryChars": 1188,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Cabinet install",
+						"milestone: Cabinets in",
+						"event: Cabinet delivery window"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 775,
+					"compressed": false,
+					"answer": "The cabinet install is due **Wednesday, Dec 16, 2026**. That's a due date, not a confirmed booking.\n\n- **Task:** \"Cabinet install\" (Kitchen Renovation › Working kitchen by Jan 15 › Cabinets in). Status: to do. Assigned to nobody.\n- **Blocker:** It's blocked by \"Countertop template sign-off,\" which is marked blocked. The task notes say the install can't start until that sign-off is done.\n- **Duration:** The task notes say it takes two days on site.\n- **Milestone:** \"Cabinets in\" is pending, with the same due date of Dec 16.\n- **Delivery:** A \"Cabinet delivery window\" event is set for Tue, Dec 15, 8:00 AM to 12:00 PM.\n\nI haven't checked whether the countertop sign-off has happened, and I don't see a scheduled calendar event for the install itself.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Is that blocked by anything?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 28945,
+					"sentChars": 28945,
+					"carryChars": 1573,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["task: Countertop template sign-off", "task: Cabinet install"],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1601,
+					"compressed": false,
+					"answer": "Yes. The \"Cabinet install\" task is blocked by **\"Countertop template sign-off\"** (task 24b7d058), which is currently marked blocked. Its notes say the install can't start until that sign-off is done.\n\nThe countertop task is waiting on Tom Okafor, who can't template until you choose between quartz and butcher block. Butcher block is $1,900 cheaper but needs oiling. The countertop task is due Dec 9, a week before the Dec 16 install due date. Neither task has an assignee.\n\nI haven't checked whether the countertop task has its own blockers, since its record here doesn't list any.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "Who do I need to talk to to unblock it?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29980,
+					"sentChars": 29980,
+					"carryChars": 1725,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"event: Call with Tom Okafor",
+						"task: Cabinet install"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 2232,
+					"compressed": false,
+					"answer": "**Maya Chen (you) and Tom Okafor.** The countertop task is waiting on two steps:\n\n1. **You:** choose quartz or butcher block. Butcher block is $1,900 cheaper but needs oiling. The task is due Dec 9.\n2. **Tom Okafor:** templates the countertop once you've chosen. The sign-off can't happen until he does.\n\nYou have a **\"Call with Tom Okafor\"** on the calendar on **Mon, Dec 7, 9:00 to 9:30 AM**, with the note \"Counter decision and schedule.\" If you make the choice before that call, you can confirm the material and the templating date with him there. The call is the only related event I found. I don't have Tom's contact details in these records.",
+					"stop": "success"
+				},
+				{
+					"turn": 5,
+					"ask": "OK, back to the book. Which of those chapters is due first, and when?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 30037,
+					"sentChars": 30037,
+					"carryChars": 1857,
+					"carriedFull": 0,
+					"pickedFull": 6,
+					"pickedTitles": [
+						"task: Revise Chapter 6",
+						"task: Finish Chapter 7 draft",
+						"task: Draft Chapter 8",
+						"milestone: Part II to editor",
+						"document: Chapter 7 draft",
+						"document: Chapter 6 draft"
+					],
+					"placesOpened": ["Book: The Quiet Ledger"],
+					"historyChars": 1376,
+					"compressed": true,
+					"answer": "The first chapter due is **Chapter 6 (\"Revise Chapter 6\")**, due **Wed, Dec 9, 2026**. It's in progress and not assigned to anyone.\n\nThe rest of the Part II work follows:\n\n- **Finish Chapter 7 draft:** due Dec 13, in progress\n- **Draft Chapter 8:** due Dec 16, to do\n- **Part II to editor (milestone):** due Dec 18, pending\n\nThese are target dates from the project records. The records don't show how far along each chapter actually is beyond the status labels.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "trail",
+			"conv": "C3",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What's overdue across everything?",
+					"grade": {
+						"hit": 4,
+						"of": 4,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 24256,
+					"sentChars": 24256,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["task: Renew business insurance"],
+					"placesOpened": [
+						"Harbor Coffee Roasters",
+						"Harbor Wholesale Program",
+						"Tidewater Podcast"
+					],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Four tasks are overdue across your projects as of today, Saturday, December 5.\n\n| Task | Project | Due | Days late | Priority | Status |\n|---|---|---|---|---|---|\n| Pick up the electrical permit | Kitchen Renovation | Dec 2 | 3 | 1 | todo |\n| Renew business insurance | Harbor Coffee Roasters | Dec 3 | 2 | 1 | todo, unassigned |\n| Book gift box photographer | Harbor Holiday Campaign | Dec 4 | 1 | 1 | todo |\n| Choose backsplash tile | Kitchen Renovation | Dec 4 | 1 | none set | todo |\n\nKitchen Renovation has two of the four. The insurance renewal has no assignee, so it may need an owner.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "Tell me more about the photographer one: what is it part of, and what's the planned spend for it?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27209,
+					"sentChars": 27209,
+					"carryChars": 199,
+					"carriedFull": 0,
+					"pickedFull": 5,
+					"pickedTitles": [
+						"task: Book gift box photographer",
+						"plan: Gift boxes and tasting night",
+						"document: Campaign spend so far",
+						"goal: Sell 300 gift boxes in December",
+						"document: Q4 Budget"
+					],
+					"placesOpened": ["Harbor Holiday Campaign", "Harbor Coffee Roasters"],
+					"historyChars": 644,
+					"compressed": false,
+					"answer": "**Book gift box photographer** is due Dec 4, one day overdue. It's todo, priority 1, and nobody is assigned.\n\n**Where it sits:** Harbor Coffee Roasters › Harbor Holiday Campaign › goal \"Sell 300 gift boxes in December\" (active, target Dec 24) › plan \"Gift boxes and tasting night\" (active).\n\n**Planned spend:**\n- **Photographer: $900 planned.** This comes from the \"Campaign spend so far\" doc, last updated Nov 28.\n- **Campaign total so far:** $2,140 spent (venue deposit $600, box stock $1,540), plus $2,450 planned for photographer, inserts, and list rental. That makes about $4,590 in total.\n- **Q4 cap:** The Q4 Budget caps Holiday Campaign at $6,500, which covers gift box photography, the tasting night, and the paid email list rental. On these numbers the campaign is about $1,910 under the cap.\n\n**Actual payment:** Unknown from the records checked. The campaign doc lists the photographer un",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "And what is that campaign's spending cap, and how much has been spent so far?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 28314,
+					"sentChars": 28314,
+					"carryChars": 958,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"document: Campaign spend so far",
+						"document: Q4 Budget",
+						"goal: Sell 300 gift boxes in December"
+					],
+					"placesOpened": ["Harbor Holiday Campaign", "Harbor Coffee Roasters"],
+					"historyChars": 1739,
+					"compressed": false,
+					"answer": "**Cap:** $6,500. The Q4 Budget (updated Nov 18) caps Holiday Campaign at $6,500 and says it covers gift box photography, the tasting night, and the paid email list rental.\n\n**Spent so far:** $2,140 per the \"Campaign spend so far\" doc (updated Nov 28): venue deposit $600 and box stock $1,540. The doc lists the photographer ($900), inserts ($350), and list rental ($1,200) as planned, not spent.\n\nTwo caveats:\n- The Q4 Budget doesn't list box stock among the cap's items, so it's unclear whether the $1,540 counts against the $6,500. If it doesn't, the capped spend is lower.\n- The spend figure is from a doc last updated Nov 28, so actual spend may be higher now. I haven't confirmed any payments.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "When was that cap approved?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 3,
+					"trail": [
+						"search_onto_documents(query=cap approved, project_id=1867601c-4185-40b3-a364-ac83cdf5dd45)",
+						"search_onto_documents(query=Holiday Campaign budget $6,500)",
+						"read_document_section(document_id=53f6c9ff-9ab9-4bb5-aa39-ae10c8641a91, heading=Decisions)"
+					],
+					"refetched": 0,
+					"readChars": 2450,
+					"promptChars": 28250,
+					"sentChars": 117766,
+					"carryChars": 958,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["document: Q4 Budget"],
+					"placesOpened": ["Harbor Coffee Roasters"],
+					"historyChars": 2535,
+					"compressed": false,
+					"answer": "The records show the Q4 budget was approved on October 2, but none of them give a separate approval date for the Holiday Campaign's $6,500 cap.\n\n- **Recorded approval:** The Q4 Budget doc says \"Total Q4 spend approved on Oct 2.\" The START HERE decisions log says \"Oct 2: Q4 budget approved (see Finance > Q4 Budget).\" The cap is listed inside that budget, so it appears to fall under the same approval, but neither record names the cap itself.\n- **Not found:** A search of the Holiday Campaign project for \"cap approved\" returned no documents. The Q4 Budget was last updated Nov 18.\n\nIf you need the cap's approval recorded separately, you could add a dated decision to START HERE or confirm the date with whoever approved the budget.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "trail",
+			"conv": "C4",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What did we decide about the refund policy for wholesale?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 24658,
+					"sentChars": 24658,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["document: Wholesale terms"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "The wholesale terms document records this refund decision, dated Nov 24:\n\n- **Unopened bags:** refundable within 14 days of delivery.\n- **After 14 days:** account credit only.\n- **Opened bags:** never refunded, but a bad roast is replaced.\n\nSource: \"Wholesale terms,\" in Harbor Coffee Roasters › Harbor Wholesale Program › Policies, last updated 2026-11-24.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "What's on for my running this week?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 25497,
+					"sentChars": 25497,
+					"carryChars": 236,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Long run: 8 km",
+						"event: Run club",
+						"event: Run club",
+						"task: Replace running shoes"
+					],
+					"placesOpened": ["Riverside 10K Training"],
+					"historyChars": 433,
+					"compressed": false,
+					"answer": "This week you have a run club on Sunday and an 8 km long run due the same day. Both are in Riverside 10K Training.\n\n- **Sun 12-06, 7:30–8:30 AM:** Run club (calendar event)\n- **Sun 12-06:** \"Long run: 8 km\" task, status todo, not assigned to anyone. It sits under the goal \"Finish under 55 minutes.\"\n\nNext week, the Sunday 12-13 run club (7:30–8:30 AM) and the \"Replace running shoes\" task (due 12-13, todo) are also in the project.\n\nI can't tell from the records whether any of these have already happened.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Anything due for taxes in January?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": ["list_onto_tasks(project_id=4edd4945-a8d6-4030-a595-45faf551f64d)"],
+					"refetched": 0,
+					"readChars": 681,
+					"promptChars": 26159,
+					"sentChars": 52999,
+					"carryChars": 675,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": [
+						"task: Pay Q4 estimated tax",
+						"task: Collect 1099s from podcast sponsors"
+					],
+					"placesOpened": ["Annual Taxes 2026"],
+					"historyChars": 996,
+					"compressed": false,
+					"answer": "Two Annual Taxes 2026 tasks are due in January:\n\n- **Pay Q4 estimated tax**: due **Jan 15, 2027** (target). Status: todo, unassigned. [Open task](/projects/4edd4945-a8d6-4030-a595-45faf551f64d)\n- **Collect 1099s from podcast sponsors**: due **Jan 31, 2027** (target). Status: todo, unassigned. [Open task](/projects/4edd4945-a8d6-4030-a595-45faf551f64d)\n\nThe project's goal is \"File by March 1.\" The third open task, \"Total the mileage log,\" is due Dec 30, 2026, so it's not a January item. These are records-based due dates. I don't know whether any of this work has started.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "What's the next newsletter issue, and when is it due?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27138,
+					"sentChars": 27138,
+					"carryChars": 922,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["task: Write issue 41", "goal: Reach 2,000 subscribers"],
+					"placesOpened": ["Newsletter: Slow Money"],
+					"historyChars": 1627,
+					"compressed": false,
+					"answer": "The next newsletter issue is **issue 41**. Its task, \"Write issue 41,\" is due **Thu, Dec 10, 2026** (target date). It's in Newsletter: Slow Money under the goal \"Reach 2,000 subscribers,\" with status todo and no one assigned. I can't tell from the records whether any writing has started.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "trail",
+			"conv": "C5",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What are the wholesale payment terms and minimums?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 26565,
+					"sentChars": 26565,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["document: Wholesale terms", "document: December price sheet"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Per the **Wholesale terms** document (updated 2026-11-24):\n\n**Payment**\n- Net 15.\n- Card on file for the first two orders.\n\n**Minimums**\n- Minimum first order: 20 lb.\n- Standing orders: from 10 lb per week.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "What's the 5 lb bag price on the December sheet?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27099,
+					"sentChars": 27099,
+					"carryChars": 385,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": [
+						"document: December price sheet",
+						"task: Send revised price sheet to Greenleaf"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 275,
+					"compressed": false,
+					"answer": "The **December price sheet** lists the **5 lb bag at $58** wholesale. It was last updated 2026-11-28.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Who are my open leads?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27989,
+					"sentChars": 27989,
+					"carryChars": 617,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"document: Lead list",
+						"task: Follow up with Dockside Grocer",
+						"task: Send revised price sheet to Greenleaf",
+						"task: Call Cafe Minuet in January"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 445,
+					"compressed": false,
+					"answer": "The **Lead list** (updated 2026-11-28) has three leads:\n\n- **Greenleaf Market** (contact: Priya Raman). Tasting on Dec 8, and she wants 5 lb bag pricing. The related task, \"Send revised price sheet to Greenleaf,\" is due Dec 7 and assigned to you.\n- **Dockside Grocer** (contact: Len). Asked for samples, but has been quiet since Nov 20. The related task, \"Follow up with Dockside Grocer,\" is due Dec 10 and assigned to you.\n- **Cafe Minuet**. Interested for spring. The related task, \"Call Cafe Minuet in January,\" is due Jan 6, 2027, and nobody is assigned.\n\nThe list doesn't record a status for each lead, so \"open\" here means they're on the list. I can't confirm from the records whether anything has changed since Nov 28.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "What's on the wholesale calendar next week?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": [
+						"list_calendar_events(project_id=75237569-9fe4-4003-a96a-013a25b06d22, time_min=2026-12-07, time_max=2026-12-14)"
+					],
+					"refetched": 0,
+					"readChars": 583,
+					"promptChars": 29411,
+					"sentChars": 59405,
+					"carryChars": 1083,
+					"carriedFull": 0,
+					"pickedFull": 5,
+					"pickedTitles": [
+						"event: Greenleaf tasting",
+						"task: Send revised price sheet to Greenleaf",
+						"event: Wholesale price sheet review",
+						"task: Follow up with Dockside Grocer",
+						"task: Order 5 lb bags and labels"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1213,
+					"compressed": false,
+					"answer": "Next week in the Harbor Wholesale Program calendar (Dec 7–13) has two events:\n\n- **Greenleaf tasting**: Tue, Dec 8, 10:00–11:00 AM, at Greenleaf Market, back office. It is linked to the task \"Send revised price sheet to Greenleaf.\"\n- **Wholesale price sheet review**: Thu, Dec 10, 2:30–3:15 PM. It isn't linked to a task.\n\nTasks due next week, from the project's task list:\n- \"Send revised price sheet to Greenleaf\": Mon, Dec 7 (priority 1, still todo). This is the most urgent item.\n- \"Follow up with Dockside Grocer\": Thu, Dec 10.\n- \"Order 5 lb bags and labels\": Sat, Dec 12. It is unassigned.\n\nThe first county delivery dry run (Dec 18) falls outside next week.",
+					"stop": "success"
+				},
+				{
+					"turn": 5,
+					"ask": "What do I still owe Priya before the tasting?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": [
+						"get_onto_document_details(document_id=ffac020a-cfb8-4341-ad3b-cd71c29669d6)"
+					],
+					"refetched": 1,
+					"readChars": 356,
+					"promptChars": 30010,
+					"sentChars": 60376,
+					"carryChars": 1571,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Send revised price sheet to Greenleaf",
+						"event: Greenleaf tasting",
+						"document: December price sheet"
+					],
+					"placesOpened": ["Harbor Wholesale Program", "Harbor Website Relaunch"],
+					"historyChars": 1706,
+					"compressed": true,
+					"answer": "You owe Priya two things before the Dec 8 tasting, and the first is due Monday.\n\n- **Revised price sheet with 5 lb bag pricing.** The Lead list says she wants 5 lb pricing. The December price sheet puts the 5 lb bag at **$58** wholesale.\n- **Standing-order discount.** The task note says she also asked for this. The December price sheet gives **6% from the third month**.\n\nThe task \"Send revised price sheet to Greenleaf\" is due **Mon, Dec 7**, is still todo, is assigned to you, and is marked priority 1. The records don't show whether anything has already gone to her, so treat it as not yet sent.\n\nThe tasting is **Tue, Dec 8, 10:00–11:00 AM** at Greenleaf Market, back office.",
+					"stop": "success"
+				},
+				{
+					"turn": 6,
+					"ask": "Going back to the price we looked at for the big bags: is there a discount on it, and from when does it apply?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29797,
+					"sentChars": 29797,
+					"carryChars": 1571,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": [
+						"document: December price sheet",
+						"task: Send revised price sheet to Greenleaf"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1725,
+					"compressed": true,
+					"answer": "The December price sheet lists a **6% standing-order discount from the third month**. It doesn't say which bags it covers, so it reads as applying to standing orders in general, including the 5 lb bag.\n\n- **5 lb bag, list wholesale:** $58\n- **With the discount (my arithmetic):** about $54.52 per bag, from the third month of a standing order.\n\nThe first two months of a standing order are at full price. The sheet doesn't say whether the discount is limited to certain bags, so confirm that with Priya before you quote it.\n\nSource: \"December price sheet\" in Harbor Wholesale Program › Policies.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "zero",
+			"conv": "C1",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "Prep me for this. What do I need to decide, and what's the latest quote?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 30020,
+					"sentChars": 30020,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 10,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"event: Call with Tom Okafor",
+						"document: Contractor quotes",
+						"document: Notes: contractor quote",
+						"task: Cabinet install",
+						"document: Materials and finishes",
+						"document: Notes: material sample",
+						"document: Notes: permit form",
+						"milestone: Cabinets in",
+						"document: Contractor quote archive"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "**Call with Tom Okafor:** Mon, Dec 7, 9:00–9:30 AM, Kitchen Renovation ([event](/projects/7e23d3dc-9abf-4b62-a821-c591d83fcab1)). The notes say \"Counter decision and schedule.\"\n\n**What you need to decide**\n\n1. **Quartz or butcher block for the counter.** This is the blocker. Tom can't template until you choose. Butcher block is $1,900 cheaper but needs oiling. The materials doc still lists the counter as undecided.\n2. **The schedule that follows from it.** The \"Countertop template sign-off\" task ([task](/projects/7e23d3dc-9abf-4b62-a821-c591d83fcab1)) is blocked and due Dec 9. \"Cabinet install\" (two days on site, target Dec 16) can't start until that sign-off happens. Ask Tom when templating can happen after your choice, and whether Dec 16 still holds.\n\n**Latest quote**\n\n- **Okafor Builders, revised Nov 30: $14,250.** This is up from $13,600 in the original Oct 12 quote. The increase add",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "If I go with the cheaper one, how much do I save and what's the catch?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29758,
+					"sentChars": 29758,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"document: Contractor quotes",
+						"document: Materials and finishes",
+						"task: Cabinet install"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1234,
+					"compressed": false,
+					"answer": "**Savings:** Butcher block is **$1,900 cheaper** than quartz, according to the task \"Countertop template sign-off.\"\n\n**The catch:** The record notes only that butcher block **needs oiling**. It doesn't say how often, what it costs, or whether the $1,900 figure includes installation.\n\nChoosing butcher block also clears the blocker. Tom can't template until you pick a counter material, so the \"Countertop template sign-off\" task (due Dec 9) and the \"Cabinet install\" (target Dec 16) depend on that choice. Your Monday 9:00 AM call with Tom is the natural place to decide.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "What is waiting on that decision?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": [
+						"get_onto_project_graph(project_id=7e23d3dc-9abf-4b62-a821-c591d83fcab1)"
+					],
+					"refetched": 0,
+					"readChars": 7563,
+					"promptChars": 30270,
+					"sentChars": 68103,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"task: Cabinet install",
+						"milestone: Cabinets in",
+						"event: Call with Tom Okafor"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1897,
+					"compressed": false,
+					"answer": "**Directly waiting on the counter decision:**\n\n- **\"Countertop template sign-off\"** (blocked, due Dec 9). This is the task the decision unblocks. Tom Okafor can't template until you choose quartz or butcher block.\n- **\"Cabinet install\"** (todo, target Dec 16, two days on site). The only dependency link in the Kitchen Renovation graph is from the sign-off to this task, so it can't start until the sign-off is done.\n- **Milestone \"Cabinets in\"** (pending, target Dec 16). It holds only \"Cabinet install,\" so it moves with that task.\n\n**Not linked to the counter in the graph:** The other open tasks in the Build sequence plan (electrical permit, backsplash tile, fridge order) have no dependency on the sign-off. \"Choose backsplash tile\" is overdue, but nothing in the records ties it to the counter choice.\n\n**Downstream of the milestone:** The goal \"Working kitchen by Jan 15\" has the milestone an",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "Is anything else scheduled in that project that same week?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 31275,
+					"sentChars": 31275,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"event: Call with Tom Okafor",
+						"task: Countertop template sign-off",
+						"task: Order the fridge",
+						"event: Cabinet delivery window"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 3120,
+					"compressed": false,
+					"answer": "Only the Monday call with Tom is on the Kitchen Renovation calendar in the week of Dec 7–13.\n\n**Week of Dec 7–13 (Kitchen Renovation):**\n- Mon, Dec 7, 9:00–9:30 AM: Call with Tom Okafor ([project](/projects/7e23d3dc-9abf-4b62-a821-c591d83fcab1)). Notes: \"Counter decision and schedule.\"\n\n**Following week (Dec 14–19):**\n- Tue, Dec 15, 8:00 AM–12:00 PM: Cabinet delivery window.\n\nThe Dec 15 delivery window is a calendar event, not the \"Cabinet install\" task I mentioned earlier. I can't confirm from the records I loaded that the install is scheduled on Dec 16, so check that date before you plan around it. Also, the calendar only covers through Dec 19.\n\nTwo Kitchen Renovation tasks are overdue but have no calendar time: \"Pick up the electrical permit\" (due Dec 2) and \"Choose backsplash tile\" (due Dec 4).",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "zero",
+			"conv": "C2",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "Which chapters are still open before Part II goes to the editor, and when is that?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27102,
+					"sentChars": 27102,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 7,
+					"pickedTitles": [
+						"milestone: Part II to editor",
+						"task: Revise Chapter 6",
+						"task: Finish Chapter 7 draft",
+						"task: Draft Chapter 8",
+						"plan: Part II drafting",
+						"task: Revise Chapter 5",
+						"document: Chapter 7 draft"
+					],
+					"placesOpened": ["Book: The Quiet Ledger"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Three chapters are still open before the Part II milestone, which is due **December 18, 2026** (target date). Chapter 5 is done.\n\n| Chapter | Task status | Target due |\n|---|---|---|\n| Chapter 6: Revise Chapter 6 | In progress | Dec 9 (4 days) |\n| Chapter 7: Finish Chapter 7 draft | In progress | Dec 13 (8 days) |\n| Chapter 8: Draft Chapter 8 | To do | Dec 16 (11 days) |\n\nChapter 7's draft was last updated Nov 28 and still lists \"The closing case study\" under \"Still to write.\" Actual progress beyond these records is unknown.\n\nThe \"Check the figures in Chapter 3\" task is also open, but it has no due date and isn't under the Part II milestone in the records I have, so I can't tell whether it must be done before Part II goes out.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "When is the cabinet install in my kitchen project?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27016,
+					"sentChars": 27016,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Cabinet install",
+						"milestone: Cabinets in",
+						"event: Cabinet delivery window",
+						"task: Countertop template sign-off"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 837,
+					"compressed": false,
+					"answer": "The cabinet install is in the Kitchen Renovation project. Its target date is **December 16, 2026**, 11 days from today.\n\n- **Task:** \"Cabinet install\" is to do, assigned to nobody. It needs two days on site.\n- **Blocker:** It can't start until \"Countertop template sign-off\" is done. That task is blocked and due December 9. It's waiting on Tom Okafor, and you still need to choose between quartz and butcher block. Butcher block is $1,900 cheaper but needs oiling.\n- **Milestone:** \"Cabinets in\" is pending, due December 16.\n- **Delivery:** A \"Cabinet delivery window\" event is set for December 15, 8:00 AM to 12:00 PM.\n\nThose dates are targets. I haven't checked whether the countertop sign-off has moved, so the December 16 install depends on it.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Is that blocked by anything?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27880,
+					"sentChars": 27880,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Cabinet install",
+						"task: Countertop template sign-off",
+						"milestone: Cabinets in",
+						"event: Call with Tom Okafor"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 1657,
+					"compressed": false,
+					"answer": "Yes. \"Cabinet install\" is blocked by **\"Countertop template sign-off\"** (state: blocked, due Dec 9, in Kitchen Renovation › Working kitchen by Jan 15 › Build sequence). The install can't start until that sign-off is done.\n\n- **Why the sign-off is stuck:** It's waiting on Tom Okafor, and you still need to choose between quartz and butcher block. Butcher block is $1,900 cheaper but needs oiling.\n- **Scheduled decision call:** \"Call with Tom Okafor\" is set for Dec 7, 9:00 to 9:30 AM, with notes \"Counter decision and schedule.\"\n\nCorrection to my earlier reply: I listed a \"Cabinet delivery window\" event on Dec 15. That event isn't in the records loaded for this message, so I can't confirm it exists. The only Kitchen Renovation event I have is the Dec 7 call.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "Who do I need to talk to to unblock it?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 2,
+					"trail": [
+						"search_knowledge(query=Tom Okafor)",
+						"get_onto_task_details(task_id=24b7d058-ed22-47dd-a911-89263447882d)"
+					],
+					"refetched": 1,
+					"readChars": 815,
+					"promptChars": 28466,
+					"sentChars": 86374,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Countertop template sign-off",
+						"event: Call with Tom Okafor",
+						"task: Cabinet install"
+					],
+					"placesOpened": ["Kitchen Renovation"],
+					"historyChars": 2469,
+					"compressed": false,
+					"answer": "**Tom Okafor** is the person to talk to. He's the contractor at Okafor Builders and runs the kitchen job. The records show he's waiting on you, not the other way around.\n\n- **Your decision:** Quartz or butcher block. Butcher block is $1,900 cheaper but needs oiling. Once you choose, Tom can template, which clears \"Countertop template sign-off\" and unblocks \"Cabinet install.\"\n- **Scheduled talk:** \"Call with Tom Okafor\" is set for Dec 7, 9:00 to 9:30 AM, with notes \"Counter decision and schedule.\" That call is the natural place to make the choice.\n- **Task assignee:** The sign-off task has no assignee in BuildOS. Its only blocker is the pending decision, with no linked upstream task.\n\nDates are targets. I haven't confirmed whether the Dec 7 call is still on, or whether Tom has a template slot that works with the Dec 16 install.",
+					"stop": "success"
+				},
+				{
+					"turn": 5,
+					"ask": "OK, back to the book. Which of those chapters is due first, and when?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27537,
+					"sentChars": 27537,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Revise Chapter 6",
+						"task: Finish Chapter 7 draft",
+						"task: Draft Chapter 8"
+					],
+					"placesOpened": ["Book: The Quiet Ledger"],
+					"historyChars": 1747,
+					"compressed": true,
+					"answer": "**Revise Chapter 6** is due first, on **Wednesday, Dec 9** (target date). It's in progress.\n\nHere's the order for the other chapter work:\n\n| Due (target) | Task | State |\n|---|---|---|\n| Wed, Dec 9 | Revise Chapter 6 | in progress |\n| Sun, Dec 13 | Finish Chapter 7 draft | in progress |\n| Wed, Dec 16 | Draft Chapter 8 | todo |\n\nAll three sit under the \"Part II drafting\" plan. The \"Part II to editor\" milestone is due **Fri, Dec 18**, so Chapter 8 is due two days before that handoff. \"Check the figures in Chapter 3\" has no due date.\n\nThese dates come from the task records. I haven't checked whether any of the work has actually started beyond what the task states show.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "zero",
+			"conv": "C3",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What's overdue across everything?",
+					"grade": {
+						"hit": 4,
+						"of": 4,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 24255,
+					"sentChars": 24255,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["task: Renew business insurance"],
+					"placesOpened": [
+						"Harbor Coffee Roasters",
+						"Annual Taxes 2026",
+						"Harbor Website Relaunch"
+					],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "Four tasks are overdue across your projects, all in Harbor Coffee Roasters, Harbor Holiday Campaign, and Kitchen Renovation. The overdue counts on the workspace list match.\n\n| Due | Task | Project | Priority | Days overdue |\n|---|---|---|---|---|\n| 2026-12-02 | Pick up the electrical permit | Kitchen Renovation | 1 | 3 |\n| 2026-12-03 | Renew business insurance | Harbor Coffee Roasters | 1 | 2 |\n| 2026-12-04 | Book gift box photographer | Harbor Holiday Campaign | 1 | 1 |\n| 2026-12-04 | Choose backsplash tile | Kitchen Renovation | none | 1 |\n\nAll four are in \"todo\" state. \"Renew business insurance\" is assigned to nobody. I haven't checked assignees on the other three.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "Tell me more about the photographer one: what is it part of, and what's the planned spend for it?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27068,
+					"sentChars": 27068,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 5,
+					"pickedTitles": [
+						"task: Book gift box photographer",
+						"plan: Gift boxes and tasting night",
+						"document: Campaign spend so far",
+						"goal: Sell 300 gift boxes in December",
+						"document: Q4 Budget"
+					],
+					"placesOpened": ["Harbor Holiday Campaign", "Harbor Coffee Roasters"],
+					"historyChars": 728,
+					"compressed": false,
+					"answer": "The photographer task is part of **Harbor Holiday Campaign**, under the goal **\"Sell 300 gift boxes in December\"** (target 2026-12-24) and the plan **\"Gift boxes and tasting night\"**, all within Harbor Coffee Roasters. It is still todo, was due 2026-12-04 (one day overdue), and has no assignee.\n\n**Planned spend for the photographer: $900** (from \"Campaign spend so far,\" updated 2026-11-28).\n\n- **Actual photographer spend:** unknown from the records checked. The campaign doc shows $2,140 spent to date, but only as a venue deposit ($600) and box stock ($1,540), with no photographer line.\n- **Campaign cap:** the Q4 Budget (updated 2026-11-18) caps Holiday Campaign at $6,500 for gift box photography, tasting night, and paid email list rental. The $900 photographer figure sits inside that cap.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "And what is that campaign's spending cap, and how much has been spent so far?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 26785,
+					"sentChars": 26785,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["document: Campaign spend so far", "document: Q4 Budget"],
+					"placesOpened": ["Harbor Holiday Campaign", "Harbor Coffee Roasters"],
+					"historyChars": 1645,
+					"compressed": false,
+					"answer": "The Holiday Campaign is capped at **$6,500**, and **$2,140** has been spent so far, based on records last updated November 28.\n\n- **Spending cap:** $6,500 for the Holiday Campaign, from the Q4 Budget (updated 2026-11-18). The cap covers gift box photography, tasting night, and paid email list rental. The Q4 Budget also says any sub-project over its cap needs sign-off before spending.\n- **Spent to date:** $2,140, from \"Campaign spend so far\" (updated 2026-11-28). That is $600 for the venue deposit and $1,540 for box stock.\n- **Still planned:** $900 photographer, $350 inserts, and $1,200 list rental, which is $2,450 more if all of it goes ahead.\n\nThe records don't say whether the venue deposit and box stock count against the $6,500 cap, since the cap names only photography, tasting night, and list rental. If only the planned items count, the spend would be well under the cap. If everything",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "When was that cap approved?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 3,
+					"trail": [
+						"search_onto_documents(query=approved cap, project_id=1867601c-4185-40b3-a364-ac83cdf5dd45)",
+						"search_all_projects(query=Q4 Budget approved)",
+						"get_onto_document_details(document_id=4d1203ce-e849-43cf-ad92-ac05d8f2c23c)"
+					],
+					"refetched": 0,
+					"readChars": 1574,
+					"promptChars": 27565,
+					"sentChars": 113121,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["document: Q4 Budget"],
+					"placesOpened": ["Harbor Holiday Campaign", "Harbor Coffee Roasters"],
+					"historyChars": 2809,
+					"compressed": false,
+					"answer": "The records don't show when the $6,500 Holiday Campaign cap was approved.\n\n- **Approval of the cap:** Unknown from the records checked. The Q4 Budget doesn't date the cap itself.\n- **Closest record:** The Q4 Budget's summary says \"Total Q4 spend approved on Oct 2.\" That dates approval of total Q4 spend, which may or may not be where the Holiday cap came from. The document doesn't say.\n- **The 2026-11-18 date:** That is when the Q4 Budget was last updated, not when anything was approved.\n- **Who sets the budget:** The Holiday Campaign's START HERE (updated 2026-11-28) says \"Budget is set by the parent project,\" so the cap is owned by Harbor Coffee Roasters.\n\nTo pin it down, check the Harbor Coffee Roasters project for an approval note or a decision entry on the Q4 budget, or ask whoever signed off on the Oct 2 spend.",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "zero",
+			"conv": "C4",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What did we decide about the refund policy for wholesale?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 24658,
+					"sentChars": 24658,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["document: Wholesale terms"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "On Nov 24 the Harbor Wholesale Program's \"Wholesale terms\" document recorded this refund policy:\n\n- **Unopened bags:** refundable within 14 days of delivery.\n- **After 14 days:** account credit only.\n- **Opened bags:** never refunded, but a bad roast is replaced.\n\nThe document was last updated Nov 24 and sits under Harbor Coffee Roasters › Harbor Wholesale Program › Policies.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "What's on for my running this week?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 25256,
+					"sentChars": 25256,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Long run: 8 km",
+						"event: Run club",
+						"event: Run club",
+						"task: Replace running shoes"
+					],
+					"placesOpened": ["Riverside 10K Training"],
+					"historyChars": 454,
+					"compressed": false,
+					"answer": "Your running is in **Riverside 10K Training**. Today is Saturday, Dec 5, and the records I have cover Sunday, Dec 6 and the week after.\n\n**This week**\n- **Sun, Dec 6, 7:30–8:30 AM:** Run club (event).\n- **Sun, Dec 6:** \"Long run: 8 km\" task, due that day, status todo, not assigned to anyone.\n\n**Next week**\n- **Sun, Dec 13, 7:30–8:30 AM:** Run club (event).\n- **Sun, Dec 13:** \"Replace running shoes\" task, due that day, status todo, not assigned to anyone.\n\nThese come from the Riverside 10K Training project's records. Whether you've already run or bought shoes isn't recorded, so the tasks show as todo.\n\n[Open Riverside 10K Training](/projects/7f2fc61c-6657-47a1-a820-0fe22b424d36)",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Anything due for taxes in January?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": ["search_all_projects(query=tax)"],
+					"refetched": 0,
+					"readChars": 1096,
+					"promptChars": 25842,
+					"sentChars": 52780,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"task: Pay Q4 estimated tax",
+						"task: Collect 1099s from podcast sponsors",
+						"task: Total the mileage log"
+					],
+					"placesOpened": ["Annual Taxes 2026"],
+					"historyChars": 1196,
+					"compressed": false,
+					"answer": "Yes, two tax items are due in January 2027, both in **Annual Taxes 2026**:\n\n- **Thu, Jan 15, 2027:** \"Pay Q4 estimated tax.\" Status todo, not assigned to anyone.\n- **Sun, Jan 31, 2027:** \"Collect 1099s from podcast sponsors.\" Status todo, not assigned to anyone.\n\nAlso due before January: \"Total the mileage log\" on Wed, Dec 30, 2026 (todo, not assigned).\n\nThe Annual Taxes project's top goal is to file by March 1. A search across all projects found no other tax tasks. Whether any of these payments or collections have already happened isn't recorded, so their status is unknown beyond todo.\n\n[Open Annual Taxes 2026](/projects/4edd4945-a8d6-4030-a595-45faf551f64d)",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "What's the next newsletter issue, and when is it due?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": ["list_onto_tasks(project_id=c095d659-77d6-43d5-a6da-2922ffdab985)"],
+					"refetched": 0,
+					"readChars": 456,
+					"promptChars": 26213,
+					"sentChars": 52882,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["task: Write issue 41"],
+					"placesOpened": ["Newsletter: Slow Money"],
+					"historyChars": 1918,
+					"compressed": false,
+					"answer": "The next newsletter issue is **issue 41**. It's due **Thu, Dec 10, 2026**.\n\n- **\"Write issue 41\"**: todo, due Dec 10, not assigned to anyone. This is a target date, and the record doesn't show any writing progress.\n- **\"Arrange a newsletter swap\"**: todo, due Dec 17. This isn't an issue, but it's the other open task in the project.\n\nThe project's top goal is to reach 2,000 subscribers.\n\n[Open Newsletter: Slow Money](/projects/c095d659-77d6-43d5-a6da-2922ffdab985)",
+					"stop": "success"
+				}
+			]
+		},
+		{
+			"arm": "zero",
+			"conv": "C5",
+			"turns": [
+				{
+					"turn": 1,
+					"ask": "What are the wholesale payment terms and minimums?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 26565,
+					"sentChars": 26565,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 2,
+					"pickedTitles": ["document: Wholesale terms", "document: December price sheet"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 0,
+					"compressed": false,
+					"answer": "**Minimums**\n- First order: 20 lb minimum\n- Standing orders: from 10 lb per week\n\n**Payment**\n- Net 15\n- Card on file required for the first two orders\n\nSource: the \"Wholesale terms\" document (Harbor Wholesale Program › Policies), last updated 2026-11-24.",
+					"stop": "success"
+				},
+				{
+					"turn": 2,
+					"ask": "What's the 5 lb bag price on the December sheet?",
+					"grade": {
+						"hit": 1,
+						"of": 1,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 26340,
+					"sentChars": 26340,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 1,
+					"pickedTitles": ["document: December price sheet"],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 324,
+					"compressed": false,
+					"answer": "The December price sheet lists the **5 lb bag at $58** (wholesale). It was last updated 2026-11-28 and sits in Harbor Wholesale Program › Policies.",
+					"stop": "success"
+				},
+				{
+					"turn": 3,
+					"ask": "Who are my open leads?",
+					"grade": {
+						"hit": 3,
+						"of": 3,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 27879,
+					"sentChars": 27879,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 5,
+					"pickedTitles": [
+						"document: Lead list",
+						"task: Follow up with Dockside Grocer",
+						"task: Call Cafe Minuet in January",
+						"task: Send revised price sheet to Greenleaf",
+						"goal: Sign 5 wholesale accounts by Jan 31"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 540,
+					"compressed": false,
+					"answer": "The Lead list in Harbor Wholesale Program (updated 2026-11-28) has three leads. It doesn't record a status for each, so \"open\" here means the ones still on the list.\n\n- **Greenleaf Market (Priya Raman):** Wants 5 lb pricing and a standing-order discount. Tasting is Tue, Dec 8, 10:00–11:00 AM. The \"Send revised price sheet to Greenleaf\" task is due Dec 7, priority 1.\n- **Dockside Grocer (Len):** Asked for samples. Quiet since Nov 20. \"Follow up with Dockside Grocer\" is due Dec 10.\n- **Cafe Minuet:** Interested for spring. \"Call Cafe Minuet in January\" is due Jan 6, 2027, and has no assignee.\n\nThe most urgent item is the Greenleaf price sheet, due in two days.",
+					"stop": "success"
+				},
+				{
+					"turn": 4,
+					"ask": "What's on the wholesale calendar next week?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 28338,
+					"sentChars": 28338,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 5,
+					"pickedTitles": [
+						"task: Send revised price sheet to Greenleaf",
+						"event: Greenleaf tasting",
+						"task: Follow up with Dockside Grocer",
+						"event: Wholesale price sheet review",
+						"task: Order 5 lb bags and labels"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1249,
+					"compressed": false,
+					"answer": "Next week is Monday, Dec 7 through Sunday, Dec 13. The Harbor Wholesale Program calendar has two events in that span:\n\n- **Tue, Dec 8, 10:00–11:00 AM: Greenleaf tasting** at Greenleaf Market, back office. It's linked to the \"Send revised price sheet to Greenleaf\" task.\n- **Thu, Dec 10, 2:30–3:15 PM: Wholesale price sheet review.**\n\nThe next event after that is the First county delivery run (dry run), Fri, Dec 18, 8:00–10:00 AM, which is outside next week.\n\nTask deadlines that fall next week (from task records, not calendar events):\n- **Mon, Dec 7:** Send revised price sheet to Greenleaf (priority 1). It's due the day before the tasting.\n- **Thu, Dec 10:** Follow up with Dockside Grocer.\n- **Sat, Dec 12:** Order 5 lb bags and labels (not assigned).\n\nThis covers only this project's calendar. I didn't check your other calendars.",
+					"stop": "success"
+				},
+				{
+					"turn": 5,
+					"ask": "What do I still owe Priya before the tasting?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 1,
+					"trail": [
+						"get_calendar_event_details(event_id=dafe78c4-f860-469e-a603-1d906456b34f)"
+					],
+					"refetched": 1,
+					"readChars": 426,
+					"promptChars": 28860,
+					"sentChars": 58146,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 4,
+					"pickedTitles": [
+						"task: Send revised price sheet to Greenleaf",
+						"task: Follow up with Dockside Grocer",
+						"document: December price sheet",
+						"document: Lead list"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 1820,
+					"compressed": true,
+					"answer": "Before Tuesday's tasting, you owe Priya one thing: the revised price sheet, due Monday, Dec 7.\n\n- **What she asked for:** 5 lb bag pricing and the standing-order discount. The Lead list records the 5 lb request, and the task note adds the discount.\n- **What the December price sheet (updated 2026-11-28) says:** 5 lb bag is $58. The standing-order discount is 6% from the third month.\n- **Task status:** \"Send revised price sheet to Greenleaf\" is still todo, priority 1, assigned to you. The records don't show that it was sent.\n- **Tasting:** Tue, Dec 8, 10:00–11:00 AM at Greenleaf Market, back office. The calendar event has no notes or agenda.\n\nI didn't find any other item owed to Priya in this project's records. The \"Order 5 lb bags and labels\" task is due Dec 12, but it's for your own stock, not for Priya.",
+					"stop": "success"
+				},
+				{
+					"turn": 6,
+					"ask": "Going back to the price we looked at for the big bags: is there a discount on it, and from when does it apply?",
+					"grade": {
+						"hit": 2,
+						"of": 2,
+						"correct": true
+					},
+					"lookups": 0,
+					"trail": [],
+					"refetched": 0,
+					"readChars": 0,
+					"promptChars": 29102,
+					"sentChars": 29102,
+					"carryChars": 0,
+					"carriedFull": 0,
+					"pickedFull": 3,
+					"pickedTitles": [
+						"document: December price sheet",
+						"task: Send revised price sheet to Greenleaf",
+						"document: Wholesale terms"
+					],
+					"placesOpened": ["Harbor Wholesale Program"],
+					"historyChars": 2032,
+					"compressed": true,
+					"answer": "The December price sheet (updated 2026-11-28) lists the 5 lb bag at **$58** wholesale. It also has a **6% standing-order discount from the third month**.\n\n- **Discount:** 6% off for standing-order accounts.\n- **Starts:** from the third month. The sheet doesn't say the third month of what, so I'd read it as the third month of a standing order. Confirm that before you quote it to Priya.\n- **Arithmetic from the sheet:** at 6% off, the 5 lb bag would be about $54.52 from month three ($58 × 0.94). This is my calculation, not a price in the records.\n\nI haven't checked the \"Standing-order contract draft\" document, which may define the discount start more precisely. I can read it if you want.",
+					"stop": "success"
+				}
+			]
+		}
+	]
+}

@@ -21,6 +21,12 @@ Tool surfaces depend only on chat context: `global`, `project` or `project_creat
 nine older profiles (`global_basic`, `project_write_document`, …) that the audit describes no
 longer exist. They were partly chosen by regex over the message.
 
+One deploy flag widens the `global` and `project` surfaces: with
+`AGENTIC_CHAT_REACH_TOOLS_ENABLED=true` on the web (default off), `open_item` (open any id,
+whatever kind it is) and `list_items` (list one kind of thing under any place) are mounted, and
+project chats keep `search_all_projects`. The worker knows both tools either way, so deploy the
+worker first. Jev never trims those three once a turn carries them.
+
 ## Turn lifecycle
 
 ```

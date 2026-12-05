@@ -56,6 +56,32 @@ describe('buildViewerScopeSection in a project', () => {
 		});
 	});
 
+	it('points "my tasks" at the You Are Here list when that list is loaded', () => {
+		const shared = {
+			members: [member(JANE, 'Jane', 'owner', 'admin'), member(ME, 'DJ', 'editor', 'write')],
+			viewer: { actor_id: ME, role_key: 'editor', access: 'write', is_owner: false }
+		};
+		const withList = buildViewerScopeSection(
+			'project',
+			projectData({ ...shared, frame: { assigned_to_viewer: { items: [], total: 0 } } }),
+			'DJ'
+		)!.content;
+		expect(withList).toContain(
+			'"my tasks" means the tasks assigned to DJ, which You Are Here lists under "Assigned to DJ here". Use that list instead of guessing from the task lists.'
+		);
+		// Telling the model to look up what is already listed would contradict the list.
+		expect(withList).not.toContain('check a task');
+		// A frame with no list (a focused task in the same project) changes nothing here.
+		const withoutList = buildViewerScopeSection(
+			'project',
+			projectData({ ...shared, frame: { path: [] } }),
+			'DJ'
+		)!.content;
+		expect(withoutList).toContain(
+			'"my tasks" means tasks assigned to DJ, so check a task\'s assignee before calling it theirs.'
+		);
+	});
+
 	it('tells a view-only member that nothing here can be changed', () => {
 		const section = buildViewerScopeSection(
 			'project',

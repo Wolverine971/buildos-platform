@@ -1148,5 +1148,29 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 		],
 		contexts: ['global', 'project'],
 		category: 'write'
+	},
+	// Reach reads (2026-12-05). Mounted only when the web's AGENTIC_CHAT_REACH_TOOLS_ENABLED
+	// flag is on, so discovery never offers them on its own.
+	open_item: {
+		summary:
+			'Open any one thing by its id, whatever kind it is, with where it sits and what is inside it.',
+		capabilities: [
+			'Works for a project, goal, plan, milestone, task, document, risk, calendar event or knowledge entry',
+			'Returns the chain of parents, and the items directly under a goal, plan or milestone'
+		],
+		contexts: ['global', 'project'],
+		category: 'read',
+		chatDiscovery: 'hidden'
+	},
+	list_items: {
+		summary:
+			'List tasks, documents, goals, plans or milestones under any place, with filters and an exact total.',
+		capabilities: [
+			'Under a project and its sub-projects, a goal, plan, milestone or folder, or everything',
+			'Filter tasks by open, done or overdue, by assigned to me, and by due date; each row says where it sits'
+		],
+		contexts: ['global', 'project'],
+		category: 'search',
+		chatDiscovery: 'hidden'
 	}
 };

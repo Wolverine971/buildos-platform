@@ -46,6 +46,7 @@ import {
 	stewardProjectLabel
 } from './steward-sections';
 import { buildProjectFamilySection } from './project-family-section';
+import { buildYouAreHereSection } from './you-are-here-section';
 import { buildDailyBriefSection } from './daily-brief-section';
 import {
 	buildCalendarViewSection,
@@ -148,6 +149,7 @@ export const LITE_PROMPT_SECTION_ORDER: LitePromptSectionId[] = [
 	'project_start_here',
 	'steward_live_facts',
 	'focus_purpose',
+	'you_are_here',
 	'location_loaded_context',
 	'daily_brief',
 	'calendar_view',
@@ -352,6 +354,12 @@ export function buildLitePromptEnvelope(input: LitePromptInput): LitePromptEnvel
 		input.data,
 		input.userDisplayName
 	);
+	// Where the opened item sits and whose tasks are whose (2026-12-05). Null unless the
+	// loader attached a frame, so a plain chat's prompt is unchanged.
+	const youAreHereSection = buildYouAreHereSection(focus.contextType, input.data, {
+		userDisplayName: input.userDisplayName,
+		timezone: clock.timezone
+	});
 	const currentTimeSection = buildCurrentTimeSection(timeline);
 	const startHereSection = buildProjectStartHereSection(focus, input.data, clock, {
 		steward: Boolean(steward)
@@ -446,6 +454,7 @@ export function buildLitePromptEnvelope(input: LitePromptInput): LitePromptEnvel
 						input.projectCreateWorkflow ?? 'web_compound',
 						Boolean(steward)
 					),
+					...(youAreHereSection ? [youAreHereSection] : []),
 					buildLocationLoadedContextSection(focus, input.data, loadedContextOptions, {
 						timeline,
 						projectDigest,

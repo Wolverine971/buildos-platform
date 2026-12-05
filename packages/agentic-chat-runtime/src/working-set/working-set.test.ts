@@ -4,16 +4,21 @@ import { buildContextFinderEntities, type ContextFinderEntity } from '../context
 import {
 	CARRY_IDLE_TURNS,
 	CARRY_MAX_CHARS,
+	buildTurnWorkingSet,
 	buildTurnWorkingSetV1,
 	buildWorkingSet,
 	carriedBlock,
 	carriedText,
+	planChatCarry,
 	planRehydrate,
 	planTurnCarry,
+	readTurnWorkingSet,
 	readTurnWorkingSetV1,
+	renderChatCarry,
 	renderTurnCarry,
 	type CarryItem,
-	type ReadTrace
+	type ReadTrace,
+	type TurnWorkingSetV2
 } from './working-set';
 
 const item = (over: Partial<CarryItem> = {}): CarryItem => ({
@@ -432,5 +437,392 @@ describe('the next real-chat turn reloads the carry', () => {
 			carriedIn
 		});
 		expect(reread?.carry[0]?.idle).toBe(0);
+	});
+});
+
+// 2026-12-05: the carry belongs to the chat. Each item names its own project, so a chat that
+// looks at two projects, an Everything chat, and a chat that moved all keep their set.
+describe('a finished chat turn, in any chat kind (v2)', () => {
+	const A = 'p-wayne';
+	const B = 'p-9takes';
+	const exec = (toolName: string, payload: unknown, success = true) => ({
+		toolName,
+		arguments: '{}',
+		result: { tool_call_id: 'x', success, result: payload },
+		success
+	});
+	const taskIn = (id: string, projectId?: string) =>
+		exec('get_onto_task_details', {
+			task: { id, title: `Task ${id}`, ...(projectId ? { project_id: projectId } : {}) }
+		});
+
+	it('carries a task the turn opened in another project, under that project', () => {
+		const set = buildTurnWorkingSet({
+			projectId: A,
+			executions: [
+				taskIn('t-a', A),
+				taskIn('t-b', B),
+				exec('read_document_section', {
+					document_id: 'd-b',
+					project_id: B,
+					title: 'Launch notes',
+					found: true,
+					anchor: 'pricing',
+					heading: 'Pricing',
+					total_chars: 900
+				})
+			]
+		});
+		expect(set?.version).toBe(2);
+		expect(set?.carry.map((entry) => [entry.id, entry.project_id])).toEqual([
+			['t-a', A],
+			['t-b', B],
+			['d-b', B]
+		]);
+		// The one-project builder still leaves the other project out, as it always did.
+		expect(
+			buildTurnWorkingSetV1({
+				projectId: A,
+				executions: [taskIn('t-a', A), taskIn('t-b', B)]
+			})?.carry.map((entry) => entry.id)
+		).toEqual(['t-a']);
+	});
+
+	it('gives a row that names no project to the chat’s own project, and never guesses one', () => {
+		expect(
+			buildTurnWorkingSet({ projectId: A, executions: [taskIn('t-bare')] })?.carry.map(
+				(entry) => [entry.id, entry.project_id]
+			)
+		).toEqual([['t-bare', A]]);
+		// An Everything chat has no project of its own: the row is left out.
+		expect(buildTurnWorkingSet({ projectId: null, executions: [taskIn('t-bare')] })).toBeNull();
+		// A section read always says where its document is; without that it is not kept.
+		expect(
+			buildTurnWorkingSet({
+				projectId: A,
+				executions: [
+					exec('read_document_section', {
+						document_id: 'd1',
+						title: 'No project',
+						found: true,
+						anchor: 'a',
+						heading: 'A',
+						total_chars: 10
+					})
+				]
+			})
+		).toBeNull();
+	});
+
+	it('writes a set for an Everything chat from the projects its records name', () => {
+		const set = buildTurnWorkingSet({
+			projectId: null,
+			executions: [
+				taskIn('t-a', A),
+				taskIn('t-b', B),
+				exec('search_onto_tasks', { tasks: [] })
+			]
+		});
+		expect(set?.carry.map((entry) => entry.project_id)).toEqual([A, B]);
+		expect(readTurnWorkingSet(JSON.parse(JSON.stringify(set)))).toEqual(set);
+	});
+
+	it('fades items across projects by the same rule, and keeps each one’s project', () => {
+		const first = buildTurnWorkingSet({ projectId: A, executions: [taskIn('t-b', B)] })!;
+		const second = buildTurnWorkingSet({
+			projectId: A,
+			executions: [taskIn('t-a', A)],
+			carriedIn: first.carry,
+			previousScanned: first.scanned
+		})!;
+		expect(second.carry.map((entry) => [entry.id, entry.project_id, entry.idle])).toEqual([
+			['t-a', A, 0],
+			['t-b', B, 1]
+		]);
+		// Unused for CARRY_IDLE_TURNS turns: no longer carried in full, still named, still B's.
+		const third = buildTurnWorkingSet({
+			projectId: A,
+			executions: [],
+			carriedIn: second.carry.filter((entry) => entry.id === 't-b'),
+			previousScanned: second.scanned
+		})!;
+		expect(third.carry).toEqual([]);
+		expect(third.scanned).toEqual([
+			{ id: 't-b', kind: 'task', title: 'Task t-b', project_id: B }
+		]);
+	});
+
+	it('keeps the same caps as before: 12 items and one text budget for the whole chat', () => {
+		const many = buildTurnWorkingSet({
+			projectId: null,
+			executions: Array.from({ length: 20 }, (_, i) => taskIn(`t${i}`, i % 2 ? A : B))
+		})!;
+		expect(many.carry).toHaveLength(12);
+		const total = many.carry.reduce((sum, entry) => sum + entry.chars, 0);
+		expect(total).toBeLessThanOrEqual(CARRY_MAX_CHARS);
+	});
+});
+
+describe('reading a stored set of either shape', () => {
+	const v1 = {
+		version: 1,
+		project_id: 'p-wayne',
+		carry: [item({ id: 't1', kind: 'task', anchors: [], headings: [], version: null })],
+		scanned: [{ id: 'd9', kind: 'document', title: 'Seen' }],
+		scanned_count: 4
+	};
+
+	it('reads a v1 set as v2, giving its one project to every item', () => {
+		const set = readTurnWorkingSet(JSON.parse(JSON.stringify(v1)));
+		expect(set).toEqual({
+			version: 2,
+			carry: [{ ...v1.carry[0], project_id: 'p-wayne' }],
+			scanned: [{ id: 'd9', kind: 'document', title: 'Seen', project_id: 'p-wayne' }],
+			scanned_count: 4
+		});
+		// The old reader is unchanged: same project only, no project on the items.
+		expect(readTurnWorkingSetV1(v1, 'p-wayne')?.carry[0]).not.toHaveProperty('project_id');
+		expect(readTurnWorkingSetV1(v1, 'p-other')).toBeNull();
+	});
+
+	it('returns null for a malformed set and drops malformed items', () => {
+		for (const bad of [
+			null,
+			undefined,
+			'text',
+			[],
+			{},
+			{ version: 3, carry: [], scanned: [] },
+			{ version: 1, carry: [], scanned: [] },
+			{ version: 1, project_id: '  ', carry: [], scanned: [] }
+		])
+			expect(readTurnWorkingSet(bad)).toBeNull();
+		const set = readTurnWorkingSet({
+			version: 2,
+			carry: [
+				{ id: 't1', kind: 'task', title: 'Kept', project_id: 'p-a', chars: -5, idle: 'x' },
+				{ id: 't2', kind: 'task', title: 'No project' },
+				{ id: 't3', kind: 'spaceship', title: 'Wrong kind', project_id: 'p-a' },
+				{ kind: 'task', title: 'No id', project_id: 'p-a' },
+				{ id: 't1', kind: 'task', title: 'Listed twice', project_id: 'p-b' },
+				'junk'
+			],
+			scanned: [
+				{ id: 't1', kind: 'task', title: 'Already carried', project_id: 'p-a' },
+				{ id: 'd1', kind: 'document', title: 'Seen', project_id: 'p-b' },
+				{ id: 'd2', kind: 'document', title: 'No project' }
+			],
+			scanned_count: 'many'
+		});
+		expect(set?.carry.map((entry) => [entry.id, entry.project_id, entry.idle])).toEqual([
+			['t1', 'p-a', 0]
+		]);
+		expect(set?.carry[0]?.chars).toBeGreaterThan(0);
+		expect(set?.scanned.map((entry) => entry.id)).toEqual(['d1']);
+		expect(set?.scanned_count).toBe(2);
+		// Never more than 12 carried items, whatever was stored.
+		const big = readTurnWorkingSet({
+			version: 2,
+			carry: Array.from({ length: 40 }, (_, i) => ({
+				id: `t${i}`,
+				kind: 'task',
+				title: 'x',
+				project_id: 'p-a'
+			})),
+			scanned: []
+		});
+		expect(big?.carry).toHaveLength(12);
+	});
+});
+
+describe('the next turn reloads a chat’s carry from several projects (v2)', () => {
+	const A = '00000000-0000-4000-8000-0000000000a0';
+	const B = '00000000-0000-4000-8000-0000000000b0';
+	const DOC_A = '00000000-0000-4000-8000-0000000000a1';
+	const TASK_A = '00000000-0000-4000-8000-0000000000a2';
+	const TASK_B = '00000000-0000-4000-8000-0000000000b1';
+	const SEEN_B = '00000000-0000-4000-8000-0000000000b2';
+	const project = (id: string, name: string, rows: Record<string, unknown>) =>
+		buildContextFinderEntities({
+			project: { id, name, description: '' },
+			documents: [],
+			tasks: [],
+			goals: [],
+			plans: [],
+			milestones: [],
+			risks: [],
+			...rows
+		} as never);
+	const inA = project(A, 'School launch', {
+		documents: [
+			{
+				id: DOC_A,
+				title: 'Questions for Mom',
+				type_key: 'document.knowledge',
+				content: '# Questions for Mom\n## Funding\nBudget is $300K.'
+			}
+		],
+		tasks: [{ id: TASK_A, title: 'Call the pastor', state_key: 'todo' }]
+	});
+	const inB = project(B, 'Lease hunt', {
+		tasks: [
+			{ id: TASK_B, title: 'Call the landlord', state_key: 'todo', description: 'Ask rent.' },
+			{ id: SEEN_B, title: 'Tour the site', state_key: 'todo' }
+		]
+	});
+	const funding = inA
+		.find((entity) => entity.id === DOC_A)!
+		.sections.find((section) => section.heading === 'Funding')!.anchor!;
+	const task = (id: string, projectId: string, over: Partial<CarryItem> = {}) => ({
+		...item({ id, kind: 'task', anchors: [], headings: [], version: null, ...over }),
+		project_id: projectId
+	});
+	const set: TurnWorkingSetV2 = {
+		version: 2,
+		carry: [
+			{ ...item({ id: DOC_A, anchors: [funding], version: null }), project_id: A },
+			task(TASK_B, B, { title: 'stale title' })
+		],
+		scanned: [{ id: SEEN_B, kind: 'task', title: 'stale', project_id: B }],
+		scanned_count: 1
+	};
+	const names = new Map([
+		[A, 'School launch'],
+		[B, 'Lease hunt']
+	]);
+	const both = new Map([
+		[A, inA],
+		[B, inB]
+	]);
+
+	it('shows the other project’s task with that project’s name, in a project A chat', () => {
+		const { plan } = planChatCarry({ set, entities: both });
+		const out = renderChatCarry({
+			set,
+			plan,
+			entities: both,
+			projectId: A,
+			projectNames: names
+		});
+		// The chat's own record reads exactly as it always has: no project on its line.
+		expect(out.block).toContain(`--- ↺ document ${DOC_A} · Questions for Mom › Funding\n`);
+		expect(out.block).toContain(
+			`--- ↺ task ${TASK_B} · task Call the landlord · from project "Lease hunt" (project_id ${B})\n`
+		);
+		expect(out.block).toContain('Ask rent.');
+		expect(out.block).not.toContain('stale');
+		expect(out.block).toContain(`task ${SEEN_B} Tour the site (from "Lease hunt")`);
+		expect(out.carryIn).toMatchObject({ version: 2, scanned_count: 1 });
+		expect(out.carryIn.carry.map((entry) => [entry.id, entry.project_id])).toEqual([
+			[DOC_A, A],
+			[TASK_B, B]
+		]);
+		expect(out.carryIn.scanned).toEqual([
+			{ kind: 'task', id: SEEN_B, title: 'Tour the site', project_id: B }
+		]);
+	});
+
+	it('names every record’s project in a chat that has none of its own', () => {
+		const { plan } = planChatCarry({ set, entities: both });
+		const out = renderChatCarry({
+			set,
+			plan,
+			entities: both,
+			projectId: null,
+			projectNames: names
+		});
+		expect(out.block).toContain(`· from project "School launch" (project_id ${A})`);
+		expect(out.block).toContain(`· from project "Lease hunt" (project_id ${B})`);
+	});
+
+	it('writes the same block as before for a set that never left its project', () => {
+		const own: TurnWorkingSetV2 = {
+			version: 2,
+			carry: [
+				{ ...item({ id: DOC_A, anchors: [funding], version: null }), project_id: A },
+				task(TASK_A, A)
+			],
+			scanned: [],
+			scanned_count: 0
+		};
+		const v1 = {
+			version: 1 as const,
+			project_id: A,
+			carry: own.carry,
+			scanned: [],
+			scanned_count: 0
+		};
+		const before = renderTurnCarry({
+			set: v1,
+			plan: planTurnCarry({ set: v1, entities: inA }).plan,
+			entities: inA
+		});
+		const entities = new Map([[A, inA]]);
+		const after = renderChatCarry({
+			set: own,
+			plan: planChatCarry({ set: own, entities }).plan,
+			entities,
+			projectId: A,
+			projectNames: names
+		});
+		expect(after.block).toBe(before.block);
+		expect(after.notes).toEqual(before.notes);
+	});
+
+	it('loads nothing for a project that was not loaded, or an id that sits in another one', () => {
+		// B was not loaded (the user can no longer read it): everything of B's is gone.
+		const onlyA = new Map([[A, inA]]);
+		const lost = planChatCarry({ set, entities: onlyA });
+		expect(lost.plan.gone.map((entry) => entry.id)).toEqual([TASK_B]);
+		const out = renderChatCarry({
+			set,
+			plan: lost.plan,
+			entities: onlyA,
+			projectId: A,
+			projectNames: names
+		});
+		expect(out.block).not.toContain('Lease hunt');
+		expect(out.block).not.toContain(TASK_B);
+		expect(out.block).not.toContain(SEEN_B);
+		expect(out.carryIn.carry.map((entry) => entry.id)).toEqual([DOC_A]);
+		expect(out.carryIn.scanned).toEqual([]);
+
+		// A forged pointer: B's task filed under A, and A's task filed under B. Each id is
+		// looked up only inside the project it names, so neither loads.
+		const forged: TurnWorkingSetV2 = {
+			version: 2,
+			carry: [task(TASK_B, A), task(TASK_A, B)],
+			scanned: [{ id: SEEN_B, kind: 'task', title: 'x', project_id: A }],
+			scanned_count: 1
+		};
+		const plan = planChatCarry({ set: forged, entities: both }).plan;
+		expect(plan.load).toEqual([]);
+		expect(plan.gone.map((entry) => entry.id)).toEqual([TASK_B, TASK_A]);
+		expect(
+			renderChatCarry({
+				set: forged,
+				plan,
+				entities: both,
+				projectId: A,
+				projectNames: names
+			}).block
+		).toBe('');
+	});
+
+	it('shares one text budget across projects', () => {
+		const big = (id: string, projectId: string, idle: number) =>
+			task(id, projectId, { chars: 6_000, idle });
+		const { plan } = planChatCarry({
+			set: {
+				version: 2,
+				carry: [big(TASK_A, A, 1), big(TASK_B, B, 0)],
+				scanned: [],
+				scanned_count: 0
+			},
+			entities: both
+		});
+		// 12,000 chars do not fit in 10,000: the fresher one loads, the other becomes a note.
+		expect(plan.load.map(({ item: entry }) => entry.id)).toEqual([TASK_B]);
+		expect(plan.over.map(({ item: entry }) => entry.id)).toEqual([TASK_A]);
 	});
 });

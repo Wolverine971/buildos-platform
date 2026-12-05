@@ -1,0 +1,176 @@
+{
+	"reads": {
+		"zero": {
+			"n": 36,
+			"correct": "46/46",
+			"follow": 0.67,
+			"zeroLookup": 23,
+			"carryChars": 0,
+			"sent": 46970,
+			"refetched": 5,
+			"perConv": {
+				"C1": 0.3,
+				"C2": 0.5,
+				"C3": 1.3,
+				"C4": 0.7,
+				"C5": 0.6
+			},
+			"byRep": "0.5 / 0.83"
+		},
+		"today": {
+			"n": 36,
+			"correct": "46/46",
+			"follow": 0.67,
+			"zeroLookup": 22,
+			"carryChars": 899,
+			"sent": 47845,
+			"refetched": 1,
+			"perConv": {
+				"C1": 0.3,
+				"C2": 0.5,
+				"C3": 1,
+				"C4": 1,
+				"C5": 0.6
+			},
+			"byRep": "0.72 / 0.61"
+		},
+		"chat": {
+			"n": 36,
+			"correct": "46/46",
+			"follow": 0.53,
+			"zeroLookup": 25,
+			"carryChars": 2089,
+			"sent": 45771,
+			"refetched": 2,
+			"perConv": {
+				"C1": 0.5,
+				"C2": 0.5,
+				"C3": 0,
+				"C4": 0.8,
+				"C5": 0.7
+			},
+			"byRep": "0.56 / 0.5"
+		},
+		"trail": {
+			"n": 36,
+			"correct": "46/46",
+			"follow": 0.64,
+			"zeroLookup": 24,
+			"carryChars": 1045,
+			"sent": 47721,
+			"refetched": 8,
+			"perConv": {
+				"C1": 0.8,
+				"C2": 0.4,
+				"C3": 1.3,
+				"C4": 0.5,
+				"C5": 0.4
+			},
+			"byRep": "0.5 / 0.78"
+		},
+		"ranked": {
+			"n": 36,
+			"correct": "46/46",
+			"follow": 0.42,
+			"zeroLookup": 26,
+			"carryChars": 1154,
+			"sent": 41900,
+			"refetched": 3,
+			"perConv": {
+				"C1": 0.3,
+				"C2": 0.5,
+				"C3": 0.3,
+				"C4": 0.3,
+				"C5": 0.5
+			},
+			"byRep": "0.44 / 0.39"
+		}
+	},
+	"blind": {
+		"zero": {
+			"n": 36,
+			"correct": "46/46",
+			"follow": 1.53,
+			"zeroLookup": 16,
+			"carryChars": 0,
+			"sent": 72165,
+			"refetched": 15,
+			"perConv": {
+				"C1": 1.5,
+				"C2": 2,
+				"C3": 1.7,
+				"C4": 1.2,
+				"C5": 1.3
+			},
+			"byRep": "1.61 / 1.44"
+		},
+		"today": {
+			"n": 36,
+			"correct": "46/46",
+			"follow": 1.22,
+			"zeroLookup": 17,
+			"carryChars": 1028,
+			"sent": 64544,
+			"refetched": 9,
+			"perConv": {
+				"C1": 0.7,
+				"C2": 1.8,
+				"C3": 2.3,
+				"C4": 1.2,
+				"C5": 0.5
+			},
+			"byRep": "1.22 / 1.22"
+		},
+		"chat": {
+			"n": 36,
+			"correct": "46/46",
+			"follow": 0.81,
+			"zeroLookup": 19,
+			"carryChars": 2134,
+			"sent": 54048,
+			"refetched": 6,
+			"perConv": {
+				"C1": 0.8,
+				"C2": 0.6,
+				"C3": 0.8,
+				"C4": 1,
+				"C5": 0.8
+			},
+			"byRep": "0.56 / 1.06"
+		},
+		"trail": {
+			"n": 36,
+			"correct": "46/46",
+			"follow": 0.92,
+			"zeroLookup": 16,
+			"carryChars": 1113,
+			"sent": 56396,
+			"refetched": 22,
+			"perConv": {
+				"C1": 1,
+				"C2": 0.8,
+				"C3": 0.7,
+				"C4": 1,
+				"C5": 1.1
+			},
+			"byRep": "0.83 / 1"
+		},
+		"ranked": {
+			"n": 36,
+			"correct": "46/46",
+			"follow": 0.64,
+			"zeroLookup": 25,
+			"carryChars": 1055,
+			"sent": 47746,
+			"refetched": 8,
+			"perConv": {
+				"C1": 0.2,
+				"C2": 1.1,
+				"C3": 1.2,
+				"C4": 1,
+				"C5": 0
+			},
+			"byRep": "0.83 / 0.44"
+		}
+	}
+}

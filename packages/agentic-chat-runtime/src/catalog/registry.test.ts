@@ -1,5 +1,6 @@
 // packages/agentic-chat-runtime/src/catalog/registry.test.ts
 import { describe, expect, it } from 'vitest';
+import { BUILDOS_AGENT_SUPPORTED_OPS } from '@buildos/shared-types';
 import { AGENTIC_CHAT_TOTAL_TOOL_VOCABULARY, CHAT_TOOL_DEFINITIONS } from './definitions';
 import { TOOL_METADATA } from './metadata';
 import { TOOL_OPERATIONS, buildToolRegistry, getToolDiscoveryPolicyVersion } from './registry';
@@ -81,6 +82,9 @@ const FROZEN_TOOL_OPERATION_ROWS_2026_09_04: readonly string[] = Object.freeze([
 	'list_calendar_events cal.event.list read',
 	'list_corsair_mcp_tools util.corsair_mcp.tools.list read',
 	'list_email_accounts email.accounts.list read',
+	// Added 2026-12-05: reach reads (open any id, list under any place). Chat only; the
+	// ops are not on the outside connector's allowlist. New ops; none moved.
+	'list_items onto.item.list read',
 	'list_onto_documents onto.document.list read',
 	'list_onto_goals onto.goal.list read',
 	'list_onto_milestones onto.milestone.list read',
@@ -94,6 +98,7 @@ const FROZEN_TOOL_OPERATION_ROWS_2026_09_04: readonly string[] = Object.freeze([
 	'list_workspace_suggestions onto.workspace.suggestions.list read',
 	'move_document_in_tree onto.document.tree.move write',
 	'move_onto_task onto.task.move write',
+	'open_item onto.item.get read',
 	// Added 2026-10-17 (tasker 122): proposal cards. Reads that return a card the
 	// user clicks; chat only, with no external op handler. Never `.set`/`.move`.
 	// Added 2026-12-03: rearrange a project's documents on an approve-first card.
@@ -251,6 +256,21 @@ describe('catalog registry versioning', () => {
 			TOOL_METADATA
 		]).toLowerCase();
 		expect(advertised).not.toMatch(/deep[ _-]research/);
+	});
+
+	// 2026-12-05: the reach reads are for BuildOS's own chat. The outside connector offers an
+	// op only when it is on the agent-call allowlist, so neither op may ever be added there
+	// by accident, and discovery (tool_search) does not offer them either.
+	it('keeps the reach reads out of the outside connector and out of discovery', () => {
+		const registry = buildToolRegistry(CHAT_TOOL_DEFINITIONS, TOOL_METADATA);
+		const allowed = new Set<string>(BUILDOS_AGENT_SUPPORTED_OPS);
+		for (const name of ['open_item', 'list_items']) {
+			const entry = registry.byToolName[name]!;
+			expect(entry, name).toMatchObject({ kind: 'read', chat_discoverable: false });
+			expect(allowed.has(entry.op), `${entry.op} must stay chat only`).toBe(false);
+		}
+		expect(registry.byToolName.open_item!.op).toBe('onto.item.get');
+		expect(registry.byToolName.list_items!.op).toBe('onto.item.list');
 	});
 
 	it('rejects an unknown tool name instead of inventing an op for it', () => {

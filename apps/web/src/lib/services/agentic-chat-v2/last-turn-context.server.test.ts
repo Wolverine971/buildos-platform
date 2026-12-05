@@ -1,6 +1,7 @@
 // apps/web/src/lib/services/agentic-chat-v2/last-turn-context.server.test.ts
 import { describe, expect, it, vi } from 'vitest';
-import { LAST_TURN_CONTEXT_BUDGET_CHARS } from './last-turn-context';
+import { LAST_TURN_CONTEXT_BUDGET_CHARS, buildLastTurnContinuityHint } from './last-turn-context';
+import { buildEntityResolutionHint } from './entity-resolution';
 import { loadSessionLastTurnContext } from './last-turn-context.server';
 
 const USER_ID = 'd1000000-0000-4000-8000-000000000001';
@@ -81,6 +82,51 @@ describe('loadSessionLastTurnContext', () => {
 		const result = await load(fake);
 		expect(JSON.stringify(result).length).toBeLessThanOrEqual(LAST_TURN_CONTEXT_BUDGET_CHARS);
 		expect(result?.summary).toBe('Big inventory');
+	});
+
+	// The worker stores what a turn used as `working_set` (pointers) and reads it back itself.
+	// Web never parses it: any shape passes through, and the prompt text built from the packet
+	// is the same with or without it.
+	it('passes a carried working set of any shape through, without it reaching the prompt', async () => {
+		const context = {
+			summary: 'Opened the landlord task',
+			entities: { tasks: [{ id: SESSION_ID, name: 'Call the landlord' }] },
+			context_type: 'global',
+			data_accessed: ['get_onto_task_details'],
+			timestamp: '2026-12-05T04:00:00.000Z'
+		};
+		const item = {
+			id: SESSION_ID,
+			kind: 'task',
+			title: 'Call the landlord',
+			anchors: [],
+			headings: [],
+			version: null,
+			chars: 200,
+			idle: 0
+		};
+		const plain = await load(client({ data: { payload: { context } }, error: null }));
+		for (const working_set of [
+			// The chat-owned shape (2026-12-05): each item names its own project.
+			{
+				version: 2,
+				carry: [{ ...item, project_id: USER_ID }],
+				scanned: [{ id: USER_ID, kind: 'document', title: 'Seen', project_id: SESSION_ID }],
+				scanned_count: 1
+			},
+			// The older one-project shape, and things that are not a set at all.
+			{ version: 1, project_id: USER_ID, carry: [item], scanned: [], scanned_count: 0 },
+			{ version: 99, anything: ['goes'] },
+			'not a set',
+			null
+		]) {
+			const result = await load(
+				client({ data: { payload: { context: { ...context, working_set } } }, error: null })
+			);
+			expect(result).toEqual({ ...context, working_set });
+			expect(buildLastTurnContinuityHint(result)).toBe(buildLastTurnContinuityHint(plain));
+			expect(buildEntityResolutionHint(result)).toBe(buildEntityResolutionHint(plain));
+		}
 	});
 
 	it('returns null when the session has no continuity or the payload is malformed', async () => {

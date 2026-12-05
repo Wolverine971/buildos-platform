@@ -328,6 +328,60 @@ const GATEWAY_SURFACE_DIRECT_TOOLS_BY_PROFILE: Record<
 	project_create: PROJECT_CREATE_DIRECT_TOOL_NAMES
 };
 
+/**
+ * Reach reads (2026-12-05, docs/research/chat-hierarchy-bench-2026-12-05): `open_item` opens
+ * any id whatever its kind, `list_items` lists one kind of thing under any place.
+ *
+ * Off unless the caller passes `reachTools: true`. The catalog reads no environment: the web
+ * reads AGENTIC_CHAT_REACH_TOOLS_ENABLED where it picks a turn's surface (prepare and prewarm,
+ * through the same scaffold config, so prepared prompts agree). The flag exists because the
+ * worker refuses a turn that names a tool it does not know: the worker deploys first and
+ * learns the names, then the web starts sending them. With the option off every list and
+ * surface below is exactly what it was before these tools existed.
+ *
+ * With it on:
+ * - both tools join the global and project surfaces, right after the clarification control;
+ * - `search_all_projects` stays on the project surface too, so a project chat can search
+ *   sideways (it is global-only otherwise);
+ * - project creation is unchanged.
+ */
+export type GatewayReachOptions = {
+	reachTools?: boolean;
+};
+
+export const GATEWAY_REACH_SURFACE_TOOL_NAMES = ['open_item', 'list_items'] as const;
+
+/** Global-only members a project chat keeps when the reach tools are on. */
+const REACH_PROJECT_SIDEWAYS_TOOL_NAMES: ReadonlySet<string> = new Set(['search_all_projects']);
+
+function withReachTools(names: readonly string[]): string[] {
+	const anchor = names.indexOf('request_turn_clarification') + 1;
+	return [...names.slice(0, anchor), ...GATEWAY_REACH_SURFACE_TOOL_NAMES, ...names.slice(anchor)];
+}
+
+const GLOBAL_DIRECT_TOOL_NAME_SET: ReadonlySet<string> = new Set(GLOBAL_DIRECT_TOOL_NAMES);
+
+const GLOBAL_REACH_DIRECT_TOOL_NAMES: readonly string[] = withReachTools(GLOBAL_DIRECT_TOOL_NAMES);
+
+/** The project surface with the sideways search kept in its global position. */
+const PROJECT_REACH_DIRECT_TOOL_NAMES: readonly string[] = withReachTools([
+	...GLOBAL_DIRECT_TOOL_NAMES.filter(
+		(name) => !GLOBAL_ONLY_TOOL_NAMES.has(name) || REACH_PROJECT_SIDEWAYS_TOOL_NAMES.has(name)
+	),
+	...PROJECT_DIRECT_TOOL_NAMES.filter((name) => !GLOBAL_DIRECT_TOOL_NAME_SET.has(name))
+]);
+
+function directToolNamesFor(
+	profileName: GatewaySurfaceProfileName,
+	options: GatewayReachOptions
+): readonly string[] {
+	if (options.reachTools === true) {
+		if (profileName === 'global') return GLOBAL_REACH_DIRECT_TOOL_NAMES;
+		if (profileName === 'project') return PROJECT_REACH_DIRECT_TOOL_NAMES;
+	}
+	return GATEWAY_SURFACE_DIRECT_TOOLS_BY_PROFILE[profileName];
+}
+
 const GATEWAY_TOOL_DEFINITION_MAP = new Map(
 	[
 		DECLARE_READ_ONLY_TURN_TOOL_DEFINITION,
@@ -381,12 +435,13 @@ export function resolveGatewaySurfaceProfileForContextType(
 }
 
 export function getGatewayDirectToolNamesForProfile(
-	profileName: GatewaySurfaceProfileName
+	profileName: GatewaySurfaceProfileName,
+	options: GatewayReachOptions = {}
 ): string[] {
-	return [...GATEWAY_SURFACE_DIRECT_TOOLS_BY_PROFILE[profileName]];
+	return [...directToolNamesFor(profileName, options)];
 }
 
-type GatewaySurfaceOptions = {
+type GatewaySurfaceOptions = GatewayReachOptions & {
 	leanDiscovery?: boolean;
 };
 
@@ -432,7 +487,7 @@ export function getGatewaySurfaceForProfile(
 
 	const names = [
 		...extractToolNamesFromDefinitions(getGatewayDiscoveryTools(options)),
-		...GATEWAY_SURFACE_DIRECT_TOOLS_BY_PROFILE[profileName]
+		...directToolNamesFor(profileName, options)
 	].filter(isGatewayToolEnabled);
 	return materializeGatewayTools([], names).tools;
 }

@@ -27,6 +27,13 @@ import {
 } from './durable-text-validation';
 import { parseToolArguments } from './tool-arguments';
 import {
+	LIST_ITEMS_TOOL_NAME,
+	LIST_ITEMS_UNDER_ERROR,
+	OPEN_ITEM_ID_ERROR,
+	OPEN_ITEM_TOOL_NAME,
+	REACH_EVERYTHING
+} from './reach-tools';
+import {
 	DECLARE_TURN_CONTRACT_TOOL_NAME,
 	REQUEST_TURN_CLARIFICATION_TOOL_NAME,
 	describeDeclaredTurnContractIssues,
@@ -240,6 +247,7 @@ export function validateToolCalls(
 		}
 
 		validateUuidArgs(toolName, args, errors);
+		validateReachToolArgs(toolName, args, errors);
 
 		if (isOntologyDurableWriteTool(toolName)) {
 			for (const error of formatDurableTextViolations(findDurableTextViolations(args))) {
@@ -483,6 +491,37 @@ function validateUpdateToolArgs(
 		!getDocumentUpdateContentCandidate(args)
 	) {
 		errors.push(`update_onto_document ${args.update_strategy} requires non-empty content.`);
+	}
+}
+
+/**
+ * The reach reads take an id of any kind (`id`, `under`), not a `<kind>_id` argument, so the
+ * generic UUID check above does not see them. A name or an invented id is refused here with
+ * text that says where a real id comes from, so the repair round has something to act on.
+ * An id format check only: nothing here reads meaning from text.
+ */
+function validateReachToolArgs(
+	toolName: string,
+	args: Record<string, any>,
+	errors: string[]
+): void {
+	if (toolName === OPEN_ITEM_TOOL_NAME) {
+		const id = typeof args.id === 'string' ? args.id.trim() : '';
+		if (id && !isValidUUID(id) && !errors.includes(OPEN_ITEM_ID_ERROR)) {
+			errors.push(OPEN_ITEM_ID_ERROR);
+		}
+		return;
+	}
+	if (toolName === LIST_ITEMS_TOOL_NAME) {
+		const under = typeof args.under === 'string' ? args.under.trim() : '';
+		if (
+			under &&
+			under.toLowerCase() !== REACH_EVERYTHING &&
+			!isValidUUID(under) &&
+			!errors.includes(LIST_ITEMS_UNDER_ERROR)
+		) {
+			errors.push(LIST_ITEMS_UNDER_ERROR);
+		}
 	}
 }
 

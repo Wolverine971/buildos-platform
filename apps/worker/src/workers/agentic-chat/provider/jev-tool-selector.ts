@@ -77,6 +77,27 @@ const REQUIRED_CONTROLS = new Set([
 	'request_turn_clarification',
 	'cancel_turn_contract'
 ]);
+/**
+ * Reach reads (2026-12-05, docs/research/chat-hierarchy-bench-2026-12-05): open any id, list
+ * one kind under any place. When the web sends them (its AGENTIC_CHAT_REACH_TOOLS_ENABLED
+ * flag), they are never Jev's call, like the controls: they are the way to follow any id the
+ * context or a result names, so trimming one away costs a repair pass. The cross-project
+ * search rides with them, so a turn can always search sideways. A request without a reach
+ * read is selected exactly as before. Tool names only; nothing here reads the message.
+ */
+const REACH_READS: readonly string[] = ['open_item', 'list_items'];
+const REACH_COMPANION_READS: readonly string[] = ['search_all_projects'];
+const NO_TOOL_NAMES: ReadonlySet<string> = new Set();
+
+/** The request's tools that are kept whatever Jev scores, and that Jev is not asked about. */
+export function alwaysKeptReachToolNames(
+	tools: readonly AgenticChatTurnProviderToolV1[]
+): ReadonlySet<string> {
+	const names = new Set(tools.map((t) => t.function.name));
+	if (!REACH_READS.some((name) => names.has(name))) return NO_TOOL_NAMES;
+	return new Set([...REACH_READS, ...REACH_COMPANION_READS].filter((name) => names.has(name)));
+}
+
 const LOOKUPS = ['search_all_projects', 'search_project', 'search_onto_projects'];
 const TASK_READS = ['list_onto_tasks', 'get_onto_task_details', 'search_onto_tasks', ...LOOKUPS];
 const DOCUMENT_READS = [
@@ -109,6 +130,9 @@ const SUPPORTING_TOOLS: Readonly<Record<string, readonly string[]>> = {
 	move_onto_task: [...TASK_READS, 'get_onto_project_details'],
 	get_onto_document_details: ['get_document_outline', 'read_document_section'],
 	get_document_outline: ['read_document_section'],
+	// open_item reads a document the same way get_onto_document_details does: a long one comes
+	// back as a preview whose remaining sections are read with read_document_section.
+	open_item: ['read_document_section'],
 	read_document_section: ['get_document_outline'],
 	create_onto_document: DOCUMENT_READS,
 	// Changing several documents is one approve-first proposal, not many single edits:
@@ -240,11 +264,13 @@ export function selectJevToolDefinitions(
 ): readonly AgenticChatTurnProviderToolV1[] {
 	const available = new Set(tools.map((t) => t.function.name));
 	const pinned = new Set(pinnedToolNames);
+	const alwaysKept = alwaysKeptReachToolNames(tools);
 	const selected = new Set(
 		tools
 			.filter(
 				(t) =>
 					REQUIRED_CONTROLS.has(t.function.name) ||
+					alwaysKept.has(t.function.name) ||
 					pinned.has(t.function.name) ||
 					probabilities[t.function.name]! >= threshold
 			)
@@ -311,7 +337,11 @@ export function buildJevToolSelectionBody(request: AgenticChatTurnProviderReques
 	while (currentIndex >= 0 && conversation[currentIndex]!.role !== 'user') currentIndex--;
 	const current = conversation[currentIndex];
 	if (!current || typeof current.content !== 'string') return null;
-	const candidates = request.tools.filter((t) => !REQUIRED_CONTROLS.has(t.function.name));
+	// Controls and the always-kept reach reads are not Jev's call, so Jev is not asked.
+	const alwaysKept = alwaysKeptReachToolNames(request.tools);
+	const candidates = request.tools.filter(
+		(t) => !REQUIRED_CONTROLS.has(t.function.name) && !alwaysKept.has(t.function.name)
+	);
 	const catalog = candidates.map((t) => ({
 		name: t.function.name,
 		description: TOOL_METADATA[t.function.name]?.summary ?? t.function.description,

@@ -2382,3 +2382,222 @@ describe('web-content flags and guided search payloads', () => {
 		expect(payload.knowledge_explore.entities[0].name).toBe('Person 0');
 	});
 });
+
+// 2026-12-05: open_item returns what the per-kind detail read returns plus where the item
+// sits (and what is inside a goal, plan or milestone). The detail part must be cut by the same
+// rules as the per-kind read, and the two additions must survive that cut.
+describe('reach reads', () => {
+	const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+	const where = {
+		line: 'The Cadre › Courses › SOPs',
+		chain: [
+			{ kind: 'project', id: id(1), title: 'The Cadre' },
+			{ kind: 'project', id: id(2), title: 'Courses' },
+			{ kind: 'folder', id: id(3), title: 'SOPs' }
+		]
+	};
+	const model = (
+		name: string,
+		result: unknown,
+		options: Parameters<typeof buildToolPayloadForModel>[3] = {}
+	) =>
+		buildToolPayloadForModel(toolCall(name), toolResult(result), parseArgs, options) as Record<
+			string,
+			any
+		>;
+	/** The part every tool result carries: the notice, the source and the tool's own name. */
+	const withoutEnvelope = (payload: Record<string, any>) => {
+		const {
+			model_context_notice: _notice,
+			model_context_source: _source,
+			tool_name: _name,
+			record_references: _references,
+			...rest
+		} = payload;
+		return rest;
+	};
+
+	it('cuts a long document opened by id exactly like the document read', () => {
+		const content = Array.from(
+			{ length: 300 },
+			(_, index) => `Plain body line with some detail. ${index + 1}`
+		).join('\n');
+		const details = {
+			message: 'Complete ontology document details loaded.',
+			document: { id: id(9), project_id: id(2), title: 'Refund SOP', content },
+			sections: [{ anchor: 'scope', heading: 'Scope', level: 2, chars: 4_000 }]
+		};
+		const direct = withoutEnvelope(model('get_onto_document_details', details));
+		const opened = model('open_item', { ...details, kind: 'document', where_it_sits: where });
+
+		expect(opened.tool_name).toBe('open_item');
+		expect(opened.kind).toBe('document');
+		expect(opened.where_it_sits).toEqual(where);
+		const { kind: _kind, where_it_sits: _where, ...openedDetails } = withoutEnvelope(opened);
+		expect(openedDetails).toEqual(direct);
+		expect(opened.document.content_truncated).toBe(true);
+		expect(content.startsWith(opened.document.content_preview)).toBe(true);
+		expect(opened.document.next_offset).toBe(opened.document.content_preview.length);
+		expect(opened.message).toContain('one read_document_section call');
+		expect(opened).not.toHaveProperty('payload_truncated');
+	});
+
+	it('returns a short document whole, with where it sits beside it', () => {
+		const content = 'x'.repeat(6_000);
+		const opened = model('open_item', {
+			message: 'Complete ontology document details loaded.',
+			document: { id: id(9), project_id: id(2), title: 'Readme', content },
+			kind: 'document',
+			where_it_sits: where
+		});
+		expect(opened.document.content).toBe(content);
+		expect(opened.document.content_truncated).toBe(false);
+		expect(opened.where_it_sits.line).toBe('The Cadre › Courses › SOPs');
+		expect(opened).not.toHaveProperty('payload_truncated');
+	});
+
+	it('trims a project opened by id like the project read and keeps what is inside a goal', () => {
+		const project = {
+			message: 'Compact ontology project details loaded.',
+			project: { id: id(2), name: 'Courses', description: 'd'.repeat(2_000) },
+			counts: { tasks: 40 },
+			tasks: Array.from({ length: 12 }, (_, index) => ({
+				id: id(100 + index),
+				title: `Task ${index}`,
+				state_key: 'todo',
+				description: 'long '.repeat(200)
+			}))
+		};
+		const direct = withoutEnvelope(model('get_onto_project_details', project));
+		const opened = model('open_item', { ...project, kind: 'project', where_it_sits: where });
+		const { kind: _kind, where_it_sits: _where, ...openedDetails } = withoutEnvelope(opened);
+		expect(openedDetails).toEqual(direct);
+
+		const inside = {
+			total: 3,
+			counts: { milestones: 1, plans: 1, tasks: 1 },
+			milestones: [{ id: id(11), title: 'Beta', state_key: 'pending', due_at: null }],
+			plans: [{ id: id(12), title: 'Record lessons', state_key: 'active' }],
+			tasks: [{ id: id(20), title: 'Outline', state_key: 'done', due_at: null }]
+		};
+		const goal = model('open_item', {
+			goal: { id: id(10), name: 'Launch the course', description: 'g'.repeat(9_000) },
+			message: 'Complete ontology goal details loaded.',
+			kind: 'goal',
+			where_it_sits: where,
+			inside
+		});
+		// The long goal text is cut by the generic rule; the additions are not traded for it.
+		expect(goal.inside).toEqual(inside);
+		expect(goal.where_it_sits).toEqual(where);
+		expect(goal.goal.description.length).toBeLessThan(9_000);
+	});
+
+	it('passes a not-found answer through unchanged', () => {
+		const notFound = {
+			status: 'not_found',
+			found: false,
+			id: id(999),
+			item: null,
+			message: 'Nothing you can open has this id.'
+		};
+		expect(withoutEnvelope(model('open_item', notFound))).toEqual(notFound);
+	});
+
+	it('drops the pointer to list_items where list_items is not callable', () => {
+		const result = {
+			plan: { id: id(12), name: 'Record lessons' },
+			kind: 'plan',
+			where_it_sits: where,
+			inside: {
+				total: 46,
+				tasks: [],
+				notice: 'Showing 40 of 46 items inside. list_items with under set to this id lists the rest.'
+			}
+		};
+		const worker = { hostPolicy: { advertiseMaterializedTools: false } };
+		expect(
+			model('open_item', result, { ...worker, callableToolNames: ['open_item'] }).inside
+				.notice
+		).toBe('Showing 40 of 46 items inside.');
+		expect(
+			model('open_item', result, {
+				...worker,
+				callableToolNames: ['open_item', 'list_items']
+			}).inside.notice
+		).toContain('list_items with under set to this id');
+	});
+
+	const row = (index: number, extra: Record<string, unknown> = {}) => ({
+		kind: 'task',
+		id: id(500 + index),
+		title: `Task number ${index} with an ordinary title`,
+		state_key: 'todo',
+		due_at: '2026-12-10T23:59:59-05:00',
+		project_id: id(2),
+		project_name: 'Courses',
+		where: 'The Cadre › Courses › Launch the course › Record lessons',
+		assigned_to: ['DJ'],
+		...extra
+	});
+
+	it('shows a full default page of list_items rows and links the records', () => {
+		const items = Array.from({ length: 25 }, (_, index) => row(index));
+		const payload = model('list_items', {
+			under: 'Courses',
+			kind: 'task',
+			state: 'open',
+			total: 31,
+			items,
+			notice: 'Showing 25 of 31. Add a filter or raise limit (max 50) to see the rest.'
+		});
+		expect(payload.items).toHaveLength(25);
+		expect(payload).not.toHaveProperty('items_omitted');
+		expect(payload).not.toHaveProperty('payload_truncated');
+		expect(payload).toMatchObject({ under: 'Courses', kind: 'task', state: 'open', total: 31 });
+		// The list says its kind once; rows do not repeat it.
+		const { kind: _kind, ...firstRow } = items[0]!;
+		expect(payload.items[0]).toEqual(firstRow);
+		expect(payload.record_references[0]).toMatchObject({
+			kind: 'task',
+			id: id(500),
+			title: 'Task number 0 with an ordinary title'
+		});
+	});
+
+	it('drops whole rows from the end, and says how many, when 50 long rows do not fit', () => {
+		const items = Array.from({ length: 50 }, (_, index) =>
+			row(index, {
+				title: 'A very long task title '.repeat(20),
+				where: 'A very deep path › '.repeat(30),
+				assigned_to: ['DJ', 'Sam', 'A third person with a long name']
+			})
+		);
+		const payload = model('list_items', {
+			under: 'everything',
+			kind: 'task',
+			total: 50,
+			items
+		});
+		expect(payload.items.length).toBeLessThan(50);
+		expect(payload.items.length).toBeGreaterThan(20);
+		expect(payload.items_omitted).toBe(50 - payload.items.length);
+		expect(payload.total).toBe(50);
+		expect(payload).not.toHaveProperty('payload_truncated');
+		expect(payload.items[0].title.length).toBeLessThanOrEqual(120);
+		expect(payload.items[0].where.length).toBeLessThanOrEqual(160);
+		// Every row that is shown is whole.
+		for (const item of payload.items) {
+			expect(Object.keys(item)).toEqual([
+				'id',
+				'title',
+				'state_key',
+				'due_at',
+				'project_id',
+				'project_name',
+				'where',
+				'assigned_to'
+			]);
+		}
+	});
+});

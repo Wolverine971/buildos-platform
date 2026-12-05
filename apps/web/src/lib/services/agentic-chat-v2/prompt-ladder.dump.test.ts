@@ -19,6 +19,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { buildLitePromptEnvelope } from '$lib/services/agentic-chat-lite/prompt';
 import { loadFastChatPromptContext } from './context-loader';
 import { loadKnowledgeFocusForTurn } from './knowledge-focus.server';
+import { loadAssignedOpenTasks } from '@buildos/agentic-chat-runtime/context';
 import {
 	getGatewayDirectToolNamesForProfile,
 	resolveGatewaySurfaceProfileForContextType
@@ -33,6 +34,10 @@ const SAMPLE_PROJECT_NAME = `${SAMPLE_PREFIX} Spring Launch`;
 const SAMPLE_PERSON_NAME = `${SAMPLE_PREFIX} Sam Lee`;
 // A second project, so the project level can show "the user's other projects".
 const SAMPLE_OTHER_PROJECT_NAME = `${SAMPLE_PREFIX} Side Project`;
+// The focused sample task is filed under this plan, which is under this goal, so the task
+// level can show where the task sits.
+const SAMPLE_GOAL_NAME = '100 beta users';
+const SAMPLE_PLAN_NAME = 'Beta rollout';
 /** Test accounts live on a domain that cannot receive mail (scripts/lib/test-accounts.mjs). */
 const TEST_EMAIL_DOMAIN = '@example.com';
 
@@ -73,6 +78,18 @@ const checks: Partial<Record<LevelKey, (level: LevelDump) => void>> = {
 			level.sections.find((section) => section.id === 'viewer_scope')?.content ?? '',
 			"the project level names the user's other projects"
 		).toContain(SAMPLE_OTHER_PROJECT_NAME);
+	},
+	// A chat opened on one task did not know its goal, its plan or who had it until 2026-12-05.
+	task: (level) => {
+		expect(
+			level.sections.map((section) => section.id),
+			'the task level says where the task sits'
+		).toContain('you_are_here');
+		const here = level.sections.find((section) => section.id === 'you_are_here')?.content ?? '';
+		expect(here, "the task level names the task's goal").toContain(SAMPLE_GOAL_NAME);
+		expect(here, "the task level names the task's plan").toContain(SAMPLE_PLAN_NAME);
+		expect(here, 'the task level says who the task is assigned to').toContain('Assigned to: ');
+		expect(here, 'the task level names the task beside it').toContain('Write the launch post');
 	},
 	// The brief level only exists when the account has a brief, so this runs only then.
 	brief: (level) =>
@@ -164,9 +181,14 @@ describe.runIf(Boolean(OUT))('prompt ladder dump', () => {
 		const now = Date.now();
 		const day = (n: number) => new Date(now + n * 86_400_000).toISOString();
 		// Everything this run adds, recorded the moment it exists. Tasks, the document, the
-		// goal and the membership go away with their project.
+		// goal, the plan and the membership go away with their project. So do the links and
+		// the assignment, but those two are also deleted by project id and read back below.
 		const created = { projectIds: [] as string[], personIds: [] as string[] };
 		const out: LevelDump[] = [];
+		// The sample project has one member, so no level runs the "assigned to you" read a
+		// shared project makes. It is run once here on its own, against the same rows.
+		let assignedToTestAccount: string[] | null = null;
+		let focusTaskId: string | null = null;
 		// New tasks queue background work (a paid model call per task). The samples do not
 		// need it, so it is dropped before a worker picks it up. Not being able to drop it
 		// is logged, not fatal: the samples still have to be deleted.
@@ -252,6 +274,11 @@ describe.runIf(Boolean(OUT))('prompt ladder dump', () => {
 			// Rows come back in no promised order: pick the focused task by its title.
 			const focusTask = tasks.find((task) => task.title === 'Send beta invites');
 			if (!focusTask) throw new Error('create the sample tasks failed: no task came back');
+			focusTaskId = focusTask.id;
+			// A second task under the same plan, so the task level has something beside it.
+			const besideTask = tasks.find((task) => task.title === 'Write the launch post');
+			if (!besideTask)
+				throw new Error('create the sample tasks failed: the second task is missing');
 			const doc = must(
 				'create the sample document',
 				await admin
@@ -266,18 +293,69 @@ describe.runIf(Boolean(OUT))('prompt ladder dump', () => {
 					.select('id, title')
 					.single()
 			);
-			must(
+			const goal = must(
 				'create the sample goal',
 				await admin
 					.from('onto_goals')
 					.insert({
 						project_id: project.id,
-						name: '100 beta users',
+						name: SAMPLE_GOAL_NAME,
 						created_by: ACTOR,
 						target_date: day(40)
 					})
 					.select('id')
 					.single()
+			);
+			const plan = must(
+				'create the sample plan',
+				await admin
+					.from('onto_plans')
+					.insert({
+						project_id: project.id,
+						name: SAMPLE_PLAN_NAME,
+						type_key: 'plan.default',
+						created_by: ACTOR
+					})
+					.select('id')
+					.single()
+			);
+			// The same links the app writes when a plan is filed under a goal and a task under a
+			// plan (resolveContainmentRel in containment-organizer.ts): parent to child.
+			must(
+				'file the sample plan under the goal and two sample tasks under the plan',
+				await admin
+					.from('onto_edges')
+					.insert([
+						{
+							project_id: project.id,
+							src_kind: 'goal',
+							src_id: goal.id,
+							rel: 'has_plan',
+							dst_kind: 'plan',
+							dst_id: plan.id
+						},
+						...[focusTask, besideTask].map((task) => ({
+							project_id: project.id,
+							src_kind: 'plan',
+							src_id: plan.id,
+							rel: 'has_task',
+							dst_kind: 'task',
+							dst_id: task.id
+						}))
+					])
+					.select('id')
+			);
+			must(
+				'assign the focused sample task to the test account',
+				await admin
+					.from('onto_task_assignees')
+					.insert({
+						project_id: project.id,
+						task_id: focusTask.id,
+						assignee_actor_id: ACTOR,
+						assigned_by_actor_id: ACTOR
+					})
+					.select('id')
 			);
 			const person = must(
 				'create the sample person',
@@ -407,6 +485,24 @@ describe.runIf(Boolean(OUT))('prompt ladder dump', () => {
 					sections
 				});
 			}
+
+			let assignedReadError: unknown = null;
+			const assigned = await loadAssignedOpenTasks(
+				asUser,
+				{
+					projectId: project.id,
+					actorId: ACTOR,
+					openTaskStates: ['todo', 'in_progress', 'blocked']
+				},
+				(_stage, error) => {
+					assignedReadError = error;
+				}
+			);
+			if (!assigned)
+				throw new Error(
+					`the "assigned to you" read failed: ${messageOf(assignedReadError ?? 'no rows came back')}`
+				);
+			assignedToTestAccount = assigned.items.map((item) => item.id);
 		} catch (error) {
 			failure = error;
 			failed = true;
@@ -446,6 +542,22 @@ describe.runIf(Boolean(OUT))('prompt ladder dump', () => {
 			removed: await admin.from('knowledge_entities').delete().in('id', created.personIds),
 			still: await admin.from('knowledge_entities').select('id').in('id', created.personIds)
 		}));
+		// Links and assignments carry their project's id. They are removed here by that id and
+		// read back, instead of trusting the project delete to take them along.
+		await removeAndConfirm('onto_edges', created.projectIds, async () => ({
+			removed: await admin.from('onto_edges').delete().in('project_id', created.projectIds),
+			still: await admin.from('onto_edges').select('id').in('project_id', created.projectIds)
+		}));
+		await removeAndConfirm('onto_task_assignees', created.projectIds, async () => ({
+			removed: await admin
+				.from('onto_task_assignees')
+				.delete()
+				.in('project_id', created.projectIds),
+			still: await admin
+				.from('onto_task_assignees')
+				.select('id')
+				.in('project_id', created.projectIds)
+		}));
 		await removeAndConfirm('onto_projects', created.projectIds, async () => ({
 			removed: await admin.from('onto_projects').delete().in('id', created.projectIds),
 			still: await admin.from('onto_projects').select('id').in('id', created.projectIds)
@@ -467,5 +579,10 @@ describe.runIf(Boolean(OUT))('prompt ladder dump', () => {
 			expect(level.tools.length, `the ${level.key} level has tools`).toBeGreaterThan(0);
 			checks[level.key]?.(level);
 		}
+		// The list a shared project shows its member: only the task assigned to the test account.
+		expect(
+			assignedToTestAccount,
+			'the "assigned to you" read returns the one sample task assigned to the test account'
+		).toEqual([focusTaskId]);
 	});
 });

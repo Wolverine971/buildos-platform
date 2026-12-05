@@ -70,7 +70,12 @@ vi.mock('@buildos/shared-agent-ops/gateway/op-execution-gateway', async (origina
 	stageGatewayWriteOp: gatewayStage
 }));
 
-import { checkpointAudience, createSupabaseCheckpointPorts } from './supabaseCheckpointPorts';
+import {
+	type CheckpointToolCallRow,
+	checkpointAudience,
+	createSupabaseCheckpointPorts,
+	turnTouchedProjectIds
+} from './supabaseCheckpointPorts';
 
 const PROJECT_SESSION = {
 	id: 'session-1',
@@ -123,6 +128,8 @@ describe('loadSession', () => {
 		const loaded = await ports.loadSession({ sessionId: 'session-1', userId: 'user-1' });
 		expect(accessible).toHaveBeenCalledWith(expect.anything(), 'user-1', session, 'write');
 		expect(loaded).toMatchObject({ id: 'session-1', projectId: null });
+		// The chat's kind rides along: capture attributes only Everything chats from receipts.
+		expect(loaded).toMatchObject({ contextType: 'project' });
 	});
 });
 
@@ -376,5 +383,308 @@ describe('loadProject decides who can read the documents', () => {
 			ports.saveThinkingLog({ session: PROJECT_SESSION, document: null, content: 'log' })
 		).rejects.toThrow('audience: not loaded');
 		expect(gatewayWrite).not.toHaveBeenCalled();
+	});
+});
+
+// A project chat can read and act in other projects. Capture leaves a turn out of this
+// project's documents when its tool calls touched only other projects' records, so it needs to
+// know which projects each turn touched. That is read off the stored tool calls: ids in
+// structured fields, never words.
+const HOME = '11111111-1111-4111-8111-111111111111';
+const KITCHEN = '22222222-2222-4222-8222-222222222222';
+const GARDEN = '33333333-3333-4333-8333-333333333333';
+
+const call = (
+	tool_name: string,
+	parts: Partial<Omit<CheckpointToolCallRow, 'tool_name'>> = {}
+): CheckpointToolCallRow => ({
+	tool_name,
+	arguments: {},
+	result: null,
+	affected_entities: [],
+	...parts
+});
+
+describe('turnTouchedProjectIds', () => {
+	const touched = (...calls: CheckpointToolCallRow[]) =>
+		turnTouchedProjectIds(calls, HOME).sort();
+
+	it('reads the project off a record the turn opened', () => {
+		expect(
+			touched(
+				call('get_onto_task_details', {
+					arguments: { task_id: 'task-1' },
+					result: {
+						task: { id: 'task-1', title: 'Cabinet install', project_id: KITCHEN }
+					}
+				})
+			)
+		).toEqual([KITCHEN]);
+		expect(
+			touched(
+				call('read_document_section', {
+					result: { document_id: 'doc-1', project_id: KITCHEN, content: 'Body' }
+				})
+			)
+		).toEqual([KITCHEN]);
+	});
+
+	it('reads list, search and open-by-id results too', () => {
+		expect(
+			touched(
+				call('list_items', {
+					arguments: { under: KITCHEN, kind: 'task' },
+					result: {
+						total: 2,
+						items: [
+							{ kind: 'task', id: 'task-1', project_id: KITCHEN },
+							{ kind: 'task', id: 'task-2', project_id: GARDEN }
+						]
+					}
+				})
+			)
+		).toEqual([KITCHEN, GARDEN]);
+		expect(
+			touched(
+				call('open_item', {
+					arguments: { id: 'task-1' },
+					result: {
+						task: { id: 'task-1', project_id: KITCHEN.toUpperCase() },
+						kind: 'task',
+						where_it_sits: { line: 'Kitchen', chain: [] }
+					}
+				})
+			)
+		).toEqual([KITCHEN]);
+		// A project opened by id: the row is the project itself.
+		expect(
+			touched(
+				call('open_item', {
+					arguments: { id: KITCHEN },
+					result: { project: { id: KITCHEN, name: 'Kitchen' }, kind: 'project' }
+				})
+			)
+		).toEqual([KITCHEN]);
+	});
+
+	it('reads the project a call was aimed at, as an object or as stored text', () => {
+		expect(
+			touched(call('list_onto_tasks', { arguments: { project_id: KITCHEN }, result: {} }))
+		).toEqual([KITCHEN]);
+		expect(
+			touched(
+				call('list_onto_tasks', { arguments: JSON.stringify({ project_id: HOME }) }),
+				call('list_onto_tasks', { arguments: 'not json' })
+			)
+		).toEqual([HOME]);
+	});
+
+	// Any structured field that holds exactly this project's id means the turn worked here:
+	// only ever a reason to keep the turn. Text that merely mentions the id does not count.
+	it("finds the chat's own project under any field name, never another project", () => {
+		expect(
+			touched(
+				call('propose_project_parent', {
+					arguments: { project_id: KITCHEN, parent_project_id: HOME.toUpperCase() },
+					result: { card: { parent: { id: HOME, name: 'Book' } } }
+				})
+			)
+		).toEqual([HOME, KITCHEN]);
+		expect(
+			touched(
+				call('propose_move_to_project', {
+					arguments: { document_id: 'doc-1', destination_project_id: GARDEN },
+					result: { card: { destination: { id: GARDEN }, note: `See project ${HOME}` } }
+				})
+			)
+		).toEqual([]);
+	});
+
+	it('reads the project off each saved-change receipt', () => {
+		expect(
+			touched(
+				call('create_onto_task', {
+					arguments: { title: 'Order cabinets' },
+					affected_entities: [
+						{ kind: 'task', id: 'task-9', projectId: KITCHEN, operation: 'created' }
+					]
+				}),
+				call('update_onto_project', {
+					affected_entities: [{ kind: 'project', id: GARDEN, operation: 'updated' }]
+				})
+			)
+		).toEqual([KITCHEN, GARDEN]);
+	});
+
+	it("gives a record that names no project to the chat's own project", () => {
+		// A saved change whose receipt has no project, and an opened record whose row has none.
+		expect(
+			touched(
+				call('delete_onto_task', {
+					affected_entities: [{ kind: 'task', id: 'task-3', operation: 'deleted' }]
+				})
+			)
+		).toEqual([HOME]);
+		expect(
+			touched(
+				call('get_onto_goal_details', {
+					result: { goal: { id: 'goal-1', name: 'Finish the draft' } }
+				})
+			)
+		).toEqual([HOME]);
+	});
+
+	it('reports both projects for a turn that worked in two', () => {
+		expect(
+			touched(
+				call('get_onto_task_details', {
+					result: { task: { id: 'task-1', project_id: KITCHEN } }
+				}),
+				call('update_onto_task', {
+					affected_entities: [{ kind: 'task', id: 'task-2', projectId: HOME }]
+				})
+			)
+		).toEqual([HOME, KITCHEN]);
+	});
+
+	it('is empty when no project record was touched', () => {
+		expect(touched()).toEqual([]);
+		expect(
+			touched(
+				call('web_search', {
+					arguments: { query: 'cabinet install kitchen project' },
+					result: { content_redacted: true, results: [{ url: 'https://example.com' }] }
+				}),
+				call('search_knowledge', { result: { entities: [{ id: 'entity-1' }] } }),
+				// A value that is not an id never counts as a project.
+				call('list_onto_tasks', {
+					arguments: { project_id: 'kitchen' },
+					result: { tasks: [{ id: 'task-1', project_id: '' }] }
+				})
+			)
+		).toEqual([]);
+	});
+});
+
+describe('loadTurnProjects', () => {
+	const SESSION = { id: 'session-1', userId: 'user-1', projectId: HOME, title: 'Plan' };
+	const message = (id: string, role: string) => ({
+		id,
+		role,
+		content: 'When is the cabinet install?',
+		created_at: '2026-12-05T10:00:00.000Z'
+	});
+	const chat = [
+		message('u1', 'user'),
+		message('a1', 'assistant'),
+		message('u2', 'user'),
+		message('a2', 'assistant'),
+		message('u3', 'user')
+	];
+	const turnRows = [
+		{ id: 'turn-1', status: 'completed', user_message_id: 'u1', assistant_message_id: 'a1' },
+		{ id: 'turn-2', status: 'failed', user_message_id: 'u2', assistant_message_id: null },
+		{ id: 'turn-3', status: 'cancelled', user_message_id: 'u3', assistant_message_id: null }
+	];
+	const stored = (turn_run_id: string, row: CheckpointToolCallRow) => ({ turn_run_id, ...row });
+	const load = () =>
+		createSupabaseCheckpointPorts({ completeJson: vi.fn() }).loadTurnProjects!(SESSION, chat);
+
+	it('says what each turn touched, in two reads for the whole batch', async () => {
+		db.rows.chat_turn_runs = { data: turnRows, error: null };
+		db.rows.chat_tool_executions = {
+			data: [
+				stored(
+					'turn-1',
+					call('open_item', { result: { task: { id: 'task-1', project_id: KITCHEN } } })
+				),
+				stored(
+					'turn-2',
+					call('get_onto_task_details', {
+						result: { task: { id: 'task-1', project_id: KITCHEN } }
+					})
+				),
+				stored(
+					'turn-2',
+					call('update_onto_task', {
+						affected_entities: [{ kind: 'task', id: 'task-2', projectId: HOME }]
+					})
+				)
+			],
+			error: null
+		};
+
+		const turns = await load();
+
+		expect(db.tables).toEqual(['chat_turn_runs', 'chat_tool_executions']);
+		expect(turns.map((turn) => ({ ...turn, projectIds: [...turn.projectIds].sort() }))).toEqual(
+			[
+				{ userMessageId: 'u1', assistantMessageId: 'a1', projectIds: [KITCHEN] },
+				{ userMessageId: 'u2', assistantMessageId: null, projectIds: [HOME, KITCHEN] },
+				// A turn with no tool calls touched nothing.
+				{ userMessageId: 'u3', assistantMessageId: null, projectIds: [] }
+			]
+		);
+	});
+
+	it('says nothing about a turn that is still running, so capture keeps it', async () => {
+		db.rows.chat_turn_runs = {
+			data: [turnRows[0], { ...turnRows[1], status: 'running' }],
+			error: null
+		};
+		db.rows.chat_tool_executions = {
+			data: [
+				stored(
+					'turn-2',
+					call('open_item', { result: { task: { id: 'task-1', project_id: KITCHEN } } })
+				)
+			],
+			error: null
+		};
+
+		expect(await load()).toEqual([
+			{ userMessageId: 'u1', assistantMessageId: 'a1', projectIds: [] }
+		]);
+	});
+
+	it('reads nothing when the batch has no user message or no turn', async () => {
+		const ports = createSupabaseCheckpointPorts({ completeJson: vi.fn() });
+		expect(await ports.loadTurnProjects!(SESSION, [message('a1', 'assistant')])).toEqual([]);
+		expect(db.tables).toEqual([]);
+
+		db.rows.chat_turn_runs = { data: [], error: null };
+		expect(await load()).toEqual([]);
+		expect(db.tables).toEqual(['chat_turn_runs']);
+	});
+
+	it.each([
+		['the turns', 'chat_turn_runs'],
+		['the tool calls', 'chat_tool_executions']
+	])('throws when %s cannot be read, so capture keeps every message', async (_name, table) => {
+		db.rows.chat_turn_runs = { data: turnRows, error: null };
+		db.rows.chat_tool_executions = { data: [], error: null };
+		db.rows[table] = { data: null, error: { message: 'statement timeout' } };
+
+		await expect(load()).rejects.toMatchObject({ message: 'statement timeout' });
+	});
+
+	it('says nothing about any turn when the page of tool calls is full', async () => {
+		db.rows.chat_turn_runs = { data: turnRows, error: null };
+		db.rows.chat_tool_executions = {
+			data: Array.from({ length: 300 }, () =>
+				stored(
+					'turn-1',
+					call('open_item', { result: { task: { id: 'task-1', project_id: KITCHEN } } })
+				)
+			),
+			error: null
+		};
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			expect(await load()).toEqual([]);
+			expect(String(warn.mock.calls[0]![0])).toContain('keeping every turn');
+		} finally {
+			warn.mockRestore();
+		}
 	});
 });

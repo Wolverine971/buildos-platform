@@ -44,7 +44,8 @@ import type {
 	LinkedEdge,
 	CalendarViewContext,
 	CalendarViewEvent,
-	ViewerProjectRef
+	ViewerProjectRef,
+	YouAreHereFrame
 } from './context-models';
 import { buildDocStructureSummary, collectDocStructureIds } from './context-models';
 import type { MasterPromptContext } from './prompt-context';
@@ -62,6 +63,13 @@ import {
 import { pickStartHereDocument } from '../tools/start-here-selector';
 import { loadProjectStewardPacket } from './steward-packet';
 import { loadGlobalLayOfTheLand } from './lay-of-the-land';
+import {
+	keepOpenProjectSteps,
+	loadEventFrame,
+	loadProjectFrame,
+	startFocusPlaceLookup,
+	type FrameReport
+} from './you-are-here-frame';
 
 const GLOBAL_CONTEXT_PROJECT_LIMIT = 8;
 const GLOBAL_CONTEXT_GOAL_LIMIT = 2;
@@ -2043,6 +2051,11 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 		}
 	}
 
+	/** The "You Are Here" reads report through the same callback as every other read. */
+	function frameReporter(onError: LoadContextParams['onError']): FrameReport {
+		return (stage, error, metadata) => reportContextLoadError(onError, stage, error, metadata);
+	}
+
 	/**
 	 * One query for the open-task counts of every accessible project
 	 * (turn-executor audit 2026-09-02, Finding 13 / F-02; widened from the eight
@@ -2558,10 +2571,12 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 	async function loadViewerProjects(
 		supabase: SupabaseClient<Database>,
 		userId: string,
-		onError?: LoadContextParams['onError']
+		onError?: LoadContextParams['onError'],
+		/** An actor lookup already under way, so a caller that also needs the id shares it. */
+		actorIdPromise?: Promise<string>
 	): Promise<{ actorId: string; projects: ViewerProjectRef[] } | null> {
 		try {
-			const actorId = await ensureActorId(supabase as any, userId);
+			const actorId = await (actorIdPromise ?? ensureActorId(supabase as any, userId));
 			const summaries = await fetchProjectSummaries(supabase as any, actorId);
 			const projects = summaries
 				// The Workspace is the person's own loose shelf, never an "other project".
@@ -2665,12 +2680,36 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 		supabase: SupabaseClient<Database>,
 		openedEntityId: string | null,
 		onError?: LoadContextParams['onError']
-	): Promise<CalendarViewContext | null> {
+	): Promise<{ view: CalendarViewContext | null; frame: YouAreHereFrame | null }> {
 		const now = Date.now();
 		const windowStart = new Date(now - CALENDAR_VIEW_PAST_HOURS * 60 * 60 * 1000).toISOString();
 		const windowEnd = new Date(now + CALENDAR_VIEW_FUTURE_DAYS * DAY_IN_MS).toISOString();
 		const openedId = isUuid(openedEntityId) ? openedEntityId : null;
-		const [itemsRes, openedRes] = await Promise.all([
+		// A real promise (a query builder sends its request each time it is awaited), so the
+		// frame below can chain off this one read.
+		const openedPromise: Promise<{ data: unknown; error: unknown }> = openedId
+			? Promise.resolve(
+					supabase
+						.from('onto_events')
+						.select(
+							'id, title, start_at, end_at, all_day, project_id, state_key, location, description, owner_entity_type, owner_entity_id'
+						)
+						.eq('id', openedId)
+						.is('deleted_at', null)
+						.maybeSingle()
+				)
+			: Promise.resolve({ data: null, error: null });
+		// Where the opened event sits (its project and the task it was made for). The path lookup
+		// runs beside the two reads below; the task's own line is one read chained off the event.
+		const framePromise: Promise<YouAreHereFrame | null> = openedId
+			? loadEventFrame({
+					supabase,
+					eventId: openedId,
+					opened: openedPromise,
+					report: frameReporter(onError)
+				})
+			: Promise.resolve(null);
+		const [itemsRes, openedRes, frame] = await Promise.all([
 			supabase.rpc('list_calendar_items', {
 				p_start: windowStart,
 				p_end: windowEnd,
@@ -2681,16 +2720,8 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 				// One past the cap, to know whether more exist.
 				p_limit: CALENDAR_VIEW_EVENT_LIMIT + 1
 			}),
-			openedId
-				? supabase
-						.from('onto_events')
-						.select(
-							'id, title, start_at, end_at, all_day, project_id, state_key, location, description'
-						)
-						.eq('id', openedId)
-						.is('deleted_at', null)
-						.maybeSingle()
-				: Promise.resolve({ data: null, error: null })
+			openedPromise,
+			framePromise
 		]);
 		if (itemsRes.error) {
 			reportContextLoadError(onError, 'rpc.calendar_view.items', itemsRes.error, {});
@@ -2722,13 +2753,17 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 						: null
 				}
 			: null;
-		if (itemsRes.error && !opened) return null;
+		if (itemsRes.error && !opened) return { view: null, frame: null };
 		return {
-			window_start: windowStart,
-			window_end: windowEnd,
-			events: events.slice(0, CALENDAR_VIEW_EVENT_LIMIT),
-			truncated: events.length > CALENDAR_VIEW_EVENT_LIMIT,
-			opened_event: opened
+			view: {
+				window_start: windowStart,
+				window_end: windowEnd,
+				events: events.slice(0, CALENDAR_VIEW_EVENT_LIMIT),
+				truncated: events.length > CALENDAR_VIEW_EVENT_LIMIT,
+				opened_event: opened
+			},
+			// Only beside the event it describes.
+			frame: opened ? frame : null
 		};
 	}
 
@@ -3535,7 +3570,7 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 		// event it was opened from. Before 2026-12-04 it loaded only the Workspace id,
 		// so it knew less than Everything chat and nothing about the calendar.
 		if (contextType === 'calendar') {
-			const [everything, calendarView] = await Promise.all([
+			const [everything, calendar] = await Promise.all([
 				loadFastChatPromptContextBody({
 					...params,
 					contextType: 'global',
@@ -3548,13 +3583,15 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 				everything.data && typeof everything.data === 'object'
 					? (everything.data as Record<string, unknown>)
 					: null;
+			const calendarView = calendar.view;
 			if (!everythingData && !calendarView) return { ...baseContext, data: null };
 			return {
 				...baseContext,
 				contextLoadSource: everything.contextLoadSource,
 				data: {
 					...(everythingData ?? {}),
-					...(calendarView ? { calendar_view: calendarView } : {})
+					...(calendarView ? { calendar_view: calendarView } : {}),
+					...(calendarView && calendar.frame ? { frame: calendar.frame } : {})
 				} as MasterPromptContext['data']
 			};
 		}
@@ -3651,7 +3688,18 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 							? { ...builtProjectContext, workspace_project_id: workspaceId }
 							: builtProjectContext;
 					if (projectContext) {
-						const [loadedProjectContext, focusedTable, viewerProjects] =
+						// One actor lookup, shared by the role read and the frame's "assigned
+						// to you" list (both awaiters handle a failure themselves).
+						const actorIdPromise = ensureActorId(supabase as any, userId);
+						actorIdPromise.catch(() => undefined);
+						// The focus counts only when the context read found it in this project. Nothing
+						// about the focused item is read before that: the project read is what
+						// authorizes it (a focus id from another project must cost no query).
+						const focusLoaded =
+							Boolean(focusType && focusEntityId) &&
+							Boolean(rpcPayload.focus_entity_full) &&
+							typeof rpcPayload.focus_entity_full === 'object';
+						const [loadedProjectContext, focusedTable, viewerProjects, loadedFrame] =
 							await Promise.all([
 								attachProjectStartHere(
 									supabase,
@@ -3671,12 +3719,56 @@ export function createFastChatContextLoader({ logger }: FastChatContextLoaderPor
 											params.onError
 										)
 									: Promise.resolve(null),
-								loadViewerProjects(supabase, userId, params.onError)
+								loadViewerProjects(
+									supabase,
+									userId,
+									params.onError,
+									actorIdPromise
+								),
+								loadProjectFrame({
+									supabase,
+									projectId: projectContext.project.id,
+									focusKind: focusLoaded ? focusType : null,
+									focusId: focusLoaded ? focusEntityId : null,
+									focusPlace: focusLoaded
+										? startFocusPlaceLookup(
+												supabase,
+												focusType,
+												focusEntityId,
+												frameReporter(params.onError)
+											)
+										: null,
+									edges: asArray<LinkedEdge>(rpcPayload.linked_edges),
+									linkedEntities:
+										rpcPayload.linked_entities &&
+										typeof rpcPayload.linked_entities === 'object'
+											? rpcPayload.linked_entities
+											: null,
+									members: asArray<ProjectMemberRow>(rpcPayload.members),
+									viewerActorId: actorIdPromise.catch(() => null),
+									openTaskStates: OPEN_TASK_STATE_KEYS,
+									report: frameReporter(params.onError)
+								})
 							]);
-						const projectContextWithStartHere = withProjectViewerScope(
+						const scopedProjectContext = withProjectViewerScope(
 							loadedProjectContext,
 							viewerProjects
 						);
+						// A path names this project, and its parent only when the hierarchy read
+						// (already filtered to what the person can open) returned that parent.
+						const frame = keepOpenProjectSteps(
+							loadedFrame,
+							new Set(
+								[
+									projectContext.project.id,
+									loadedProjectContext.project_family?.parent?.id
+								].filter((id): id is string => typeof id === 'string')
+							)
+						);
+						// Absent when there is nothing to say, so a plain chat's context is unchanged.
+						const projectContextWithStartHere = frame
+							? { ...scopedProjectContext, frame }
+							: scopedProjectContext;
 						const resolvedProjectName =
 							projectContextWithStartHere.project.name ??
 							baseContext.projectName ??

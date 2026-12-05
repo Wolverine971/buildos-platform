@@ -25,6 +25,7 @@ import {
 	runGatewayWriteOp,
 	stageGatewayWriteOp
 } from '@buildos/shared-agent-ops/gateway/op-execution-gateway';
+import { buildTurnWorkingSet } from '@buildos/agentic-chat-runtime/working-set';
 import { ensureActorId } from '@buildos/shared-agent-ops/ontology/ontology-projects.service';
 import {
 	preserveCurrentStartHereManagedRegions,
@@ -67,6 +68,13 @@ const WEB_TOOL_ROWS = 40;
 /** Shared-project knowledge reads (tasker 168) whose stored trace lists granted-value keys. */
 const LENS_TOOL_NAME = 'get_project_knowledge_lens';
 const LENS_TOOL_ROWS = 50;
+/**
+ * Most stored tool calls read to tell which projects a batch's turns touched. A full page may
+ * have cut a turn's calls short, so at this many no turn is left out.
+ */
+const TURN_TOOL_CALL_ROWS = 300;
+/** A turn still queued or running has not made all its tool calls yet, so it is not judged. */
+const FINISHED_TURN_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
 let knowledgeGate: JevClient | null | undefined;
 
@@ -192,6 +200,101 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 	return value && typeof value === 'object' && !Array.isArray(value)
 		? (value as Record<string, unknown>)
 		: null;
+}
+
+/** One successful tool call of a turn, as `chat_tool_executions` stores it. */
+export type CheckpointToolCallRow = {
+	tool_name: string;
+	arguments: unknown;
+	result: unknown;
+	affected_entities: unknown;
+};
+
+const PROJECT_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The projects of the records one turn's tool calls read or changed, from the stored calls
+ * alone: ids in structured fields, never the words of a message or of a result.
+ * - What the turn opened or changed, by the reader the chat's own carry uses
+ *   (`buildTurnWorkingSet`). It gives a record whose row names no project to `homeProjectId`,
+ *   the chat's own project.
+ * - The project each row names (`project_id`, or the id of a `project` row), in a call's
+ *   arguments and in its stored result. This adds list, search and open-by-id results, which
+ *   that reader skips on purpose.
+ * - The chat's own project, when any field of the arguments or the result holds exactly its id
+ *   under any name (the parent a project was put under, the place a folder was moved to).
+ *   Another project is never read off a loosely named field, so this can only keep a turn.
+ * - The project on each saved-change receipt (`affected_entities`). A receipt that names no
+ *   project belongs to the chat's own, by the same rule as the first point.
+ * Empty when the calls touched no project record (a web search, an email read, a note saved
+ * to the person's own knowledge).
+ */
+export function turnTouchedProjectIds(
+	calls: ReadonlyArray<CheckpointToolCallRow>,
+	homeProjectId: string
+): string[] {
+	const home = homeProjectId.toLowerCase();
+	const touched = new Set<string>();
+	const add = (value: unknown) => {
+		if (typeof value === 'string' && PROJECT_ID_SHAPE.test(value.trim()))
+			touched.add(value.trim().toLowerCase());
+	};
+	const carried = buildTurnWorkingSet({
+		projectId: home,
+		executions: calls.map((call) => ({
+			toolName: call.tool_name,
+			arguments: call.arguments,
+			result: call.result,
+			success: true
+		}))
+	});
+	for (const item of [...(carried?.carry ?? []), ...(carried?.scanned ?? [])]) {
+		touched.add(item.project_id.toLowerCase());
+	}
+	// Stored arguments and results are plain JSON from the database: a tree, walked without
+	// recursion. A text value counts only when the whole of it is the chat's own project id.
+	const readRows = (root: unknown) => {
+		const pending: unknown[] = [root];
+		while (pending.length > 0) {
+			const node = pending.pop();
+			if (typeof node === 'string') {
+				if (node.trim().toLowerCase() === home) touched.add(home);
+				continue;
+			}
+			if (Array.isArray(node)) {
+				for (const entry of node) pending.push(entry);
+				continue;
+			}
+			const row = asRecord(node);
+			if (!row) continue;
+			add(row.project_id);
+			add(asRecord(row.project)?.id);
+			for (const child of Object.values(row)) pending.push(child);
+		}
+	};
+	for (const call of calls) {
+		let args: unknown = call.arguments;
+		if (typeof args === 'string') {
+			try {
+				args = JSON.parse(args);
+			} catch {
+				args = null;
+			}
+		}
+		readRows(args);
+		readRows(call.result);
+		for (const raw of Array.isArray(call.affected_entities) ? call.affected_entities : []) {
+			const entity = asRecord(raw);
+			if (!entity || typeof entity.id !== 'string' || !entity.id.trim()) continue;
+			const named =
+				entity.projectId ??
+				entity.project_id ??
+				(entity.kind === 'project' ? entity.id : null);
+			if (typeof named === 'string' && named.trim()) add(named);
+			else touched.add(home);
+		}
+	}
+	return [...touched];
 }
 
 function documentScope(projectId: string): AgentCallScope {
@@ -430,7 +533,9 @@ export function createSupabaseCheckpointPorts(options?: {
 				// service role and writes its thinking log and START HERE (paid model calls), so
 				// it only follows a project the session's owner can edit.
 				projectId: await accessibleSessionProjectId(supabase, data.user_id, data, 'write'),
-				title: data.title?.trim() || data.auto_title?.trim() || null
+				title: data.title?.trim() || data.auto_title?.trim() || null,
+				// Capture attributes only Everything chats from their receipts.
+				contextType: data.context_type ?? null
 			};
 		},
 
@@ -462,6 +567,67 @@ export function createSupabaseCheckpointPorts(options?: {
 					events.data ?? []
 				)
 			);
+		},
+
+		async loadTurnProjects(session, messages) {
+			const userMessageIds = messages
+				.filter((message) => message.role === 'user')
+				.map((message) => message.id);
+			if (userMessageIds.length === 0) return [];
+			// Two reads for the whole batch: the turns behind the user messages, then every
+			// successful tool call of those turns. Both tables outlive the sweep's three-day
+			// window (tool calls are kept at least 30 days).
+			const turns = await supabase
+				.from('chat_turn_runs')
+				.select('id, status, user_message_id, assistant_message_id')
+				.eq('session_id', session.id)
+				.in('user_message_id', userMessageIds);
+			if (turns.error) throw turns.error;
+			const turnRows = (turns.data ?? []).flatMap((turn) =>
+				turn.user_message_id && FINISHED_TURN_STATUSES.has(turn.status)
+					? [
+							{
+								id: turn.id,
+								userMessageId: turn.user_message_id,
+								assistantMessageId: turn.assistant_message_id ?? null
+							}
+						]
+					: []
+			);
+			if (turnRows.length === 0) return [];
+			const calls = await supabase
+				.from('chat_tool_executions')
+				.select('turn_run_id, tool_name, arguments, result, affected_entities')
+				.eq('session_id', session.id)
+				.eq('success', true)
+				.in(
+					'turn_run_id',
+					turnRows.map((turn) => turn.id)
+				)
+				.order('created_at', { ascending: true })
+				.limit(TURN_TOOL_CALL_ROWS);
+			if (calls.error) throw calls.error;
+			const rows = (calls.data ?? []) as Array<
+				CheckpointToolCallRow & { turn_run_id: string | null }
+			>;
+			if (rows.length >= TURN_TOOL_CALL_ROWS) {
+				console.warn(
+					`⚠️ Checkpoint capture read ${rows.length} tool calls for chat ${session.id}, the most it reads; keeping every turn.`
+				);
+				return [];
+			}
+			const callsByTurn = new Map<string, CheckpointToolCallRow[]>();
+			for (const row of rows) {
+				if (!row.turn_run_id) continue;
+				const list = callsByTurn.get(row.turn_run_id) ?? [];
+				list.push(row);
+				callsByTurn.set(row.turn_run_id, list);
+			}
+			return turnRows.map((turn) => ({
+				userMessageId: turn.userMessageId,
+				assistantMessageId: turn.assistantMessageId,
+				projectIds: turnTouchedProjectIds(callsByTurn.get(turn.id) ?? [], session.projectId)
+			}));
 		},
 
 		async loadMessages(session: CheckpointSession) {
@@ -877,6 +1043,7 @@ export function createSupabaseCheckpointPorts(options?: {
 					review_sections: record.review?.sections ?? [],
 					details: {
 						audience: record.audience,
+						left_out_elsewhere: record.leftOutElsewhere,
 						skipped: record.skipped,
 						invariant_violations: record.invariantViolations,
 						dropped_links: record.droppedLinks,

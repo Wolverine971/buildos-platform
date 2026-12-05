@@ -159,13 +159,18 @@ const time = (value: string) => {
  * Keep the request under the byte bound. Everything fits in ordinary projects; above the bound
  * finished tasks go first, then the oldest tasks, then the oldest documents. The dropped count
  * is disclosed as unchecked, never silently treated as irrelevant.
+ *
+ * `keepIds` are never dropped: records the chat was opened on (the task a calendar event
+ * belongs to) stay among the ones ranked however large the project is. They get the same
+ * question as every other record, so a request that already fits is unchanged.
  */
 export function capContextFinderCandidates(
 	project: ContextFinderProjectV1['project'],
 	entities: readonly ContextFinderEntity[],
 	message: string,
 	maxBytes: number = CONTEXT_FINDER_RANK_LIMITS.maxRequestBytes,
-	askBroad = false
+	askBroad = false,
+	keepIds?: ReadonlySet<string>
 ): { entities: ContextFinderEntity[]; unchecked: number } {
 	const bytes = (list: readonly ContextFinderEntity[]) =>
 		new TextEncoder().encode(
@@ -179,7 +184,9 @@ export function capContextFinderCandidates(
 		const tier = done ? 0 : entity.kind === 'task' ? 1 : entity.kind === 'document' ? 2 : 3;
 		return [tier, time(entity.version)] as const;
 	};
-	const dropOrder = [...entities].sort((a, b) => {
+	const dropOrder = (
+		keepIds?.size ? entities.filter((entity) => !keepIds.has(entity.id)) : [...entities]
+	).sort((a, b) => {
 		const [ta, va] = rank(a);
 		const [tb, vb] = rank(b);
 		return ta - tb || va - vb || a.ref.localeCompare(b.ref);
@@ -268,6 +275,8 @@ export async function rankProjectContext(input: {
 	now?: () => number;
 	/** Ask the off-ramp question in the entity stage (project chat). */
 	askBroad?: boolean;
+	/** Records the byte bound never drops (see capContextFinderCandidates). */
+	keepIds?: ReadonlySet<string>;
 }): Promise<ContextFinderRankingV1> {
 	const now = input.now ?? (() => performance.now());
 	const startedAt = now();
@@ -277,7 +286,8 @@ export async function rankProjectContext(input: {
 		input.entities,
 		input.message,
 		undefined,
-		input.askBroad === true
+		input.askBroad === true,
+		input.keepIds
 	);
 	const stages: ContextFinderRankStageV1[] = [];
 	let broadP: number | null = null;

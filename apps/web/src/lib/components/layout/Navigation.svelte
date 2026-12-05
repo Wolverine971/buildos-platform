@@ -4,7 +4,6 @@
 	import { page } from '$app/state';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { getReaderChatContext } from './reader-chat-context';
-	import type { AutoInitProjectConfig } from '$lib/components/agent/agent-chat-shell-router.svelte';
 	import { createChatResumeLinkHandler } from './agent-chat-resume-link';
 	import {
 		getChatUrlSessionId,
@@ -75,6 +74,14 @@
 		preloadAgentChatModal
 	} from '$lib/components/agent/load-agent-chat-modal';
 	import { OPEN_CONTEXT_CHAT_EVENT } from '$lib/components/agent/open-context-chat';
+	import {
+		launchPropsForView,
+		parkedChatMatchesLaunch,
+		readChatAddress,
+		type ChatAddress,
+		type ChatLaunch
+	} from '$lib/components/agent/chat-address';
+	import { logOntologyClientError } from '$lib/utils/ontology-client-logger';
 
 	type Props = {
 		user: any | null;
@@ -121,14 +128,8 @@
 	let loadedInboxUserId = '';
 	let proposalReadyFingerprint = '';
 	let hasProposalReadySnapshot = false;
-	type ChatLaunchContext = {
-		contextType: ChatContextType;
-		entityId?: string;
-		initialProjectFocus?: ProjectFocus;
-		autoInitProject?: AutoInitProjectConfig;
-	};
 	// Launch props belong to this chat even if the page changes while it is minimized.
-	let chatLaunch = $state.raw<ChatLaunchContext>({ contextType: 'global' });
+	let chatLaunch = $state.raw<ChatLaunch>({ contextType: 'global' });
 	let chatInitialSessionId = $state<string | null>(null);
 	let chatInitialBrainDumpContext = $state<AgentBrainDumpContext | null>(null);
 	let chatInitialDraft = $state<string | null>(null);
@@ -177,7 +178,7 @@
 			projectName: projectName || 'Project'
 		};
 	});
-	const projectChat = $derived.by((): ChatLaunchContext => {
+	const projectChat = $derived.by((): ChatLaunch => {
 		const card = readerChat.readProject?.();
 		const onProjectPage = page.route.id?.startsWith('/projects/[id]') && !page.error;
 		const projectId = card?.id ?? (onProjectPage ? page.params.id : undefined);
@@ -497,6 +498,9 @@
 	 * a stack card first — nothing is lost, it resumes from the DB.
 	 */
 	async function ensureFreshChatSurface(): Promise<void> {
+		// A chat is being opened some other way: a lookup still in flight no longer decides.
+		chatAddressLookup?.abort();
+		chatAddressLookup = null;
 		if (!showChatModal && parkedChat === null) return;
 		agentChatModalRef?.hardParkAndClose();
 		showChatModal = false;
@@ -563,9 +567,99 @@
 		return page.route.id !== '/projects' || parkedFocus === null;
 	}
 
-	async function handleOpenChat() {
+	// How long a chat button waits to learn what its id is before the page's own chat opens.
+	const CHAT_ADDRESS_LOOKUP_MS = 4000;
+	// The lookup in flight. A newer chat button press replaces it.
+	let chatAddressLookup: AbortController | null = null;
+
+	/**
+	 * What chat an address opens. A view needs no lookup. An id is looked up (what it is, which
+	 * project it sits in); 'fallback' means it is unknown, not readable or the lookup failed,
+	 * and 'superseded' means another chat button was pressed meanwhile.
+	 */
+	async function launchForChatAddress(
+		address: ChatAddress
+	): Promise<ChatLaunch | 'fallback' | 'superseded'> {
+		chatAddressLookup?.abort();
+		chatAddressLookup = null;
+		if ('view' in address) return launchPropsForView(address.view);
+
+		const controller = new AbortController();
+		chatAddressLookup = controller;
+		const timer = setTimeout(() => controller.abort(), CHAT_ADDRESS_LOOKUP_MS);
+		const query = new URLSearchParams({ id: address.id });
+		if (address.kind) query.set('kind', address.kind);
+		const endpoint = `/api/agent/v2/address?${query}`;
+		// The window's code loads beside the lookup, so it is ready when the answer lands.
+		void loadAgentChatModal().catch(() => undefined);
+		let status: number | null = null;
+		try {
+			const response = await fetch(endpoint, { signal: controller.signal });
+			status = response.status;
+			const result = await response.json().catch(() => null);
+			const launch = result?.data?.launch as ChatLaunch | undefined;
+			if (!response.ok || !result?.success || typeof launch?.contextType !== 'string') {
+				throw new Error(result?.error || `Chat address lookup failed (${status})`);
+			}
+			return chatAddressLookup === controller ? launch : 'superseded';
+		} catch (error) {
+			if (chatAddressLookup !== controller) return 'superseded';
+			void logOntologyClientError(error, {
+				endpoint: '/api/agent/v2/address',
+				method: 'GET',
+				operation: 'chat_address_lookup',
+				entityType: address.kind,
+				entityId: address.id,
+				metadata: { status, timedOut: controller.signal.aborted, route: page.route.id }
+			});
+			return 'fallback';
+		} finally {
+			clearTimeout(timer);
+			if (chatAddressLookup === controller) chatAddressLookup = null;
+		}
+	}
+
+	/** Open the chat a button asked for by address. The same chat, if parked, comes back. */
+	async function openChatLaunch(launch: ChatLaunch) {
+		if (
+			parkedChat &&
+			parkedChatMatchesLaunch(
+				// An earlier chat brought back from History was not opened by these launch props.
+				{ focus: parkedChat.focus, launch: chatInitialSessionId ? null : chatLaunch },
+				launch
+			)
+		) {
+			parkedChat = null;
+			showChatModal = true;
+			return;
+		}
+		// Any other chat (open or parked) goes to the stack so this one starts clean.
+		await ensureFreshChatSurface();
+		chatInitialSessionId = null;
+		chatInitialBrainDumpContext = null;
+		chatInitialDraft = launch.initialDraft ?? null;
+		chatInitialSkillId = null;
+		chatLaunch = launch;
+		showChatModal = true;
+	}
+
+	async function handleOpenChat(event?: Event) {
 		closeAllMenus();
-		const launch: ChatLaunchContext = taskFocus
+		const address = readChatAddress((event as CustomEvent<unknown> | undefined)?.detail);
+		if (address) {
+			const answer = await launchForChatAddress(address);
+			if (answer === 'superseded') return;
+			if (answer !== 'fallback') {
+				await openChatLaunch(answer);
+				return;
+			}
+			// Unknown id or a failed lookup: open the chat about what the page shows, as below.
+		} else {
+			// The page's own chat was asked for: it wins over a lookup still in flight.
+			chatAddressLookup?.abort();
+			chatAddressLookup = null;
+		}
+		const launch: ChatLaunch = taskFocus
 			? { contextType: 'global', initialProjectFocus: taskFocus }
 			: projectChat;
 		if (parkedChat) {
@@ -839,6 +933,7 @@
 		return () => {
 			cancelAiInboxModalPreload();
 			cancelAgentChatModalPreload();
+			chatAddressLookup?.abort();
 			themeObserver.disconnect();
 			document.removeEventListener('keydown', handleKeydown);
 			document.removeEventListener('click', handleClickOutside);
@@ -1658,6 +1753,7 @@
 			initialChatSessionId={chatInitialSessionId}
 			initialBrainDumpContext={chatInitialBrainDumpContext}
 			initialProjectFocus={chatLaunch.initialProjectFocus}
+			initialKnowledgeFocus={chatLaunch.initialKnowledgeFocus}
 			initialDraft={chatInitialDraft}
 			initialSkillId={chatInitialSkillId}
 			onClose={handleChatClose}

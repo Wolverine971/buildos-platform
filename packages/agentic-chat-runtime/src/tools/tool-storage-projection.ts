@@ -75,6 +75,12 @@ export const AGENTIC_CHAT_TOOL_STORAGE_CLASSES_V1: Readonly<
 	propose_workspace_project: 'workspace',
 	propose_move_to_project: 'workspace',
 	list_workspace_suggestions: 'workspace',
+	// Reach reads (2026-12-05). list_items returns BuildOS rows only. open_item returns what
+	// the per-kind detail read returns; for a calendar event it opens only a BuildOS event row
+	// (an id found in onto_events, `source: 'ontology'`), never a Google-only event, which
+	// is the same case get_calendar_event_details already keeps.
+	open_item: 'workspace',
+	list_items: 'workspace',
 	// The user's own knowledge graph rows (their contacts, research, cited facts).
 	search_knowledge: 'workspace',
 	get_knowledge_entity: 'workspace',

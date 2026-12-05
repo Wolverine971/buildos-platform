@@ -23,6 +23,13 @@ export type FastChatScaffoldConfig = {
 		domainSensing: boolean;
 		skillPreload: boolean;
 		leanDiscovery: boolean;
+		/**
+		 * AGENTIC_CHAT_REACH_TOOLS_ENABLED: mount open_item and list_items (and keep the
+		 * cross-project search in project chats). Off unless the value is exactly 'true', so
+		 * the worker can deploy and learn the names before the web sends them. Prepare and
+		 * prewarm both read it from here, so prepared prompts agree with live turns.
+		 */
+		reachTools: boolean;
 	};
 	recovery: {
 		softForcedSynthesis: boolean;
@@ -34,6 +41,7 @@ export type FastChatScaffoldConfig = {
 export type FastChatScaffoldEnvironment = {
 	leanDiscovery?: string;
 	autonomousRecovery?: string;
+	reachTools?: string;
 };
 
 const VARIANT_IDS = new Set<string>(FASTCHAT_SCAFFOLD_VARIANT_IDS);
@@ -75,7 +83,8 @@ export function resolveFastChatScaffoldConfig(
 		routing: {
 			domainSensing: true,
 			skillPreload: true,
-			leanDiscovery: parseBooleanFlag(environment.leanDiscovery, true)
+			leanDiscovery: parseBooleanFlag(environment.leanDiscovery, true),
+			reachTools: environment.reachTools?.trim().toLowerCase() === 'true'
 		},
 		recovery: {
 			softForcedSynthesis: true,
@@ -126,6 +135,7 @@ export function resolveFastChatScaffoldConfigFromEnv(
 ): FastChatScaffoldConfig {
 	return resolveFastChatScaffoldConfig(env.FASTCHAT_EVAL_SCAFFOLD_VARIANT, {
 		leanDiscovery: env.FASTCHAT_LEAN_DISCOVERY,
-		autonomousRecovery: env.FASTCHAT_ENABLE_AUTONOMOUS_RECOVERY
+		autonomousRecovery: env.FASTCHAT_ENABLE_AUTONOMOUS_RECOVERY,
+		reachTools: env.AGENTIC_CHAT_REACH_TOOLS_ENABLED
 	});
 }

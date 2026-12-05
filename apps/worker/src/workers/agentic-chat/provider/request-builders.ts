@@ -35,6 +35,7 @@ import {
 	readKnowledgeSelectionSection
 } from '@buildos/shared-agent-ops/knowledge';
 import { collectLoadedEntityIds } from './review/grounded-ids';
+import { doorAnchorsFromContextPayload } from './chat-door-anchors';
 import type { AgenticChatWorkerExecutionInputV1 } from '../turn/execution-input';
 import type { AgenticChatProviderMutationCapabilitiesV1 } from '../mutations/tool-catalog';
 import {
@@ -433,6 +434,11 @@ export function buildBaseProviderRequest(
 	);
 	const projectId = nullableString(context.projectId, 'context project id');
 	const entityId = nullableString(context.entityId, 'context entity id');
+	// A calendar or daily brief chat: what it was opened on (structured context data).
+	const doorAnchors = doorAnchorsFromContextPayload(
+		contextType,
+		input.artifact.prepared.contextPayload
+	);
 	const chatParentId = projectChatParentId(contextType, projectId, entityId);
 	const children = projectChatChildren(
 		contextType,
@@ -514,6 +520,7 @@ export function buildBaseProviderRequest(
 			...(toolSelectionPins.length > 0 ? { toolSelectionPins } : {}),
 			...(focusedTableId ? { focusedTableId } : {}),
 			...(workspaceProjectId ? { workspaceProjectId } : {}),
+			...(doorAnchors ? { doorAnchors } : {}),
 			...(liveVisionEnabled && currentTurn?.liveVision?.requested
 				? {
 						liveVisionRequest: {

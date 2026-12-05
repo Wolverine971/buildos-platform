@@ -16,6 +16,7 @@
 import type { ChatContextType } from '@buildos/shared-types';
 import { estimateTokensFromText } from '$lib/services/agentic-chat-v2/context-usage';
 import type { LitePromptSection } from './types';
+import { assignedToViewerLabel, hasAssignedToViewerList } from './you-are-here-section';
 
 const NAME_MAX_CHARS = 60;
 const OTHER_PROJECT_LINE_LIMIT = 12;
@@ -109,7 +110,7 @@ export function readProjectViewer(data: unknown): {
 	};
 }
 
-function projectViewerLines(data: Row, name: string): string[] {
+function projectViewerLines(data: Row, name: string, contextType: ChatContextType): string[] {
 	const viewer = readProjectViewer(data);
 	if (!viewer) return [];
 	const members = rows(data.members);
@@ -137,8 +138,13 @@ function projectViewerLines(data: Row, name: string): string[] {
 			`- ${name} is ${viewer.roleKey === 'editor' ? 'an editor' : 'a member'} of this project and can add and change things. ${ownerName ? `${ownerName} owns it.` : 'Someone else owns it.'}`
 		);
 	}
+	// When You Are Here lists this person's own open tasks, point at that list. Before
+	// 2026-12-05 assignees were not loaded, so the model was told to check each one.
+	const mine = hasAssignedToViewerList(contextType, data)
+		? `"my tasks" means the tasks assigned to ${name}, which You Are Here lists under "${assignedToViewerLabel(name)}". Use that list instead of guessing from the task lists.`
+		: `"my tasks" means tasks assigned to ${name}, so check a task's assignee before calling it theirs.`;
 	lines.push(
-		`- Everything saved in this project (tasks, documents, START HERE) is visible to every member. The loaded task lists include teammates' work: "my tasks" means tasks assigned to ${name}, so check a task's assignee before calling it theirs.`,
+		`- Everything saved in this project (tasks, documents, START HERE) is visible to every member. The loaded task lists include teammates' work: ${mine}`,
 		"- Automatic saving is narrower in a shared project: nothing from this chat is copied into the Thinking log, and START HERE learns only from the owner's chats. When the user wants something kept for the team, write it where they ask."
 	);
 	return lines;
@@ -187,7 +193,7 @@ export function buildViewerScopeSection(
 	const acrossProjects = contextType === 'global' || contextType === 'calendar';
 	if (!inProject && !acrossProjects) return null;
 
-	const roleLines = inProject ? projectViewerLines(data, name) : [];
+	const roleLines = inProject ? projectViewerLines(data, name, contextType) : [];
 	const otherLines = inProject ? otherProjectsLines(data) : [];
 	const sharedLines = acrossProjects ? sharedProjectsLines(data, name) : [];
 	const blocks = [roleLines, otherLines, sharedLines].filter((block) => block.length > 0);

@@ -184,9 +184,10 @@ type AgenticChatBaseConfig = {
 	 */
 	contextFinderChatUserIds?: string[] | 'all';
 	/**
-	 * AGENTIC_CHAT_CARRY_USER_IDS (tasker 153): users whose project-chat follow-ups start with
-	 * what the last turn used, already loaded ("Carried from last turn"). Ids, or 'all' (`*`);
-	 * empty carries for nobody. Needs the context finder on for the same users.
+	 * AGENTIC_CHAT_CARRY_USER_IDS (tasker 153): users whose follow-ups, in a project chat or
+	 * an Everything chat, start with what the chat's last turns used, already loaded ("Carried
+	 * from last turn"). Ids, or 'all' (`*`); empty carries for nobody. Needs the context
+	 * finder on for the same users.
 	 */
 	carryUserIds?: string[] | 'all';
 	liveVisionEnabled: boolean;

@@ -2,7 +2,9 @@
 import { parseContextSelectionEventV1 } from '@buildos/shared-types';
 import { describe, expect, it } from 'vitest';
 import {
+	GLOBAL_CAPTURE_CONTEXT_TYPES,
 	attributeGlobalTurns,
+	attributesFromReceipts,
 	globalCaptureUserIds,
 	receiptsForMessages
 } from '../src/workers/chat/checkpoint/globalAttribution';
@@ -103,6 +105,27 @@ describe('receiptsForMessages', () => {
 		);
 		expect(receipts[0]!.projects[0]!.id).toBe(REDLINE);
 		expect(receipts.slice(1)).toEqual([null, null]);
+	});
+});
+
+// 2026-12-05: calendar and daily brief chats run the Everything finder, so their turns carry
+// receipts. Capture still attributes Everything chats only.
+describe('attributesFromReceipts', () => {
+	it('lets only Everything chats be filed under a project from their receipts', () => {
+		expect([...GLOBAL_CAPTURE_CONTEXT_TYPES].sort()).toEqual(['general', 'global']);
+		expect(attributesFromReceipts('global')).toBe(true);
+		expect(attributesFromReceipts('general')).toBe(true);
+		for (const contextType of [
+			'calendar',
+			'daily_brief',
+			'project',
+			'project_create',
+			'',
+			null
+		])
+			expect(attributesFromReceipts(contextType)).toBe(false);
+		// A caller that does not say the kind is the Everything chat it always was.
+		expect(attributesFromReceipts(undefined)).toBe(true);
 	});
 });
 

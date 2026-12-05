@@ -25,7 +25,6 @@ import {
 	contextEvidenceItemLines,
 	contextEvidenceReadTools,
 	contextEvidenceSummaryLines,
-	contextRecordReadTools,
 	findProjectContext,
 	loadContextFinderPlanText,
 	loadContextFinderProject,
@@ -35,15 +34,20 @@ import {
 	startHereIds,
 	unavailableContextEvidence
 } from '@buildos/agentic-chat-runtime/context-finder';
-import {
-	type CarryItem,
-	type TurnWorkingSetV1,
-	planTurnCarry,
-	readTurnWorkingSetV1,
-	renderTurnCarry
-} from '@buildos/agentic-chat-runtime/working-set';
+import type { CarryItem, TurnWorkingSetV2 } from '@buildos/agentic-chat-runtime/working-set';
 import { runWithAbortableDeadline, throwIfAborted } from '../shared/abortable-deadline';
 import { stableUuidFromSeed } from '../shared/identity-hash';
+import {
+	CHAT_CONTEXT_FINDER_CARRY_READ_MS,
+	type ChatCarryOption,
+	type ChatTurnCarry,
+	carryReadTools,
+	loadCarryElsewhere,
+	planCarriedSet,
+	readStoredCarry,
+	renderCarriedSet,
+	withinMs
+} from './chat-carry';
 import type { AgenticChatProviderStepV1, AgenticChatTurnProviderRequestV1 } from './contracts';
 import type { ChatContextParent, ChatContextParentLoader } from './chat-context-parent';
 
@@ -102,11 +106,9 @@ export const CHAT_CONTEXT_FINDER_JEV_TIMEOUT_MS = 1_500;
 export const CHAT_CONTEXT_FINDER_HEDGE_MS = 700;
 const MAX_CHIPS = 30;
 const MAX_PARENT_CHIPS = 8;
-/**
- * The carry read (one indexed row) gets this long, counted from the start of the turn's finder
- * work, so a slow read costs this turn its carry and never the rest of the finder's deadline.
- */
-export const CHAT_CONTEXT_FINDER_CARRY_READ_MS = 1_200;
+// The carry's own types and limits live in chat-carry.ts; these names stay importable here.
+export { CHAT_CONTEXT_FINDER_CARRY_READ_MS };
+export type { ChatContextFinderWorkingSetLoader, ChatTurnCarry } from './chat-carry';
 /**
  * The cleanup set and the user's timezone load beside the ranking; a broad turn waits at
  * most this much longer for them, then goes out with what it has.
@@ -128,35 +130,6 @@ export type ChatContextParentFinding = { parent: ChatContextParent; evidence: Co
 export type ChatContextFinderCleanupLoader = (projectId: string) => Promise<unknown>;
 /** The user's IANA timezone (`users.timezone`), or null. */
 export type ChatContextFinderTimezoneLoader = (userId: string) => Promise<string | null>;
-/** The session's latest `last_turn_context.working_set` (tasker 153), or null. */
-export type ChatContextFinderWorkingSetLoader = (input: {
-	sessionId: string;
-	userId: string;
-}) => Promise<unknown>;
-
-/**
- * What the turn carried in from the last one: loaded items, the set for the finalizer, and how
- * many records the block names without loading (shown as notes, not chips).
- */
-export type ChatTurnCarry = {
-	loaded: CarryItem[];
-	carryIn: TurnWorkingSetV1;
-	notes?: { changed: number; notLoaded: number };
-};
-
-/** The value, or null after `ms`. Never rejects. */
-function withinMs<T>(work: Promise<T>, ms: number): Promise<T | null> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	return Promise.race([
-		work.catch(() => null),
-		new Promise<null>((resolve) => {
-			timer = setTimeout(() => resolve(null), ms);
-		})
-	]).finally(() => {
-		if (timer) clearTimeout(timer);
-	});
-}
-
 export class ChatContextFinder implements AgenticChatContextFinderPort {
 	constructor(
 		private readonly options: {
@@ -177,12 +150,7 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 			 * Carry (tasker 153): users whose follow-ups start with what the last turn used,
 			 * already loaded. Ids or 'all'; absent or empty carries for nobody.
 			 */
-			carry?: {
-				userIds: readonly string[] | 'all';
-				load: ChatContextFinderWorkingSetLoader;
-				/** Limit for the carry read; defaults to CHAT_CONTEXT_FINDER_CARRY_READ_MS. */
-				readMs?: number;
-			};
+			carry?: ChatCarryOption;
 			deadlineMs?: number;
 			jevTimeoutMs?: number;
 			now?: () => number;
@@ -265,23 +233,51 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 			).finally(() => signal.removeEventListener('abort', stopParent));
 			parentWork.catch(() => undefined);
 			try {
+				// Carried records that sit in other projects: access re-checked, then read by id,
+				// beside this project's own load. A set with none of them reads nothing here.
+				const elsewhereWork =
+					priorSet && carryOption
+						? priorSet.then((stored) =>
+								loadCarryElsewhere({
+									set: readStoredCarry(stored),
+									homeProjectId: projectId,
+									userId: request.userId,
+									client: this.options.client,
+									projectAccess: carryOption.projectAccess,
+									signal,
+									limitMs: carryOption.elsewhereMs
+								})
+							)
+						: null;
+				elsewhereWork?.catch(() => undefined);
 				const project = await loadContextFinderProject(
 					this.options.client,
 					projectId,
 					signal
 				);
-				// Last turn's working set: ids checked against this project's index, text reloaded
-				// from the database (never trusted from the stored set), loaded beside the ranking.
-				const set = priorSet ? readTurnWorkingSetV1(await priorSet, projectId) : null;
+				// Last turn's working set: ids checked against the index of the project each one
+				// names, text reloaded from the database (never trusted from the stored set),
+				// loaded beside the ranking.
+				const set = priorSet ? readStoredCarry(await priorSet) : null;
 				const carryEntities = set ? buildContextFinderEntities(project) : null;
 				const carryPlan =
-					set && carryEntities ? planTurnCarry({ set, entities: carryEntities }) : null;
+					set && carryEntities && elsewhereWork
+						? planCarriedSet({
+								set,
+								homeProjectId: projectId,
+								homeEntities: carryEntities,
+								elsewhere: await elsewhereWork
+							})
+						: null;
 				// Carried records are already in the prompt whole; don't rank them again. A carried
 				// document holds only the sections read before, so it stays rankable: a follow-up
 				// about another part of it still gets its card and flags.
+				// Records carried from another project were never in this ranking to begin with.
 				const carriedIds = new Set(
 					(carryPlan?.plan.load ?? [])
-						.filter(({ item }) => item.kind !== 'document')
+						.filter(
+							({ item }) => item.kind !== 'document' && item.project_id === projectId
+						)
 						.map(({ item }) => item.id)
 				);
 				const carryText =
@@ -295,9 +291,7 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 							})
 						: null;
 				const finishCarry = async () =>
-					set && carryPlan && carryText
-						? renderTurnCarry({ set, plan: carryPlan.plan, entities: await carryText })
-						: null;
+					carryPlan && carryText ? renderCarriedSet(carryPlan, await carryText) : null;
 				// Started once the project is in, beside the ranking, so a broad request rarely
 				// waits for them; both are dropped when the request turns out to be specific.
 				const cleanup = this.options.loadCleanup
@@ -377,7 +371,7 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 		// The set the finalizer fades. When the finder missed its deadline or failed, or the
 		// carry could not be rendered, last turn's set passes through unchanged: a slow turn
 		// must not erase what the conversation was working from.
-		let carryIn: TurnWorkingSetV1 | null = null;
+		let carryIn: TurnWorkingSetV2 | null = null;
 		let parentFound: ChatContextParentFinding | null = null;
 		if (outcome.ok) {
 			parentFound =
@@ -386,22 +380,30 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 			plan = result.plan;
 			snapshot = outcome.value.snapshot;
 			const carry = outcome.value.carry;
-			if (carry?.block) carried = carry;
+			if (carry?.carried.block) carried = carry.carried;
 			if (carry) carryIn = carry.carryIn;
 			// A picked document whose sections are carried says so on its card.
 			evidence = markCarriedDocuments(
 				result.evidence,
-				carriedDocumentSections(carried?.loaded ?? [])
+				carriedDocumentSections(
+					(carried?.loaded ?? []).filter((item) => item.project_id === projectId)
+				)
 			);
 		} else evidence = unavailableContextEvidence(null);
-		if (!carryIn && priorSet) carryIn = readTurnWorkingSetV1(await priorSet, projectId);
+		if (!carryIn && priorSet) carryIn = readStoredCarry(await priorSet);
 
 		const reviewRecords: ContextFinderRecordRef[] = [];
 		const recordRef = ({ kind, id, title }: ContextFinderRecordRef) =>
 			reviewRecords.push({ kind, id, title, project_id: projectId });
 		if (carried) {
-			for (const row of carried.carryIn.carry) recordRef(row);
-			for (const row of carried.carryIn.scanned) recordRef(row);
+			// Each carried record links to the project it sits in.
+			for (const row of [...carried.carryIn.carry, ...carried.carryIn.scanned])
+				reviewRecords.push({
+					kind: row.kind,
+					id: row.id,
+					title: row.title,
+					project_id: row.project_id
+				});
 		}
 		for (const row of snapshot?.records ?? []) recordRef(row);
 		const selected = evidence.status === 'selected';
@@ -497,20 +499,6 @@ function carriedDocumentSections(
 					: 'whole'
 			])
 	);
-}
-
-/**
- * Readers for what the carry block names: loaded documents (the agent may want another
- * section) and every record listed as changed or not loaded ("read it if you need it").
- */
-function carryReadTools(carried: ChatTurnCarry): string[] {
-	const loadedIds = new Set(carried.loaded.map((item) => item.id));
-	const kinds = new Set([
-		...carried.loaded.filter((item) => item.kind === 'document').map((item) => item.kind),
-		...carried.carryIn.carry.filter((item) => !loadedIds.has(item.id)).map((item) => item.kind),
-		...carried.carryIn.scanned.map((item) => item.kind)
-	]);
-	return [...kinds].flatMap((kind) => [...contextRecordReadTools(kind)]);
 }
 
 /**
@@ -666,7 +654,7 @@ export function buildContextSelectionPayload(input: {
 	 * The set the finalizer fades. Defaults to `carried.carryIn`; set on its own when the carry
 	 * did not render (finder deadline or failure), so last turn's set is not erased.
 	 */
-	carryIn?: TurnWorkingSetV1 | null;
+	carryIn?: TurnWorkingSetV2 | null;
 	/** Size and hash of the exact text added to the prompt. */
 	injection?: { chars: number; sha256: string } | null;
 	/** The parent project's picks, shown as chips that name the parent's project. */
@@ -691,7 +679,9 @@ export function buildContextSelectionPayload(input: {
 				...item.headings,
 				...(also?.sections ?? []).filter((heading) => !item.headings.includes(heading))
 			],
-			carried: true
+			carried: true,
+			// A record carried in from another project says which one; the chat's own stay bare.
+			...(item.project_id !== request.projectId ? { project_id: item.project_id } : {})
 		};
 	});
 	const carriedIds = new Set(carriedChips.map((chip) => chip.id));
@@ -711,6 +701,12 @@ export function buildContextSelectionPayload(input: {
 	];
 	const notes = input.carried?.notes;
 	const carryIn = input.carryIn ?? input.carried?.carryIn ?? null;
+	const namedProjects = [
+		...(input.parent ? [{ id: input.parent.parent.id, name: input.parent.parent.name }] : []),
+		...[...(input.carried?.projects ?? [])]
+			.filter(([id]) => id !== input.parent?.parent.id)
+			.map(([id, name]) => ({ id, name }))
+	].map((project) => ({ ...project, p: null, hop2: 'ran' }));
 	return {
 		type: 'context_selection',
 		version: 1,
@@ -724,20 +720,10 @@ export function buildContextSelectionPayload(input: {
 		client_turn_id: request.clientTurnId,
 		turn_run_id: request.turnRunId,
 		project_id: request.projectId,
-		// Names the parent for its chips' card. Global turns list their projects here too;
-		// a project chat's readers only take names from it.
-		...(input.parent
-			? {
-					projects: [
-						{
-							id: input.parent.parent.id,
-							name: input.parent.parent.name,
-							p: null,
-							hop2: 'ran'
-						}
-					]
-				}
-			: {}),
+		// Names the parent for its chips' card, and the other projects carried records sit in.
+		// Global turns list their projects here too; a project chat's readers only take names
+		// from it.
+		...(namedProjects.length ? { projects: namedProjects } : {}),
 		items,
 		// Picks only: carried items are counted apart, never inside `full`.
 		counts: {

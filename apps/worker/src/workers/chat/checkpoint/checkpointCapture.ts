@@ -25,6 +25,12 @@
 // documents are not. With teammates on the project there is no thinking log entry for
 // anyone, and START HERE is fed only by the owner's chats. A teammate's chat writes nothing
 // to the documents and costs no document model calls. Knowledge is private, so it still runs.
+//
+// Turns that worked somewhere else (2026-12-05): a project chat can read and act in other
+// projects without moving there. A turn whose tool calls touched only other projects' records
+// is not filed under this project: its messages are left out of both document prompts. This is
+// decided from what the tool calls touched, never from the words. The watermark still moves
+// past those messages, and they are filed nowhere else yet.
 import {
 	START_HERE_AUTHORED_SECTION_NAMES,
 	START_HERE_SECTION_MAX_CHARS,
@@ -64,6 +70,7 @@ import {
 	prependThinkingLogEntry
 } from '@buildos/shared-agent-ops/ontology/thinking-log';
 import type { ChatKnowledgeReceipt } from './knowledgeCapture';
+import { attributesFromReceipts } from './globalAttribution';
 
 export type CheckpointTrigger = 'threshold' | 'idle' | 'close' | 'backfill' | 'manual';
 
@@ -72,6 +79,12 @@ export type CheckpointSession = {
 	userId: string;
 	projectId: string | null;
 	title: string | null;
+	/**
+	 * The chat's kind (`chat_sessions.context_type`). Only Everything chats are attributed to
+	 * a project from their turns' receipts (globalAttribution.ts); absent means the caller
+	 * predates the field.
+	 */
+	contextType?: string | null;
 };
 
 export type CheckpointDocument = { id: string; content: string; updatedAt: string | null };
@@ -104,6 +117,20 @@ export type CheckpointProjectSkip = { audience: 'shared_teammate' };
  */
 export type CheckpointProjectUnknown = { audience: 'unknown' };
 
+/**
+ * What one turn of the chat touched, read off its stored tool calls (never off its words).
+ */
+export type CheckpointTurnProjects = {
+	userMessageId: string;
+	/** The reply the turn stored, when the turn names one. */
+	assistantMessageId: string | null;
+	/**
+	 * The projects of the records the turn's tool calls read or changed. Empty when the turn
+	 * touched no record.
+	 */
+	projectIds: string[];
+};
+
 export type PendingStartHereReview = {
 	/** Unreviewed START HERE proposals for the project; all are replaced by a new one. */
 	runIds: string[];
@@ -120,6 +147,8 @@ export type CheckpointRecord = {
 	throughMessageId: string;
 	throughMessageAt: string;
 	userMessageCount: number;
+	/** New messages kept out of the documents because their turn worked only in other projects. */
+	leftOutElsewhere: number;
 	/** Who could read the project's documents when this ran; null when no project was loaded. */
 	audience: CheckpointAudience | null;
 	thinkingLog: { documentId: string; entry: string; passageCount: number } | null;
@@ -152,6 +181,15 @@ export type CheckpointCapturePorts = {
 		priorMessages: PromptMessage[];
 		savedChanges: PromptSavedChange[];
 	}>;
+	/**
+	 * Project chats only: what each turn behind these messages touched. A turn missing from the
+	 * answer is kept, and so is every turn when this is absent or throws: a turn is left out
+	 * only on positive evidence that it worked somewhere else.
+	 */
+	loadTurnProjects?(
+		session: CheckpointSession & { projectId: string },
+		messages: readonly PromptMessage[]
+	): Promise<CheckpointTurnProjects[]>;
 	/**
 	 * The project and who can read its documents, or null when it is gone. Covers project
 	 * chats and global chats attributed to a project alike.
@@ -321,6 +359,94 @@ function recentLogHeadings(content: string | null | undefined): string[] {
 		.map((match) => match[1] ?? '');
 }
 
+/**
+ * The messages of every turn that worked only in other projects: the turn touched at least one
+ * record, and none of the records it touched is in this project. A turn that touched nothing,
+ * or touched this project at all, is not in the answer.
+ *
+ * A left-out turn takes its user message and its reply with it. The reply is the message the
+ * turn names; when it names none, it is the assistant messages that follow the user message,
+ * up to the next user message.
+ */
+export function messagesOfTurnsElsewhere(params: {
+	projectId: string;
+	/** The chat's messages in order, oldest first. */
+	messages: readonly PromptMessage[];
+	turns: readonly CheckpointTurnProjects[];
+}): Set<string> {
+	const home = params.projectId.toLowerCase();
+	// A retried turn can have more than one row for the same user message: they count together.
+	const byUserMessage = new Map<string, { projects: Set<string>; replies: Set<string> }>();
+	for (const turn of params.turns) {
+		const entry = byUserMessage.get(turn.userMessageId) ?? {
+			projects: new Set<string>(),
+			replies: new Set<string>()
+		};
+		for (const id of turn.projectIds) entry.projects.add(id.toLowerCase());
+		if (turn.assistantMessageId) entry.replies.add(turn.assistantMessageId);
+		byUserMessage.set(turn.userMessageId, entry);
+	}
+	const leftOut = new Set<string>();
+	for (const [userMessageId, turn] of byUserMessage) {
+		if (turn.projects.size === 0 || turn.projects.has(home)) continue;
+		leftOut.add(userMessageId);
+		if (turn.replies.size > 0) {
+			for (const id of turn.replies) leftOut.add(id);
+			continue;
+		}
+		const at = params.messages.findIndex((message) => message.id === userMessageId);
+		for (let next = at + 1; at >= 0 && next < params.messages.length; next++) {
+			const message = params.messages[next]!;
+			if (message.role === 'user') break;
+			leftOut.add(message.id);
+		}
+	}
+	return leftOut;
+}
+
+/**
+ * What a project chat's capture may file under its own project: the loaded messages without
+ * the turns that worked only in other projects, and the saved changes without the records that
+ * sit in another project. If what the turns touched cannot be read, every message is kept.
+ */
+async function filedUnderThisProject(
+	ports: CheckpointCapturePorts,
+	session: CheckpointSession & { projectId: string },
+	loaded: {
+		newMessages: PromptMessage[];
+		priorMessages: PromptMessage[];
+		savedChanges: PromptSavedChange[];
+	}
+): Promise<typeof loaded> {
+	const home = session.projectId.toLowerCase();
+	// A record saved into another project is not this project's news, whichever turn saved it.
+	const savedChanges = loaded.savedChanges.filter(
+		(change) => !change.projectId || change.projectId.toLowerCase() === home
+	);
+	let leftOut = new Set<string>();
+	if (ports.loadTurnProjects) {
+		const messages = [...loaded.priorMessages, ...loaded.newMessages];
+		try {
+			leftOut = messagesOfTurnsElsewhere({
+				projectId: session.projectId,
+				messages,
+				turns: await ports.loadTurnProjects(session, messages)
+			});
+		} catch (error) {
+			console.warn(
+				`⚠️ Checkpoint capture could not read what the turns of chat ${session.id} touched; keeping every message:`,
+				error instanceof Error ? error.message : error
+			);
+		}
+	}
+	const kept = (message: PromptMessage) => !leftOut.has(message.id);
+	return {
+		newMessages: loaded.newMessages.filter(kept),
+		priorMessages: loaded.priorMessages.filter(kept),
+		savedChanges
+	};
+}
+
 export async function runChatCheckpointCapture(
 	ports: CheckpointCapturePorts,
 	input: { sessionId: string; userId: string; trigger: CheckpointTrigger; now?: Date }
@@ -348,6 +474,7 @@ export async function runChatCheckpointCapture(
 		throughMessageId: last.id,
 		throughMessageAt: last.created_at,
 		userMessageCount: userMessages.length,
+		leftOutElsewhere: 0,
 		audience: null,
 		thinkingLog: null,
 		startHere: null,
@@ -374,9 +501,12 @@ export async function runChatCheckpointCapture(
 		await ports.finishCheckpoint(record);
 	};
 	// A global chat feeds a project only when its new turns were clearly about that one project.
+	// Calendar and daily brief chats carry the same receipts but are never attributed.
 	const projectId =
 		session.projectId ??
-		(userMessages.length && ports.attributeProject
+		(userMessages.length &&
+		ports.attributeProject &&
+		attributesFromReceipts(session.contextType)
 			? await ports.attributeProject(session, userMessages)
 			: null);
 	record.projectId = projectId;
@@ -385,6 +515,26 @@ export async function runChatCheckpointCapture(
 		return { status: record.status === 'captured' ? 'captured' : 'noop', record };
 	}
 	const projectSession = { ...session, projectId };
+	// A project chat files only the turns that worked here. An Everything chat has no project
+	// of its own (its batch was attributed as a whole above), so nothing is left out of it.
+	const filed = session.projectId
+		? await filedUnderThisProject(ports, projectSession, {
+				newMessages,
+				priorMessages,
+				savedChanges
+			})
+		: { newMessages, priorMessages, savedChanges };
+	record.leftOutElsewhere = newMessages.length - filed.newMessages.length;
+	const filedIds = new Set(filed.newMessages.map((message) => message.id));
+	const filedUserMessages = userMessages.filter((message) => filedIds.has(message.id));
+	if (filedUserMessages.length === 0) {
+		// Every turn with user words worked somewhere else: nothing is filed here. No project
+		// read, no document model call, no write. finish() still saves private knowledge (it
+		// belongs to the person, not to a project) and moves the watermark past these
+		// messages, the same way a teammate's chat is skipped below.
+		await finish();
+		return { status: record.status === 'captured' ? 'captured' : 'noop', record };
+	}
 	const project = await ports.loadProject(projectSession);
 	if (!project) {
 		// The project may be hard-deleted while its session still points at it; that id
@@ -459,7 +609,7 @@ export async function runChatCheckpointCapture(
 					userPrompt: buildThinkingLogPrompt({
 						projectName: project.name,
 						recentEntryHeadings: recentLogHeadings(project.thinkingLog?.content),
-						newMessages,
+						newMessages: filed.newMessages,
 						stamp
 					}),
 					userId: session.userId,
@@ -478,9 +628,9 @@ export async function runChatCheckpointCapture(
 				missingStandardSections,
 				outsideText: outsideSectionsText(effective),
 				entities: project.entities,
-				priorMessages,
-				newMessages,
-				savedChanges,
+				priorMessages: filed.priorMessages,
+				newMessages: filed.newMessages,
+				savedChanges: filed.savedChanges,
 				stamp
 			}),
 			userId: session.userId,
@@ -492,7 +642,7 @@ export async function runChatCheckpointCapture(
 
 	// --- Thinking log -------------------------------------------------------
 	const log = normalizeThinkingLogReply(logReply);
-	const userById = new Map(userMessages.map((message) => [message.id, message]));
+	const userById = new Map(filedUserMessages.map((message) => [message.id, message]));
 	const passages = log.passages
 		.map((passage) => ({ message: userById.get(passage.messageId), text: passage.text }))
 		.filter(
@@ -549,10 +699,12 @@ export async function runChatCheckpointCapture(
 	// Decisions are a permanent record that saves without review, so they need the
 	// user's own word: a cited user message. A saved change shows work was done, not
 	// that the user decided something, and an assistant suggestion is not a decision.
-	const userMessageIds = new Set(userMessages.map((message) => message.id));
+	const userMessageIds = new Set(filedUserMessages.map((message) => message.id));
 	const citable = new Set([
 		...userMessageIds,
-		...savedChanges.slice(0, SAVED_CHANGE_PROMPT_LIMIT).map((_, index) => savedChangeId(index))
+		...filed.savedChanges
+			.slice(0, SAVED_CHANGE_PROMPT_LIMIT)
+			.map((_, index) => savedChangeId(index))
 	]);
 	const evidenceSkips: Array<{ heading: string; reason: string }> = [];
 	synthesis.edits = synthesis.edits.filter((edit) => {

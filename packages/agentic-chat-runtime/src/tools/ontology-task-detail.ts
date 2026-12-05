@@ -218,6 +218,11 @@ export async function resolveTaskLinkedEntities(
 	return result;
 }
 
+const TASK_ASSIGNEE_SELECTION = `task_id, assignee_actor_id, created_at,
+			assignee:onto_actors!onto_task_assignees_assignee_actor_id_fkey(
+				id, user_id, name
+			)`;
+
 export async function fetchTaskAssigneesMapForProject(
 	client: AgenticChatSharedReadContextV1['client'],
 	input: { projectId: string; taskIds: string[] }
@@ -227,18 +232,53 @@ export async function fetchTaskAssigneesMapForProject(
 
 	const { data, error } = await (client as any)
 		.from('onto_task_assignees')
-		.select(
-			`task_id, assignee_actor_id, created_at,
-			assignee:onto_actors!onto_task_assignees_assignee_actor_id_fkey(
-				id, user_id, name
-			)`
-		)
+		.select(TASK_ASSIGNEE_SELECTION)
 		.eq('project_id', input.projectId)
 		.in('task_id', input.taskIds)
 		.order('created_at', { ascending: true });
 	if (error) throw error;
 
-	for (const row of (data ?? []) as TaskAssigneeRow[]) {
+	collectTaskAssignees((data ?? []) as TaskAssigneeRow[], map);
+	return map;
+}
+
+/** Ids per `.in()` query, so the request URL stays short. */
+const TASK_ASSIGNEE_ID_CHUNK = 150;
+
+/**
+ * Assignees for tasks that may sit in several projects, in one query per 150 tasks (never one
+ * per task). Every query is fenced to the projects the caller already authorized.
+ */
+export async function fetchTaskAssigneesMapForProjects(
+	client: AgenticChatSharedReadContextV1['client'],
+	input: { projectIds: string[]; taskIds: string[] }
+): Promise<Map<string, TaskAssignee[]>> {
+	const map = new Map<string, TaskAssignee[]>();
+	if (input.taskIds.length === 0 || input.projectIds.length === 0) return map;
+
+	const chunks: string[][] = [];
+	for (let i = 0; i < input.taskIds.length; i += TASK_ASSIGNEE_ID_CHUNK) {
+		chunks.push(input.taskIds.slice(i, i + TASK_ASSIGNEE_ID_CHUNK));
+	}
+	const pages = await Promise.all(
+		chunks.map((taskIds) =>
+			(client as any)
+				.from('onto_task_assignees')
+				.select(TASK_ASSIGNEE_SELECTION)
+				.in('project_id', input.projectIds)
+				.in('task_id', taskIds)
+				.order('created_at', { ascending: true })
+		)
+	);
+	for (const { data, error } of pages) {
+		if (error) throw error;
+		collectTaskAssignees((data ?? []) as TaskAssigneeRow[], map);
+	}
+	return map;
+}
+
+function collectTaskAssignees(rows: TaskAssigneeRow[], map: Map<string, TaskAssignee[]>): void {
+	for (const row of rows) {
 		const actor = Array.isArray(row.assignee) ? (row.assignee[0] ?? null) : row.assignee;
 		if (!actor || typeof actor.id !== 'string') continue;
 		const assignee: TaskAssignee = {
@@ -252,7 +292,6 @@ export async function fetchTaskAssigneesMapForProject(
 		existing.push(assignee);
 		map.set(row.task_id, existing);
 	}
-	return map;
 }
 
 export function attachAssigneesToTask<T extends { id: string }>(

@@ -15,7 +15,8 @@ const COLLECTIONS: Record<string, RecordKind> = {
 
 /** Read only typed result envelopes, never props, document text, or embedded URLs. */
 export function collectRecordReferences(payload: unknown, toolName: string): RecordReference[] {
-	if (!/^(?:get|list|search|read|explore|create|update)_/.test(toolName)) return [];
+	// open_ is the reach read `open_item` (2026-12-05); no other tool name starts with it.
+	if (!/^(?:get|list|search|read|explore|create|update|open)_/.test(toolName)) return [];
 	const references = new Map<string, RecordReference>();
 	function visit(value: unknown, kind?: RecordKind, projectId?: string, depth = 0): void {
 		if (depth > 5 || references.size >= 20) return;
@@ -59,6 +60,9 @@ export function collectRecordReferences(payload: unknown, toolName: string): Rec
 			if (COLLECTIONS[key]) visit(child, COLLECTIONS[key], parentProject, depth + 1);
 			// parent_project: a sub-project search's matches in its parent (parent-project-search.ts).
 			else if (['data', 'results', 'matches', 'entities', 'parent_project'].includes(key))
+				visit(child, undefined, parentProject, depth + 1);
+			// list_items rows carry their own `kind`; only that tool's `items` are read.
+			else if (key === 'items' && toolName === 'list_items')
 				visit(child, undefined, parentProject, depth + 1);
 		}
 	}

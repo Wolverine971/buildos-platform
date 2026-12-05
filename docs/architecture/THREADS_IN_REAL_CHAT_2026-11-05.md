@@ -6,6 +6,8 @@
 
 **Status**: A (turn cards) and C1 (Continue in project) shipped in `be960b5b2`; B (carry in the worker finder, 4 s deadline) in `024d1eb5d`; carry is on for every user. Document cards replaced bodies (`be960b5b2`) and the watch-it-sort rows and flight shipped in `89fcaf72f`; tracker 157 audited all of it and fixed what the display overstated. C2 (parallel read-only scouts) is parked: the 11-05 gate found 4 multi-project turns in 30 days. Tracker 153 (closed tracker, in git history).
 
+**2026-12-05, the carry belongs to the chat:** the stored set is now v2 (`TurnWorkingSetV2`): every item names its own project, so a project chat that opened a record in another project, an Everything chat, and a chat that moved all keep their set. Same rule and limits as below. Records outside the chat's own project are reloaded by id only after the user's access to that project is checked again (`apps/worker/src/workers/agentic-chat/provider/chat-carry.ts`). Calendar and daily-brief chats with no project run the Everything finder (`chat-workspace-finder.ts`, pointed at what the chat was opened on by `chat-door-anchors.ts`), so they read the set back like an Everything chat. Where the text below says "per project" or "in the chat's own project", read it with this note.
+
 ## 0. The decision this plan follows
 
 The `/lab/chat` prototype grew its own small chat engine: 2 read tools, unsaved "decision lines",

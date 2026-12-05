@@ -562,6 +562,8 @@ export async function rankWorkspaceZoom(input: {
 	signal?: AbortSignal;
 	timeoutMs?: number;
 	usage?: { operationType: string; userId?: string; chatSessionId?: string };
+	/** Records that stay among the ones ranked in a project too large to rank whole. */
+	keepIds?: ReadonlySet<string>;
 }): Promise<WorkspaceZoomRankingV1> {
 	const entities = buildContextFinderEntities(input.project);
 	const ranking = await rankProjectContext({
@@ -572,7 +574,8 @@ export async function rankWorkspaceZoom(input: {
 		recentConversation: input.recentConversation,
 		signal: input.signal,
 		timeoutMs: input.timeoutMs,
-		usage: input.usage ? { ...input.usage, projectId: input.project.project.id } : undefined
+		usage: input.usage ? { ...input.usage, projectId: input.project.project.id } : undefined,
+		...(input.keepIds?.size ? { keepIds: input.keepIds } : {})
 	});
 	return { project: input.project, entities, ranking };
 }
@@ -774,6 +777,12 @@ export async function findWorkspaceContext(input: {
 	recentConversation?: readonly { role: string; content: string }[];
 	previousFocus?: readonly string[];
 	speculate?: boolean;
+	/**
+	 * Records the chat was opened on (the task a calendar event belongs to). When hop 2 looks
+	 * inside their project they are always among the records ranked; nothing is loaded or
+	 * picked because of them alone.
+	 */
+	keepIds?: ReadonlySet<string>;
 	hop2DeadlineMs?: number;
 	signal?: AbortSignal;
 	/** Per Jev call: hop 1 (one larger request) and hop 2. */
@@ -806,7 +815,8 @@ export async function findWorkspaceContext(input: {
 				recentConversation: input.recentConversation,
 				signal: input.signal,
 				timeoutMs: input.timeoutMs,
-				usage: input.usage
+				usage: input.usage,
+				...(input.keepIds?.size ? { keepIds: input.keepIds } : {})
 			})
 		);
 	const speculative = new Map<string, Promise<WorkspaceZoomRankingV1>>();

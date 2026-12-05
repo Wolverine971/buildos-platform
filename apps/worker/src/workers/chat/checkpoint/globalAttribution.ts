@@ -11,6 +11,24 @@ import { type ContextSelectionEventV1, parseContextSelectionEventV1 } from '@bui
 export const GLOBAL_CAPTURE_MIN_P = 0.7;
 
 /**
+ * The chat kinds whose receipts may decide where a chat's learnings are filed: Everything
+ * chats only. Calendar and daily brief chats carry the same receipts since 2026-12-05 (they
+ * run the same finder), but their project scores lean on what the chat was opened on, and
+ * nothing has measured how well that predicts where the words belong. They stay out until it
+ * is measured (tasker 176, step 8).
+ */
+export const GLOBAL_CAPTURE_CONTEXT_TYPES: ReadonlySet<string> = new Set(['global', 'general']);
+
+/**
+ * May this session's receipts attribute it to a project? A session that does not say its kind
+ * (a caller from before the field existed) is treated as the Everything chat it always was;
+ * any stated kind outside the list, or a null one, is refused.
+ */
+export function attributesFromReceipts(contextType: string | null | undefined): boolean {
+	return contextType === undefined || GLOBAL_CAPTURE_CONTEXT_TYPES.has(contextType ?? '');
+}
+
+/**
  * The one project a batch of global turns was about, or null.
  * - A turn that needed no saved work (scope `none`) is neutral.
  * - Every other turn must name the same top project at >= 0.7, with no second project that

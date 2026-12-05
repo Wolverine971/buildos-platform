@@ -1,6 +1,10 @@
 // apps/web/src/lib/services/agentic-chat-v2/scaffold-variant.test.ts
 import { describe, expect, it } from 'vitest';
-import { FASTCHAT_SCAFFOLD_VARIANT_IDS, resolveFastChatScaffoldConfig } from './scaffold-variant';
+import {
+	FASTCHAT_SCAFFOLD_VARIANT_IDS,
+	resolveFastChatScaffoldConfig,
+	resolveFastChatScaffoldConfigFromEnv
+} from './scaffold-variant';
 
 describe('resolveFastChatScaffoldConfig', () => {
 	it('preserves production behavior when the eval variant is absent', () => {
@@ -72,6 +76,35 @@ describe('resolveFastChatScaffoldConfig', () => {
 				hardSafetyFinalization: true
 			}
 		});
+	});
+
+	// 2026-12-05: open_item and list_items mount only behind this flag, so the worker can
+	// deploy and learn the names before the web sends them.
+	it('turns the reach tools on only for AGENTIC_CHAT_REACH_TOOLS_ENABLED=true', () => {
+		expect(resolveFastChatScaffoldConfig(undefined).routing.reachTools).toBe(false);
+		expect(resolveFastChatScaffoldConfigFromEnv({}).routing.reachTools).toBe(false);
+		for (const value of ['false', '', '1', 'yes', 'on', 'enabled']) {
+			expect(
+				resolveFastChatScaffoldConfigFromEnv({ AGENTIC_CHAT_REACH_TOOLS_ENABLED: value })
+					.routing.reachTools,
+				value
+			).toBe(false);
+		}
+		for (const value of ['true', ' TRUE ']) {
+			expect(
+				resolveFastChatScaffoldConfigFromEnv({ AGENTIC_CHAT_REACH_TOOLS_ENABLED: value })
+					.routing.reachTools,
+				value
+			).toBe(true);
+		}
+		// The flag changes nothing else in the config.
+		const { reachTools: _on, ...onRouting } = resolveFastChatScaffoldConfigFromEnv({
+			AGENTIC_CHAT_REACH_TOOLS_ENABLED: 'true'
+		}).routing;
+		const { reachTools: _off, ...offRouting } = resolveFastChatScaffoldConfigFromEnv(
+			{}
+		).routing;
+		expect(onRouting).toEqual(offRouting);
 	});
 
 	it('rejects free-form labels', () => {

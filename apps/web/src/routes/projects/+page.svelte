@@ -1186,7 +1186,7 @@
 						<Button
 							variant="outline"
 							size="sm"
-							onclick={openContextChat}
+							onclick={() => openContextChat()}
 							onpointerenter={warmAgentChatModal}
 							onfocus={warmAgentChatModal}
 							ontouchstart={warmAgentChatModal}

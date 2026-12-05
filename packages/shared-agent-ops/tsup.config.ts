@@ -36,6 +36,7 @@ export default defineConfig({
 		'src/ontology/containment-organizer.ts',
 		'src/ontology/relationship-policy.ts',
 		'src/ontology/link-meaning.ts',
+		'src/ontology/where-it-sits.ts',
 		'src/ontology/link-filer/index.ts',
 		'src/ontology/edge-relationship-resolver.ts',
 		'src/ontology/versioning.service.ts',

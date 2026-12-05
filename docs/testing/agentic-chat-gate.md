@@ -75,6 +75,22 @@ before deploying, then run the battery (approval required) right after the deplo
   in the seeded project or a task creation/update receipt. `taskExtractionReportedUsd` is the
   portion already included in production spend. Unlinked legacy records require separate reconciliation.
 
+## Does each kind of chat know where it is? (small paid check)
+
+The battery always opens a chat with no focus, so it cannot tell when a brief chat, a calendar
+chat or a teammate's chat in a shared project has lost its context. This script can:
+
+- **Free first:** `node apps/web/scripts/chat-context-live.mjs --fixture-only` builds the sample
+  data as the two test accounts, checks it, deletes it, and sends no chat.
+- **Paid (approval required):** `node apps/web/scripts/chat-context-live.mjs` sends three
+  messages on production: a brief chat and a calendar chat as BuildOS Test, and a shared-project
+  chat as BuildOS Test 2. It checks each answer against facts only the loaded context holds,
+  that the change log says who made the teammate's change and through what, and (after waiting
+  about 11 minutes for the capture job) that the teammate's words were copied into no project
+  document. Measured cost on 2026-12-05: **$0.0113** for 16 model calls. Allow 15 minutes.
+- The BuildOS Test account's Google calendar is DJ's real one, so the calendar reply lists real
+  personal events. Do not paste that reply into a tracker, doc or commit.
+
 ## Before a paid run
 
 - **Quote the model and its measured cost.** The free preflight reports the Railway worker’s

@@ -91,7 +91,9 @@ export const TOOL_CATEGORIES = {
 			'list_workspace_suggestions',
 			'propose_workspace_filing',
 			'propose_workspace_project',
-			'propose_move_to_project'
+			'propose_move_to_project',
+			'open_item',
+			'list_items'
 		],
 		averageTokens: 350,
 		costTier: 'medium'

@@ -119,6 +119,48 @@ describe('tool surface size report', () => {
 		expect(createTask?.chars).toBeLessThanOrEqual(3595);
 	});
 
+	// 2026-12-05 (reach reads, behind AGENTIC_CHAT_REACH_TOOLS_ENABLED, default off): with the
+	// flag on, a project chat carries three more schemas: open_item (506 chars), list_items
+	// (699) and the cross-project search it did not have before. Each reach schema stays
+	// under 700 chars. The flag-off surface, measured by every other test here, is unchanged.
+	it('keeps the two reach schemas small and adds only them when the flag is on', () => {
+		vi.stubEnv('LIBRI_INTEGRATION_ENABLED', 'false');
+
+		for (const profile of ['global', 'project'] as const) {
+			const off = buildToolSurfaceSizeReport({
+				profile,
+				contextType: profile,
+				tools: getGatewaySurfaceForProfile(profile)
+			});
+			const on = buildToolSurfaceSizeReport({
+				profile,
+				contextType: profile,
+				tools: getGatewaySurfaceForProfile(profile, { reachTools: true })
+			});
+			const offNames = new Set(off.tools.map((tool) => tool.name));
+			const added = on.tools.filter((tool) => !offNames.has(tool.name));
+
+			expect(off.tools.map((tool) => tool.name)).not.toContain('open_item');
+			expect(off.tools.map((tool) => tool.name)).not.toContain('list_items');
+			expect(added.map((tool) => tool.name).sort()).toEqual(
+				profile === 'project'
+					? ['list_items', 'open_item', 'search_all_projects']
+					: ['list_items', 'open_item']
+			);
+			// Nothing else changed size, so the growth is exactly the added schemas
+			// (plus one separating comma each in the serialized list).
+			expect(on.totalChars - off.totalChars).toBe(
+				added.reduce((sum, tool) => sum + tool.chars, 0) + added.length
+			);
+			expect(on.tools.find((tool) => tool.name === 'open_item')?.chars).toBeLessThanOrEqual(
+				700
+			);
+			expect(on.tools.find((tool) => tool.name === 'list_items')?.chars).toBeLessThanOrEqual(
+				700
+			);
+		}
+	});
+
 	it('retains the reviewed estimate and relationship capabilities behind the size budgets', () => {
 		const tools = getGatewaySurfaceForProfile('project');
 		const names = tools.map((tool) => tool.function?.name);

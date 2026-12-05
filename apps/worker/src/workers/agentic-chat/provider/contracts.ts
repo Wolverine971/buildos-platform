@@ -359,6 +359,12 @@ export type AgenticChatTurnProviderRequestV1 = AgenticChatTurnProviderClientRequ
 	 * document there routes directly, like one in the focused project.
 	 */
 	workspaceProjectId?: string;
+	/**
+	 * What a calendar or daily brief chat was opened on (an event's project and task, the
+	 * brief's projects), from the admitted context the server loaded, never from message text.
+	 * It points the context finder; it grants no access (chat-door-anchors.ts).
+	 */
+	doorAnchors?: import('./chat-door-anchors').ChatDoorAnchors;
 	/** Server-loaded direct children of the admitted project, including read-only ones. */
 	recentSubprojectIds?: readonly string[];
 	projectChildren?: readonly import('@buildos/shared-types').ProjectFamilyChildV1[];

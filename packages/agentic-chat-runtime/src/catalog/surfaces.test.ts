@@ -468,6 +468,104 @@ describe('static surface descriptions', () => {
 	});
 });
 
+// 2026-12-05: open_item and list_items are mounted only when the web passes
+// `reachTools: true` (its AGENTIC_CHAT_REACH_TOOLS_ENABLED flag). Every pin above this block
+// is the flag-off shape and must not change when the flag is added or flipped.
+describe('reach tools (AGENTIC_CHAT_REACH_TOOLS_ENABLED)', () => {
+	const REACH = ['open_item', 'list_items'];
+
+	it('leaves every surface exactly as it was when the option is off or absent', () => {
+		for (const profile of GATEWAY_SURFACE_PROFILE_NAMES) {
+			const baseline = getGatewayDirectToolNamesForProfile(profile);
+			expect(getGatewayDirectToolNamesForProfile(profile, {})).toEqual(baseline);
+			expect(getGatewayDirectToolNamesForProfile(profile, { reachTools: false })).toEqual(
+				baseline
+			);
+			for (const name of REACH) expect(baseline, `${profile}: ${name}`).not.toContain(name);
+			// Same definitions, same order, same bytes.
+			expect(
+				JSON.stringify(getGatewaySurfaceForProfile(profile, { reachTools: false }))
+			).toBe(JSON.stringify(getGatewaySurfaceForProfile(profile)));
+		}
+		for (const contextType of ['global', 'project', 'project_create'] as const) {
+			expect(
+				JSON.stringify(getGatewaySurfaceForContextType(contextType, { reachTools: false }))
+			).toBe(JSON.stringify(getGatewaySurfaceForContextType(contextType)));
+		}
+		expect(getGatewayDirectToolNamesForProfile('project')).not.toContain('search_all_projects');
+	});
+
+	it('adds both tools to the global surface, right after the clarification control', () => {
+		const off = getGatewayDirectToolNamesForProfile('global');
+		const on = getGatewayDirectToolNamesForProfile('global', { reachTools: true });
+		expect(on).toEqual([off[0], ...REACH, ...off.slice(1)]);
+		expect(on.slice(0, 3)).toEqual(['request_turn_clarification', ...REACH]);
+	});
+
+	it('adds both tools and the cross-project search to the project surface', () => {
+		const off = getGatewayDirectToolNamesForProfile('project');
+		const on = getGatewayDirectToolNamesForProfile('project', { reachTools: true });
+		// Nothing leaves, and the three additions are the only difference.
+		expect(on.filter((name) => !off.includes(name))).toEqual([...REACH, 'search_all_projects']);
+		expect(on.filter((name) => ![...REACH, 'search_all_projects'].includes(name))).toEqual(off);
+		// The sideways search sits where it sits on the global surface.
+		expect(on.indexOf('search_all_projects')).toBe(on.indexOf('get_project_overview') + 1);
+		// The other global-only members stay global-only.
+		for (const name of ['search_onto_projects', 'list_onto_projects', 'create_onto_project']) {
+			expect(on, name).not.toContain(name);
+		}
+		for (const contextType of ['project', 'ontology'] as const) {
+			expect(
+				surfaceNames(getGatewaySurfaceForContextType(contextType, { reachTools: true }))
+			).toEqual(expect.arrayContaining([...REACH, 'search_all_projects']));
+		}
+	});
+
+	it('leaves project creation alone', () => {
+		expect(getGatewayDirectToolNamesForProfile('project_create', { reachTools: true })).toEqual(
+			getGatewayDirectToolNamesForProfile('project_create')
+		);
+		expect(
+			surfaceNames(getGatewaySurfaceForProfile('project_create', { reachTools: true }))
+		).toEqual(surfaceNames(getGatewaySurfaceForProfile('project_create')));
+	});
+
+	it('mounts only names the worker can execute, with short schemas that name no absent tool', () => {
+		const vocabulary = new Set(surfaceNames(AGENTIC_CHAT_TOTAL_TOOL_VOCABULARY));
+		const omitted = new Set<string>(AGENTIC_CHAT_WORKER_OMITTED_TOOL_NAMES_V1);
+		for (const profile of ['global', 'project'] as const) {
+			const surface = getGatewaySurfaceForProfile(profile, { reachTools: true }).filter(
+				(tool) => !omitted.has(tool.function.name)
+			);
+			const mounted = new Set(surfaceNames(surface));
+			for (const name of REACH) {
+				expect(mounted.has(name), `${profile}: ${name}`).toBe(true);
+				expect(isAgenticChatWorkerExecutableToolNameV1(name), name).toBe(true);
+			}
+			for (const tool of surface) {
+				const text = collectDescriptionText(tool).join('\n');
+				for (const token of text.match(/[a-z][a-z0-9]*(?:_[a-z0-9]+)+/g) ?? []) {
+					if (vocabulary.has(token)) {
+						expect(
+							mounted.has(token),
+							`${profile}: ${tool.function.name} mentions ${token}`
+						).toBe(true);
+					}
+				}
+			}
+			// One mount each, no duplicates.
+			expect(mounted.size).toBe(surface.length);
+		}
+		const reachDefinitions = getGatewaySurfaceForProfile('global', { reachTools: true }).filter(
+			(tool) => REACH.includes(tool.function.name)
+		);
+		expect(reachDefinitions).toHaveLength(2);
+		for (const tool of reachDefinitions) {
+			expect(JSON.stringify(tool).length, tool.function.name).toBeLessThanOrEqual(700);
+		}
+	});
+});
+
 describe('gateway materialization policy', () => {
 	it('keeps denied discoveries out of the callable surface and reports them', () => {
 		const result = materializeGatewayTools([], ['get_onto_task_details', 'delete_onto_task'], {

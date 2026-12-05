@@ -15,6 +15,7 @@
 		type ActivationPacket
 	} from '$lib/utils/onboarding-state';
 	import type { DataMutationSummary } from '$lib/components/agent/agent-chat.types';
+	import { launchPropsForEvent } from '$lib/components/agent/chat-address';
 	import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 	import type { ChatContextType, ProjectFocus } from '@buildos/shared-types';
 	import type { PageData } from './$types';
@@ -1323,26 +1324,34 @@
 	async function openEventChat(entry: ScheduleEntry) {
 		const event = entry.event;
 		if (!event) return;
-		if (entry.linkedTask) {
-			openTaskChat(entry.linkedTask, 'event_task');
+		// Which chat an event opens is decided in one place (chat-address.ts): the task it is
+		// time for, else its project, else a calendar chat on the event.
+		const linkedTask = entry.linkedTask ?? null;
+		const launch = launchPropsForEvent({
+			eventId: event.event_id ?? event.calendar_item_id,
+			title: event.title,
+			timeLabel: entry.timeLabel,
+			project: event.project_id
+				? { id: event.project_id, name: projectNameFor(event.project_id) }
+				: null,
+			linkedTask: linkedTask && {
+				id: linkedTask.id,
+				title: linkedTask.title,
+				projectId: linkedTask.project_id,
+				projectName: linkedTask.project_name
+			}
+		});
+		if (linkedTask && launch.initialProjectFocus) {
+			// A task's chat opens beside the task here, not in a window of its own.
+			openTaskChat(linkedTask, 'event_task');
 			return;
 		}
 		await ensureChatModal();
-		const title = event.title ?? 'this event';
-		const projectName = projectNameFor(event.project_id);
-		if (event.project_id) {
-			chatConfig = {
-				contextType: 'project',
-				entityId: event.project_id,
-				draft: `Let's talk about "${title}" at ${entry.timeLabel}${projectName ? ` (${projectName})` : ''}.`
-			};
-		} else {
-			chatConfig = {
-				contextType: 'calendar',
-				entityId: event.event_id ?? event.calendar_item_id,
-				draft: `Let's talk about my ${entry.timeLabel} event "${title}".`
-			};
-		}
+		chatConfig = {
+			contextType: launch.contextType,
+			entityId: launch.entityId,
+			draft: launch.initialDraft
+		};
 		chatOpen = true;
 		trackLoopEvent('loop_chat_opened', 'today', {
 			chat_source: 'event',

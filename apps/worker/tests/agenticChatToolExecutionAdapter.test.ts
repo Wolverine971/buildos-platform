@@ -399,6 +399,16 @@ describe('AgenticChatToolExecutionAdapter', () => {
 		expect(isAgenticChatProductionReadToolNameV1('update_onto_project')).toBe(false);
 	});
 
+	// 2026-12-05: the worker knows the two reach reads whether or not the web has turned on
+	// AGENTIC_CHAT_REACH_TOOLS_ENABLED, so the worker can deploy before the web sends them.
+	it('allowlists the reach reads as shared reads', () => {
+		for (const name of ['open_item', 'list_items']) {
+			expect(AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1, name).toContain(name);
+			expect(AGENTIC_CHAT_PRODUCTION_READ_TOOL_NAMES_V1, name).toContain(name);
+			expect(isAgenticChatProductionReadToolNameV1(name), name).toBe(true);
+		}
+	});
+
 	it('rejects the retired context-shift tool as not allowlisted', async () => {
 		const adapter = adapterWith(fakeSharedClient(), accessStub());
 

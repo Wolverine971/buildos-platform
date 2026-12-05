@@ -439,6 +439,23 @@ function normalizeEntityLabel(value: unknown): string | undefined {
 	return trimmed.length > 0 ? trimmed : undefined;
 }
 
+const LIST_ITEMS_KIND_LABELS: Record<string, string> = {
+	task: 'tasks',
+	document: 'documents',
+	goal: 'goals',
+	plan: 'plans',
+	milestone: 'milestones'
+};
+
+/** "Listing tasks", "Listing my overdue tasks": built from the tool's own enum arguments. */
+function listItemsAction(args: any): string {
+	const label = LIST_ITEMS_KIND_LABELS[args?.kind] ?? 'items';
+	if (args?.kind !== 'task') return `Listing ${label}`;
+	const mine = args?.assigned_to_me === true ? 'my ' : '';
+	const state = args?.state === 'overdue' ? 'overdue ' : args?.state === 'done' ? 'done ' : '';
+	return `Listing ${mine}${state}${label}`;
+}
+
 function toPastTenseAction(action: string): string {
 	const [verb, ...rest] = action.split(' ');
 	if (!verb) return action;
@@ -1466,6 +1483,16 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 		list_onto_tasks: (args) => ({
 			action: 'Listing tasks',
 			target: resolveEntityName('project', args?.project_id)
+		}),
+		// Reach reads (2026-12-05): open any id, list one kind of thing under any place.
+		open_item: (args) => {
+			const target = resolveEntityName(undefined, args?.id);
+			return target ? { action: 'Opening', target } : { action: 'Opening item' };
+		},
+		list_items: (args) => ({
+			action: listItemsAction(args),
+			target:
+				args?.under === 'everything' ? undefined : resolveEntityName(undefined, args?.under)
 		}),
 		search_onto_tasks: (args) => ({
 			action: 'Searching tasks',

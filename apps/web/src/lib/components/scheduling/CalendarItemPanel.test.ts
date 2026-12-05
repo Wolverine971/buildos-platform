@@ -193,4 +193,34 @@ describe('CalendarItemPanel', () => {
 		expect(screen.getByRole('link', { name: /Open in Google Calendar/ })).toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: /Mark done/ })).toBeNull();
 	});
+
+	it('offers a chat about the item only when the page can open one', async () => {
+		const onChat = vi.fn();
+		const event = calendarItem({
+			item_type: 'event',
+			item_kind: 'event',
+			source_table: 'onto_events',
+			title: 'Kickoff',
+			task_id: null,
+			event_id: 'event-1'
+		});
+		const shown = (item: CalendarItem, chat?: () => void) =>
+			render(CalendarItemPanel, {
+				props: { item, detail: null, project: null, onClose: vi.fn(), onChat: chat }
+			});
+
+		const forEvent = shown(event, onChat);
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat about this event' }));
+		expect(onChat).toHaveBeenCalledTimes(1);
+		forEvent.unmount();
+
+		// A task's own dates say "task".
+		const forTask = shown(calendarItem({}), onChat);
+		expect(screen.getByRole('button', { name: 'Chat about this task' })).toBeInTheDocument();
+		forTask.unmount();
+
+		// With no chat to open there is no button.
+		shown(event);
+		expect(screen.queryByRole('button', { name: /Chat about/ })).toBeNull();
+	});
 });

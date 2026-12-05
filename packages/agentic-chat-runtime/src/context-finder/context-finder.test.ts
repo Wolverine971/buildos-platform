@@ -165,6 +165,44 @@ describe('packets', () => {
 		expect(capped.unchecked).toBe(1);
 		expect(capped.entities.map((e) => e.id)).not.toContain(DONE);
 	});
+
+	it('never drops a kept record, and changes nothing when the request already fits', () => {
+		const entities = buildContextFinderEntities(project());
+		const all = JSON.stringify(
+			buildContextFinderRequest({ project: project().project, entities, message: 'q' })
+		).length;
+		// The finished task would go first; kept, the next in line goes instead.
+		const kept = capContextFinderCandidates(
+			project().project,
+			entities,
+			'q',
+			all - 50,
+			false,
+			new Set([DONE])
+		);
+		expect(kept.unchecked).toBe(1);
+		expect(kept.entities.map((e) => e.id)).toContain(DONE);
+		expect(kept.entities.map((e) => e.id)).not.toContain(TASK);
+		// Order and refs are the listing's own, so every kept question reads as before.
+		expect(kept.entities).toEqual(entities.filter((e) => e.id !== TASK));
+		// A request that fits is the same request, kept ids or not.
+		expect(
+			capContextFinderCandidates(
+				project().project,
+				entities,
+				'q',
+				undefined,
+				false,
+				new Set([DONE])
+			)
+		).toEqual(capContextFinderCandidates(project().project, entities, 'q'));
+		// Nothing but kept records left to drop: the cap stops instead of looping.
+		const everything = new Set(entities.map((e) => e.id));
+		expect(
+			capContextFinderCandidates(project().project, entities, 'q', 10, false, everything)
+				.unchecked
+		).toBe(0);
+	});
 });
 
 describe('ranking', () => {

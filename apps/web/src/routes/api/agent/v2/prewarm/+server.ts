@@ -290,7 +290,9 @@ async function buildPreparedPrompt(params: {
 	for (const surfaceProfile of resolvePreparedSurfaceProfiles(params.contextType)) {
 		const selectedTools = applyEmailSurfaceMount(
 			getGatewaySurfaceForProfile(surfaceProfile, {
-				leanDiscovery: FASTCHAT_SCAFFOLD.routing.leanDiscovery
+				leanDiscovery: FASTCHAT_SCAFFOLD.routing.leanDiscovery,
+				// The same flag live turns read, so a prepared prompt matches the turn.
+				reachTools: FASTCHAT_SCAFFOLD.routing.reachTools
 			}),
 			params.emailToolsMounted
 		);

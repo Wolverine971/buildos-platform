@@ -45,6 +45,8 @@ import {
 	ChatContextFinder
 } from '../provider/chat-context-finder';
 import { ChatWorkspaceFinder, composeContextFinders } from '../provider/chat-workspace-finder';
+import type { ChatCarryOption } from '../provider/chat-carry';
+import { createChatCarryProjectAccess } from '../provider/chat-carry-access';
 import { JevToolSelector } from '../provider/jev-tool-selector';
 import { createWorkerKnowledgeSearchPort } from '../tools/knowledge-search';
 import { createKnowledgeSiteWalker } from '../tools/knowledge-site-walk';
@@ -636,6 +638,18 @@ function createDefaultComposition(
 					title: 'BuildOS Context Finder (chat)'
 				})
 			: null;
+	// One carry for both finders (AGENTIC_CHAT_CARRY_USER_IDS). Records from a project other
+	// than the chat's own are read only after the tools' own access check says this user can
+	// read that project now.
+	const carry: ChatCarryOption | null =
+		carryUserIds === 'all' || carryUserIds.length > 0
+			? {
+					userIds: carryUserIds,
+					load: ({ sessionId, userId }) =>
+						loadSessionWorkingSet(input.client, sessionId, userId),
+					projectAccess: createChatCarryProjectAccess(input.client)
+				}
+			: null;
 	const contextFinder = contextFinderJev
 		? composeContextFinders(
 				new ChatContextFinder({
@@ -648,15 +662,7 @@ function createDefaultComposition(
 					loadParent: createChatContextParentLoader(input.client as never),
 					// Carry (tasker 153): last turn's working set, from its committed
 					// `last_turn_context` event (the same row web reads for continuity).
-					...(carryUserIds === 'all' || carryUserIds.length > 0
-						? {
-								carry: {
-									userIds: carryUserIds,
-									load: ({ sessionId, userId }) =>
-										loadSessionWorkingSet(input.client, sessionId, userId)
-								}
-							}
-						: {}),
+					...(carry ? { carry } : {}),
 					// A broad request's snapshot carries the open cleanup set, sized to
 					// fit it (get_project_cleanup's projection, at the snapshot budget).
 					loadCleanup: async (projectId) =>
@@ -671,7 +677,9 @@ function createDefaultComposition(
 					userIds: contextFinderUserIds,
 					// Service client; the loader scopes to the user's accessible projects.
 					client: input.client as unknown as WorkspaceFinderReadClient,
-					decider: contextFinderJev
+					decider: contextFinderJev,
+					// The same carry in an Everything chat: the set belongs to the chat.
+					...(carry ? { carry } : {})
 				})
 			)
 		: undefined;
@@ -985,7 +993,8 @@ function canonicalError(error: unknown): string {
 
 /**
  * The session's latest committed `last_turn_context.working_set` (tasker 153), or null. Scoped
- * by session and user; the finder then checks every id against the project's own index.
+ * by session and user; the finder then checks every id against the current records of the
+ * project it names, after an access check for any project that is not the chat's own.
  */
 async function loadSessionWorkingSet(
 	client: SupabaseClient<Database>,

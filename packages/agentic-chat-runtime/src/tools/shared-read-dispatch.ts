@@ -49,6 +49,7 @@ import { proposeDocumentTree } from './document-tree-proposal';
 import { proposeDocumentChanges } from './document-changes-proposal';
 import { proposeMoveToProject } from './project-move-proposal';
 import { getOntoTableDetails, readTableRows } from './table-reads';
+import { listItems, openItem } from './reach-reads';
 import {
 	getKnowledgeEntity,
 	getProjectKnowledgeLens,
@@ -139,6 +140,10 @@ const AGENTIC_CHAT_SHARED_READ_TOOL_REGISTRY_V1 = Object.freeze({
 	// Move docs (and the docs inside them) and tasks into another project: a card, since a
 	// turn can only write inside its own project. The user's click runs the Organize mover.
 	propose_move_to_project: proposeMoveToProject,
+	// Reach reads (2026-12-05): open any id whatever its kind, and list one kind of thing
+	// under any place. open_item hands the read to the per-kind detail executors above.
+	open_item: openItem,
+	list_items: listItems,
 	// Personal knowledge graph (tasker 160): the same runners as the MCP knowledge.* ops.
 	// The user's own graph, read with context.userId only.
 	search_knowledge: searchKnowledge,

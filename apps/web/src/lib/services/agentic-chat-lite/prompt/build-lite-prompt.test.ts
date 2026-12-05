@@ -182,6 +182,9 @@ describe('buildLitePromptEnvelope', () => {
 					id !== 'daily_brief' &&
 					id !== 'calendar_view' &&
 					id !== 'viewer_scope' &&
+					// You Are Here renders only when the loader attached a frame: a focused
+					// item, a shared project, or a calendar event made for a task.
+					id !== 'you_are_here' &&
 					// Steward sections render only with a project steward packet.
 					id !== 'steward_charter' &&
 					id !== 'steward_live_facts' &&

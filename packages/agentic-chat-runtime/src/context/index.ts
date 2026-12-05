@@ -8,6 +8,7 @@ export type {
 } from './context-loader';
 export * from './context-models';
 export * from './lay-of-the-land';
+export * from './you-are-here-frame';
 export * from './focused-document-context';
 export * from './prompt-context';
 export * from './scope';

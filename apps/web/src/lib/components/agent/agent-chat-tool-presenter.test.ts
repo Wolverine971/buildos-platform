@@ -152,6 +152,48 @@ describe('agent-chat-tool-presenter — formatToolMessage', () => {
 		);
 	});
 
+	it('labels the reach reads in plain words', () => {
+		const h = makeHarness();
+		const presenter = createToolPresenter(h.ctx);
+		presenter.cacheEntityName('goal', 'goal-1', 'Launch the course');
+
+		// A known id reads as its title; an unknown one never shows the raw id.
+		expect(presenter.formatToolMessage('open_item', { id: 'goal-1' }, 'pending')).toBe(
+			'Opening: "Launch the course"'
+		);
+		expect(presenter.formatToolMessage('open_item', { id: 'goal-1' }, 'completed')).toBe(
+			'Opened: "Launch the course"'
+		);
+		expect(presenter.formatToolMessage('open_item', { id: 'unknown-id' }, 'pending')).toBe(
+			'Opening item...'
+		);
+		expect(presenter.formatToolMessage('open_item', { id: 'unknown-id' }, 'failed')).toBe(
+			'Failed to open item'
+		);
+
+		expect(
+			presenter.formatToolMessage(
+				'list_items',
+				{ under: 'everything', kind: 'task' },
+				'pending'
+			)
+		).toBe('Listing tasks...');
+		expect(
+			presenter.formatToolMessage(
+				'list_items',
+				{ under: 'goal-1', kind: 'task', state: 'overdue', assigned_to_me: true },
+				'pending'
+			)
+		).toBe('Listing my overdue tasks: "Launch the course"');
+		expect(
+			presenter.formatToolMessage(
+				'list_items',
+				{ under: 'goal-1', kind: 'document', state: 'open' },
+				'completed'
+			)
+		).toBe('Listed documents: "Launch the course"');
+	});
+
 	it('appends the error suffix on failure', () => {
 		const h = makeHarness();
 		const presenter = createToolPresenter(h.ctx);

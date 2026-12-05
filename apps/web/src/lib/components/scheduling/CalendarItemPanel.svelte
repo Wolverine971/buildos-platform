@@ -35,6 +35,7 @@
 	} from '$lib/icons/lucide';
 	import CalendarItemDrawer from './CalendarItemDrawer.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import { warmAgentChatModal } from '$lib/components/agent/load-agent-chat-modal';
 	import { parseLocalDate } from '$lib/utils/schedulingUtils';
 	import {
 		describeCalendarItemTiming,
@@ -73,6 +74,8 @@
 		onReschedule?: (preset: QuickReschedulePreset) => void;
 		onEditTask?: () => void;
 		onEditEvent?: () => void;
+		/** Open a chat about this item. The button shows only when the page offers one. */
+		onChat?: () => void;
 	}
 
 	let {
@@ -87,7 +90,8 @@
 		onReopen,
 		onReschedule,
 		onEditTask,
-		onEditEvent
+		onEditEvent,
+		onChat
 	}: Props = $props();
 
 	const GUEST_PREVIEW_COUNT = 6;
@@ -835,6 +839,27 @@
 
 	{#snippet footer()}
 		<div class="flex flex-wrap items-center gap-2">
+			{#if onChat}
+				<Button
+					variant="outline"
+					size="sm"
+					onclick={() => onChat?.()}
+					onpointerenter={warmAgentChatModal}
+					onfocus={warmAgentChatModal}
+					ontouchstart={warmAgentChatModal}
+					class="gap-1.5 pl-1.5"
+				>
+					<img
+						src="/brain-bolt.webp"
+						alt=""
+						class="h-6 w-6 shrink-0 rounded object-cover"
+						width="24"
+						height="24"
+						decoding="async"
+					/>
+					Chat about this {isTask ? 'task' : 'event'}
+				</Button>
+			{/if}
 			{#if isTask && item.task_id && item.project_id}
 				<Button variant="outline" size="sm" icon={Pencil} onclick={() => onEditTask?.()}>
 					Edit task

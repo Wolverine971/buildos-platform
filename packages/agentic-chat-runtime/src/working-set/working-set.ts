@@ -1,13 +1,17 @@
 // packages/agentic-chat-runtime/src/working-set/working-set.ts
 //
 // Carry a turn's context forward (tasker 151, moved here for real chat in tasker 153). A turn
-// ends with a small working set per project:
+// ends with a small working set:
 //   carry:   the records and document sections the turn used. The next turn starts with their
 //            text already loaded, so it doesn't read them again.
 //   scanned: everything else it looked at, shown to the next turn as a short note.
 // The working set holds pointers (ids, section anchors, the record version), never text. The
 // next turn loads the text again, and only when the record hasn't changed. Ids are checked
-// against that turn's project index, so a forged id loads nothing.
+// against the current records of the project each one names, so a forged id loads nothing.
+//
+// In real chat the set belongs to the chat, not to one project (v2, 2026-12-05): every item
+// names its own project, so a chat that looks at two projects, an Everything chat, or a chat
+// that moved to another project keeps what it was working from.
 //
 // Pure: no I/O. Callers run the reads.
 import type { ContextFinderEntity } from '../context-finder/packets';
@@ -69,22 +73,22 @@ export type KeepLine = { items: { ref: string; sections: string[] }[] };
 // Start of a turn: what to load
 // ---------------------------------------------------------------------------
 
-export type RehydratePlan = {
+export type RehydratePlan<T extends CarryItem = CarryItem> = {
 	/** Unchanged since last turn: load their text now. */
-	load: { item: CarryItem; entity: ContextFinderEntity }[];
+	load: { item: T; entity: ContextFinderEntity }[];
 	/** Edited since last turn: not loaded; the thread rereads if it needs them. */
-	changed: { item: CarryItem; entity: ContextFinderEntity }[];
+	changed: { item: T; entity: ContextFinderEntity }[];
 	/** Kept but past the budget: listed as a note. */
-	over: { item: CarryItem; entity: ContextFinderEntity }[];
+	over: { item: T; entity: ContextFinderEntity }[];
 	/** Archived, deleted, or not in this project (or a forged id): dropped. */
-	gone: CarryItem[];
+	gone: T[];
 };
 
-export function planRehydrate(
-	carry: readonly CarryItem[],
+export function planRehydrate<T extends CarryItem>(
+	carry: readonly T[],
 	byId: ReadonlyMap<string, ContextFinderEntity>
-): RehydratePlan {
-	const plan: RehydratePlan = { load: [], changed: [], over: [], gone: [] };
+): RehydratePlan<T> {
+	const plan: RehydratePlan<T> = { load: [], changed: [], over: [], gone: [] };
 	let budget = CARRY_MAX_CHARS;
 	for (const item of [...carry].sort((a, b) => a.idle - b.idle)) {
 		const entity = byId.get(item.id);
@@ -122,12 +126,25 @@ export function carryLabel(item: Pick<CarryItem, 'kind' | 'title' | 'headings'>)
 	return item.kind === 'document' ? title : `${KIND_WORD[item.kind]} ${title}`;
 }
 
-/** The "Carried from last turn" block at the top of the thread prompt. */
+/** The project a carried record sits in, when that is not the chat's own project. */
+export type CarriedFrom = { id: string; name: string };
+
+const fromName = (from: CarriedFrom) => clip(from.name, 40) || 'another project';
+/** On a loaded record's line: the name and the id a tool call would need. */
+const fromLine = (from?: CarriedFrom | null) =>
+	from ? ` · from project "${fromName(from)}" (project_id ${from.id})` : '';
+/** In the one-line notes: the name only. */
+const fromNote = (from?: CarriedFrom | null) => (from ? ` (from "${fromName(from)}")` : '');
+
+/**
+ * The "Carried from last turn" block at the top of the thread prompt. `from` is set only on
+ * records outside the chat's own project; without it every line reads as it always has.
+ */
 export function carriedBlock(input: {
-	loaded: { item: CarryItem; ref: string; text: string }[];
-	changed: { item: CarryItem; ref: string }[];
-	over: { item: CarryItem; ref: string }[];
-	scanned: { ref: string; title: string }[];
+	loaded: { item: CarryItem; ref: string; text: string; from?: CarriedFrom | null }[];
+	changed: { item: CarryItem; ref: string; from?: CarriedFrom | null }[];
+	over: { item: CarryItem; ref: string; from?: CarriedFrom | null }[];
+	scanned: { ref: string; title: string; from?: CarriedFrom | null }[];
 	scannedCount: number;
 }): string {
 	if (
@@ -142,21 +159,21 @@ export function carriedBlock(input: {
 		lines.push(
 			"Carried from last turn (already loaded below; don't read these sections again):"
 		);
-		for (const { item, ref, text } of input.loaded) {
-			lines.push(`--- ↺ ${ref} · ${carryLabel(item)}`, text.trim());
+		for (const { item, ref, text, from } of input.loaded) {
+			lines.push(`--- ↺ ${ref} · ${carryLabel(item)}${fromLine(from)}`, text.trim());
 		}
 		lines.push('--- end of carried text');
 	}
 	if (input.changed.length) {
 		lines.push(
 			`Changed since last turn (read again if a piece needs it): ${input.changed
-				.map(({ item, ref }) => `${ref} ${carryLabel(item)}`)
+				.map(({ item, ref, from }) => `${ref} ${carryLabel(item)}${fromNote(from)}`)
 				.join(' · ')}`
 		);
 	}
 	const seen = [
-		...input.over.map(({ item, ref }) => `${ref} ${carryLabel(item)}`),
-		...input.scanned.map(({ ref, title }) => `${ref} ${clip(title, 50)}`)
+		...input.over.map(({ item, ref, from }) => `${ref} ${carryLabel(item)}${fromNote(from)}`),
+		...input.scanned.map(({ ref, title, from }) => `${ref} ${clip(title, 50)}${fromNote(from)}`)
 	];
 	if (seen.length) {
 		const hidden = Math.max(0, input.scannedCount - input.scanned.length);
@@ -338,12 +355,30 @@ export function workingOnLine(set: Pick<WorkingSet, 'carry' | 'scannedCount'>): 
 // Real chat (tasker 153, phase B): the working set from a finished turn's tool calls
 // ---------------------------------------------------------------------------
 
-/** Stored on the turn's `last_turn_context` as `working_set`: pointers only. */
+/**
+ * The older stored shape: one project for the whole set. Still read (a chat's last turn may
+ * have been written before v2), no longer written by real chat.
+ */
 export type TurnWorkingSetV1 = {
 	version: 1;
 	project_id: string;
 	carry: CarryItem[];
 	scanned: ScannedItem[];
+	scanned_count: number;
+};
+
+/** A carried item and the project it sits in. */
+export type TurnCarryItem = CarryItem & { project_id: string };
+export type TurnScannedItem = ScannedItem & { project_id: string };
+
+/**
+ * Stored on the turn's `last_turn_context` as `working_set`: pointers only. The set belongs to
+ * the chat; each item names its own project.
+ */
+export type TurnWorkingSetV2 = {
+	version: 2;
+	carry: TurnCarryItem[];
+	scanned: TurnScannedItem[];
 	scanned_count: number;
 };
 
@@ -395,27 +430,26 @@ function recordIn(
 	return null;
 }
 
+/** One read of a finished turn and the project its record sits in. */
+type TurnRead = ReadTrace & { project_id: string };
+
 /**
- * What a finished project-chat turn used, as a working set for the next turn:
+ * What a finished turn used, read off its tool calls:
  *   - document sections it read (`read_document_section` anchors);
  *   - records it opened in detail, and short documents read whole;
  *   - records it created or changed.
- * Search and list results don't count: the model didn't choose to open them. Only records in
- * the chat's own project are kept. Null when the turn used nothing.
+ * Search and list results don't count: the model didn't choose to open them.
+ *
+ * A record's project is the one its own result row names. A row that names none belongs to
+ * `homeProjectId` (the chat's own project) when the chat has one, and is left out otherwise: a
+ * project is never guessed. A section read always says which project its document is in.
  */
-export function buildTurnWorkingSetV1(input: {
-	projectId: string;
-	executions: readonly WorkingSetToolExecution[];
-	/** Last turn's carry, for fading items this turn didn't touch. */
-	carriedIn?: readonly CarryItem[];
-	previousScanned?: readonly ScannedItem[];
-}): TurnWorkingSetV1 | null {
-	const reads: ReadTrace[] = [];
-	const used = new Set<string>();
-	const inProject = (row: Record<string, unknown>) =>
-		text(row.project_id) === null || text(row.project_id) === input.projectId;
-
-	for (const execution of input.executions) {
+function collectTurnReads(
+	executions: readonly WorkingSetToolExecution[],
+	homeProjectId: string | null
+): TurnRead[] {
+	const reads: TurnRead[] = [];
+	for (const execution of executions) {
 		if (!execution.success) continue;
 		const payload = payloadOf(execution.result);
 		if (!payload) continue;
@@ -423,8 +457,8 @@ export function buildTurnWorkingSetV1(input: {
 
 		if (execution.toolName === 'read_document_section') {
 			const id = text(payload.document_id) ?? text(args.document_id);
-			if (!id || text(payload.project_id) !== input.projectId || payload.found === false)
-				continue;
+			const projectId = text(payload.project_id);
+			if (!id || !projectId || payload.found === false) continue;
 			// The tool answers in three shapes (`readDocumentSection` in tools/ontology-reads.ts):
 			// several sections as `sections[]`, one section as top-level `anchor`/`heading`
 			// (also when the other requested anchors sat inside it), or the body with neither.
@@ -470,14 +504,16 @@ export function buildTurnWorkingSetV1(input: {
 					? sections.reduce((total, section) => total + section.chars, 0)
 					: bodyChars,
 				whole: sections.length === 0,
-				docChars: sections.length ? null : bodyChars
+				docChars: sections.length ? null : bodyChars,
+				project_id: projectId
 			});
-			used.add(id);
 			continue;
 		}
 
 		const found = recordIn(payload);
-		if (!found || !inProject(found.row)) continue;
+		if (!found) continue;
+		const projectId = text(found.row.project_id) ?? homeProjectId;
+		if (!projectId) continue;
 		const id = text(found.row.id)!;
 		const isDetail = /^get_onto_[a-z]+_details$/.test(execution.toolName);
 		const isWrite = /^(create|update)_onto_[a-z]+$/.test(execution.toolName);
@@ -500,15 +536,32 @@ export function buildTurnWorkingSetV1(input: {
 					? content.length
 					: Math.max(200, Math.min(RECORD_GUESS_CHARS, description.length + 200)),
 			whole: found.kind === 'document',
-			docChars: found.kind === 'document' ? content.length : null
+			docChars: found.kind === 'document' ? content.length : null,
+			project_id: projectId
 		});
-		used.add(id);
 	}
+	return reads;
+}
 
+/**
+ * The one-project set of a finished project-chat turn (the shape before v2): only records in
+ * the chat's own project are kept. Null when the turn used nothing. Real chat now writes
+ * `buildTurnWorkingSet`; this stays for callers and stored sets that predate it.
+ */
+export function buildTurnWorkingSetV1(input: {
+	projectId: string;
+	executions: readonly WorkingSetToolExecution[];
+	/** Last turn's carry, for fading items this turn didn't touch. */
+	carriedIn?: readonly CarryItem[];
+	previousScanned?: readonly ScannedItem[];
+}): TurnWorkingSetV1 | null {
+	const reads = collectTurnReads(input.executions, input.projectId).filter(
+		(read) => read.project_id === input.projectId
+	);
 	const set = buildWorkingSet({
 		carriedIn: input.carriedIn ?? [],
 		reads,
-		used,
+		used: new Set(reads.map((read) => read.id)),
 		keep: null,
 		related: [],
 		previousScanned: input.previousScanned ?? []
@@ -523,18 +576,64 @@ export function buildTurnWorkingSetV1(input: {
 	};
 }
 
-/** A stored working set, checked; null for anything malformed or for another project. */
-export function readTurnWorkingSetV1(value: unknown, projectId: string): TurnWorkingSetV1 | null {
-	const raw = asRecord(value);
-	if (!raw || raw.version !== 1 || raw.project_id !== projectId) return null;
-	const kinds = new Set<string>(['document', ...RECORD_KINDS]);
+/**
+ * What a finished chat turn used, as the working set the next turn in the same chat starts
+ * with. Same rule as ever (used this turn or last comes back in full, older ones become the
+ * one-line note), for records of any project the turn opened. Null when there is nothing.
+ */
+export function buildTurnWorkingSet(input: {
+	/** The chat's own project, when it has one: the home of a result row that names none. */
+	projectId: string | null;
+	executions: readonly WorkingSetToolExecution[];
+	/** Last turn's carry, for fading items this turn didn't touch. */
+	carriedIn?: readonly TurnCarryItem[];
+	previousScanned?: readonly TurnScannedItem[];
+}): TurnWorkingSetV2 | null {
+	const reads = collectTurnReads(input.executions, input.projectId);
+	const carriedIn = input.carriedIn ?? [];
+	const previousScanned = input.previousScanned ?? [];
+	// Where each record sits. This turn's own read is the newest word on it.
+	const projectOf = new Map<string, string>();
+	for (const item of [...previousScanned, ...carriedIn, ...reads])
+		projectOf.set(item.id, item.project_id);
+	const set = buildWorkingSet({
+		carriedIn,
+		reads,
+		used: new Set(reads.map((read) => read.id)),
+		keep: null,
+		related: [],
+		previousScanned
+	});
+	if (!set.carry.length && !set.scanned.length) return null;
+	const inProject = <T extends { id: string }>(items: readonly T[]) =>
+		items.flatMap((item) => {
+			const projectId = projectOf.get(item.id);
+			return projectId ? [{ ...item, project_id: projectId }] : [];
+		});
+	return {
+		version: 2,
+		carry: inProject(set.carry.slice(0, MAX_TURN_CARRY_ITEMS)),
+		scanned: inProject(set.scanned),
+		scanned_count: set.scannedCount
+	};
+}
+
+const STORED_KINDS = new Set<string>(['document', ...RECORD_KINDS]);
+
+/** The items of a stored set, checked one by one. `projectOf` null drops the item. */
+function readStoredItems(
+	raw: Record<string, unknown>,
+	projectOf: (item: Record<string, unknown>) => string | null
+): { carry: TurnCarryItem[]; scanned: TurnScannedItem[]; scannedCount: number } {
 	const strings = (list: unknown) =>
 		Array.isArray(list)
 			? list.filter((entry): entry is string => typeof entry === 'string')
 			: [];
-	const carry: CarryItem[] = (Array.isArray(raw.carry) ? raw.carry : []).flatMap((entry) => {
+	const carry: TurnCarryItem[] = (Array.isArray(raw.carry) ? raw.carry : []).flatMap((entry) => {
 		const item = asRecord(entry);
-		if (!item || !text(item.id) || !kinds.has(String(item.kind))) return [];
+		if (!item || !text(item.id) || !STORED_KINDS.has(String(item.kind))) return [];
+		const projectId = projectOf(item);
+		if (!projectId) return [];
 		return [
 			{
 				id: text(item.id)!,
@@ -547,30 +646,78 @@ export function readTurnWorkingSetV1(value: unknown, projectId: string): TurnWor
 					typeof item.chars === 'number' && item.chars >= 0
 						? item.chars
 						: RECORD_GUESS_CHARS,
-				idle: typeof item.idle === 'number' && item.idle >= 0 ? item.idle : 0
+				idle: typeof item.idle === 'number' && item.idle >= 0 ? item.idle : 0,
+				project_id: projectId
 			}
 		];
 	});
-	const scanned: ScannedItem[] = (Array.isArray(raw.scanned) ? raw.scanned : []).flatMap(
+	const scanned: TurnScannedItem[] = (Array.isArray(raw.scanned) ? raw.scanned : []).flatMap(
 		(entry) => {
 			const item = asRecord(entry);
-			return item && text(item.id) && kinds.has(String(item.kind))
+			const projectId =
+				item && text(item.id) && STORED_KINDS.has(String(item.kind))
+					? projectOf(item)
+					: null;
+			return item && projectId
 				? [
 						{
 							id: text(item.id)!,
 							kind: item.kind as WorkingSetKind,
-							title: text(item.title) ?? ''
+							title: text(item.title) ?? '',
+							project_id: projectId
 						}
 					]
 				: [];
 		}
 	);
 	return {
-		version: 1,
-		project_id: projectId,
 		carry: carry.slice(0, MAX_TURN_CARRY_ITEMS),
 		scanned: scanned.slice(0, SCANNED_SHOWN),
-		scanned_count: typeof raw.scanned_count === 'number' ? raw.scanned_count : scanned.length
+		scannedCount: typeof raw.scanned_count === 'number' ? raw.scanned_count : scanned.length
+	};
+}
+
+/** A stored v1 working set, checked; null for anything malformed or for another project. */
+export function readTurnWorkingSetV1(value: unknown, projectId: string): TurnWorkingSetV1 | null {
+	const raw = asRecord(value);
+	if (!raw || raw.version !== 1 || raw.project_id !== projectId) return null;
+	const items = readStoredItems(raw, () => projectId);
+	return {
+		version: 1,
+		project_id: projectId,
+		carry: items.carry.map(({ project_id: _project, ...item }) => item),
+		scanned: items.scanned.map(({ project_id: _project, ...item }) => item),
+		scanned_count: items.scannedCount
+	};
+}
+
+/**
+ * A stored working set of either shape, checked, as v2. A v1 set gives its one project to
+ * every item. Null for anything malformed; an item that names no project is dropped, and a
+ * record listed twice counts once. Nothing here is trusted beyond its shape: the caller checks
+ * that the user can read each project and reloads every record from the database.
+ */
+export function readTurnWorkingSet(value: unknown): TurnWorkingSetV2 | null {
+	const raw = asRecord(value);
+	if (!raw) return null;
+	let projectOf: (item: Record<string, unknown>) => string | null;
+	if (raw.version === 1) {
+		const projectId = text(raw.project_id);
+		if (!projectId) return null;
+		projectOf = () => projectId;
+	} else if (raw.version === 2) {
+		projectOf = (item) => text(item.project_id);
+	} else return null;
+	const items = readStoredItems(raw, projectOf);
+	const once = <T extends { id: string }>(list: readonly T[], taken = new Set<string>()) =>
+		list.filter((item) => !taken.has(item.id) && taken.add(item.id));
+	const carry = once(items.carry);
+	const carried = new Set(carry.map((item) => item.id));
+	return {
+		version: 2,
+		carry,
+		scanned: once(items.scanned.filter((item) => !carried.has(item.id))),
+		scanned_count: items.scannedCount
 	};
 }
 
@@ -578,18 +725,25 @@ export function readTurnWorkingSetV1(value: unknown, projectId: string): TurnWor
 // Real chat: the next turn reloads what the last one used
 // ---------------------------------------------------------------------------
 
-/**
- * Step 1, before any text loads: which carried items still exist in this project (titles and
- * section anchors taken from the current index, never from the stored set), and which documents
- * need their text read.
- */
-export function planTurnCarry(input: {
-	set: TurnWorkingSetV1;
-	entities: readonly ContextFinderEntity[];
-}): { plan: RehydratePlan; textIds: string[] } {
-	const byId = new Map(input.entities.map((entity) => [entity.id, entity]));
-	const plan = planRehydrate(input.set.carry, byId);
-	const trust = (entry: { item: CarryItem; entity: ContextFinderEntity }) => {
+/** Current records by project id, for a set whose items sit in several projects. */
+export type TurnCarryEntities = ReadonlyMap<string, readonly ContextFinderEntity[]>;
+
+/** Each item's current record, looked up inside the project the item names and nowhere else. */
+function entityLookup(
+	entities: TurnCarryEntities
+): (item: { id: string; project_id: string }) => ContextFinderEntity | undefined {
+	const byProject = new Map<string, Map<string, ContextFinderEntity>>();
+	for (const [projectId, list] of entities)
+		byProject.set(projectId, new Map(list.map((entity) => [entity.id, entity])));
+	return (item) => byProject.get(item.project_id)?.get(item.id);
+}
+
+function planCarry<T extends CarryItem>(
+	carry: readonly T[],
+	byId: ReadonlyMap<string, ContextFinderEntity>
+): { plan: RehydratePlan<T>; textIds: string[] } {
+	const plan = planRehydrate(carry, byId);
+	const trust = (entry: { item: T; entity: ContextFinderEntity }) => {
 		const anchors = entry.item.anchors.filter((anchor) =>
 			entry.entity.sections.some((section) => section.anchor === anchor)
 		);
@@ -608,7 +762,7 @@ export function planTurnCarry(input: {
 		};
 	};
 	// A carried section that no longer exists drops the item; it never widens to the whole doc.
-	const lost = (entry: { item: CarryItem }) =>
+	const lost = (entry: { item: T }) =>
 		entry.item.kind === 'document' &&
 		entry.item.anchors.length > 0 &&
 		!byId
@@ -626,6 +780,36 @@ export function planTurnCarry(input: {
 			.filter(({ entity }) => entity.kind === 'document' && !entity.textLoaded)
 			.map(({ entity }) => entity.id)
 	};
+}
+
+/**
+ * Step 1, before any text loads: which carried items still exist in this project (titles and
+ * section anchors taken from the current index, never from the stored set), and which documents
+ * need their text read.
+ */
+export function planTurnCarry(input: {
+	set: TurnWorkingSetV1;
+	entities: readonly ContextFinderEntity[];
+}): { plan: RehydratePlan; textIds: string[] } {
+	return planCarry(input.set.carry, new Map(input.entities.map((entity) => [entity.id, entity])));
+}
+
+/**
+ * Step 1 for a chat's set (v2): the same plan, one budget for the whole chat. Each item is
+ * matched only against the current records of the project it names, so an id that sits
+ * somewhere else (moved, forged, or in a project that was not loaded) is gone.
+ */
+export function planChatCarry(input: { set: TurnWorkingSetV2; entities: TurnCarryEntities }): {
+	plan: RehydratePlan<TurnCarryItem>;
+	textIds: string[];
+} {
+	const find = entityLookup(input.entities);
+	const byId = new Map<string, ContextFinderEntity>();
+	for (const item of input.set.carry) {
+		const entity = find(item);
+		if (entity) byId.set(item.id, entity);
+	}
+	return planCarry(input.set.carry, byId);
 }
 
 /** The carried text of one item: its sections, a short document whole, or the record. */
@@ -653,6 +837,75 @@ export function carriedText(item: CarryItem, entity: ContextFinderEntity): strin
 		.join('\n\n');
 }
 
+function renderCarry<T extends CarryItem, S extends ScannedItem>(input: {
+	plan: RehydratePlan<T>;
+	scanned: readonly S[];
+	scannedCount: number;
+	/** The item's current record, with document text when it loaded. */
+	entityOf: (item: T | S) => ContextFinderEntity | undefined;
+	/** The item's project, for records outside the chat's own; null inside it. */
+	fromOf: (item: T | S) => CarriedFrom | null;
+}): {
+	block: string;
+	loaded: T[];
+	carry: T[];
+	scanned: S[];
+	notes: { changed: number; notLoaded: number };
+} {
+	const loaded: { item: T; text: string }[] = [];
+	const over = [...input.plan.over];
+	let room = CARRY_MAX_CHARS;
+	for (const { item, entity: planned } of input.plan.load) {
+		const entity = input.entityOf(item) ?? planned;
+		const body = carriedText(item, entity);
+		// No text (the document read failed): keep the item as a pointer the agent can read,
+		// so it stays in the set instead of vanishing for good.
+		if (!body || body.length > room) {
+			over.push({ item, entity });
+			continue;
+		}
+		room -= body.length;
+		loaded.push({ item: { ...item, chars: body.length }, text: body });
+	}
+	const ref = (item: { kind: string; id: string }) => `${item.kind} ${item.id}`;
+	const scanned = input.scanned.flatMap((entry) => {
+		const entity = input.entityOf(entry);
+		return entity?.kind === entry.kind ? [{ entry, entity }] : [];
+	});
+	const block = carriedBlock({
+		loaded: loaded.map(({ item, text: body }) => ({
+			item,
+			ref: ref(item),
+			text: body,
+			from: input.fromOf(item)
+		})),
+		changed: input.plan.changed.map(({ item }) => ({
+			item,
+			ref: ref(item),
+			from: input.fromOf(item)
+		})),
+		over: over.map(({ item }) => ({ item, ref: ref(item), from: input.fromOf(item) })),
+		scanned: scanned.map(({ entry, entity }) => ({
+			ref: ref(entity),
+			title: entity.title,
+			from: input.fromOf(entry)
+		})),
+		scannedCount: scanned.length + Math.max(0, input.scannedCount - input.scanned.length)
+	});
+	return {
+		block,
+		loaded: loaded.map(({ item }) => item),
+		carry: [
+			...loaded.map(({ item }) => item),
+			...over.map(({ item }) => item),
+			...input.plan.changed.map(({ item }) => item)
+		],
+		// Titles come from the current record, never from the stored set.
+		scanned: scanned.map(({ entry, entity }) => ({ ...entry, title: entity.title })),
+		notes: { changed: input.plan.changed.length, notLoaded: over.length + scanned.length }
+	};
+}
+
 /**
  * Step 2, once document text is in: the "Carried from last turn" block for the prompt, the
  * items it loaded, and `carryIn` (everything still valid) for the end of the turn to fade.
@@ -670,49 +923,73 @@ export function renderTurnCarry(input: {
 	notes: { changed: number; notLoaded: number };
 } {
 	const byId = new Map(input.entities.map((entity) => [entity.id, entity]));
-	const loaded: { item: CarryItem; text: string }[] = [];
-	const over = [...input.plan.over];
-	let room = CARRY_MAX_CHARS;
-	for (const { item, entity: planned } of input.plan.load) {
-		const entity = byId.get(item.id) ?? planned;
-		const body = carriedText(item, entity);
-		// No text (the document read failed): keep the item as a pointer the agent can read,
-		// so it stays in the set instead of vanishing for good.
-		if (!body || body.length > room) {
-			over.push({ item, entity });
-			continue;
-		}
-		room -= body.length;
-		loaded.push({ item: { ...item, chars: body.length }, text: body });
-	}
-	const ref = (item: CarryItem) => `${item.kind} ${item.id}`;
-	const scanned = input.set.scanned.flatMap((entry) => {
-		const entity = byId.get(entry.id);
-		return entity?.kind === entry.kind
-			? [{ kind: entity.kind, id: entity.id, title: entity.title }]
-			: [];
-	});
-	const block = carriedBlock({
-		loaded: loaded.map(({ item, text: body }) => ({ item, ref: ref(item), text: body })),
-		changed: input.plan.changed.map(({ item }) => ({ item, ref: ref(item) })),
-		over: over.map(({ item }) => ({ item, ref: ref(item) })),
-		scanned: scanned.map((entry) => ({ ref: `${entry.kind} ${entry.id}`, title: entry.title })),
-		scannedCount:
-			scanned.length + Math.max(0, input.set.scanned_count - input.set.scanned.length)
+	const out = renderCarry({
+		plan: input.plan,
+		scanned: input.set.scanned,
+		scannedCount: input.set.scanned_count,
+		entityOf: (item) => byId.get(item.id),
+		fromOf: () => null
 	});
 	return {
-		block,
-		loaded: loaded.map(({ item }) => item),
-		notes: { changed: input.plan.changed.length, notLoaded: over.length + scanned.length },
+		block: out.block,
+		loaded: out.loaded,
+		notes: out.notes,
 		carryIn: {
 			version: 1,
 			project_id: input.set.project_id,
-			carry: [
-				...loaded.map(({ item }) => item),
-				...over.map(({ item }) => item),
-				...input.plan.changed.map(({ item }) => item)
-			],
-			scanned,
+			carry: out.carry,
+			scanned: out.scanned.map((entry) => ({
+				kind: entry.kind,
+				id: entry.id,
+				title: entry.title
+			})),
+			scanned_count: input.set.scanned_count
+		}
+	};
+}
+
+/**
+ * Step 2 for a chat's set (v2). Records inside `projectId` (the chat's own project, null for
+ * a chat without one) read exactly as before; a record from any other project says which
+ * project it is from on its line, by the name in `projectNames`.
+ */
+export function renderChatCarry(input: {
+	set: TurnWorkingSetV2;
+	plan: RehydratePlan<TurnCarryItem>;
+	entities: TurnCarryEntities;
+	projectId: string | null;
+	projectNames: ReadonlyMap<string, string>;
+}): {
+	block: string;
+	loaded: TurnCarryItem[];
+	carryIn: TurnWorkingSetV2;
+	/** Lines in the block that name records without loading them. */
+	notes: { changed: number; notLoaded: number };
+} {
+	const find = entityLookup(input.entities);
+	const out = renderCarry<TurnCarryItem, TurnScannedItem>({
+		plan: input.plan,
+		scanned: input.set.scanned,
+		scannedCount: input.set.scanned_count,
+		entityOf: find,
+		fromOf: (item) =>
+			item.project_id === input.projectId
+				? null
+				: { id: item.project_id, name: input.projectNames.get(item.project_id) ?? '' }
+	});
+	return {
+		block: out.block,
+		loaded: out.loaded,
+		notes: out.notes,
+		carryIn: {
+			version: 2,
+			carry: out.carry,
+			scanned: out.scanned.map((entry) => ({
+				kind: entry.kind,
+				id: entry.id,
+				title: entry.title,
+				project_id: entry.project_id
+			})),
 			scanned_count: input.set.scanned_count
 		}
 	};

@@ -19,6 +19,37 @@ describe('describeToolOutcome', () => {
 		).toBe('3 projects');
 	});
 
+	it('counts list_items rows by the exact total and the kind it listed', () => {
+		expect(
+			describeToolOutcome('list_items', {
+				under: 'Courses',
+				kind: 'task',
+				total: 31,
+				items: [{ id: 't1' }, { id: 't2' }]
+			})
+		).toBe('31 tasks');
+		expect(
+			describeToolOutcome('list_items', {
+				under: 'everything',
+				kind: 'goal',
+				total: 1,
+				items: [{}]
+			})
+		).toBe('1 goal');
+		expect(
+			describeToolOutcome('list_items', {
+				under: 'SOPs',
+				kind: 'document',
+				total: 0,
+				items: []
+			})
+		).toBe('no documents');
+		// Opening one item has no count to show.
+		expect(
+			describeToolOutcome('open_item', { kind: 'task', task: { id: 't1' } })
+		).toBeUndefined();
+	});
+
 	it('reads the live wrapper as well as a stored result', () => {
 		expect(
 			describeToolOutcome('list_onto_plans', {

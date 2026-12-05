@@ -9,6 +9,12 @@ import {
 	AGENTIC_CHAT_INPUT_ARTIFACT_VERSION_V2,
 	createAgentStreamEventIdV1
 } from '@buildos/shared-types';
+import type { JsonObject } from '@buildos/shared-types';
+import {
+	LAST_TURN_CONTEXT_BUDGET_CHARS,
+	boundLastTurnContext
+} from '@buildos/agentic-chat-runtime/context';
+import { withWorkingSetIfItFits } from '../src/workers/agentic-chat/turn/turn-finalizer';
 import {
 	AGENTIC_CHAT_MUTATING_TOOL_FIXTURE_V1,
 	AGENTIC_CHAT_PARTIAL_CANCELLATION_FIXTURE_V1,
@@ -9175,5 +9181,281 @@ describe('AgenticChatTurnExecutor live reads overlap their own tool_call write',
 		} finally {
 			await harness.publisher.stop();
 		}
+	});
+});
+
+// 2026-12-05: the carry belongs to the chat. Every chat kind that can read records ends its
+// turn with a working set (pointers only), and each record keeps the project it sits in.
+describe('AgenticChatTurnExecutor carried working set', () => {
+	const PROJECT_A = 'aa000000-0000-4000-8000-0000000000a0';
+	const PROJECT_B = 'bb000000-0000-4000-8000-0000000000b0';
+	const TASK_A = 'aa000000-0000-4000-8000-0000000000a1';
+	const TASK_B = 'bb000000-0000-4000-8000-0000000000b1';
+	const TASK_OLD = 'bb000000-0000-4000-8000-0000000000b2';
+	const finish = { type: 'finish', finishedReason: 'stop', usage: null } as const;
+	const openTask = (
+		n: 1 | 2,
+		task: JsonObject
+	): { step: AgenticChatTurnProviderStepV1; result: JsonObject } => ({
+		step: {
+			type: 'read_tool',
+			logicalProviderRound: 1,
+			callTransitionId: n === 1 ? CALL_TRANSITION_ID : SECOND_CALL_TRANSITION_ID,
+			resultTransitionId: n === 1 ? RESULT_TRANSITION_ID : SECOND_RESULT_TRANSITION_ID,
+			providerToolCallId: `provider-call-${n}`,
+			toolName: 'get_onto_task_details',
+			arguments: { task_id: String(task.id) }
+		},
+		result: { task }
+	});
+	const selection = (payload: JsonObject): AgenticChatTurnProviderStepV1 => ({
+		type: 'semantic',
+		transitionId: 'e1000000-0000-4000-8000-0000000000e1',
+		phase: 'stream',
+		eventType: 'context_selection',
+		currentActivity: 'Finding relevant project context...',
+		eventPayload: {
+			type: 'context_selection',
+			version: 1,
+			mode: 'on',
+			visible: true,
+			injected: false,
+			status: 'empty',
+			failure: null,
+			client_turn_id: 'client-turn-1',
+			turn_run_id: TURN_RUN_ID,
+			items: [],
+			counts: { full: 0, summary: 0, checked: 0, carried: 0 },
+			elapsed_ms: 1,
+			...payload
+		}
+	});
+	const carriedTask = (id: string, projectId: string, idle = 0) => ({
+		id,
+		kind: 'task',
+		title: `Task ${id}`,
+		anchors: [],
+		headings: [],
+		version: null,
+		chars: 200,
+		idle,
+		project_id: projectId
+	});
+
+	/** Runs one turn and returns the last-turn context it finalized with. */
+	async function lastTurnContextOf(input: {
+		context: JsonObject;
+		steps: AgenticChatTurnProviderStepV1[];
+		reads?: JsonObject[];
+	}): Promise<Record<string, any>> {
+		const harness = createHarness([
+			...input.steps,
+			{ type: 'text_delta', text: 'Done.' },
+			finish
+		]);
+		harness.input.load.mockResolvedValueOnce({
+			...executionInput,
+			requestPayload: { ...executionInput.requestPayload, context: input.context }
+		});
+		for (const result of input.reads ?? [])
+			harness.readTool.execute.mockResolvedValueOnce({
+				result,
+				executionTimeMs: null,
+				tokensConsumed: null,
+				affectedEntities: [],
+				toolCategory: null,
+				resultCount: null,
+				zeroResult: null,
+				requiresUserAction: null
+			});
+		try {
+			await expect(harness.executor.execute(job())).resolves.toMatchObject({
+				outcome: 'completed',
+				terminalStatus: 'completed'
+			});
+			const terminal = harness.control.finalize.mock.calls[0]?.[0];
+			if (!terminal?.lastTurnContext) throw new Error('turn finalized without a context');
+			return terminal.lastTurnContext as Record<string, any>;
+		} finally {
+			await harness.publisher.stop();
+		}
+	}
+	const pointers = (context: Record<string, any>) =>
+		(context.working_set?.carry ?? []).map(
+			(item: { id: string; project_id: string; idle: number }) => [
+				item.id,
+				item.project_id,
+				item.idle
+			]
+		);
+
+	it('carries a task a project chat opened in another project, under that project', async () => {
+		const own = openTask(1, { id: TASK_A, title: 'Own task', project_id: PROJECT_A });
+		const other = openTask(2, { id: TASK_B, title: 'Their task', project_id: PROJECT_B });
+		const context = await lastTurnContextOf({
+			context: { type: 'project', entityId: PROJECT_A, projectId: PROJECT_A },
+			steps: [own.step, other.step],
+			reads: [own.result, other.result]
+		});
+		expect(context.working_set).toMatchObject({ version: 2, scanned: [], scanned_count: 0 });
+		expect(context.working_set).not.toHaveProperty('project_id');
+		expect(pointers(context)).toEqual([
+			[TASK_A, PROJECT_A, 0],
+			[TASK_B, PROJECT_B, 0]
+		]);
+		// Pointers only: no record text is stored with the set.
+		expect(JSON.stringify(context.working_set)).not.toContain('description');
+	});
+
+	it('gives a row that names no project to a project chat’s own project', async () => {
+		const bare = openTask(1, { id: TASK_A, title: 'No project on the row' });
+		const context = await lastTurnContextOf({
+			context: { type: 'project', entityId: PROJECT_A },
+			steps: [bare.step],
+			reads: [bare.result]
+		});
+		expect(pointers(context)).toEqual([[TASK_A, PROJECT_A, 0]]);
+	});
+
+	it.each(['global', 'general', 'calendar', 'daily_brief'])(
+		'writes a set for a %s chat, from the project each record names',
+		async (type) => {
+			const named = openTask(1, { id: TASK_B, title: 'Their task', project_id: PROJECT_B });
+			const bare = openTask(2, { id: TASK_A, title: 'No project on the row' });
+			const context = await lastTurnContextOf({
+				context: { type },
+				steps: [named.step, bare.step],
+				reads: [named.result, bare.result]
+			});
+			// The chat has no project of its own, so the row that names none is left out.
+			expect(context.working_set).toMatchObject({ version: 2 });
+			expect(pointers(context)).toEqual([[TASK_B, PROJECT_B, 0]]);
+		}
+	);
+
+	it('writes no set for a chat that is creating a project, or a turn that used nothing', async () => {
+		const read = openTask(1, { id: TASK_B, title: 'Their task', project_id: PROJECT_B });
+		const creating = await lastTurnContextOf({
+			context: { type: 'project_create' },
+			steps: [read.step],
+			reads: [read.result]
+		});
+		expect(creating).not.toHaveProperty('working_set');
+		for (const context of [{ type: 'global' }, { type: 'project', entityId: PROJECT_A }])
+			expect(await lastTurnContextOf({ context, steps: [] })).not.toHaveProperty(
+				'working_set'
+			);
+	});
+
+	it('fades what an Everything chat carried in, and keeps what the turn used again', async () => {
+		const again = openTask(1, { id: TASK_B, title: 'Their task', project_id: PROJECT_B });
+		const context = await lastTurnContextOf({
+			context: { type: 'global' },
+			steps: [
+				// The finder's event for a chat without a project: `project_id` is null.
+				selection({
+					project_id: null,
+					carry_in: {
+						version: 2,
+						carry: [
+							carriedTask(TASK_B, PROJECT_B, 1),
+							carriedTask(TASK_OLD, PROJECT_A)
+						],
+						scanned: [],
+						scanned_count: 0
+					}
+				}),
+				again.step
+			],
+			reads: [again.result]
+		});
+		expect(pointers(context)).toEqual([
+			[TASK_B, PROJECT_B, 0],
+			[TASK_OLD, PROJECT_A, 1]
+		]);
+	});
+
+	it('still fades a set stored in the older one-project shape', async () => {
+		const context = await lastTurnContextOf({
+			context: { type: 'project', entityId: PROJECT_A },
+			steps: [
+				selection({
+					project_id: PROJECT_A,
+					carry_in: {
+						version: 1,
+						project_id: PROJECT_A,
+						carry: [{ ...carriedTask(TASK_A, PROJECT_A), project_id: undefined }],
+						scanned: [],
+						scanned_count: 0
+					}
+				})
+			]
+		});
+		expect(context.working_set.version).toBe(2);
+		expect(pointers(context)).toEqual([[TASK_A, PROJECT_A, 1]]);
+	});
+
+	it('leaves the set off a packet it would push past the size budget', () => {
+		const set = { version: 2, carry: [carriedTask(TASK_A, PROJECT_A)], scanned: [] };
+		const small = { summary: 'ok', entities: {} };
+		expect(withWorkingSetIfItFits(small, set)).toEqual({ ...small, working_set: set });
+		// Web bounds the packet again when it reads it (boundLastTurnContext). A packet that
+		// is already near the budget goes out as it would have without any carry.
+		const nearBudget = {
+			summary: 'x'.repeat(LAST_TURN_CONTEXT_BUDGET_CHARS - 200),
+			entities: {}
+		};
+		expect(JSON.stringify(nearBudget).length).toBeLessThanOrEqual(
+			LAST_TURN_CONTEXT_BUDGET_CHARS
+		);
+		const kept = withWorkingSetIfItFits(nearBudget, set);
+		expect(kept).toBe(nearBudget);
+		expect(boundLastTurnContext(kept)).toBe(nearBudget);
+	});
+
+	it('keeps the set when the turn moved the chat to another project', async () => {
+		const opened = openTask(1, { id: TASK_A, title: 'Own task', project_id: PROJECT_A });
+		const bare = openTask(2, { id: TASK_OLD, title: 'No project on the row' });
+		const context = await lastTurnContextOf({
+			context: { type: 'project', entityId: PROJECT_A, projectId: PROJECT_A },
+			steps: [
+				selection({
+					project_id: PROJECT_A,
+					carry_in: {
+						version: 2,
+						carry: [carriedTask(TASK_B, PROJECT_B)],
+						scanned: [],
+						scanned_count: 0
+					}
+				}),
+				opened.step,
+				bare.step,
+				{
+					type: 'semantic',
+					transitionId: 'e2000000-0000-4000-8000-0000000000e2',
+					phase: 'stream',
+					eventType: 'context_shift',
+					currentActivity: 'Switching project...',
+					eventPayload: {
+						type: 'context_shift',
+						context_shift: {
+							new_context: 'project',
+							entity_id: SHIFT_PROJECT_ID,
+							entity_name: 'Destination',
+							entity_type: 'project',
+							message: 'Context switched to Destination.'
+						}
+					}
+				}
+			],
+			reads: [opened.result, bare.result]
+		});
+		// Each record keeps its own project; nothing is re-stamped with the destination. The
+		// row that names no project is left out: a moved chat has no single home to give it.
+		expect(pointers(context)).toEqual([
+			[TASK_A, PROJECT_A, 0],
+			[TASK_B, PROJECT_B, 1]
+		]);
+		expect(JSON.stringify(context.working_set)).not.toContain(SHIFT_PROJECT_ID);
 	});
 });

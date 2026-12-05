@@ -4,7 +4,10 @@ import {
 	readRecentFastChatContextShiftHint,
 	resolveFastChatTurnPreparation
 } from './turn-preparation';
-import { resolveFastChatScaffoldConfig } from './scaffold-variant';
+import {
+	resolveFastChatScaffoldConfig,
+	resolveFastChatScaffoldConfigFromEnv
+} from './scaffold-variant';
 
 const NOW_MS = Date.parse('2026-07-09T16:00:00.000Z');
 
@@ -203,6 +206,45 @@ describe('resolveFastChatTurnPreparation', () => {
 
 		expect(result.domainSensingBypassed).toBe(true);
 		expect(result.turnDomainSensing).toBeNull();
+	});
+
+	// 2026-12-05: AGENTIC_CHAT_REACH_TOOLS_ENABLED reaches the surface through the scaffold.
+	// Off (the default, and no scaffold at all) leaves the turn's tools exactly as they were.
+	it('mounts the reach tools only when the scaffold flag is on', () => {
+		const prepare = (
+			contextType: 'project' | 'global' | 'project_create',
+			scaffold?: ReturnType<typeof resolveFastChatScaffoldConfigFromEnv>
+		) =>
+			toolNames(
+				resolveFastChatTurnPreparation({
+					contextType,
+					entityId: contextType === 'project' ? 'project-1' : undefined,
+					projectId: contextType === 'project' ? 'project-1' : undefined,
+					latestUserMessage: 'What is overdue under the launch goal?',
+					conversationSummary: null,
+					agentMetadata: {},
+					contextShiftHintTtlMs: 120_000,
+					nowMs: NOW_MS,
+					scaffold
+				})
+			);
+		const off = resolveFastChatScaffoldConfigFromEnv({});
+		const on = resolveFastChatScaffoldConfigFromEnv({
+			AGENTIC_CHAT_REACH_TOOLS_ENABLED: 'true'
+		});
+
+		for (const contextType of ['project', 'global', 'project_create'] as const) {
+			expect(prepare(contextType, off), contextType).toEqual(prepare(contextType));
+			expect(prepare(contextType, off), contextType).not.toContain('open_item');
+			expect(prepare(contextType, off), contextType).not.toContain('list_items');
+		}
+		expect(prepare('project', off)).not.toContain('search_all_projects');
+
+		const added = (contextType: 'project' | 'global' | 'project_create') =>
+			prepare(contextType, on).filter((name) => !prepare(contextType, off).includes(name));
+		expect(added('global')).toEqual(['open_item', 'list_items']);
+		expect(added('project')).toEqual(['open_item', 'list_items', 'search_all_projects']);
+		expect(added('project_create')).toEqual([]);
 	});
 
 	it('returns cache-routing inputs from recent context-shift metadata', () => {

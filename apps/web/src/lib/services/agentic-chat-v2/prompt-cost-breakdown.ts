@@ -34,6 +34,7 @@ const LITE_SECTION_TITLE_KEYS: Record<string, string> = {
 	'Project Creation Boundaries': 'situational_rules',
 	'Project Start Here': 'project_start_here',
 	'Current Focus and Purpose': 'focus_purpose',
+	'You Are Here': 'you_are_here',
 	'Location and Loaded Context': 'location_loaded_context',
 	'Project Knowledge Map': 'project_knowledge_map',
 	'Project Hierarchy': 'project_family',
