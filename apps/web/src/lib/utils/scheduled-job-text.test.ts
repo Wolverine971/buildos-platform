@@ -1,4 +1,4 @@
-// apps/web/src/lib/components/agent/scheduled-job-text.test.ts
+// apps/web/src/lib/utils/scheduled-job-text.test.ts
 import { describe, expect, it } from 'vitest';
 import {
 	describeJobLastRun,
@@ -26,26 +26,37 @@ const job = (over: Partial<ScheduledJobListRow> = {}): ScheduledJobListRow => ({
 	...over
 });
 
+const NY = 'America/New_York';
+
 describe('scheduled job words', () => {
 	it('says when a job runs', () => {
-		expect(describeJobSchedule(job())).toBe('Every Monday at 9:00 AM');
+		expect(describeJobSchedule(job(), NY)).toBe('Every Monday at 9:00 AM');
 		expect(
 			describeJobSchedule(
-				job({ schedule_frequency: 'daily', schedule_time_of_day: '17:30:00' })
+				job({ schedule_frequency: 'daily', schedule_time_of_day: '17:30:00' }),
+				NY
 			)
 		).toBe('Every day at 5:30 PM');
 		expect(
 			describeJobSchedule(
-				job({ schedule_frequency: 'once', next_run_at: '2026-12-03T15:33:00.000Z' })
+				job({ schedule_frequency: 'once', next_run_at: '2026-12-03T15:33:00.000Z' }),
+				NY
 			)
 		).toBe('Once, Thu, Dec 3, 10:33 AM');
-		expect(describeJobSchedule(job({ schedule_time_of_day: '00:05:00' }))).toBe(
+		expect(describeJobSchedule(job({ schedule_time_of_day: '00:05:00' }), NY)).toBe(
 			'Every Monday at 12:05 AM'
 		);
 	});
 
 	it('says what comes next, or why not', () => {
-		expect(describeJobNext(job())).toBe('Next: Mon, Dec 7, 9:00 AM');
+		expect(describeJobNext(job(), NY)).toBe('Next: Mon, Dec 7, 9:00 AM');
+		// In another time zone the job's own zone is named, so the time makes sense.
+		expect(describeJobNext(job(), 'America/Los_Angeles')).toBe(
+			'Next: Mon, Dec 7, 9:00 AM (EST)'
+		);
+		expect(describeJobSchedule(job(), 'Europe/London')).toBe('Every Monday at 9:00 AM (EST)');
+		// Two names for the same zone need no note.
+		expect(describeJobNext(job(), 'US/Eastern')).toBe('Next: Mon, Dec 7, 9:00 AM');
 		expect(describeJobNext(job({ schedule_enabled: false }))).toBe('Off');
 		expect(
 			describeJobNext(
@@ -72,6 +83,9 @@ describe('scheduled job words', () => {
 			tone: 'needs_you'
 		});
 		expect(last('failed').tone).toBe('problem');
+		// A run the timer queued early has not started yet.
+		expect(last('queued').text).toBe('Starting soon');
+		expect(last('running').text).toBe('Running now');
 		expect(last('completed').text).toBe('Last run finished');
 		expect(describeJobLastRun(job())).toEqual({ text: 'Not run yet', tone: 'none' });
 	});

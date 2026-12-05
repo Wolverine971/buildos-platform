@@ -76,7 +76,9 @@ function admin(row: Record<string, unknown> | null) {
 
 describe('send back with a note', () => {
 	it('keeps the note as typed, trimmed and capped', () => {
-		expect(cleanRevisionNote('  shorter,\n\n\n\nskip pricing  ')).toBe('shorter,\n\nskip pricing');
+		expect(cleanRevisionNote('  shorter,\n\n\n\nskip pricing  ')).toBe(
+			'shorter,\n\nskip pricing'
+		);
 		expect(cleanRevisionNote('   ')).toBeNull();
 		expect(cleanRevisionNote(42)).toBeNull();
 		expect(cleanRevisionNote('x'.repeat(5_000))).toHaveLength(2_000);
@@ -140,10 +142,12 @@ describe('send back with a note', () => {
 				reviewRequired: true,
 				depth: 0,
 				budgets: { max_tool_calls: 30, max_cost_usd: 0.5 },
-				instructions: expect.stringContaining('Skip the pricing part')
+				instructions: expect.stringContaining('Skip the pricing part'),
+				operativeId: 'job-1'
 			})
 		);
-		expect(updates).toEqual([{ operative_id: 'job-1' }]);
+		// The job link goes in with the run, not in a second write afterwards.
+		expect(updates).toEqual([]);
 		expect(events).toEqual([
 			[
 				expect.objectContaining({ run_id: RUN, event_type: 'run.revised' }),
@@ -156,11 +160,21 @@ describe('send back with a note', () => {
 		const commit = vi.fn();
 		const dispatch = vi.fn();
 		const call = (row: Record<string, unknown> | null, note = 'Shorter') =>
-			reviseAgentRun({ admin: admin(row).client, userId: USER, runId: RUN, note, commit, dispatch });
+			reviseAgentRun({
+				admin: admin(row).client,
+				userId: USER,
+				runId: RUN,
+				note,
+				commit,
+				dispatch
+			});
 
 		expect(await call(runRow(), '  ')).toMatchObject({ ok: false, status: 400 });
 		expect(await call(null)).toMatchObject({ ok: false, status: 404 });
-		expect(await call(runRow({ status: 'completed' }))).toMatchObject({ ok: false, status: 409 });
+		expect(await call(runRow({ status: 'completed' }))).toMatchObject({
+			ok: false,
+			status: 409
+		});
 		expect(await call(runRow({ commit_started_at: 'now' }))).toMatchObject({
 			ok: false,
 			status: 409

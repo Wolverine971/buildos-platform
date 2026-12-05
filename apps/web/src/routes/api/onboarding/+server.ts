@@ -6,6 +6,7 @@ import { OnboardingServerService } from '$lib/server/onboarding.service';
 import { captureServerEvent } from '$lib/server/posthog';
 import { ensureActorId } from '$lib/services/ontology/ontology-projects.service';
 import { saveOnboardingProgress } from '$lib/server/onboarding-progress';
+import { requireProjectMemberAccess } from '$lib/server/ontology-project-access';
 import { workspaceHasLiveItems } from '$lib/server/workspace-guard';
 import { isValidUUID } from '$lib/utils/operations/validation-utils';
 import { ONBOARDING_STEPS } from '$lib/utils/onboarding-state';
@@ -185,6 +186,56 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 					completed_via_workspace_items: workspaceHasItems
 				});
 				return ApiResponse.success({ success: true }, 'Onboarding V3 complete');
+			}
+
+			case 'complete_joined': {
+				// Someone who joined another person's project (an invite or invite link) and
+				// finished the "You're in <project>" start. Their own first project is optional,
+				// so the activation gate is membership in the project they joined.
+				const { projectId, door, timeSpentSeconds } = body;
+				if (typeof projectId !== 'string' || !isValidUUID(projectId)) {
+					return ApiResponse.badRequest('Invalid project');
+				}
+				const access = await requireProjectMemberAccess({
+					locals,
+					user: { id: user.id },
+					projectId
+				});
+				if (!access.ok) return access.response;
+				// Only a project someone else made counts as "joined"; their own project or
+				// Workspace goes through the normal finish.
+				const actorId = await ensureActorId(supabase, user.id);
+				const { data: joined, error: joinedError } = await supabase
+					.from('onto_projects')
+					.select('id')
+					.eq('id', projectId)
+					.eq('kind', 'project')
+					.neq('created_by', actorId)
+					.is('deleted_at', null)
+					.maybeSingle();
+				if (joinedError) return ApiResponse.databaseError(joinedError);
+				if (!joined) return ApiResponse.badRequest('This is not a project you joined');
+				// Finishing twice changes nothing and logs one completion.
+				if (user.onboarding_completed_at) return ApiResponse.success({ projectId });
+				await onboardingService.completeOnboardingV3(user.id, {
+					intent: null,
+					stakes: null,
+					projectsCreated: 0,
+					tasksCreated: 0,
+					goalsCreated: 0,
+					smsEnabled: false,
+					emailEnabled: false
+				});
+				await captureServerEvent(user.id, 'onboarding_completed', {
+					version: 'v3',
+					path: 'joined_project',
+					door: door === 'ai' || door === 'learn' ? door : null,
+					time_spent_seconds:
+						typeof timeSpentSeconds === 'number' && Number.isFinite(timeSpentSeconds)
+							? Math.max(0, Math.round(timeSpentSeconds))
+							: null
+				});
+				return ApiResponse.success({ projectId });
 			}
 
 			case 'save_inputs': {

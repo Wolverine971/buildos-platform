@@ -82,11 +82,11 @@ export function inviteeRoleSentence(role: string | null | undefined): string {
 export function inviteeAgentSentence(access: string | null | undefined): string {
 	switch (access) {
 		case 'off':
-			return 'AI agents you connect to BuildOS won’t be able to open this project.';
+			return 'AI assistants can’t open this project.';
 		case 'write':
-			return 'Once you allow this project on an AI connection, it can read this project, add tasks and docs, and update what you created or are assigned to. Standard shared projects can be included through the connection’s shared-projects setting; restricted projects need an individual grant.';
+			return 'You can connect the AI you already use (ChatGPT, Claude and others) so it can read this project, add tasks and docs, and update your work here. You choose which projects it sees.';
 		default:
-			return 'Once you allow this project on an AI connection, it can read this project for you. Standard shared projects can be included through the connection’s shared-projects setting; restricted projects need an individual grant.';
+			return 'You can connect the AI you already use (ChatGPT, Claude and others) so it can read this project and catch you up. You choose which projects it sees.';
 	}
 }
 

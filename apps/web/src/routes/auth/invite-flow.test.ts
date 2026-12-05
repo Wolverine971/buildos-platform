@@ -349,4 +349,19 @@ describe('Auth invite flow', () => {
 			'/auth/login?redirect=%2Finvites%2Finvite-token'
 		);
 	});
+
+	it('names who invited them and to what when they come from an invite', () => {
+		render(RegisterPage, {
+			props: {
+				data: {
+					inviteContext: { inviterName: 'DJ Wayne', projectName: 'Spring Launch' },
+					inviteLine:
+						'DJ Wayne invited you to Spring Launch. Create your account to join.'
+				}
+			} as never
+		});
+		expect(
+			screen.getByText('DJ Wayne invited you to Spring Launch. Create your account to join.')
+		).toBeInTheDocument();
+	});
 });

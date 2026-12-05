@@ -10,6 +10,7 @@ import {
 	getEmail3Branch,
 	getEmail4Branch,
 	hasReturnedForSecondSession,
+	joinedOnly,
 	type WelcomeSequenceProductState,
 	type WelcomeSequenceProgress,
 	type WelcomeSequenceStep
@@ -162,7 +163,56 @@ function buildProjectInvitation(
 	return { step, branchKey, subject, body, html, ctaLabel, ctaUrl };
 }
 
+function connectUrl(baseUrl: string): string {
+	return `${baseUrl}/integrations`;
+}
+
+// Invited in: they joined someone else's project and have none of their own yet.
+function buildJoinedEmail1(
+	state: WelcomeSequenceProductState,
+	baseUrl: string
+): WelcomeEmailContent {
+	const name = state.joinedProjectName ?? 'your project';
+	return buildProjectInvitation(
+		state,
+		'email_1',
+		'joined_project',
+		`You're in ${name}`,
+		`Open ${name}`,
+		`${baseUrl}/projects/${state.joinedProjectId}`,
+		[
+			`You joined ${name} on BuildOS.`,
+			'Two easy ways to get going:',
+			`1. Connect the AI you already use, like ChatGPT or Claude, and ask it to catch you up on ${name}. Setup takes about two minutes: ${connectUrl(baseUrl)}`,
+			'2. Open the project and look around: the tasks, the docs, and what is next.',
+			'When you want a project of your own, tell BuildOS what you are working on and it sets one up.'
+		]
+	);
+}
+
+function buildJoinedEmail2(
+	state: WelcomeSequenceProductState,
+	baseUrl: string
+): WelcomeEmailContent {
+	const name = state.joinedProjectName ?? 'your project';
+	return buildProjectInvitation(
+		state,
+		'email_2',
+		'joined_project',
+		`Let your AI catch you up on ${name}`,
+		'Connect your AI',
+		connectUrl(baseUrl),
+		[
+			`If you use ChatGPT, Claude, or Codex, connect it to BuildOS and it can read ${name} for you.`,
+			`When BuildOS asks which projects it can see, make sure ${name} is ticked.`,
+			`Then ask it: "What's going on in ${name}, and where could I help?"`,
+			'You choose which projects it can see, and you can turn it off anytime.'
+		]
+	);
+}
+
 function buildEmail1(state: WelcomeSequenceProductState, baseUrl: string): WelcomeEmailContent {
+	if (joinedOnly(state)) return buildJoinedEmail1(state, baseUrl);
 	return buildProjectInvitation(
 		state,
 		'email_1',
@@ -174,12 +224,14 @@ function buildEmail1(state: WelcomeSequenceProductState, baseUrl: string): Welco
 			`Welcome to BuildOS. ${BRAND_TAGLINE}`,
 			'Tell it what you are working on. BuildOS organizes your notes, tasks, and next steps.',
 			`Start with this:\n"${FIRST_PROJECT_PROMPT}"`,
-			'Paste any rough notes you already have. Then open the project to review the tasks and documents it creates.'
+			'Paste any rough notes you already have. Then open the project to review the tasks and documents it creates.',
+			`Already use ChatGPT or Claude? Connect it and it can work in your BuildOS projects too: ${connectUrl(baseUrl)}`
 		]
 	);
 }
 
 function buildEmail2(state: WelcomeSequenceProductState, baseUrl: string): WelcomeEmailContent {
+	if (joinedOnly(state)) return buildJoinedEmail2(state, baseUrl);
 	const urls = getWelcomeUrls(baseUrl, state);
 	if (state.projectCount > 0) {
 		return buildProjectInvitation(

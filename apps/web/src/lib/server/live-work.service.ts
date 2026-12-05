@@ -22,6 +22,7 @@
 // An agent on someone's own machine later becomes one more source here; the
 // screens that read the cards do not change.
 
+import { formatJobTime, weekdayName } from '$lib/utils/scheduled-job-text';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import {
 	BACKGROUND_WORK,
@@ -603,7 +604,8 @@ export function assembleLiveWork(
 					: member
 						? `BuildOS · for ${firstName(member.name)}`
 						: 'BuildOS',
-				item: row.item ? { ...row.item, title: null } : null,
+				// Only your own work opens; a teammate's shows that it runs, nothing more.
+				item: mine && row.item ? { ...row.item, title: null } : null,
 				state: 'working',
 				startedAt: row.started_at,
 				lastSeenAt: row.started_at,
@@ -866,32 +868,17 @@ export function assemblePersonalWork(
 	return cards.sort((a, b) => ms(b.startedAt) - ms(a.startedAt));
 }
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
 /** "Runs Mon, Dec 8, 9:00 AM · every Monday", in the job's own timezone. */
 export function describeUpcoming(
 	job: Pick<LiveScheduledRow, 'frequency' | 'day_of_week' | 'timezone' | 'next_run_at'>
 ): string {
-	let when: string;
-	try {
-		when = new Intl.DateTimeFormat('en-US', {
-			timeZone: job.timezone || 'UTC',
-			weekday: 'short',
-			month: 'short',
-			day: 'numeric',
-			hour: 'numeric',
-			minute: '2-digit'
-		}).format(new Date(job.next_run_at));
-	} catch {
-		when = new Date(job.next_run_at).toUTCString();
-	}
 	const repeat =
 		job.frequency === 'daily'
 			? 'every day'
 			: job.frequency === 'weekly'
-				? `every ${WEEKDAYS[job.day_of_week ?? 1]}`
+				? `every ${weekdayName(job.day_of_week)}`
 				: 'once';
-	return `Runs ${when} · ${repeat}`;
+	return `Runs ${formatJobTime(job.next_run_at, job.timezone || 'UTC')} · ${repeat}`;
 }
 
 // ---------------------------------------------------------------------------

@@ -74,13 +74,21 @@ export function addressesInJob(
 /**
  * Splits the job's addresses into the ones the person typed and the rest. An approved
  * address is the person's own form of it, rebuilt from their words ("https://" added to
- * a bare "example.com"), so nothing the model wrote reaches a site.
+ * a bare "example.com"), so nothing the model wrote reaches a site. `typedAddresses` are
+ * whole addresses the person entered one by one (the job editor's Websites field): taken
+ * as they are, not scanned out of prose, so an address ending in ")" or "." stays whole.
  */
 export function approveWebAddresses(
 	jobAddresses: readonly string[],
-	typedTexts: readonly string[]
+	typedTexts: readonly string[],
+	typedAddresses: readonly string[] = []
 ): WebAddressApproval {
 	const typed = new Map<string, string>();
+	for (const raw of typedAddresses) {
+		const canonical = canonicalizePublicHttpUrl(raw);
+		const key = canonical ? addressKey(canonical) : null;
+		if (canonical && key && !typed.has(key)) typed.set(key, canonical);
+	}
 	for (const text of typedTexts) {
 		for (const raw of [...extractHttpUrls(text), ...extractBareAddresses(text)]) {
 			const canonical = canonicalizePublicHttpUrl(raw);
@@ -135,10 +143,9 @@ type JobSources = {
 async function jobSourcesOf(admin: AdminClient, run: WebAddressApprovalRun): Promise<JobSources> {
 	const sources: JobSources = { sessionId: run.parent_session_id, editorAddresses: [] };
 	if (!run.operative_id) return sources;
-	// '*' so a database without the web_addresses column yet still answers.
 	const { data, error } = await admin
 		.from('agent_operatives')
-		.select('*')
+		.select('user_id, source_session_id, web_addresses')
 		.eq('id', run.operative_id)
 		.maybeSingle();
 	if (error || !data || data.user_id !== run.user_id) return sources;
@@ -189,7 +196,8 @@ export async function resolveApprovedWebAddresses(
 	try {
 		sources = await jobSourcesOf(admin, run);
 	} catch {
-		sources = { sessionId: null, editorAddresses: [] };
+		// The job could not be read: its websites count for nothing, the run's chat still does.
+		sources = { sessionId: run.parent_session_id, editorAddresses: [] };
 	}
 	const jobAddresses = [...new Set([...sources.editorAddresses, ...inJobText])];
 	if (jobAddresses.length === 0) return NONE;
@@ -204,8 +212,9 @@ export async function resolveApprovedWebAddresses(
 		const chatWords = sources.sessionId
 			? ((await personsChatWords(admin, run.user_id, sources.sessionId)) ?? [])
 			: [];
-		const typed = [...sources.editorAddresses, ...chatWords];
-		return typed.length ? approveWebAddresses(jobAddresses, typed) : refuseAll;
+		return chatWords.length || sources.editorAddresses.length
+			? approveWebAddresses(jobAddresses, chatWords, sources.editorAddresses)
+			: refuseAll;
 	} catch {
 		return refuseAll;
 	}

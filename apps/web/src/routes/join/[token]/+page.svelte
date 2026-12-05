@@ -104,7 +104,12 @@
 					toastService.success(projectArrivalMessage(name, result.status));
 				}
 				await goto(
-					projectArrivalHref(result.project_id, result.status, result.agent_access),
+					projectArrivalHref(
+						result.project_id,
+						result.status,
+						result.agent_access,
+						data.needsSetup === true
+					),
 					{
 						invalidateAll: true
 					}

@@ -18,6 +18,7 @@ import { captureServerEvent } from '$lib/server/posthog';
 import { consumeLegalAcceptanceIntent } from '$lib/server/legal-acceptance';
 import { launchSkillIdFromRedirect, skillSignupSource } from '$lib/utils/agent-chat-launch';
 import { decodeOAuthStateRedirect, withPostLoginRedirect } from '$lib/server/auth-redirects';
+import { inviteFromRedirect } from '$lib/server/people/invite-signup-context';
 import { firstScreenAfterSignIn } from '$lib/server/first-screen-after-sign-in';
 
 export interface GoogleProfile {
@@ -614,7 +615,9 @@ export class GoogleOAuthHandler {
 				const adminClient = createAdminSupabaseClient();
 				await new WelcomeSequenceService(adminClient).startSequenceForUser({
 					userId: authResult.user.id,
-					signupMethod: 'google_oauth'
+					signupMethod: 'google_oauth',
+					// From an invite: the hourly run sends email 1 after they accept.
+					deferFirstEmail: Boolean(inviteFromRedirect(stateRedirect))
 				});
 			} catch (welcomeError) {
 				console.error(

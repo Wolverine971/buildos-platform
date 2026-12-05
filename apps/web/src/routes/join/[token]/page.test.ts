@@ -57,7 +57,7 @@ describe('/join/[token] page', () => {
 		).toBeInTheDocument();
 		expect(screen.getByText('You’ll join as a viewer.')).toBeInTheDocument();
 		expect(screen.getByText(/see everything in it and follow along/)).toBeInTheDocument();
-		expect(screen.getByText(/it can read this project for you/)).toBeInTheDocument();
+		expect(screen.getByText(/it can read this project and catch you up/)).toBeInTheDocument();
 		expect(screen.getByText(/This link works until Oct 30/)).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: /Create an account to join/ })).toHaveAttribute(
 			'href',

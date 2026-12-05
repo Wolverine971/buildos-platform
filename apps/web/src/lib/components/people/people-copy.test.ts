@@ -372,14 +372,13 @@ describe('invite wording', () => {
 		);
 		expect(copy.roleWithArticle('editor')).toBe('an editor');
 		for (const access of ['read', 'write']) {
-			expect(copy.inviteeAgentSentence(access)).toContain(
-				'Once you allow this project on an AI connection'
-			);
-			expect(copy.inviteeAgentSentence(access)).toContain('shared-projects setting');
-			expect(copy.inviteeAgentSentence(access)).toContain(
-				'restricted projects need an individual grant'
-			);
+			const sentence = copy.inviteeAgentSentence(access);
+			expect(sentence).toContain('You can connect the AI you already use');
+			expect(sentence).toContain('You choose which projects it sees.');
+			expect(sentence).not.toMatch(/shared-projects|grant|AI connection/);
 		}
+		expect(copy.inviteeAgentSentence('write')).toContain('add tasks and docs');
+		expect(copy.inviteeAgentSentence('off')).toBe('AI assistants can’t open this project.');
 		expect(copy.inviteLinkProblem('removed', '9takes').title).toBe(
 			'You were removed from 9takes'
 		);

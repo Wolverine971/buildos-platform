@@ -155,6 +155,30 @@ describe('Websites it may read (2026-12-05)', () => {
 		expect(normalizeJobWebAddresses(null)).toEqual({ addresses: [] });
 	});
 
+	it('keeps commas and brackets inside an address, splitting only on lines and spaces', () => {
+		expect(
+			normalizeJobWebAddresses('example.com/report?ids=1,2 en.wikipedia.org/wiki/Foo_(bar)')
+		).toEqual({
+			addresses: [
+				'https://example.com/report?ids=1,2',
+				'https://en.wikipedia.org/wiki/Foo_(bar)'
+			]
+		});
+	});
+
+	it('refuses private and internal addresses at save time', () => {
+		for (const bad of [
+			'127.0.0.1',
+			'http://169.254.169.254/latest',
+			'10.0.0.5/admin',
+			'http://[::1]/',
+			'printer.local',
+			'db.internal'
+		]) {
+			expect(normalizeJobWebAddresses(bad).error, bad).toBeTruthy();
+		}
+	});
+
 	it('refuses what is not a public web address, and more than 5', () => {
 		for (const bad of [
 			'javascript:alert(1)',
@@ -191,6 +215,15 @@ describe('Websites it may read (2026-12-05)', () => {
 			web_addresses: 'example.com'
 		});
 		expect(global.value?.web_addresses).toEqual([]);
+		// Switching a job to all projects clears its websites even when the editor (which
+		// hides the field there) does not send it.
+		const switched = normalizeOperativePayload({ context_type: 'global' }, {
+			goal: 'Read the pricing page',
+			context_type: 'project',
+			project_id: PROJECT,
+			web_addresses: ['https://example.com/']
+		} as never);
+		expect(switched.value?.web_addresses).toEqual([]);
 		expect(
 			normalizeOperativePayload({
 				goal: 'x',

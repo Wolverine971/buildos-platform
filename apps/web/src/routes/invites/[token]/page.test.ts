@@ -238,9 +238,7 @@ describe('accepting a direct invite', () => {
 			});
 			vi.stubGlobal('fetch', fetchMock);
 			render(InviteTokenPage, { props: { data } });
-			expect(
-				screen.getByText(/AI agents you connect to BuildOS won’t be able to open/)
-			).toBeInTheDocument();
+			expect(screen.getByText(/AI assistants can’t open this project/)).toBeInTheDocument();
 			await fireEvent.click(screen.getByRole('button', { name: 'Accept invite' }));
 			await waitFor(() =>
 				expect(goto).toHaveBeenCalledWith('/projects/project-1?joined=1', {

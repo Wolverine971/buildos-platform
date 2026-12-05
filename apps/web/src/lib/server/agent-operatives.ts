@@ -65,15 +65,30 @@ export interface NormalizedOperativeWrite {
 
 /** At most this many websites per job (matches the database check). */
 export const MAX_JOB_WEB_ADDRESSES = 5;
+/** All of a job's websites together, joined by line breaks (matches the database check). */
+const MAX_JOB_WEB_ADDRESSES_CHARS = 10_000;
+
+/** Hosts that are never a public website: the server itself, its network, or a bare IP. */
+function isPrivateHost(hostname: string): boolean {
+	const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+	return (
+		host.includes(':') || // an IPv6 address
+		/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || // an IPv4 address
+		host === 'localhost' ||
+		/\.(localhost|local|internal|lan|home|arpa)$/.test(host)
+	);
+}
 
 /**
  * The editor's "Websites it may read" field: one address per line (or a list). A bare
- * "example.com" becomes "https://example.com/". Only http(s) addresses without a login.
+ * "example.com" becomes "https://example.com/". Only public http(s) addresses without a
+ * login. Addresses split on line breaks and spaces only: commas and brackets belong to
+ * real addresses ("?ids=1,2", "/wiki/Foo_(bar)").
  */
 export function normalizeJobWebAddresses(value: unknown): { addresses?: string[]; error?: string } {
 	const parts =
 		typeof value === 'string'
-			? value.split(/[\n,]+/)
+			? value.split(/\s+/)
 			: Array.isArray(value)
 				? value
 				: value === null
@@ -97,7 +112,8 @@ export function normalizeJobWebAddresses(value: unknown): { addresses?: string[]
 			!['http:', 'https:'].includes(url.protocol) ||
 			url.username ||
 			url.password ||
-			!url.hostname.includes('.')
+			!url.hostname.includes('.') ||
+			isPrivateHost(url.hostname)
 		) {
 			return { error: `"${raw.slice(0, 80)}" is not a web address` };
 		}
@@ -108,6 +124,9 @@ export function normalizeJobWebAddresses(value: unknown): { addresses?: string[]
 	}
 	if (addresses.length > MAX_JOB_WEB_ADDRESSES) {
 		return { error: `A job can read at most ${MAX_JOB_WEB_ADDRESSES} websites` };
+	}
+	if (addresses.join('\n').length > MAX_JOB_WEB_ADDRESSES_CHARS) {
+		return { error: 'These web addresses are too long together' };
 	}
 	return { addresses };
 }
@@ -451,12 +470,13 @@ export function normalizeOperativePayload(
 		}
 	}
 
-	let webAddresses: string[] | undefined;
-	if (payload.web_addresses !== undefined) {
+	// Only a job that works in one project reads websites: any other job's list is
+	// cleared, whether or not the request sent it (the editor hides the field there).
+	let webAddresses: string[] | undefined = contextType === 'project' ? undefined : [];
+	if (contextType === 'project' && payload.web_addresses !== undefined) {
 		const parsed = normalizeJobWebAddresses(payload.web_addresses);
 		if (parsed.error) return { error: parsed.error };
-		// Only a job that works in one project reads websites.
-		webAddresses = contextType === 'project' ? parsed.addresses! : [];
+		webAddresses = parsed.addresses!;
 	}
 
 	return {

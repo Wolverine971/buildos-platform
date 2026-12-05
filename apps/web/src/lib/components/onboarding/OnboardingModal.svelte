@@ -50,8 +50,8 @@
 
 	{#snippet description()}
 		<p class="text-sm text-muted-foreground leading-snug">
-			Set up how you work so BuildOS can keep your briefs, suggestions, and project context
-			useful from the start.
+			Have the AI you already use set things up, or take a one-minute tour first. Either way
+			you end with a project and a clear next step.
 		</p>
 	{/snippet}
 
@@ -60,22 +60,21 @@
 			<div class="flex items-center gap-2">
 				<div class="h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/60"></div>
 				<p class="text-xs text-muted-foreground">
-					<span class="font-medium text-foreground">Daily briefs</span> stay aligned with your
-					goals
+					<span class="font-medium text-foreground">Connect ChatGPT, Claude or Codex</span
+					> so it can work in your projects
 				</p>
 			</div>
 			<div class="flex items-center gap-2">
 				<div class="h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/60"></div>
 				<p class="text-xs text-muted-foreground">
-					Project memory stays grounded in how
-					<span class="font-medium text-foreground">you actually work</span>
+					<span class="font-medium text-foreground">A quick tour</span> of how BuildOS works
 				</p>
 			</div>
 			<div class="flex items-center gap-2">
 				<div class="h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/60"></div>
 				<p class="text-xs text-muted-foreground">
-					<span class="font-medium text-foreground">Suggestions and next steps</span>
-					start with the right context
+					<span class="font-medium text-foreground">Your first project</span>, with tasks
+					and a next step
 				</p>
 			</div>
 		</div>

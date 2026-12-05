@@ -81,7 +81,14 @@
 			}
 			void invalidate('app:invites');
 			await goto(
-				projectArrivalHref(resolvedProjectId, result?.status, result?.agent_access),
+				projectArrivalHref(
+					resolvedProjectId,
+					result?.status,
+					result?.agent_access,
+					// A new account opens "You're in <project>"; the setup page sends anyone who
+					// already started their own setup on to the project.
+					data?.completedOnboarding === false
+				),
 				{
 					invalidateAll: true
 				}

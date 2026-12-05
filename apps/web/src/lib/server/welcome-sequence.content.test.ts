@@ -13,6 +13,7 @@ import type {
 } from './welcome-sequence.logic';
 
 const BASE_URL = 'https://build-os.com';
+const JOINED = { joinedProjectId: 'project-joined', joinedProjectName: 'Spring Launch' };
 const STARTED_AT = '2026-03-01T10:00:00.000Z';
 
 function createProgress(overrides: Partial<WelcomeSequenceProgress> = {}): WelcomeSequenceProgress {
@@ -38,6 +39,8 @@ function createState(
 		onboardingCompleted: false,
 		projectCount: 0,
 		latestProjectId: null,
+		joinedProjectId: null,
+		joinedProjectName: null,
 		emailDailyBriefEnabled: false,
 		smsChannelEnabled: false,
 		calendarConnected: false,
@@ -210,6 +213,8 @@ describe('welcome sequence content', () => {
 			"I'm working on ____. Here's what I have so far. Here's where I'm stuck."
 
 			Paste any rough notes you already have. Then open the project to review the tasks and documents it creates.
+
+			Already use ChatGPT or Claude? Connect it and it can work in your BuildOS projects too: https://build-os.com/integrations
 
 			Start with one project: https://build-os.com/onboarding
 
@@ -435,11 +440,62 @@ describe('welcome sequence content', () => {
 				projectCount: 1,
 				latestProjectId: 'project-1',
 				lastVisit: '2026-03-02T02:00:00.000Z'
-			})
+			}),
+			contentVariant('email_1/joined_project', 'email_1', JOINED),
+			contentVariant('email_2/joined_project', 'email_2', JOINED)
 		];
 
 		for (const variant of rendered) {
 			expect(findWelcomeCopyVoiceIssues(`${variant.subject}\n${variant.body}`)).toEqual([]);
 		}
+	});
+
+	it('welcomes an invited friend into the project they joined', () => {
+		const first = buildWelcomeEmailContent(
+			'email_1',
+			createProgress(),
+			createState(JOINED),
+			BASE_URL
+		);
+		expect(first.branchKey).toBe('joined_project');
+		expect(first.subject).toBe("You're in Spring Launch");
+		expect(first.ctaLabel).toBe('Open Spring Launch');
+		expect(first.ctaUrl).toBe(`${BASE_URL}/projects/project-joined`);
+		expect(first.body).toContain(`${BASE_URL}/integrations`);
+		expect(first.body).not.toContain('Start with one project');
+
+		const second = buildWelcomeEmailContent(
+			'email_2',
+			createProgress({ sentAt: { email_1: STARTED_AT } }),
+			createState(JOINED),
+			BASE_URL
+		);
+		expect(second.branchKey).toBe('joined_project');
+		expect(second.subject).toBe('Let your AI catch you up on Spring Launch');
+		expect(second.ctaUrl).toBe(`${BASE_URL}/integrations`);
+	});
+
+	it('escapes a joined project name in the email HTML', () => {
+		const email = buildWelcomeEmailContent(
+			'email_1',
+			createProgress(),
+			createState({ joinedProjectId: 'p', joinedProjectName: '<b>Launch</b> & Co' }),
+			BASE_URL
+		);
+		expect(email.html).not.toContain('<b>Launch</b>');
+		expect(email.html).toContain('&lt;b&gt;Launch&lt;/b&gt; &amp; Co');
+	});
+
+	it('keeps the regular emails once they have a project of their own', () => {
+		const email = buildWelcomeEmailContent(
+			'email_1',
+			createProgress(),
+			createState({ ...JOINED, projectCount: 1, latestProjectId: 'project-1' }),
+			BASE_URL
+		);
+		expect(email.branchKey).toBe('welcome');
+		expect(email.body).toContain(
+			`Already use ChatGPT or Claude? Connect it and it can work in your BuildOS projects too: ${BASE_URL}/integrations`
+		);
 	});
 });

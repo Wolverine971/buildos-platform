@@ -178,7 +178,70 @@ describe('POST /api/auth/register', () => {
 		});
 		expect(startSequenceForUserMock).toHaveBeenCalledWith({
 			userId: 'user-1',
-			signupMethod: 'email'
+			signupMethod: 'email',
+			deferFirstEmail: false
+		});
+	});
+
+	it('defers the first welcome email for a sign-up that came from an invite', async () => {
+		const profileUser = {
+			id: 'user-1',
+			email: 'user@example.com',
+			name: 'User'
+		};
+		const authUser = {
+			id: 'user-1',
+			email: 'user@example.com',
+			created_at: '2026-04-08T12:00:00.000Z',
+			user_metadata: { name: 'User' }
+		};
+		createAuthenticatedSupabaseClientMock.mockReturnValueOnce(
+			createUsersClient({
+				insertedUser: profileUser
+			})
+		);
+		createAdminSupabaseClientMock.mockReturnValue({});
+
+		const response = await POST({
+			request: new Request('http://localhost/api/auth/register', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					email: 'user@example.com',
+					password: 'Password123',
+					name: 'User',
+					legalAcceptanceToken: 'legal-token-1',
+					redirect: '/invites/abc123'
+				})
+			}),
+			locals: createLocals({
+				signUpResult: {
+					user: authUser,
+					session: {
+						access_token: 'signup-token-1',
+						refresh_token: 'refresh-token-1'
+					}
+				},
+				sessionClient: createUsersClient({}),
+				sessionUser: profileUser
+			})
+		} as any);
+		const payload = await response.json();
+
+		expect(response.status).toBe(200);
+		expect(payload.success).toBe(true);
+		expect(payload.data.user.id).toBe('user-1');
+		expect(createAuthenticatedSupabaseClientMock).toHaveBeenCalledWith('signup-token-1');
+		expect(consumeLegalAcceptanceIntentMock).toHaveBeenCalledWith({
+			token: 'legal-token-1',
+			userId: 'user-1',
+			surface: 'email_signup'
+		});
+		// Came from an invite: the hourly run sends email 1 once they've accepted.
+		expect(startSequenceForUserMock).toHaveBeenCalledWith({
+			userId: 'user-1',
+			signupMethod: 'email',
+			deferFirstEmail: true
 		});
 	});
 

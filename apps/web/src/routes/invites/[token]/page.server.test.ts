@@ -21,7 +21,8 @@ describe('/invites/[token] +page.server', () => {
 				project_id: 'project-1',
 				project_name: 'Project Alpha',
 				role_key: 'editor',
-				invited_by_name: 'Owner'
+				invited_by_name: 'Owner',
+				invitee_email: 'sam@example.com'
 			},
 			error: null
 		});
@@ -43,8 +44,11 @@ describe('/invites/[token] +page.server', () => {
 			redirectTo: '/invites/invite-token',
 			invite: {
 				invite_id: 'invite-1',
-				project_name: 'Project Alpha'
-			}
+				project_name: 'Project Alpha',
+				// Anyone with the link sees this page: never the full address.
+				invitee_email: null
+			},
+			inviteeEmailHint: 's•••@e•••.com'
 		});
 	});
 

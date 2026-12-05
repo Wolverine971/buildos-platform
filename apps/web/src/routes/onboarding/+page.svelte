@@ -1,11 +1,19 @@
 <!-- apps/web/src/routes/onboarding/+page.svelte -->
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { invalidate } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
+	import { projectArrivalHref } from '$lib/components/people/project-arrival';
 	import { captureEvent } from '$lib/services/posthog';
 	import type { PageData } from './$types';
 	import type { OnboardingIntent, OnboardingStakes } from '$lib/config/onboarding.config';
-	import { ONBOARDING_STEPS, type ActivationPacket } from '$lib/utils/onboarding-state';
+	import {
+		ONBOARDING_STEPS,
+		clearOnboardingDrafts,
+		readOnboardingDraft,
+		writeOnboardingDraft,
+		type ActivationPacket
+	} from '$lib/utils/onboarding-state';
+	import StartDoors, { type StartDoor } from '$lib/components/onboarding-v3/StartDoors.svelte';
 	import IntentStakesStep from '$lib/components/onboarding-v3/IntentStakesStep.svelte';
 	import ProjectsCaptureStep from '$lib/components/onboarding-v2/ProjectsCaptureStep.svelte';
 	import NotificationsStepV3 from '$lib/components/onboarding-v3/NotificationsStepV3.svelte';
@@ -45,9 +53,108 @@
 		emailEnabled: false
 	});
 
+	// The two-door start ("Have my AI set it up" / "Show me how it works") opens setup. It is a
+	// browser-side milestone: once passed (or skipped) it stays passed in this browser. Until the
+	// browser has been read, nothing renders on the first screen, so a returning person never
+	// sees the doors flash.
+	let browserReady = $state(false);
+	let doorsPassed = $state(false);
+	/** Someone who joined another person's project chose to make one of their own. */
+	let ownPath = $state(false);
+	const joinedStart = $derived(
+		Boolean(data.joinedProject) && !ownPath && !projectId && currentStep === 0
+	);
+	const showDoors = $derived(!joinedStart && currentStep === 0 && !projectId && !doorsPassed);
+	// Only the first screen waits for the browser; resumed later steps keep their progress bar.
+	const hideProgress = $derived(
+		joinedStart || showDoors || (!browserReady && currentStep === 0)
+	);
+
 	onMount(() => {
-		if (initial.savedStep === 0 && !initial.savedProjectId) captureEvent('onboarding_started');
+		// Someone mid-setup before the doors existed (a saved draft, or back from calendar sign-in)
+		// carries on where they were.
+		doorsPassed = Boolean(
+			readOnboardingDraft<string>(data.user.id, 'start-door') ||
+				readOnboardingDraft(data.user.id, 'capture') ||
+				initial.calendarReturn
+		);
+		ownPath = readOnboardingDraft<boolean>(data.user.id, 'own-path') === true;
+		browserReady = true;
+		if (initial.savedStep === 0 && !initial.savedProjectId)
+			captureEvent('onboarding_started', { joined_project: Boolean(initial.joinedProject) });
 	});
+
+	async function handleDoorsFinish(door: StartDoor | null) {
+		if (isSaving) return;
+		writeOnboardingDraft(data.user.id, 'start-door', door ?? 'skipped');
+		if (door === 'ai') {
+			// Their AI may have made the first project already. Reload before leaving the doors,
+			// so the capture screen never opens on a stale project list.
+			isSaving = true;
+			try {
+				await invalidate('app:onboarding');
+			} finally {
+				isSaving = false;
+			}
+			if (data.savedProjectId && !projectId) {
+				projectId = data.savedProjectId;
+				v3Data.projectsCreated = 1;
+				doorsPassed = true;
+				await persistProgress(1);
+				return;
+			}
+		}
+		doorsPassed = true;
+		void focusStep();
+	}
+
+	async function handleJoinedFinish(door: StartDoor | null) {
+		const joined = data.joinedProject;
+		if (!joined || isSaving) return;
+		isSaving = true;
+		progressError = null;
+		try {
+			const response = await fetch('/api/onboarding', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					action: 'complete_joined',
+					projectId: joined.id,
+					door,
+					timeSpentSeconds: Math.round((Date.now() - onboardingStartTime) / 1000)
+				})
+			});
+			const result = await response.json().catch(() => null);
+			if (!response.ok || !result?.success)
+				throw new Error(
+					typeof result?.error === 'string'
+						? result.error
+						: 'Could not finish setup. Please try again.'
+				);
+			completed = true;
+			clearOnboardingDrafts(data.user.id);
+			// One navigation: reloading this page first would bounce through Today.
+			await goto(projectArrivalHref(joined.id), { invalidateAll: true, replaceState: true });
+		} catch (error) {
+			progressError =
+				error instanceof Error
+					? error.message
+					: 'Could not finish setup. Please try again.';
+			await tick();
+			progressAlert?.focus();
+		} finally {
+			isSaving = false;
+		}
+	}
+
+	// They already saw the doors on "You're in <project>": go straight to their own project.
+	function handleOwnProject() {
+		writeOnboardingDraft(data.user.id, 'own-path', true);
+		writeOnboardingDraft(data.user.id, 'start-door', 'own-project');
+		ownPath = true;
+		doorsPassed = true;
+		void focusStep();
+	}
 
 	async function focusStep() {
 		await tick();
@@ -176,7 +283,10 @@
 </svelte:head>
 
 <div class="min-h-screen bg-background">
-	<div class="sticky top-0 z-20 border-b border-border/60 bg-background px-4 py-4">
+	<div
+		class="sticky top-0 z-20 border-b border-border/60 bg-background px-4 py-4"
+		class:hidden={hideProgress}
+	>
 		<ProgressIndicatorV3
 			{currentStep}
 			totalSteps={ONBOARDING_STEPS.length}
@@ -203,8 +313,11 @@
 					size="sm"
 					class="mt-3"
 					loading={isSaving}
-					onclick={() => persistProgress(pendingStep ?? 1, pendingStep !== null)}
-					>Retry saving progress</Button
+					onclick={() =>
+						joinedStart
+							? handleJoinedFinish(null)
+							: persistProgress(pendingStep ?? 1, pendingStep !== null)}
+					>{joinedStart ? 'Try again' : 'Retry saving progress'}</Button
 				>
 			</div>
 		</div>
@@ -212,7 +325,18 @@
 	{#if isSaving}<p class="sr-only" role="status">Saving your setup progress…</p>{/if}
 
 	<div bind:this={stepContent}>
-		{#if currentStep === 0}
+		{#if !browserReady && currentStep === 0}
+			<div class="min-h-[60vh]" aria-busy="true"></div>
+		{:else if joinedStart && data.joinedProject}
+			<StartDoors
+				joined={data.joinedProject}
+				busy={isSaving}
+				onFinish={handleJoinedFinish}
+				onOwnProject={handleOwnProject}
+			/>
+		{:else if showDoors}
+			<StartDoors busy={isSaving} onFinish={handleDoorsFinish} />
+		{:else if currentStep === 0}
 			<ProjectsCaptureStep
 				userId={data.user.id}
 				userEmail={data.user.email}

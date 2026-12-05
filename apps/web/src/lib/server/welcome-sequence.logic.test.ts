@@ -35,6 +35,8 @@ function createState(
 		onboardingCompleted: false,
 		projectCount: 0,
 		latestProjectId: null,
+		joinedProjectId: null,
+		joinedProjectName: null,
 		emailDailyBriefEnabled: false,
 		smsChannelEnabled: false,
 		calendarConnected: false,
@@ -44,6 +46,31 @@ function createState(
 }
 
 describe('welcome sequence logic', () => {
+	it('sends invited friends the joined-project welcome until they have a project', () => {
+		const joined = { joinedProjectId: 'project-joined', joinedProjectName: 'Spring Launch' };
+		expect(
+			determineNextWelcomeAction(
+				createProgress(),
+				createState(joined),
+				new Date('2026-03-01T10:30:00.000Z')
+			)
+		).toMatchObject({ action: 'send', step: 'email_1', branchKey: 'joined_project' });
+		expect(
+			determineNextWelcomeAction(
+				createProgress({ sentAt: { email_1: '2026-03-01T10:01:00.000Z' } }),
+				createState(joined),
+				new Date('2026-03-02T10:30:00.000Z')
+			)
+		).toMatchObject({ action: 'send', step: 'email_2', branchKey: 'joined_project' });
+		expect(
+			determineNextWelcomeAction(
+				createProgress({ sentAt: { email_1: '2026-03-01T10:01:00.000Z' } }),
+				createState({ ...joined, projectCount: 1, latestProjectId: 'project-1' }),
+				new Date('2026-03-02T10:30:00.000Z')
+			)
+		).toMatchObject({ branchKey: 'already_created_project' });
+	});
+
 	it('sends Email 2 after one day when no project exists', () => {
 		const action = determineNextWelcomeAction(
 			createProgress({

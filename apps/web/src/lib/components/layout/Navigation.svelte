@@ -1292,14 +1292,13 @@
 
 									{#if showAgentConnectionCta}
 										<a
-											href="/profile?tab=people#agents"
-											onclick={() =>
-												handleMenuItemClick('/profile?tab=people#agents')}
+											href="/integrations"
+											onclick={() => handleMenuItemClick('/integrations')}
 											class="flex items-center w-full px-4 py-2 text-sm text-foreground hover:bg-muted {navMotion}
 											{loggingOut ? 'opacity-50 pointer-events-none' : ''}"
 										>
 											<Plug class="w-4 h-4 mr-3 flex-shrink-0 text-accent" />
-											<span class="min-w-0">Connect other AI surfaces</span>
+											<span class="min-w-0">Connect your AI</span>
 										</a>
 									{/if}
 
@@ -1602,13 +1601,13 @@
 
 						{#if showAgentConnectionCta}
 							<a
-								href="/profile?tab=people#agents"
-								onclick={() => handleMenuItemClick('/profile?tab=people#agents')}
+								href="/integrations"
+								onclick={() => handleMenuItemClick('/integrations')}
 								class="flex items-center px-3 py-1.5 text-base text-foreground hover:bg-muted rounded-lg {navMotion}
 								{loggingOut ? 'opacity-50 pointer-events-none' : ''}"
 							>
 								<Plug class="w-4 h-4 mr-3 flex-shrink-0 text-accent" />
-								Connect other AI surfaces
+								Connect your AI
 							</a>
 						{/if}
 

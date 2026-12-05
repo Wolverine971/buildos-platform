@@ -271,7 +271,9 @@ export class AgenticChatDelegateTaskMutationAdapter implements AgenticChatMutati
 					parent_message_id: null,
 					depth: 0,
 					source_suggestion_id: null,
-					source_decision: null
+					source_decision: null,
+					// A chat hand-off that starts now belongs to no saved job.
+					operative_id: null
 				} as Json,
 				p_job_metadata: {
 					...metadata,

@@ -99,6 +99,11 @@ interface WelcomeSequenceStartInput {
 	userId: string;
 	signupMethod: 'email' | 'google_oauth' | 'unknown';
 	triggerSource?: string;
+	/**
+	 * Sign-ups that came from a project invite haven't accepted it yet. Skip the instant send and
+	 * let the hourly run send email 1, by which time it can say "You're in <project>".
+	 */
+	deferFirstEmail?: boolean;
 }
 
 interface WelcomeSequenceSeedState {
@@ -151,6 +156,8 @@ function toProgress(row: WelcomeSequenceRow): WelcomeSequenceProgress {
 interface WelcomeProjectLookup {
 	count: number;
 	latestProject: { id: string; updated_at: string | null } | null;
+	/** The latest project they joined but did not create (an invite or invite link). */
+	joinedProject: { id: string; name: string } | null;
 }
 
 function applyRowUpdate(
@@ -363,7 +370,7 @@ export class WelcomeSequenceService {
 			}
 		});
 
-		if (!enrollment?.id) {
+		if (!enrollment?.id || input.deferFirstEmail) {
 			return;
 		}
 
@@ -1468,6 +1475,8 @@ export class WelcomeSequenceService {
 			onboardingCompleted: Boolean(user.onboarding_completed_at),
 			projectCount: projectLookup.count,
 			latestProjectId: projectLookup.latestProject?.id ?? null,
+			joinedProjectId: projectLookup.joinedProject?.id ?? null,
+			joinedProjectName: projectLookup.joinedProject?.name ?? null,
 			emailDailyBriefEnabled,
 			smsChannelEnabled,
 			calendarConnected:
@@ -1578,8 +1587,56 @@ export class WelcomeSequenceService {
 
 		return {
 			count: sortedProjects.length,
-			latestProject: sortedProjects[0] ?? null
+			latestProject: sortedProjects[0] ?? null,
+			joinedProject: await this.loadJoinedProject(ownerIds)
 		};
+	}
+
+	/**
+	 * The most recent project this person joined that someone else created. Best effort: a
+	 * failed lookup only means the invited-friend emails fall back to the regular ones.
+	 */
+	private async loadJoinedProject(
+		ownerIds: string[]
+	): Promise<{ id: string; name: string } | null> {
+		const actorId = ownerIds[0];
+		if (!actorId) return null;
+		const { data, error } = await this.supabase
+			.from('onto_project_members')
+			.select(
+				'created_at, agent_access, onto_projects!inner(id, name, kind, created_by, deleted_at)'
+			)
+			.eq('actor_id', actorId)
+			.is('removed_at', null)
+			.eq('onto_projects.kind', 'project')
+			.is('onto_projects.deleted_at', null)
+			.is('onto_projects.archived_at', null)
+			.order('created_at', { ascending: false })
+			.limit(10);
+		if (error) {
+			console.warn('[WelcomeSequence] Failed to load joined projects:', error.message);
+			return null;
+		}
+		type MembershipRow = {
+			agent_access?: string | null;
+			onto_projects: {
+				id: string;
+				name: string | null;
+				created_by: string | null;
+				deleted_at: string | null;
+			} | null;
+		};
+		for (const row of (data ?? []) as unknown as MembershipRow[]) {
+			const project = row.onto_projects;
+			if (!project?.id || project.deleted_at) continue;
+			// These emails are about connecting an AI to the project; skip ones the owner keeps
+			// AI out of for this member.
+			if (row.agent_access === 'off') continue;
+			if (project.created_by && ownerIds.includes(project.created_by)) continue;
+			const name = project.name?.trim();
+			if (name) return { id: project.id, name };
+		}
+		return null;
 	}
 
 	private async hydrateSentStepsFromEmailLogs(

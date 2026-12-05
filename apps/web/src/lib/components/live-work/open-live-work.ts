@@ -5,8 +5,8 @@
 // scheduled job opens its editor in the AI Inbox (Automations), where it can be
 // changed or switched off, and an outside agent (Claude Code, Codex) opens its
 // session: what it said, read and changed (AgentSessionHost). A project review that
-// found things opens them in the AI Inbox (Suggestions); BuildOS's helpers that
-// worked on one item open that item instead (the card's `item`, not `open`).
+// found things opens the AI Inbox on Suggestions, where they wait (all projects' together);
+// BuildOS's helpers that worked on one item open that item instead (the card's `item`).
 import type { LiveWorkCard } from '$lib/types/live-work';
 import { openAgentRunCard } from '$lib/services/agent-run-notification.bridge';
 

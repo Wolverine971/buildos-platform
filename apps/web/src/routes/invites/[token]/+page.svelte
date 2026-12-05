@@ -117,9 +117,17 @@
 				);
 			}
 			void invalidate('app:invites');
-			await goto(projectArrivalHref(projectId, result?.status, result?.agent_access), {
-				invalidateAll: true
-			});
+			await goto(
+				projectArrivalHref(
+					projectId,
+					result?.status,
+					result?.agent_access,
+					data?.needsSetup === true
+				),
+				{
+					invalidateAll: true
+				}
+			);
 		} catch (err) {
 			void logOntologyClientError(err, {
 				endpoint: `/api/onto/invites/${invite.invite_id}/accept`,

@@ -653,11 +653,9 @@ async function executeAgentRunJob(job: ProcessingJob<AgentRunJobMetadata>) {
 		const target = publicDocumentTarget(op, args);
 		return target ? documentHasPublicPage(supabase, target.documentId) : false;
 	};
-	const webUrlCapabilities = createAgentRunWebUrlCapabilityLedger(
-		fixedWebAddresses
-			? webAddresses.approved
-			: [run.goal, run.instructions, run.expected_output]
-	);
+	const webUrlCapabilities = fixedWebAddresses
+		? createAgentRunWebUrlCapabilityLedger([], webAddresses.approved)
+		: createAgentRunWebUrlCapabilityLedger([run.goal, run.instructions, run.expected_output]);
 
 	if (isResume) {
 		const prior = await reconstructPriorState(

@@ -257,6 +257,9 @@ export async function reviseAgentRun(params: {
 		budgets: numericBudgets(run.budgets),
 		trigger: revisionTrigger(run.trigger),
 		parentSessionId: run.parent_session_id,
+		// Stored with the run in the same step, so the worker always sees the job (and the
+		// websites typed into it) however soon it picks the revision up.
+		operativeId: run.operative_id,
 		depth: 0
 	});
 	if (!started.ok) {
@@ -269,15 +272,7 @@ export async function reviseAgentRun(params: {
 	}
 	const revisionRunId = started.run.id as string;
 
-	// Link the revision to its job and to the run it replaces. Best effort: the
-	// revision already runs without these.
-	if (run.operative_id) {
-		await (admin as any)
-			.from('agent_runs')
-			.update({ operative_id: run.operative_id })
-			.eq('id', revisionRunId)
-			.eq('user_id', userId);
-	}
+	// Link the revision and the run it replaces. Best effort: the revision runs without it.
 	await (admin as any).from('agent_run_events').insert([
 		{
 			run_id: runId,

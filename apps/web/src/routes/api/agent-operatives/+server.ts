@@ -1,4 +1,5 @@
 // apps/web/src/routes/api/agent-operatives/+server.ts
+import { isValidUUID } from '@buildos/shared-types';
 import type { RequestHandler } from './$types';
 import { ApiResponse, HttpStatus } from '$lib/utils/api-response';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
@@ -16,6 +17,9 @@ export const GET: RequestHandler = async ({ url, locals: { safeGetSession, supab
 	const limit = Math.min(Number(url.searchParams.get('limit') || 100), 200);
 	const scheduled = url.searchParams.get('scheduled');
 	const projectId = url.searchParams.get('project_id');
+	if (projectId && !isValidUUID(projectId)) return ApiResponse.badRequest('Invalid project_id');
+	// Only jobs with a schedule (on a timer, or a one-time job that ran): the Jobs lists.
+	const scheduledOnly = url.searchParams.get('scheduled_only') === 'true';
 	// The Jobs lists (project page, Workspace) also want each job's project name and
 	// how its last run went.
 	const withLastRun = url.searchParams.get('include') === 'last_run';
@@ -30,6 +34,7 @@ export const GET: RequestHandler = async ({ url, locals: { safeGetSession, supab
 	if (scheduled === 'true') query = query.eq('schedule_enabled', true);
 	else if (scheduled === 'false') query = query.eq('schedule_enabled', false);
 	if (projectId) query = query.eq('project_id', projectId);
+	if (scheduledOnly) query = query.not('schedule_frequency', 'is', null);
 
 	const { data, error } = await query;
 	if (error) {

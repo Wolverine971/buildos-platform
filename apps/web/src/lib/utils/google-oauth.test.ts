@@ -501,7 +501,8 @@ describe('GoogleOAuthHandler sign-in with a brand-new Google account', () => {
 		);
 		expect(startSequenceForUserMock).toHaveBeenCalledWith({
 			userId: 'new-user',
-			signupMethod: 'google_oauth'
+			signupMethod: 'google_oauth',
+			deferFirstEmail: false
 		});
 	});
 

@@ -1102,6 +1102,50 @@ describe('WelcomeSequenceService failure recovery', () => {
 		expect(state.welcomeRows['user-1']?.email_1_sent_at).toBe('2026-03-01T10:00:00.000Z');
 	});
 
+	it('enrolls an invite sign-up without sending email 1 yet', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-03-01T10:00:00.000Z'));
+		const state: MockState = {
+			users: {
+				'user-1': {
+					id: 'user-1',
+					email: 'sam@example.com',
+					name: 'Sam',
+					created_at: '2026-03-01T10:00:00.000Z',
+					last_visit: null,
+					onboarding_completed_at: null,
+					onboarding_intent: null,
+					timezone: 'UTC'
+				}
+			},
+			welcomeRows: {},
+			updates: [],
+			failRpc: false,
+			emailSequences: {
+				buildos_welcome: { id: 'sequence-1', key: 'buildos_welcome', metadata: {} }
+			},
+			emailSequenceEnrollCalls: [],
+			emailSequenceUpserts: []
+		};
+		const { WelcomeSequenceService } = await import('./welcome-sequence.service');
+		const service = new WelcomeSequenceService(createMockSupabase(state) as any);
+
+		await service.startSequenceForUser({
+			userId: 'user-1',
+			signupMethod: 'google_oauth',
+			deferFirstEmail: true
+		});
+
+		// Enrolled and due now, so the hourly run sends it after they accept the invite.
+		expect(state.emailSequenceEnrollCalls).toHaveLength(1);
+		expect(state.emailSequenceEnrollments?.['sequence-1:user-1']).toMatchObject({
+			status: 'active',
+			next_step_number: 1
+		});
+		expect(sendEmailMock).not.toHaveBeenCalled();
+		expect(state.welcomeRows['user-1']?.email_1_sent_at ?? null).toBeNull();
+	});
+
 	it('advances without re-sending when the email was sent but its record id is missing', async () => {
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date('2026-03-01T10:00:00.000Z'));

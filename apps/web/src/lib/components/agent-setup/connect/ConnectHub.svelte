@@ -26,8 +26,11 @@
 		(screens as Record<string, { capturedAt: string }>)[key]?.capturedAt ?? null;
 	const FALLBACK_APP = CONNECT_APPS[0] as ConnectApp;
 
-	let appId = $state<ConnectAppId>('chatgpt');
-	let method = $state<ConnectMethod>('signin');
+	// Bindable so a host (the setup start screen) can follow the chosen app and method.
+	let {
+		appId = $bindable('chatgpt'),
+		method = $bindable('signin')
+	}: { appId?: ConnectAppId; method?: ConnectMethod } = $props();
 	let walkthroughOpen = $state(false);
 	let walkthroughStart = $state(0);
 	let context = $state('');

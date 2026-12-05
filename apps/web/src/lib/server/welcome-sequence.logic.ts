@@ -27,6 +27,9 @@ export interface WelcomeSequenceProductState {
 	onboardingCompleted: boolean;
 	projectCount: number;
 	latestProjectId: string | null;
+	/** The latest project they joined but did not create (an invite or invite link). */
+	joinedProjectId: string | null;
+	joinedProjectName: string | null;
 	emailDailyBriefEnabled: boolean;
 	smsChannelEnabled: boolean;
 	calendarConnected: boolean;
@@ -197,6 +200,11 @@ export function getWelcomeBacklogSkip(
 	return null;
 }
 
+/** Invited in: they are in someone else's project and have none of their own yet. */
+export function joinedOnly(state: WelcomeSequenceProductState): boolean {
+	return state.projectCount === 0 && Boolean(state.joinedProjectId && state.joinedProjectName);
+}
+
 export function determineNextWelcomeAction(
 	progress: WelcomeSequenceProgress,
 	state: WelcomeSequenceProductState,
@@ -222,8 +230,24 @@ export function determineNextWelcomeAction(
 
 		switch (step) {
 			case 'email_1':
+				if (joinedOnly(state)) {
+					return {
+						action: 'send',
+						step,
+						branchKey: 'joined_project',
+						reason: 'joined_project'
+					};
+				}
 				return { action: 'send', step, branchKey: 'welcome', reason: 'initial_welcome' };
 			case 'email_2':
+				if (joinedOnly(state)) {
+					return {
+						action: 'send',
+						step,
+						branchKey: 'joined_project',
+						reason: 'joined_project'
+					};
+				}
 				if (state.projectCount === 0) {
 					return { action: 'send', step, branchKey: 'no_project', reason: 'no_project' };
 				}

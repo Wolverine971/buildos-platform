@@ -31,6 +31,27 @@ describe('onboarding entry and resume', () => {
 		} as any)) as { savedStep: number; savedProjectId: string | null };
 	const resume = async (user: Record<string, unknown>) => (await loadSetup(user)).savedStep;
 	const project = { id: 'project-1', name: 'Launch', kind: 'project', state_key: 'active' };
+	const sharedId = '11111111-1111-4111-8111-111111111111';
+	const sharedProject = {
+		id: sharedId,
+		name: 'Spring Launch',
+		kind: 'project',
+		state_key: 'active',
+		owner_actor_id: 'owner-actor',
+		access_role: 'editor'
+	};
+	/** Answers the owner-name lookup and the member's AI access. */
+	const joinedSupabase = (agentAccess: string) => {
+		const chain = (data: unknown): any => {
+			const c: any = { select: () => c, eq: () => c, is: () => c, maybeSingle: async () => ({ data }) };
+			return c;
+		};
+		return {
+			from: vi.fn((table: string) =>
+				table === 'onto_actors' ? chain({ name: 'DJ Wayne' }) : chain({ agent_access: agentAccess })
+			)
+		};
+	};
 
 	it('opens a new account on the project box, before any questions', async () => {
 		expect(await resume({ onboarding_step: 0 })).toBe(0);
@@ -112,6 +133,76 @@ describe('onboarding entry and resume', () => {
 			calendarReturn: true
 		});
 		expect(supabase.from).not.toHaveBeenCalled();
+	});
+	it("opens the joined-project start for someone who only joined another person's project", async () => {
+		const joined = {
+			id: sharedId,
+			name: 'Spring Launch',
+			kind: 'project',
+			state_key: 'active',
+			owner_actor_id: 'owner-actor',
+			access_role: 'editor'
+		};
+		projects.mockResolvedValue([joined]);
+		const supabase = joinedSupabase('write');
+		const result = (await load({
+			locals: {
+				supabase,
+				safeGetSession: async () => ({ user: { id: 'user-1', onboarding_step: 0 } })
+			},
+			depends: vi.fn(),
+			url: new URL(`https://example.test/onboarding?joined=${sharedId}`)
+		} as any)) as Record<string, unknown>;
+		expect(result.joinedProject).toEqual({
+			id: sharedId,
+			name: 'Spring Launch',
+			role: 'editor',
+			ownerName: 'DJ Wayne',
+			agentAccess: 'on'
+		});
+		// A joined project is never mistaken for their own first project.
+		expect(result.existingProjects).toEqual([]);
+		expect(result.savedProjectId).toBeNull();
+		expect(result.savedStep).toBe(0);
+	});
+	it('sends someone who already started their own setup to the project they joined', async () => {
+		projects.mockResolvedValue([sharedProject]);
+		await expect(
+			load({
+				locals: {
+					supabase: joinedSupabase('off'),
+					safeGetSession: async () => ({
+						user: {
+							id: 'user-1',
+							onboarding_step: 2,
+							onboarding_intent: 'explore',
+							onboarding_stakes: 'low'
+						}
+					})
+				},
+				depends: vi.fn(),
+				url: new URL(`https://example.test/onboarding?joined=${sharedId}`)
+			} as any)
+		).rejects.toMatchObject({ status: 303, location: `/projects/${sharedId}?joined=1` });
+	});
+	it('opens the joined project for someone who already finished setup', async () => {
+		await expect(
+			load({
+				locals: {
+					safeGetSession: async () => ({
+						user: { id: 'user-1', onboarding_completed_at: '2026-09-09' }
+					})
+				},
+				depends: vi.fn(),
+				url: new URL(`https://example.test/onboarding?joined=${sharedId}`)
+			} as any)
+		).rejects.toMatchObject({ status: 303, location: `/projects/${sharedId}?joined=1` });
+	});
+	it('keeps projects they own out of the joined start', async () => {
+		projects.mockResolvedValue([{ ...project, owner_actor_id: 'actor' }]);
+		const result = (await loadSetup({ onboarding_step: 1 })) as Record<string, unknown>;
+		expect(result.joinedProject).toBeNull();
+		expect(result.savedProjectId).toBe('project-1');
 	});
 	it('routes an already completed session to Today before loading projects', async () => {
 		await expect(

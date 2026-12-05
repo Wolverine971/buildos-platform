@@ -372,7 +372,7 @@ describe('POST /api/onto/projects/[id]/invites', () => {
 		const email = sendEmailMock.mock.calls[0]?.[0];
 		expect(email.subject).toBe('Owner invited you to Project Alpha on BuildOS');
 		expect(email.body).toContain('Join as a viewer.');
-		expect(email.body).toContain('it can read this project for you');
+		expect(email.body).toContain('it can read this project and catch you up');
 		expect(email.body).toContain('This invite works until');
 		expect(email.body).not.toContain('\u2014');
 		expect(email.html).toContain(payload.data.invite_url);

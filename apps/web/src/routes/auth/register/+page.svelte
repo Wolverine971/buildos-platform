@@ -26,6 +26,8 @@
 		saveSignupHandle
 	} from '$lib/utils/onboarding-state';
 
+	let { data } = $props();
+
 	let loading = $state(false);
 	let googleLoading = $state(false);
 	let email = $state('');
@@ -442,9 +444,13 @@
 		<h1 class="mt-5 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
 			Join BuildOS
 		</h1>
-		<p class="mt-2 text-sm text-muted-foreground sm:text-base">
-			{contextLine ?? BRAND_TAGLINE}
-		</p>
+		{#if data?.inviteLine}
+			<p class="mt-2 text-sm font-medium text-foreground sm:text-base">{data.inviteLine}</p>
+		{:else}
+			<p class="mt-2 text-sm text-muted-foreground sm:text-base">
+				{contextLine ?? BRAND_TAGLINE}
+			</p>
+		{/if}
 	</div>
 
 	<!-- Form Section -->

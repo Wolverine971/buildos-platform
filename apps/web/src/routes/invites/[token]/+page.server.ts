@@ -99,9 +99,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		result.invitee_email.toLowerCase() === userEmail.toLowerCase();
 
 	if (!user) {
+		// Anyone holding the link can open this page: the invitee's address stays masked.
 		return {
 			status: 'unauthenticated',
-			invite: result,
+			invite: { ...result, invitee_email: null },
+			inviteeEmailHint: maskEmail(result.invitee_email),
 			redirectTo: url.pathname
 		};
 	}
@@ -133,6 +135,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		redirectTo: url.pathname,
 		userEmail,
 		emailMatches,
-		alreadyMember
+		alreadyMember,
+		// A new account (no setup, no project of its own yet) opens the "You’re in <project>" start.
+		needsSetup: !user.onboarding_completed_at && !user.onboarding_project_id
 	};
 };

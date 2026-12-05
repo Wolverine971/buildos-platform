@@ -48,6 +48,8 @@ export type DispatchAgentRunParams = {
 	depth?: number;
 	sourceSuggestionId?: string | null;
 	sourceDecision?: 'approve' | 'dismiss' | null;
+	/** The saved job (agent_operatives) this run belongs to, stored with the run. */
+	operativeId?: string | null;
 	validateProjectAccess?: boolean;
 	admin?: ReturnType<typeof createAdminSupabaseClient>;
 };
@@ -365,7 +367,8 @@ export async function dispatchAgentRun(
 				parent_message_id: params.parentMessageId ?? null,
 				depth: params.depth ?? 0,
 				source_suggestion_id: params.sourceSuggestionId ?? null,
-				source_decision: params.sourceDecision ?? null
+				source_decision: params.sourceDecision ?? null,
+				operative_id: params.operativeId ?? null
 			},
 			p_job_metadata: correlatedMetadata.metadata,
 			p_priority: 7

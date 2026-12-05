@@ -17,7 +17,11 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const token = params.token?.trim() ?? '';
 	const { user } = await locals.safeGetSession();
 	const viewer = user ? { email: user.email ?? null, name: user.name ?? null } : null;
-	const base = { token, viewer, redirectTo: url.pathname };
+	// A new account opens the "You're in <project>" setup start after joining.
+	const needsSetup = Boolean(
+		user && !user.onboarding_completed_at && !user.onboarding_project_id
+	);
+	const base = { token, viewer, redirectTo: url.pathname, needsSetup };
 
 	if (!INVITE_LINK_TOKEN_SHAPE.test(token)) {
 		return { ...base, preview: { status: 'not_found' } as InviteLinkPreview, loadError: false };

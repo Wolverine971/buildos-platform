@@ -1,7 +1,12 @@
 <!-- apps/web/src/routes/oauth/authorize/+page.svelte -->
 <script lang="ts">
 	import type { ActionData, PageData } from './$types';
+	import { onMount } from 'svelte';
 	import SEOHead from '$lib/components/SEOHead.svelte';
+	import {
+		initialProjectSelection,
+		readConnectProjectHint
+	} from '$lib/utils/connect-project-hint';
 	import {
 		Lock,
 		Pencil,
@@ -17,6 +22,18 @@
 	let supportsWrite = $derived(data.authorization.scope.split(' ').includes('buildos.write'));
 	let selectedProjects = $state<string[]>([]);
 	let projectScope = $state<'all_unrestricted' | 'selected'>('all_unrestricted');
+	/** A shared project pre-ticked because setup's "catch me up" door just sent them here. */
+	let hintedProjectName = $state<string | null>(null);
+
+	// "All my projects" leaves shared projects out, so someone connecting an AI to a project
+	// they joined would approve a connection that can't see it. Start them on the right choice.
+	onMount(() => {
+		const start = initialProjectSelection(data.projects, readConnectProjectHint());
+		if (start.scope === 'all_unrestricted') return;
+		projectScope = start.scope;
+		selectedProjects = start.ids;
+		hintedProjectName = data.projects.find((project) => project.id === start.hinted)?.name ?? null;
+	});
 
 	const hiddenFields = $derived([
 		['client_id', data.authorization.client_id],
@@ -280,6 +297,11 @@
 						reconnecting, check every project this connection should keep. Your approval
 						replaces its previous selection.
 					</p>
+					{#if hintedProjectName}
+						<p class="mt-2 text-sm font-medium text-foreground">
+							{hintedProjectName} is ticked below because you just joined it.
+						</p>
+					{/if}
 				</header>
 
 				<div class="space-y-3">

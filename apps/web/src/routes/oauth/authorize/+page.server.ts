@@ -84,7 +84,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				id: project.id,
 				name: project.name,
 				description: project.description ?? null,
-				is_shared: project.is_shared
+				is_shared: project.is_shared,
+				kind: project.kind ?? null
 			})),
 			userEmail: user.email ?? null
 		};

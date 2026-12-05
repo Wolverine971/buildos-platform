@@ -69,7 +69,7 @@ describe('buildProjectInviteEmail', () => {
 
 		expect(email.subject).toBe('DJ invited you to 9takes on BuildOS');
 		expect(email.text).toContain('Join as an editor. You’ll be able to add and change tasks');
-		expect(email.text).toContain('add tasks and docs, and update what you created');
+		expect(email.text).toContain('add tasks and docs, and update your work here');
 		expect(email.text).toContain('Join 9takes: https://build-os.com/invites/abc');
 		expect(email.text).toContain('This invite works until October 30.');
 		expect(email.html).toContain('>Join 9takes</a>');
@@ -91,7 +91,7 @@ describe('buildProjectInviteEmail', () => {
 		expect(email.subject).toBe('Reminder: <b>Eve</b> invited you to Plan & Ship on BuildOS');
 		expect(email.html).not.toContain('<b>Eve</b>');
 		expect(email.html).toContain('&lt;b&gt;Eve&lt;/b&gt;');
-		expect(email.text).toContain('won’t be able to open this project');
+		expect(email.text).toContain('AI assistants can’t open this project');
 	});
 });
 
@@ -258,7 +258,7 @@ describe('sendPeopleRequestApprovedEmail', () => {
 		expect(sent.to).toBe('sam@example.com');
 		expect(sent.subject).toBe('DJ shared 9takes with you');
 		expect(sent.body).toContain('You’re a viewer.');
-		expect(sent.body).toContain('it can read this project for you');
+		expect(sent.body).toContain('it can read this project and catch you up');
 		expect(sent.body).toContain('Open 9takes: https://build-os.com/projects/p-1?joined=1');
 		expect(sent.body + sent.html).not.toContain(EM_DASH);
 	});
@@ -288,9 +288,9 @@ describe('sendPeopleRequestApprovedEmail', () => {
 		const [sent] = call;
 		expect(sent.subject).toBe('DJ shared 2 projects with you');
 		expect(sent.body).toContain('9takes: You’re a viewer.');
-		expect(sent.body).toContain('it can read this project for you');
+		expect(sent.body).toContain('it can read this project and catch you up');
 		expect(sent.body).toContain('Cadre: You’re an editor.');
-		expect(sent.body).toContain('update what you created or are assigned to');
+		expect(sent.body).toContain('update your work here');
 		expect(sent.body).toContain(
 			'Choose a project: https://build-os.com/profile?tab=people#requests'
 		);
@@ -312,7 +312,7 @@ describe('sendPeopleRequestApprovedEmail', () => {
 		});
 		expect(email.text).toContain('Open 9takes: https://build-os.com/projects/p-1');
 		expect(email.text + email.html).not.toContain('joined=1');
-		expect(email.text).toContain('won’t be able to open this project');
+		expect(email.text).toContain('AI assistants can’t open this project');
 	});
 
 	it('skips a request that was not approved', async () => {

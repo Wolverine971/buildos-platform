@@ -221,6 +221,20 @@ describe('resolveApprovedWebAddresses', () => {
 		expect(result.approved).toEqual(['https://news.example.org/']);
 	});
 
+	it('keeps a typed website whole, even when it ends in ")" or "."', async () => {
+		const typed = ['https://en.wikipedia.org/wiki/Foo_(bar)', 'https://example.com/pricing.'];
+		const result = await resolveApprovedWebAddresses(
+			admin({ operative: { user_id: USER, source_session_id: null, web_addresses: typed } }),
+			run({
+				parent_session_id: null,
+				operative_id: 'op-1',
+				goal: 'Read both pages',
+				instructions: null
+			})
+		);
+		expect(result).toEqual({ approved: typed, refused: [] });
+	});
+
 	it('ignores the Websites field of a job that belongs to someone else, and global jobs', async () => {
 		const other = await resolveApprovedWebAddresses(
 			admin({

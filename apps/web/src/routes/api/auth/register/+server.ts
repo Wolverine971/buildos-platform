@@ -16,6 +16,7 @@ import { parseJsonRequest } from '$lib/utils/request-validation';
 import { consumeLegalAcceptanceIntent } from '$lib/server/legal-acceptance';
 import { inferAuthUserJustCreated } from '$lib/utils/auth-profile';
 import { normalizeRedirectPath } from '$lib/utils/auth-redirect';
+import { inviteFromRedirect } from '$lib/server/people/invite-signup-context';
 import { launchSkillIdFromRedirect, skillSignupSource } from '$lib/utils/agent-chat-launch';
 
 const registerRequestSchema = z
@@ -415,7 +416,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				const adminClient = createAdminSupabaseClient();
 				await new WelcomeSequenceService(adminClient).startSequenceForUser({
 					userId: profileUser.id,
-					signupMethod: 'email'
+					signupMethod: 'email',
+					deferFirstEmail: Boolean(inviteFromRedirect(redirectTarget))
 				});
 			} catch (welcomeError) {
 				console.error('Failed to start welcome sequence after registration:', welcomeError);

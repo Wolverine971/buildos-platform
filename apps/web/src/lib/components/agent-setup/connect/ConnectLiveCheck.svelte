@@ -22,7 +22,9 @@
 		method,
 		since,
 		active,
-		helpHref
+		helpHref,
+		compact = false,
+		onConnected
 	}: {
 		appName: string;
 		method: 'signin' | 'key';
@@ -31,6 +33,9 @@
 		/** Only poll while this step is on screen. */
 		active: boolean;
 		helpHref?: string;
+		/** One status row instead of the walkthrough's big card (setup's start screen). */
+		compact?: boolean;
+		onConnected?: (name: string) => void;
 	} = $props();
 
 	const POLL_MS = 4000;
@@ -93,6 +98,7 @@
 				const name = found.metadata?.installation_name;
 				connectedName = typeof name === 'string' ? name : appName;
 				status = 'connected';
+				onConnected?.(connectedName);
 				return;
 			}
 			status = 'waiting';
@@ -121,50 +127,96 @@
 	});
 </script>
 
-<div
-	class="grid min-h-[240px] place-items-center gap-3 rounded-xl border border-border bg-card p-6 text-center shadow-ink"
-	aria-live="polite"
->
-	{#if status === 'connected'}
-		<CircleCheck class="h-12 w-12 text-success" aria-hidden="true" />
-		<p class="text-lg font-semibold">{appName} is connected</p>
-		<p class="max-w-sm text-sm text-muted-foreground">
-			BuildOS sees "{connectedName}". Ask it: "What is on my plate today?"
-		</p>
-		<a
-			class="text-sm font-medium text-accent underline underline-offset-4"
-			href="/profile?tab=people#agents">See it in People &amp; agents</a
-		>
-	{:else if status === 'signed-out'}
-		<p class="text-lg font-semibold">Check it in {appName}</p>
-		<p class="max-w-sm text-sm text-muted-foreground">
-			Ask {appName}: "Use BuildOS to list my projects." If it answers with your projects, you
-			are connected.
-		</p>
-		<a class="text-sm font-medium text-accent underline underline-offset-4" href="/auth/login"
-			>Sign in to BuildOS to watch for it here</a
-		>
-	{:else}
-		<LoaderCircle
-			class="h-10 w-10 animate-spin text-accent motion-reduce:animate-none"
-			aria-hidden="true"
-		/>
-		<p class="text-lg font-semibold">Waiting for {appName} to check in…</p>
-		<p class="max-w-sm text-sm text-muted-foreground">
-			{method === 'key'
-				? `Ask ${appName} something about your projects. This turns green the first time it uses your key.`
-				: 'Leave this open. It turns green on its own after you approve in BuildOS.'}
-		</p>
-		{#if slow || status === 'error'}
-			<p class="max-w-sm text-sm">
-				Not seeing it? Ask {appName}: "Use BuildOS to list my projects."
-				{#if helpHref}
-					If that fails, <a
-						class="font-medium text-accent underline underline-offset-4"
-						href={helpHref}>see fixes for common problems</a
-					>.
+{#if compact}
+	<div
+		class="flex items-start gap-3 rounded-lg border px-4 py-3 {status === 'connected'
+			? 'border-success/40 bg-success/10'
+			: 'border-border bg-card'}"
+		aria-live="polite"
+	>
+		{#if status === 'connected'}
+			<CircleCheck class="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
+			<p class="text-sm">
+				<span class="font-semibold">{appName} is connected.</span>
+				<span class="text-muted-foreground">BuildOS sees "{connectedName}".</span>
+			</p>
+		{:else if status === 'signed-out'}
+			<p class="text-sm text-muted-foreground">
+				Ask {appName}: "Use BuildOS to list my projects." If it answers, you're connected.
+			</p>
+		{:else}
+			<LoaderCircle
+				class="mt-0.5 h-5 w-5 shrink-0 animate-spin text-accent motion-reduce:animate-none"
+				aria-hidden="true"
+			/>
+			<p class="text-sm">
+				<span class="font-semibold">Waiting for {appName} to connect…</span>
+				<span class="text-muted-foreground">
+					{method === 'key'
+						? 'This turns green the first time it uses your key.'
+						: 'This turns green on its own after you approve in BuildOS.'}
+				</span>
+				{#if slow || status === 'error'}
+					<span class="mt-1 block">
+						Not seeing it? Ask {appName}: "Use BuildOS to list my projects."
+						{#if helpHref}
+							<a
+								class="font-medium text-accent underline underline-offset-4"
+								href={helpHref}>See fixes</a
+							>
+						{/if}
+					</span>
 				{/if}
 			</p>
 		{/if}
-	{/if}
-</div>
+	</div>
+{:else}
+	<div
+		class="grid min-h-[240px] place-items-center gap-3 rounded-xl border border-border bg-card p-6 text-center shadow-ink"
+		aria-live="polite"
+	>
+		{#if status === 'connected'}
+			<CircleCheck class="h-12 w-12 text-success" aria-hidden="true" />
+			<p class="text-lg font-semibold">{appName} is connected</p>
+			<p class="max-w-sm text-sm text-muted-foreground">
+				BuildOS sees "{connectedName}". Ask it: "What is on my plate today?"
+			</p>
+			<a
+				class="text-sm font-medium text-accent underline underline-offset-4"
+				href="/profile?tab=people#agents">See it in People &amp; agents</a
+			>
+		{:else if status === 'signed-out'}
+			<p class="text-lg font-semibold">Check it in {appName}</p>
+			<p class="max-w-sm text-sm text-muted-foreground">
+				Ask {appName}: "Use BuildOS to list my projects." If it answers with your projects,
+				you are connected.
+			</p>
+			<a
+				class="text-sm font-medium text-accent underline underline-offset-4"
+				href="/auth/login">Sign in to BuildOS to watch for it here</a
+			>
+		{:else}
+			<LoaderCircle
+				class="h-10 w-10 animate-spin text-accent motion-reduce:animate-none"
+				aria-hidden="true"
+			/>
+			<p class="text-lg font-semibold">Waiting for {appName} to check in…</p>
+			<p class="max-w-sm text-sm text-muted-foreground">
+				{method === 'key'
+					? `Ask ${appName} something about your projects. This turns green the first time it uses your key.`
+					: 'Leave this open. It turns green on its own after you approve in BuildOS.'}
+			</p>
+			{#if slow || status === 'error'}
+				<p class="max-w-sm text-sm">
+					Not seeing it? Ask {appName}: "Use BuildOS to list my projects."
+					{#if helpHref}
+						If that fails, <a
+							class="font-medium text-accent underline underline-offset-4"
+							href={helpHref}>see fixes for common problems</a
+						>.
+					{/if}
+				</p>
+			{/if}
+		{/if}
+	</div>
+{/if}

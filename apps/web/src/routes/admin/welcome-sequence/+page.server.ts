@@ -261,6 +261,8 @@ function createPreviewState(
 		onboardingCompleted: false,
 		projectCount: 0,
 		latestProjectId: null,
+		joinedProjectId: null,
+		joinedProjectName: null,
 		emailDailyBriefEnabled: false,
 		smsChannelEnabled: false,
 		calendarConnected: false,

@@ -266,6 +266,8 @@ function createPreviewState(
 		onboardingCompleted: false,
 		projectCount: 0,
 		latestProjectId: null,
+		joinedProjectId: null,
+		joinedProjectName: null,
 		emailDailyBriefEnabled: false,
 		smsChannelEnabled: false,
 		calendarConnected: false,
@@ -374,11 +376,31 @@ function buildWelcomeCopyOptions(
 			state: createPreviewState()
 		},
 		{
+			step: 'email_1',
+			variantKey: 'joined_project',
+			label: 'Email 1 - joined a project',
+			description: "Immediate welcome for someone invited into another person's project.",
+			state: createPreviewState({
+				joinedProjectId: '00000000-0000-4000-8000-000000000001',
+				joinedProjectName: 'Spring Launch'
+			})
+		},
+		{
 			step: 'email_2',
 			variantKey: 'no_project',
 			label: 'Email 2 - no project',
 			description: 'Day 1 nudge when no project exists.',
 			state: createPreviewState()
+		},
+		{
+			step: 'email_2',
+			variantKey: 'joined_project',
+			label: 'Email 2 - joined a project',
+			description: 'Day 1 nudge to connect their AI to the project they joined.',
+			state: createPreviewState({
+				joinedProjectId: '00000000-0000-4000-8000-000000000001',
+				joinedProjectName: 'Spring Launch'
+			})
 		},
 		{
 			step: 'email_2',

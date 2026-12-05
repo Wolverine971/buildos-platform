@@ -46,9 +46,7 @@ describe('invite list arrival', () => {
 				}
 			});
 			expect(screen.getByText(/add and change tasks, docs, and plans/)).toBeInTheDocument();
-			expect(
-				screen.getByText(/AI agents you connect to BuildOS won’t be able to open/)
-			).toBeInTheDocument();
+			expect(screen.getByText(/AI assistants can’t open this project/)).toBeInTheDocument();
 			await fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
 			await waitFor(() =>
 				expect(goto).toHaveBeenCalledWith(

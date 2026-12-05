@@ -194,8 +194,8 @@ export class OnboardingServerService {
 	async completeOnboardingV3(
 		userId: string,
 		onboardingData: {
-			intent: string;
-			stakes: string;
+			intent: string | null;
+			stakes: string | null;
 			projectsCreated: number;
 			tasksCreated: number;
 			goalsCreated?: number;
@@ -211,8 +211,9 @@ export class OnboardingServerService {
 			.from('users')
 			.update({
 				onboarding_completed_at: completedAt,
-				onboarding_intent: onboardingData.intent,
-				onboarding_stakes: onboardingData.stakes
+				// Someone who joined another person's project finishes without the two questions.
+				...(onboardingData.intent ? { onboarding_intent: onboardingData.intent } : {}),
+				...(onboardingData.stakes ? { onboarding_stakes: onboardingData.stakes } : {})
 			})
 			.eq('id', userId);
 

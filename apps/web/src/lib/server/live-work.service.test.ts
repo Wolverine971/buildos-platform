@@ -387,6 +387,22 @@ describe('background jobs from the queue', () => {
 		expect(two.cards[0]!.item).toBeNull();
 	});
 
+	it('a teammate’s running table fill shows, but opens nothing', () => {
+		const data = rows({
+			background: [
+				job({
+					kind: 'table_fill',
+					user_id: PHIL.user,
+					item: { type: 'document', id: 'd1' }
+				})
+			]
+		});
+		const forDj = assembleLiveWork(data, asDj)[SHARED]!.cards[0]!;
+		expect(forDj).toMatchObject({ who: 'Filling a table column', item: null, open: null });
+		const forPhil = assembleLiveWork(data, asPhil)[SHARED]!.cards[0]!;
+		expect(forPhil.item).toEqual({ type: 'document', id: 'd1', title: null });
+	});
+
 	it('chat memory opens its chat for the chat’s owner only', () => {
 		const data = rows({ background: [job({ session_id: 'chat-1' })] });
 		expect(assembleLiveWork(data, asDj)[SHARED]!.cards[0]!.open).toEqual({

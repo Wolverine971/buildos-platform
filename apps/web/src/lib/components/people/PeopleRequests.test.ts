@@ -125,12 +125,8 @@ describe('PeopleRequests: request outcomes', () => {
 		);
 		expect(screen.getByText(/Editor · You’ll be able to add and change/)).toBeInTheDocument();
 		expect(screen.getByText(/Viewer · You’ll be able to see everything/)).toBeInTheDocument();
-		expect(
-			screen.getByText(/AI agents you connect to BuildOS won’t be able to open/)
-		).toBeInTheDocument();
-		expect(
-			screen.getByText(/Once you allow this project on an AI connection/)
-		).toBeInTheDocument();
+		expect(screen.getByText(/AI assistants can’t open this project/)).toBeInTheDocument();
+		expect(screen.getByText(/You can connect the AI you already use/)).toBeInTheDocument();
 	});
 
 	it('distinguishes a request settled by another entrance from cancellation', () => {

@@ -29,4 +29,13 @@ describe('Agent Run web URL capability ledger', () => {
 		expect(ledger.allowsVisit('https://example.com/page')).toBe(true);
 		expect(ledger.allowsVisit('https://example.com/other')).toBe(false);
 	});
+
+	it('allows whole seeded addresses as they are, a final ")" included', () => {
+		const ledger = createAgentRunWebUrlCapabilityLedger(
+			[],
+			['https://en.wikipedia.org/wiki/Foo_(bar)']
+		);
+		expect(ledger.allowsVisit('https://en.wikipedia.org/wiki/Foo_(bar)')).toBe(true);
+		expect(ledger.allowsVisit('https://en.wikipedia.org/wiki/Foo_(bar')).toBe(false);
+	});
 });

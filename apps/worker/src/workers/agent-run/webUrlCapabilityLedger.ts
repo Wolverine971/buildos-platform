@@ -15,9 +15,15 @@ export type AgentRunWebUrlCapabilityLedger = {
  * so prompt injection in a fetched page cannot create a novel outbound URL.
  */
 export function createAgentRunWebUrlCapabilityLedger(
-	seedTexts: readonly (string | null | undefined)[] = []
+	seedTexts: readonly (string | null | undefined)[] = [],
+	/** Whole addresses, taken as they are (not scanned out of text, which trims a final ")"). */
+	seedUrls: readonly string[] = []
 ): AgentRunWebUrlCapabilityLedger {
 	const allowedUrls = new Set<string>();
+	for (const url of seedUrls) {
+		const canonical = canonicalizePublicHttpUrl(url);
+		if (canonical) allowedUrls.add(canonical);
+	}
 	for (const text of seedTexts) {
 		if (typeof text !== 'string') continue;
 		for (const rawUrl of extractHttpUrls(text)) {

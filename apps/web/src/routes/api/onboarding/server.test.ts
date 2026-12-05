@@ -7,8 +7,10 @@ const {
 	completeOnboardingV3Mock,
 	ensureActorIdMock,
 	saveProgressMock,
-	workspaceHasLiveItemsMock
+	workspaceHasLiveItemsMock,
+	memberAccessMock
 } = vi.hoisted(() => ({
+	memberAccessMock: vi.fn(),
 	saveIntentAndStakesMock: vi.fn(),
 	completeOnboardingV3Mock: vi.fn(),
 	ensureActorIdMock: vi.fn(),
@@ -16,6 +18,9 @@ const {
 	workspaceHasLiveItemsMock: vi.fn()
 }));
 
+vi.mock('$lib/server/ontology-project-access', () => ({
+	requireProjectMemberAccess: memberAccessMock
+}));
 vi.mock('$lib/server/onboarding-progress', () => ({ saveOnboardingProgress: saveProgressMock }));
 vi.mock('$lib/server/workspace-guard', () => ({
 	workspaceHasLiveItems: workspaceHasLiveItemsMock
@@ -92,6 +97,77 @@ describe('POST /api/onboarding', () => {
 		saveProgressMock.mockReset();
 		workspaceHasLiveItemsMock.mockReset();
 		workspaceHasLiveItemsMock.mockResolvedValue(false);
+	});
+
+	describe('complete_joined (finished the "You\'re in <project>" start)', () => {
+		const projectId = '11111111-1111-4111-8111-111111111111';
+		const joinedEvent = (
+			body: Record<string, unknown>,
+			{ joined = true, completed = false } = {}
+		): RequestEvent => {
+			const chain: any = {
+				select: vi.fn(() => chain),
+				eq: vi.fn(() => chain),
+				neq: vi.fn(() => chain),
+				is: vi.fn(() => chain),
+				maybeSingle: vi.fn(async () => ({ data: joined ? { id: projectId } : null, error: null }))
+			};
+			return {
+				request: { json: vi.fn().mockResolvedValue(body) },
+				locals: {
+					supabase: { from: vi.fn(() => chain), chain },
+					safeGetSession: vi.fn().mockResolvedValue({
+						user: { id: 'user-1', onboarding_completed_at: completed ? '2026-12-05' : null }
+					})
+				}
+			} as unknown as RequestEvent;
+		};
+		beforeEach(() => memberAccessMock.mockReset().mockResolvedValue({ ok: true }));
+
+		it('rejects a bad project id without touching setup', async () => {
+			const response = await POST(joinedEvent({ action: 'complete_joined', projectId: 'x' }));
+			expect(response.status).toBe(400);
+			expect(completeOnboardingV3Mock).not.toHaveBeenCalled();
+		});
+		it('refuses a project they are not in', async () => {
+			memberAccessMock.mockResolvedValue({
+				ok: false,
+				response: new Response(null, { status: 403 })
+			});
+			const response = await POST(joinedEvent({ action: 'complete_joined', projectId }));
+			expect(response.status).toBe(403);
+			expect(completeOnboardingV3Mock).not.toHaveBeenCalled();
+		});
+		it('refuses their own project or Workspace', async () => {
+			const event = joinedEvent({ action: 'complete_joined', projectId }, { joined: false });
+			const response = await POST(event);
+			expect(response.status).toBe(400);
+			expect((event.locals.supabase as any).chain.neq).toHaveBeenCalledWith(
+				'created_by',
+				'actor-1'
+			);
+			expect(completeOnboardingV3Mock).not.toHaveBeenCalled();
+		});
+		it('finishes setup without the two questions for a member', async () => {
+			const response = await POST(
+				joinedEvent({ action: 'complete_joined', projectId, door: 'ai' })
+			);
+			expect(response.status).toBe(200);
+			expect(memberAccessMock).toHaveBeenCalledWith(
+				expect.objectContaining({ projectId, user: expect.objectContaining({ id: 'user-1' }) })
+			);
+			expect(completeOnboardingV3Mock).toHaveBeenCalledWith(
+				'user-1',
+				expect.objectContaining({ intent: null, stakes: null })
+			);
+		});
+		it('does nothing the second time', async () => {
+			const response = await POST(
+				joinedEvent({ action: 'complete_joined', projectId }, { completed: true })
+			);
+			expect(response.status).toBe(200);
+			expect(completeOnboardingV3Mock).not.toHaveBeenCalled();
+		});
 	});
 
 	it('rejects unauthenticated requests', async () => {

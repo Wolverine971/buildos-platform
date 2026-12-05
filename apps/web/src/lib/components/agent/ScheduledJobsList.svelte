@@ -17,7 +17,7 @@
 		describeJobSchedule,
 		sortJobs,
 		type ScheduledJobListRow
-	} from './scheduled-job-text';
+	} from '$lib/utils/scheduled-job-text';
 
 	let {
 		projectId = null,
@@ -34,17 +34,24 @@
 	const shown = $derived(sortJobs(jobs).slice(0, limit));
 	const more = $derived(Math.max(0, jobs.length - shown.length));
 
+	// How often the list reads again while the page is in view: a run finishing or a job
+	// changed from chat shows within a minute.
+	const REFRESH_MS = 60_000;
+
 	async function load() {
-		const params = new URLSearchParams({ include: 'last_run', limit: '50' });
+		// Jobs on a timer, and one-time jobs that already ran; plain saved agents with no
+		// schedule stay in Automations.
+		const params = new URLSearchParams({
+			include: 'last_run',
+			scheduled_only: 'true',
+			limit: '50'
+		});
 		if (projectId) params.set('project_id', projectId);
 		try {
 			const response = await fetch(`/api/agent-operatives?${params}`);
 			if (!response.ok) return;
 			const payload = await response.json();
-			const rows = (payload?.data?.operatives ?? []) as ScheduledJobListRow[];
-			// Jobs on a timer, and one-time jobs that already ran; plain saved agents with
-			// no schedule stay in Automations.
-			jobs = rows.filter((row) => row.schedule_frequency);
+			jobs = (payload?.data?.operatives ?? []) as ScheduledJobListRow[];
 		} catch {
 			// The list is a convenience: on a failed read it stays as it was.
 		} finally {
@@ -54,9 +61,17 @@
 
 	onMount(() => {
 		void load();
-		const refresh = () => void load();
+		const refresh = () => {
+			if (document.visibilityState === 'visible') void load();
+		};
+		const timer = window.setInterval(refresh, REFRESH_MS);
 		window.addEventListener('buildos:ai-inbox-closed', refresh);
-		return () => window.removeEventListener('buildos:ai-inbox-closed', refresh);
+		document.addEventListener('visibilitychange', refresh);
+		return () => {
+			window.clearInterval(timer);
+			window.removeEventListener('buildos:ai-inbox-closed', refresh);
+			document.removeEventListener('visibilitychange', refresh);
+		};
 	});
 
 	function openJob(job: ScheduledJobListRow) {
@@ -83,7 +98,9 @@
 			>
 				Scheduled jobs
 			</h2>
-			<button type="button" class="text-link text-xs" onclick={openAll}>Manage</button>
+			<button type="button" class="text-link min-h-11 px-1 text-xs" onclick={openAll}>
+				Manage
+			</button>
 		</div>
 		<ul class="jobs-list">
 			{#each shown as job (job.id)}
@@ -138,7 +155,7 @@
 			{/each}
 		</ul>
 		{#if more > 0}
-			<button type="button" class="text-link mt-1 text-xs" onclick={openAll}>
+			<button type="button" class="text-link min-h-11 px-1 text-xs" onclick={openAll}>
 				{more} more in Automations
 			</button>
 		{/if}
@@ -240,6 +257,8 @@
 	.result.needs-you {
 		min-height: 2.75rem;
 		border-radius: 0.5rem;
+		/* Text lines up with the plain results; the tap area reaches back into the indent. */
+		margin-left: 2.375rem;
 		padding: 0 0.5rem;
 		font-weight: 500;
 		color: hsl(var(--accent));
