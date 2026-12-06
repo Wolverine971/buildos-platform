@@ -1,5 +1,7 @@
 // apps/web/src/lib/components/projects/desktop/ProjectDesktop.test.ts
 // @vitest-environment jsdom
+// The reader is lazy in the app. Compile its real component before timing interactions.
+import './DesktopReader.svelte';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { flushSync, tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -877,8 +879,7 @@ describe('ProjectDesktop', () => {
 			desktopPeek: { kind: 'document', id: 'd1' },
 			desktopPeekPushed: true
 		});
-		// The pane loads DesktopReader on demand. Wait for its module before querying the body.
-		await import('./DesktopReader.svelte');
+		await vi.dynamicImportSettled();
 		expect(await screen.findByText('Body of d1')).toBeTruthy();
 		// The card stays a card: no modal opened.
 		expect(screen.queryByRole('dialog')).toBeNull();
@@ -901,6 +902,7 @@ describe('ProjectDesktop', () => {
 
 		await fireEvent.click(await screen.findByRole('tab', { name: /Tasks/ }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Call Ana' }));
+		await vi.dynamicImportSettled();
 		// The status row's Done (the header no longer carries a check).
 		const markDone = (await screen.findByRole('button', {
 			name: 'Done'
