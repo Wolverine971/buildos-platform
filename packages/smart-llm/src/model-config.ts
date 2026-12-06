@@ -14,6 +14,15 @@ export const GPT_56_LUNA_MODEL = 'openai/gpt-5.6-luna' as const;
 export const GROK_47_MODEL = 'x-ai/grok-4.7' as const;
 export const DEEPSEEK_V4_FLASH_MODEL = 'deepseek/deepseek-v4-flash' as const;
 export const DEEPSEEK_V41_FLASH_MODEL = 'deepseek/deepseek-v4.1-flash' as const;
+export const DEEPSEEK_V41_FLASH_1017_MODEL = 'deepseek/deepseek-v4.1-flash-1017' as const;
+export const DEEPSEEK_V41_FLASH_1017_CANONICAL = 'deepseek/deepseek-v4.1-flash-20261017' as const;
+
+export function isDeepSeekV41FlashModel(model: string): boolean {
+	return (
+		model === DEEPSEEK_V41_FLASH_1017_MODEL ||
+		/^deepseek\/deepseek-v4\.1-flash(?:-\d{8})?$/.test(model)
+	);
+}
 /**
  * V4 Flash hosts on OpenRouter's /endpoints/zdr list, fastest measured first.
  * Every request already requires ZDR; a non-ZDR host in an `order` would only be
@@ -61,6 +70,7 @@ export const XIAOMI_MIMO_V25_MODEL = 'xiaomi/mimo-v2.5' as const;
 export const XIAOMI_MIMO_V26_FLASH_MODEL = 'xiaomi/mimo-v2.6-flash' as const;
 export const TENCENT_HY3_PREVIEW_MODEL = 'tencent/hy3-preview' as const;
 export const TENCENT_HY3_MODEL = 'tencent/hy3' as const;
+export const TENCENT_HY4_FLASH_MODEL = 'tencent/hy4-flash' as const;
 /** Historical receipt pricing only; active routes use GLM_53_MODEL. */
 export const GLM_52_MODEL = 'z-ai/glm-5.2' as const;
 export const GLM_53_MODEL = 'z-ai/glm-5.3' as const;
@@ -84,6 +94,45 @@ export const MAXIMUM_WORK_MODEL = KIMI_K3_MODEL;
 export const LAST_RESORT_MODEL = DEEPSEEK_V4_FLASH_MODEL;
 export const AGENT_STATE_RECONCILIATION_MODEL = DEEPSEEK_V4_FLASH_MODEL;
 export const AGENT_STATE_RECONCILIATION_MODELS = [AGENT_STATE_RECONCILIATION_MODEL] as const;
+
+const deepSeekV41FlashProfile: ModelProfile = {
+	id: DEEPSEEK_V41_FLASH_MODEL,
+	name: 'DeepSeek V4.1 Flash',
+	// Keep heuristic quality/speed scores at the V4 baseline until a
+	// representative BuildOS evaluation establishes a routing advantage.
+	speed: 4.6,
+	smartness: 4.85,
+	creativity: 4.3,
+	// DeepInfra's ZDR endpoint supports forced tools and JSON schemas.
+	// Budget its $0.30/$1.20 rate, not DeepSeek's time-dependent off-peak
+	// $0.15/$0.60 price (that endpoint does not support required tools).
+	cost: 0.3,
+	outputCost: 1.2,
+	provider: 'deepseek',
+	bestFor: [
+		'agentic-workflows',
+		'coding-assistants',
+		'json-mode',
+		'structured-output',
+		'tool-calling',
+		'multimodal',
+		'1m-context'
+	],
+	limitations: [
+		'new-endpoint',
+		'provider-price-variable',
+		'forced-tools-provider-dependent',
+		'not-default-production-routing'
+	],
+	capabilities: {
+		jsonMode: true,
+		structuredOutputs: true,
+		tools: true,
+		reasoning: true,
+		multimodal: true,
+		longContext: true
+	}
+};
 
 export const MODEL_CATALOG: Record<string, ModelProfile> = {
 	[PARETO_MODEL]: {
@@ -119,43 +168,14 @@ export const MODEL_CATALOG: Record<string, ModelProfile> = {
 			longContext: true
 		}
 	},
-	[DEEPSEEK_V41_FLASH_MODEL]: {
-		id: DEEPSEEK_V41_FLASH_MODEL,
-		name: 'DeepSeek V4.1 Flash',
-		// Keep heuristic quality/speed scores at the V4 baseline until a
-		// representative BuildOS evaluation establishes a routing advantage.
-		speed: 4.6,
-		smartness: 4.85,
-		creativity: 4.3,
-		// DeepInfra's ZDR endpoint supports forced tools and JSON schemas.
-		// Budget its $0.30/$1.20 rate, not DeepSeek's time-dependent off-peak
-		// $0.15/$0.60 price (that endpoint does not support required tools).
-		cost: 0.3,
-		outputCost: 1.2,
-		provider: 'deepseek',
-		bestFor: [
-			'agentic-workflows',
-			'coding-assistants',
-			'json-mode',
-			'structured-output',
-			'tool-calling',
-			'multimodal',
-			'1m-context'
-		],
-		limitations: [
-			'new-endpoint',
-			'provider-price-variable',
-			'forced-tools-provider-dependent',
-			'not-default-production-routing'
-		],
-		capabilities: {
-			jsonMode: true,
-			structuredOutputs: true,
-			tools: true,
-			reasoning: true,
-			multimodal: true,
-			longContext: true
-		}
+	[DEEPSEEK_V41_FLASH_MODEL]: deepSeekV41FlashProfile,
+	[DEEPSEEK_V41_FLASH_1017_MODEL]: {
+		...deepSeekV41FlashProfile,
+		id: DEEPSEEK_V41_FLASH_1017_MODEL,
+		name: 'DeepSeek V4.1 Flash 1017',
+		// Undiscounted DeepInfra FP8 rates; actual provider receipts take precedence.
+		cost: 0.2,
+		outputCost: 0.6
 	},
 	[GLM_53_FLASH_MODEL]: {
 		id: GLM_53_FLASH_MODEL,
@@ -421,12 +441,33 @@ export const MODEL_CATALOG: Record<string, ModelProfile> = {
 		limitations: [
 			'text-only',
 			'no-json-response-format',
-			'single-provider-atlascloud',
+			'not-default-production-routing',
+			'non-zdr-endpoint',
 			'262k-context'
 		],
 		capabilities: {
 			tools: true,
 			reasoning: true,
+			longContext: true
+		}
+	},
+	[TENCENT_HY4_FLASH_MODEL]: {
+		id: TENCENT_HY4_FLASH_MODEL,
+		name: 'Tencent Hy4 Flash',
+		speed: 4.4,
+		smartness: 4.75,
+		creativity: 4.2,
+		// Fireworks and DeepInfra both list ZDR routes at this rate.
+		cost: 0.07,
+		outputCost: 0.281,
+		provider: 'tencent',
+		bestFor: ['low-cost-agentic-workflows', 'tool-calling', 'structured-output', '1m-context'],
+		capabilities: {
+			jsonMode: true,
+			structuredOutputs: true,
+			tools: true,
+			reasoning: true,
+			multimodal: true,
 			longContext: true
 		}
 	},
@@ -530,7 +571,7 @@ export const MODEL_CATALOG: Record<string, ModelProfile> = {
 			'long-document-context',
 			'1m-context'
 		],
-		limitations: ['single-provider-xiaomi', 'uptime-variable'],
+		limitations: ['no-active-endpoints'],
 		capabilities: {
 			jsonMode: true,
 			tools: true,
@@ -553,7 +594,6 @@ export const MODEL_CATALOG: Record<string, ModelProfile> = {
 		outputCost: 0.28,
 		provider: 'xiaomi',
 		bestFor: [
-			'evaluation-only',
 			'low-cost-omnimodal',
 			'agentic-workflows',
 			'long-horizon-coding',
@@ -564,19 +604,7 @@ export const MODEL_CATALOG: Record<string, ModelProfile> = {
 			'1m-context',
 			'quality-value-profile'
 		],
-		// OpenRouter exposed only Xiaomi's 30-day-retention endpoint at launch.
-		// BuildOS production requests require ZDR, so keep this explicitly
-		// selectable for anonymized evaluation but out of automatic routes until a
-		// ZDR endpoint appears. MiMo 2.5 remains the production fallback meanwhile.
-		// https://openrouter.ai/providers
-		limitations: [
-			'new-model',
-			'single-provider-xiaomi',
-			'provider-retention-30-days',
-			'non-zdr-endpoint',
-			'not-default-production-routing',
-			'launch-telemetry-limited'
-		],
+		// Cohere and DeepInfra serve structured output and forced tools with ZDR.
 		capabilities: {
 			jsonMode: true,
 			structuredOutputs: true,
@@ -826,8 +854,8 @@ export function modelSupportsCapability(
 // Reviewed 2026-09-21 against OpenRouter model pages/API and production
 // telemetry. Keep models without response_format out of JSON routes, keep
 // premium candidates out of automatic lanes, and reserve K3 for an explicit
-// maximum profile. MiMo 2.6 Flash is explicit-only until OpenRouter offers a
-// ZDR endpoint; MiMo 2.5 remains in production routes until then.
+// maximum profile. In December Hy4 Flash and MiMo 2.6 Flash replaced their
+// predecessors in the same fallback slots after ZDR hosts became available.
 // 2026-09-24 (tasker 103): Poolside Laguna XS 2.1 and Nex N2 Mini have no ZDR
 // endpoint, so every request forced to ZDR failed over past them. They stay in
 // the catalog for historical pricing only; keep them out of automatic lanes.
@@ -837,15 +865,15 @@ export function modelSupportsCapability(
 const OPENROUTER_TEXT_ROUTE = [
 	DEEPSEEK_V4_FLASH_MODEL,
 	GPT_6_LUNA_MODEL,
-	TENCENT_HY3_MODEL,
-	XIAOMI_MIMO_V25_MODEL,
+	TENCENT_HY4_FLASH_MODEL,
+	XIAOMI_MIMO_V26_FLASH_MODEL,
 	GEMINI_31_FLASH_LITE_MODEL,
 	DEEPSEEK_V4_PRO_MODEL
 ] as const;
 const OPENROUTER_JSON_ROUTE = [
 	DEEPSEEK_V4_FLASH_MODEL,
 	GPT_6_LUNA_MODEL,
-	XIAOMI_MIMO_V25_MODEL,
+	XIAOMI_MIMO_V26_FLASH_MODEL,
 	GEMINI_31_FLASH_LITE_MODEL,
 	DEEPSEEK_V4_PRO_MODEL,
 	MINIMAX_M3_MODEL
@@ -853,29 +881,29 @@ const OPENROUTER_JSON_ROUTE = [
 const OPENROUTER_TOOL_ROUTE = [
 	DEEPSEEK_V4_FLASH_MODEL,
 	GPT_6_LUNA_MODEL,
-	TENCENT_HY3_MODEL,
-	XIAOMI_MIMO_V25_MODEL,
+	TENCENT_HY4_FLASH_MODEL,
+	XIAOMI_MIMO_V26_FLASH_MODEL,
 	DEEPSEEK_V4_PRO_MODEL,
 	GLM_53_MODEL,
 	MINIMAX_M3_MODEL
 ] as const;
 const OPENROUTER_MULTIMODAL_ROUTE = [
 	GPT_6_LUNA_MODEL,
-	XIAOMI_MIMO_V25_MODEL,
+	XIAOMI_MIMO_V26_FLASH_MODEL,
 	GEMINI_31_FLASH_LITE_MODEL,
 	MINIMAX_M3_MODEL
 ] as const;
 const EMERGENCY_TEXT_ROUTE = [
 	DEEPSEEK_V4_FLASH_MODEL,
-	XIAOMI_MIMO_V25_MODEL,
+	XIAOMI_MIMO_V26_FLASH_MODEL,
 	GEMINI_31_FLASH_LITE_MODEL,
-	TENCENT_HY3_MODEL,
+	TENCENT_HY4_FLASH_MODEL,
 	DEEPSEEK_V4_PRO_MODEL
 ] as const;
 const JSON_FAST_ROUTE = [
 	DEEPSEEK_V4_FLASH_MODEL,
 	GPT_6_LUNA_MODEL,
-	XIAOMI_MIMO_V25_MODEL,
+	XIAOMI_MIMO_V26_FLASH_MODEL,
 	GEMINI_31_FLASH_LITE_MODEL
 ] as const;
 const JSON_POWERFUL_ROUTE = [
@@ -896,8 +924,8 @@ const JSON_MAXIMUM_ROUTE = [
 ] as const;
 const TEXT_SPEED_ROUTE = [
 	DEEPSEEK_V4_FLASH_MODEL,
-	TENCENT_HY3_MODEL,
-	XIAOMI_MIMO_V25_MODEL,
+	TENCENT_HY4_FLASH_MODEL,
+	XIAOMI_MIMO_V26_FLASH_MODEL,
 	GEMINI_31_FLASH_LITE_MODEL,
 	DEEPSEEK_V4_PRO_MODEL
 ] as const;
@@ -935,9 +963,7 @@ export const ACTIVE_RUNTIME_MODEL_IDS = Array.from(
 		// Explicitly selectable while launch compatibility/capacity is evaluated.
 		// Keep automatic lanes and the old Flash fallback independent of this ID.
 		DEEPSEEK_V41_FLASH_MODEL,
-		// Strong launch benchmarks and value, but the only current OpenRouter
-		// endpoint retains prompts for 30 days and is excluded by production ZDR.
-		XIAOMI_MIMO_V26_FLASH_MODEL,
+		DEEPSEEK_V41_FLASH_1017_MODEL,
 		...OPENROUTER_TEXT_ROUTE,
 		...OPENROUTER_JSON_ROUTE,
 		...OPENROUTER_TOOL_ROUTE,
@@ -965,6 +991,7 @@ const PROVIDER_VERSION_SUFFIX_PATTERNS = [/-\d{8}$/, /-\d{4}-\d{2}-\d{2}$/, /-\d
 
 export function normalizeProviderModelIdForPricing(modelId: string): string {
 	let normalized = modelId.trim();
+	if (normalized === DEEPSEEK_V41_FLASH_1017_CANONICAL) return DEEPSEEK_V41_FLASH_1017_MODEL;
 	for (const pattern of PROVIDER_VERSION_SUFFIX_PATTERNS) {
 		normalized = normalized.replace(pattern, '');
 	}

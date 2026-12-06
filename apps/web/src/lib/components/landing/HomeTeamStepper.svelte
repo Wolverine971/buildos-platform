@@ -114,7 +114,7 @@
 		{:else}
 			<p class="quote">
 				<span class="who">You</span>
-				“What’s next on Spring Launch?” Then invite the people you work with.
+				“What’s next on [your project]?” Then invite the people you work with.
 			</p>
 			<button type="button" class="cta" onclick={() => pick(1)}>
 				Start with step 1

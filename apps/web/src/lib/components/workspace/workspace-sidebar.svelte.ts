@@ -1,0 +1,63 @@
+// apps/web/src/lib/components/workspace/workspace-sidebar.svelte.ts
+//
+// Which sections of the /projects sidebar are open (Unsorted, Recent activity, Recent chats).
+// The icon strip and the panel share one of these, so a click on an icon opens its section.
+// Remembered per browser; Unsorted starts open, the other two start folded to one line.
+
+export type SidebarSection = 'unsorted' | 'activity' | 'chats';
+
+export const SIDEBAR_SECTIONS: readonly SidebarSection[] = ['unsorted', 'activity', 'chats'];
+
+const KEY = 'projects-sidebar-sections';
+
+export function createSidebarSections() {
+	const open = $state<Record<SidebarSection, boolean>>({
+		unsorted: true,
+		activity: false,
+		chats: false
+	});
+
+	function save() {
+		try {
+			localStorage.setItem(
+				KEY,
+				SIDEBAR_SECTIONS.filter((section) => open[section]).join(',')
+			);
+		} catch {
+			// The choice still holds for this visit.
+		}
+	}
+
+	return {
+		isOpen: (section: SidebarSection) => open[section],
+		toggle(section: SidebarSection) {
+			open[section] = !open[section];
+			save();
+		},
+		/** Open a section and bring it into view inside the sidebar. */
+		show(section: SidebarSection) {
+			if (!open[section]) {
+				open[section] = true;
+				save();
+			}
+			requestAnimationFrame(() =>
+				document
+					.querySelector(`[data-side-section="${section}"]`)
+					?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+			);
+		},
+		/** Read the saved choice (call from onMount: storage is browser-only). */
+		restore() {
+			try {
+				const saved = localStorage.getItem(KEY);
+				if (saved === null) return;
+				const picked = new Set(saved.split(','));
+				for (const section of SIDEBAR_SECTIONS) open[section] = picked.has(section);
+			} catch {
+				// Storage can be unavailable (private mode); the defaults stay.
+			}
+		}
+	};
+}
+
+export type SidebarSections = ReturnType<typeof createSidebarSections>;

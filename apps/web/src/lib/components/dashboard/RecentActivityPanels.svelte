@@ -1,8 +1,10 @@
 <!-- apps/web/src/lib/components/dashboard/RecentActivityPanels.svelte -->
 <!--
   Recent activity (tasks, docs, goals across projects) beside recent chats.
-  Lives under the Projects desktop; `recent` is null while the page's streamed
-  analytics are still on their way, which shows skeleton rows of the same height.
+  Lives under the Projects desktop on phones; on wide screens the Workspace sidebar shows each
+  list on its own (`only`), with its "All …" link under the rows instead of beside a title.
+  `recent` is null while the page's streamed analytics are still on their way, which shows
+  skeleton rows of the same height.
 -->
 <script lang="ts">
 	import { staggerIn } from '$lib/attachments/stagger-in';
@@ -47,7 +49,14 @@
 				href: string;
 		  };
 
-	let { recent }: { recent: UserDashboardAnalytics['recent'] | null } = $props();
+	let {
+		recent,
+		only = null
+	}: {
+		recent: UserDashboardAnalytics['recent'] | null;
+		/** One list without its title (the sidebar's section header names it). */
+		only?: 'activity' | 'chats' | null;
+	} = $props();
 
 	let pendingNavigationHref = $state<string | null>(null);
 
@@ -223,169 +232,202 @@
 	</div>
 {/snippet}
 
-<div class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-3" aria-busy={recent ? undefined : 'true'}>
-	<!-- Activity feed (2/3 width on desktop) -->
-	<section class="min-w-0 lg:col-span-2">
-		<div class="mb-2 flex items-center justify-between gap-2">
-			<h2 class="text-sm font-medium text-foreground">Recent activity</h2>
-			<a
-				href="/notifications"
-				onclick={(event) => handleAnchorClick(event, '/notifications')}
-				aria-busy={pendingNavigationHref === '/notifications'}
-				class="{headerLinkClass} {pendingClass('/notifications')}">All activity &rarr;</a
-			>
-		</div>
-
-		{#if !recent}
-			{@render skeletonRows(4, true)}
-		{:else if feed.length === 0}
-			{@render emptyState('No recent activity yet.')}
-		{:else}
-			<div class={listBoxClass}>
-				{#each feed as item, index (item.kind + '-' + item.id)}
-					{@const dayLabel = formatActivityDay(item.updated_at)}
-					{#if index === 0 || dayLabel !== formatActivityDay(feed[index - 1]!.updated_at)}
-						<h3
-							{@attach staggerIn()}
-							class="bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground"
-						>
-							{dayLabel}
-						</h3>
-					{/if}
-					<a
+{#snippet activityList()}
+	{#if !recent}
+		{@render skeletonRows(4, true)}
+	{:else if feed.length === 0}
+		{@render emptyState('No recent activity yet.')}
+	{:else}
+		<div class={listBoxClass}>
+			{#each feed as item, index (item.kind + '-' + item.id)}
+				{@const dayLabel = formatActivityDay(item.updated_at)}
+				{#if index === 0 || dayLabel !== formatActivityDay(feed[index - 1]!.updated_at)}
+					<h3
 						{@attach staggerIn()}
-						href={item.href}
-						onpointerenter={() => preloadDestination(item.kind)}
-						onfocus={() => preloadDestination(item.kind)}
-						onclick={(event) => handleAnchorClick(event, item.href)}
-						aria-busy={pendingNavigationHref === item.href}
-						class="{rowClass} flex items-start gap-3 {pendingClass(item.href)}"
+						class="bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground"
 					>
-						<div class="mt-0.5 shrink-0">
-							{#if item.kind === 'task'}
-								<ListChecks class="h-3.5 w-3.5 text-muted-foreground" />
-							{:else if item.kind === 'document'}
-								<FileText class="h-3.5 w-3.5 text-muted-foreground" />
-							{:else}
-								<Target class="h-3.5 w-3.5 text-muted-foreground" />
+						{dayLabel}
+					</h3>
+				{/if}
+				<a
+					{@attach staggerIn()}
+					href={item.href}
+					onpointerenter={() => preloadDestination(item.kind)}
+					onfocus={() => preloadDestination(item.kind)}
+					onclick={(event) => handleAnchorClick(event, item.href)}
+					aria-busy={pendingNavigationHref === item.href}
+					class="{rowClass} flex items-start gap-3 {pendingClass(item.href)}"
+				>
+					<div class="mt-0.5 shrink-0">
+						{#if item.kind === 'task'}
+							<ListChecks class="h-3.5 w-3.5 text-muted-foreground" />
+						{:else if item.kind === 'document'}
+							<FileText class="h-3.5 w-3.5 text-muted-foreground" />
+						{:else}
+							<Target class="h-3.5 w-3.5 text-muted-foreground" />
+						{/if}
+					</div>
+
+					<div class="min-w-0 flex-1">
+						<div class="flex min-w-0 items-center gap-2">
+							<p class="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+								{item.title}
+							</p>
+							{#if item.kind === 'task' && item.action_label !== 'Completed'}
+								{@const pill = taskPill(item)}
+								<span
+									class="inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-2xs font-medium {pill.tone}"
+								>
+									{pill.label}
+								</span>
 							{/if}
 						</div>
-
-						<div class="min-w-0 flex-1">
-							<div class="flex min-w-0 items-center gap-2">
-								<p
-									class="min-w-0 flex-1 truncate text-sm font-medium text-foreground"
-								>
-									{item.title}
-								</p>
-								{#if item.kind === 'task' && item.action_label !== 'Completed'}
-									{@const pill = taskPill(item)}
-									<span
-										class="inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-2xs font-medium {pill.tone}"
-									>
-										{pill.label}
-									</span>
-								{/if}
-							</div>
-							<div class="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden">
-								<span class="text-2xs font-medium text-muted-foreground"
-									>{item.action_label} {item.kind}</span
-								>
-								<span class="text-2xs text-muted-foreground">·</span>
-								<span class="min-w-0 flex-1 truncate text-2xs text-muted-foreground"
-									>{item.project_name}</span
-								>
-								{#if item.kind === 'task' && item.due_at}
-									<span
-										class="hidden shrink-0 text-2xs text-muted-foreground sm:inline"
-										>· due {formatDueDate(item.due_at)}</span
-									>
-								{/if}
-								{#if item.kind === 'goal' && item.target_date}
-									<span
-										class="hidden shrink-0 text-2xs text-muted-foreground sm:inline"
-										>· target {formatDueDate(item.target_date)}</span
-									>
-								{/if}
-							</div>
+						<div class="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden">
+							<span class="text-2xs font-medium text-muted-foreground"
+								>{item.action_label} {item.kind}</span
+							>
+							<span class="text-2xs text-muted-foreground">·</span>
+							<span class="min-w-0 flex-1 truncate text-2xs text-muted-foreground"
+								>{item.project_name}</span
+							>
 							{#if item.kind === 'task' && item.due_at}
-								<p class="mt-0.5 text-2xs text-muted-foreground sm:hidden">
-									Due {formatDueDate(item.due_at)}
-								</p>
+								<span
+									class="hidden shrink-0 text-2xs text-muted-foreground sm:inline"
+									>· due {formatDueDate(item.due_at)}</span
+								>
 							{/if}
 							{#if item.kind === 'goal' && item.target_date}
-								<p class="mt-0.5 text-2xs text-muted-foreground sm:hidden">
-									Target {formatDueDate(item.target_date)}
-								</p>
+								<span
+									class="hidden shrink-0 text-2xs text-muted-foreground sm:inline"
+									>· target {formatDueDate(item.target_date)}</span
+								>
 							{/if}
 						</div>
+						{#if item.kind === 'task' && item.due_at}
+							<p class="mt-0.5 text-2xs text-muted-foreground sm:hidden">
+								Due {formatDueDate(item.due_at)}
+							</p>
+						{/if}
+						{#if item.kind === 'goal' && item.target_date}
+							<p class="mt-0.5 text-2xs text-muted-foreground sm:hidden">
+								Target {formatDueDate(item.target_date)}
+							</p>
+						{/if}
+					</div>
 
+					<div class="flex shrink-0 items-center gap-1">
+						<span class={timeClass}>
+							{formatRelativeTime(item.updated_at)}
+						</span>
+						<ArrowRight class={arrowClass} />
+					</div>
+				</a>
+			{/each}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet chatList()}
+	{#if !recent}
+		{@render skeletonRows(3)}
+	{:else if chats.length === 0}
+		{@render emptyState('No recent chats.')}
+	{:else}
+		<div class={listBoxClass}>
+			{#each chats as session (session.id)}
+				{@const chat = getDashboardChatPresentation(session)}
+				{@const chatHref = `/history?type=chats&id=${session.id}&itemType=chat_session`}
+				<a
+					{@attach staggerIn()}
+					href={chatHref}
+					onclick={(event) => handleAnchorClick(event, chatHref)}
+					aria-busy={pendingNavigationHref === chatHref}
+					class="{rowClass} block {pendingClass(chatHref)}"
+				>
+					<div class="flex min-w-0 items-start justify-between gap-2">
+						<div class="flex min-w-0 flex-1 items-start gap-2">
+							<MessageSquare
+								class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
+							/>
+							<div class="min-w-0 flex-1">
+								<p class="truncate text-sm font-medium text-foreground">
+									{chat.title}
+								</p>
+								<p class="mt-0.5 truncate text-2xs text-muted-foreground">
+									{chat.subtitle}
+								</p>
+							</div>
+						</div>
 						<div class="flex shrink-0 items-center gap-1">
 							<span class={timeClass}>
-								{formatRelativeTime(item.updated_at)}
+								{formatRelativeTime(session.last_activity_at)}
 							</span>
 							<ArrowRight class={arrowClass} />
 						</div>
-					</a>
-				{/each}
-			</div>
-		{/if}
-	</section>
-
-	<!-- Recent chats (1/3 width on desktop) -->
-	<section class="min-w-0">
-		<div class="mb-2 flex min-w-0 items-center justify-between gap-2">
-			<h2 class="min-w-0 truncate text-sm font-medium text-foreground">Recent chats</h2>
-			<a
-				href="/history?type=chats"
-				onclick={(event) => handleAnchorClick(event, '/history?type=chats')}
-				aria-busy={pendingNavigationHref === '/history?type=chats'}
-				class="{headerLinkClass} {pendingClass('/history?type=chats')}"
-			>
-				All chats &rarr;
-			</a>
+					</div>
+				</a>
+			{/each}
 		</div>
+	{/if}
+{/snippet}
 
-		{#if !recent}
-			{@render skeletonRows(3)}
-		{:else if chats.length === 0}
-			{@render emptyState('No recent chats.')}
-		{:else}
-			<div class={listBoxClass}>
-				{#each chats as session (session.id)}
-					{@const chat = getDashboardChatPresentation(session)}
-					{@const chatHref = `/history?type=chats&id=${session.id}&itemType=chat_session`}
-					<a
-						{@attach staggerIn()}
-						href={chatHref}
-						onclick={(event) => handleAnchorClick(event, chatHref)}
-						aria-busy={pendingNavigationHref === chatHref}
-						class="{rowClass} block {pendingClass(chatHref)}"
-					>
-						<div class="flex min-w-0 items-start justify-between gap-2">
-							<div class="flex min-w-0 flex-1 items-start gap-2">
-								<MessageSquare
-									class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
-								/>
-								<div class="min-w-0 flex-1">
-									<p class="truncate text-sm font-medium text-foreground">
-										{chat.title}
-									</p>
-									<p class="mt-0.5 truncate text-2xs text-muted-foreground">
-										{chat.subtitle}
-									</p>
-								</div>
-							</div>
-							<div class="flex shrink-0 items-center gap-1">
-								<span class={timeClass}>
-									{formatRelativeTime(session.last_activity_at)}
-								</span>
-								<ArrowRight class={arrowClass} />
-							</div>
-						</div>
-					</a>
-				{/each}
+{#snippet allLink(href: string, label: string)}
+	<a
+		{href}
+		onclick={(event) => handleAnchorClick(event, href)}
+		aria-busy={pendingNavigationHref === href}
+		class="mt-2 inline-flex min-h-11 items-center px-1 text-xs text-muted-foreground transition-colors hover:text-foreground [@media(pointer:fine)]:min-h-8 {pendingClass(
+			href
+		)}">{label} &rarr;</a
+	>
+{/snippet}
+
+{#if only === 'activity'}
+	<div class="min-w-0" aria-busy={recent ? undefined : 'true'}>
+		{@render activityList()}
+		{@render allLink('/notifications', 'All activity')}
+	</div>
+{:else if only === 'chats'}
+	<div class="min-w-0" aria-busy={recent ? undefined : 'true'}>
+		{@render chatList()}
+		{@render allLink('/history?type=chats', 'All chats')}
+	</div>
+{:else}
+	<div
+		class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-3"
+		aria-busy={recent ? undefined : 'true'}
+	>
+		<!-- Activity feed (2/3 width on desktop) -->
+		<section class="min-w-0 lg:col-span-2">
+			<div class="mb-2 flex items-center justify-between gap-2">
+				<h2 class="text-sm font-medium text-foreground">Recent activity</h2>
+				<a
+					href="/notifications"
+					onclick={(event) => handleAnchorClick(event, '/notifications')}
+					aria-busy={pendingNavigationHref === '/notifications'}
+					class="{headerLinkClass} {pendingClass('/notifications')}"
+					>All activity &rarr;</a
+				>
 			</div>
-		{/if}
-	</section>
-</div>
+
+			{@render activityList()}
+		</section>
+
+		<!-- Recent chats (1/3 width on desktop) -->
+		<section class="min-w-0">
+			<div class="mb-2 flex min-w-0 items-center justify-between gap-2">
+				<h2 class="min-w-0 truncate text-sm font-medium text-foreground">Recent chats</h2>
+				<a
+					href="/history?type=chats"
+					onclick={(event) => handleAnchorClick(event, '/history?type=chats')}
+					aria-busy={pendingNavigationHref === '/history?type=chats'}
+					class="{headerLinkClass} {pendingClass('/history?type=chats')}"
+				>
+					All chats &rarr;
+				</a>
+			</div>
+
+			{@render chatList()}
+		</section>
+	</div>
+{/if}

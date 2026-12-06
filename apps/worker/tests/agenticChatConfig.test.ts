@@ -98,38 +98,41 @@ describe('Agentic Chat acting provider routing defaults', () => {
 		expect(routing?.order).not.toContain('deepseek');
 		expect(routing?.order).not.toContain('cloudflare');
 	});
-	it('uses the V4.1 measurements only for V4.1 and permits an explicit order override', () => {
-		const environment = {
-			...DEDICATED_PROVIDER_ENV,
-			AGENTIC_CHAT_OPENROUTER_MODEL: 'deepseek/deepseek-v4.1-flash'
-		};
-		expect(loadAgenticChatConfig(environment).provider.routes[0]?.providerRouting).toEqual({
-			allow_fallbacks: true,
-			ignore: ['azure', 'morph', 'modal'],
-			sort: 'throughput'
-		});
-		expect(loadAgenticChatConfig(environment).provider.routes[0]?.providerRouting).toEqual(
-			loadAgenticChatConfig({
-				...environment,
-				AGENTIC_CHAT_OPENROUTER_PROVIDER_SORT: 'throughput'
-			}).provider.routes[0]?.providerRouting
-		);
-		expect(
-			loadAgenticChatConfig({
-				...environment,
-				AGENTIC_CHAT_OPENROUTER_PROVIDER_ORDER: 'deepinfra,gmicloud'
-			}).provider.routes[0]?.providerRouting?.order
-		).toEqual(['deepinfra', 'gmicloud']);
-		for (const override of [
-			{ AGENTIC_CHAT_OPENROUTER_PROVIDER_ORDER: 'novita,venice' },
-			{ AGENTIC_CHAT_OPENROUTER_PROVIDER_SORT: 'latency' }
-		]) {
+	it.each(['deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v4.1-flash-1017'])(
+		'preserves V4.1 routing and explicit overrides for %s',
+		(model) => {
+			const environment = {
+				...DEDICATED_PROVIDER_ENV,
+				AGENTIC_CHAT_OPENROUTER_MODEL: model
+			};
+			expect(loadAgenticChatConfig(environment).provider.routes[0]?.providerRouting).toEqual({
+				allow_fallbacks: true,
+				ignore: ['azure', 'morph', 'modal'],
+				sort: 'throughput'
+			});
+			expect(loadAgenticChatConfig(environment).provider.routes[0]?.providerRouting).toEqual(
+				loadAgenticChatConfig({
+					...environment,
+					AGENTIC_CHAT_OPENROUTER_PROVIDER_SORT: 'throughput'
+				}).provider.routes[0]?.providerRouting
+			);
 			expect(
-				loadAgenticChatConfig({ ...environment, ...override }).provider.routes[0]
-					?.providerRouting
-			).toMatchObject({ allow_fallbacks: true, ignore: ['azure', 'morph', 'modal'] });
+				loadAgenticChatConfig({
+					...environment,
+					AGENTIC_CHAT_OPENROUTER_PROVIDER_ORDER: 'deepinfra,gmicloud'
+				}).provider.routes[0]?.providerRouting?.order
+			).toEqual(['deepinfra', 'gmicloud']);
+			for (const override of [
+				{ AGENTIC_CHAT_OPENROUTER_PROVIDER_ORDER: 'novita,venice' },
+				{ AGENTIC_CHAT_OPENROUTER_PROVIDER_SORT: 'latency' }
+			]) {
+				expect(
+					loadAgenticChatConfig({ ...environment, ...override }).provider.routes[0]
+						?.providerRouting
+				).toMatchObject({ allow_fallbacks: true, ignore: ['azure', 'morph', 'modal'] });
+			}
 		}
-	});
+	);
 });
 
 it('supports explicit measured provider experiments without changing the default route', () => {

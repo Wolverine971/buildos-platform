@@ -83,6 +83,16 @@ export function teamArtUrl(baseUrl: string): string {
 	return `${baseUrl}/api/public/email-art/team.png`;
 }
 
+/** A real screenshot of the BuildOS calendar's day list, with sample items (static/email). */
+export function calendarArtUrl(baseUrl: string): string {
+	return `${baseUrl}/email/calendar.png`;
+}
+
+/** A real screenshot of a daily brief, with sample projects (static/email). */
+export function dailyBriefArtUrl(baseUrl: string): string {
+	return `${baseUrl}/email/daily-brief.png`;
+}
+
 const ART_AGENTS = new Set<string>(Object.keys(AGENT_LABEL));
 
 /** The invite picture's contents from a signed address, or null if anything is off. */

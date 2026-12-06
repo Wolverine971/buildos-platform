@@ -15,7 +15,7 @@ import {
 	KIMI_K3_MODEL,
 	JSON_PROFILE_MODELS,
 	QWEN_38_27B_FREE_MODEL,
-	XIAOMI_MIMO_V25_MODEL
+	XIAOMI_MIMO_V26_FLASH_MODEL
 } from './model-config';
 
 function buildSSE(payloads: string[], headers?: Record<string, string>): Response {
@@ -2042,7 +2042,7 @@ describe('SmartLLMService JSON model recovery', () => {
 		expect(requestBodies.map((body) => body.model)).toEqual([
 			DEEPSEEK_V4_FLASH_MODEL,
 			GPT_6_LUNA_MODEL,
-			XIAOMI_MIMO_V25_MODEL
+			XIAOMI_MIMO_V26_FLASH_MODEL
 		]);
 		expect(errorLogger.logAPIError).not.toHaveBeenCalled();
 	});
@@ -2258,7 +2258,7 @@ describe('SmartLLMService text truncation', () => {
 			llm.generateText({
 				prompt: 'Summarize.',
 				userId: 'text-always-truncated',
-				models: [DEEPSEEK_V4_FLASH_MODEL, XIAOMI_MIMO_V25_MODEL]
+				models: [DEEPSEEK_V4_FLASH_MODEL, XIAOMI_MIMO_V26_FLASH_MODEL]
 			})
 		).rejects.toThrow('Failed to generate text');
 		expect(fetchMock.mock.calls.length).toBeGreaterThan(1);

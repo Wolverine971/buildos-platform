@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	ACTIVE_RUNTIME_MODEL_IDS,
 	DEEPSEEK_V41_FLASH_MODEL,
+	DEEPSEEK_V41_FLASH_1017_MODEL,
 	DEEPSEEK_V4_FLASH_MODEL,
 	DEEPSEEK_V4_FLASH_ZDR_PROVIDER_IGNORE,
 	DEEPSEEK_V4_FLASH_ZDR_PROVIDER_ORDER,
@@ -108,7 +109,7 @@ describe('resolveModelPricingProfile', () => {
 		expect(result?.profile.limitations).toContain('not-balanced-production-routing');
 	});
 
-	it('catalogs MiMo 2.6 Flash as a high-value explicit-only non-ZDR candidate', () => {
+	it('catalogs MiMo 2.6 Flash as an active ZDR fallback', () => {
 		const result = resolveModelPricingProfile('xiaomi/mimo-v2.6-flash-20260921');
 
 		expect(result?.modelId).toBe(XIAOMI_MIMO_V26_FLASH_MODEL);
@@ -126,8 +127,15 @@ describe('resolveModelPricingProfile', () => {
 			multimodal: true,
 			longContext: true
 		});
-		expect(result?.profile.limitations).toContain('non-zdr-endpoint');
-		expect(result?.profile.limitations).toContain('not-default-production-routing');
+		expect(ACTIVE_RUNTIME_MODEL_IDS).toContain(XIAOMI_MIMO_V26_FLASH_MODEL);
+	});
+
+	it('prices the October chat snapshot separately for request and receipt IDs', () => {
+		for (const id of [DEEPSEEK_V41_FLASH_1017_MODEL, 'deepseek/deepseek-v4.1-flash-20261017']) {
+			const result = resolveModelPricingProfile(id);
+			expect(result?.modelId).toBe(DEEPSEEK_V41_FLASH_1017_MODEL);
+			expect(result?.profile.outputCost).toBe(0.6);
+		}
 	});
 
 	it('normalizes provider date-suffixed model ids for pricing', () => {

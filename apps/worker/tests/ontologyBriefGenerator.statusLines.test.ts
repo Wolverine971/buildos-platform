@@ -80,24 +80,24 @@ function createProjectBriefData(overrides: Partial<ProjectBriefData> = {}): Proj
 
 describe('formatDayLine', () => {
 	it('says clear day only when nothing is scheduled, overdue or blocked', () => {
-		expect(formatDayLine(day({}))).toBe('📭 **Clear day** — no tasks scheduled');
+		expect(formatDayLine(day({}))).toBe('📭 **Clear day**: no tasks scheduled');
 	});
 
 	it('never says clear day while overdue work is open, and gives no overdue total', () => {
 		// The 2026-11-13 brief: nothing dated today, 58 overdue.
 		const line = formatDayLine(day({ overdue: 58 }));
 
-		expect(line).toBe('📌 **Nothing scheduled today** — overdue work is still open');
+		expect(line).toBe('📌 **Nothing scheduled today**: overdue work is still open');
 		expect(line).not.toContain('Clear day');
 		expect(line).not.toMatch(/\d/);
 	});
 
 	it('never says clear day while blocked work is open', () => {
 		expect(formatDayLine(day({ blocked: 2 }))).toBe(
-			'📌 **Nothing scheduled today** — blocked work is still open'
+			'📌 **Nothing scheduled today**: blocked work is still open'
 		);
 		expect(formatDayLine(day({ overdue: 1, blocked: 1 }))).toBe(
-			'📌 **Nothing scheduled today** — overdue and blocked work is still open'
+			'📌 **Nothing scheduled today**: overdue and blocked work is still open'
 		);
 	});
 
@@ -105,27 +105,27 @@ describe('formatDayLine', () => {
 		const line = formatDayLine(day({ today: 4, overdue: 58, blocked: 2, projects: 3 }));
 
 		expect(line).toBe(
-			'🔴 **Overdue and blocked work needs attention** — 4 tasks across 3 projects'
+			'🔴 **Overdue and blocked work needs attention**: 4 tasks across 3 projects'
 		);
 		expect(line).not.toContain('58');
 		expect(line).not.toContain('60');
 		expect(formatDayLine(day({ today: 4, overdue: 3, projects: 3 }))).toBe(
-			'🔴 **Overdue work needs attention** — 4 tasks across 3 projects'
+			'🔴 **Overdue work needs attention**: 4 tasks across 3 projects'
 		);
 	});
 
 	it('keeps the existing lines when nothing is overdue', () => {
 		expect(formatDayLine(day({ today: 2, blocked: 3, projects: 2 }))).toBe(
-			'🔴 **3 items need attention** — 2 tasks across 2 projects'
+			'🔴 **3 items need attention**: 2 tasks across 2 projects'
 		);
 		expect(formatDayLine(day({ today: 12, projects: 4 }))).toBe(
-			'📋 **Full day** — 12 tasks across 4 projects'
+			'📋 **Full day**: 12 tasks across 4 projects'
 		);
 		expect(formatDayLine(day({ today: 6, projects: 2 }))).toBe(
-			'🎯 **Solid workload** — 6 tasks across 2 projects'
+			'🎯 **Solid workload**: 6 tasks across 2 projects'
 		);
 		expect(formatDayLine(day({ today: 2 }))).toBe(
-			'✨ **Light day** — 2 tasks, good for deep work'
+			'✨ **Light day**: 2 tasks, good for deep work'
 		);
 	});
 });
@@ -133,16 +133,16 @@ describe('formatDayLine', () => {
 describe('formatProjectStatusLine', () => {
 	it('says how many tasks are open when none are dated this week', () => {
 		expect(formatProjectStatusLine(createProjectBriefData({ openTaskCount: 12 }))).toBe(
-			'📋 **12 open tasks** — none dated this week'
+			'📋 **12 open tasks**: none dated this week'
 		);
 		expect(formatProjectStatusLine(createProjectBriefData({ openTaskCount: 1 }))).toBe(
-			'📋 **1 open task** — none dated this week'
+			'📋 **1 open task**: none dated this week'
 		);
 	});
 
 	it('keeps the planning line for a project with no open tasks at all', () => {
 		expect(formatProjectStatusLine(createProjectBriefData({ openTaskCount: 0 }))).toBe(
-			'📭 **No active tasks** — project may need planning'
+			'📭 **No active tasks**: project may need planning'
 		);
 	});
 
@@ -151,7 +151,7 @@ describe('formatProjectStatusLine', () => {
 			formatProjectStatusLine(
 				createProjectBriefData({ openTaskCount: 12, thisWeekTasks: tasks(2, 'week') })
 			)
-		).toBe('📅 **2 tasks this week** — nothing urgent today');
+		).toBe('📅 **2 tasks this week**: nothing urgent today');
 		expect(
 			formatProjectStatusLine(
 				createProjectBriefData({
@@ -160,7 +160,7 @@ describe('formatProjectStatusLine', () => {
 					thisWeekTasks: tasks(1, 'today')
 				})
 			)
-		).toBe('✅ **On track** — 1 task today');
+		).toBe('✅ **On track**: 1 task today');
 	});
 });
 

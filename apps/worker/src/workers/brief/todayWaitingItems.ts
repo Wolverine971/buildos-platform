@@ -14,11 +14,11 @@
  */
 
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
-import { DEEPSEEK_V4_FLASH_MODEL, XIAOMI_MIMO_V25_MODEL } from '@buildos/smart-llm';
+import { DEEPSEEK_V4_FLASH_MODEL, XIAOMI_MIMO_V26_FLASH_MODEL } from '@buildos/smart-llm';
 import { SmartLLMService } from '../../lib/services/smart-llm-service.js';
 import { buildProjectAccessFilter } from './ontologyBriefDataLoader.js';
 
-export const TODAY_WAITING_MODELS = [DEEPSEEK_V4_FLASH_MODEL, XIAOMI_MIMO_V25_MODEL] as const;
+export const TODAY_WAITING_MODELS = [DEEPSEEK_V4_FLASH_MODEL, XIAOMI_MIMO_V26_FLASH_MODEL] as const;
 export const TODAY_WAITING_MAX_ITEMS = 12;
 /**
  * Hidden reasoning shares the token cap. With reasoning on and a 2,000 cap, 4 of 5

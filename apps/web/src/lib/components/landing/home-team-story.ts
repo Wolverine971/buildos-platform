@@ -1,6 +1,6 @@
 // apps/web/src/lib/components/landing/home-team-story.ts
-// The homepage's "and so can your friends, your agents, and their agents" story, shared by its
-// variants: the projects you have going, the people you invite, the AI apps each of them uses,
+// The homepage's "and so can your friends, your agents, and their agents" story, drawn by
+// HomeTeamStepper: the projects you have going, the people you invite, the AI apps each of them uses,
 // and the three invite steps. Sample people, plain words.
 
 import type { ConnectAppId } from '$lib/components/agent-setup/connect/connect-guides';
@@ -17,13 +17,62 @@ export type TeamMember = {
 /** How much of the picture is showing: 0 = just you, then one layer per step. */
 export type TeamLevel = 0 | 1 | 2 | 3;
 
-export const TEAM_PROJECTS = [
-	{ name: 'Spring Launch', note: '14 tasks · 5 docs' },
-	{ name: 'Podcast season 2', note: '9 tasks' },
-	{ name: 'Kitchen remodel', note: '6 tasks' }
+/**
+ * Who a project is shared with: 'team' is the project everyone in the picture joins,
+ * a member id is a project shared with just that friend, 'private' is yours alone.
+ */
+export type ProjectSharing = 'team' | 'private' | Exclude<TeamMember['id'], 'you'>;
+
+export type WorkspaceProject = {
+	name: string;
+	emoji: string;
+	/** The tile's color on the Projects page: moving, being shaped, gone quiet, parked. */
+	pulse: 'moving' | 'shaping' | 'quiet' | 'parked';
+	/** Open tasks by state, for the tile's task bar. */
+	tasks: { overdue: number; in_progress: number; scheduled: number; backlog: number };
+	sharing: ProjectSharing;
+};
+
+/** Your workspace, as the Projects page shows it: some projects shared, some private. */
+export const WORKSPACE: WorkspaceProject[] = [
+	{
+		name: '[your project]',
+		emoji: '🚀',
+		pulse: 'moving',
+		tasks: { overdue: 1, in_progress: 3, scheduled: 4, backlog: 6 },
+		sharing: 'team'
+	},
+	{
+		name: '[another project]',
+		emoji: '📚',
+		pulse: 'shaping',
+		tasks: { overdue: 0, in_progress: 2, scheduled: 2, backlog: 5 },
+		sharing: 'maya'
+	},
+	{
+		name: '[side project]',
+		emoji: '🎙️',
+		pulse: 'quiet',
+		tasks: { overdue: 0, in_progress: 1, scheduled: 1, backlog: 4 },
+		sharing: 'private'
+	},
+	{
+		name: '[client work]',
+		emoji: '💼',
+		pulse: 'moving',
+		tasks: { overdue: 0, in_progress: 2, scheduled: 3, backlog: 2 },
+		sharing: 'jordan'
+	},
+	{
+		name: '[personal]',
+		emoji: '🏡',
+		pulse: 'parked',
+		tasks: { overdue: 0, in_progress: 0, scheduled: 1, backlog: 3 },
+		sharing: 'private'
+	}
 ];
 
-export const SHARED_PROJECT = TEAM_PROJECTS[0]!;
+export const SHARED_PROJECT = WORKSPACE.find((project) => project.sharing === 'team')!;
 
 export const TEAM: TeamMember[] = [
 	{
