@@ -319,7 +319,7 @@ export function formatBuilderFollowsSection(
 		for (const line of section.lines) {
 			const page = `/@${encodeURIComponent(line.username.toLowerCase())}`;
 			const where = line.projectLabel ? escapeInlineMarkdown(line.projectLabel) : 'Now';
-			markdown += `- [${escapeInlineMarkdown(line.authorLabel)}](${page}) · **${where}** — ${escapeInlineMarkdown(line.body)}\n`;
+			markdown += `- [${escapeInlineMarkdown(line.authorLabel)}](${page}) · **${where}**: ${escapeInlineMarkdown(line.body)}\n`;
 		}
 		if (section.lineCount > section.lines.length) {
 			markdown += `- ... and ${section.lineCount - section.lines.length} more\n`;

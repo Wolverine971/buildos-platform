@@ -254,6 +254,8 @@ describe('welcome sequence content', () => {
 
 			Turn on your daily brief: one short email each morning with what's due, what changed, and what to do first.
 
+			Here's what one looks like: today's deadline, what's due, what got done, and where to start.
+
 			You can turn it off anytime.
 
 			Turn on my daily brief: https://build-os.com/profile?tab=briefs
@@ -267,6 +269,8 @@ describe('welcome sequence content', () => {
 			    "body": "Hi Alex,
 
 			Connect your Google Calendar so BuildOS can see your week and help you fit Book launch around it.
+
+			Your meetings and your project work show up in one calendar, so you can see when the work fits.
 
 			You can disconnect it anytime.
 

@@ -197,7 +197,7 @@ describe('daily brief summary, Start Here and day line', () => {
 		const brief = savedBriefs.at(-1)!.executive_summary;
 		expect(brief).toContain('## Executive Brief\n\nMocked summary.');
 		expect(brief).not.toContain('Clear day');
-		expect(brief).toContain('📌 **Nothing scheduled today** — overdue work is still open');
+		expect(brief).toContain('📌 **Nothing scheduled today**: overdue work is still open');
 	});
 
 	it('starts the summary and the analysis together', async () => {

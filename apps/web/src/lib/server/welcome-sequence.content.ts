@@ -5,7 +5,13 @@ import {
 	START_PROJECT_CTA
 } from '$lib/constants/brand';
 import { generateMinimalEmailHTML } from '$lib/utils/emailTemplate';
-import { agentsArtUrl, inviteArtUrl, teamArtUrl } from '$lib/server/email-art/email-art-links';
+import {
+	agentsArtUrl,
+	calendarArtUrl,
+	dailyBriefArtUrl,
+	inviteArtUrl,
+	teamArtUrl
+} from '$lib/server/email-art/email-art-links';
 import {
 	hasReturnedForSecondSession,
 	pickWelcomeTopic,
@@ -389,6 +395,11 @@ function dailyBriefEmail(
 		getWelcomeUrls(baseUrl, state).briefs,
 		[
 			"Turn on your daily brief: one short email each morning with what's due, what changed, and what to do first.",
+			{
+				art: dailyBriefArtUrl(baseUrl),
+				alt: 'A sample daily brief: the one deadline that matters today, what is due, what got done, and three tasks to start with.',
+				text: "Here's what one looks like: today's deadline, what's due, what got done, and where to start."
+			},
 			state.projectCount === 0 && state.joinedProjectName
 				? `It covers ${state.joinedProjectName} too.`
 				: null,
@@ -411,6 +422,11 @@ function calendarEmail(
 		getWelcomeUrls(baseUrl, state).calendar,
 		[
 			`Connect your Google Calendar so BuildOS can see your week and help you fit ${projectName(state)} around it.`,
+			{
+				art: calendarArtUrl(baseUrl),
+				alt: 'A sample day in the BuildOS calendar: a scheduled work block, a meeting from Google Calendar, more work time, and a task due at 5 PM.',
+				text: 'Your meetings and your project work show up in one calendar, so you can see when the work fits.'
+			},
 			'You can disconnect it anytime.'
 		]
 	);

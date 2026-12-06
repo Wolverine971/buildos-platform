@@ -1,9 +1,10 @@
 <!-- apps/web/src/lib/components/landing/HomepageV2.svelte -->
 <!--
-  Homepage — six blocks, told once, mostly in pictures (Dec 1 2026 overload audit; block 2 added
-  Dec 5): 1 headline + one playing demo · 2 and so can your friends, your agents, and their
-  agents (1-2-3 invite stepper) · 3 tell it what changed · 4 bring your agents ·
-  5 what happens with your Google data · 6 start with the messy version.
+  Homepage: seven blocks, told once, mostly in pictures (Dec 1 2026 overload audit; blocks 2
+  and 4 added Dec 5): 1 headline + one playing demo · 2 and so can your friends, your agents,
+  and their agents (1-2-3 invite stepper) · 3 tell it what changed · 4 screenshots of the
+  calendar and the daily brief · 5 bring your agents · 6 what happens with your Google data ·
+  7 start with the messy version.
   Strategy: docs/marketing/strategy/project-workspace-rollout-2026-09-10.md
 -->
 <script lang="ts">
@@ -14,8 +15,17 @@
 	import { captureEvent } from '$lib/services/posthog';
 	import HomeDemoPlayer from './HomeDemoPlayer.svelte';
 	import HomeTeamStepper from './HomeTeamStepper.svelte';
+	import HomeAskAnywhere from './HomeAskAnywhere.svelte';
 
-	const SECTION_ORDER = ['hero', 'team', 'changes', 'agents', 'google', 'start'] as const;
+	const SECTION_ORDER = [
+		'hero',
+		'team',
+		'changes',
+		'calendar_brief',
+		'agents',
+		'google',
+		'start'
+	] as const;
 	const SECTION_VIEW_THRESHOLD = 0.4;
 
 	/**
@@ -57,12 +67,6 @@
 		if (demoStepsClicked === 1)
 			void captureEvent('homepage_demo_step_clicked', { step: step + 1 });
 	}
-
-	const AGENTS = [
-		{ name: 'Claude', note: 'Drafted the beta-reader invite', when: '2m ago' },
-		{ name: 'ChatGPT / Codex', note: 'Logged notes from reader one', when: 'Yesterday' },
-		{ name: 'OpenClaw', note: 'Checked which chapters are still open', when: 'Mon' }
-	];
 
 	let isExampleOpen = $state(false);
 	let ExampleModal = $state<any>(null);
@@ -266,7 +270,83 @@
 		</div>
 	</section>
 
-	<!-- ─── 4 · bring your agents: one picture ──────────────────────── -->
+	<!-- ─── 4 · what it looks like: the calendar and the daily brief ─────
+	     Screenshots of the real components with made-up data, captured from
+	     /design-system/home-shots/{calendar,daily-brief} (?phone=1 for the calendar's
+	     phone shot). Phones get their own captures through <source media>. Light and dark
+	     swap on the site's dark class; a lazy image that is display:none never downloads. -->
+	{#snippet homeShot(name: string, alt: string, size: [number, number, number, number])}
+		{@const [width, height, phoneWidth, phoneHeight] = size}
+		{#each ['light', 'dark'] as const as theme (theme)}
+			<picture>
+				<source
+					media="(max-width: 640px)"
+					srcset="/home/{name}-phone-{theme}.webp"
+					width={phoneWidth}
+					height={phoneHeight}
+				/>
+				<img
+					src="/home/{name}-{theme}.webp"
+					{alt}
+					{width}
+					{height}
+					loading="lazy"
+					decoding="async"
+					class="h-auto w-full rounded-lg shadow-ink {theme === 'light'
+						? 'block dark:hidden'
+						: 'hidden dark:block'}"
+				/>
+			</picture>
+		{/each}
+	{/snippet}
+	<section
+		id="calendar-and-brief"
+		class="border-b border-border"
+		data-home-section="calendar_brief"
+		{@attach trackSection}
+	>
+		<div class="mx-auto max-w-5xl px-3 py-12 sm:px-6 sm:py-16">
+			<div class="text-center">
+				<h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">
+					See your week. Start each morning with a brief.
+				</h2>
+				<p class="mx-auto mt-2 max-w-xl text-sm text-muted-foreground sm:text-base">
+					Tasks, work blocks and Google events share one calendar. Each morning, a short
+					brief tells you where to start.
+				</p>
+			</div>
+
+			<!-- 3fr / 2fr matches the two captures' widths, so both show at the same scale. -->
+			<div
+				class="mt-8 grid grid-cols-[minmax(0,1fr)] items-start gap-8 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:gap-5"
+			>
+				<figure>
+					{@render homeShot(
+						'calendar',
+						'BuildOS calendar with project tasks, due dates, work blocks like a writing block for chapter 13, and Google Calendar events.',
+						[1000, 642, 400, 373]
+					)}
+					<figcaption class="mt-3 text-center text-sm text-muted-foreground">
+						Your calendar: tasks, work blocks and Google events in one place.
+					</figcaption>
+				</figure>
+
+				<figure>
+					{@render homeShot(
+						'daily-brief',
+						'A BuildOS daily brief for Dec 2: a short read on the day, what is due, what got done, and a Start Here list of three tasks.',
+						[664, 680, 400, 744]
+					)}
+					<figcaption class="mt-3 text-center text-sm text-muted-foreground">
+						Your daily brief, ready each morning in the app, or in your inbox if you
+						turn on email.
+					</figcaption>
+				</figure>
+			</div>
+		</div>
+	</section>
+
+	<!-- ─── 5 · ask what's going on, from your AI or from BuildOS ─────── -->
 	<section
 		id="agents"
 		class="border-b border-border bg-card/30"
@@ -274,83 +354,11 @@
 		{@attach trackSection}
 	>
 		<div class="mx-auto max-w-5xl px-3 py-12 sm:px-6 sm:py-16">
-			<div class="text-center">
-				<h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">
-					Use it yourself. Bring your AI tools when you're ready.
-				</h2>
-				<p class="mx-auto mt-2 max-w-xl text-sm text-muted-foreground sm:text-base">
-					You and the AI tools you already use work from the same project, so nobody has
-					to be caught up.
-				</p>
-			</div>
-
-			<div
-				class="mt-8 grid grid-cols-[minmax(0,1fr)] items-center gap-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1.3fr)]"
-			>
-				<!-- who writes in -->
-				<ul class="space-y-2">
-					<li
-						class="flex items-center gap-3 rounded-md border border-border bg-background px-3 py-2.5"
-					>
-						<span
-							class="inline-flex h-6 items-center rounded-full bg-muted px-2 text-2xs font-semibold"
-							>You</span
-						>
-						<span class="text-sm">Set direction, decide what matters</span>
-					</li>
-					{#each AGENTS as agent (agent.name)}
-						<li
-							class="flex items-center gap-3 rounded-md border border-border bg-background px-3 py-2.5"
-						>
-							<span
-								class="inline-flex h-6 items-center rounded-full bg-accent/15 px-2 text-2xs font-semibold text-accent"
-								>{agent.name}</span
-							>
-							<span class="text-sm text-muted-foreground"
-								>Reads and writes the project</span
-							>
-						</li>
-					{/each}
-				</ul>
-
-				<div class="flex justify-center text-muted-foreground" aria-hidden="true">
-					<ArrowRight class="hidden h-6 w-6 md:block" />
-					<ArrowRight class="h-6 w-6 rotate-90 md:hidden" />
-				</div>
-
-				<!-- the one shared project -->
-				<div class="rounded-lg border border-accent/50 bg-background p-4 shadow-ink sm:p-5">
-					<p class="micro-label text-accent">One project</p>
-					<p class="mt-1 text-lg font-semibold tracking-tight">Fading Crown</p>
-					<ul class="mt-3 divide-y divide-border text-sm">
-						{#each AGENTS as agent (agent.name)}
-							<li class="flex items-baseline gap-2 py-2">
-								<span class="font-medium">{agent.name.split(' ')[0]}</span>
-								<span class="min-w-0 flex-1 truncate text-muted-foreground"
-									>{agent.note}</span
-								>
-								<span class="shrink-0 text-xs text-muted-foreground"
-									>{agent.when}</span
-								>
-							</li>
-						{/each}
-					</ul>
-				</div>
-			</div>
-
-			<div class="mt-6 text-center">
-				<a
-					href="/integrations"
-					class="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-semibold text-foreground transition-colors hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-				>
-					Connect your AI tool
-					<ArrowRight class="h-4 w-4 shrink-0" />
-				</a>
-			</div>
+			<HomeAskAnywhere />
 		</div>
 	</section>
 
-	<!-- ─── 5 · Google data, in plain words (people ask; Google review expects it) ── -->
+	<!-- ─── 6 · Google data, in plain words (people ask; Google review expects it) ── -->
 	<section
 		id="google-integrations"
 		class="border-b border-border"
@@ -418,7 +426,7 @@
 		</div>
 	</section>
 
-	<!-- ─── 6 · close ───────────────────────────────────────────────── -->
+	<!-- ─── 7 · close ───────────────────────────────────────────────── -->
 	<section class="py-14 sm:py-20" data-home-section="start" {@attach trackSection}>
 		<div class="mx-auto max-w-3xl px-4 text-center sm:px-6">
 			<h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">

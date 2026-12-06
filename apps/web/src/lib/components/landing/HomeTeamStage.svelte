@@ -1,6 +1,8 @@
 <!-- apps/web/src/lib/components/landing/HomeTeamStage.svelte -->
-<!-- The homepage's shared-project picture, drawn one layer at a time. Your projects sit in the
-     middle as a small stack, the shared one on top with the Brainbolt. Level 0 is just you; 1 adds
+<!-- The homepage's shared-project picture, drawn one layer at a time. Your workspace sits in the
+     middle, drawn like the Projects page: real project tiles, some shared and some private, and
+     the project everyone joins marked out. Inviting a friend turns a private tile into a shared
+     one, so you can see that people only see what you share. Level 0 is just you; 1 adds
      your friends; 2 adds your AI apps; 3 adds your friends' AI apps. People are drawn on solid
      lines into the project, AI apps on moving dashed ones. Empty slots show what an invite adds.
      Lines are measured from the boxes, so the same picture works side by side on a laptop and
@@ -8,12 +10,16 @@
 <script lang="ts">
 	import AppIcon from '$lib/components/agent-setup/connect/AppIcon.svelte';
 	import BrainboltAnimation from '$lib/components/layout/BrainboltAnimation.svelte';
+	import DesktopTile from '$lib/components/projects/desktop/DesktopTile.svelte';
+	import type { TileLook } from '$lib/components/projects/desktop/desktop-signals';
+	import { Lock } from '$lib/icons/lucide';
 	import {
 		memberLevels,
 		SHARED_PROJECT,
 		TEAM,
-		TEAM_PROJECTS,
-		type TeamLevel
+		WORKSPACE,
+		type TeamLevel,
+		type WorkspaceProject
 	} from './home-team-story';
 
 	let { level = 3 }: { level?: TeamLevel } = $props();
@@ -23,7 +29,6 @@
 
 	let root = $state<HTMLDivElement>();
 	let hub = $state<HTMLDivElement>();
-	let hubWrap = $state<HTMLDivElement>();
 	const cards: Record<string, HTMLDivElement | undefined> = $state({});
 	const anchors: Record<string, HTMLElement | undefined> = $state({});
 	let geometry = $state<{ key: string; d: string; kind: Kind; member: string }[]>([]);
@@ -54,8 +59,7 @@
 		if (!root || !hub) return;
 		const r = root.getBoundingClientRect();
 		const h = hub.getBoundingClientRect();
-		// Lines from above stop over the "Your projects" label, not through it.
-		const top = (hubWrap ?? hub).getBoundingClientRect().top;
+		const top = h.top;
 		box = { w: r.width, h: r.height };
 		const hx = h.left + h.width / 2;
 		const hy = h.top + h.height / 2;
@@ -111,6 +115,32 @@
 			});
 		}
 		geometry = next;
+	}
+
+	/** Who is in a project at this level: you, plus whoever it is shared with once they've joined. */
+	function membersOf(project: WorkspaceProject) {
+		if (project.sharing === 'private') return [TEAM[0]!];
+		return TEAM.filter(
+			(member) =>
+				level >= memberLevels(member).person &&
+				(member.id === 'you' || project.sharing === 'team' || project.sharing === member.id)
+		);
+	}
+
+	const BIGGEST = Math.max(
+		...WORKSPACE.map((p) => Object.values(p.tasks).reduce((a, b) => a + b, 0))
+	);
+	/** The tile's look, built the way the Projects page builds it, from sample task counts. */
+	function lookOf(project: WorkspaceProject): TileLook {
+		const open = Object.values(project.tasks).reduce((a, b) => a + b, 0);
+		return {
+			pulse: project.pulse,
+			reason: '',
+			docs: 0.5,
+			tasks: open / BIGGEST,
+			mix: project.tasks,
+			open
+		};
 	}
 
 	$effect(() => {
@@ -185,19 +215,41 @@
 			</div>
 		{/each}
 
-		<div class="hub-wrap" bind:this={hubWrap}>
-			<p class="micro-label deck-label">Your projects</p>
-			<div class="deck">
-				{#each TEAM_PROJECTS.slice(1) as project, i (project.name)}
-					<div class="behind b{i + 1}"><span>{project.name}</span></div>
-				{/each}
-				<div class="hub" bind:this={hub}>
-					<BrainboltAnimation size="4.5rem" />
-					<b class="project">{SHARED_PROJECT.name}</b>
-					<small class="note">{SHARED_PROJECT.note}</small>
-					<span class="count">{summary}</span>
-				</div>
+		<div class="ws" bind:this={hub}>
+			<div class="ws-head">
+				<span class="ws-logo"><BrainboltAnimation size="2.4rem" /></span>
+				<b>Your workspace</b>
+				<small>{WORKSPACE.length} projects</small>
 			</div>
+			<ul class="ws-grid">
+				{#each WORKSPACE as project (project.name)}
+					{@const members = membersOf(project)}
+					{@const team = project.sharing === 'team'}
+					<li class="cell" class:main={team}>
+						<DesktopTile
+							project={{ id: project.name, name: project.name, emoji: [project.emoji] }}
+							look={lookOf(project)}
+							size="md"
+							bar
+						/>
+						<span class="name">{project.name}</span>
+						{#if members.length > 1}
+							<span class="faces">
+								{#each members as member (member.id)}
+									<i class:me={member.id === 'you'}>{member.name[0]}</i>
+								{/each}
+								{#if team && agents}<em>+{agents} AI</em>{/if}
+							</span>
+						{:else}
+							<span class="private"><Lock class="h-3 w-3" />Only you</span>
+						{/if}
+					</li>
+				{/each}
+				<li class="cell new">
+					<span class="plus">+</span>
+					<span class="name">New project</span>
+				</li>
+			</ul>
 		</div>
 	</div>
 </div>
@@ -269,7 +321,7 @@
 	.friend.f2 {
 		grid-area: f2;
 	}
-	.hub-wrap {
+	.ws {
 		grid-area: hub;
 		justify-self: center;
 	}
@@ -375,73 +427,135 @@
 		}
 	}
 
-	.deck-label {
-		text-align: center;
-		color: hsl(var(--muted-foreground));
-		margin-bottom: 0.4rem;
-	}
-	.deck {
+	/* Your workspace: a bigger box, like the Projects page, with real project tiles. */
+	.ws {
 		position: relative;
-		padding: 1.9rem 1.5rem 0 0;
-	}
-	.behind {
-		position: absolute;
-		inset: 1.9rem 1.5rem 0 0;
-		border-radius: 0.9rem;
-		border: 1px solid hsl(var(--border));
-		background: hsl(var(--card));
-		box-shadow: var(--shadow-ink);
-	}
-	.behind span {
-		position: absolute;
-		top: 0.15rem;
-		left: 0.7rem;
-		font-size: 0.62rem;
-		font-weight: 600;
-		color: hsl(var(--muted-foreground));
-		white-space: nowrap;
-	}
-	/* The nearer card sits over the farther one, and the shared project over both. */
-	.behind.b1 {
 		z-index: 1;
-		transform: translate(0.75rem, -0.95rem);
-	}
-	.behind.b2 {
-		z-index: 0;
-		transform: translate(1.5rem, -1.9rem);
-		opacity: 0.75;
-	}
-	.hub {
-		position: relative;
-		z-index: 2;
-		display: grid;
-		justify-items: center;
-		gap: 0.15rem;
-		width: 12.5rem;
-		padding: 0.75rem 0.9rem 0.9rem;
-		border-radius: 0.9rem;
-		border: 2px solid hsl(var(--accent));
+		/* The Brainbolt's purple, so the workspace reads as BuildOS. */
+		--ws-purple: 266 72% 62%;
+		width: min(100%, 24rem);
+		padding: 0.65rem 0.75rem 0.8rem;
+		border-radius: 1rem;
+		border: 1.5px solid hsl(var(--ws-purple) / 0.55);
 		background: hsl(var(--card));
-		box-shadow: var(--shadow-ink);
-		text-align: center;
+		box-shadow:
+			0 0 0 4px hsl(var(--ws-purple) / 0.08),
+			var(--shadow-ink);
 	}
-	.project {
-		margin-top: -0.2rem;
-		font-size: 1.05rem;
+	.ws-head {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		padding-bottom: 0.5rem;
+		margin-bottom: 0.6rem;
+		border-bottom: 1px solid hsl(var(--ws-purple) / 0.25);
+	}
+	.ws-logo {
+		display: block;
+		flex: none;
+		margin: -0.35rem -0.25rem;
+		line-height: 0;
+	}
+	.ws-head b {
+		font-size: 0.95rem;
 		letter-spacing: -0.01em;
 	}
-	.note {
-		font-size: 0.75rem;
+	.ws-head small {
+		margin-left: auto;
+		font-size: 0.72rem;
 		color: hsl(var(--muted-foreground));
 	}
-	.count {
-		margin-top: 0.45rem;
-		padding: 0.15rem 0.6rem;
-		border-radius: 999px;
-		background: hsl(var(--accent) / 0.12);
-		color: hsl(var(--accent));
-		font-size: 0.75rem;
+	.ws-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.35rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.cell {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.25rem;
+		min-width: 0;
+		padding: 0.5rem 0.25rem 0.45rem;
+		border-radius: 0.7rem;
+		border: 1.5px solid transparent;
+		transition:
+			border-color 0.4s ease,
+			background-color 0.4s ease;
+	}
+	.cell.main {
+		border-color: hsl(var(--accent));
+		background: hsl(var(--accent) / 0.07);
+	}
+	.name {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.7rem;
 		font-weight: 600;
+	}
+	.faces {
+		display: flex;
+		align-items: center;
+		min-height: 1.1rem;
+	}
+	.faces i {
+		display: grid;
+		place-items: center;
+		width: 1.1rem;
+		height: 1.1rem;
+		margin-left: -0.25rem;
+		border-radius: 50%;
+		border: 1.5px solid hsl(var(--card));
+		background: hsl(var(--accent));
+		color: hsl(var(--accent-foreground));
+		font-size: 0.55rem;
+		font-style: normal;
+		font-weight: 700;
+		animation: pop 0.35s ease both;
+	}
+	.faces i:first-child {
+		margin-left: 0;
+	}
+	.faces i.me {
+		background: hsl(var(--foreground));
+		color: hsl(var(--background));
+		animation: none;
+	}
+	.faces em {
+		margin-left: 0.25rem;
+		font-size: 0.6rem;
+		font-style: normal;
+		font-weight: 700;
+		color: hsl(var(--accent));
+	}
+	.private {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.2rem;
+		min-height: 1.1rem;
+		font-size: 0.62rem;
+		color: hsl(var(--muted-foreground));
+	}
+	.cell.new {
+		justify-content: center;
+		color: hsl(var(--muted-foreground));
+	}
+	.plus {
+		display: grid;
+		place-items: center;
+		width: 48px;
+		height: 48px;
+		border-radius: 11px;
+		border: 1.5px dashed hsl(var(--border));
+		font-size: 1.2rem;
+	}
+	.cell.new .name {
+		font-weight: 500;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -451,8 +565,12 @@
 			transition: none;
 		}
 		.flow.shown,
-		.chip {
+		.chip,
+		.faces i {
 			animation: none;
+		}
+		.cell {
+			transition: none;
 		}
 	}
 </style>

@@ -84,7 +84,7 @@ describe('formatWorkspaceLooseEnds', () => {
 		expect(markdown).toContain(
 			'6 open tasks and 1 note saved this week in your [Workspace](/projects)'
 		);
-		expect(markdown).toContain('- [Renew \\[passport\\]](/projects/ws-1/tasks/t1) — due Nov 2');
+		expect(markdown).toContain('- [Renew \\[passport\\]](/projects/ws-1/tasks/t1): due Nov 2');
 		expect(markdown).toContain('- ... and 5 more');
 		expect(markdown).toContain('- 📝 [Taste Buds](/projects/ws-1/documents/n1)');
 	});

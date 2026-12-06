@@ -79,7 +79,7 @@ export function formatWorkspaceLooseEnds(
 	for (const task of workspace.openTasks) {
 		const href = `/projects/${task.project_id}/tasks/${task.id}`;
 		const due = task.due_at
-			? ` — due ${formatInTimeZone(parseISO(task.due_at), timezone, 'MMM d')}`
+			? `: due ${formatInTimeZone(parseISO(task.due_at), timezone, 'MMM d')}`
 			: '';
 		section += `- [${escapeMarkdownLinkLabel(task.title)}](${href})${due}\n`;
 	}

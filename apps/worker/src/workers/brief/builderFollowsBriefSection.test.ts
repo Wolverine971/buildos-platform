@@ -336,8 +336,8 @@ describe('formatBuilderFollowsSection', () => {
 		});
 		expect(markdown).toBe(
 			'## From People You Follow\n\n' +
-				'- [Sam Rivera](/@samr) · **Taste Buds** — Shipped the pricing page and booked three tester calls.\n' +
-				'- [@priya](/@priya) · **Now** — Rewriting the onboarding flow before the beta opens.\n\n' +
+				'- [Sam Rivera](/@samr) · **Taste Buds**: Shipped the pricing page and booked three tester calls.\n' +
+				'- [@priya](/@priya) · **Now**: Rewriting the onboarding flow before the beta opens.\n\n' +
 				'## Your Page\n\n' +
 				'Your page has 3 drafted updates waiting. [Publish, edit or skip them](/profile/page?section=updates).\n\n'
 		);
@@ -363,7 +363,7 @@ describe('formatBuilderFollowsSection', () => {
 			draftedCount: 0
 		});
 		expect(markdown).toContain(
-			'- [Sam \\[admin\\]](/@samr) · **\\*Taste\\* Buds** — See \\[my site\\](https://evil.example) !\\[x\\](https://pixel.example) \\<img src=x>'
+			'- [Sam \\[admin\\]](/@samr) · **\\*Taste\\* Buds**: See \\[my site\\](https://evil.example) !\\[x\\](https://pixel.example) \\<img src=x>'
 		);
 		expect(markdown).toContain('- ... and 3 more\n');
 		expect(markdown).not.toContain('## Your Page');

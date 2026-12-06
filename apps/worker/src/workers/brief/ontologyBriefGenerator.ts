@@ -489,26 +489,26 @@ export function formatProjectStatusLine(project: ProjectBriefData): string {
 	const openCount = project.openTaskCount ?? 0;
 
 	if (blockedCount > 0 && goalsAtRisk.length > 0) {
-		return `🔴 **Needs attention** — ${blockedCount} blocked, ${goalsAtRisk.length} goal${goalsAtRisk.length > 1 ? 's' : ''} at risk`;
+		return `🔴 **Needs attention**: ${blockedCount} blocked, ${goalsAtRisk.length} goal${goalsAtRisk.length > 1 ? 's' : ''} at risk`;
 	}
 	if (blockedCount > 0) {
-		return `⚠️ **${blockedCount} blocked task${blockedCount > 1 ? 's' : ''}** — resolve to keep momentum`;
+		return `⚠️ **${blockedCount} blocked task${blockedCount > 1 ? 's' : ''}**: resolve to keep momentum`;
 	}
 	if (goalsAtRisk.length > 0) {
-		return `⚠️ **${goalsAtRisk.length} goal${goalsAtRisk.length > 1 ? 's' : ''} at risk** — check progress`;
+		return `⚠️ **${goalsAtRisk.length} goal${goalsAtRisk.length > 1 ? 's' : ''} at risk**: check progress`;
 	}
 	if (todayCount > 0) {
-		return `✅ **On track** — ${todayCount} task${todayCount > 1 ? 's' : ''} today`;
+		return `✅ **On track**: ${todayCount} task${todayCount > 1 ? 's' : ''} today`;
 	}
 	if (project.thisWeekTasks.length > 0) {
-		return `📅 **${project.thisWeekTasks.length} tasks this week** — nothing urgent today`;
+		return `📅 **${project.thisWeekTasks.length} tasks this week**: nothing urgent today`;
 	}
 	// Nothing dated this week is not the same as nothing to do: in prod (7 days to
 	// 2026-11-14) 121 of 143 "No active tasks" lines sat on projects with open tasks.
 	if (openCount > 0) {
-		return `📋 **${openCount} open task${openCount > 1 ? 's' : ''}** — none dated this week`;
+		return `📋 **${openCount} open task${openCount > 1 ? 's' : ''}**: none dated this week`;
 	}
-	return `📭 **No active tasks** — project may need planning`;
+	return `📭 **No active tasks**: project may need planning`;
 }
 
 function formatOntologyProjectBrief(project: ProjectBriefData, _timezone: string): string {
@@ -602,7 +602,7 @@ function formatOntologyProjectBrief(project: ProjectBriefData, _timezone: string
 		for (const task of project.blockedTasks.slice(0, 3)) {
 			// Check if this blocked task is blocking others
 			const isBlockingOthers = project.unblockingTasks.some((ut) => ut.id === task.id);
-			const context = isBlockingOthers ? ' — *blocking other work*' : '';
+			const context = isBlockingOthers ? ': *blocking other work*' : '';
 			brief += `- [${task.title}](/projects/${projectId}/tasks/${task.id})${context}\n`;
 		}
 		if (project.blockedTasks.length > 3) {
@@ -922,8 +922,8 @@ export function formatDayLine(
 				: 'Blocked work';
 
 	if (taskCount === 0) {
-		if (attentionCount === 0) return '📭 **Clear day** — no tasks scheduled';
-		return `📌 **Nothing scheduled today** — ${waitingWork.toLowerCase()} is still open`;
+		if (attentionCount === 0) return '📭 **Clear day**: no tasks scheduled';
+		return `📌 **Nothing scheduled today**: ${waitingWork.toLowerCase()} is still open`;
 	}
 	if (attentionCount >= 3) {
 		// A blocked-only total stays; a total that includes overdue work does not.
@@ -931,15 +931,15 @@ export function formatDayLine(
 			overdueCount > 0
 				? `${waitingWork} needs attention`
 				: `${attentionCount} items need attention`;
-		return `🔴 **${attention}** — ${taskCount} tasks across ${projectCount} projects`;
+		return `🔴 **${attention}**: ${taskCount} tasks across ${projectCount} projects`;
 	}
 	if (taskCount >= 10) {
-		return `📋 **Full day** — ${taskCount} tasks across ${projectCount} projects`;
+		return `📋 **Full day**: ${taskCount} tasks across ${projectCount} projects`;
 	}
 	if (taskCount >= 5) {
-		return `🎯 **Solid workload** — ${taskCount} tasks across ${projectCount} projects`;
+		return `🎯 **Solid workload**: ${taskCount} tasks across ${projectCount} projects`;
 	}
-	return `✨ **Light day** — ${taskCount} tasks, good for deep work`;
+	return `✨ **Light day**: ${taskCount} tasks, good for deep work`;
 }
 
 /** The summary used when the summary model call fails on every model. */
@@ -1099,7 +1099,7 @@ export function generateMainBriefMarkdown(
 			for (const risk of briefData.risks.slice(0, 3)) {
 				const projectName = projectNameMap.get(risk.project_id) || '';
 				const projectSuffix = projectName
-					? ` — [${escapeMarkdownLinkLabel(projectName)}](/projects/${risk.project_id})`
+					? `: [${escapeMarkdownLinkLabel(projectName)}](/projects/${risk.project_id})`
 					: '';
 				const riskLink = buildProjectEntityHref(risk.project_id, 'risk', risk.id);
 				mainBrief += `- **[${escapeMarkdownLinkLabel(risk.title)}](${riskLink})** (Impact: ${risk.impact})${projectSuffix}\n`;
@@ -1115,7 +1115,7 @@ export function generateMainBriefMarkdown(
 			for (const requirement of sortedRequirements.slice(0, 5)) {
 				const projectName = projectNameMap.get(requirement.project_id) || '';
 				const projectSuffix = projectName
-					? ` — [${escapeMarkdownLinkLabel(projectName)}](/projects/${requirement.project_id})`
+					? `: [${escapeMarkdownLinkLabel(projectName)}](/projects/${requirement.project_id})`
 					: '';
 				mainBrief += `- ${escapeMarkdownLinkLabel(requirement.text)}${projectSuffix}\n`;
 			}
@@ -1171,7 +1171,7 @@ export function generateMainBriefMarkdown(
 		mainBrief += `**${completedTasks.length} task${completedTasks.length > 1 ? 's' : ''} completed** in the last 24h:\n`;
 		for (const task of completedTasks.slice(0, 5)) {
 			const projectName = projectNameMap.get(task.project_id) || 'Unknown';
-			mainBrief += `- ✅ [${escapeMarkdownLinkLabel(task.title)}](/projects/${task.project_id}/tasks/${task.id}) — [${escapeMarkdownLinkLabel(projectName)}](${projectHref(task.project_id)})\n`;
+			mainBrief += `- ✅ [${escapeMarkdownLinkLabel(task.title)}](/projects/${task.project_id}/tasks/${task.id}): [${escapeMarkdownLinkLabel(projectName)}](${projectHref(task.project_id)})\n`;
 		}
 		if (completedTasks.length > 5) {
 			mainBrief += `- ... and ${completedTasks.length - 5} more\n`;
