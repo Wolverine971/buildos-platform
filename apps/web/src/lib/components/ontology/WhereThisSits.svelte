@@ -217,7 +217,7 @@
 							<li class="flex shrink-0 flex-col items-center px-1" aria-label="Today">
 								<span class="h-3 w-px bg-accent"></span>
 								<span
-									class="text-[10px] font-medium uppercase tracking-wide text-accent"
+									class="text-2xs font-medium uppercase tracking-wide text-accent"
 									>Today</span
 								>
 							</li>
@@ -245,7 +245,7 @@
 										: 'bg-border'}"
 								></span>
 							</span>
-							<span class="mt-1 text-[11px] text-muted-foreground">
+							<span class="mt-1 text-2xs text-muted-foreground">
 								{stop.dueAt ? shortDate(stop.dueAt) : 'No date'}
 							</span>
 							<span
@@ -259,7 +259,7 @@
 								{stop.title}
 							</span>
 							{#if stop.here}
-								<span class="text-[10px] font-medium text-accent"
+								<span class="text-2xs font-medium text-accent"
 									>{kind === 'milestone' ? 'This one' : 'This is here'}</span
 								>
 							{/if}

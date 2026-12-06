@@ -18,7 +18,7 @@
 
 {#if intent === 'read'}
 	<h2 class="text-lg font-semibold">Connect the BuildOS plugin in Codex</h2>
-	<p class="mt-2 text-[0.9375rem] leading-relaxed">
+	<p class="mt-2 text-base leading-relaxed">
 		Open <code>codex</code> in your terminal and type <code>/plugins</code>. If BuildOS is
 		installed, select it and check that it’s enabled. Press <kbd>Space</kbd> to enable it if needed.
 	</p>
@@ -33,7 +33,7 @@
 			<strong>installed, enabled</strong> beside <code>buildos@buildos</code>.
 		</p>
 	</details>
-	<p class="mt-2 text-[0.9375rem] leading-relaxed">
+	<p class="mt-2 text-base leading-relaxed">
 		Start a new local Codex chat and ask it to use BuildOS. When prompted, connect the plugin’s
 		linked app with the BuildOS account that joined the project. If the app is unavailable with
 		your API-key sign-in, sign in to Codex with the ChatGPT workspace that has BuildOS.
@@ -46,7 +46,7 @@
 	</p>
 {:else}
 	<h2 class="text-lg font-semibold">Connect local Codex to the BuildOS write tools</h2>
-	<p class="mt-2 text-[0.9375rem] leading-relaxed">
+	<p class="mt-2 text-base leading-relaxed">
 		The plugin’s linked app offers search and fetch. For edits, connect the BuildOS MCP server
 		directly from your shell. The name <code>buildos-actions</code> lets you choose it when both
 		connections are installed. You can set this up without installing the plugin.
@@ -66,7 +66,7 @@
 		</p>
 	</details>
 	{@render copyBlock('Add the write server', 'codex mcp add buildos-actions --url ' + endpoint)}
-	<p class="mt-2 text-[0.9375rem] leading-relaxed">
+	<p class="mt-2 text-base leading-relaxed">
 		Follow the BuildOS sign-in that Codex opens in your browser. If the command finishes without
 		starting sign-in, run the command below. After approving access, start a new local Codex
 		chat, type <code>/mcp</code>, and find your server. Use that server for the project check

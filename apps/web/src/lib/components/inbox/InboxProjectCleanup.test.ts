@@ -1253,18 +1253,21 @@ describe('InboxProjectCleanup: audit decision cards', () => {
 					{
 						id: 'c1',
 						label: 'Cancel the class',
+						stamp: 'cody-cancel',
 						description: null,
 						does: 'Archives the task "Cody 10/19 class".'
 					},
 					{
 						id: 'c2',
 						label: 'Decide by Oct 12',
+						stamp: 'cody-defer',
 						description: null,
 						does: 'Sets "Cody 10/19 class" due Oct 12 and assigns it to you.'
 					},
 					{
 						id: 'keep',
 						label: 'Keep as is',
+						stamp: 'keep-current',
 						description: null,
 						does: 'Nothing changes.',
 						keep: true
@@ -1310,7 +1313,7 @@ describe('InboxProjectCleanup: audit decision cards', () => {
 		await fireEvent.click(decision.getByRole('button', { name: /Decide by Oct 12/ }));
 		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 		expect(JSON.parse(fetchMock.mock.calls[0]![1].body).decisions).toEqual([
-			{ suggestion_id: 's-cody', action: 'choose', choice_id: 'c2' }
+			{ suggestion_id: 's-cody', action: 'choose', choice_id: 'c2', expected_fingerprint: 'cody-defer' }
 		]);
 	});
 });

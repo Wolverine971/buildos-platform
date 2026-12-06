@@ -139,6 +139,7 @@ describe('write endpoints open to a frozen account', () => {
 			  "/api/agent-runs/[id]/pause",
 			  "/api/auth/handoff",
 			  "/api/auth/login",
+			  "/api/auth/mobile-password",
 			  "/api/auth/register",
 			  "/api/billing/payment-warnings/[id]/dismiss",
 			  "/api/brief-jobs/cancel",

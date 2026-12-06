@@ -81,6 +81,7 @@ describe('loadProjectGraphData', () => {
 					completed_at: '2026-04-16T15:00:00.000Z'
 				}
 			],
+			onto_goals: [{ id: 'goal-1', project_id: 'proj-1' }],
 			onto_edges: [
 				{
 					id: 'edge-1',
@@ -195,6 +196,7 @@ describe('loadMultipleProjectGraphs', () => {
 					completed_at: '2026-04-16T15:00:00.000Z'
 				}
 			],
+			onto_goals: [{ id: 'goal-1', project_id: 'proj-1' }],
 			onto_edges: [
 				{
 					id: 'edge-1',

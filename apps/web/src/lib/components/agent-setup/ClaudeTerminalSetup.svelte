@@ -15,16 +15,16 @@
 </script>
 
 <h2 class="text-lg font-semibold">Connect BuildOS in the Claude Code terminal</h2>
-<p class="mt-2 text-[0.9375rem] leading-relaxed">
+<p class="mt-2 text-base leading-relaxed">
 	If you already use BuildOS in Claude, open <code>/mcp</code> in the terminal session where you’ll
 	work. If a BuildOS server is connected, skip to the project access check below.
 </p>
-<p class="mt-2 text-[0.9375rem] leading-relaxed">
+<p class="mt-2 text-base leading-relaxed">
 	To install the plugin, paste both commands into your shell. This downloads the plugin
 	directories from the BuildOS marketplace.
 </p>
 {@render copyBlock('Install the Claude Code plugin', install)}
-<p class="mt-2 text-[0.9375rem] leading-relaxed">
+<p class="mt-2 text-base leading-relaxed">
 	Start <code>claude</code>, or type <code>/reload-plugins</code> in a session that was already
 	open. Type <code>/mcp</code>, select <code>plugin:buildos:buildos</code> and choose
 	<strong>Authenticate</strong>. Continue in the browser with the BuildOS account that joined the

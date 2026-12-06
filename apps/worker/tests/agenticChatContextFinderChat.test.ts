@@ -158,14 +158,16 @@ describe('ChatContextFinder', () => {
 	it('serves a calendar or daily brief turn that has a project exactly like a project turn', async () => {
 		const run = async (overrides: Partial<AgenticChatTurnProviderRequestV1>) => {
 			const { decide, decider } = fakeDecider(scores);
+			let time = 0;
 			const found = (await new ChatContextFinder({
 				client: fakeClient(),
 				decider,
-				now: () => 0
+				now: () => (time += 50)
 			}).find(request(overrides)))!;
 			return { found, sent: decide.mock.calls.map(([sent]) => JSON.stringify(sent)) };
 		};
 		const project = await run({});
+		expect(project.found.step.eventPayload).toMatchObject({ ranker: { duration_ms: 50 } });
 		for (const contextType of ['calendar', 'daily_brief']) {
 			const door = await run({
 				contextType,

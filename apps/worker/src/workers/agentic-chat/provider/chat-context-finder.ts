@@ -166,6 +166,7 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 			recentConversation: turn.recent,
 			signal,
 			timeoutMs: this.options.jevTimeoutMs ?? CHAT_CONTEXT_FINDER_JEV_TIMEOUT_MS,
+			now: this.options.now,
 			budgetChars: CHAT_CONTEXT_PARENT_BUDGET_CHARS,
 			// The parent's START HERE is not in a sub-project's prompt, so it can be picked.
 			skipIds: new Set<string>(),
@@ -301,6 +302,7 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 					recentConversation: turn.recent,
 					signal,
 					timeoutMs: this.options.jevTimeoutMs ?? CHAT_CONTEXT_FINDER_JEV_TIMEOUT_MS,
+					now: this.options.now,
 					// The off-ramp (rank.ts): is this about the project as a whole?
 					askBroad: true,
 					...(carriedIds.size

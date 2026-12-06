@@ -438,7 +438,7 @@
 					/>
 					{#if paned && !query}
 						<kbd
-							class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border px-1.5 text-[10px] font-medium text-muted-foreground"
+							class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border px-1.5 text-2xs font-medium text-muted-foreground"
 							aria-hidden="true">/</kbd
 						>
 					{/if}
@@ -568,7 +568,7 @@
 											>
 											{#if row.last_at}
 												<span
-													class="text-[11px] opacity-80"
+													class="text-2xs opacity-80"
 													aria-hidden="true">{shortAgo(row.last_at)}</span
 												>
 											{/if}
