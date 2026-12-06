@@ -82,6 +82,7 @@ export async function findProjectContext(input: {
 	documents?: 'card' | 'text';
 	signal?: AbortSignal;
 	timeoutMs?: number;
+	now?: () => number;
 	usage?: { operationType: string; userId?: string; projectId?: string; chatSessionId?: string };
 	/** Also ask Jev whether the request is about the project as a whole (rank.ts). */
 	askBroad?: boolean;
@@ -126,6 +127,7 @@ export async function findProjectContext(input: {
 		recentConversation: input.recentConversation,
 		signal: input.signal,
 		timeoutMs: input.timeoutMs,
+		now: input.now,
 		usage: input.usage,
 		...(input.askBroad ? { askBroad: true } : {})
 	});
