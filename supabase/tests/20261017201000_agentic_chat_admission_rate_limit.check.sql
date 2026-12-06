@@ -1,7 +1,6 @@
 -- supabase/tests/20261017201000_agentic_chat_admission_rate_limit.check.sql
 -- Free disposable rehearsal only. Never execute this against a linked database.
---   pnpm db:rehearse supabase/migrations/20261017201000_agentic_chat_admission_rate_limit.sql \
---     --check supabase/tests/20261017201000_agentic_chat_admission_rate_limit.check.sql
+--   pnpm test:sql-current --check 20261017201000_agentic_chat_admission_rate_limit.check.sql
 --
 -- create_agentic_chat_turn_with_job's per-user rate limit (audit B14), against
 -- production's schema and triggers. Every turn is admitted through the real RPC:
@@ -12,7 +11,7 @@
 --      resend is still idempotency_conflict (duplicates are checked first);
 --   4. the window slides: once the oldest turn ages out the next send is admitted,
 --      and retry_after_seconds counts down to when the limiting turn ages out;
---   5. the limit is per user.
+--   5. the limit is per user, with a separate cap of three active replies.
 
 \set ON_ERROR_STOP on
 SET client_min_messages = warning;
@@ -132,6 +131,11 @@ BEGIN
 		v_receipt := pg_temp.admit(v_user, v_n);
 		ASSERT v_receipt->>'outcome' = 'newly_admitted',
 			format('turn %s should be admitted: %s', v_n, v_receipt);
+		-- Completed turns still count toward the 60-second rate limit. Release
+		-- the per-user in-progress slot before admitting the next fixture turn.
+		UPDATE public.chat_turn_runs
+		SET status = 'completed', finished_at = clock_timestamp(), terminalized_at = clock_timestamp()
+		WHERE id = pg_temp.sid('e1', v_n);
 	END LOOP;
 	SELECT count(*) INTO v_sessions FROM public.chat_sessions WHERE user_id = v_user;
 	SELECT count(*) INTO v_messages FROM public.chat_messages WHERE user_id = v_user;
@@ -197,13 +201,20 @@ BEGIN
 END;
 $$;
 
--- 5. Per user: another account is not affected.
+-- 5. Another user has a fresh rate window and can queue three simultaneous turns.
 DO $$
 DECLARE
+	v_user uuid := 'b1400000-0000-4000-8000-000000000002';
 	v_receipt jsonb;
 BEGIN
-	v_receipt := pg_temp.admit('b1400000-0000-4000-8000-000000000002', 101);
-	ASSERT v_receipt->>'outcome' = 'newly_admitted', v_receipt::text;
+	FOR i IN 101 .. 103 LOOP
+		v_receipt := pg_temp.admit(v_user, i);
+		ASSERT v_receipt->>'outcome' = 'newly_admitted', v_receipt::text;
+	END LOOP;
+	v_receipt := pg_temp.admit(v_user, 104);
+	ASSERT v_receipt->>'outcome' = 'capacity_exceeded'
+		AND v_receipt->>'capacity_reason' = 'max_running'
+		AND (v_receipt->>'queued_count')::integer = 3, v_receipt::text;
 END;
 $$;
 

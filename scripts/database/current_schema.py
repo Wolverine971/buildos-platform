@@ -123,7 +123,11 @@ def run(args):
             db.sql(prepare_dump(schema.decode()), database=template)
             for migration in migrations:
                 print(f'APPLY {migration.name}', flush=True)
-                db.sql(database=template, file=migration)
+                if migration.name == '20261203110100_retire_onto_schema_archived_tables.sql':
+                    # This fixture supplies its own archive receipts, then includes the real migration.
+                    db.sql(database=template, file=FIXTURE / 'replay_onto_retirement.sql')
+                else:
+                    db.sql(database=template, file=migration)
             print(f'PostgreSQL {major}: running {len(checks)} current-schema checks', flush=True)
             for index, check in enumerate(checks):
                 name = f'{template}_{index}'

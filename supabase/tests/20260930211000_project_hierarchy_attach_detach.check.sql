@@ -1,10 +1,5 @@
 -- supabase/tests/20260930211000_project_hierarchy_attach_detach.check.sql
--- Rehearsal check for 20260930211000_project_hierarchy_attach_detach.sql.
--- Run (after the applied hierarchy/organize files the snapshot lacks):
---   pnpm db:rehearse supabase/migrations/20260930170110_organize_atomic_moves_and_journal.sql \
---     supabase/migrations/20260930210000_organize_guard_lock_order.sql \
---     supabase/migrations/20260930211000_project_hierarchy_attach_detach.sql \
---     --check supabase/tests/20260930211000_project_hierarchy_attach_detach.check.sql --role-probe
+-- pnpm test:sql-current --check 20260930211000_project_hierarchy_attach_detach.check.sql
 -- DISPOSABLE DATABASE ONLY. All fixtures are invented; everything rolls back.
 
 \set ON_ERROR_STOP on
@@ -265,20 +260,25 @@ SELECT pg_temp.assert_true(
 	(SELECT (value->'parent'->>'can_detach')::boolean FROM results WHERE key = 'o_k1'),
 	'parent admin reading the child can detach from the child view'
 );
--- Every other key is unchanged.
+-- Check the complete family response, including child write access added in December.
 SELECT pg_temp.assert_true(
 	(SELECT (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(value->'parent') k)
 		= ARRAY['can_detach','can_write','child_count','id','name','shared_folder_document_id','state_key']
 		AND (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(value) k)
 		= ARRAY['child_count','children','own_shared_folder_document_id','parent','project_id','shelf']
 		FROM results WHERE key = 'b_k1'),
-	'parent keys are the old ones plus can_detach'
+	'parent and top-level fields match the family contract'
 );
 SELECT pg_temp.assert_true(
 	(SELECT (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(value->'children'->0) k)
-		= ARRAY['can_detach','id','name','next_step_short','state_key','updated_at']
+		= ARRAY['can_detach','can_write','id','name','next_step_short','state_key','updated_at']
 		FROM results WHERE key = 'a_hub'),
-	'child keys are the old ones plus can_detach'
+	'child fields include detach and write permissions'
+);
+SELECT pg_temp.assert_true(
+	(SELECT value->'children'->0->'can_write' = 'true'::jsonb FROM results WHERE key = 'b_hub')
+	AND (SELECT value->'children'->0->'can_write' = 'false'::jsonb FROM results WHERE key = 'r_hub'),
+	'child write access follows the named actor'
 );
 -- The service role still names its actor.
 SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);

@@ -65,3 +65,9 @@ committing. The pin tool checks the COPY allowlist, not arbitrary embedded secre
 
 Rollout singletons are synthetic fixtures inside their checks. Tests exercise both
 disabled and enabled behavior instead of depending on production flag values.
+
+The December 3 `onto` retirement verifies four data-archive receipts before dropping
+tables. For that one migration, the disposable runner supplies the fixed count and
+SHA-256 for its four empty tables. The original migration computes each table's
+actual count and checksum, so an unexpected row still stops the retirement. The
+receipt trigger is removed before later migrations run.
