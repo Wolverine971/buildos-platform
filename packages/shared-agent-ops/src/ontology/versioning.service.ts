@@ -148,10 +148,12 @@ async function persistDocumentOutline(
 ): Promise<void> {
 	try {
 		const outline = extractOutline(content);
-		await supabase
-			.from('onto_documents')
-			.update({ outline: outline as unknown as Json })
-			.eq('id', documentId);
+		const { error } = await supabase.rpc('onto_document_refresh_outline', {
+			p_document_id: documentId,
+			p_content_hash: outline.content_hash,
+			p_outline: outline as unknown as Json
+		});
+		if (error) throw error;
 	} catch (error) {
 		console.warn('[versioning] Failed to persist document outline:', error);
 	}

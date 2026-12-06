@@ -16,12 +16,13 @@ const queryValue = async (client, sql, args) => (await client.query({
 	text: sql, values: args, rowMode: 'array'
 })).rows[0][0];
 
-async function startWriter(client) {
+async function startWriter(client, asMember = false, sub = user) {
+	const role = asMember ? 'authenticated' : 'service_role';
 	await client.query('BEGIN');
 	await client.query("SET LOCAL statement_timeout = '6s'");
-	await client.query('SET LOCAL ROLE service_role');
+	await client.query(asMember ? 'SET LOCAL ROLE authenticated' : 'SET LOCAL ROLE service_role');
 	await client.query("SELECT set_config('request.jwt.claims', $1, true)", [
-		JSON.stringify({ role: 'service_role', sub: user })
+		JSON.stringify({ role, sub })
 	]);
 }
 
@@ -75,7 +76,7 @@ try {
 	assert.equal(await outlineWaiting, true);
 	await waiter.query('COMMIT');
 
-	await startWriter(holder);
+	await startWriter(holder, true);
 	await startWriter(waiter);
 	const nextOutline = { ...outline, headings: [{ text: 'Probe' }] };
 	assert.equal(await refresh(holder, nextOutline), true);
@@ -92,6 +93,10 @@ try {
 	assert.equal(await refresh(admin, nextOutline), false);
 	assert.equal(await refresh(admin, { content_hash: 'old' }, 'old'), false);
 	assert.equal(await refresh(admin, { content_hash: 'wrong' }), false);
+	await startWriter(holder, true, randomUUID());
+	assert.equal(await refresh(holder), false);
+	await holder.query('ROLLBACK');
+	assert.equal(await queryValue(admin, "SELECT has_function_privilege('anon','public.onto_document_refresh_outline(uuid,text,jsonb)','EXECUTE')"), false);
 	await admin.query('UPDATE public.onto_documents SET deleted_at=now() WHERE id=$1', [doc]);
 	assert.equal(await refresh(admin), false);
 	console.log('Both lock orders, saved writes, duplicate, stale, mismatched and deleted document checks passed.');

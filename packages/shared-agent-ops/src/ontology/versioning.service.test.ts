@@ -34,8 +34,7 @@ const UNIQUE_VIOLATION = { code: '23505', message: 'duplicate key value' };
 
 /**
  * Minimal Supabase stand-in covering only the calls the versioning service makes:
- * a `select` on onto_document_versions for the latest row, an `update` on
- * onto_documents for the outline cache, and an `insert` on onto_document_versions.
+ * the outline RPC and the version table's select, insert and update operations.
  */
 function makeSupabase(options: {
 	latest?: { id: string; number: number; created_by: string; created_at: string; props: unknown };
@@ -53,11 +52,8 @@ function makeSupabase(options: {
 	let latestSelects = 0;
 
 	const supabase = {
-		from(table: string) {
-			if (table === 'onto_documents') {
-				return { update: () => ({ eq: async () => ({ error: null }) }) };
-			}
-
+		rpc: async () => ({ data: true, error: null }),
+		from() {
 			return {
 				select: () => ({
 					eq: () => ({

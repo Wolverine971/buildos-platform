@@ -12,16 +12,18 @@ type VersioningState = {
 	insertError?: Error | null;
 	updatePayload?: Record<string, unknown>;
 	insertPayload?: Record<string, unknown>;
-	documentUpdatePayload?: Record<string, unknown>;
+	outlineArgs?: Record<string, unknown>;
 };
 
 function createSupabaseMock(state: VersioningState) {
 	return {
-		from: (table: string) => {
+		rpc: async (name: string, args: Record<string, unknown>) => {
+			expect(name).toBe('onto_document_refresh_outline');
+			state.outlineArgs = args;
+			return { data: true, error: null };
+		},
+		from: () => {
 			let mode: 'merge' | 'insert' | null = null;
-			// Outline persistence writes to onto_documents; the version-table
-			// assertions below should only track onto_document_versions writes.
-			const isVersionsTable = table === 'onto_document_versions';
 
 			const builder = {
 				select: () => builder,
@@ -34,13 +36,12 @@ function createSupabaseMock(state: VersioningState) {
 				}),
 				update: (payload: Record<string, unknown>) => {
 					mode = 'merge';
-					if (isVersionsTable) state.updatePayload = payload;
-					else if (table === 'onto_documents') state.documentUpdatePayload = payload;
+					state.updatePayload = payload;
 					return builder;
 				},
 				insert: (payload: Record<string, unknown>) => {
 					mode = 'insert';
-					if (isVersionsTable) state.insertPayload = payload;
+					state.insertPayload = payload;
 					return builder;
 				},
 				single: async () => {
@@ -172,10 +173,12 @@ describe('createOrMergeDocumentVersion', () => {
 			forceCreateVersion: true
 		});
 
-		const outline = state.documentUpdatePayload?.outline as
-			| { nodes: Array<{ text: string }> }
+		const outline = state.outlineArgs?.p_outline as
+			| { content_hash: string; nodes: Array<{ text: string }> }
 			| undefined;
 		expect(outline).toBeDefined();
+		expect(state.outlineArgs?.p_document_id).toBe('doc-1');
+		expect(state.outlineArgs?.p_content_hash).toBe(outline?.content_hash);
 		expect(outline?.nodes?.[0]?.text).toBe('Heading');
 	});
 });
