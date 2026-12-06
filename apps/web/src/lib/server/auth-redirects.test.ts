@@ -99,7 +99,7 @@ describe('sign-up keeps the link for a signed-in visitor', () => {
 				url: new URL('https://build-os.com/auth/register'),
 				locals: { safeGetSession: vi.fn().mockResolvedValue({ session: null, user: null }) }
 			} as any)
-		).resolves.toBeUndefined();
+		).resolves.toEqual({ inviteContext: null, inviteLine: null });
 	});
 });
 

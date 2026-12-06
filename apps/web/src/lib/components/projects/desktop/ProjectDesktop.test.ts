@@ -901,7 +901,7 @@ describe('ProjectDesktop', () => {
 		const { onDataChanged } = renderDesktop({ projects: WS_AS_WORKSPACE });
 
 		await fireEvent.click(await screen.findByRole('tab', { name: /Tasks/ }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Call Ana' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Call Ana' }));
 		await vi.dynamicImportSettled();
 		// The status row's Done (the header no longer carries a check).
 		const markDone = (await screen.findByRole('button', {

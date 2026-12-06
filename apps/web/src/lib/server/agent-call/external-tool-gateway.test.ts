@@ -1,6 +1,6 @@
 // apps/web/src/lib/server/agent-call/external-tool-gateway.test.ts
 import type { AgentCallScope } from '@buildos/shared-types';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUILDOS_AGENT_READ_OPS, BUILDOS_AGENT_WRITE_OPS } from '@buildos/shared-types';
 
 const ensureActorIdMock = vi.fn();
@@ -1604,6 +1604,11 @@ function createAdminMock(state: State) {
 }
 
 describe('external tool gateway', () => {
+	// Coverage instruments the tool modules on first import, before any request is timed.
+	beforeAll(async () => {
+		await import('./external-tool-gateway');
+	}, 30_000);
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		ensureActorIdMock.mockResolvedValue('actor-1');
