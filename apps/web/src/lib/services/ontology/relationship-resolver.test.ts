@@ -1,5 +1,6 @@
 // apps/web/src/lib/services/ontology/relationship-resolver.test.ts
 import { describe, it, expect } from 'vitest';
+import type { ContainmentEdge } from '@buildos/shared-agent-ops/ontology/containment-organizer';
 import { buildRelationshipMutationPlan, resolveConnections } from './relationship-resolver';
 
 describe('resolveConnections task fallback behavior', () => {
@@ -269,7 +270,7 @@ describe('buildRelationshipMutationPlan keeps parents it was not asked to change
 	};
 	const goalHome = { ...planHome, src_kind: 'goal' as const, src_id: 'goal-old' };
 
-	function setGoal(goalId: string | null, existing: (typeof planHome)[]) {
+	function setGoal(goalId: string | null, existing: ContainmentEdge[]) {
 		const options = {
 			mode: 'replace' as const,
 			explicitKinds: ['goal' as const],

@@ -11,7 +11,7 @@
 // This writes to the production database. Seeding and cleanup use the all-access client,
 // scoped to the test account; the tools read with the test account's own signed-in client.
 import { describe, expect, it } from 'vitest';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type PostgrestSingleResponse, type SupabaseClient } from '@supabase/supabase-js';
 import { listItems, openItem } from '@buildos/agentic-chat-runtime/tools';
 import { createWebAgenticChatToolAccessAdapter } from '$lib/services/agentic-chat/tools/core/executors/web-access-adapter';
 import type { Database } from '@buildos/shared-types';
@@ -28,9 +28,12 @@ type TestAccountsModule = {
 	TEST_ACCOUNTS: { main: { emailKey: string; passwordKey: string } };
 };
 
-function must<T>(what: string, result: { data: T | null; error: { message: string } | null }): T {
+function must<T>(
+	what: string,
+	result: PostgrestSingleResponse<T>
+): NonNullable<T> {
 	if (result.error) throw new Error(`${what} failed: ${result.error.message}`);
-	if (result.data === null) throw new Error(`${what} failed: no row came back`);
+	if (result.data == null) throw new Error(`${what} failed: no row came back`);
 	return result.data;
 }
 

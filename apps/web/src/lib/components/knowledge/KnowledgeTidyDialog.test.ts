@@ -74,6 +74,7 @@ function applied(over: Partial<TidyApplyResult> = {}): TidyApplyResult {
 		renamed: 0,
 		hidden: 0,
 		kept_ids: ['mc'],
+		merged_ids: ['usmc', 'us-mc'],
 		problems: [],
 		...over
 	};

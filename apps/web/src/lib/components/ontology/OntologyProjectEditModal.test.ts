@@ -351,7 +351,7 @@ describe('OntologyProjectEditModal', () => {
 	});
 
 	it('opens on Status and Timeline, folds the rarely used labels, and has no comments box', async () => {
-		const fetchMock = vi.fn(async () => commentsResponse());
+		const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => commentsResponse());
 		vi.stubGlobal('fetch', fetchMock);
 
 		render(OntologyProjectEditModal, {

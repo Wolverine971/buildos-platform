@@ -35,7 +35,7 @@ describe('ConnectHub', () => {
 		render(ConnectHub);
 		await fireEvent.click(screen.getByRole('button', { name: 'Use a key' }));
 		expect(screen.getByText("ChatGPT doesn't take keys")).toBeInTheDocument();
-		await fireEvent.click(screen.getByRole('button', { name: 'Codex', exact: true }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Codex' }));
 		expect(screen.getByRole('heading', { name: 'Connect Codex' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Copy config.toml' })).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: /Generate a key/ })).toHaveAttribute(
