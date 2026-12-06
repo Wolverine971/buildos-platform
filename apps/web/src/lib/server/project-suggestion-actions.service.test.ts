@@ -1523,7 +1523,8 @@ describe('decideProjectSuggestion: decision cards (2026-12-03)', () => {
 		args: { project_id: 'project-1', goal_id: 'goal-1', state_key: 'abandoned' }
 	};
 	const decisionRow = (overrides: Record<string, unknown> = {}) =>
-		pendingSuggestion({
+		({
+			...pendingSuggestion(),
 			kind: 'audit_recommendation',
 			title: 'Drop the goal?',
 			operations: [],

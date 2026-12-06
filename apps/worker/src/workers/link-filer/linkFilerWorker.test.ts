@@ -2,6 +2,7 @@
 // The filer files only unplaced new work, never overrides a placement, waits for the chat, and
 // tells the chat what it filed. In-memory database and a scripted model: free.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { JevDecider } from '@buildos/smart-llm';
 
 vi.mock('../../lib/supabase', () => ({ supabase: {} }));
 
@@ -119,7 +120,7 @@ function fakeJev(pick: Record<string, { homeId: string | null; p: number }>) {
 	const seen: any[] = [];
 	return {
 		seen,
-		decide: vi.fn(async (body: any) => {
+		decide: vi.fn(async (body: any, _opts?: Parameters<JevDecider['decide']>[1]) => {
 			seen.push(body);
 			const answers: Record<string, unknown> = {};
 			for (const [name, question] of Object.entries<any>(body.questions)) {

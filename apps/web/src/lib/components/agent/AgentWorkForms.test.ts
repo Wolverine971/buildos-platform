@@ -8,6 +8,7 @@ import AgentRunDispatchModal from './AgentRunDispatchModal.svelte';
 
 const existingAutomation: AgentOperativeRow = {
 	id: 'operative-1',
+	source_session_id: null,
 	user_id: 'user-1',
 	label: 'Weekly project review',
 	goal: 'Review the project and flag blockers.',

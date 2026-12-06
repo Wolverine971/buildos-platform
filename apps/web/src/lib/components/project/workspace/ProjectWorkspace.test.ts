@@ -741,11 +741,15 @@ describe('ProjectWorkspace edge states', () => {
 		await fireEvent.click((await within(tree).findByText('Outreach plan')).closest('button')!);
 		await vi.dynamicImportSettled();
 		await screen.findByRole('heading', { name: 'Outreach plan' });
-		expect(screen.getByText('Coordinate the launch workstreams.')).toBeInTheDocument();
+		expect(await screen.findByText('Coordinate the launch workstreams.')).toBeInTheDocument();
 		expect(screen.getByText('Week 1: call the venues.')).toBeInTheDocument();
 		// A plan's plain end day reads as that day, not the day before in western timezones.
+		const march5 = new Intl.DateTimeFormat(undefined, {
+			month: 'short',
+			day: 'numeric'
+		}).format(new Date(2027, 2, 5));
 		expect(screen.getByRole('button', { name: /^End date:/ })).toHaveAccessibleName(
-			'End date: Ends Mar 5'
+			`End date: Ends ${march5}`
 		);
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		// One read: the click starts it and the reader takes it.
@@ -761,7 +765,7 @@ describe('ProjectWorkspace edge states', () => {
 		).findByText('Soft launch');
 		await fireEvent.click(milestoneRow.closest('button')!);
 		await screen.findByRole('heading', { name: 'Soft launch' });
-		expect(screen.getByText('Doors open to the first 20 members.')).toBeInTheDocument();
+		expect(await screen.findByText('Doors open to the first 20 members.')).toBeInTheDocument();
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 	}, 30_000);
 

@@ -1,5 +1,7 @@
 // apps/web/src/lib/components/projects/desktop/ProjectDesktop.test.ts
 // @vitest-environment jsdom
+// The reader is lazy in the app. Compile its real component before timing interactions.
+import './DesktopReader.svelte';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { flushSync, tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -181,7 +183,7 @@ mocks.nameOf = (id) => PROJECTS.find((candidate) => candidate.id === id)?.name ?
  * desktop's own (docs, tasks and chats tabs, moves), which project cards replaced with the
  * project view.
  */
-const WS_AS_WORKSPACE = PROJECTS.map((candidate) =>
+const WS_AS_WORKSPACE = PROJECTS.map<ProjectListSummary>((candidate) =>
 	candidate.id === 'ws' ? { ...candidate, kind: 'workspace' } : candidate
 );
 
@@ -864,10 +866,9 @@ describe('ProjectDesktop', () => {
 		);
 	});
 
-	it('reads docs and tasks beside the list, walks them and chats about them', async () => {
-		const back = vi.spyOn(history, 'back').mockImplementation(() => undefined);
+	it('opens a document beside the list and walks into its nested folder', async () => {
 		page.state = { desktopCard: 'ws', desktopDepth: 1 };
-		const { onDataChanged } = renderDesktop({ projects: WS_AS_WORKSPACE });
+		renderDesktop({ projects: WS_AS_WORKSPACE });
 
 		await fireEvent.click(await screen.findByRole('tab', { name: /docs/i }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Pricing notes' }));
@@ -878,8 +879,7 @@ describe('ProjectDesktop', () => {
 			desktopPeek: { kind: 'document', id: 'd1' },
 			desktopPeekPushed: true
 		});
-		// The pane loads DesktopReader on demand. Wait for its module before querying the body.
-		await import('./DesktopReader.svelte');
+		await vi.dynamicImportSettled();
 		expect(await screen.findByText('Body of d1')).toBeTruthy();
 		// The card stays a card: no modal opened.
 		expect(screen.queryByRole('dialog')).toBeNull();
@@ -893,10 +893,16 @@ describe('ProjectDesktop', () => {
 		expect(await screen.findByText('Body of d2')).toBeTruthy();
 		const nested = screen.getByRole('button', { name: 'Old prices' });
 		expect(nested.getAttribute('aria-current')).toBe('true');
+	});
 
-		// A task changes state in one tap; the list and tiles catch up.
-		await fireEvent.click(screen.getByRole('tab', { name: /Tasks/ }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Call Ana' }));
+	it('completes a task from the reader and opens and closes its chat', async () => {
+		const back = vi.spyOn(history, 'back').mockImplementation(() => undefined);
+		page.state = { desktopCard: 'ws', desktopDepth: 1 };
+		const { onDataChanged } = renderDesktop({ projects: WS_AS_WORKSPACE });
+
+		await fireEvent.click(await screen.findByRole('tab', { name: /Tasks/ }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Call Ana' }));
+		await vi.dynamicImportSettled();
 		// The status row's Done (the header no longer carries a check).
 		const markDone = (await screen.findByRole('button', {
 			name: 'Done'
@@ -1030,8 +1036,8 @@ describe('ProjectDesktop', () => {
 	it('follows the address when Back lands before a zoom has drawn its first frame', async () => {
 		// A browser with View Transitions whose update hasn't run yet when Back arrives.
 		const queued: Array<() => Promise<void>> = [];
-		const doc = document as Document & { startViewTransition?: unknown };
-		doc.startViewTransition = (update: () => Promise<void> | void) => {
+		const original = Object.getOwnPropertyDescriptor(document, 'startViewTransition');
+		const startViewTransition = (update: () => Promise<void> | void) => {
 			let done = () => {};
 			const updateCallbackDone = new Promise<void>((resolve) => (done = resolve));
 			let ran = false;
@@ -1049,6 +1055,10 @@ describe('ProjectDesktop', () => {
 				skipTransition: () => void run()
 			};
 		};
+		Object.defineProperty(document, 'startViewTransition', {
+			configurable: true,
+			value: startViewTransition
+		});
 		try {
 			renderDesktop();
 			const tile = screen.getByRole('link', { name: /^9takes/ });
@@ -1067,7 +1077,8 @@ describe('ProjectDesktop', () => {
 			});
 			expect(screen.queryByRole('heading', { name: '9takes' })).toBeNull();
 		} finally {
-			delete doc.startViewTransition;
+			if (original) Object.defineProperty(document, 'startViewTransition', original);
+			else Reflect.deleteProperty(document, 'startViewTransition');
 		}
 	});
 

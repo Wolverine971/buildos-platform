@@ -89,18 +89,16 @@
 		{@render marker(card)}
 		<div class="min-w-0">
 			<p class="truncate text-sm font-medium text-foreground">
-				{card.who}{#if card.kind === 'person'}{' '}<span
-						class="font-normal text-muted-foreground">is here</span
-					>{/if}
+				{card.who}
+				{#if card.kind === 'person'}
+					<span class="font-normal text-muted-foreground">is here</span>
+				{/if}
 			</p>
 			{#if card.said}
 				<p class="said truncate text-xs" title={card.said}>“{card.said}”</p>
 			{/if}
 			<p class="truncate text-xs text-muted-foreground">
-				{card.doing}{#if (card.kind === 'change' || card.kind === 'connected_agent') && canOpen(card)}{' · '}{agoShort(
-						card.lastSeenAt,
-						now
-					)}{/if}
+				{card.doing}{#if (card.kind === 'change' || card.kind === 'connected_agent') && canOpen(card)}{` · ${agoShort(card.lastSeenAt, now)}`}{/if}
 			</p>
 		</div>
 		{#if canOpen(card)}

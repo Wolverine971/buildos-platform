@@ -57,7 +57,7 @@ export const RETENTION_WINDOWS = {
 		label: '30 days',
 		source: {
 			kind: 'function_interval',
-			migration: '20260924190400_purge_soft_deleted_items.sql',
+			migration: '20261204210000_purge_keeps_archived_goals_plans_milestones.sql',
 			fn: 'cleanup_privacy_deleted_project_items'
 		}
 	},

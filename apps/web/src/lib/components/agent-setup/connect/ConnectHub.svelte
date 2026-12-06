@@ -93,8 +93,8 @@
 		>
 			<AppIcon app={option.id} />
 			<span class="min-w-0">
-				<b class="block text-[15px] leading-tight">{option.name}</b>
-				<small class="where mt-0.5 block text-[13px] leading-snug text-muted-foreground"
+				<b class="block text-base leading-tight">{option.name}</b>
+				<small class="where mt-0.5 block text-sm leading-snug text-muted-foreground"
 					>{option.where}</small
 				>
 			</span>
@@ -151,7 +151,8 @@
 				<h3 class="text-base font-semibold">New to this? We'll show you.</h3>
 				<p class="mb-3 text-sm text-muted-foreground">
 					{flow.steps.length - 1} short steps with a picture of exactly where to click. About
-					2 minutes.{#if checkedOn}{' '}Screenshots checked {checkedOn}.{/if}
+					2 minutes.
+					{#if checkedOn}Screenshots checked {checkedOn}.{/if}
 				</p>
 				<button
 					type="button"
@@ -169,7 +170,7 @@
 				</button>
 				<button
 					type="button"
-					class="mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 text-[17px] font-bold text-accent-foreground hover:brightness-110"
+					class="mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 text-lg font-bold text-accent-foreground hover:brightness-110"
 					onclick={() => walk(0)}
 				>
 					Show me where to click <ArrowRight class="h-5 w-5" aria-hidden="true" />
@@ -179,7 +180,7 @@
 						<li class="border-t border-border">
 							<button
 								type="button"
-								class="flex min-h-11 w-full items-center gap-3 py-1.5 text-left text-[15px] hover:text-accent"
+								class="flex min-h-11 w-full items-center gap-3 py-1.5 text-left text-base hover:text-accent"
 								onclick={() => walk(i)}
 							>
 								<span class="num">{i + 1}</span>{step.title}
@@ -194,7 +195,7 @@
 				<p class="mb-2 text-sm text-muted-foreground">The short version.</p>
 				<ol>
 					{#each flow.quick as line, i (i)}
-						<li class="flex items-start gap-2.5 py-1.5 text-[15px] leading-snug">
+						<li class="flex items-start gap-2.5 py-1.5 text-base leading-snug">
 							<span class="num bg-background">{i + 1}</span><span>{line}</span>
 						</li>
 					{/each}

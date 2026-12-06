@@ -94,7 +94,7 @@ describe('ContextSelectionScreen', () => {
 			})
 		);
 		// The tapped tile rides along, so the next screen can grow out of it.
-		expect(onSelect.mock.calls[0][0].origin).toBeInstanceOf(HTMLElement);
+		expect(onSelect.mock.calls[0]?.[0].origin).toBeInstanceOf(HTMLElement);
 		expect(pickedProject('project-1')?.emoji).toEqual(['🚀', '🌕']);
 	});
 
