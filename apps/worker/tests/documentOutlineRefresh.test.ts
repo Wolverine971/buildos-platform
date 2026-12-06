@@ -1,5 +1,5 @@
 // apps/worker/tests/documentOutlineRefresh.test.ts
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	extractOutline,
 	hashDocumentContent
@@ -13,49 +13,35 @@ const DOC = '50000000-0000-4000-8000-000000000005';
 const TEXT = '## Budget\n$300K.\n## Team\nBoard.';
 
 function fakeClient(row: Record<string, unknown> | null, writeError = false) {
-	const writes: { values: Record<string, unknown>; filters: [string, string][] }[] = [];
-	const client = {
-		from() {
-			const filters: [string, string][] = [];
-			let values: Record<string, unknown> | null = null;
-			const builder: Record<string, unknown> = {
-				select: () => builder,
-				update: (v: Record<string, unknown>) => ((values = v), builder),
-				eq: (column: string, value: string) => (filters.push([column, value]), builder),
-				maybeSingle: () => Promise.resolve({ data: row, error: null }),
-				then: (ok: (value: unknown) => unknown) => {
-					if (values) writes.push({ values, filters });
-					return Promise.resolve({
-						data: null,
-						error: writeError ? { message: 'denied' } : null
-					}).then(ok);
-				}
-			};
-			return builder;
-		}
-	} as unknown as OutlineRefreshClient;
-	return { client, writes };
+	const rpc = vi.fn<OutlineRefreshClient['rpc']>().mockResolvedValue({
+		data: !writeError,
+		error: writeError ? { message: 'denied' } : null
+	});
+	const query = {
+		select: () => query,
+		eq: () => query,
+		maybeSingle: async () => ({ data: row, error: null })
+	};
+	return { client: { from: () => query, rpc }, rpc };
 }
 
 describe('refreshDocumentOutline', () => {
 	it('writes a missing outline, guarded by the hash it was computed from', async () => {
 		const hash = hashDocumentContent(TEXT);
-		const { client, writes } = fakeClient({
+		const { client, rpc } = fakeClient({
 			content: TEXT,
 			content_hash: hash,
 			outline: null,
 			deleted_at: null
 		});
 		await expect(refreshDocumentOutline(client, DOC)).resolves.toBe('written');
-		expect(writes).toEqual([
-			{
-				values: { outline: extractOutline(TEXT) },
-				filters: [
-					['id', DOC],
-					['content_hash', hash]
-				]
-			}
-		]);
+		expect(rpc).toHaveBeenCalledWith('onto_document_refresh_outline', {
+			p_document_id: DOC,
+			p_content_hash: hash,
+			p_outline: extractOutline(TEXT)
+		});
+		rpc.mockResolvedValue({ data: false, error: null });
+		await expect(refreshDocumentOutline(client, DOC)).resolves.toBe('skipped');
 	});
 
 	it('leaves a fresh outline alone and skips deleted documents', async () => {
@@ -74,7 +60,8 @@ describe('refreshDocumentOutline', () => {
 			deleted_at: '2026-11-01T00:00:00Z'
 		});
 		await expect(refreshDocumentOutline(deleted.client, DOC)).resolves.toBe('skipped');
-		expect([...fresh.writes, ...deleted.writes]).toEqual([]);
+		expect(fresh.rpc).not.toHaveBeenCalled();
+		expect(deleted.rpc).not.toHaveBeenCalled();
 	});
 
 	it('never throws, so the embedding job still runs', async () => {

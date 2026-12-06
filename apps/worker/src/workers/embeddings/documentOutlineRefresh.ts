@@ -20,12 +20,20 @@ type OutlineRow = {
 
 type Query = {
 	select(columns: string): Query;
-	update(values: Record<string, unknown>): Query;
 	eq(column: string, value: string): Query;
 	maybeSingle(): PromiseLike<{ data: unknown; error: { message?: string } | null }>;
-	then: PromiseLike<{ data: unknown; error: { message?: string } | null }>['then'];
 };
-export type OutlineRefreshClient = { from(table: string): Query };
+export type OutlineRefreshClient = {
+	from(table: string): Query;
+	rpc(
+		name: 'onto_document_refresh_outline',
+		args: {
+			p_document_id: string;
+			p_content_hash: string;
+			p_outline: ReturnType<typeof extractOutline>;
+		}
+	): PromiseLike<{ data: boolean | null; error: unknown }>;
+};
 
 export type OutlineRefreshResult = 'fresh' | 'written' | 'skipped' | 'failed';
 
@@ -46,12 +54,13 @@ export async function refreshDocumentOutline(
 		const outline = extractOutline(row.content);
 		// The JS hash must match the generated column, or the finder would never see it fresh.
 		if (outline.content_hash !== row.content_hash) return 'skipped';
-		const write = await client
-			.from('onto_documents')
-			.update({ outline })
-			.eq('id', documentId)
-			.eq('content_hash', row.content_hash);
-		return write.error ? 'failed' : 'written';
+		const write = await client.rpc('onto_document_refresh_outline', {
+			p_document_id: documentId,
+			p_content_hash: row.content_hash,
+			p_outline: outline
+		});
+		if (write.error) return 'failed';
+		return write.data === true ? 'written' : 'skipped';
 	} catch {
 		return 'failed';
 	}

@@ -31526,6 +31526,10 @@ export type Database = {
         }
         Returns: Json
       }
+      onto_document_refresh_outline: {
+        Args: { p_content_hash: string; p_document_id: string; p_outline: Json }
+        Returns: boolean
+      }
       onto_document_restore_atomic: {
         Args: {
           p_changed_by?: string
