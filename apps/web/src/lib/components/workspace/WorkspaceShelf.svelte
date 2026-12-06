@@ -50,7 +50,8 @@
 		onDismiss,
 		onStartProject,
 		onComplete,
-		onRefreshSuggestions
+		onRefreshSuggestions,
+		hideTitle = false
 	}: {
 		home: WorkspaceHome | null;
 		loading?: boolean;
@@ -74,6 +75,8 @@
 		}) => void;
 		onComplete: (item: LooseItem) => void;
 		onRefreshSuggestions: () => void;
+		/** The sidebar's section header already names and counts this list. */
+		hideTitle?: boolean;
 	} = $props();
 
 	const PAGE = 12;
@@ -199,7 +202,7 @@
 	{/if}
 
 	<header class="head">
-		<h2 class="section-title">
+		<h2 class="section-title" class:sr-only={hideTitle}>
 			Unsorted <span class="section-count">{loading && !home ? '…' : items.length}</span>
 		</h2>
 		{#if (items.length || (loading && !home)) && !selecting}

@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'dotenv';
 import type { SourceProvenance } from '@buildos/agentic-chat-runtime/provenance';
 import { evaluateGateScorecard } from './gate-policy';
-import { assertGateModelAllowed } from './preflight';
+import { assertGateModelAllowed, readProductionActingModel } from './preflight';
 import {
 	assertCalendarProbe,
 	type probeBatteryCalendar
@@ -114,33 +114,6 @@ async function readDeployed() {
 	const [health, web] = await Promise.all([getJson(`${workerUrl}/health`), readWebDeployment()]);
 	// `web` from deployedProvenance is the web provenance; the raw Vercel record is `vercel`.
 	return { ...deployedProvenance(health, web), health, vercel: web };
-}
-
-/** The deployed acting model used for paid-run approval. */
-function readProductionActingModel(): string {
-	if (process.env.AGENTIC_PROD_BATTERY_ACTING_MODEL?.trim())
-		return process.env.AGENTIC_PROD_BATTERY_ACTING_MODEL.trim();
-	try {
-		const raw = execFileSync(
-			'railway',
-			[
-				'variables',
-				'--service',
-				'agentic-chat-worker',
-				'--environment',
-				'production',
-				'--json'
-			],
-			{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-		);
-		const model = (JSON.parse(raw) as Record<string, string>).AGENTIC_CHAT_OPENROUTER_MODEL;
-		if (model?.trim()) return model.trim();
-	} catch {
-		/* reported below */
-	}
-	throw new Error(
-		'Could not read the production acting model from Railway (railway login, service agentic-chat-worker). Set AGENTIC_PROD_BATTERY_ACTING_MODEL to the model you approved.'
-	);
 }
 
 function serviceRest(app: Record<string, string>) {
@@ -397,7 +370,9 @@ async function main() {
 
 		// Refuse before any spend: model allowlist, one clean deployed commit, calendar.
 		const acting = assertGateModelAllowed({
-			AGENTIC_CHAT_OPENROUTER_MODEL: readProductionActingModel(),
+			AGENTIC_CHAT_OPENROUTER_MODEL:
+				process.env.AGENTIC_PROD_BATTERY_ACTING_MODEL?.trim() ||
+				readProductionActingModel(root),
 			AGENTIC_GATE_ALLOWED_MODELS: process.env.AGENTIC_GATE_ALLOWED_MODELS
 		});
 		evidence.actingModel = acting;

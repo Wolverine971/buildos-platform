@@ -5,6 +5,7 @@ import {
 	AGENTIC_MODEL_RECOMMENDATIONS,
 	ACTIVE_RUNTIME_MODEL_SET,
 	DEEPSEEK_V41_FLASH_MODEL,
+	DEEPSEEK_V41_FLASH_1017_MODEL,
 	DEEPSEEK_V4_FLASH_MODEL,
 	DEEPSEEK_V4_PRO_MODEL,
 	GEMINI_31_FLASH_LITE_MODEL,
@@ -33,6 +34,7 @@ import {
 	QWEN_37_PLUS_EXPERIMENT_MODEL,
 	QWEN_38_27B_FREE_MODEL,
 	TENCENT_HY3_MODEL,
+	TENCENT_HY4_FLASH_MODEL,
 	TENCENT_HY3_PREVIEW_MODEL,
 	TEXT_PROFILE_MODELS,
 	XIAOMI_MIMO_V25_MODEL,
@@ -77,30 +79,30 @@ describe('ensureToolCompatibleModels', () => {
 			);
 		}
 	});
-	it('allows explicit V4.1 Flash selection without promoting the launch endpoint automatically', () => {
-		expect(ACTIVE_RUNTIME_MODEL_SET.has(DEEPSEEK_V41_FLASH_MODEL)).toBe(true);
-		expect(
-			ensureToolCompatibleModels([DEEPSEEK_V41_FLASH_MODEL, DEEPSEEK_V4_FLASH_MODEL])
-		).toEqual([DEEPSEEK_V41_FLASH_MODEL, DEEPSEEK_V4_FLASH_MODEL]);
-		expect(supportsJsonMode(DEEPSEEK_V41_FLASH_MODEL)).toBe(true);
-		for (const route of [
-			OPENROUTER_V2_TEXT_MODELS,
-			OPENROUTER_V2_JSON_MODELS,
-			OPENROUTER_V2_TOOL_MODELS,
-			OPENROUTER_V2_MULTIMODAL_MODELS,
-			TEXT_PROFILE_MODELS.speed
-		]) {
-			expect(route).not.toContain(DEEPSEEK_V41_FLASH_MODEL);
+	it.each([DEEPSEEK_V41_FLASH_MODEL, DEEPSEEK_V41_FLASH_1017_MODEL])(
+		'keeps %s available for explicit selection only',
+		(model) => {
+			expect(ACTIVE_RUNTIME_MODEL_SET.has(model)).toBe(true);
+			expect(ensureToolCompatibleModels([model, DEEPSEEK_V4_FLASH_MODEL])).toEqual([
+				model,
+				DEEPSEEK_V4_FLASH_MODEL
+			]);
+			expect(supportsJsonMode(model)).toBe(true);
+			for (const route of [
+				OPENROUTER_V2_TEXT_MODELS,
+				OPENROUTER_V2_JSON_MODELS,
+				OPENROUTER_V2_TOOL_MODELS,
+				OPENROUTER_V2_MULTIMODAL_MODELS,
+				TEXT_PROFILE_MODELS.speed
+			]) {
+				expect(route).not.toContain(model);
+			}
+			// Price/quality requirements must not bypass the explicit-selection gate.
+			expect(
+				selectModelsByRequirements({ [model]: MODEL_CATALOG[model]! }, {}, 'json')
+			).toEqual([]);
 		}
-		// Price/quality requirements must not bypass the explicit-selection gate.
-		expect(
-			selectModelsByRequirements(
-				{ [DEEPSEEK_V41_FLASH_MODEL]: MODEL_CATALOG[DEEPSEEK_V41_FLASH_MODEL]! },
-				{},
-				'json'
-			)
-		).toEqual([]);
-	});
+	);
 
 	it('allows explicit Pareto selection without promoting it into production or JSON routes', () => {
 		expect(ACTIVE_RUNTIME_MODEL_SET.has(PARETO_MODEL)).toBe(true);
@@ -118,29 +120,15 @@ describe('ensureToolCompatibleModels', () => {
 		}
 	});
 
-	it('allows explicit MiMo 2.6 Flash evaluation without bypassing the production ZDR gate', () => {
-		expect(ACTIVE_RUNTIME_MODEL_SET.has(XIAOMI_MIMO_V26_FLASH_MODEL)).toBe(true);
-		expect(ensureToolCompatibleModels([XIAOMI_MIMO_V26_FLASH_MODEL])).toEqual([
+	it('retires Hy3 and MiMo 2.5 from all automatic routes and requirement-based selection', () => {
+		for (const retired of [TENCENT_HY3_MODEL, XIAOMI_MIMO_V25_MODEL]) {
+			expect(ACTIVE_RUNTIME_MODEL_SET.has(retired)).toBe(false);
+			expect(selectModelsByRequirements(MODEL_CATALOG, {}, 'text')).not.toContain(retired);
+		}
+		expect(OPENROUTER_V2_TEXT_MODELS.slice(2, 4)).toEqual([
+			TENCENT_HY4_FLASH_MODEL,
 			XIAOMI_MIMO_V26_FLASH_MODEL
 		]);
-		expect(supportsJsonMode(XIAOMI_MIMO_V26_FLASH_MODEL)).toBe(true);
-		for (const route of [
-			OPENROUTER_V2_TEXT_MODELS,
-			OPENROUTER_V2_JSON_MODELS,
-			OPENROUTER_V2_TOOL_MODELS,
-			OPENROUTER_V2_MULTIMODAL_MODELS,
-			...Object.values(TEXT_PROFILE_MODELS),
-			...Object.values(JSON_PROFILE_MODELS)
-		]) {
-			expect(route).not.toContain(XIAOMI_MIMO_V26_FLASH_MODEL);
-		}
-		expect(
-			selectModelsByRequirements(
-				{ [XIAOMI_MIMO_V26_FLASH_MODEL]: MODEL_CATALOG[XIAOMI_MIMO_V26_FLASH_MODEL]! },
-				{},
-				'json'
-			)
-		).toEqual([]);
 	});
 
 	it('preserves requested order while filtering to tool-capable models', () => {
@@ -347,9 +335,9 @@ describe('ensureToolCompatibleModels', () => {
 
 	it('routes new OpenRouter models only through compatible lanes', () => {
 		expect(OPENROUTER_V2_TEXT_MODELS[0]).toBe(DEEPSEEK_V4_FLASH_MODEL);
-		expect(OPENROUTER_V2_TEXT_MODELS).toContain(TENCENT_HY3_MODEL);
+		expect(OPENROUTER_V2_TEXT_MODELS).toContain(TENCENT_HY4_FLASH_MODEL);
 		expect(OPENROUTER_V2_TEXT_MODELS).not.toContain(POOLSIDE_LAGUNA_XS_21_MODEL);
-		expect(OPENROUTER_V2_TEXT_MODELS).toContain(XIAOMI_MIMO_V25_MODEL);
+		expect(OPENROUTER_V2_TEXT_MODELS).toContain(XIAOMI_MIMO_V26_FLASH_MODEL);
 		// Tasker 108: GPT-6 Luna replaced Gemini 3.7 Flash in every automatic lane.
 		expect(OPENROUTER_V2_TEXT_MODELS).not.toContain(GEMINI_37_FLASH_MODEL);
 		expect(OPENROUTER_V2_TEXT_MODELS).toContain(GEMINI_31_FLASH_LITE_MODEL);
@@ -364,7 +352,7 @@ describe('ensureToolCompatibleModels', () => {
 		expect(OPENROUTER_V2_TEXT_MODELS).not.toContain('legacy/removed-qwen-plus');
 
 		expect(OPENROUTER_V2_JSON_MODELS[0]).toBe(DEEPSEEK_V4_FLASH_MODEL);
-		expect(OPENROUTER_V2_JSON_MODELS).toContain(XIAOMI_MIMO_V25_MODEL);
+		expect(OPENROUTER_V2_JSON_MODELS).toContain(XIAOMI_MIMO_V26_FLASH_MODEL);
 		expect(OPENROUTER_V2_JSON_MODELS).toContain(MINIMAX_M3_MODEL);
 		expect(OPENROUTER_V2_JSON_MODELS).not.toContain(NEX_N2_MINI_MODEL);
 		expect(OPENROUTER_V2_JSON_MODELS).not.toContain(GEMINI_37_FLASH_MODEL);
@@ -375,7 +363,7 @@ describe('ensureToolCompatibleModels', () => {
 		expect(OPENROUTER_V2_JSON_MODELS).not.toContain(KIMI_K3_MODEL);
 		expect(OPENROUTER_V2_JSON_MODELS).toContain(GEMINI_31_FLASH_LITE_MODEL);
 		expect(OPENROUTER_V2_JSON_MODELS).not.toContain(TENCENT_HY3_PREVIEW_MODEL);
-		expect(OPENROUTER_V2_JSON_MODELS).not.toContain(TENCENT_HY3_MODEL);
+		expect(OPENROUTER_V2_JSON_MODELS).not.toContain(TENCENT_HY4_FLASH_MODEL);
 		expect(OPENROUTER_V2_JSON_MODELS).not.toContain(POOLSIDE_LAGUNA_XS_21_MODEL);
 		expect(OPENROUTER_V2_JSON_MODELS).not.toContain(KIMI_CODING_MODEL);
 		expect(OPENROUTER_V2_JSON_MODELS).not.toContain('legacy/removed-qwen-plus');
@@ -383,7 +371,7 @@ describe('ensureToolCompatibleModels', () => {
 		expect(OPENROUTER_V2_TOOL_MODELS[0]).toBe(DEEPSEEK_V4_FLASH_MODEL);
 		expect(OPENROUTER_V2_TOOL_MODELS).toContain(GLM_53_MODEL);
 		expect(OPENROUTER_V2_TOOL_MODELS).not.toContain(GLM_53_FLASH_MODEL);
-		expect(OPENROUTER_V2_TOOL_MODELS).toContain(TENCENT_HY3_MODEL);
+		expect(OPENROUTER_V2_TOOL_MODELS).toContain(TENCENT_HY4_FLASH_MODEL);
 		expect(OPENROUTER_V2_TOOL_MODELS).toContain(MINIMAX_M3_MODEL);
 		expect(OPENROUTER_V2_TOOL_MODELS).not.toContain(POOLSIDE_LAGUNA_XS_21_MODEL);
 		expect(OPENROUTER_V2_TOOL_MODELS).not.toContain(GEMINI_37_FLASH_MODEL);
@@ -435,7 +423,7 @@ describe('ensureToolCompatibleModels', () => {
 		expect(JSON_PROFILE_MODELS.maximum).toContain(GLM_53_FLASH_MODEL);
 		expect(JSON_PROFILE_MODELS.maximum).not.toContain(KIMI_CODING_MODEL);
 		expect(JSON_PROFILE_MODELS.maximum).not.toContain(TENCENT_HY3_PREVIEW_MODEL);
-		expect(JSON_PROFILE_MODELS.maximum).not.toContain(TENCENT_HY3_MODEL);
+		expect(JSON_PROFILE_MODELS.maximum).not.toContain(TENCENT_HY4_FLASH_MODEL);
 	});
 
 	it('excludes non-json active models from custom JSON selection', () => {
@@ -444,7 +432,7 @@ describe('ensureToolCompatibleModels', () => {
 		expect(models).not.toContain(NEX_N2_MINI_MODEL);
 		expect(models).toContain(GLM_53_FLASH_MODEL);
 		expect(models).not.toContain(TENCENT_HY3_PREVIEW_MODEL);
-		expect(models).not.toContain(TENCENT_HY3_MODEL);
+		expect(models).toContain(TENCENT_HY4_FLASH_MODEL);
 		expect(models).not.toContain(POOLSIDE_LAGUNA_XS_21_MODEL);
 	});
 
@@ -458,9 +446,9 @@ describe('ensureToolCompatibleModels', () => {
 		expect(supportsJsonMode(GLM_53_FLASH_MODEL)).toBe(true);
 		expect(supportsJsonMode(MINIMAX_M3_MODEL)).toBe(true);
 		expect(supportsJsonMode(NEX_N2_MINI_MODEL)).toBe(true);
-		expect(supportsJsonMode(XIAOMI_MIMO_V25_MODEL)).toBe(true);
+		expect(supportsJsonMode(XIAOMI_MIMO_V26_FLASH_MODEL)).toBe(true);
 		expect(supportsJsonMode(TENCENT_HY3_PREVIEW_MODEL)).toBe(false);
-		expect(supportsJsonMode(TENCENT_HY3_MODEL)).toBe(false);
+		expect(supportsJsonMode(TENCENT_HY4_FLASH_MODEL)).toBe(true);
 		expect(supportsJsonMode(POOLSIDE_LAGUNA_XS_21_MODEL)).toBe(false);
 		expect(supportsJsonMode(GPT_6_LUNA_MODEL)).toBe(true);
 		expect(supportsJsonMode(GROK_47_MODEL)).toBe(true);

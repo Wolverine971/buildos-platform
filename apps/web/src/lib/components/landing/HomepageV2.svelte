@@ -13,7 +13,8 @@
 	import type { Attachment } from 'svelte/attachments';
 	import { ArrowRight, Calendar, ListChecks, Mail, ShieldCheck } from '$lib/icons/lucide';
 	import { captureEvent } from '$lib/services/posthog';
-	import HomeDemoPlayer from './HomeDemoPlayer.svelte';
+	import HomeSoloTour from './HomeSoloTour.svelte';
+	import HomeSwoopArrow from './HomeSwoopArrow.svelte';
 	import HomeTeamStepper from './HomeTeamStepper.svelte';
 	import HomeAskAnywhere from './HomeAskAnywhere.svelte';
 
@@ -54,6 +55,27 @@
 			},
 			// Several steps, so a block taller than the screen is re-checked as it scrolls by.
 			{ threshold: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, SECTION_VIEW_THRESHOLD] }
+		);
+		observer.observe(node);
+		return () => observer.disconnect();
+	};
+
+	// The calendar and brief section draws the real components live around the visitor's today
+	// (HomeLiveWeek). Its code loads when the section gets near the screen; the screenshots
+	// show until then and for anyone without JavaScript.
+	let LiveWeek = $state<typeof import('./HomeLiveWeek.svelte').default | null>(null);
+	const loadLiveWeekNearby: Attachment<HTMLElement> = (node) => {
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (!entries.some((entry) => entry.isIntersecting)) return;
+				observer.disconnect();
+				import('./HomeLiveWeek.svelte')
+					.then((module) => (LiveWeek = module.default))
+					.catch((error) =>
+						console.error('[HomepageV2] Live calendar failed to load:', error)
+					);
+			},
+			{ rootMargin: '1200px 0px' }
 		);
 		observer.observe(node);
 		return () => observer.disconnect();
@@ -177,8 +199,12 @@
 				</div>
 			</div>
 
-			<div id="walkthrough" class="mx-auto mt-10 max-w-3xl scroll-mt-4 sm:mt-14">
-				<HomeDemoPlayer onStepChange={handleDemoStep} />
+			<div id="walkthrough" class="mx-auto mt-10 max-w-4xl scroll-mt-4 sm:mt-14">
+				<HomeSoloTour onStepChange={handleDemoStep} />
+			</div>
+
+			<div class="mx-auto mt-10 max-w-3xl">
+				<HomeSwoopArrow />
 			</div>
 		</div>
 	</section>
@@ -190,7 +216,8 @@
 		data-home-section="team"
 		{@attach trackSection}
 	>
-		<div class="mx-auto max-w-5xl px-3 py-12 sm:px-6 sm:py-16">
+		<!-- Extra room on top: the hero's arrow swoops down into it. -->
+		<div class="mx-auto max-w-5xl px-3 pb-12 pt-20 sm:px-6 sm:pb-16 sm:pt-24">
 			<HomeTeamStepper />
 		</div>
 	</section>
@@ -271,7 +298,8 @@
 	</section>
 
 	<!-- ─── 4 · what it looks like: the calendar and the daily brief ─────
-	     Screenshots of the real components with made-up data, captured from
+	     Drawn live for today by HomeLiveWeek once it loads. Before that: screenshots of the real
+	     components with made-up data, captured from
 	     /design-system/home-shots/{calendar,daily-brief} (?phone=1 for the calendar's
 	     phone shot). Phones get their own captures through <source media>. Light and dark
 	     swap on the site's dark class; a lazy image that is display:none never downloads. -->
@@ -316,32 +344,38 @@
 				</p>
 			</div>
 
-			<!-- 3fr / 2fr matches the two captures' widths, so both show at the same scale. -->
-			<div
-				class="mt-8 grid grid-cols-[minmax(0,1fr)] items-start gap-8 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:gap-5"
-			>
-				<figure>
-					{@render homeShot(
-						'calendar',
-						'BuildOS calendar with project tasks, due dates, work blocks like a writing block for chapter 13, and Google Calendar events.',
-						[1000, 642, 400, 373]
-					)}
-					<figcaption class="mt-3 text-center text-sm text-muted-foreground">
-						Your calendar: tasks, work blocks and Google events in one place.
-					</figcaption>
-				</figure>
+			<div class="mt-8" {@attach loadLiveWeekNearby}>
+				{#if LiveWeek}
+					<LiveWeek />
+				{:else}
+					<!-- 3fr / 2fr matches the two captures' widths, so both show at the same scale. -->
+					<div
+						class="grid grid-cols-[minmax(0,1fr)] items-start gap-8 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:gap-5"
+					>
+						<figure>
+							{@render homeShot(
+								'calendar',
+								'BuildOS calendar with project tasks, due dates, work blocks like a writing block for chapter 13, and Google Calendar events.',
+								[1000, 642, 400, 373]
+							)}
+							<figcaption class="mt-3 text-center text-sm text-muted-foreground">
+								Your calendar: tasks, work blocks and Google events in one place.
+							</figcaption>
+						</figure>
 
-				<figure>
-					{@render homeShot(
-						'daily-brief',
-						'A BuildOS daily brief for Dec 2: a short read on the day, what is due, what got done, and a Start Here list of three tasks.',
-						[664, 680, 400, 744]
-					)}
-					<figcaption class="mt-3 text-center text-sm text-muted-foreground">
-						Your daily brief, ready each morning in the app, or in your inbox if you
-						turn on email.
-					</figcaption>
-				</figure>
+						<figure>
+							{@render homeShot(
+								'daily-brief',
+								'A BuildOS daily brief: a short read on the day, what is due, what got done, and a Start Here list of three tasks.',
+								[664, 680, 400, 744]
+							)}
+							<figcaption class="mt-3 text-center text-sm text-muted-foreground">
+								Your daily brief, ready each morning in the app, or in your inbox if
+								you turn on email.
+							</figcaption>
+						</figure>
+					</div>
+				{/if}
 			</div>
 		</div>
 	</section>

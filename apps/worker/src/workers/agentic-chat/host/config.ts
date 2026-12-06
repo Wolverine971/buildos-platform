@@ -8,6 +8,7 @@ import {
 	DEEPSEEK_V4_FLASH_ZDR_PROVIDER_IGNORE,
 	DEEPSEEK_V4_FLASH_ZDR_PROVIDER_ORDER,
 	GLM_53_MODEL,
+	isDeepSeekV41FlashModel,
 	PARETO_MODEL,
 	QWEN_38_27B_FREE_MODEL
 } from '@buildos/smart-llm';
@@ -93,8 +94,7 @@ function resolveProviderRouting(
 	// provider order/ignore policy into this explicit local quality experiment.
 	if (isPareto) return { allow_fallbacks: true };
 
-	const isV41 =
-		environment.AGENTIC_CHAT_OPENROUTER_MODEL?.trim() === 'deepseek/deepseek-v4.1-flash';
+	const isV41 = isDeepSeekV41FlashModel(environment.AGENTIC_CHAT_OPENROUTER_MODEL?.trim() ?? '');
 	// Morph took 44.6s on a narrow final answer and exhausted a 90s attempt
 	// on another short answer in the Sep 11 QA runs. Other fallbacks stay open.
 	// Sep 13: Modal opened promptly but took 58.1s to generate 1,253 tokens.

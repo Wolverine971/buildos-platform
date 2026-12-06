@@ -47,6 +47,7 @@
 		"gen:all:full": "node --import tsx scripts/run-gen.ts all:full",
 		"label-paths": "node --import tsx scripts/labelFilePaths.ts",
 		"label-paths:changed": "node --import tsx scripts/labelFilePaths.ts --changed",
+		"agentic:compare-flash": "node --import tsx apps/worker/scripts/flash-chat/run.ts",
 		"agentic:prod-battery": "node --import tsx scripts/agentic/prod-battery.ts",
 		"agentic:incidents": "node --import tsx scripts/agentic/llm-incidents.ts",
 		"jev:cutoff-replay": "cd apps/worker && NODE_OPTIONS=--conditions=development ./node_modules/.bin/tsx ../../docs/research/jev-tool-selection-2026-09-18/cutoff-replay.ts",

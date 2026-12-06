@@ -1,6 +1,7 @@
 // apps/worker/src/workers/agentic-chat/provider/openrouter/watchdog.ts
 // Per-attempt deadlines: the header/body abort signal, the turn-budget bound on
 // each attempt, abortable reads, and the slow-stream progress watch.
+import { isDeepSeekV41FlashModel } from '@buildos/smart-llm';
 import type { JsonObject } from '@buildos/shared-types';
 import type { AgenticChatSlowStreamHedgeSignalV1 } from '../contracts';
 import type { ActiveResponse, ClientInput, ProviderAttemptTiming, StreamState } from './types';
@@ -64,7 +65,7 @@ const ACTING_STREAM_WATCH: StreamWatchPolicy = {
 	kind: 'acting',
 	firstProgressTimeoutMs: WATCHED_FIRST_PROGRESS_TIMEOUT_MS,
 	minBytesPerSecond: SLOW_STREAM_MIN_BYTES_PER_SECOND,
-	appliesTo: (model) => isV41FlashModel(model),
+	appliesTo: (model) => isDeepSeekV41FlashModel(model),
 	firstProgressStall: (waitedMs) =>
 		new AgenticChatFirstProgressStallError(waitedMs, WATCHED_FIRST_PROGRESS_TIMEOUT_MS),
 	slowStream: (windowMs, outputBytes) => new AgenticChatSlowStreamError(windowMs, outputBytes)
@@ -113,12 +114,6 @@ export function attemptTimeoutMs(requestTimeoutMs: number, input: ClientInput): 
 	return Math.max(MIN_ATTEMPT_TIMEOUT_MS, Math.min(requestTimeoutMs, Math.floor(remaining)));
 }
 
-export function isV41FlashModel(model: string): boolean {
-	// OpenRouter can report a dated deployment in either headers or SSE frames.
-	// Both spellings must use the same policy; other models remain ineligible.
-	return /^deepseek\/deepseek-v4\.1-flash(?:-\d{8})?$/.test(model);
-}
-
 const WATCHED_PASS_ROLES: ReadonlySet<string> = new Set(['acting', 'repair', 'final_response']);
 
 /**
@@ -129,7 +124,7 @@ export function watchesStreamProgress(input: ClientInput, passRole: string, mode
 	return (
 		input.allowSlowStreamRecovery === true &&
 		WATCHED_PASS_ROLES.has(passRole) &&
-		isV41FlashModel(model)
+		isDeepSeekV41FlashModel(model)
 	);
 }
 
@@ -172,7 +167,7 @@ export function runawayReasoningTokens(
 	if (input.allowRunawayReasoningCutoff !== true) return null;
 	if (input.mayAbandon?.() === false) return null;
 	if (state.finishReason !== null || state.completionChars > 0) return null;
-	if (!isV41FlashModel(model)) return null;
+	if (!isDeepSeekV41FlashModel(model)) return null;
 	// Too little budget left for the recovery: let the pass run as before.
 	if (input.budget && input.budget.deadlineAtMs - Date.now() < OUTPUT_RECOVERY_MIN_REMAINING_MS)
 		return null;

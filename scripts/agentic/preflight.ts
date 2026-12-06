@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+
 // scripts/agentic/preflight.ts
 // Acting-model cost allowlist shared by the production battery (the QA gate it served was
 // retired on 2026-09-24 with its isolated database).
@@ -33,4 +35,29 @@ export function assertGateModelAllowed(env: Record<string, string | undefined>):
 		);
 	}
 	return { model, knownRunCostUsd };
+}
+
+/** The deployed acting model used for paid-run approval. */
+export function readProductionActingModel(root: string): string {
+	try {
+		const raw = execFileSync(
+			'railway',
+			[
+				'variables',
+				'--service',
+				'agentic-chat-worker',
+				'--environment',
+				'production',
+				'--json'
+			],
+			{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+		);
+		const model = (JSON.parse(raw) as Record<string, string>).AGENTIC_CHAT_OPENROUTER_MODEL;
+		if (model?.trim()) return model.trim();
+	} catch {
+		/* reported below */
+	}
+	throw new Error(
+		'Could not read the production acting model from Railway (railway login, service agentic-chat-worker).'
+	);
 }

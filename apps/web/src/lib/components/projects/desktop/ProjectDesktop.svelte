@@ -24,7 +24,14 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { registerWorkspaceChatProject } from '$lib/components/layout/reader-chat-context';
-	import { ChevronDown, ChevronRight, Circle, FileText } from '$lib/icons/lucide';
+	import {
+		ChevronDown,
+		ChevronRight,
+		Circle,
+		FileText,
+		PanelLeftClose,
+		PanelLeftOpen
+	} from '$lib/icons/lucide';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import { toastService, TOAST_DURATION } from '$lib/stores/toast.store';
 	import {
@@ -102,6 +109,11 @@
 		move: (item: { kind: 'document' | 'task'; id: string }, anchor: HTMLElement) => void;
 		lifted: string | null;
 	};
+	/** What the sidebar's icon strip can ask of the desktop. */
+	export type RailApi = {
+		/** Slide the sidebar out (it already is when kept open). */
+		reveal: () => void;
+	};
 	export type ContentMoved = {
 		item: { kind: 'document' | 'task'; id: string };
 		from: string;
@@ -124,6 +136,7 @@
 		titleFor,
 		onContentMoved,
 		looseCount = null,
+		rail,
 		onCardShown
 	}: {
 		/** Everything the viewer can see; the rules and folders need the whole family. */
@@ -152,6 +165,8 @@
 		onContentMoved?: (event: ContentMoved) => void;
 		/** Loose items in the Workspace, for the phone's Workspace / Projects switch. */
 		looseCount?: number | null;
+		/** Wide screens: the icons on the folded sidebar strip. */
+		rail?: Snippet<[RailApi]>;
 		/**
 		 * The project on screen changed (null: back on the grid). It follows the address
 		 * through a zoom, so the page hides and shows its own parts in the same frame.
@@ -168,6 +183,7 @@
 	const SORT_KEY = 'projects-desktop-sort';
 	const SHOW_KEY = 'projects-desktop-show';
 	const VIEW_KEY = 'projects-desktop-view';
+	const PIN_KEY = 'projects-unsorted-pinned';
 
 	type Allowed = Extract<NonNullable<DropVerdict>, { ok: true }>;
 	type Pending =
@@ -238,8 +254,120 @@
 			// The choice still holds for this visit.
 		}
 	}
+
+	// ---------- The sidebar (wide screens) ----------
+	// Folded to a slim strip of icons by default. Hovering it slides the sidebar out over
+	// the projects; the button at the foot of the strip keeps it open beside them.
+	let sidePinned = $state(false);
+	let sidePeek = $state(false);
+	let sideDock = $state<HTMLElement | null>(null);
+	let peekTimer: ReturnType<typeof setTimeout> | null = null;
+	const PEEK_OPEN_MS = 90;
+	const PEEK_CLOSE_MS = 220;
+
+	function clearPeekTimer() {
+		if (peekTimer) clearTimeout(peekTimer);
+		peekTimer = null;
+	}
+	/** Something the list opened is still up (its ⋯ menu, a Move picker, a confirm). */
+	function peekHeld(): boolean {
+		return (
+			Boolean(pending) ||
+			Boolean(sideDock?.querySelector('[aria-haspopup][aria-expanded="true"]'))
+		);
+	}
+	function closePeekSoon(delay = PEEK_CLOSE_MS) {
+		clearPeekTimer();
+		peekTimer = setTimeout(function check() {
+			if (sideDock?.matches(':hover') && !drag.lifted) {
+				peekTimer = null;
+				return;
+			}
+			// Keep it out while a menu or picker it opened is still showing; look again shortly.
+			if (peekHeld() && !drag.lifted) {
+				peekTimer = setTimeout(check, PEEK_CLOSE_MS);
+				return;
+			}
+			peekTimer = null;
+			sidePeek = false;
+		}, delay);
+	}
+	/** Open the slide-out, sized to the screen left below the strip's top. */
+	function openPeek() {
+		const top = sideDock?.getBoundingClientRect().top ?? 80;
+		sideDock?.style.setProperty(
+			'--side-room',
+			`${Math.max(240, window.innerHeight - top - 16)}px`
+		);
+		sidePeek = true;
+	}
+	function onDockEnter(event: PointerEvent) {
+		if (event.pointerType === 'touch' || sidePinned || drag.lifted) return;
+		clearPeekTimer();
+		if (!sidePeek) peekTimer = setTimeout(openPeek, PEEK_OPEN_MS);
+	}
+	function onDockLeave(event: PointerEvent) {
+		if (event.pointerType === 'touch' || sidePinned) return;
+		if (!sidePeek) clearPeekTimer();
+		else closePeekSoon();
+	}
+	function onDockFocusIn(event: FocusEvent) {
+		if (sidePinned) return;
+		if ((event.target as HTMLElement | null)?.matches(':focus-visible')) {
+			clearPeekTimer();
+			openPeek();
+		}
+	}
+	function onDockFocusOut(event: FocusEvent) {
+		const next = event.relatedTarget as Node | null;
+		if (sidePeek && !(next && sideDock?.contains(next))) closePeekSoon(0);
+	}
+	function onDockKey(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !sidePeek || peekHeld()) return;
+		clearPeekTimer();
+		sidePeek = false;
+		sideDock?.querySelector<HTMLElement>('.rail button')?.focus();
+	}
+	const railApi: RailApi = {
+		reveal() {
+			if (sidePinned) return;
+			clearPeekTimer();
+			openPeek();
+		}
+	};
+	// A tap outside (touch has no hover to leave) folds the sidebar away.
+	$effect(() => {
+		if (!sidePeek) return;
+		const outside = (event: PointerEvent) => {
+			const target = event.target as Element | null;
+			if (
+				!target ||
+				sideDock?.contains(target) ||
+				target.closest('[role="menu"], [role="dialog"]')
+			)
+				return;
+			if (peekHeld()) return;
+			clearPeekTimer();
+			sidePeek = false;
+		};
+		document.addEventListener('pointerdown', outside, true);
+		return () => document.removeEventListener('pointerdown', outside, true);
+	});
+	function toggleSidePin() {
+		clearPeekTimer();
+		sidePinned = !sidePinned;
+		sidePeek = false;
+		try {
+			localStorage.setItem(PIN_KEY, sidePinned ? '1' : '0');
+		} catch {
+			// The choice still holds for this visit.
+		}
+	}
+	onMount(() => clearPeekTimer);
+
 	onMount(() => {
 		try {
+			sidePinned = localStorage.getItem(PIN_KEY) === '1';
 			const shown = localStorage.getItem(SHOW_KEY);
 			if (shown === 'projects' || shown === 'workspace') show = shown;
 			const saved = localStorage.getItem(SORT_KEY);
@@ -382,6 +510,14 @@
 		openProject && !isWorkspace(openProject) ? openProject : null
 	);
 	const openParent = $derived(openProject ? parentOf(openProject) : null);
+	// Fold the Unsorted list when something else takes over: a card picked up (the projects
+	// under it must take the drop), an item opened, or a search (the grid goes away).
+	$effect(() => {
+		if ((drag.lifted || openProject || searching) && untrack(() => sidePeek)) {
+			clearPeekTimer();
+			sidePeek = false;
+		}
+	});
 	const openInside = $derived(openProject ? childrenOf(openProject.id) : []);
 	// The Workspace holds loose items, never projects.
 	const canHold = $derived(
@@ -1527,8 +1663,9 @@
 	     Hidden, not removed, while a card is open: the Workspace list keeps its filter and
 	     picked items, and closing the card shows the projects again without rebuilding them. -->
 	<div
-		class={['home', { split: Boolean(loose) }]}
+		class={['home', { split: Boolean(loose), 'has-rail': Boolean(loose) && !searching }]}
 		data-show={searching ? 'both' : show}
+		data-side={sidePinned ? 'pinned' : sidePeek ? 'peek' : 'folded'}
 		hidden={Boolean(openProject)}
 	>
 		{#if loose}
@@ -1560,7 +1697,39 @@
 				</div>
 			{/if}
 			<aside class="pane" aria-label="Your Workspace">
-				{@render loose(looseApi)}
+				<!-- svelte-ignore a11y_no_static_element_interactions (hover only previews; the strip is the button) -->
+				<div
+					class="dock"
+					bind:this={sideDock}
+					onpointerenter={onDockEnter}
+					onpointerleave={onDockLeave}
+					onfocusin={onDockFocusIn}
+					onfocusout={onDockFocusOut}
+					onkeydown={onDockKey}
+				>
+					<div class="rail">
+						{@render rail?.(railApi)}
+						<button
+							type="button"
+							class="pin"
+							aria-pressed={sidePinned}
+							aria-label={sidePinned
+								? 'Fold the sidebar away'
+								: 'Keep the sidebar open'}
+							title={sidePinned ? 'Fold away' : 'Keep open'}
+							onclick={toggleSidePin}
+						>
+							{#if sidePinned}
+								<PanelLeftClose class="h-4 w-4" aria-hidden="true" />
+							{:else}
+								<PanelLeftOpen class="h-4 w-4" aria-hidden="true" />
+							{/if}
+						</button>
+					</div>
+					<div class="body">
+						{@render loose(looseApi)}
+					</div>
+				</div>
 			</aside>
 		{/if}
 		<div class="tiles-col">
@@ -1967,6 +2136,125 @@
 			border-right: 1px solid hsl(var(--border));
 			min-height: 240px;
 		}
+		/* The Unsorted sidebar: a slim strip that slides the list out on hover, or keeps it
+		   open beside the projects once clicked. It sticks under the nav as the page scrolls. */
+		.home.split.has-rail {
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: stretch;
+			gap: 24px;
+		}
+		.home.split.has-rail .pane {
+			display: block;
+			padding-right: 0;
+			border-right: 0;
+			min-height: 0;
+		}
+		.home.has-rail .dock {
+			position: sticky;
+			top: 80px;
+			/* Above the tiles, which paint later and carry their own layers. */
+			z-index: var(--z-dock);
+			display: flex;
+			/* As tall as the screen allows, never taller than the projects beside it, so a
+			   short page doesn't grow a gap under the tiles. */
+			height: min(calc(100dvh - 104px), 100%);
+			min-height: 200px;
+		}
+		.home.has-rail .rail {
+			display: flex;
+		}
+		.home.has-rail .body {
+			width: 400px;
+			height: 100%;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			padding: 2px 12px 16px 14px;
+		}
+		/* Folded: the list waits off to the side, over the projects, until hovered. */
+		.home.has-rail:not([data-side='pinned']) .body {
+			position: absolute;
+			top: 0;
+			left: 100%;
+			height: auto;
+			min-height: 100%;
+			max-height: var(--side-room, calc(100dvh - 104px));
+			padding-top: 12px;
+			background: hsl(var(--card));
+			border: 1px solid hsl(var(--border));
+			border-left: 0;
+			border-radius: 0 14px 14px 0;
+			box-shadow:
+				0 18px 40px -16px rgba(0, 0, 0, 0.28),
+				var(--shadow-ink-strong);
+			clip-path: inset(-48px 100% -48px 0);
+			opacity: 0;
+			visibility: hidden;
+			transition:
+				clip-path var(--motion-panel) var(--ease-out),
+				opacity var(--motion-enter) var(--ease-out),
+				visibility 0s linear var(--motion-panel);
+		}
+		.home.has-rail[data-side='peek'] .body {
+			clip-path: inset(-48px -48px -48px 0);
+			opacity: 1;
+			visibility: visible;
+			transition:
+				clip-path var(--motion-panel) var(--ease-out),
+				opacity var(--motion-pop) var(--ease-out),
+				visibility 0s;
+		}
+		.home.has-rail[data-side='pinned'] .body {
+			border-right: 1px solid hsl(var(--border));
+		}
+	}
+	@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+		.home.has-rail .body {
+			transition: none !important;
+		}
+	}
+	/* The strip itself: one icon per section, the keep-open button at its foot. */
+	.rail {
+		display: none;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		width: 52px;
+		height: 100%;
+		padding: 10px 0;
+		border: 1px solid hsl(var(--border));
+		border-radius: 14px;
+		background: hsl(var(--card) / 0.6);
+		transition:
+			background-color var(--motion-hover) var(--ease-out),
+			border-radius var(--motion-panel) var(--ease-out);
+	}
+	[data-side='peek'] .rail,
+	[data-side='pinned'] .rail {
+		background: hsl(var(--card));
+		border-radius: 14px 0 0 14px;
+	}
+	[data-side='pinned'] .rail {
+		border-right-color: transparent;
+	}
+	.pin {
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		margin-top: auto;
+		border-radius: 10px;
+		color: hsl(var(--muted-foreground));
+		transition:
+			color var(--motion-hover) var(--ease-out),
+			background-color var(--motion-hover) var(--ease-out);
+	}
+	.pin:hover {
+		color: hsl(var(--foreground));
+		background: hsl(var(--muted) / 0.6);
+	}
+	.pin:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: 1px;
 	}
 	.section-title {
 		font-size: 14px;

@@ -22,7 +22,9 @@
 
 			<p class="user"><span class="dim">&gt;</span> what's going on in [your project]?</p>
 
-			<p class="row"><span class="dot">⏺</span><span>I'll check BuildOS for the latest on it.</span></p>
+			<p class="row">
+				<span class="dot">⏺</span><span>I'll check BuildOS for the latest on it.</span>
+			</p>
 
 			<p class="row">
 				<span class="dot ok">⏺</span><span
@@ -30,22 +32,35 @@
 					"[your project]")</span
 				>
 			</p>
-			<p class="result"><span class="dim">⎿</span><span>[your project]: 14 tasks, 3 changed since yesterday</span></p>
-			<p class="result more"><span></span><span class="dim">… +36 lines (ctrl+o to expand)</span></p>
+			<p class="result">
+				<span class="dim">⎿</span><span
+					>[your project]: 14 tasks, 3 changed since yesterday</span
+				>
+			</p>
+			<p class="result more">
+				<span></span><span class="dim">… +36 lines (ctrl+o to expand)</span>
+			</p>
 
-			<p class="row"><span class="dot">⏺</span><span>Three things moved since yesterday:</span></p>
+			<p class="row">
+				<span class="dot">⏺</span><span>Three things moved since yesterday:</span>
+			</p>
 			<ul class="answer">
 				<li><span><b>Venue</b>: Maya took it. Due Friday.</span></li>
 				<li>
-					<span><b>Launch email</b>: drafted in your Claude Code session, waiting for your review.</span>
+					<span
+						><b>Launch email</b>: drafted in your Claude Code session, waiting for your
+						review.</span
+					>
 				</li>
-				<li><span><b>Pricing page</b>: Jordan's Codex shipped it and marked it done.</span></li>
+				<li>
+					<span><b>Pricing page</b>: Jordan's Codex shipped it and marked it done.</span>
+				</li>
 			</ul>
 			<p class="indent">Still open: nobody has picked a launch date.</p>
 
 			<p class="user next">
-				<span class="dim">&gt;</span> add a task to [your project]: book the launch photographer, due
-				next Friday
+				<span class="dim">&gt;</span> add a task to [your project]: book the launch photographer,
+				due next Friday
 			</p>
 
 			<p class="row">
@@ -55,7 +70,9 @@
 				>
 			</p>
 			<p class="result">
-				<span class="dim">⎿</span><span>Created task "Book the launch photographer" in [your project]</span>
+				<span class="dim">⎿</span><span
+					>Created task "Book the launch photographer" in [your project]</span
+				>
 			</p>
 
 			<p class="row">

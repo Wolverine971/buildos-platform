@@ -91,6 +91,10 @@
   unbundled dev build is heavy. Open a fresh tab per step and launch with
   `--js-flags=--max-old-space-size=4096` (`apps/web/scripts/project-calendar-e2e.mjs`).
 
+- **Opening /projects (or /today) starts today's daily brief** for the signed-in account, once
+  per day (`ensure-today-brief.ts`): a real model call. Browser checks as the test account
+  trigger it on the first visit of the day (seen 2026-12-06).
+
 - **A "Welcome to BuildOS" window covers the page for the test accounts** (seen 2026-12-03), so
   role lookups behind it time out (it makes the rest of the page inert). Click "I'll do this
   later" after each `goto` (`apps/web/scripts/project-team-e2e.mjs` does).

@@ -14,7 +14,7 @@ import {
 	OPENROUTER_V2_MULTIMODAL_MODELS,
 	OPENROUTER_V2_TOOL_MODELS,
 	QWEN_38_27B_FREE_MODEL,
-	XIAOMI_MIMO_V25_MODEL
+	XIAOMI_MIMO_V26_FLASH_MODEL
 } from '@buildos/smart-llm';
 
 vi.mock('$env/static/private', () => ({
@@ -493,7 +493,7 @@ describe('OpenRouterV2Service model routing', () => {
 		expect(requestBodies[0]?.response_format).toEqual({ type: 'json_object' });
 		expect(requestBodies[0]?.models).toEqual([
 			GPT_6_LUNA_MODEL,
-			XIAOMI_MIMO_V25_MODEL,
+			XIAOMI_MIMO_V26_FLASH_MODEL,
 			GEMINI_31_FLASH_LITE_MODEL
 		]);
 		expect(requestBodies[0]?.provider).toEqual({

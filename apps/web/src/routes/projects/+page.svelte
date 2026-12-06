@@ -53,11 +53,15 @@
 	import ProjectDesktop, {
 		type ContentMoved,
 		type LooseApi,
-		type ProjectPatch
+		type ProjectPatch,
+		type RailApi
 	} from '$lib/components/projects/desktop/ProjectDesktop.svelte';
 	import type { DesktopItem } from '$lib/components/projects/desktop/desktop-rules';
 	import { undoContentMove } from '$lib/components/projects/desktop/desktop-moves';
 	import WorkspaceShelf from '$lib/components/workspace/WorkspaceShelf.svelte';
+	import WorkspaceSidebar from '$lib/components/workspace/WorkspaceSidebar.svelte';
+	import WorkspaceSidebarRail from '$lib/components/workspace/WorkspaceSidebarRail.svelte';
+	import { createSidebarSections } from '$lib/components/workspace/workspace-sidebar.svelte';
 	import GraduateDialog from '$lib/components/workspace/GraduateDialog.svelte';
 	import FindResults from '$lib/components/workspace/FindResults.svelte';
 	import { createFindSearch } from '$lib/components/workspace/find-search.svelte';
@@ -104,6 +108,10 @@
 	let isOpeningCalendar = $state(false);
 	// Phones get a search hint short enough to read whole beside the Filters button.
 	const narrowScreen = new MediaQuery('max-width: 639px');
+	/** Wide screens get the sidebar (Unsorted, Recent activity, Recent chats) beside the projects. */
+	const wideScreen = new MediaQuery('min-width: 1024px', false);
+	const sidebarSections = createSidebarSections();
+	onMount(() => sidebarSections.restore());
 
 	async function handleCreateProject() {
 		// Lazy load the AgentChatModal
@@ -958,6 +966,11 @@
 					(workspaceHome.items.length > 0 || workspaceHome.suggestions.length > 0)
 			)
 	);
+	// On wide screens the sidebar also holds Recent activity and Recent chats, so it stays up
+	// even with nothing unsorted, except on an empty account (nothing to show yet).
+	const sidebarOn = $derived(
+		showLooseColumn || (wideScreen.current && !(realProjects.length === 0 && !projectsLoading))
+	);
 	// A desktop card takes the page; search and filters come back when it closes.
 	// Follows the project on screen, not the address: the desktop zooms between them, and the
 	// search row and panels below hide and show in the same frame as the zoom.
@@ -1558,7 +1571,8 @@
 				completed={showCompletedDisclosure ? completedProjects : []}
 				searching={isSearching}
 				{workspaceId}
-				loose={showLooseColumn ? looseShelf : undefined}
+				loose={sidebarOn ? looseShelf : undefined}
+				rail={sideRail}
 				emptyTiles={tilesEmpty}
 				looseCount={workspaceHome ? workspaceHome.items.length : null}
 				titleFor={looseTitle}
@@ -1573,13 +1587,19 @@
 			/>
 
 			<!-- What moved lately across every project, and the latest chats. Hidden while a
-			     card has the page; left out for an empty account (nothing to show yet). -->
+			     card has the page; left out for an empty account (nothing to show yet). Wide
+			     screens show the two lists in the sidebar instead, so only scheduled jobs stay. -->
 			{#if !(realProjects.length === 0 && !projectsLoading)}
-				<div class="border-t border-border pt-4" hidden={desktopCardOpen}>
+				<div
+					class="border-border max-lg:border-t max-lg:pt-4 lg:[&:has(.jobs)]:border-t lg:[&:has(.jobs)]:pt-4"
+					hidden={desktopCardOpen}
+				>
 					<ErrorBoundary area="workspace-scheduled-jobs">
 						<ScheduledJobsList />
 					</ErrorBoundary>
-					<RecentActivityPanels recent={dashboard?.recent ?? null} />
+					<div class="lg:hidden">
+						<RecentActivityPanels recent={dashboard?.recent ?? null} />
+					</div>
 				</div>
 			{/if}
 
@@ -1728,13 +1748,36 @@
 				onSaveNote={(text) => void saveSearchAsNote(text)}
 			/>
 		</ErrorBoundary>
+	{:else if wideScreen.current}
+		<WorkspaceSidebar
+			sections={sidebarSections}
+			unsortedCount={workspaceHome && !projectsLoading ? workspaceHome.items.length : null}
+			unsortedNewest={workspaceHome?.items[0]?.title ?? null}
+			recent={dashboard?.recent ?? null}
+		>
+			{#snippet unsorted()}
+				{@render shelfList(api, true)}
+			{/snippet}
+		</WorkspaceSidebar>
 	{:else}
 		{@render shelfList(api)}
 	{/if}
 {/snippet}
 
-{#snippet shelfList(api: LooseApi)}
+{#snippet sideRail(api: RailApi)}
+	<WorkspaceSidebarRail
+		sections={sidebarSections}
+		unsortedCount={workspaceHome ? workspaceHome.items.length : null}
+		onPick={(section) => {
+			api.reveal();
+			sidebarSections.show(section);
+		}}
+	/>
+{/snippet}
+
+{#snippet shelfList(api: LooseApi, inSidebar = false)}
 	<WorkspaceShelf
+		hideTitle={inSidebar}
 		home={projectsLoading ? null : workspaceHome}
 		loading={workspaceLoading || projectsLoading}
 		{projectsById}

@@ -25,6 +25,32 @@ A failed gate is evidence to investigate; it must not be described as a passing 
 
 ## Comparing baselines across grader revisions
 
+### September Flash versus Flash 1017
+
+Run `pnpm agentic:compare-flash --preflight-only` from the repo root. This free check reads the
+production Railway worker’s `AGENTIC_CHAT_OPENROUTER_MODEL` and OpenRouter’s public ZDR catalog.
+It verifies the September and October snapshots on the same DeepInfra FP8 endpoint and prints
+its current input/output rates. The benchmark uses the production baseline even when the local
+worker env selects V4 Flash.
+
+After explicit paid-run approval, `pnpm agentic:compare-flash --run-paid` runs the preflight
+again and compares both actors on five synthetic project-chat cases, twice per model. One case
+has two user messages, for 24 user turns total and at most 96 provider requests. The order
+alternates. Each arm starts with a fresh project fixture, the same prompt and the same three
+worker tool definitions. The production streaming client handles each request. Tools run in
+memory. Model and provider fallbacks are disabled. This measures the actor in isolation;
+the deployed Cedar battery also covers reviewers, retries and database writes.
+
+The runner prints the path to a paired Markdown report with final answers, exact-edit
+pass counts, case latency, costs and cost per passed case. The JSON records receipts as the
+run progresses. A missing cost stays unknown. Read the answers for factual accuracy and
+clarification quality, especially the deliberately ambiguous edit, before deciding on a switch.
+As of December 6 the production baseline averaged about $0.0037 per logged worker pass
+($3.21 across 860 passes in the November 5–December 4 ledger). There is no measured BuildOS
+run cost for 1017 yet. Obtain approval for each comparison.
+
+### Cedar House
+
 Cedar 13 starts a fresh global chat with a similarly named project in the workspace. Its score covers seven saved values and links to the seeded project, cabinet task and brief. The `project-cold-retrieval-control` scenario runs the same prompt and grader from a fresh chat focused on the correct project. It can be selected independently from the full scenario catalog. Older Cedar scores used a different prompt, scope and rubric. Compare candidates using the same grader revision. [Cold retrieval regressions](../../apps/web/src/lib/tests/agentic-e2e/scenarios/cedar-house/cold-retrieval-answer.test.ts)
 
 A failed saved-effect assertion earns zero when the terminal receipt claims fulfillment or the independent judge identifies a statement in the published answer claiming the disproven effect. When the receipt is inconclusive, an approved battery run can incur a judge call on this failure. The capture records the judge attempts and the structured verdict. A confirmed behavioral failure still fails the gate when the judge is unavailable. [Scorecard regressions](../../apps/web/src/lib/tests/agentic-e2e/phase0/evidence-report.test.ts)

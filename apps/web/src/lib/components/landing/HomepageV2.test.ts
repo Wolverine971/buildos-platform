@@ -53,37 +53,39 @@ function intersect(target: Element, ...ratios: number[]) {
 	if (notify) flushSync(() => notify(ratios));
 }
 
-it('pauses offscreen and in a hidden tab, then resumes the visible scene on return', async () => {
+const TOUR = 'How one person uses BuildOS, step by step';
+
+it('pauses offscreen and in a hidden tab, then resumes the walkthrough on return', async () => {
 	const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
 	render(HomepageV2);
-	const demo = screen.getByRole('region', { name: 'How BuildOS works, in four steps' });
-	const first = screen.getByRole('button', { name: /You type/ });
-	const second = screen.getByRole('button', { name: /It builds/ });
-	const advanceScene = () => vi.advanceTimersByTimeAsync(6200);
+	const tour = screen.getByRole('region', { name: TOUR });
+	const today = screen.getByRole('button', { name: /^1?\s*Today$/ });
+	const workspace = screen.getByRole('button', { name: /^2?\s*Workspace$/ });
+	// The Today step is two beats: 2.6s, then the click into the workspace at 1.9s.
+	const playTodayStep = () => vi.advanceTimersByTimeAsync(4600);
 
-	intersect(demo);
-	intersect(demo, 0.1);
-	await advanceScene();
-	expect(first).toHaveAttribute('aria-current', 'step');
-	intersect(demo, 0.5);
+	intersect(tour);
+	intersect(tour, 0.1);
+	await playTodayStep();
+	expect(today).toHaveAttribute('aria-current', 'step');
+	intersect(tour, 0.5);
 	visibility.mockReturnValue('hidden');
 	await fireEvent(document, new Event('visibilitychange'));
-	await advanceScene();
-	expect(first).toHaveAttribute('aria-current', 'step');
+	await playTodayStep();
+	expect(today).toHaveAttribute('aria-current', 'step');
 	visibility.mockReturnValue('visible');
 	await fireEvent(document, new Event('visibilitychange'));
-	await advanceScene();
-	expect(second).toHaveAttribute('aria-current', 'step');
+	await playTodayStep();
+	expect(workspace).toHaveAttribute('aria-current', 'step');
 });
 
-it('shows the full note when the first scene is selected manually and stays paused', async () => {
+it('jumps to a picked step and stays there', async () => {
 	render(HomepageV2);
-	intersect(screen.getByRole('region', { name: 'How BuildOS works, in four steps' }), 1);
-	await fireEvent.click(screen.getByRole('button', { name: /It builds/ }));
-	await fireEvent.click(screen.getByRole('button', { name: /You type/ }));
-	expect(screen.getByText(/I want beta readers lined up by August/)).toBeVisible();
-	await vi.advanceTimersByTimeAsync(6200);
-	expect(screen.getByRole('button', { name: /You type/ })).toHaveAttribute(
+	intersect(screen.getByRole('region', { name: TOUR }), 1);
+	await fireEvent.click(screen.getByRole('button', { name: /^4?\s*Ask$/ }));
+	expect(screen.getByText(/It tells you who did what/)).toBeVisible();
+	await vi.advanceTimersByTimeAsync(12000);
+	expect(screen.getByRole('button', { name: /^4?\s*Ask$/ })).toHaveAttribute(
 		'aria-current',
 		'step'
 	);

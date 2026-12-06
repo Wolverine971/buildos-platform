@@ -11,7 +11,7 @@ import type { BriefJobData } from '../shared/queueUtils.js';
 import {
 	DEEPSEEK_V4_FLASH_MODEL,
 	GPT_6_LUNA_MODEL,
-	XIAOMI_MIMO_V25_MODEL
+	XIAOMI_MIMO_V26_FLASH_MODEL
 } from '@buildos/smart-llm';
 import { format, parseISO, subDays } from 'date-fns';
 import { toZonedTime } from 'date-fns-tz';
@@ -95,7 +95,7 @@ interface ProjectBriefLLMResponse {
 	nextStepLong?: string;
 }
 
-const PROJECT_BRIEF_MODELS = [DEEPSEEK_V4_FLASH_MODEL, XIAOMI_MIMO_V25_MODEL] as const;
+const PROJECT_BRIEF_MODELS = [DEEPSEEK_V4_FLASH_MODEL, XIAOMI_MIMO_V26_FLASH_MODEL] as const;
 /**
  * Project write-ups ran with hidden reasoning on and no cap (prod, 30 days to
  * 2026-11-14): reasoning was 78% of output tokens, two calls burned the whole 8,192
