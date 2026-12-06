@@ -48,8 +48,8 @@
 		window.location.href = '/';
 	}
 
-	function handleGoToToday() {
-		window.location.href = '/today';
+	function handleGoToWorkspace() {
+		window.location.href = '/projects';
 	}
 
 	function handleLogIn() {
@@ -108,8 +108,8 @@
 							Go Home
 						</Button>
 					{:else if status === 404}
-						<Button variant="primary" size="md" onclick={handleGoToToday}>
-							Go to Today
+						<Button variant="primary" size="md" onclick={handleGoToWorkspace}>
+							Back to Workspace
 						</Button>
 					{:else}
 						<Button variant="primary" size="md" onclick={handleRetry}>

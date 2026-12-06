@@ -3,7 +3,7 @@
 	"short_name": "BuildOS",
 	"description": "Brain dump into BuildOS and let the Brain Bolt organize scattered thoughts into action.",
 	"id": "/",
-	"start_url": "/today?source=pwa",
+	"start_url": "/projects?source=pwa",
 	"scope": "/",
 	"icons": [
 		{

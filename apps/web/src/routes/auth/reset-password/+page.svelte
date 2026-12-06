@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/auth/reset-password/+page.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import type { ActionData, PageData } from './$types';
@@ -46,7 +47,7 @@
 					// navigation) and go straight into the app.
 					if (result.type === 'success' && result.data?.passwordUpdated) {
 						toastService.success(AUTH_NOTICE_COPY.password_updated);
-						await goto('/today');
+						await goto(APP_HOME_PATH);
 						return;
 					}
 					loading = false;
@@ -61,7 +62,7 @@
 					class="rounded-lg border border-success/40 bg-success/10 px-4 py-3 text-foreground"
 				>
 					{AUTH_NOTICE_COPY.password_updated}
-					<a href="/today" class="ml-1 font-medium text-accent hover:opacity-80">
+					<a href={APP_HOME_PATH} class="ml-1 font-medium text-accent hover:opacity-80">
 						Continue to BuildOS →
 					</a>
 				</div>

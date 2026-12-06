@@ -1,6 +1,7 @@
 // apps/web/src/lib/types/today.ts
 // Shared shapes for the /today agenda feed (server service + client view).
 import type { CalendarItem } from '$lib/types/calendar-items';
+import type { GoogleCalendarSourceSummary } from '$lib/types/google-calendar-integration';
 
 /**
  * Why a task is on Today. `due_soon` = due yesterday through the next 7 days (not today);
@@ -133,4 +134,24 @@ export interface WhatChangedFeed {
 	totalLogCount: number;
 	/** True when the raw fetch hit its limit — the window may be incomplete */
 	truncated: boolean;
+}
+
+/** A connected Google calendar the day reads events from. */
+export type TodayCalendarSource = GoogleCalendarSourceSummary & {
+	connectionLabel: string;
+	emailAddress: string;
+};
+
+/** The whole day, as the Workspace page streams it to the Today section of its sidebar. */
+export interface WorkspaceTodayData {
+	feed: TodayFeed;
+	attention: TodayAttention;
+	/** Today's finished brief, slimmed for the brief line; null when there is none yet. */
+	briefChip: TodayBriefChip | null;
+	/** What happened since `changesSince`; null when that read failed. */
+	changes: WhatChangedFeed | null;
+	changesSince: string;
+	calendarSources: TodayCalendarSource[];
+	/** False only when we know no Google Calendar is hooked up. */
+	calendarConnected: boolean;
 }

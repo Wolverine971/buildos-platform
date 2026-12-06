@@ -94,7 +94,7 @@ describe('logout push cleanup', () => {
 		expect(mocks.signOut).toHaveBeenCalledTimes(1);
 	});
 
-	it("forgets the installed app's saved Today screen", async () => {
+	it("forgets the installed app's saved home screen", async () => {
 		vi.stubGlobal('navigator', {});
 		const cacheDelete = vi.fn().mockResolvedValue(true);
 		vi.stubGlobal('caches', {
@@ -104,7 +104,7 @@ describe('logout push cleanup', () => {
 
 		await logout();
 
-		expect(cacheDelete).toHaveBeenCalledWith('/__buildos/launch/today-snapshot');
+		expect(cacheDelete).toHaveBeenCalledWith('/__buildos/launch/home-snapshot');
 		expect(mocks.signOut).toHaveBeenCalledTimes(1);
 	});
 });

@@ -1,4 +1,5 @@
 // apps/web/src/routes/admin/ontology/graph/+page.server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirectToLogin } from '$lib/server/auth-redirects';
 import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
@@ -180,7 +181,7 @@ export const load: PageServerLoad = async ({ locals: { safeGetSession, supabase 
 	}
 
 	if (!dbUser?.is_admin) {
-		throw redirect(303, '/today');
+		throw redirect(303, APP_HOME_PATH);
 	}
 
 	const adminClient = createAdminSupabaseClient();

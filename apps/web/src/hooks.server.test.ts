@@ -72,7 +72,7 @@ vi.mock('$lib/server/error-tracking', () => ({
 import { handle } from './hooks.server';
 import { ApiResponse } from '$lib/utils/api-response';
 
-function fixture(path = '/today', method = 'GET', headers: Record<string, string> = {}) {
+function fixture(path = '/projects', method = 'GET', headers: Record<string, string> = {}) {
 	const profile = {
 		id: 'verified-user',
 		email: 'profile@example.test',
@@ -142,7 +142,7 @@ describe('deployment cookies through the real server hook', () => {
 	it.each(['empty', 'document'])(
 		'keeps HTML and its assets on the same deployment with Sec-Fetch-Dest: %s',
 		async (destination) => {
-			const f = fixture('/today', 'GET', {
+			const f = fixture('/projects', 'GET', {
 				'sec-fetch-dest': destination,
 				'sec-fetch-mode': 'navigate',
 				cookie: '__vdpl=dpl_previous'
@@ -165,7 +165,7 @@ describe('deployment cookies through the real server hook', () => {
 		}
 	);
 
-	it.each(['/today/__data.json', '/api/notifications/unread-count'])(
+	it.each(['/projects/__data.json', '/api/notifications/unread-count'])(
 		'does not repin an open app on a background data request to %s',
 		async (path) => {
 			const response = await handle({
@@ -316,7 +316,7 @@ describe('server hook session verification', () => {
 		const resolve = vi.fn();
 		await expect(handle({ event: f.event, resolve })).rejects.toMatchObject({
 			status: 303,
-			location: '/today'
+			location: '/projects'
 		});
 		expect(f.auth.getUser).toHaveBeenCalledWith('verified-token');
 		expect(resolve).not.toHaveBeenCalled();
@@ -334,7 +334,7 @@ describe('server hook session verification', () => {
 		const resolve = vi.fn();
 		await expect(handle({ event: f.event, resolve })).rejects.toMatchObject({
 			status: 303,
-			location: '/today'
+			location: '/projects'
 		});
 		expect(resolve).not.toHaveBeenCalled();
 	});

@@ -9,7 +9,7 @@ describe('dashboard route', () => {
 			load({ url: new URL('https://build-os.com/dashboard?onboarding=true') } as any)
 		).rejects.toMatchObject({
 			status: 303,
-			location: '/today?onboarding=true'
+			location: '/projects?onboarding=true'
 		});
 	});
 });

@@ -1,4 +1,5 @@
 // apps/web/src/routes/auth/forgot-password/+page.server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirect, fail } from '@sveltejs/kit';
 import { getRedirectURL } from '$lib/supabase';
 import {
@@ -13,7 +14,7 @@ export const load: PageServerLoad = async ({ locals: { safeGetSession } }) => {
 	const { session } = await safeGetSession();
 
 	if (session) {
-		throw redirect(303, '/today');
+		throw redirect(303, APP_HOME_PATH);
 	}
 };
 

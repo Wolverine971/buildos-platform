@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/auth/login/+page.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { page } from '$app/state';
 	import { afterNavigate, goto, preloadCode } from '$app/navigation';
 	import { PUBLIC_GOOGLE_CLIENT_ID } from '$env/static/public';
@@ -95,7 +96,7 @@
 	function preloadDestination() {
 		if (destinationPreloaded) return;
 		destinationPreloaded = true;
-		const target = new URL(resolveRedirectTarget() ?? '/today', page.url.origin);
+		const target = new URL(resolveRedirectTarget() ?? APP_HOME_PATH, page.url.origin);
 		void preloadCode(target.pathname).catch(() => {});
 	}
 
@@ -192,7 +193,7 @@
 			const pendingRedirect =
 				!redirectTarget && result?.data?.hasPendingInvites ? PENDING_INVITES_PATH : null;
 			const firstScreen =
-				result?.data?.firstScreen === '/onboarding' ? '/onboarding' : '/today';
+				result?.data?.firstScreen === '/onboarding' ? '/onboarding' : APP_HOME_PATH;
 			const destination = redirectTarget ?? pendingRedirect ?? firstScreen;
 
 			await goto(destination, {

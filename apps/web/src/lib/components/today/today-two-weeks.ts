@@ -138,7 +138,8 @@ export function itemDaySpan(
 	return { first, last: last < first ? first : last };
 }
 
-function compactTime(date: Date, timezone: string): string {
+/** "9a", "2:30p" in the person's timezone. */
+export function compactTime(date: Date, timezone: string): string {
 	const [hour, minute, period] = formatInTimeZone(date, timezone, 'h:mm:a').split(':');
 	return `${hour}${minute === '00' ? '' : `:${minute}`}${(period ?? '').charAt(0).toLowerCase()}`;
 }

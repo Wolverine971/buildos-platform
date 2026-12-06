@@ -5,27 +5,34 @@
  * Push: shows notifications and keeps the app badge in sync.
  *
  * Launch: opening the installed app used to show a black screen until the server had
- * built the whole Today page (~1.5–3 s on a phone). The worker now answers app launches
- * from the device: the saved Today screen when it is from today, otherwise a softly
- * fading Brain Bolt. Either one swaps to the live page as soon as it arrives.
+ * built the whole home page (~1.5–3 s on a phone). The worker now answers app launches
+ * from the device: the saved home screen (the Workspace) when it is from today, otherwise
+ * a softly fading Brain Bolt. Either one swaps to the live page as soon as it arrives.
+ *
+ * Home was the Today page until 2026-12-06; it is the Workspace (/projects) now. Apps
+ * installed before that still open `/today?source=pwa`, so that address stays a launch.
  */
 
 // Service Worker version - increment to force update
-const SW_VERSION = '1.3.2';
+const SW_VERSION = '1.4.0';
 
 // ---------------------------------------------------------------------------
-// Launch screen + saved Today screen
+// Launch screen + saved home screen
 // ---------------------------------------------------------------------------
 
 // Keep in sync with LAUNCH_CACHE_NAME / LAUNCH_SNAPSHOT_KEY in $lib/utils/pwa-launch.ts.
-const LAUNCH_CACHE = 'buildos-launch-v1';
-const SNAPSHOT_KEY = '/__buildos/launch/today-snapshot';
+// v2: the saved screen is the Workspace, not the old Today page (v1 caches are deleted).
+const LAUNCH_CACHE = 'buildos-launch-v2';
+const SNAPSHOT_KEY = '/__buildos/launch/home-snapshot';
 const SNAPSHOT_TAKEN_AT_HEADER = 'x-buildos-snapshot-at';
 const SNAPSHOT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const LAUNCH_ICON_PATH = '/launch/brain-bolt.webp';
-const TODAY_PATH = '/today';
-// The manifest start_url is `/today?source=pwa`, so a launch is never confused with an
-// ordinary visit to Today.
+// Keep in sync with APP_HOME_PATH in $lib/config/app-home.ts.
+const HOME_PATH = '/projects';
+// Start addresses baked into apps installed before home moved. They launch like HOME_PATH.
+const OLD_START_PATHS = ['/today'];
+// The manifest start_url is `/projects?source=pwa`, so a launch is never confused with an
+// ordinary visit to the Workspace.
 const LAUNCH_SOURCE_PARAM = 'source';
 const LAUNCH_SOURCE_VALUE = 'pwa';
 // mode-watcher's storage key; the launch pages resolve light/dark exactly like it does.
@@ -33,32 +40,32 @@ const MODE_STORAGE_KEY = 'mode-watcher-mode';
 
 /**
  * Which launch behavior a top-level navigation gets.
- * - 'app-launch': the home-screen icon (start_url). Saved Today screen or Brain Bolt.
+ * - 'app-launch': the home-screen icon (start_url). Saved home screen or Brain Bolt.
  * - 'home': a plain visit to `/`. Signed-in users (a saved screen exists) get the Brain
- *   Bolt and go straight to Today, skipping the server's `/` → `/today` redirect.
+ *   Bolt and go straight to the Workspace, skipping the server's `/` → home redirect.
  *   Signed-out visitors get the normal homepage.
- * - 'today': any other Today load. Passed through, saved for the next launch, and
+ * - 'app-home': any other Workspace load. Passed through, saved for the next launch, and
  *   answered from the saved screen when the phone is offline.
  */
 function classifyNavigation(url) {
 	if (url.origin !== self.location.origin) return null;
 	if (
-		url.pathname === TODAY_PATH &&
+		(url.pathname === HOME_PATH || OLD_START_PATHS.includes(url.pathname)) &&
 		url.searchParams.get(LAUNCH_SOURCE_PARAM) === LAUNCH_SOURCE_VALUE
 	) {
 		return 'app-launch';
 	}
 	if (url.pathname === '/' && url.search === '') return 'home';
-	if (url.pathname === TODAY_PATH) return 'today';
+	if (url.pathname === HOME_PATH) return 'app-home';
 	return null;
 }
 
-/** Today's URL with the launch marker removed and every other parameter kept. */
+/** Home's URL with the launch marker removed and every other parameter kept. */
 function launchTarget(url) {
 	const params = new URLSearchParams(url.search);
 	params.delete(LAUNCH_SOURCE_PARAM);
 	const search = params.toString();
-	return search ? `${TODAY_PATH}?${search}` : TODAY_PATH;
+	return search ? `${HOME_PATH}?${search}` : HOME_PATH;
 }
 
 function isSameLocalDay(a, b) {
@@ -127,7 +134,7 @@ async function fetchStylesheetText(href, baseUrl) {
 }
 
 /**
- * Turn a server-rendered Today page into a self-contained picture of it: stylesheets
+ * Turn a server-rendered home page into a self-contained picture of it: stylesheets
  * inlined, scripts and preloads removed (the saved screen is only shown, never run).
  * Returns null when a stylesheet can't be read, so the previous saved screen stays.
  */
@@ -194,7 +201,7 @@ const LAUNCH_SHELL_CSS = `:root{--bg:#fbfaf9;--ink:#57534e}html.dark{--bg:#1d1c1
 
 const LAUNCH_SNAPSHOT_CSS = `@view-transition{navigation:auto}html[data-buildos-launch] body{pointer-events:none;-webkit-user-select:none;user-select:none}.buildos-launch-pill{position:fixed;z-index:2147483647;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;padding:5px 12px 5px 6px;border-radius:999px;font:500 12px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;color:hsl(var(--foreground));background:hsl(var(--background) / .94);border:1px solid hsl(var(--border));box-shadow:var(--shadow-ink);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:auto;white-space:nowrap;animation:buildos-launch-in .2s ease-out .4s both}.buildos-launch-pill img{width:18px;height:18px;animation:buildos-launch-breathe 2.4s ease-in-out infinite}.buildos-launch-pill button{margin-left:4px;font:inherit;color:inherit;background:transparent;border:0;text-decoration:underline;padding:0}@keyframes buildos-launch-in{from{opacity:0}to{opacity:1}}@keyframes buildos-launch-breathe{0%,100%{opacity:1}50%{opacity:.55}}@media (prefers-reduced-motion:reduce){.buildos-launch-pill,.buildos-launch-pill img{animation:none}}`;
 
-/** The Brain Bolt alone, softly fading, shown when there is no saved Today screen to use. */
+/** The Brain Bolt alone, softly fading, shown when there is no saved home screen to use. */
 function renderLaunchScreen({ mode, target }) {
 	const note =
 		mode === 'offline'
@@ -205,7 +212,7 @@ function renderLaunchScreen({ mode, target }) {
 	)});</script></body></html>`;
 }
 
-/** The saved Today screen, frozen, with a small status pill on top. */
+/** The saved home screen, frozen, with a small status pill on top. */
 function renderSnapshot(html, { mode, target, takenAt }) {
 	const pill =
 		mode === 'offline'
@@ -237,7 +244,7 @@ function htmlResponse(body) {
 async function handleAppLaunch(url, now = Date.now()) {
 	const target = launchTarget(url);
 	const snapshot = await readSnapshot(now);
-	if (snapshot && target === TODAY_PATH && isSameLocalDay(snapshot.takenAt, now)) {
+	if (snapshot && target === HOME_PATH && isSameLocalDay(snapshot.takenAt, now)) {
 		const html = await snapshot.response.text();
 		return htmlResponse(
 			renderSnapshot(html, { mode: 'refresh', target, takenAt: snapshot.takenAt })
@@ -249,10 +256,10 @@ async function handleAppLaunch(url, now = Date.now()) {
 async function handleHome(request, now = Date.now()) {
 	const snapshot = await readSnapshot(now);
 	if (!snapshot) return fetch(request);
-	return htmlResponse(renderLaunchScreen({ mode: 'refresh', target: TODAY_PATH }));
+	return htmlResponse(renderLaunchScreen({ mode: 'refresh', target: HOME_PATH }));
 }
 
-async function handleTodayNavigation(event, url) {
+async function handleHomeNavigation(event, url) {
 	let response;
 	try {
 		response = await fetch(event.request);
@@ -272,11 +279,11 @@ async function handleTodayNavigation(event, url) {
 		const copy = response.clone();
 		event.waitUntil(
 			saveSnapshot(copy, url.href).catch((error) =>
-				console.warn('[ServiceWorker] Could not save the Today screen:', error)
+				console.warn('[ServiceWorker] Could not save the home screen:', error)
 			)
 		);
 	} else if (isRedirectResponse(response)) {
-		// Today redirects when the session is gone (→ sign in): forget the saved screen.
+		// Home redirects when the session is gone (→ sign in): forget the saved screen.
 		event.waitUntil(clearSnapshot().catch(() => undefined));
 	}
 	return response;
@@ -326,8 +333,8 @@ self.addEventListener('fetch', (event) => {
 		event.respondWith(handleAppLaunch(url).catch(() => fetch(request)));
 	} else if (kind === 'home') {
 		event.respondWith(handleHome(request).catch(() => fetch(request)));
-	} else if (kind === 'today') {
-		event.respondWith(handleTodayNavigation(event, url));
+	} else if (kind === 'app-home') {
+		event.respondWith(handleHomeNavigation(event, url));
 	}
 });
 
@@ -342,7 +349,7 @@ self.__buildosLaunch = {
 	renderSnapshot,
 	handleAppLaunch,
 	handleHome,
-	handleTodayNavigation,
+	handleHomeNavigation,
 	saveSnapshot,
 	readSnapshot
 };

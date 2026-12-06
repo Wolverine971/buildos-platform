@@ -5,6 +5,7 @@
 // through an untyped view of the admin client and are shaped by
 // `ModelIncidentRow`. Every read of a person's incident is logged by the caller
 // (`logAdminChatContentAccess`, privacy claim K4).
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { error, redirect } from '@sveltejs/kit';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
@@ -51,7 +52,7 @@ type AdminUser = { id: string };
 export async function requireModelIncidentAdmin(locals: App.Locals): Promise<AdminUser> {
 	const { user } = await locals.safeGetSession();
 	if (!user) throw redirect(303, '/auth/login');
-	if (!user.is_admin) throw redirect(303, '/today');
+	if (!user.is_admin) throw redirect(303, APP_HOME_PATH);
 	return { id: user.id };
 }
 

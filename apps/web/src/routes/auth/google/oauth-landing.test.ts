@@ -37,7 +37,7 @@ it('lands a completed legacy Gmail sign-in on a validated local page', async () 
 	};
 	await expect(
 		gmailCallback({ url, request: new Request(url), locals: { supabase } } as any)
-	).rejects.toMatchObject({ location: '/today?auth_success=true' });
+	).rejects.toMatchObject({ location: '/projects?auth_success=true' });
 });
 
 function callbackEvent(path: string) {
@@ -63,7 +63,7 @@ describe('Google OAuth sign-in landing', () => {
 		handleCallbackMock.mockResolvedValue(undefined);
 	});
 
-	// Home is /today for every sign-in path. The OAuth state's own redirect (a Try in BuildOS
+	// Home is /projects for every sign-in path. The OAuth state's own redirect (a Try in BuildOS
 	// launch, an invite) still wins inside the handler; successPath is only the fallback.
 	it('lands Google sign-in on Today when no redirect rides the state', async () => {
 		await loginCallback(callbackEvent('/auth/google/login-callback'));
@@ -72,7 +72,7 @@ describe('Google OAuth sign-in landing', () => {
 			expect.any(URL),
 			expect.objectContaining({
 				redirectPath: '/auth/login',
-				successPath: '/today',
+				successPath: '/projects',
 				isRegistration: false,
 				legalAcceptanceToken: 'legal-token'
 			})
@@ -86,7 +86,7 @@ describe('Google OAuth sign-in landing', () => {
 			expect.any(URL),
 			expect.objectContaining({
 				redirectPath: '/auth/register',
-				successPath: '/today',
+				successPath: '/projects',
 				isRegistration: true,
 				legalAcceptanceToken: 'legal-token'
 			})
@@ -94,7 +94,7 @@ describe('Google OAuth sign-in landing', () => {
 	});
 
 	describe('an expired or replayed attempt (state mismatch)', () => {
-		const LINK = '/today?chat=12345678-1234-4321-9876-123456789abc';
+		const LINK = '/projects?chat=12345678-1234-4321-9876-123456789abc';
 		const stateFor = (redirect: string) =>
 			Buffer.from(JSON.stringify({ nonce: 'n', redirect })).toString('base64url');
 		function mismatchEvent(path: string, state: string | null) {

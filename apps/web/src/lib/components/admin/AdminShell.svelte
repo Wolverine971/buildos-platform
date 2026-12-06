@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/admin/AdminShell.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { page } from '$app/state';
 	import { browser } from '$app/environment';
 	import { onMount } from 'svelte';
@@ -420,7 +421,7 @@
 					</div>
 				{/if}
 				<a
-					href="/today"
+					href={APP_HOME_PATH}
 					class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground shadow-ink transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 					aria-label="Open main app"
 					title="Open main app"

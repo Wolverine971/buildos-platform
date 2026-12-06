@@ -1,4 +1,5 @@
 // apps/web/src/routes/api/auth/login/+server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import type { RequestHandler } from './$types';
 import type { User } from '@supabase/supabase-js';
 import { firstScreenFromProjectCheck } from '$lib/server/first-screen-after-sign-in';
@@ -270,11 +271,11 @@ export const POST: RequestHandler = async ({ request, platform, locals }) => {
 			// Answered here so the login page can route straight to /invites without a second
 			// round trip after sign-in.
 			measure('login.invites', () => checkPendingInvites(supabase, errorLogger, requestId)),
-			// A brand-new person goes straight to setup instead of through Today's redirect.
+			// A brand-new person goes straight to setup instead of through the Workspace's redirect.
 			profileStep.then(({ user, hydrated }) =>
 				hydrated && user && projectCheck
 					? firstScreenFromProjectCheck(user, projectCheck)
-					: ('/today' as const)
+					: APP_HOME_PATH
 			),
 			profileStep.then(({ hydrated }) =>
 				measure('login.security_log', () =>

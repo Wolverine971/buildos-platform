@@ -2,6 +2,7 @@
 //
 // Failed background jobs over a window, grouped by job type, with the
 // "Run again" allow-list already applied to every row.
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirectToLogin } from '$lib/server/auth-redirects';
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
@@ -32,7 +33,7 @@ export const load: PageServerLoad = async ({
 		.single();
 
 	if (!userData || !userData.is_admin) {
-		throw redirect(303, '/today');
+		throw redirect(303, APP_HOME_PATH);
 	}
 
 	setHeaders({ 'cache-control': 'private, no-store' });

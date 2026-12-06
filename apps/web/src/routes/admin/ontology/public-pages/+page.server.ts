@@ -1,4 +1,5 @@
 // apps/web/src/routes/admin/ontology/public-pages/+page.server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirectToLogin } from '$lib/server/auth-redirects';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
@@ -120,7 +121,7 @@ export const load: PageServerLoad = async ({ locals: { safeGetSession, supabase 
 		throw error(500, 'Unable to verify admin access');
 	}
 	if (!dbUser?.is_admin) {
-		throw redirect(303, '/today');
+		throw redirect(303, APP_HOME_PATH);
 	}
 
 	const adminClient = createAdminSupabaseClient();

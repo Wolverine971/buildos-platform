@@ -12,7 +12,10 @@ are inherited. This is application-wiring coverage, not a real database/RLS or m
 ## Current evidence
 
 - The selected-route production build completed.
-- Real login UI reached Today with fixture authentication and survived reload.
+- Real login UI reached Today with fixture authentication and survived reload. (Since
+  2026-12-06 sign-in lands on the Workspace, `/projects`; Today is the top section of its
+  sidebar and `/today` forwards there. The journeys expect `/projects` now but have not been
+  re-run.)
 - The task-edit journey is failing, so the suite does not pass.
 - Project editing, invite acceptance, chat send/stop/reopen, and mobile geometry are unfinished.
 
@@ -20,8 +23,9 @@ are inherited. This is application-wiring coverage, not a real database/RLS or m
 
 1. Include the task-full, voice-note cleanup and Agent Run summary routes in the build;
    implement their fixture reads, including the task's project relation.
-2. Correct the task journey: the Today action opens a reader; use **Edit details**, then the
-   modal's **Save** button. Verify persistence after reload and assert fixture/browser errors.
+2. Rebuild the task journey from the Workspace: a task in the sidebar's Today section opens its
+   project card with the task in the reader; use **Edit details**, then the modal's **Save**
+   button. The fixture must also answer what `/projects` loads (tiles, Workspace, the day). Verify persistence after reload and assert fixture/browser errors.
 3. Add project editing and invite acceptance journeys with persisted fixture state.
 4. Script the current worker admission/reconciliation/cancellation protocol for chat;
    the retired streaming endpoint must not be used as the test seam.

@@ -27,7 +27,7 @@ describe('/sms/monitoring page server', () => {
 				},
 				url: new URL('https://build-os.com/sms/monitoring')
 			} as any)
-		).rejects.toMatchObject({ status: 303, location: '/today' });
+		).rejects.toMatchObject({ status: 303, location: '/projects' });
 	});
 
 	it('loads for admin users', async () => {

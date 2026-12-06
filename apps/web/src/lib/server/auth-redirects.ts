@@ -1,4 +1,5 @@
 // apps/web/src/lib/server/auth-redirects.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirect } from '@sveltejs/kit';
 import { normalizeRedirectPath } from '$lib/utils/auth-redirect';
 
@@ -39,7 +40,7 @@ export function postLoginRedirectPath(candidate: string | null | undefined): str
 
 /** Where `/auth/login` and `/auth/register` send someone who is already signed in. */
 export function signedInRedirectTarget(url: URL): string {
-	return postLoginRedirectPath(url.searchParams.get('redirect')) ?? '/today';
+	return postLoginRedirectPath(url.searchParams.get('redirect')) ?? APP_HOME_PATH;
 }
 
 /**

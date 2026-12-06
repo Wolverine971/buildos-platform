@@ -1,4 +1,5 @@
 // apps/web/src/routes/auth/google/register-callback/+page.server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { GoogleOAuthHandler } from '$lib/utils/google-oauth';
@@ -54,7 +55,7 @@ export const load: PageServerLoad = async ({ url, request, platform, locals, coo
 
 	return handler.handleCallback(url, {
 		redirectPath: '/auth/register',
-		successPath: '/today',
+		successPath: APP_HOME_PATH,
 		isRegistration: true,
 		legalAcceptanceToken
 	});

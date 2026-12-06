@@ -1,19 +1,21 @@
 // apps/web/src/lib/components/workspace/workspace-sidebar.svelte.ts
 //
-// Which sections of the /projects sidebar are open (Unsorted, Recent activity, Recent chats).
+// Which sections of the /projects sidebar are open (Today, Unsorted, Recent chats).
 // The icon strip and the panel share one of these, so a click on an icon opens its section.
-// Remembered per browser; Unsorted starts open, the other two start folded to one line.
+// Remembered per browser; Today and Unsorted start open, Recent chats starts folded to one line.
 
-export type SidebarSection = 'unsorted' | 'activity' | 'chats';
+export type SidebarSection = 'today' | 'unsorted' | 'chats';
 
-export const SIDEBAR_SECTIONS: readonly SidebarSection[] = ['unsorted', 'activity', 'chats'];
+export const SIDEBAR_SECTIONS: readonly SidebarSection[] = ['today', 'unsorted', 'chats'];
 
-const KEY = 'projects-sidebar-sections';
+// v2: Today joined and Recent activity left (it became Today's "Earlier"), so choices saved
+// for the old three sections don't apply.
+const KEY = 'projects-sidebar-sections-v2';
 
 export function createSidebarSections() {
 	const open = $state<Record<SidebarSection, boolean>>({
+		today: true,
 		unsorted: true,
-		activity: false,
 		chats: false
 	});
 

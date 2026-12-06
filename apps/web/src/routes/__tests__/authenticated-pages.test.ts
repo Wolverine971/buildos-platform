@@ -12,6 +12,9 @@ const mockEnsureActorId = vi.fn();
 const mockEnsureWorkspaceProjectId = vi.fn();
 const mockFetchProjectSummaries = vi.fn();
 const mockLoadWorkspaceHome = vi.fn();
+const mockSendNewPersonToSetup = vi.fn();
+const mockLoadWorkspaceToday = vi.fn();
+const mockResolveChangesSince = vi.fn();
 
 vi.mock('$lib/services/dashboard/user-dashboard-analytics.service', () => ({
 	getUserDashboardAnalytics: mockGetUserDashboardAnalytics
@@ -25,6 +28,16 @@ vi.mock('$lib/services/ontology/ontology-projects.service', () => ({
 	ensureActorId: mockEnsureActorId,
 	ensureWorkspaceProjectId: mockEnsureWorkspaceProjectId,
 	fetchProjectSummaries: mockFetchProjectSummaries
+}));
+
+// The Workspace is home: it sends brand-new people to setup and streams the day (both have
+// their own tests; here they only need to be asked).
+vi.mock('$lib/server/new-person-gate', () => ({
+	sendNewPersonToSetup: mockSendNewPersonToSetup
+}));
+vi.mock('$lib/server/workspace-today', () => ({
+	loadWorkspaceToday: mockLoadWorkspaceToday,
+	resolveChangesSince: mockResolveChangesSince
 }));
 
 vi.mock('$lib/server/workspace/workspace.service', () => ({
@@ -70,6 +83,9 @@ describe('Authenticated Pages', () => {
 		mockEnsureActorId.mockResolvedValue('actor-1');
 		mockEnsureWorkspaceProjectId.mockResolvedValue('workspace-1');
 		mockLoadWorkspaceHome.mockResolvedValue(emptyWorkspace);
+		mockSendNewPersonToSetup.mockResolvedValue(undefined);
+		mockResolveChangesSince.mockReturnValue('2026-12-06T05:00:00.000Z');
+		mockLoadWorkspaceToday.mockResolvedValue({ feed: { date: '2026-12-06' } });
 		mockFetchProjectSummaries.mockResolvedValue([{ id: 'proj-1', name: 'Test project' }]);
 		mockLoadBlogPosts.mockResolvedValue([
 			{ slug: 'how-buildos-works', title: 'How BuildOS Works' },
@@ -111,7 +127,7 @@ describe('Authenticated Pages', () => {
 			});
 		});
 
-		it('sends a returning user with projects to /today even when onboarding is unset', async () => {
+		it('sends a returning user with projects to /projects even when onboarding is unset', async () => {
 			const { load } = await import('../+page.server');
 
 			await expect(
@@ -124,11 +140,11 @@ describe('Authenticated Pages', () => {
 				} as any)
 			).rejects.toMatchObject({
 				status: 303,
-				location: '/today?open=agent-chat'
+				location: '/projects?open=agent-chat'
 			});
 		});
 
-		it('redirects a completed user to /today, preserving the query string', async () => {
+		it('redirects a completed user to /projects, preserving the query string', async () => {
 			const { load } = await import('../+page.server');
 
 			await expect(
@@ -145,7 +161,7 @@ describe('Authenticated Pages', () => {
 				} as any)
 			).rejects.toMatchObject({
 				status: 303,
-				location: '/today?open=agent-chat'
+				location: '/projects?open=agent-chat'
 			});
 		});
 	});
@@ -154,6 +170,8 @@ describe('Authenticated Pages', () => {
 		it('returns actorId, projectCount, and streamed projects', async () => {
 			const { load } = await import('../projects/+page.server');
 			const depends = vi.fn();
+			const cookies = { get: vi.fn(), set: vi.fn() };
+			const untrack = <T>(fn: () => T) => fn();
 			const countQuery = createCountQuery(3);
 			const supabase = {
 				from: vi.fn((table: string) => {
@@ -171,11 +189,27 @@ describe('Authenticated Pages', () => {
 					serverTiming: null
 				},
 				depends,
-				url: new URL('https://build-os.com/projects')
+				cookies,
+				untrack,
+				url: new URL('https://build-os.com/projects?activated_project=proj-1')
 			} as any);
 			if (!result) throw new Error('Expected authenticated projects page data');
 
 			expect(depends).toHaveBeenCalledWith('ontology:projects');
+			// Home's two extra jobs: the setup check, then the day streamed for the sidebar.
+			expect(mockSendNewPersonToSetup).toHaveBeenCalledWith(
+				expect.objectContaining({ supabase, user: mockUser, cookies, untrack })
+			);
+			expect(depends).toHaveBeenCalledWith('today:feed');
+			expect(mockLoadWorkspaceToday).toHaveBeenCalledWith(
+				expect.objectContaining({
+					supabase,
+					user: mockUser,
+					changesSince: '2026-12-06T05:00:00.000Z'
+				})
+			);
+			expect(await result.today).toEqual({ feed: { date: '2026-12-06' } });
+			expect(result.activatedProjectId).toBe('proj-1');
 			expect(result.actorId).toBe('actor-1');
 			expect(result.projectCount).toBe(3);
 			expect(countQuery.eq).toHaveBeenCalledWith('onto_projects.kind', 'project');

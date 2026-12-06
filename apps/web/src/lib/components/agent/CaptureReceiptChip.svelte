@@ -6,6 +6,7 @@
 	the knowledge graph ("2 details about Sam Lee"), undone by the same Undo.
 -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { Check, LoaderCircle, RotateCcw } from '$lib/icons/lucide';
 	import {
 		type CaptureReceipt,
@@ -113,7 +114,7 @@
 			{/if}
 			{#if reviewCount > 0}
 				{#if savedDocs || knowledge}<span aria-hidden="true">·</span>{/if}
-				<a class="underline-offset-2 hover:underline" href="/today"
+				<a class="underline-offset-2 hover:underline" href={APP_HOME_PATH}
 					>{reviewCount === 1 ? '1 change' : `${reviewCount} changes`} to review</a
 				>
 			{/if}

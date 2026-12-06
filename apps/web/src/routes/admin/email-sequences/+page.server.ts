@@ -1,4 +1,5 @@
 // apps/web/src/routes/admin/email-sequences/+page.server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirectToLogin } from '$lib/server/auth-redirects';
 import { dev } from '$app/environment';
 import { PUBLIC_APP_URL } from '$env/static/public';
@@ -372,14 +373,16 @@ function buildWelcomeCopyOptions(
 			step: 'email_1',
 			variantKey: 'start_project',
 			label: 'Start a project',
-			description: 'They have no project yet: "What are you working on?" Day 0, or later if still none.',
+			description:
+				'They have no project yet: "What are you working on?" Day 0, or later if still none.',
 			state: createPreviewState()
 		},
 		{
 			step: 'email_1',
 			variantKey: 'joined_project',
 			label: 'Invited friend: you are in',
-			description: "Day 0 for someone invited into another person's project. Shows the invite as a picture.",
+			description:
+				"Day 0 for someone invited into another person's project. Shows the invite as a picture.",
 			state: createPreviewState({
 				joinedProjectId: '00000000-0000-4000-8000-000000000001',
 				joinedProjectName: 'Spring Launch',
@@ -734,7 +737,7 @@ export const load: PageServerLoad = async ({ url, locals: { safeGetSession, supa
 		if (admin.status === 401) {
 			redirectToLogin(url);
 		}
-		throw redirect(303, '/today');
+		throw redirect(303, APP_HOME_PATH);
 	}
 
 	const selectedSequenceKey = normalizeSequenceKey(url.searchParams.get('sequence'));

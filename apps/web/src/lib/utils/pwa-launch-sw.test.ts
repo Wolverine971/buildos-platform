@@ -106,7 +106,7 @@ function cssFetch(): Fetch {
 async function seedSnapshot(launch: any, takenAt: number) {
 	const saved = await launch.saveSnapshot(
 		new Response(htmlPage(), { headers: { 'content-type': 'text/html' } }),
-		`${ORIGIN}/today`,
+		`${ORIGIN}/projects`,
 		takenAt
 	);
 	expect(saved).toBe(true);
@@ -126,31 +126,42 @@ describe('service worker launch', () => {
 		expect(launch.SNAPSHOT_KEY).toBe(LAUNCH_SNAPSHOT_KEY);
 	});
 
-	it('only treats the home-screen start URL, bare /, and Today as launch-relevant', () => {
+	it('only treats the home-screen start URL, bare /, and the Workspace as launch-relevant', () => {
 		const { launch } = loadWorker();
 		const kind = (path: string, origin = ORIGIN) =>
 			launch.classifyNavigation(new URL(path, origin));
-		expect(kind('/today?source=pwa')).toBe('app-launch');
+		expect(kind('/projects?source=pwa')).toBe('app-launch');
 		expect(kind('/')).toBe('home');
 		expect(kind('/?action=braindump')).toBeNull();
-		expect(kind('/today')).toBe('today');
-		expect(kind('/today?activated_project=1')).toBe('today');
-		expect(kind('/projects')).toBeNull();
-		expect(kind('/today?source=pwa', 'https://evil.example')).toBeNull();
+		expect(kind('/projects')).toBe('app-home');
+		expect(kind('/projects?activated_project=1')).toBe('app-home');
+		// A project's own address is not home, and neither is the old Today page.
+		expect(kind('/projects/abc')).toBeNull();
+		expect(kind('/history')).toBeNull();
+		expect(kind('/today')).toBeNull();
+		expect(kind('/projects?source=pwa', 'https://evil.example')).toBeNull();
+	});
+
+	it('still launches apps installed while Today was home, into the Workspace', () => {
+		const { launch } = loadWorker();
+		const url = new URL(`${ORIGIN}/today?source=pwa&open=agent-chat`);
+		expect(launch.classifyNavigation(url)).toBe('app-launch');
+		expect(launch.launchTarget(url)).toBe('/projects?open=agent-chat');
+		expect(launch.launchTarget(new URL(`${ORIGIN}/today?source=pwa`))).toBe('/projects');
 	});
 
 	it('drops only the launch marker from the destination', () => {
 		const { launch } = loadWorker();
-		expect(launch.launchTarget(new URL(`${ORIGIN}/today?source=pwa`))).toBe('/today');
+		expect(launch.launchTarget(new URL(`${ORIGIN}/projects?source=pwa`))).toBe('/projects');
 		expect(
-			launch.launchTarget(new URL(`${ORIGIN}/today?source=pwa&open=agent-chat&skill=x`))
-		).toBe('/today?open=agent-chat&skill=x');
+			launch.launchTarget(new URL(`${ORIGIN}/projects?source=pwa&open=agent-chat&skill=x`))
+		).toBe('/projects?open=agent-chat&skill=x');
 	});
 
-	it('freezes Today into a self-contained page: CSS inlined and rebased, scripts removed', async () => {
+	it('freezes the home page into a self-contained page: CSS inlined and rebased, scripts removed', async () => {
 		const fetchImpl = cssFetch();
 		const { launch } = loadWorker(fetchImpl);
-		const prepared = await launch.prepareSnapshotHtml(htmlPage(), `${ORIGIN}/today`);
+		const prepared = await launch.prepareSnapshotHtml(htmlPage(), `${ORIGIN}/projects`);
 
 		expect(fetchImpl).toHaveBeenCalledWith(
 			`${ORIGIN}/_app/immutable/assets/0.abc.css`,
@@ -167,45 +178,48 @@ describe('service worker launch', () => {
 
 	it('keeps the previous saved screen when a stylesheet cannot be read', async () => {
 		const { launch } = loadWorker(vi.fn(async () => new Response('gone', { status: 404 })));
-		expect(await launch.prepareSnapshotHtml(htmlPage(), `${ORIGIN}/today`)).toBeNull();
+		expect(await launch.prepareSnapshotHtml(htmlPage(), `${ORIGIN}/projects`)).toBeNull();
 	});
 
 	it('opens to the breathing Brain Bolt when nothing is saved yet', async () => {
 		const { launch } = loadWorker(cssFetch());
-		const response = await launch.handleAppLaunch(new URL(`${ORIGIN}/today?source=pwa`), NOON);
+		const response = await launch.handleAppLaunch(
+			new URL(`${ORIGIN}/projects?source=pwa`),
+			NOON
+		);
 		const html = await response.text();
 
 		expect(response.headers.get('content-type')).toContain('text/html');
 		expect(html).toContain('src="/launch/brain-bolt.webp"');
-		expect(html).toContain('"target":"/today"');
+		expect(html).toContain('"target":"/projects"');
 		expect(html).toContain('"mode":"refresh"');
 		expect(html).toContain('@view-transition');
 		expectScriptsParse(html);
 	});
 
-	it('opens to the saved Today screen when it is from today, then refreshes', async () => {
+	it('opens to the saved home screen when it is from today, then refreshes', async () => {
 		const { launch } = loadWorker(cssFetch());
 		await seedSnapshot(launch, NOON - 60 * 60 * 1000);
 
 		const html = await (
-			await launch.handleAppLaunch(new URL(`${ORIGIN}/today?source=pwa`), NOON)
+			await launch.handleAppLaunch(new URL(`${ORIGIN}/projects?source=pwa`), NOON)
 		).text();
 
 		expect(html).toContain('Today: Ship the launch screen');
 		expect(html).toContain('Updating');
 		expect(html).toContain('data-buildos-launch="refresh"');
-		expect(html).toContain('"target":"/today"');
+		expect(html).toContain('"target":"/projects"');
 		// Theme is decided before the inlined CSS so dark mode never flashes light.
 		expect(html.indexOf('mode-watcher-mode')).toBeLessThan(html.indexOf('<style>body{'));
 		expectScriptsParse(html);
 	});
 
-	it("never shows yesterday's Today; the Brain Bolt covers the first open of the day", async () => {
+	it("never shows yesterday's saved screen; the Brain Bolt covers the first open of the day", async () => {
 		const { launch } = loadWorker(cssFetch());
 		await seedSnapshot(launch, YESTERDAY);
 
 		const html = await (
-			await launch.handleAppLaunch(new URL(`${ORIGIN}/today?source=pwa`), NOON)
+			await launch.handleAppLaunch(new URL(`${ORIGIN}/projects?source=pwa`), NOON)
 		).text();
 		expect(html).not.toContain('Ship the launch screen');
 		expect(html).toContain('brain-bolt.webp');
@@ -217,12 +231,12 @@ describe('service worker launch', () => {
 
 		const html = await (
 			await launch.handleAppLaunch(
-				new URL(`${ORIGIN}/today?source=pwa&open=agent-chat`),
+				new URL(`${ORIGIN}/projects?source=pwa&open=agent-chat`),
 				NOON
 			)
 		).text();
 		expect(html).not.toContain('Ship the launch screen');
-		expect(html).toContain('"target":"/today?open=agent-chat"');
+		expect(html).toContain('"target":"/projects?open=agent-chat"');
 	});
 
 	it('leaves the homepage alone for signed-out visitors and skips the redirect for signed-in ones', async () => {
@@ -240,10 +254,10 @@ describe('service worker launch', () => {
 		await seedSnapshot(launch, YESTERDAY);
 		const html = await (await launch.handleHome(request, NOON)).text();
 		expect(html).toContain('brain-bolt.webp');
-		expect(html).toContain('"target":"/today"');
+		expect(html).toContain('"target":"/projects"');
 	});
 
-	it('saves each fresh Today page for the next launch', async () => {
+	it('saves each fresh home page for the next launch', async () => {
 		const page = new Response(htmlPage(), {
 			status: 200,
 			headers: { 'content-type': 'text/html; charset=utf-8' }
@@ -253,9 +267,9 @@ describe('service worker launch', () => {
 			typeof input === 'string' ? new Response(CSS) : page
 		);
 		const { launch, caches } = loadWorker(fetchImpl as Fetch);
-		const { event, settle } = fetchEvent(`${ORIGIN}/today`);
+		const { event, settle } = fetchEvent(`${ORIGIN}/projects`);
 
-		const response = await launch.handleTodayNavigation(event, new URL(`${ORIGIN}/today`));
+		const response = await launch.handleHomeNavigation(event, new URL(`${ORIGIN}/projects`));
 		await settle();
 
 		expect(response).toBe(page);
@@ -265,25 +279,25 @@ describe('service worker launch', () => {
 		expect(Number(saved!.headers.get('x-buildos-snapshot-at'))).toBeGreaterThan(0);
 	});
 
-	it('forgets the saved screen when Today redirects (signed out)', async () => {
+	it('forgets the saved screen when home redirects (signed out)', async () => {
 		const { launch, caches } = loadWorker(cssFetch());
 		await seedSnapshot(launch, NOON);
 
 		const redirect = new Response(null, { status: 303, headers: { location: '/auth/login' } });
 		const worker = loadWorker(vi.fn(async () => redirect) as Fetch);
 		worker.caches.store.set(LAUNCH_CACHE_NAME, caches.store.get(LAUNCH_CACHE_NAME)!);
-		const { event, settle } = fetchEvent(`${ORIGIN}/today`);
+		const { event, settle } = fetchEvent(`${ORIGIN}/projects`);
 
-		expect(await worker.launch.handleTodayNavigation(event, new URL(`${ORIGIN}/today`))).toBe(
+		expect(await worker.launch.handleHomeNavigation(event, new URL(`${ORIGIN}/projects`))).toBe(
 			redirect
 		);
 		await settle();
 		expect(worker.caches.store.get(LAUNCH_CACHE_NAME)?.has(LAUNCH_SNAPSHOT_KEY)).toBe(false);
 	});
 
-	it('shows the last Today read-only with Retry when the phone is offline', async () => {
+	it('shows the last saved screen read-only with Retry when the phone is offline', async () => {
 		const seeded = loadWorker(cssFetch());
-		// handleTodayNavigation reads the real clock and drops saved screens over 30 days old,
+		// handleHomeNavigation reads the real clock and drops saved screens over 30 days old,
 		// so a fixed date here stopped working a month later (it failed from 2026-11-16).
 		await seedSnapshot(seeded.launch, Date.now() - 24 * 60 * 60 * 1000);
 		const offline = loadWorker(
@@ -292,10 +306,10 @@ describe('service worker launch', () => {
 			}) as Fetch
 		);
 		offline.caches.store.set(LAUNCH_CACHE_NAME, seeded.caches.store.get(LAUNCH_CACHE_NAME)!);
-		const { event } = fetchEvent(`${ORIGIN}/today`);
+		const { event } = fetchEvent(`${ORIGIN}/projects`);
 
 		const html = await (
-			await offline.launch.handleTodayNavigation(event, new URL(`${ORIGIN}/today`))
+			await offline.launch.handleHomeNavigation(event, new URL(`${ORIGIN}/projects`))
 		).text();
 		expect(html).toContain('Ship the launch screen');
 		expect(html).toContain('Offline');
@@ -310,9 +324,9 @@ describe('service worker launch', () => {
 				throw new TypeError('Load failed');
 			}) as Fetch
 		);
-		const { event } = fetchEvent(`${ORIGIN}/today`);
+		const { event } = fetchEvent(`${ORIGIN}/projects`);
 		const html = await (
-			await launch.handleTodayNavigation(event, new URL(`${ORIGIN}/today`))
+			await launch.handleHomeNavigation(event, new URL(`${ORIGIN}/projects`))
 		).text();
 		expect(html).toContain("You're offline.");
 		expect(html).toContain('Try again');
@@ -326,12 +340,15 @@ describe('service worker launch', () => {
 			return event.respondWith.mock.calls.length > 0;
 		};
 
+		expect(handle(`${ORIGIN}/projects?source=pwa`)).toBe(true);
+		expect(handle(`${ORIGIN}/projects`)).toBe(true);
+		// Apps installed while Today was home still open this address.
 		expect(handle(`${ORIGIN}/today?source=pwa`)).toBe(true);
-		expect(handle(`${ORIGIN}/today`)).toBe(true);
 		expect(handle(`${ORIGIN}/launch/brain-bolt.webp`, { mode: 'no-cors' })).toBe(true);
-		expect(handle(`${ORIGIN}/projects`)).toBe(false);
-		expect(handle(`${ORIGIN}/api/today`, { mode: 'cors' })).toBe(false);
-		expect(handle(`${ORIGIN}/today`, { method: 'POST' })).toBe(false);
+		expect(handle(`${ORIGIN}/history`)).toBe(false);
+		expect(handle(`${ORIGIN}/today`)).toBe(false);
+		expect(handle(`${ORIGIN}/api/projects`, { mode: 'cors' })).toBe(false);
+		expect(handle(`${ORIGIN}/projects`, { method: 'POST' })).toBe(false);
 		expect(handle(`${ORIGIN}/_app/immutable/assets/0.css`, { mode: 'no-cors' })).toBe(false);
 	});
 });

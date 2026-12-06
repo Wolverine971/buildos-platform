@@ -1,4 +1,5 @@
 // apps/web/src/lib/utils/google-oauth.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirect } from '@sveltejs/kit';
 import { PRIVATE_GOOGLE_CLIENT_ID, PRIVATE_GOOGLE_CLIENT_SECRET } from '$env/static/private';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -396,7 +397,7 @@ export class GoogleOAuthHandler {
 		const launchSkillId = launchSkillIdFromRedirect(stateRedirect);
 		const flow = config.isRegistration ? 'register' : 'login';
 		// A failed attempt goes back to the sign-in screen with the link it started from, so a
-		// retry still lands on that page (and its `?chat=`), not on /today.
+		// retry still lands on that page (and its `?chat=`), not on the Workspace.
 		const retryPath = (path: string) => withPostLoginRedirect(path, stateRedirect);
 
 		console.log(`Google ${flow} callback received:`, {
@@ -687,9 +688,9 @@ export class GoogleOAuthHandler {
 		}
 
 		// Step 5: Build and execute redirect. Without a more specific destination, a brand-new
-		// person goes straight to setup instead of loading Today only to be redirected there.
+		// person goes straight to setup instead of loading the Workspace only to be redirected there.
 		const successPath =
-			!stateRedirect && !pendingInviteRedirect && config.successPath === '/today'
+			!stateRedirect && !pendingInviteRedirect && config.successPath === APP_HOME_PATH
 				? await firstScreenAfterSignIn(this.supabase, authResult.user)
 				: config.successPath;
 		const redirectUrl = new URL(

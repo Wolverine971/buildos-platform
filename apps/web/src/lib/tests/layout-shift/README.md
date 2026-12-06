@@ -3,9 +3,10 @@
 # Layout-shift harness
 
 Catches the "I changed something and the page jumped / closed / reloaded" class of bug
-on every surface that has the item reader: the Projects card (`/projects`), the project
-page (`/projects/[id]`) and Today (`/today`), plus History (`/history`) and the chat
-modal opened over each of them.
+on every surface that has the item reader: the Projects card (`/projects`) and the project
+page (`/projects/[id]`), plus History (`/history`) and the chat modal opened over each of
+them. (Today was a surface until 2026-12-06; it is now a section of the Workspace sidebar,
+and a task opened from it lands in the Projects card.)
 
 ```bash
 pnpm --filter @buildos/web dev                  # a BuildOS dev server
@@ -17,8 +18,7 @@ Free: no model calls. Takes about two minutes.
 ## What it does
 
 1. Signs in as the dedicated test user (`AGENTIC_TEST_USER_*` in `apps/web/.env`), never
-   a real account, and seeds one throwaway project (`LSH · …`, eight tasks with due dates
-   so they also show on Today). The project is deleted afterwards; leftovers older than
+   a real account, and seeds one throwaway project (`LSH · …`, eight tasks with due dates). The project is deleted afterwards; leftovers older than
    six hours are swept on the next run. Seeding fires the task triggers that queue background
    jobs (entity extraction, embeddings); the harness drops those pending jobs right after the
    seed, before a worker claims them.
@@ -45,12 +45,12 @@ session saved a file). Rerun.
 
 ## Options
 
-| Variable                | Default                 |                                                                    |
-| ----------------------- | ----------------------- | ------------------------------------------------------------------ |
-| `LAYOUT_SHIFT_BASE_URL` | `http://localhost:5173` | Must be BuildOS; the run refuses another app.                      |
-| `LAYOUT_SHIFT_SURFACES` | all                     | Comma list matched against surface names, e.g. `today`, `history`. |
-| `LAYOUT_SHIFT_STRICT`   | `1`                     | `0` writes the report without failing the test.                    |
-| `LAYOUT_SHIFT_HEADED`   | `0`                     | `1` shows the browser.                                             |
+| Variable                | Default                 |                                                                       |
+| ----------------------- | ----------------------- | --------------------------------------------------------------------- |
+| `LAYOUT_SHIFT_BASE_URL` | `http://localhost:5173` | Must be BuildOS; the run refuses another app.                         |
+| `LAYOUT_SHIFT_SURFACES` | all                     | Comma list matched against surface names, e.g. `projects`, `history`. |
+| `LAYOUT_SHIFT_STRICT`   | `1`                     | `0` writes the report without failing the test.                       |
+| `LAYOUT_SHIFT_HEADED`   | `0`                     | `1` shows the browser.                                                |
 
 The browser is Playwright's Chromium when it is downloaded, otherwise the installed
 Chrome with a fresh temporary profile.

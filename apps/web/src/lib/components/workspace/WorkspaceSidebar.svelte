@@ -1,12 +1,13 @@
 <!-- apps/web/src/lib/components/workspace/WorkspaceSidebar.svelte -->
 <!--
-	The /projects sidebar on wide screens: Unsorted, Recent activity and Recent chats, each a
-	section that opens and folds with a click. A folded section still shows its newest line, so
-	the sidebar reads at a glance without opening anything.
+	The /projects sidebar on wide screens: Today, Unsorted and Recent chats, each a section
+	that opens and folds with a click. A folded section still shows one line (what's next
+	today, the newest unsorted item, the latest chat), so the sidebar reads at a glance
+	without opening anything.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { ChevronRight, History, Inbox, MessageSquare } from '$lib/icons/lucide';
+	import { ChevronRight, Inbox, MessageSquare, Sun } from '$lib/icons/lucide';
 	import RecentActivityPanels from '$lib/components/dashboard/RecentActivityPanels.svelte';
 	import { getDashboardChatPresentation } from '$lib/components/dashboard/dashboard-presentation';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
@@ -15,31 +16,31 @@
 
 	let {
 		sections,
+		todayDate,
+		todayNext,
 		unsortedCount,
 		unsortedNewest,
 		recent,
+		todayBody,
 		unsorted
 	}: {
 		sections: SidebarSections;
+		/** "Sun, Dec 6", beside the Today name; null while the day is loading. */
+		todayDate: string | null;
+		/** What's next today, shown when the section is folded; null while loading. */
+		todayNext: string | null;
 		/** null while the Workspace is loading. */
 		unsortedCount: number | null;
 		/** Title of the newest unsorted item, shown when the section is folded. */
 		unsortedNewest: string | null;
 		/** null while the page's streamed analytics are on their way. */
 		recent: UserDashboardAnalytics['recent'] | null;
+		/** The day as one timeline. */
+		todayBody: Snippet;
 		/** The Unsorted list itself. */
 		unsorted: Snippet;
 	} = $props();
 
-	const latestActivity = $derived.by(() => {
-		if (!recent) return null;
-		const all = [
-			...recent.tasks.map((t) => ({ title: t.title, at: t.updated_at })),
-			...recent.documents.map((d) => ({ title: d.title, at: d.updated_at })),
-			...recent.goals.map((g) => ({ title: g.name, at: g.updated_at }))
-		];
-		return all.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
-	});
 	const latestChat = $derived.by(() => {
 		const session = recent?.chatSessions[0];
 		return session
@@ -89,6 +90,15 @@
 {/snippet}
 
 <nav class="sidebar" aria-label="Workspace sidebar">
+	<section class="section" data-side-section="today">
+		{@render header('today', 'Today', Sun, todayDate, todayNext, null)}
+		{#if sections.isOpen('today')}
+			<div id="side-body-today" class="body">
+				{@render todayBody()}
+			</div>
+		{/if}
+	</section>
+
 	<section class="section" data-side-section="unsorted">
 		{@render header(
 			'unsorted',
@@ -101,24 +111,6 @@
 		{#if sections.isOpen('unsorted')}
 			<div id="side-body-unsorted" class="body">
 				{@render unsorted()}
-			</div>
-		{/if}
-	</section>
-
-	<section class="section" data-side-section="activity">
-		{@render header(
-			'activity',
-			'Recent activity',
-			History,
-			null,
-			recent ? (latestActivity?.title ?? 'Nothing yet') : null,
-			latestActivity ? ago(latestActivity.at) : null
-		)}
-		{#if sections.isOpen('activity')}
-			<div id="side-body-activity" class="body">
-				<ErrorBoundary area="sidebar-recent-activity">
-					<RecentActivityPanels {recent} only="activity" />
-				</ErrorBoundary>
 			</div>
 		{/if}
 	</section>

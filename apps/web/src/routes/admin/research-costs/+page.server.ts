@@ -2,6 +2,7 @@
 //
 // What "Find more" research costs: per lookup, per day, people against companies, searches
 // against model calls, and what a month would cost at the current pace.
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirectToLogin } from '$lib/server/auth-redirects';
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
@@ -31,7 +32,7 @@ export const load: PageServerLoad = async ({
 		.single();
 
 	if (!userData || !userData.is_admin) {
-		throw redirect(303, '/today');
+		throw redirect(303, APP_HOME_PATH);
 	}
 
 	setHeaders({ 'cache-control': 'private, no-store' });

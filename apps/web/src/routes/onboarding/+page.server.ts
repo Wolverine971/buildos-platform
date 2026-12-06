@@ -1,4 +1,5 @@
 // apps/web/src/routes/onboarding/+page.server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirectToLogin } from '$lib/server/auth-redirects';
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
@@ -68,7 +69,10 @@ export const load: PageServerLoad = async ({
 	// safeGetSession returns the freshly loaded public profile, including saved milestones.
 	if (user.onboarding_completed_at) {
 		// Finished setup already: an invite they just accepted opens the project itself.
-		throw redirect(303, joinedParam ? projectArrivalHref(joinedParam) : `/today${url.search}`);
+		throw redirect(
+			303,
+			joinedParam ? projectArrivalHref(joinedParam) : `${APP_HOME_PATH}${url.search}`
+		);
 	}
 
 	// Load any existing projects so the capture step can preview them.
@@ -91,7 +95,11 @@ export const load: PageServerLoad = async ({
 		const pick = joined.find((p) => p.id === joinedParam) ?? joined[0];
 		if (pick) {
 			const [{ data: owner }, { data: membership }] = await Promise.all([
-				supabase.from('onto_actors').select('name').eq('id', pick.owner_actor_id!).maybeSingle(),
+				supabase
+					.from('onto_actors')
+					.select('name')
+					.eq('id', pick.owner_actor_id!)
+					.maybeSingle(),
 				supabase
 					.from('onto_project_members')
 					.select('agent_access')

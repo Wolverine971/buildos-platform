@@ -212,7 +212,7 @@ interface Surface {
 
 const FIRST = OPEN_TASKS[0].title;
 
-/** Click the task's row in the list column (Today's hero card repeats the title above it). */
+/** Click the task's row in the list column. */
 async function openFromList(page: Page, title: string) {
 	await page.locator('.panes .list-col').getByText(title, { exact: true }).last().click();
 	await reader(page).locator('.head').waitFor({ state: 'visible', timeout: 15_000 });
@@ -265,16 +265,6 @@ const SURFACES: Surface[] = [
 					{ timeout: 30_000, interval: 500 }
 				)
 				.toBe('true');
-			await page.getByText(FIRST, { exact: true }).first().waitFor({ timeout: 30_000 });
-			await settle(page);
-			await openFromList(page, FIRST);
-		}
-	},
-	{
-		name: 'today (/today)',
-		open: async (page) => {
-			await page.goto(`${BASE}/today`, { timeout: 90_000 });
-			await dismissConsent(page);
 			await page.getByText(FIRST, { exact: true }).first().waitFor({ timeout: 30_000 });
 			await settle(page);
 			await openFromList(page, FIRST);

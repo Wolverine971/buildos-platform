@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 //
 // SvelteKit hands a page a new `data` object whenever any load re-runs, the root layout's
-// included (declining an invite in the Today row does that). The page's own loads did not
+// included (declining an invite in the Workspace header does that). The page's own loads did not
 // re-run then: `data.projects` and `data.workspace` are the same, already-answered promises.
 // The page must not treat that as fresh data: doing so put the first load's list back over
 // every change made since, and asked the server to auto-file the same notes again.
@@ -30,8 +30,12 @@ vi.mock('$app/state', () => ({
 	navigating: { to: null }
 }));
 
-vi.mock('$lib/components/dashboard/TodayRow.svelte', async () => ({
-	default: (await import('./__fixtures__/TodayRowStub.svelte')).default
+vi.mock('$lib/components/dashboard/TodayWindows.svelte', async () => ({
+	default: (await import('./__fixtures__/TodayWindowsStub.svelte')).default
+}));
+// Opening the Workspace starts today's brief; not what these tests are about.
+vi.mock('$lib/services/ensure-today-brief', () => ({
+	ensureTodaysBrief: vi.fn(async () => null)
 }));
 
 const WORKSPACE_ID = '11111111-1111-4111-8111-111111111111';
@@ -107,6 +111,36 @@ function tileProject() {
 	};
 }
 
+/** The day as the page streams it, with `overdueCount` overdue tasks and nothing else on. */
+function dayData(overdueCount: number) {
+	return {
+		feed: {
+			date: '2026-11-19',
+			timezone: 'UTC',
+			dayStart: '2026-11-19T00:00:00.000Z',
+			dayEnd: '2026-11-20T00:00:00.000Z',
+			events: [],
+			twoWeeks: {
+				start: '2026-11-15',
+				startAt: '2026-11-15T00:00:00.000Z',
+				endAt: '2026-11-29T00:00:00.000Z',
+				items: []
+			},
+			tasks: [],
+			overdueCount,
+			degradedSections: [],
+			projectNames: {},
+			projects: []
+		},
+		attention: { waiting: [], repeated: [] },
+		briefChip: null,
+		changes: { since: at, entries: [], totalLogCount: 0, truncated: false },
+		changesSince: at,
+		calendarSources: [],
+		calendarConnected: true
+	};
+}
+
 function pageData() {
 	return {
 		user: { id: 'user-1', email: 'person@example.com', is_admin: false },
@@ -117,6 +151,8 @@ function pageData() {
 		workspaceId: WORKSPACE_ID,
 		workspace: Promise.resolve(workspaceHome()),
 		dashboard: Promise.resolve(null),
+		today: Promise.resolve(dayData(0)),
+		activatedProjectId: null,
 		userTimezone: null,
 		pendingInvites: [],
 		hasConnectedAgents: false
@@ -185,7 +221,7 @@ describe('/projects: a new data object with the same loads', () => {
 		}
 	);
 
-	it('keeps the Workspace column up while it loads and drops it only once it is known empty', async () => {
+	it('keeps the side column up with nothing unsorted, because Today lives there', async () => {
 		let answer!: (home: ReturnType<typeof workspaceHome>) => void;
 		const workspace = new Promise<ReturnType<typeof workspaceHome>>((resolve) => {
 			answer = resolve;
@@ -206,8 +242,29 @@ describe('/projects: a new data object with the same loads', () => {
 		expect(document.querySelector('.home.split')).not.toBeNull();
 
 		answer({ ...workspaceHome(), items: [], suggestions: [] });
+		await screen.findByText('Nothing waiting', undefined, { timeout: 2000 }).catch(() => null);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(document.querySelector('.home.split')).not.toBeNull();
+		// Phones get the day as its own side of the switch.
+		expect(
+			document.querySelector('.home .switch-row button[aria-pressed]')?.textContent
+		).toMatch(/Today/);
+	});
+
+	it('drops the side column on an empty account: no projects, nothing unsorted', async () => {
+		let answer!: (home: ReturnType<typeof workspaceHome>) => void;
+		const workspace = new Promise<ReturnType<typeof workspaceHome>>((resolve) => {
+			answer = resolve;
+		});
+		render(ProjectsPage, { props: { data: { ...pageData(), workspace } as never } });
+
+		// Loading: the column is up until the Workspace is known.
+		await waitFor(() => expect(document.querySelector('.home.split')).not.toBeNull());
+
+		answer({ ...workspaceHome(), items: [], suggestions: [] });
 		await waitFor(() => expect(document.querySelector('.home.split')).toBeNull());
-		expect(screen.getByText('Launch event')).toBeInTheDocument();
+		// The first-project box is the way in.
+		expect(screen.getByText('Get it out of your head')).toBeInTheDocument();
 	});
 
 	it('re-reads only the tiles after a note is filed, without re-running the page load', async () => {
@@ -314,12 +371,14 @@ describe('/projects: a new data object with the same loads', () => {
 
 	// Closing the overdue, inbox or brief-chat window after a change. invalidate() re-ran
 	// the page's whole load and emptied page.state, closing the project card open under it.
-	it('re-reads Today, the tiles and the Workspace on their own, without invalidate', async () => {
+	it('re-reads the day, the tiles and the Workspace on their own, without invalidate', async () => {
 		const asked = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
 		vi.mocked(fetch).mockImplementation(async (input) => {
 			const url = String(input);
 			let data: unknown = { filed: [] };
-			if (url === '/api/projects/dashboard') {
+			if (url === '/api/today') data = { feed: dayData(3).feed };
+			else if (url.startsWith('/api/today/changes')) data = { feed: dayData(3).changes };
+			else if (url === '/api/projects/dashboard') {
 				data = { dashboard: { attention: { overdueTasks: 3 }, recent: null } };
 			} else if (url === '/api/projects/summaries') data = { projects: [tileProject()] };
 			else if (url === '/api/workspace') data = { ...workspaceHome(), suggestions: [] };
@@ -337,14 +396,18 @@ describe('/projects: a new data object with the same loads', () => {
 				} as never
 			}
 		});
-		// The first load streamed no Today numbers.
-		expect((await screen.findByTestId('overdue-count')).textContent).toBe('none');
+		// The day arrived with nothing overdue: Today draws, without the overdue line.
+		await screen.findByText('Coming up');
+		expect(screen.queryByText(/^\d+ overdue$/)).toBeNull();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Something changed in Today' }));
 
-		await waitFor(() => expect(screen.getByTestId('overdue-count').textContent).toBe('3'));
+		// The overdue line comes from the re-read day, in place.
+		await screen.findByText('3 overdue');
 		expect(asked()).toEqual(
 			expect.arrayContaining([
+				'/api/today',
+				`/api/today/changes?since=${encodeURIComponent(at)}`,
 				'/api/projects/dashboard',
 				'/api/projects/summaries',
 				'/api/workspace'

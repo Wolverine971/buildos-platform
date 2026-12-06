@@ -1,4 +1,5 @@
 // apps/web/src/hooks.server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirectToLogin } from '$lib/server/auth-redirects';
 import { json, redirect } from '@sveltejs/kit';
 import { sequence } from '@sveltejs/kit/hooks';
@@ -550,21 +551,20 @@ const handleSupabase: Handle = async ({ event, resolve }) => {
 	// The matched route is checked as well as the decoded path, so the gate follows the router.
 	if (isAdminPagePath(pathname) || isAdminPagePath(event.route.id)) {
 		if (!event.locals.user) redirectToLogin(event.url);
-		if (!event.locals.user.is_admin) throw redirect(303, '/today');
+		if (!event.locals.user.is_admin) throw redirect(303, APP_HOME_PATH);
 	}
 
 	// Keep the public homepage out of the authenticated app bundle and data path.
 	// Preserve auth/toast query parameters when old links still land on `/`.
-	// Signed-in users land on /today (the remembered-project surface, tasker/26).
-	// /today owns the onboarding decision (needsOnboarding): users with no
-	// projects go into the flow, while older accounts that have projects but a
-	// null onboarding_completed_at stay out of it.
+	// Signed-in users land on the Workspace (APP_HOME_PATH), which owns the onboarding
+	// decision (sendNewPersonToSetup): users with no projects go into the flow, while older
+	// accounts that have projects but a null onboarding_completed_at stay out of it.
 	if (
 		pathname === '/' &&
 		event.locals.user &&
 		(event.request.method === 'GET' || event.request.method === 'HEAD')
 	) {
-		throw redirect(303, `/today${event.url.search}`);
+		throw redirect(303, `${APP_HOME_PATH}${event.url.search}`);
 	}
 
 	const mutationGuardEnabled =

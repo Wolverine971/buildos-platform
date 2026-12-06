@@ -22,7 +22,7 @@ describe('public home route', () => {
 		expect(safeGetSession).toHaveBeenCalledOnce();
 	});
 
-	it('redirects a completed visitor to /today and preserves query state', async () => {
+	it('redirects a completed visitor to /projects and preserves query state', async () => {
 		const { load } = await import('./+page.server');
 		needsOnboarding.mockResolvedValue(false);
 
@@ -39,7 +39,7 @@ describe('public home route', () => {
 			} as any)
 		).rejects.toMatchObject({
 			status: 303,
-			location: '/today?message=Welcome'
+			location: '/projects?message=Welcome'
 		});
 	});
 
@@ -64,7 +64,7 @@ describe('public home route', () => {
 		});
 	});
 
-	it('sends a new visitor with a Try in BuildOS chat launch to /today, not onboarding', async () => {
+	it('sends a new visitor with a Try in BuildOS chat launch to /projects, not onboarding', async () => {
 		const { load } = await import('./+page.server');
 		needsOnboarding.mockResolvedValue(true);
 		const search = `?${new URLSearchParams({
@@ -84,10 +84,10 @@ describe('public home route', () => {
 				},
 				url: new URL(`https://build-os.com/${search}`)
 			} as any)
-		).rejects.toMatchObject({ status: 303, location: `/today${search}` });
+		).rejects.toMatchObject({ status: 303, location: `/projects${search}` });
 	});
 
-	it('sends a returning visitor with projects to /today even when the flag is null', async () => {
+	it('sends a returning visitor with projects to /projects even when the flag is null', async () => {
 		const { load } = await import('./+page.server');
 		needsOnboarding.mockResolvedValue(false);
 		const user = { id: 'user-1', onboarding_completed_at: null };
@@ -100,7 +100,7 @@ describe('public home route', () => {
 				},
 				url: new URL('https://build-os.com/')
 			} as any)
-		).rejects.toMatchObject({ status: 303, location: '/today' });
+		).rejects.toMatchObject({ status: 303, location: '/projects' });
 		expect(needsOnboarding).toHaveBeenCalledWith({}, user);
 	});
 });

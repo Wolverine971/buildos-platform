@@ -44,7 +44,8 @@
 	import FilterGroup from '$lib/components/ui/FilterGroup.svelte';
 	import { setNavigationData } from '$lib/stores/project-navigation.store';
 	import PullToRefresh from '$lib/components/pwa/PullToRefresh.svelte';
-	import TodayRow from '$lib/components/dashboard/TodayRow.svelte';
+	import WorkspaceInvites from '$lib/components/dashboard/WorkspaceInvites.svelte';
+	import TodayWindows from '$lib/components/dashboard/TodayWindows.svelte';
 	import RecentActivityPanels from '$lib/components/dashboard/RecentActivityPanels.svelte';
 	import ScheduledJobsList from '$lib/components/agent/ScheduledJobsList.svelte';
 	import ProjectTrashSection from '$lib/components/project/ProjectTrashSection.svelte';
@@ -62,6 +63,16 @@
 	import WorkspaceSidebar from '$lib/components/workspace/WorkspaceSidebar.svelte';
 	import WorkspaceSidebarRail from '$lib/components/workspace/WorkspaceSidebarRail.svelte';
 	import { createSidebarSections } from '$lib/components/workspace/workspace-sidebar.svelte';
+	import WorkspaceToday from '$lib/components/workspace/WorkspaceToday.svelte';
+	import WorkspaceFirstRun from '$lib/components/workspace/WorkspaceFirstRun.svelte';
+	import { createWorkspaceToday } from '$lib/components/workspace/workspace-today.svelte';
+	import { ensureTodaysBrief } from '$lib/services/ensure-today-brief';
+	import { getSupabaseContext } from '$lib/supabase/context';
+	import { trackLoopEvent } from '$lib/services/loop-telemetry';
+	import { formatInTimeZone } from 'date-fns-tz';
+	import type { ChatContextType } from '@buildos/shared-types';
+	import type { TodayWaitingItem } from '$lib/types/today';
+	import type { DailyBrief } from '$lib/types/daily-brief';
 	import GraduateDialog from '$lib/components/workspace/GraduateDialog.svelte';
 	import FindResults from '$lib/components/workspace/FindResults.svelte';
 	import { createFindSearch } from '$lib/components/workspace/find-search.svelte';
@@ -100,18 +111,86 @@
 
 	let { data } = $props();
 
-	// AgentChatModal state for creating new projects
+	// The page's own chat window: a new project, or a drafted follow-up from Today's
+	// "Waiting on" list.
 	let showChatModal = $state(false);
 	let AgentChatModal = $state<any>(null);
+	let chatSeed = $state<{ contextType: ChatContextType; entityId?: string; draft?: string }>({
+		contextType: 'project_create'
+	});
 	let isPullRefreshing = $state(false);
 	let todayModalOpen = $state(false);
+	let firstRunChatOpen = $state(false);
 	let isOpeningCalendar = $state(false);
 	// Phones get a search hint short enough to read whole beside the Filters button.
 	const narrowScreen = new MediaQuery('max-width: 639px');
-	/** Wide screens get the sidebar (Unsorted, Recent activity, Recent chats) beside the projects. */
+	/** Wide screens get the sidebar (Today, Unsorted, Recent chats) beside the projects. */
 	const wideScreen = new MediaQuery('min-width: 1024px', false);
 	const sidebarSections = createSidebarSections();
 	onMount(() => sidebarSections.restore());
+
+	// ---------- Today (the top of the sidebar; its own side on phones) ----------
+	// The day arrives streamed with the page and is re-read in place after that.
+	const today = createWorkspaceToday();
+	const supabase = getSupabaseContext();
+	let todayWindows = $state<{
+		viewBrief: (brief: DailyBrief) => Promise<void>;
+		preloadBrief: () => void;
+		openOverdue: (overdueCount?: number) => Promise<void>;
+	} | null>(null);
+	const todaySource = $derived(data.today);
+	let todayStreamVersion = 0;
+	let briefEnsured = false;
+	$effect(() => {
+		const incoming = todaySource;
+		const version = ++todayStreamVersion;
+		void Promise.resolve(incoming)
+			.catch(() => null)
+			.then((result) => {
+				if (version !== todayStreamVersion) return;
+				today.land(result ?? null);
+				// Opening the app starts today's brief when there isn't one yet (one request per
+				// tab and day, shared with the brief line itself).
+				if (!briefEnsured && !result?.briefChip && data.user) {
+					briefEnsured = true;
+					void ensureTodaysBrief({
+						user: {
+							id: data.user.id,
+							email: data.user.email,
+							is_admin: data.user.is_admin,
+							timezone: data.userTimezone
+						},
+						supabaseClient: supabase
+					});
+				}
+			});
+	});
+	const todayDateLabel = $derived(
+		today.feed
+			? formatInTimeZone(new Date(today.feed.dayStart), today.feed.timezone, 'EEE, MMM d')
+			: null
+	);
+	/** One line for the folded Today section: what's next, or how the day stands. */
+	const todayNextLine = $derived.by(() => {
+		if (!today.feed) return null;
+		const next = today.timeline.next;
+		if (next) return `Next: ${next.time} ${next.title}`;
+		const left = today.timeline.ahead.length + today.timeline.tasks.length;
+		if (left > 0) return `${left} left today`;
+		return 'Nothing else on today';
+	});
+	const briefUser = $derived({
+		id: data.user?.id ?? '',
+		email: data.user?.email,
+		is_admin: data.user?.is_admin,
+		timezone: data.userTimezone
+	});
+	function openTodayTask(task: { id: string; project_id: string }) {
+		openFound({ kind: 'task', id: task.id, project_id: task.project_id });
+	}
+	function openTodayProject(projectId: string) {
+		openFound({ kind: 'project', id: projectId, project_id: projectId });
+	}
 
 	async function handleCreateProject() {
 		// Lazy load the AgentChatModal
@@ -126,12 +205,40 @@
 				return;
 			}
 		}
+		chatSeed = { contextType: 'project_create' };
 		showChatModal = true;
+	}
+
+	// "Draft a follow-up" on someone you're waiting on: chat opens in that project (or the
+	// Workspace) with the ask already written.
+	async function nudgeWaiting(item: TodayWaitingItem) {
+		try {
+			AgentChatModal ??= (await import('$lib/components/agent/AgentChatModal.svelte'))
+				.default;
+		} catch {
+			toastService.error('Chat couldn’t be opened. Try again.');
+			return;
+		}
+		const draft = `Help me follow up with ${item.who}. I'm waiting on: ${item.what}`;
+		chatSeed = item.project_id
+			? { contextType: 'project', entityId: item.project_id, draft }
+			: { contextType: 'general', draft };
+		showChatModal = true;
+		trackLoopEvent('loop_chat_opened', 'today', {
+			chat_source: 'waiting_nudge',
+			source_ref_id: item.id,
+			project_id: item.project_id
+		});
 	}
 
 	function handleChatClose(summary?: DataMutationSummary) {
 		showChatModal = false;
-		if (summary?.hasChanges && summary.affectedProjectIds.length > 0) {
+		if (!summary?.hasChanges) return;
+		if (chatSeed.contextType !== 'project_create') {
+			void refreshToday();
+			return;
+		}
+		if (summary.affectedProjectIds.length > 0) {
 			toastService.success('Project created. It’s on your Workspace', {
 				duration: TOAST_DURATION.LONG
 			});
@@ -158,16 +265,21 @@
 		}
 	}
 
-	// After the overdue, inbox or brief-chat window changed something: the Today numbers, the
-	// tiles and the Workspace list are each re-read on their own. (This used to be
+	// After the overdue, inbox or brief-chat window changed something: the day, the recent
+	// chats, the tiles and the Workspace list are each re-read on their own. (This used to be
 	// invalidate('dashboard:analytics'), which re-ran the page's whole load and reset
 	// page.state, so the project card open under the window snapped shut.)
 	async function refreshToday() {
-		await Promise.all([refreshDashboard(), refreshProjects(), refreshWorkspace()]);
+		await Promise.all([
+			today.refresh(),
+			refreshDashboard(),
+			refreshProjects(),
+			refreshWorkspace()
+		]);
 	}
 
 	async function handlePullRefresh() {
-		if (isPullRefreshing || showChatModal || todayModalOpen) return;
+		if (isPullRefreshing || showChatModal || todayModalOpen || firstRunChatOpen) return;
 
 		isPullRefreshing = true;
 		try {
@@ -966,11 +1078,10 @@
 					(workspaceHome.items.length > 0 || workspaceHome.suggestions.length > 0)
 			)
 	);
-	// On wide screens the sidebar also holds Recent activity and Recent chats, so it stays up
-	// even with nothing unsorted, except on an empty account (nothing to show yet).
-	const sidebarOn = $derived(
-		showLooseColumn || (wideScreen.current && !(realProjects.length === 0 && !projectsLoading))
-	);
+	// The sidebar also holds Today and Recent chats (on phones, Today is a side of the
+	// switch), so it stays up even with nothing unsorted, except on an empty account
+	// (nothing to show yet).
+	const sidebarOn = $derived(showLooseColumn || !(realProjects.length === 0 && !projectsLoading));
 	// A desktop card takes the page; search and filters come back when it closes.
 	// Follows the project on screen, not the address: the desktop zooms between them, and the
 	// search row and panels below hide and show in the same frame as the zoom.
@@ -1156,17 +1267,21 @@
 
 <PullToRefresh
 	onRefresh={handlePullRefresh}
-	disabled={isPullRefreshing || showChatModal || todayModalOpen || projectsLoading}
+	disabled={isPullRefreshing ||
+		showChatModal ||
+		todayModalOpen ||
+		firstRunChatOpen ||
+		projectsLoading}
 >
 	<div class="mx-auto max-w-7xl space-y-4 px-4 py-4 lg:px-6 lg:py-6">
-		<!-- Title, the Today row (brief / overdue / AI inbox chips), then Calendar + New project.
-		     One line on wide screens; on phones the chips wrap onto their own row. -->
+		<!-- Title, pending project invites (when there are any), then Calendar + New project.
+		     One line on wide screens; on phones the invites chip wraps onto its own row. -->
 		<header
 			class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
 			data-zoom-still
 		>
 			<!-- Phones with a project open: the title steps aside (the card's own path says
-			     Workspace) and one Today button takes its place, beside Calendar and New. -->
+			     Workspace), leaving Calendar and New. -->
 			<div
 				class={[
 					'min-w-0 space-y-1',
@@ -1253,24 +1368,13 @@
 						>
 					</Button>
 				</div>
-				{#if data.user}
+				{#if data.user && (data.pendingInvites ?? []).length > 0}
 					<ErrorBoundary
-						area="today-row"
+						area="workspace-invites"
 						class="col-span-full lg:col-span-1 lg:col-start-2 lg:row-start-1"
 					>
-						<TodayRow
-							user={{
-								id: data.user.id,
-								email: data.user.email,
-								is_admin: data.user.is_admin,
-								timezone: data.userTimezone
-							}}
-							overdueTasks={dashboard?.attention.overdueTasks ?? null}
+						<WorkspaceInvites
 							pendingInvites={data.pendingInvites ?? []}
-							onrefresh={refreshToday}
-							bind:modalOpen={todayModalOpen}
-							compact={desktopCardOpen}
-							toggleClass="col-start-1 row-start-1"
 							class="col-span-full lg:col-span-1 lg:col-start-2 lg:row-start-1"
 						/>
 					</ErrorBoundary>
@@ -1289,6 +1393,23 @@
 		</header>
 
 		{#if activeTab === 'overview'}
+			<!-- The first project: the brain-dump box on an empty account, and what was just
+			     created after setup. Draws nothing (and takes no room) for everyone else. -->
+			{#if data.user}
+				<div class="space-y-4 [&:not(:has(*))]:hidden" hidden={desktopCardOpen}>
+					<ErrorBoundary area="workspace-first-run">
+						<WorkspaceFirstRun
+							userId={data.user.id}
+							ready={!projectsLoading && !projectsError}
+							hasProjects={realProjects.length > 0}
+							projects={today.feed?.projects ?? []}
+							activatedProjectId={data.activatedProjectId}
+							onChanged={() => void refreshAll()}
+							bind:chatOpen={firstRunChatOpen}
+						/>
+					</ErrorBoundary>
+				</div>
+			{/if}
 			<section class="space-y-4">
 				{#if projectsError}
 					<div class="wt-card p-6 text-center">
@@ -1572,6 +1693,7 @@
 				searching={isSearching}
 				{workspaceId}
 				loose={sidebarOn ? looseShelf : undefined}
+				today={sidebarOn && !wideScreen.current ? todaySide : undefined}
 				rail={sideRail}
 				emptyTiles={tilesEmpty}
 				looseCount={workspaceHome ? workspaceHome.items.length : null}
@@ -1583,12 +1705,13 @@
 				onDataChanged={() => {
 					void refreshProjects();
 					void refreshWorkspace();
+					void today.refresh();
 				}}
 			/>
 
-			<!-- What moved lately across every project, and the latest chats. Hidden while a
-			     card has the page; left out for an empty account (nothing to show yet). Wide
-			     screens show the two lists in the sidebar instead, so only scheduled jobs stay. -->
+			<!-- Scheduled jobs, and on phones the latest chats. Hidden while a card has the
+			     page; left out for an empty account (nothing to show yet). Wide screens show
+			     the chats in the sidebar instead. What moved lately is Today's "Earlier". -->
 			{#if !(realProjects.length === 0 && !projectsLoading)}
 				<div
 					class="border-border max-lg:border-t max-lg:pt-4 lg:[&:has(.jobs)]:border-t lg:[&:has(.jobs)]:pt-4"
@@ -1597,9 +1720,10 @@
 					<ErrorBoundary area="workspace-scheduled-jobs">
 						<ScheduledJobsList />
 					</ErrorBoundary>
-					<div class="lg:hidden">
-						<RecentActivityPanels recent={dashboard?.recent ?? null} />
-					</div>
+					<section class="lg:hidden" aria-label="Recent chats">
+						<h2 class="mb-2 text-sm font-medium text-foreground">Recent chats</h2>
+						<RecentActivityPanels recent={dashboard?.recent ?? null} only="chats" />
+					</section>
 				</div>
 			{/if}
 
@@ -1751,10 +1875,15 @@
 	{:else if wideScreen.current}
 		<WorkspaceSidebar
 			sections={sidebarSections}
+			todayDate={todayDateLabel}
+			todayNext={todayNextLine}
 			unsortedCount={workspaceHome && !projectsLoading ? workspaceHome.items.length : null}
 			unsortedNewest={workspaceHome?.items[0]?.title ?? null}
 			recent={dashboard?.recent ?? null}
 		>
+			{#snippet todayBody()}
+				{@render todaySide()}
+			{/snippet}
 			{#snippet unsorted()}
 				{@render shelfList(api, true)}
 			{/snippet}
@@ -1764,9 +1893,28 @@
 	{/if}
 {/snippet}
 
+{#snippet todaySide()}
+	<ErrorBoundary area="workspace-today">
+		<WorkspaceToday
+			{today}
+			user={briefUser}
+			hasProjects={realProjects.length > 0}
+			onOpenTask={openTodayTask}
+			onOpenProject={openTodayProject}
+			onOpenCalendar={openCalendar}
+			onViewBrief={(brief) => void todayWindows?.viewBrief(brief)}
+			onPreloadBrief={() => todayWindows?.preloadBrief()}
+			onOpenOverdue={() => void todayWindows?.openOverdue(today.overdueCount)}
+			onNudge={(item) => void nudgeWaiting(item)}
+		/>
+	</ErrorBoundary>
+{/snippet}
+
 {#snippet sideRail(api: RailApi)}
 	<WorkspaceSidebarRail
 		sections={sidebarSections}
+		todayNext={today.timeline.next?.time ?? null}
+		todayAlert={today.overdueCount > 0}
 		unsortedCount={workspaceHome ? workspaceHome.items.length : null}
 		onPick={(section) => {
 			api.reveal();
@@ -1798,18 +1946,15 @@
 
 {#snippet tilesEmpty()}
 	{#if realProjects.length === 0}
-		<div class="wt-paper border-dashed px-4 py-8 text-center sm:px-6">
-			<Folder class="mx-auto mb-4 h-5 w-5 text-muted-foreground" />
+		<!-- The first-project box above (WorkspaceFirstRun) is the way in; this just says why
+		     the grid is empty. -->
+		<div class="wt-paper border-dashed px-4 py-6 text-center sm:px-6">
+			<Folder class="mx-auto mb-3 h-5 w-5 text-muted-foreground" />
 			<h2 class="text-base font-medium text-foreground">No projects yet</h2>
 			<p class="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">
-				Jot anything above and it waits here. When a few notes add up to a real effort,
-				start a project from them, or start one now.
+				Your projects will sit here as tiles. Notes you save for later wait under Unsorted
+				until they add up to one.
 			</p>
-			<div class="mt-5 flex justify-center">
-				<Button variant="primary" size="sm" onclick={handleCreateProject}>
-					Start a project
-				</Button>
-			</div>
 		</div>
 	{:else if searchQuery.trim() && activeFilterCount === 0}
 		<!-- Searching: the results beside this list what's inside projects; only names
@@ -1849,7 +1994,16 @@
 	}}
 />
 
-<!-- Agent Chat Modal for Project Creation -->
+<!-- The page's chat window: a new project, or a drafted follow-up from Today. -->
 {#if AgentChatModal && showChatModal}
-	<AgentChatModal isOpen={showChatModal} contextType="project_create" onClose={handleChatClose} />
+	<AgentChatModal
+		isOpen={showChatModal}
+		contextType={chatSeed.contextType}
+		entityId={chatSeed.entityId}
+		initialDraft={chatSeed.draft ?? null}
+		onClose={handleChatClose}
+	/>
 {/if}
+
+<!-- The brief, brief chat and overdue windows that Today's lines open. -->
+<TodayWindows bind:this={todayWindows} bind:open={todayModalOpen} onchanged={refreshToday} />

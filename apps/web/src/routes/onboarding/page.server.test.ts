@@ -43,12 +43,19 @@ describe('onboarding entry and resume', () => {
 	/** Answers the owner-name lookup and the member's AI access. */
 	const joinedSupabase = (agentAccess: string) => {
 		const chain = (data: unknown): any => {
-			const c: any = { select: () => c, eq: () => c, is: () => c, maybeSingle: async () => ({ data }) };
+			const c: any = {
+				select: () => c,
+				eq: () => c,
+				is: () => c,
+				maybeSingle: async () => ({ data })
+			};
 			return c;
 		};
 		return {
 			from: vi.fn((table: string) =>
-				table === 'onto_actors' ? chain({ name: 'DJ Wayne' }) : chain({ agent_access: agentAccess })
+				table === 'onto_actors'
+					? chain({ name: 'DJ Wayne' })
+					: chain({ agent_access: agentAccess })
 			)
 		};
 	};
@@ -215,7 +222,7 @@ describe('onboarding entry and resume', () => {
 				depends: vi.fn(),
 				url: new URL('https://example.test/onboarding')
 			} as any)
-		).rejects.toMatchObject({ status: 303, location: '/today' });
+		).rejects.toMatchObject({ status: 303, location: '/projects' });
 		expect(ensureActor).not.toHaveBeenCalled();
 	});
 	it.each([

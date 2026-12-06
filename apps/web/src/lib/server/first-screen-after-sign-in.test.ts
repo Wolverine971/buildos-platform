@@ -36,7 +36,7 @@ describe('firstScreenAfterSignIn', () => {
 				id: 'user-1',
 				onboarding_completed_at: '2026-01-01'
 			})
-		).resolves.toBe('/today');
+		).resolves.toBe('/projects');
 	});
 
 	it('reads the profile when handed a bare auth user (Google, email links)', async () => {
@@ -55,15 +55,15 @@ describe('firstScreenAfterSignIn', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		await expect(
 			firstScreenAfterSignIn(profileClient(null, { message: 'down' }), { id: 'user-1' })
-		).resolves.toBe('/today');
+		).resolves.toBe('/projects');
 		needsOnboarding.mockRejectedValue(new Error('down'));
 		await expect(
 			firstScreenAfterSignIn(profileClient(null), {
 				id: 'user-1',
 				onboarding_completed_at: null
 			})
-		).resolves.toBe('/today');
-		await expect(firstScreenAfterSignIn(profileClient(null), null)).resolves.toBe('/today');
+		).resolves.toBe('/projects');
+		await expect(firstScreenAfterSignIn(profileClient(null), null)).resolves.toBe('/projects');
 		expect(warn).toHaveBeenCalledOnce();
 		warn.mockRestore();
 	});

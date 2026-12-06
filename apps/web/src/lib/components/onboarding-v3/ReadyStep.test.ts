@@ -43,7 +43,7 @@ describe('Ready completion handoff', () => {
 		vi.unstubAllGlobals();
 		localStorage.clear();
 	});
-	it('carries only the matching creation conversation into Today when setup finishes', async () => {
+	it('carries only the matching creation conversation into the Workspace when setup finishes', async () => {
 		const conversation = { projectId: 'project', sessionId: 'creation-session' };
 		writeOnboardingDraft('user-1', 'capture', { draft: 'Original note', conversation });
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ success: true })));
@@ -62,12 +62,14 @@ describe('Ready completion handoff', () => {
 				counts: { goals: 0, tasks: 0, documents: 1, plans: 0, milestones: 0 }
 			}
 		});
-		const finish = await screen.findByRole('button', { name: 'Finish setup and start today' });
+		const finish = await screen.findByRole('button', {
+			name: 'Finish setup and open your Workspace'
+		});
 		await waitFor(() => expect(finish).toBeEnabled());
 		await fireEvent.click(finish);
 		await waitFor(() =>
 			expect(goto).toHaveBeenCalledWith(
-				'/today?activated_project=project',
+				'/projects?activated_project=project',
 				expect.any(Object)
 			)
 		);
@@ -83,7 +85,9 @@ describe('Ready completion handoff', () => {
 			.mockResolvedValueOnce(Response.json({ success: true }));
 		vi.stubGlobal('fetch', fetchMock);
 		render(ReadyStep, props);
-		const finish = await screen.findByRole('button', { name: 'Finish setup and start today' });
+		const finish = await screen.findByRole('button', {
+			name: 'Finish setup and open your Workspace'
+		});
 		await waitFor(() => expect(finish).toBeEnabled());
 		await fireEvent.click(finish);
 		expect(await screen.findByRole('alert')).toHaveTextContent('Save unavailable');
@@ -91,7 +95,10 @@ describe('Ready completion handoff', () => {
 		expect(screen.queryByText('Setup complete')).not.toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'Retry finishing setup' }));
 		await waitFor(() =>
-			expect(goto).toHaveBeenCalledWith('/today', { invalidateAll: true, replaceState: true })
+			expect(goto).toHaveBeenCalledWith('/projects', {
+				invalidateAll: true,
+				replaceState: true
+			})
 		);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
@@ -107,15 +114,17 @@ describe('Ready completion handoff', () => {
 		goto.mockRejectedValueOnce(new Error('Navigation failed'));
 		localStorage.setItem('buildos:onboarding:user-1:capture', 'draft');
 		render(ReadyStep, props);
-		const finish = await screen.findByRole('button', { name: 'Finish setup and start today' });
+		const finish = await screen.findByRole('button', {
+			name: 'Finish setup and open your Workspace'
+		});
 		await waitFor(() => expect(finish).toBeEnabled());
 		await fireEvent.click(finish);
 		await fireEvent.click(finish);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		resolveSave(Response.json({ success: true }));
-		expect(await screen.findByRole('link', { name: 'Open Today' })).toHaveAttribute(
+		expect(await screen.findByRole('link', { name: 'Open your Workspace' })).toHaveAttribute(
 			'href',
-			'/today'
+			'/projects'
 		);
 		await waitFor(() =>
 			expect(screen.getByRole('alert')).toHaveTextContent('Setup is complete')

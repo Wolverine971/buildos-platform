@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/layout/Navigation.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { publicStartCta } from '$lib/constants/brand';
 	import { page } from '$app/state';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
@@ -202,8 +203,8 @@
 	});
 
 	const navItems = [
-		{ href: '/today', label: 'Today', icon: Sun },
-		// The Workspace: loose notes and tasks beside every project (/projects is its home).
+		// The Workspace is home: the day (Today, at the top of its sidebar), loose notes and
+		// tasks, and every project.
 		{ href: '/projects', label: 'Workspace', icon: FolderOpen },
 		// { href: '/time-blocks', label: 'Time Blocks', icon: Clock },
 		{ href: '/history', label: 'History', icon: StickyNote },
@@ -971,11 +972,11 @@
 				<!-- Logo - different styles for authenticated vs unauthenticated -->
 				<div class="flex-shrink-0 flex items-center">
 					{#if user}
-						<!-- Authenticated: Text logo; home is Today -->
+						<!-- Authenticated: Text logo; home is the Workspace -->
 						<a
-							href="/today"
+							href={APP_HOME_PATH}
 							class="flex items-center group"
-							onclick={() => handleMenuItemClick('/today')}
+							onclick={() => handleMenuItemClick(APP_HOME_PATH)}
 						>
 							<span class="sr-only">BuildOS</span>
 							<span

@@ -165,7 +165,7 @@ describe('Auth invite flow', () => {
 		expect(global.fetch).toHaveBeenCalledTimes(1);
 	});
 
-	it('lands on /today after login when there is no redirect or pending invite', async () => {
+	it('lands on /projects after login when there is no redirect or pending invite', async () => {
 		setPageUrl('http://localhost/auth/login');
 		(global.fetch as any).mockImplementation((input: RequestInfo | URL) => {
 			const url = String(input);
@@ -192,12 +192,14 @@ describe('Auth invite flow', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
 
 		await waitFor(() => {
-			expect(gotoMock).toHaveBeenCalledWith('/today', { invalidateAll: true });
+			expect(gotoMock).toHaveBeenCalledWith('/projects', { invalidateAll: true });
 		});
 	});
 
 	it('shows the signed-out state and URL errors inline, then clears them from history', async () => {
-		setPageUrl('http://localhost/auth/login?signed_out=1&error=state_mismatch&redirect=/today');
+		setPageUrl(
+			'http://localhost/auth/login?signed_out=1&error=state_mismatch&redirect=/projects'
+		);
 
 		render(LoginPage);
 
@@ -206,7 +208,7 @@ describe('Auth invite flow', () => {
 		// A replacing goto (not shallow replaceState) so Back can't bring the status back.
 		await waitFor(() => {
 			expect(gotoMock).toHaveBeenCalledWith(
-				'/auth/login?redirect=%2Ftoday',
+				'/auth/login?redirect=%2Fprojects',
 				CLEAN_URL_OPTIONS
 			);
 		});
@@ -241,14 +243,14 @@ describe('Auth invite flow', () => {
 	});
 
 	it('maps register error codes to fixed copy and never shows URL text', async () => {
-		setPageUrl('http://localhost/auth/register?error=policy_unverified&redirect=/today');
+		setPageUrl('http://localhost/auth/register?error=policy_unverified&redirect=/projects');
 		const { unmount } = render(RegisterPage);
 		await waitFor(() => {
 			expect(screen.getByText(AUTH_ERROR_COPY.policy_unverified)).toBeInTheDocument();
 		});
 		await waitFor(() => {
 			expect(gotoMock).toHaveBeenCalledWith(
-				'/auth/register?redirect=%2Ftoday',
+				'/auth/register?redirect=%2Fprojects',
 				CLEAN_URL_OPTIONS
 			);
 		});
@@ -263,7 +265,7 @@ describe('Auth invite flow', () => {
 		expect(toastSuccessMock).not.toHaveBeenCalled();
 	});
 
-	it('lands on /today after an instant registration with no redirect or pending invite', async () => {
+	it('lands on /projects after an instant registration with no redirect or pending invite', async () => {
 		setPageUrl('http://localhost/auth/register');
 		(global.fetch as any).mockImplementation((input: RequestInfo | URL) => {
 			const url = String(input);
@@ -295,9 +297,9 @@ describe('Auth invite flow', () => {
 		);
 		await fireEvent.click(screen.getByRole('button', { name: /^create account$/i }));
 
-		// Home is /today; it sends a brand-new account on into onboarding.
+		// Home is /projects; it sends a brand-new account on into onboarding.
 		await waitFor(() => {
-			expect(gotoMock).toHaveBeenCalledWith('/today', { invalidateAll: true });
+			expect(gotoMock).toHaveBeenCalledWith('/projects', { invalidateAll: true });
 		});
 	});
 

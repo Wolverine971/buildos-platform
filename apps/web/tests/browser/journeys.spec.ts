@@ -9,7 +9,7 @@ async function login(page: Page) {
 	await page.getByLabel('Email', { exact: true }).fill('browser@example.test');
 	await page.getByLabel('Password', { exact: true }).fill('Browser-fixture-password-1!');
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-	await expect(page).toHaveURL(/\/today/);
+	await expect(page).toHaveURL(/\/projects/);
 }
 test.beforeEach(async ({ page, request }) => {
 	await request.post(`${fixture}/__fixture/reset`);
@@ -35,7 +35,7 @@ test('login, edit a task, and reload authenticated state', async ({ page, reques
 	await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
 	await expect(page.getByPlaceholder('Task title...')).not.toBeVisible();
 	await page.reload();
-	await expect(page).toHaveURL(/\/today/);
+	await expect(page).toHaveURL(/\/projects/);
 	await expect(page.getByText('Task edited in browser').first()).toBeVisible();
 	expect(errors).toEqual([]);
 	const state = await (await request.get(`${fixture}/__fixture/state`)).json();

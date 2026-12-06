@@ -6,12 +6,9 @@ import { env as privateEnv } from '$env/dynamic/private';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
 import { GoogleCalendarConnectionService } from '$lib/server/google-calendar-connection.service';
 import { isMultiCalendarUserAllowed } from '$lib/server/google-calendar-feature';
-import type { GoogleCalendarSourceSummary } from '$lib/types/google-calendar-integration';
+import type { TodayCalendarSource } from '$lib/types/today';
 
-export type TodayCalendarSource = GoogleCalendarSourceSummary & {
-	connectionLabel: string;
-	emailAddress: string;
-};
+export type { TodayCalendarSource };
 
 /** Readable calendars on active connections. Empty (never throws) when there are none. */
 export async function loadTodayCalendarSources(userId: string): Promise<TodayCalendarSource[]> {

@@ -10,7 +10,7 @@ import { load as loginLoad } from '../../routes/auth/login/+page.server';
 import { load as registerLoad } from '../../routes/auth/register/+page.server';
 import { load as invitesLoad } from '../../routes/invites/+page.server';
 
-const CHAT_LINK = '/today?chat=12345678-1234-4321-9876-123456789abc';
+const CHAT_LINK = '/projects?chat=12345678-1234-4321-9876-123456789abc';
 
 function signedInVisit(load: typeof loginLoad | typeof registerLoad, path: string) {
 	return load({
@@ -23,7 +23,7 @@ function signedInVisit(load: typeof loginLoad | typeof registerLoad, path: strin
 
 describe('redirectToLogin', () => {
 	it.each([
-		'/today',
+		'/projects',
 		'/history?chat=12345678-1234-4321-9876-123456789abc',
 		'/projects/p?tab=tasks&chat=12345678-1234-4321-9876-123456789abc'
 	])('preserves %s', (path) => {
@@ -35,7 +35,7 @@ describe('redirectToLogin', () => {
 		);
 	});
 	it('keeps a resume target when the visitor is already signed in', async () => {
-		const target = '/today?chat=12345678-1234-4321-9876-123456789abc';
+		const target = '/projects?chat=12345678-1234-4321-9876-123456789abc';
 		await expect(
 			loginLoad({
 				url: new URL(
@@ -56,24 +56,24 @@ describe('redirectToLogin', () => {
 					safeGetSession: vi.fn().mockResolvedValue({ session: {}, user: { id: 'u' } })
 				}
 			} as any)
-		).rejects.toMatchObject({ status: 303, location: '/today' });
+		).rejects.toMatchObject({ status: 303, location: '/projects' });
 	});
 
 	it.each([
 		'/auth/login',
 		'/auth/login?redirect=%2Fauth%2Fregister',
-		'/auth/register?redirect=/today',
+		'/auth/register?redirect=/projects',
 		'/auth/logout',
 		'/auth',
 		'/%61uth/login',
 		'/login',
 		'/register?redirect=/auth/login',
-		'//evil.example/today',
-		'https://build-os.com/today'
+		'//evil.example/projects',
+		'https://build-os.com/projects'
 	])('sends a signed-in visitor to Today instead of %s', async (target) => {
 		await expect(
 			signedInVisit(loginLoad, `/auth/login?redirect=${encodeURIComponent(target)}`)
-		).rejects.toMatchObject({ status: 303, location: '/today' });
+		).rejects.toMatchObject({ status: 303, location: '/projects' });
 	});
 });
 
@@ -89,7 +89,7 @@ describe('sign-up keeps the link for a signed-in visitor', () => {
 		async (target) => {
 			await expect(
 				signedInVisit(registerLoad, `/auth/register?redirect=${encodeURIComponent(target)}`)
-			).rejects.toMatchObject({ status: 303, location: '/today' });
+			).rejects.toMatchObject({ status: 303, location: '/projects' });
 		}
 	);
 
@@ -99,7 +99,7 @@ describe('sign-up keeps the link for a signed-in visitor', () => {
 				url: new URL('https://build-os.com/auth/register'),
 				locals: { safeGetSession: vi.fn().mockResolvedValue({ session: null, user: null }) }
 			} as any)
-		).resolves.toBeUndefined();
+		).resolves.toEqual({ inviteContext: null, inviteLine: null });
 	});
 });
 

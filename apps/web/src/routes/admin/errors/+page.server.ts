@@ -1,4 +1,5 @@
 // apps/web/src/routes/admin/errors/+page.server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirectToLogin } from '$lib/server/auth-redirects';
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
@@ -20,7 +21,7 @@ export const load: PageServerLoad = async ({ locals: { supabase, safeGetSession 
 		.single();
 
 	if (!userData || !userData.is_admin) {
-		throw redirect(303, '/today');
+		throw redirect(303, APP_HOME_PATH);
 	}
 
 	const adminSupabase = createAdminSupabaseClient();

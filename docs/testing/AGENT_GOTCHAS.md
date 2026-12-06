@@ -91,7 +91,7 @@
   unbundled dev build is heavy. Open a fresh tab per step and launch with
   `--js-flags=--max-old-space-size=4096` (`apps/web/scripts/project-calendar-e2e.mjs`).
 
-- **Opening /projects (or /today) starts today's daily brief** for the signed-in account, once
+- **Opening /projects (the Workspace, which is home) starts today's daily brief** for the signed-in account, once
   per day (`ensure-today-brief.ts`): a real model call. Browser checks as the test account
   trigger it on the first visit of the day (seen 2026-12-06).
 
@@ -442,6 +442,12 @@
   (iOS 27.2.1). Anything that pads for `safe-area-inset-top` must also add `var(--ios-top-fade)`
   (`apps/web/src/lib/styles/pwa.css`) so its content sits below the fade.
 - VP9 alpha video renders as a black square on iOS. Use HEVC-alpha `.mov`.
+- An installed app keeps the start address it was installed with. Apps added while Today was
+  home open `/today?source=pwa` forever, so `static/sw.js` still treats that as a launch
+  (`OLD_START_PATHS`) and `/today` forwards to the Workspace. When home moves again, add the old
+  address to that list instead of dropping it, and change `APP_HOME_PATH`
+  (`apps/web/src/lib/config/app-home.ts`), `HOME_PATH` in `sw.js` and `start_url` in
+  `site.webmanifest` together.
 - The installed app first lays a page out full screen (`innerHeight` 874 on a 402×874 phone),
   then ~300 ms later shrinks it from the top to sit under the status bar (812). Anything centered
   in the page drops by half the status bar mid-launch. The launch screen in `static/sw.js` pins a

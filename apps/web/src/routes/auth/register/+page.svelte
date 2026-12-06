@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/auth/register/+page.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { BRAND_TAGLINE } from '$lib/constants/brand';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -366,7 +367,7 @@
 				const pendingRedirect = redirectTarget
 					? null
 					: await resolvePendingInviteRedirect();
-				const destination = redirectTarget ?? pendingRedirect ?? '/today';
+				const destination = redirectTarget ?? pendingRedirect ?? APP_HOME_PATH;
 
 				// Auto-login successful - navigate to destination
 				await goto(destination, {

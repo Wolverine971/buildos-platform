@@ -21,8 +21,10 @@ import { createEmptyUserDashboardAnalytics } from '$lib/types/dashboard-analytic
 import { loadWorkspaceHome } from '$lib/server/workspace/workspace.service';
 import { resolveOpenTarget, type OpenTarget } from '$lib/server/workspace/find.service';
 import { parseOpenParam } from '$lib/components/workspace/find-model';
+import { sendNewPersonToSetup } from '$lib/server/new-person-gate';
+import { loadWorkspaceToday, resolveChangesSince } from '$lib/server/workspace-today';
 
-export const load: PageServerLoad = async ({ locals, depends, url }) => {
+export const load: PageServerLoad = async ({ locals, depends, url, cookies, untrack }) => {
 	const { user } = await locals.safeGetSession();
 	if (!user) {
 		throw error(401, 'Authentication required');
@@ -31,6 +33,19 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 	depends('ontology:projects');
 	depends('dashboard:analytics');
 	depends('workspace:home');
+	depends('today:feed');
+
+	// The Workspace is home: a brand-new person is sent into setup instead of an empty screen.
+	await sendNewPersonToSetup({ supabase: locals.supabase, user, url, cookies, untrack });
+
+	// STREAMED: the day, for the Today section at the top of the sidebar. The visit cookies
+	// are read and renewed here, before the response starts.
+	const today = loadWorkspaceToday({
+		supabase: locals.supabase,
+		user,
+		timing: locals.serverTiming,
+		changesSince: resolveChangesSince(cookies, new Date(), user.timezone)
+	});
 
 	const measure = <T>(name: string, fn: () => Promise<T> | T) =>
 		locals.serverTiming ? locals.serverTiming.measure(name, fn) : fn();
@@ -92,8 +107,8 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 		throw err;
 	});
 
-	// STREAMED: the Today row's overdue count and the recent activity / chats panels
-	// under the desktop (what the old dashboard showed). One RPC, never blocks the tiles.
+	// STREAMED: the recent chats list in the sidebar (and under the tiles on phones).
+	// One RPC, never blocks the tiles.
 	const dashboard = Promise.resolve(
 		measure('dashboard.analytics', () =>
 			getUserDashboardAnalytics(locals.supabase, user.id, locals.serverTiming, actorId, {
@@ -126,6 +141,9 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 			})
 		: null;
 
+	// After setup, the first project's summary shows above the tiles (?activated_project=<id>).
+	const activatedProjectId = url.searchParams.get('activated_project');
+
 	return {
 		actorId,
 		openTarget,
@@ -134,6 +152,8 @@ export const load: PageServerLoad = async ({ locals, depends, url }) => {
 		workspaceId,
 		workspace,
 		dashboard,
+		today,
+		activatedProjectId,
 		userTimezone: user.timezone ?? null
 	};
 };

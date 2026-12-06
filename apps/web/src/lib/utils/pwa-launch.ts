@@ -2,15 +2,15 @@
 /**
  * Page side of the instant app launch (see static/sw.js).
  *
- * The service worker shows the saved Today screen, or a softly fading Brain Bolt, the
+ * The service worker shows the saved home screen (the Workspace), or a softly fading Brain Bolt, the
  * moment the installed app opens. It only exists after registration, which used to
  * happen only when someone turned on push notifications.
  */
 import { browser } from '$app/environment';
 
 // Keep in sync with LAUNCH_CACHE / SNAPSHOT_KEY in static/sw.js.
-export const LAUNCH_CACHE_NAME = 'buildos-launch-v1';
-export const LAUNCH_SNAPSHOT_KEY = '/__buildos/launch/today-snapshot';
+export const LAUNCH_CACHE_NAME = 'buildos-launch-v2';
+export const LAUNCH_SNAPSHOT_KEY = '/__buildos/launch/home-snapshot';
 
 let registration: Promise<void> | null = null;
 
@@ -28,8 +28,8 @@ export function registerAppServiceWorker(): Promise<void> {
 }
 
 /**
- * Forget the saved Today screen, so the next person to open the app on this device
- * never sees the previous account's tasks. Safe to call when nothing is saved.
+ * Forget the saved home screen, so the next person to open the app on this device
+ * never sees the previous account's projects. Safe to call when nothing is saved.
  */
 export async function clearLaunchSnapshot(): Promise<void> {
 	if (!browser || typeof caches === 'undefined') return;
@@ -38,6 +38,6 @@ export async function clearLaunchSnapshot(): Promise<void> {
 		const cache = await caches.open(LAUNCH_CACHE_NAME);
 		await cache.delete(LAUNCH_SNAPSHOT_KEY);
 	} catch (error) {
-		console.warn('[PWA] Could not clear the saved Today screen:', error);
+		console.warn('[PWA] Could not clear the saved home screen:', error);
 	}
 }

@@ -1,4 +1,5 @@
 // apps/web/src/routes/auth/google/gmail-callback/+page.server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirect } from '@sveltejs/kit';
 import { postLoginRedirectPath } from '$lib/server/auth-redirects';
 import type { PageServerLoad } from './$types';
@@ -15,7 +16,7 @@ export const load: PageServerLoad = async ({ url, request, platform, locals: { s
 	const code = url.searchParams.get('code');
 	const oauthError = url.searchParams.get('error');
 	const state = url.searchParams.get('state');
-	const next = postLoginRedirectPath(url.searchParams.get('next')) ?? '/today';
+	const next = postLoginRedirectPath(url.searchParams.get('next')) ?? APP_HOME_PATH;
 	const requestContext = getSecurityRequestContext(request);
 	const securityEventOptions = getSecurityEventLogOptions(platform);
 	const baseErrorContext = {

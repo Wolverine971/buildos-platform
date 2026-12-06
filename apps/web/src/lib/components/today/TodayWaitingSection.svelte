@@ -7,11 +7,14 @@
 
 	let {
 		items,
+		compact = false,
 		onOpen,
 		onNudge,
 		onSetStatus
 	}: {
 		items: TodayWaitingItem[];
+		/** Narrow hosts (the Workspace sidebar): the name sits above the ask at every width. */
+		compact?: boolean;
 		/** Open the linked task in the reader, or the project. */
 		onOpen: (item: TodayWaitingItem) => void;
 		/** Draft a follow-up in chat. */
@@ -62,12 +65,14 @@
 	>
 		<!-- The name sits in a fixed-width column so every ask starts at the same left edge, in both
 		     lists. On a phone it stacks above the ask instead, so the ask keeps the full width. -->
-		<div class="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
+		<div class={['min-w-0 flex-1', !compact && 'sm:flex sm:items-baseline sm:gap-3']}>
 			<span
-				class="block text-xs font-medium leading-snug text-foreground [overflow-wrap:anywhere] sm:w-24 sm:shrink-0"
-				>{item.who}</span
+				class={[
+					'block text-xs font-medium leading-snug text-foreground [overflow-wrap:anywhere]',
+					!compact && 'sm:w-24 sm:shrink-0'
+				]}>{item.who}</span
 			>
-			<div class="min-w-0 sm:flex-1">
+			<div class={['min-w-0', !compact && 'sm:flex-1']}>
 				<p
 					class="text-sm leading-snug [overflow-wrap:anywhere] {done
 						? 'text-muted-foreground line-through'
@@ -139,7 +144,7 @@
 {/snippet}
 
 {#if items.length > 0}
-	<section class="mt-6" aria-label="Who's waiting">
+	<section class={compact ? 'mt-1' : 'mt-6'} aria-label="Who's waiting">
 		{#if onYou.length > 0}
 			<h2 class="mb-2 text-xs font-medium text-muted-foreground">Waiting on you</h2>
 			<ul class="rounded-xl border border-border bg-card">

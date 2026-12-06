@@ -8,7 +8,7 @@ const {
 	startSequenceForUserMock,
 	firstScreenAfterSignInMock
 } = vi.hoisted(() => ({
-	firstScreenAfterSignInMock: vi.fn(async () => '/today'),
+	firstScreenAfterSignInMock: vi.fn(async () => '/projects'),
 	consumeLegalAcceptanceIntentMock: vi.fn(),
 	createAdminSupabaseClientMock: vi.fn(),
 	captureServerEventMock: vi.fn().mockResolvedValue(undefined),
@@ -165,7 +165,7 @@ describe('GoogleOAuthHandler error redirects', () => {
 		url.searchParams.set('error', googleError);
 
 		await expect(
-			handler.handleCallback(url, { redirectPath: '/auth/login', successPath: '/today' })
+			handler.handleCallback(url, { redirectPath: '/auth/login', successPath: '/projects' })
 		).rejects.toMatchObject({ status: 303, location: `/auth/login?error=${code}` });
 	});
 
@@ -179,7 +179,7 @@ describe('GoogleOAuthHandler error redirects', () => {
 		await expect(
 			handler.handleCallback(
 				new URL('https://build-os.com/auth/google/login-callback?code=abc'),
-				{ redirectPath: '/auth/login', successPath: '/today' }
+				{ redirectPath: '/auth/login', successPath: '/projects' }
 			)
 		).rejects.toMatchObject({ status: 303, location: '/auth/login?error=session_failed' });
 	});
@@ -195,7 +195,7 @@ describe('GoogleOAuthHandler error redirects', () => {
 			url.searchParams.set('state', stateFor(redirect));
 			return url;
 		};
-		const signIn = { redirectPath: '/auth/login' as const, successPath: '/today' };
+		const signIn = { redirectPath: '/auth/login' as const, successPath: '/projects' };
 
 		it('when Google returns an error', async () => {
 			const handler = new GoogleOAuthHandler({ auth: {} } as any);
@@ -252,7 +252,7 @@ describe('GoogleOAuthHandler error redirects', () => {
 			await expect(
 				handler.handleCallback(callback({ code: 'abc' }), {
 					redirectPath: '/auth/register',
-					successPath: '/today',
+					successPath: '/projects',
 					isRegistration: true
 				})
 			).rejects.toMatchObject({
@@ -261,7 +261,7 @@ describe('GoogleOAuthHandler error redirects', () => {
 			});
 		});
 
-		it.each(['https://evil.example/x', '/auth/login?redirect=/today'])(
+		it.each(['https://evil.example/x', '/auth/login?redirect=/projects'])(
 			'but never an off-site or sign-in target (%s)',
 			async (redirect) => {
 				const handler = new GoogleOAuthHandler({ auth: {} } as any);
@@ -322,7 +322,7 @@ describe('GoogleOAuthHandler Try in BuildOS launch', () => {
 		try {
 			await handler.handleCallback(url, {
 				redirectPath: '/auth/register',
-				successPath: '/today',
+				successPath: '/projects',
 				isRegistration: true,
 				legalAcceptanceToken: 'legal-token'
 			});
@@ -356,7 +356,7 @@ describe('GoogleOAuthHandler Try in BuildOS launch', () => {
 
 		expect(destination.pathname).toBe('/');
 		expect(firstScreenAfterSignInMock).not.toHaveBeenCalled();
-		firstScreenAfterSignInMock.mockResolvedValue('/today');
+		firstScreenAfterSignInMock.mockResolvedValue('/projects');
 	});
 
 	it('carries the launch through OAuth state and tags the new account with the skill', async () => {
@@ -425,7 +425,7 @@ describe('GoogleOAuthHandler Try in BuildOS launch', () => {
 		);
 
 		expect(destination.origin).toBe('https://build-os.com');
-		expect(destination.pathname).toBe('/today');
+		expect(destination.pathname).toBe('/projects');
 		expect(update).not.toHaveBeenCalled();
 	});
 });
@@ -470,7 +470,7 @@ describe('GoogleOAuthHandler sign-in with a brand-new Google account', () => {
 				new URL('https://build-os.com/auth/google/login-callback?code=abc'),
 				{
 					redirectPath: '/auth/login',
-					successPath: '/today',
+					successPath: '/projects',
 					isRegistration: false,
 					legalAcceptanceToken
 				}
@@ -488,7 +488,7 @@ describe('GoogleOAuthHandler sign-in with a brand-new Google account', () => {
 
 		const destination = await runLoginCallback(handler, 'legal-token');
 
-		expect(destination.pathname).toBe('/today');
+		expect(destination.pathname).toBe('/projects');
 		expect(consumeLegalAcceptanceIntentMock).toHaveBeenCalledWith({
 			token: 'legal-token',
 			userId: 'new-user',

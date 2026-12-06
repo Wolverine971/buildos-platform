@@ -136,6 +136,7 @@
 		titleFor,
 		onContentMoved,
 		looseCount = null,
+		today,
 		rail,
 		onCardShown
 	}: {
@@ -163,8 +164,13 @@
 		titleFor?: (item: DesktopItem) => string | null;
 		/** A doc or task moved (or moved back on Undo). */
 		onContentMoved?: (event: ContentMoved) => void;
-		/** Loose items in the Workspace, for the phone's Workspace / Projects switch. */
+		/** Loose items in the Workspace, for the phone's Today / Unsorted / Projects switch. */
 		looseCount?: number | null;
+		/**
+		 * Phones and tablets: the day, as its own side of the switch. (Wide screens show it at
+		 * the top of the sidebar, inside `loose`.)
+		 */
+		today?: Snippet;
 		/** Wide screens: the icons on the folded sidebar strip. */
 		rail?: Snippet<[RailApi]>;
 		/**
@@ -245,8 +251,11 @@
 			if (untrack(() => expandedFolders.has(parentId))) staggerIn()(node);
 		};
 	/** Narrow screens: which side shows. Wide screens show both. */
-	let show = $state<'workspace' | 'projects'>('workspace');
-	function setShow(next: 'workspace' | 'projects') {
+	type Show = 'today' | 'workspace' | 'projects';
+	// Starts on the day when there is one to show; a saved choice wins once the page is up.
+	// svelte-ignore state_referenced_locally
+	let show = $state<Show>(today ? 'today' : 'workspace');
+	function setShow(next: Show) {
 		show = next;
 		try {
 			localStorage.setItem(SHOW_KEY, next);
@@ -369,7 +378,8 @@
 		try {
 			sidePinned = localStorage.getItem(PIN_KEY) === '1';
 			const shown = localStorage.getItem(SHOW_KEY);
-			if (shown === 'projects' || shown === 'workspace') show = shown;
+			if (shown === 'projects' || shown === 'workspace' || (shown === 'today' && today))
+				show = shown;
 			const saved = localStorage.getItem(SORT_KEY);
 			// 'state' is the old name of By activity.
 			if (saved === 'recent') sort = saved;
@@ -1658,8 +1668,8 @@
 		</div>
 	{/if}
 	<!-- Workspace beside the projects (tasker 159, direction C): the loose list and search
-	     results on the left, projects on the right. Narrower screens get an Unsorted / Projects
-	     switch, with the Arrange button on the same line; a search shows both, results first.
+	     results on the left, projects on the right. Narrower screens get a Today / Unsorted /
+	     Projects switch, with the Arrange button on the same line; a search shows both, results first.
 	     Hidden, not removed, while a card is open: the Workspace list keeps its filter and
 	     picked items, and closing the card shows the projects again without rebuilding them. -->
 	<div
@@ -1672,6 +1682,15 @@
 			{#if !searching}
 				<div class="switch-row">
 					<div class="ink-seg" role="group" aria-label="Show">
+						{#if today}
+							<button
+								type="button"
+								aria-pressed={show === 'today'}
+								onclick={() => setShow('today')}
+							>
+								Today
+							</button>
+						{/if}
 						<button
 							type="button"
 							aria-pressed={show === 'workspace'}
@@ -1727,7 +1746,10 @@
 						</button>
 					</div>
 					<div class="body">
-						{@render loose(looseApi)}
+						{#if today && show === 'today' && !searching}
+							<div class="today-side">{@render today()}</div>
+						{/if}
+						<div class="loose-side">{@render loose(looseApi)}</div>
 					</div>
 				</div>
 			</aside>
@@ -2113,6 +2135,8 @@
 			display: flex;
 		}
 		.home.split[data-show='workspace'] .tiles-col,
+		.home.split[data-show='today'] .tiles-col,
+		.home.split[data-show='today'] .loose-side,
 		.home.split[data-show='projects'] .pane {
 			display: none;
 		}
@@ -2122,6 +2146,10 @@
 		}
 	}
 	@media (min-width: 1024px) {
+		/* Wide screens show the day at the top of the sidebar instead. */
+		.today-side {
+			display: none;
+		}
 		.home.split {
 			grid-template-columns: minmax(300px, 376px) minmax(0, 1fr);
 			align-items: start;
