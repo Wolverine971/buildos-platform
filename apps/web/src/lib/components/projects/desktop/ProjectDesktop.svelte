@@ -1697,7 +1697,8 @@
 				</div>
 			{/if}
 			<aside class="pane" aria-label="Your Workspace">
-				<!-- svelte-ignore a11y_no_static_element_interactions (hover only previews; the strip is the button) -->
+				<!-- Hover previews the sidebar. The button in the strip opens it. -->
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
 					class="dock"
 					bind:this={sideDock}
