@@ -181,7 +181,7 @@ mocks.nameOf = (id) => PROJECTS.find((candidate) => candidate.id === id)?.name ?
  * desktop's own (docs, tasks and chats tabs, moves), which project cards replaced with the
  * project view.
  */
-const WS_AS_WORKSPACE = PROJECTS.map((candidate) =>
+const WS_AS_WORKSPACE = PROJECTS.map<ProjectListSummary>((candidate) =>
 	candidate.id === 'ws' ? { ...candidate, kind: 'workspace' } : candidate
 );
 
@@ -1030,8 +1030,8 @@ describe('ProjectDesktop', () => {
 	it('follows the address when Back lands before a zoom has drawn its first frame', async () => {
 		// A browser with View Transitions whose update hasn't run yet when Back arrives.
 		const queued: Array<() => Promise<void>> = [];
-		const doc = document as Document & { startViewTransition?: unknown };
-		doc.startViewTransition = (update: () => Promise<void> | void) => {
+		const original = Object.getOwnPropertyDescriptor(document, 'startViewTransition');
+		const startViewTransition = (update: () => Promise<void> | void) => {
 			let done = () => {};
 			const updateCallbackDone = new Promise<void>((resolve) => (done = resolve));
 			let ran = false;
@@ -1049,6 +1049,10 @@ describe('ProjectDesktop', () => {
 				skipTransition: () => void run()
 			};
 		};
+		Object.defineProperty(document, 'startViewTransition', {
+			configurable: true,
+			value: startViewTransition
+		});
 		try {
 			renderDesktop();
 			const tile = screen.getByRole('link', { name: /^9takes/ });
@@ -1067,7 +1071,8 @@ describe('ProjectDesktop', () => {
 			});
 			expect(screen.queryByRole('heading', { name: '9takes' })).toBeNull();
 		} finally {
-			delete doc.startViewTransition;
+			if (original) Object.defineProperty(document, 'startViewTransition', original);
+			else Reflect.deleteProperty(document, 'startViewTransition');
 		}
 	});
 

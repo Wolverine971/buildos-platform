@@ -472,7 +472,7 @@
 							{#each row.chips as chip, at (at)}
 								<li
 									class={[
-										'max-w-full truncate rounded-full border border-border px-2 py-0.5 text-[0.6875rem] leading-4 text-muted-foreground',
+										'max-w-full truncate rounded-full border border-border px-2 py-0.5 text-2xs leading-4 text-muted-foreground',
 										{ 'tidy-chip-live': cycling }
 									]}
 									style:--tidy-chip={at}
@@ -482,7 +482,7 @@
 							{/each}
 							{#if row.more}
 								<li
-									class="px-1 py-0.5 text-[0.6875rem] leading-4 text-muted-foreground"
+									class="px-1 py-0.5 text-2xs leading-4 text-muted-foreground"
 								>
 									and {row.more.toLocaleString()} more
 								</li>
@@ -793,7 +793,7 @@
 													{option.name}
 													{#if option.hint}
 														<span
-															class="stamp text-[0.6875rem] opacity-70"
+															class="stamp text-2xs opacity-70"
 															>{option.hint}</span
 														>
 													{/if}

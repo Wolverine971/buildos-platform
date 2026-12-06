@@ -91,7 +91,7 @@
 								<AppIcon app={client.icon} />
 								<span class="min-w-0">
 									<b class="block text-base leading-tight">{client.name}</b>
-									<small class="block text-[13px] text-muted-foreground"
+									<small class="block text-sm text-muted-foreground"
 										>{client.where}</small
 									>
 								</span>

@@ -88,7 +88,9 @@ describe('getProjectLlmBriefDecision', () => {
 						idempotency_key: null,
 						priority: null,
 						due_at: null,
+						due_date: null,
 						start_at: null,
+						start_date: null,
 						updated_at: '2026-05-19T12:00:00.000Z',
 						created_at: '2026-05-19T12:00:00.000Z'
 					}
@@ -176,7 +178,9 @@ describe('getProjectLlmBriefDecision', () => {
 						idempotency_key: null,
 						priority: null,
 						due_at: '2026-05-21T15:00:00.000Z',
+						due_date: null,
 						start_at: null,
+						start_date: null,
 						updated_at: '2026-05-01T12:00:00.000Z',
 						created_at: '2026-05-01T12:00:00.000Z'
 					}
@@ -212,7 +216,9 @@ describe('normalizeLLMProjectBriefMarkdown', () => {
 					idempotency_key: null,
 					priority: null,
 					due_at: '2026-05-20T15:00:00.000Z',
+					due_date: null,
 					start_at: null,
+					start_date: null,
 					updated_at: '2026-05-19T12:00:00.000Z',
 					created_at: '2026-05-19T12:00:00.000Z'
 				}

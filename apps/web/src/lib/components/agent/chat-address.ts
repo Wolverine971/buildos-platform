@@ -208,8 +208,7 @@ export function launchPropsForPlace(place: WhereItSits, facts: PlaceFacts = {}):
 		case 'milestone':
 		case 'risk':
 		case 'requirement':
-		// A folder is a document that holds other documents: same chat as any document.
-		case 'document':
+		case 'document': // Folders open the same chat as other documents.
 			if (!home) return null;
 			return focusLaunch({
 				focusType: place.kind,

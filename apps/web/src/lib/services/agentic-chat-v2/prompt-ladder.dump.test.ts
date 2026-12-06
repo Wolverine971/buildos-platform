@@ -15,7 +15,7 @@
 // account's own signed-in client, the way a real chat loads it, so sharing rules apply.
 import { describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type PostgrestSingleResponse, type SupabaseClient } from '@supabase/supabase-js';
 import { buildLitePromptEnvelope } from '$lib/services/agentic-chat-lite/prompt';
 import { loadFastChatPromptContext } from './context-loader';
 import { loadKnowledgeFocusForTurn } from './knowledge-focus.server';
@@ -110,9 +110,12 @@ function messageOf(error: unknown): string {
 }
 
 /** The rows of a database call, or a clear error naming the step that failed. */
-function must<T>(what: string, result: { data: T | null; error: { message: string } | null }): T {
+function must<T>(
+	what: string,
+	result: PostgrestSingleResponse<T>
+): NonNullable<T> {
 	if (result.error) throw new Error(`${what} failed: ${result.error.message}`);
-	if (result.data === null) throw new Error(`${what} failed: no row came back`);
+	if (result.data == null) throw new Error(`${what} failed: no row came back`);
 	return result.data;
 }
 

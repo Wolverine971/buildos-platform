@@ -32,7 +32,7 @@
 		</button>
 	</div>
 	<pre
-		class="m-0 whitespace-pre-wrap break-words px-3 pb-2.5 pt-1 font-mono text-[13px] leading-relaxed [overflow-wrap:anywhere]"><code
+		class="m-0 whitespace-pre-wrap break-words px-3 pb-2.5 pt-1 font-mono text-sm leading-relaxed [overflow-wrap:anywhere]"><code
 			>{value}</code
 		></pre>
 	<span class="sr-only" aria-live="polite">{status === 'copied' ? label + ' copied' : ''}</span>

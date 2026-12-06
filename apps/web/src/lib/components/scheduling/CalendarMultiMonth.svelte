@@ -170,14 +170,14 @@
 										     than two names cut to a few letters. -->
 										{#if events[0]}
 											<span
-												class="line-clamp-3 hyphens-auto break-words rounded px-1 py-px text-[10.5px] leading-[13px] {chipClass(
+												class="line-clamp-3 hyphens-auto break-words rounded px-1 py-px text-2xs leading-[13px] {chipClass(
 													events[0]
 												)}">{events[0].title}</span
 											>
 										{/if}
 										{#if events.length > 1}
 											<span
-												class="px-1 text-[10.5px] leading-3 text-muted-foreground"
+												class="px-1 text-2xs leading-3 text-muted-foreground"
 												>+{events.length - 1} more</span
 											>
 										{/if}
