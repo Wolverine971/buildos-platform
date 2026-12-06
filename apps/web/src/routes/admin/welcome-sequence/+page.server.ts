@@ -303,7 +303,7 @@ function buildPreview(
 	const action = determineNextWelcomeAction(progress, state, now);
 	const content =
 		action.action === 'send' && action.step
-			? buildWelcomeEmailContent(action.step, progress, state, baseUrl)
+			? buildWelcomeEmailContent(action.step, progress, state, baseUrl, action.branchKey)
 			: null;
 
 	return {

@@ -188,28 +188,28 @@ const WELCOME_STEP_COPY_META: Record<
 		stepLabel: 'Email 2',
 		triggerLabel: 'Day 1 after signup',
 		triggerDetail:
-			'Sends during the user local 9am-5pm window; branch depends on project creation.'
+			'Sends during the user local 9am-5pm window; topic is re-picked from their state.'
 	},
 	email_3: {
 		sequencePosition: 3,
 		stepLabel: 'Email 3',
 		triggerLabel: 'Day 3 after signup',
 		triggerDetail:
-			'Sends during the user local 9am-5pm window; branch depends on setup progress.'
+			'Sends during the user local 9am-5pm window; topic is re-picked from their state.'
 	},
 	email_4: {
 		sequencePosition: 4,
 		stepLabel: 'Email 4',
 		triggerLabel: 'Day 6 after signup',
 		triggerDetail:
-			'Sends during the user local 9am-5pm window; skipped when follow-through channels are ready.'
+			'Sends during the user local 9am-5pm window; skipped when nothing new is left to suggest.'
 	},
 	email_5: {
 		sequencePosition: 5,
 		stepLabel: 'Email 5',
 		triggerLabel: 'Day 9 after signup',
 		triggerDetail:
-			'Sends during the user local 9am-5pm window; branch depends on return-session activity.'
+			'Sends during the user local 9am-5pm window; a personal check-in if nothing else is left.'
 	}
 };
 
@@ -370,33 +370,28 @@ function buildWelcomeCopyOptions(
 	}> = [
 		{
 			step: 'email_1',
-			variantKey: 'welcome',
-			label: 'Email 1 - welcome',
-			description: 'Immediate signup welcome.',
+			variantKey: 'start_project',
+			label: 'Start a project',
+			description: 'They have no project yet: "What are you working on?" Day 0, or later if still none.',
 			state: createPreviewState()
 		},
 		{
 			step: 'email_1',
 			variantKey: 'joined_project',
-			label: 'Email 1 - joined a project',
-			description: "Immediate welcome for someone invited into another person's project.",
+			label: 'Invited friend: you are in',
+			description: "Day 0 for someone invited into another person's project. Shows the invite as a picture.",
 			state: createPreviewState({
 				joinedProjectId: '00000000-0000-4000-8000-000000000001',
-				joinedProjectName: 'Spring Launch'
+				joinedProjectName: 'Spring Launch',
+				joinedOwnerName: 'Sam Rivera',
+				joinedOwnerApps: ['claude-code', 'chatgpt']
 			})
-		},
-		{
-			step: 'email_2',
-			variantKey: 'no_project',
-			label: 'Email 2 - no project',
-			description: 'Day 1 nudge when no project exists.',
-			state: createPreviewState()
 		},
 		{
 			step: 'email_2',
 			variantKey: 'joined_project',
-			label: 'Email 2 - joined a project',
-			description: 'Day 1 nudge to connect their AI to the project they joined.',
+			label: 'Invited friend: connect your AI',
+			description: 'Day 1 for an invited friend with no AI connected yet.',
 			state: createPreviewState({
 				joinedProjectId: '00000000-0000-4000-8000-000000000001',
 				joinedProjectName: 'Spring Launch'
@@ -404,67 +399,82 @@ function buildWelcomeCopyOptions(
 		},
 		{
 			step: 'email_2',
-			variantKey: 'already_created_project',
-			label: 'Email 2 - already created project',
-			description: 'Day 1 nudge after the user created a project.',
-			state: createPreviewState({ projectCount: 1 })
-		},
-		{
-			step: 'email_3',
-			variantKey: 'no_project',
-			label: 'Email 3 - no project',
-			description: 'Day 3 nudge when no project exists.',
-			state: createPreviewState()
-		},
-		{
-			step: 'email_3',
-			variantKey: 'finish_setup',
-			label: 'Email 3 - finish setup',
-			description: 'Project exists, onboarding unfinished.',
-			state: createPreviewState({ projectCount: 1 })
-		},
-		{
-			step: 'email_3',
-			variantKey: 'reopen_project',
-			label: 'Email 3 - reopen project',
-			description: 'Project exists and onboarding is complete.',
+			variantKey: 'connect_agent',
+			label: 'Connect your AI',
+			description: 'No AI connected. Shows the apps that can connect.',
 			state: createPreviewState({
 				projectCount: 1,
-				onboardingCompleted: true
+				latestProjectId: '00000000-0000-4000-8000-000000000002',
+				latestProjectName: 'Book launch',
+				topicsSent: ['start_project']
+			})
+		},
+		{
+			step: 'email_3',
+			variantKey: 'update_project',
+			label: 'What changed?',
+			description: 'Has a project that has been quiet for 2+ days.',
+			state: createPreviewState({
+				projectCount: 2,
+				latestProjectId: '00000000-0000-4000-8000-000000000002',
+				latestProjectName: 'Book launch',
+				topicsSent: ['connect_agent']
+			})
+		},
+		{
+			step: 'email_3',
+			variantKey: 'invite_people',
+			label: 'Invite your people',
+			description: 'Has a project, nobody else in it. Shows the 3 invite steps.',
+			state: createPreviewState({
+				projectCount: 1,
+				latestProjectId: '00000000-0000-4000-8000-000000000002',
+				latestProjectName: 'Book launch',
+				agentConnected: true,
+				topicsSent: ['connect_agent', 'update_project']
 			})
 		},
 		{
 			step: 'email_4',
-			variantKey: 'finish_setup',
-			label: 'Email 4 - finish setup',
-			description: 'Follow-through nudge when onboarding is unfinished.',
-			state: createPreviewState({ projectCount: 1 })
+			variantKey: 'daily_brief',
+			label: 'Daily brief',
+			description: 'Daily brief is off (email and text).',
+			state: createPreviewState({
+				projectCount: 1,
+				latestProjectId: '00000000-0000-4000-8000-000000000002',
+				latestProjectName: 'Book launch',
+				agentConnected: true,
+				hasInvitedSomeone: true,
+				topicsSent: ['update_project']
+			})
 		},
 		{
 			step: 'email_4',
-			variantKey: 'follow_through_missing',
-			label: 'Email 4 - follow-through missing',
-			description: 'No brief, SMS, or calendar channel is active.',
+			variantKey: 'calendar',
+			label: 'Connect your calendar',
+			description: 'Calendar not connected.',
 			state: createPreviewState({
 				projectCount: 1,
-				onboardingCompleted: true
+				latestProjectId: '00000000-0000-4000-8000-000000000002',
+				latestProjectName: 'Book launch',
+				agentConnected: true,
+				hasInvitedSomeone: true,
+				emailDailyBriefEnabled: true,
+				topicsSent: ['update_project']
 			})
 		},
 		{
 			step: 'email_5',
-			variantKey: 'general_check_in',
-			label: 'Email 5 - general check-in',
-			description: 'Personal check-in when no return visit was detected.',
-			state: createPreviewState()
-		},
-		{
-			step: 'email_5',
-			variantKey: 'returning_check_in',
-			label: 'Email 5 - returning check-in',
-			description: 'Personal check-in after a return session.',
+			variantKey: 'check_in',
+			label: 'Personal check-in',
+			description: 'Last email: a short note asking them to reply.',
 			state: createPreviewState({
 				projectCount: 1,
-				lastVisit: '2026-03-02T02:00:00.000Z'
+				agentConnected: true,
+				hasInvitedSomeone: true,
+				emailDailyBriefEnabled: true,
+				calendarConnected: true,
+				topicsSent: ['update_project']
 			})
 		}
 	];

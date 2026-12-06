@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$env/dynamic/private', () => ({ env: { PRIVATE_EMAIL_LINK_SECRET: 'test-secret' } }));
 
-import { renderAgentsArt, renderInviteArt } from './email-art';
+import { renderAgentsArt, renderInviteArt, renderTeamArt } from './email-art';
 import { artAgentForProvider, inviteArtUrl, readInviteArt } from './email-art-links';
 
 const PNG = [0x89, 0x50, 0x4e, 0x47];
@@ -15,6 +15,12 @@ describe('email art', () => {
 		const png = await renderAgentsArt();
 		expect([...png.subarray(0, 4)]).toEqual(PNG);
 		if (OUT) writeFileSync(`${OUT}/agents.png`, png);
+	});
+
+	it('draws the invite-your-team steps', async () => {
+		const png = await renderTeamArt();
+		expect([...png.subarray(0, 4)]).toEqual(PNG);
+		if (OUT) writeFileSync(`${OUT}/team.png`, png);
 	});
 
 	it('draws an invite with the inviter, their agents, the project and the invited person', async () => {

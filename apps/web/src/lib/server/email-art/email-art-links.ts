@@ -78,6 +78,11 @@ export function agentsArtUrl(baseUrl: string): string {
 	return `${baseUrl}/api/public/email-art/agents.png`;
 }
 
+/** Invite your friends, your agents, your friends' agents. */
+export function teamArtUrl(baseUrl: string): string {
+	return `${baseUrl}/api/public/email-art/team.png`;
+}
+
 const ART_AGENTS = new Set<string>(Object.keys(AGENT_LABEL));
 
 /** The invite picture's contents from a signed address, or null if anything is off. */

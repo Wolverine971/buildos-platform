@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import AppIcon from './AppIcon.svelte';
+	import BrainboltAnimation from '$lib/components/layout/BrainboltAnimation.svelte';
 	import type { ConnectAppId } from './connect-guides';
 
 	type Person = {
@@ -53,8 +54,6 @@
 		{ who: 3, dir: 'down', text: 'Pricing shipped, and Alex added a task for beta calls.' }
 	];
 	const BEAT_MS = 2600;
-	const ANIM = '/onboarding-assets/animations/brain-bolt-electric-icon';
-	const POSTER = '/brain-bolt-electric-poster.webp';
 
 	let root = $state<HTMLDivElement>();
 	let hub = $state<HTMLDivElement>();
@@ -63,20 +62,7 @@
 	let box = $state({ w: 0, h: 0 });
 	let beat = $state(0);
 	let still = $state(false);
-	let videoSrc = $state<string | null>(null);
 
-	/**
-	 * See-through video needs a different file per engine: Safari and every iPhone browser play
-	 * HEVC with alpha (.mov); the rest play VP9 with alpha (.webm). Chrome on a Mac can decode the
-	 * .mov but drops its alpha (a black square), so the file is picked here rather than by
-	 * <source> fallback.
-	 */
-	function animationFile(): string {
-		const ua = navigator.userAgent;
-		const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-		const safari = /Safari/.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox/.test(ua);
-		return `${ANIM}.${ios || safari ? 'mov' : 'webm'}`;
-	}
 
 	/** The latest thing each person's agent said or heard, as of the current beat. */
 	const bubbles = $derived(
@@ -111,7 +97,6 @@
 	onMount(() => {
 		still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		if (still) beat = story.length - 1;
-		else videoSrc = animationFile();
 		measure();
 		const observer = new ResizeObserver(measure);
 		if (root) observer.observe(root);
@@ -145,22 +130,7 @@
 		</svg>
 
 		<div class="hub" bind:this={hub}>
-			<!-- The electric Brainbolt. The still shows until the browser is known (and stays with
-			     reduced motion). -->
-			{#if videoSrc}
-				<video
-					class="bolt"
-					src={videoSrc}
-					autoplay
-					muted
-					loop
-					playsinline
-					poster={POSTER}
-					aria-hidden="true"
-				></video>
-			{:else}
-				<img class="bolt" src={POSTER} alt="" width="160" height="160" />
-			{/if}
+			<span class="bolt-wrap"><BrainboltAnimation size="7rem" /></span>
 			<span class="hub-label">BuildOS</span>
 		</div>
 
@@ -250,13 +220,10 @@
 		gap: 0.35rem;
 		width: 7.5rem;
 	}
-	.bolt {
+	.bolt-wrap {
 		display: block;
-		width: 7rem;
-		height: 7rem;
 		/* The animation has soft glow room around the brain; pull the label up into it. */
 		margin-bottom: -0.9rem;
-		object-fit: contain;
 	}
 	.hub-label {
 		font-weight: 700;

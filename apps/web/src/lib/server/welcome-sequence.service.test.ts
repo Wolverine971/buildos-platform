@@ -27,6 +27,8 @@ interface MockState {
 	notificationPreferencesByUserId?: Record<string, Record<string, any>>;
 	smsPreferencesByUserId?: Record<string, Record<string, any>>;
 	calendarTokensByUserId?: Record<string, number>;
+	/** Trusted AI connections per user (external_agent_callers). */
+	agentCallersByUserId?: Record<string, number>;
 	emailLogsByUserId?: Record<string, Array<Record<string, any>>>;
 	suppressedEmails?: string[];
 	emailSequences?: Record<string, Record<string, any>>;
@@ -244,6 +246,14 @@ class QueryBuilderMock implements PromiseLike<any> {
 				count,
 				error: null
 			};
+		}
+
+		if (this.table === 'external_agent_callers' && this.selectOptions?.head) {
+			const userId = this.getFilterValue('eq', 'user_id');
+			const status = this.getFilterValue('eq', 'status');
+			const count =
+				userId && status === 'trusted' ? (this.state.agentCallersByUserId?.[userId] ?? 0) : 0;
+			return { data: null, count, error: null };
 		}
 
 		if (this.table === 'email_logs') {
@@ -526,7 +536,8 @@ class QueryBuilderMock implements PromiseLike<any> {
 }
 
 function createSequenceRow(
-	userId: string
+	userId: string,
+	overrides: Partial<Database['public']['Tables']['welcome_email_sequences']['Row']> = {}
 ): Database['public']['Tables']['welcome_email_sequences']['Row'] {
 	return {
 		user_id: userId,
@@ -548,7 +559,8 @@ function createSequenceRow(
 		last_evaluated_at: null,
 		completed_at: null,
 		created_at: '2026-03-01T10:00:00.000Z',
-		updated_at: '2026-03-01T10:00:00.000Z'
+		updated_at: '2026-03-01T10:00:00.000Z',
+		...overrides
 	};
 }
 
@@ -1380,7 +1392,8 @@ describe('WelcomeSequenceService failure recovery', () => {
 		expect(sendCallArgs).toMatchObject({
 			metadata: expect.objectContaining({
 				sequence_step: 'email_2',
-				branch_key: 'already_created_project'
+				// Has a project, no AI connected yet: the next thing to do is connect one.
+				branch_key: 'connect_agent'
 			})
 		});
 	});
@@ -1627,7 +1640,7 @@ describe('WelcomeSequenceService backlog guard', () => {
 		expect(sendEmailMock).toHaveBeenCalledTimes(1);
 		expect(sendEmailMock.mock.calls[0]?.[0]).toMatchObject({
 			to: 'user@example.com',
-			metadata: expect.objectContaining({ sequence_step: 'email_1', branch_key: 'welcome' })
+			metadata: expect.objectContaining({ sequence_step: 'email_1', branch_key: 'start_project' })
 		});
 		expect(state.emailSequenceEnrollments?.['sequence-1:user-1']).toMatchObject({
 			status: 'active',
@@ -1635,6 +1648,56 @@ describe('WelcomeSequenceService backlog guard', () => {
 			next_step_number: 2
 		});
 		expect(state.welcomeRows['user-1']?.email_1_sent_at).toBe('2026-03-01T11:00:00.000Z');
+	});
+
+	it('re-checks the person before each email: no repeat topics, nothing they already have', async () => {
+		// Day 3. They have a project they edited today, an AI connected, and the thread already
+		// asked them to start a project. Next useful thing: bring someone into the project.
+		const state: MockState = {
+			users: { 'user-1': createUser('2026-03-01T10:00:00.000Z') },
+			welcomeRows: {
+				'user-1': createSequenceRow('user-1', {
+					email_1_sent_at: '2026-03-01T10:00:00.000Z',
+					email_2_sent_at: '2026-03-02T15:00:00.000Z'
+				})
+			},
+			updates: [],
+			failRpc: false,
+			actorId: 'actor-1',
+			agentCallersByUserId: { 'user-1': 1 },
+			projectsByActorId: {
+				'actor-1': [
+					{
+						id: 'project-1',
+						name: 'Book launch',
+						updated_at: '2026-03-04T14:00:00.000Z',
+						deleted_at: null
+					}
+				]
+			},
+			emailLogsByUserId: {
+				'user-1': [
+					{
+						status: 'sent',
+						metadata: {
+							campaign: 'welcome-sequence',
+							sequence_step: 'email_1',
+							branch_key: 'start_project'
+						}
+					}
+				]
+			}
+		};
+
+		const { WelcomeSequenceService } = await import('./welcome-sequence.service');
+		const service = new WelcomeSequenceService(createMockSupabase(state) as any);
+		await service.processDueSequences({ now: new Date('2026-03-04T15:00:00.000Z') });
+
+		expect(sendEmailMock).toHaveBeenCalledTimes(1);
+		const sent = sendEmailMock.mock.calls[0]?.[0];
+		expect(sent.metadata).toMatchObject({ sequence_step: 'email_3', branch_key: 'invite_people' });
+		expect(sent.subject).toBe('Working on Book launch with someone?');
+		expect(sent.html).toContain('/projects/project-1?share=1');
 	});
 
 	it('skips overdue steps for a recent signup instead of sending them back to back', async () => {

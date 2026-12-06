@@ -341,3 +341,133 @@ export function renderInviteArt(art: InviteArt): Promise<Buffer> {
 	);
 }
 
+
+export const TEAM_ART_HEIGHT = 690;
+
+function smallAvatar(initial: string, solid: boolean): Node {
+	return h(
+		'div',
+		{
+			width: 60,
+			height: 60,
+			borderRadius: 30,
+			display: 'flex',
+			alignItems: 'center',
+			justifyContent: 'center',
+			fontSize: 28,
+			fontWeight: 700,
+			background: solid ? INK : PAPER,
+			color: solid ? PAPER : ACCENT,
+			border: solid ? 'none' : `4px solid ${ACCENT}`
+		},
+		initial
+	);
+}
+
+function tileImg(agent: ArtAgent, size = 60): Node {
+	return h('img', { width: size, height: size }, null, {
+		src: agentTile(agent),
+		width: size,
+		height: size
+	});
+}
+
+/** "Working on this with someone?": invite your friends, your agents, their agents. */
+export function renderTeamArt(): Promise<Buffer> {
+	const cardW = 340;
+	const gap = (ART_WIDTH - 3 * cardW) / 4;
+	const cardTop = 28;
+	const cardH = 250;
+	const steps: { title: string; body: Node[] }[] = [
+		{ title: 'friends', body: [smallAvatar('Y', true), smallAvatar('S', false), smallAvatar('M', false)] },
+		{ title: 'agents', body: [tileImg('chatgpt'), tileImg('claude-code')] },
+		{ title: 'friends’ agents', body: [tileImg('claude'), tileImg('codex'), tileImg('gemini')] }
+	];
+	const project = { left: ART_WIDTH / 2 - 240, top: 346, width: 480, height: 140 };
+	return render(
+		h(
+			'div',
+			{ position: 'relative', width: ART_WIDTH, height: TEAM_ART_HEIGHT, background: PAPER, display: 'flex', fontFamily: 'Inter' },
+			[
+				lines(
+					steps.map((_, i) => {
+						const x = gap + i * (cardW + gap) + cardW / 2;
+						const y = cardTop + cardH;
+						const tx = ART_WIDTH / 2;
+						return { d: `M ${x} ${y} C ${x} ${y + 60}, ${tx} ${project.top - 60}, ${tx} ${project.top}` };
+					}),
+					TEAM_ART_HEIGHT
+				),
+				...steps.map((step, i) =>
+					h(
+						'div',
+						{
+							position: 'absolute',
+							left: gap + i * (cardW + gap),
+							top: cardTop,
+							width: cardW,
+							height: cardH,
+							boxSizing: 'border-box',
+							display: 'flex',
+							flexDirection: 'column',
+							alignItems: 'center',
+							gap: 18,
+							padding: '22px 16px',
+							borderRadius: 24,
+							background: CARD,
+							border: `2px solid ${BORDER}`
+						},
+						[
+							h(
+								'div',
+								{
+									width: 48,
+									height: 48,
+									flexShrink: 0,
+									borderRadius: 24,
+									display: 'flex',
+									alignItems: 'center',
+									justifyContent: 'center',
+									background: ACCENT,
+									color: '#ffffff',
+									fontSize: 26,
+									fontWeight: 700
+								},
+								String(i + 1)
+							),
+							h('div', { display: 'flex', flexDirection: 'column', alignItems: 'center' }, [
+								h('div', { fontSize: 22, color: MUTED_INK }, 'Invite your'),
+								h('div', { fontSize: 30, fontWeight: 700, color: INK }, step.title)
+							]),
+							h('div', { display: 'flex', gap: 12 }, step.body)
+						]
+					)
+				),
+				h(
+					'div',
+					{
+						position: 'absolute',
+						...project,
+						boxSizing: 'border-box',
+						display: 'flex',
+						alignItems: 'center',
+						justifyContent: 'center',
+						gap: 18,
+						borderRadius: 28,
+						background: '#ffffff',
+						border: `3px solid ${ACCENT}`
+					},
+					[
+						h('img', { width: 92, height: 92 }, null, { src: brainBoltPng, width: 92, height: 92 }),
+						h('div', { display: 'flex', flexDirection: 'column' }, [
+							h('div', { fontSize: 30, fontWeight: 700, color: INK }, 'One shared project'),
+							h('div', { fontSize: 24, color: MUTED_INK }, 'Everyone on the same page')
+						])
+					]
+				),
+				tagline(TEAM_ART_HEIGHT - 150)
+			]
+		),
+		TEAM_ART_HEIGHT
+	);
+}

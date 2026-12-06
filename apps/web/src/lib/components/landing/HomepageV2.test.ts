@@ -101,8 +101,8 @@ it('records a homepage section once when at least forty percent enters view', ()
 	intersect(section, 0.7);
 	expect(captureEvent).toHaveBeenCalledExactlyOnceWith('homepage_section_viewed', {
 		section: 'google',
-		section_order: 4,
-		sections_total: 5
+		section_order: 5,
+		sections_total: 6
 	});
 });
 

@@ -1,8 +1,9 @@
 <!-- apps/web/src/lib/components/landing/HomepageV2.svelte -->
 <!--
-  Homepage — five blocks, told once, mostly in pictures (Dec 1 2026 overload audit):
-  1 headline + one playing demo · 2 tell it what changed · 3 bring your agents ·
-  4 what happens with your Google data · 5 start with the messy version.
+  Homepage — six blocks, told once, mostly in pictures (Dec 1 2026 overload audit; block 2 added
+  Dec 5): 1 headline + one playing demo · 2 and so can your friends, your agents, and their
+  agents (1-2-3 invite stepper) · 3 tell it what changed · 4 bring your agents ·
+  5 what happens with your Google data · 6 start with the messy version.
   Strategy: docs/marketing/strategy/project-workspace-rollout-2026-09-10.md
 -->
 <script lang="ts">
@@ -12,8 +13,9 @@
 	import { ArrowRight, Calendar, ListChecks, Mail, ShieldCheck } from '$lib/icons/lucide';
 	import { captureEvent } from '$lib/services/posthog';
 	import HomeDemoPlayer from './HomeDemoPlayer.svelte';
+	import HomeTeamStepper from './HomeTeamStepper.svelte';
 
-	const SECTION_ORDER = ['hero', 'changes', 'agents', 'google', 'start'] as const;
+	const SECTION_ORDER = ['hero', 'team', 'changes', 'agents', 'google', 'start'] as const;
 	const SECTION_VIEW_THRESHOLD = 0.4;
 
 	/**
@@ -177,7 +179,19 @@
 		</div>
 	</section>
 
-	<!-- ─── 2 · tell it what changed: only the row that moved ───────── -->
+	<!-- ─── 2 · and so can your friends, your agents, and their agents ── -->
+	<section
+		id="team"
+		class="border-b border-border"
+		data-home-section="team"
+		{@attach trackSection}
+	>
+		<div class="mx-auto max-w-5xl px-3 py-12 sm:px-6 sm:py-16">
+			<HomeTeamStepper />
+		</div>
+	</section>
+
+	<!-- ─── 3 · tell it what changed: only the row that moved ───────── -->
 	<section
 		id="loop"
 		class="border-b border-border"
@@ -252,7 +266,7 @@
 		</div>
 	</section>
 
-	<!-- ─── 3 · bring your agents: one picture ──────────────────────── -->
+	<!-- ─── 4 · bring your agents: one picture ──────────────────────── -->
 	<section
 		id="agents"
 		class="border-b border-border bg-card/30"
@@ -336,7 +350,7 @@
 		</div>
 	</section>
 
-	<!-- ─── 4 · Google data, in plain words (people ask; Google review expects it) ── -->
+	<!-- ─── 5 · Google data, in plain words (people ask; Google review expects it) ── -->
 	<section
 		id="google-integrations"
 		class="border-b border-border"
@@ -404,7 +418,7 @@
 		</div>
 	</section>
 
-	<!-- ─── 5 · close ───────────────────────────────────────────────── -->
+	<!-- ─── 6 · close ───────────────────────────────────────────────── -->
 	<section class="py-14 sm:py-20" data-home-section="start" {@attach trackSection}>
 		<div class="mx-auto max-w-3xl px-4 text-center sm:px-6">
 			<h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">

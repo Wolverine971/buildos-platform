@@ -1,6 +1,6 @@
 // apps/web/src/lib/server/welcome-sequence.logic.ts
 import type { ArtAgent } from './email-art/email-art-links';
-export const WELCOME_SEQUENCE_VERSION = '2026-03-16';
+export const WELCOME_SEQUENCE_VERSION = '2026-12-05';
 export const WELCOME_SEQUENCE_STEPS = [
 	'email_1',
 	'email_2',
@@ -39,7 +39,35 @@ export interface WelcomeSequenceProductState {
 	smsChannelEnabled: boolean;
 	calendarConnected: boolean;
 	lastVisit: string | null;
+	/** Their most recently updated own project, for "what changed?" and "invite someone". */
+	latestProjectName?: string | null;
+	latestProjectUpdatedAt?: string | null;
+	/** They have an AI app connected to BuildOS (a trusted agent connection). */
+	agentConnected?: boolean;
+	/** Someone else is in one of their projects, or they have sent an invite. */
+	hasInvitedSomeone?: boolean;
+	/** Topics this thread already sent them (from their sent welcome emails). */
+	topicsSent?: WelcomeTopic[];
 }
+
+/**
+ * What one email in the thread is about. Every send re-checks the person and picks the most
+ * useful topic they have not done yet and have not been sent. Each topic goes out at most once.
+ */
+export const WELCOME_TOPICS = [
+	'joined_project',
+	'start_project',
+	'connect_agent',
+	'update_project',
+	'invite_people',
+	'daily_brief',
+	'calendar',
+	'check_in'
+] as const;
+export type WelcomeTopic = (typeof WELCOME_TOPICS)[number];
+
+/** A project counts as quiet once nothing has changed in it for this long. */
+export const PROJECT_QUIET_HOURS = 48;
 
 export interface WelcomeStepAction {
 	action: 'send' | 'skip' | 'wait' | 'complete';
@@ -108,34 +136,6 @@ function getLocalHour(timezone: string, now: Date): number {
 
 function isStepFinalized(progress: WelcomeSequenceProgress, step: WelcomeSequenceStep): boolean {
 	return Boolean(progress.sentAt[step] || progress.skippedAt[step]);
-}
-
-export function getEmail3Branch(state: WelcomeSequenceProductState): string {
-	if (state.projectCount === 0) {
-		return 'no_project';
-	}
-	if (!state.onboardingCompleted) {
-		return 'finish_setup';
-	}
-	return 'reopen_project';
-}
-
-export function getEmail4Branch(state: WelcomeSequenceProductState): {
-	shouldSend: boolean;
-	branchKey: string;
-} {
-	const hasFollowThroughChannel =
-		state.emailDailyBriefEnabled || state.smsChannelEnabled || state.calendarConnected;
-
-	if (!state.onboardingCompleted) {
-		return { shouldSend: true, branchKey: 'finish_setup' };
-	}
-
-	if (!hasFollowThroughChannel) {
-		return { shouldSend: true, branchKey: 'follow_through_missing' };
-	}
-
-	return { shouldSend: false, branchKey: 'follow_through_ready' };
 }
 
 export function hasReturnedForSecondSession(
@@ -210,6 +210,91 @@ export function joinedOnly(state: WelcomeSequenceProductState): boolean {
 	return state.projectCount === 0 && Boolean(state.joinedProjectId && state.joinedProjectName);
 }
 
+/**
+ * The topic a sent email covered, for emails sent before the thread existed too. Older branch
+ * keys map onto the topic they asked about, so nobody is asked the same thing twice.
+ */
+export function topicForSentEmail(
+	step: string | null | undefined,
+	branchKey: string | null | undefined
+): WelcomeTopic | null {
+	if (!branchKey) return null;
+	if ((WELCOME_TOPICS as readonly string[]).includes(branchKey)) {
+		// The day 1 invited-friend email is the "connect your AI" email.
+		return branchKey === 'joined_project' && step === 'email_2'
+			? 'connect_agent'
+			: (branchKey as WelcomeTopic);
+	}
+	switch (branchKey) {
+		case 'welcome':
+		case 'no_project':
+			return 'start_project';
+		case 'already_created_project':
+		case 'reopen_project':
+		case 'finish_setup':
+			return 'update_project';
+		case 'follow_through_missing':
+			return 'daily_brief';
+		case 'general_check_in':
+		case 'returning_check_in':
+			return 'check_in';
+		default:
+			return null;
+	}
+}
+
+function projectIsQuiet(state: WelcomeSequenceProductState, now: Date): boolean {
+	if (!state.latestProjectUpdatedAt) return true;
+	const updated = Date.parse(state.latestProjectUpdatedAt);
+	if (Number.isNaN(updated)) return true;
+	return now.getTime() - updated >= PROJECT_QUIET_HOURS * 60 * 60 * 1000;
+}
+
+/**
+ * The thread's brain: which topic this email should be about, or null when nothing useful is
+ * left to suggest (the email is then skipped). Order matters: a project first, then their AI,
+ * then keeping the project current, then the people they work with, then the morning brief and
+ * calendar. Never suggests something they already have.
+ */
+export function pickWelcomeTopic(
+	step: WelcomeSequenceStep,
+	state: WelcomeSequenceProductState,
+	now: Date = new Date()
+): WelcomeTopic | null {
+	const sent = new Set(state.topicsSent ?? []);
+	const fresh = (topic: WelcomeTopic) => !sent.has(topic);
+	const hasProject = state.projectCount > 0;
+	const joined = joinedOnly(state);
+
+	// Invited friends: the first two emails are about the project they joined.
+	if (joined && step === 'email_1') return 'joined_project';
+	if (joined && step === 'email_2' && !state.agentConnected && fresh('connect_agent')) {
+		return 'joined_project';
+	}
+
+	const ladder: [WelcomeTopic, boolean][] = [
+		['start_project', !hasProject && !joined],
+		['connect_agent', !state.agentConnected],
+		// "What changed?" needs a few days of history and a project that has gone quiet.
+		[
+			'update_project',
+			hasProject && step !== 'email_1' && step !== 'email_2' && projectIsQuiet(state, now)
+		],
+		['invite_people', hasProject && !state.hasInvitedSomeone],
+		[
+			'daily_brief',
+			(hasProject || joined) && !state.emailDailyBriefEnabled && !state.smsChannelEnabled
+		],
+		['calendar', hasProject && !state.calendarConnected],
+		// The last email is a personal note asking them to reply.
+		['check_in', step === 'email_5']
+	];
+	for (const [topic, applies] of ladder) {
+		if (applies && fresh(topic)) return topic;
+	}
+	return null;
+}
+
 export function determineNextWelcomeAction(
 	progress: WelcomeSequenceProgress,
 	state: WelcomeSequenceProductState,
@@ -233,68 +318,10 @@ export function determineNextWelcomeAction(
 			return { action: 'wait', step, reason: 'outside_send_window' };
 		}
 
-		switch (step) {
-			case 'email_1':
-				if (joinedOnly(state)) {
-					return {
-						action: 'send',
-						step,
-						branchKey: 'joined_project',
-						reason: 'joined_project'
-					};
-				}
-				return { action: 'send', step, branchKey: 'welcome', reason: 'initial_welcome' };
-			case 'email_2':
-				if (joinedOnly(state)) {
-					return {
-						action: 'send',
-						step,
-						branchKey: 'joined_project',
-						reason: 'joined_project'
-					};
-				}
-				if (state.projectCount === 0) {
-					return { action: 'send', step, branchKey: 'no_project', reason: 'no_project' };
-				}
-				return {
-					action: 'send',
-					step,
-					branchKey: 'already_created_project',
-					reason: 'project_already_created'
-				};
-			case 'email_3':
-				return {
-					action: 'send',
-					step,
-					branchKey: getEmail3Branch(state),
-					reason: 'context_carry_forward'
-				};
-			case 'email_4': {
-				const email4Decision = getEmail4Branch(state);
-				return email4Decision.shouldSend
-					? {
-							action: 'send',
-							step,
-							branchKey: email4Decision.branchKey,
-							reason: 'follow_through_nudge'
-						}
-					: {
-							action: 'skip',
-							step,
-							branchKey: email4Decision.branchKey,
-							reason: 'follow_through_already_configured'
-						};
-			}
-			case 'email_5':
-				return {
-					action: 'send',
-					step,
-					branchKey: hasReturnedForSecondSession(progress, state)
-						? 'returning_check_in'
-						: 'general_check_in',
-					reason: 'personal_check_in'
-				};
-		}
+		const topic = pickWelcomeTopic(step, state, now);
+		return topic
+			? { action: 'send', step, branchKey: topic, reason: `topic_${topic}` }
+			: { action: 'skip', step, reason: 'nothing_new_to_suggest' };
 	}
 
 	return { action: 'complete', reason: 'all_steps_finalized' };

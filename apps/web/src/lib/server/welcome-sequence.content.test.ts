@@ -103,104 +103,39 @@ describe('welcome sequence content', () => {
 		expect(email.html).not.toContain('D&amp;#39;Angelo');
 	});
 
-	it('snapshots rendered subject and plain text for every welcome branch', () => {
-		const variants = [
-			contentVariant('email_1/welcome', 'email_1'),
-			contentVariant(
-				'email_2/no_project',
-				'email_2',
-				{},
-				{
-					sentAt: { email_1: STARTED_AT }
-				}
-			),
-			contentVariant(
-				'email_2/already_created_project',
-				'email_2',
-				{
-					projectCount: 1,
-					latestProjectId: 'project-1'
-				},
-				{
-					sentAt: { email_1: STARTED_AT }
-				}
-			),
-			contentVariant(
-				'email_3/no_project',
-				'email_3',
-				{},
-				{
-					sentAt: { email_1: STARTED_AT, email_2: STARTED_AT }
-				}
-			),
-			contentVariant(
-				'email_3/finish_setup',
-				'email_3',
-				{
-					projectCount: 1,
-					latestProjectId: 'project-1'
-				},
-				{
-					sentAt: { email_1: STARTED_AT, email_2: STARTED_AT }
-				}
-			),
-			contentVariant(
-				'email_3/reopen_project',
-				'email_3',
-				{
-					projectCount: 1,
-					latestProjectId: 'project-1',
-					onboardingCompleted: true
-				},
-				{
-					sentAt: { email_1: STARTED_AT, email_2: STARTED_AT }
-				}
-			),
-			contentVariant(
-				'email_4/finish_setup',
-				'email_4',
-				{
-					projectCount: 1,
-					latestProjectId: 'project-1'
-				},
-				{
-					sentAt: { email_1: STARTED_AT, email_2: STARTED_AT, email_3: STARTED_AT }
-				}
-			),
-			contentVariant(
-				'email_4/follow_through_missing',
-				'email_4',
-				{
-					projectCount: 1,
-					latestProjectId: 'project-1',
-					onboardingCompleted: true
-				},
-				{
-					sentAt: { email_1: STARTED_AT, email_2: STARTED_AT, email_3: STARTED_AT }
-				}
-			),
-			contentVariant(
-				'email_5/general_check_in',
-				'email_5',
-				{},
-				{
-					sentAt: { email_1: STARTED_AT, email_2: STARTED_AT, email_3: STARTED_AT }
-				}
-			),
-			contentVariant(
-				'email_5/returning_check_in',
-				'email_5',
-				{
-					projectCount: 1,
-					latestProjectId: 'project-1',
-					onboardingCompleted: true,
-					lastVisit: '2026-03-02T02:00:00.000Z'
-				},
-				{
-					sentAt: { email_1: STARTED_AT, email_2: STARTED_AT, email_3: STARTED_AT }
-				}
-			)
-		];
+	const PROJECT = { projectCount: 1, latestProjectId: 'project-1', latestProjectName: 'Book launch' };
+	const TOPIC_VARIANTS = [
+		['email_1', 'start_project', {}],
+		['email_3', 'start_project', {}],
+		['email_1', 'connect_agent', PROJECT],
+		['email_2', 'connect_agent', {}],
+		['email_3', 'update_project', PROJECT],
+		['email_3', 'invite_people', PROJECT],
+		['email_4', 'daily_brief', PROJECT],
+		['email_4', 'calendar', PROJECT],
+		['email_5', 'check_in', PROJECT]
+	] as const;
+
+	function topicEmail(step: WelcomeSequenceStep, topic: string, overrides: object) {
+		return buildWelcomeEmailContent(
+			step,
+			createProgress(),
+			createState(overrides as Partial<WelcomeSequenceProductState>),
+			BASE_URL,
+			topic
+		);
+	}
+
+	it('snapshots rendered subject and plain text for every topic', () => {
+		const variants = TOPIC_VARIANTS.map(([step, topic, overrides]) => {
+			const content = topicEmail(step, topic, overrides);
+			return {
+				label: `${step}/${topic}`,
+				branchKey: content.branchKey,
+				subject: content.subject,
+				body: content.body
+			};
+		});
 
 		expect(variants).toMatchInlineSnapshot(`
 			[
@@ -209,240 +144,185 @@ describe('welcome sequence content', () => {
 
 			Welcome to BuildOS. A project workspace you can talk to.
 
-			Tell it what you are working on. BuildOS organizes your notes, tasks, and next steps.
+			What's one thing you're working on right now? A launch, a book, a client job, anything.
 
-			Start with this:
+			Tell BuildOS about it in a few messy sentences, like:
 			"I'm working on ____. Here's what I have so far. Here's where I'm stuck."
 
-			Paste any rough notes you already have. Then open the project to review the tasks and documents it creates.
+			You said you want to turn the thing you are trying to build into a real plan. Start there.
 
-			Already use ChatGPT or Claude? Connect it and it can work in your BuildOS projects too: https://build-os.com/integrations
+			It turns that into a project with tasks and docs you can open and change.
 
 			Start with one project: https://build-os.com/onboarding
 
 			DJ",
-			    "branchKey": "welcome",
-			    "label": "email_1/welcome",
-			    "subject": "Welcome to BuildOS",
+			    "branchKey": "start_project",
+			    "label": "email_1/start_project",
+			    "subject": "Welcome to BuildOS. What are you working on?",
 			  },
 			  {
 			    "body": "Hi Alex,
 
-			Pick one thing you are working on: a book, a video, a launch, or a project of your own.
+			What's one thing you're working on right now? A launch, a book, a client job, anything.
 
-			Describe it like this:
+			Tell BuildOS about it in a few messy sentences, like:
 			"I'm working on ____. Here's what I have so far. Here's where I'm stuck."
 
-			If you came to BuildOS to turn the thing you are trying to build into a real plan, start there.
+			You said you want to turn the thing you are trying to build into a real plan. Start there.
 
-			BuildOS turns that conversation into a project with tasks and documents you can open and edit.
+			It turns that into a project with tasks and docs you can open and change.
 
 			Start with one project: https://build-os.com/onboarding
 
 			DJ",
-			    "branchKey": "no_project",
-			    "label": "email_2/no_project",
-			    "subject": "Bring the rough notes you already have",
+			    "branchKey": "start_project",
+			    "label": "email_3/start_project",
+			    "subject": "What are you working on?",
 			  },
 			  {
 			    "body": "Hi Alex,
 
-			You have started a project in BuildOS. Give it one update next.
+			Welcome to BuildOS. You already started Book launch.
 
-			Tell BuildOS one thing that changed: something you finished, a new idea, or a deadline that moved.
+			If you use any of these, you can connect them to BuildOS:
 
-			Open the project chat and describe the change you want. Then open the task or document to check the result.
+			ChatGPT, Claude, Claude Code, Codex, Gemini, or any app that speaks MCP.
 
-			Keep working in that same project as your plans develop.
+			Then ask it: "What's next on Book launch?" It reads the project and can update it for you.
 
-			Re-open your project: https://build-os.com/projects/project-1
+			Takes about two minutes. You choose which projects it can see.
+
+			Connect your AI: https://build-os.com/integrations
 
 			DJ",
-			    "branchKey": "already_created_project",
-			    "label": "email_2/already_created_project",
-			    "subject": "Tell your project what changed",
+			    "branchKey": "connect_agent",
+			    "label": "email_1/connect_agent",
+			    "subject": "Using ChatGPT or Claude? Connect it to BuildOS",
 			  },
 			  {
 			    "body": "Hi Alex,
 
-			Your first message can be the rough version of what you are trying to do.
+			If you use any of these, you can connect them to BuildOS:
 
-			"I'm working on ____. Here's what I have so far. Here's where I'm stuck."
+			ChatGPT, Claude, Claude Code, Codex, Gemini, or any app that speaks MCP.
 
-			After BuildOS creates the project, open a task or document. If something needs changing, tell it in chat.
+			Then tell it: "Set up my project in BuildOS." It does the typing for you.
 
-			Start with one project: https://build-os.com/onboarding
+			Takes about two minutes. You choose which projects it can see.
+
+			Connect your AI: https://build-os.com/integrations
 
 			DJ",
-			    "branchKey": "no_project",
-			    "label": "email_3/no_project",
-			    "subject": "One conversation to start your project",
+			    "branchKey": "connect_agent",
+			    "label": "email_2/connect_agent",
+			    "subject": "Using ChatGPT or Claude? Connect it to BuildOS",
 			  },
 			  {
 			    "body": "Hi Alex,
 
-			You have already created a project in BuildOS.
+			Anything move on Book launch since you last opened it? Something finished, a new idea, a deadline that slipped?
 
-			Finish the remaining onboarding steps, then open that project. Calendar and notification connections are optional.
+			Tell it in one line. BuildOS updates the right tasks and shows you exactly what changed.
 
-			Tell BuildOS one thing that changed: something you finished, a new idea, or a deadline that moved.
-
-			Your next conversation can build on the work you have already saved.
-
-			Finish setup: https://build-os.com/onboarding
+			Update Book launch: https://build-os.com/projects/project-1
 
 			DJ",
-			    "branchKey": "finish_setup",
-			    "label": "email_3/finish_setup",
-			    "subject": "Your project is saved. Pick up from there.",
+			    "branchKey": "update_project",
+			    "label": "email_3/update_project",
+			    "subject": "What's changed on Book launch?",
 			  },
 			  {
 			    "body": "Hi Alex,
 
-			Open the project you started and look at its notes and unfinished tasks.
+			Bring them into Book launch. Three steps:
 
-			Tell BuildOS one thing that changed: something you finished, a new idea, or a deadline that moved.
+			1. Invite your friends.
+			2. Invite your agents.
+			3. Your friends invite their agents.
 
-			Use the project chat to make the update, check the result, and ask what to tackle next.
+			Everyone, and every AI, works from the same project. Anyone can ask "What's new?" and get the same answer.
 
-			That is the loop: start a project, update it as you work, and come back to keep going.
-
-			Re-open your project: https://build-os.com/projects/project-1
+			Invite someone to Book launch: https://build-os.com/projects/project-1?share=1
 
 			DJ",
-			    "branchKey": "reopen_project",
-			    "label": "email_3/reopen_project",
-			    "subject": "Pick up where you left off",
+			    "branchKey": "invite_people",
+			    "label": "email_3/invite_people",
+			    "subject": "Working on Book launch with someone?",
 			  },
 			  {
 			    "body": "Hi Alex,
 
-			Getting your ideas out is step one.
+			Turn on your daily brief: one short email each morning with what's due, what changed, and what to do first.
 
-			Making sure BuildOS can keep showing up for the work after that is step two.
+			You can turn it off anytime.
 
-			If you still have onboarding left, finish it now so the project you started does not turn into another thing you have to remember on your own.
-
-			You do not need to set up everything at once.
-
-			Just get set up enough that BuildOS can keep showing up for the work after the first capture.
-
-			Finish setup: https://build-os.com/onboarding
+			Turn on my daily brief: https://build-os.com/profile?tab=briefs
 
 			DJ",
-			    "branchKey": "finish_setup",
-			    "label": "email_4/finish_setup",
-			    "subject": "Capture is only half the system",
+			    "branchKey": "daily_brief",
+			    "label": "email_4/daily_brief",
+			    "subject": "Want one email each morning with what's next?",
 			  },
 			  {
 			    "body": "Hi Alex,
 
-			Getting your ideas out is step one.
+			Connect your Google Calendar so BuildOS can see your week and help you fit Book launch around it.
 
-			Following through without having to remember everything yourself is step two.
+			You can disconnect it anytime.
 
-			That is where the rest of setup matters.
-
-			Pick one:
-			- turn on the email daily brief
-			- verify your phone if you want SMS nudges
-			- connect your calendar if time and deadlines are part of your workflow
-
-			You do not need to set up everything at once.
-
-			Just give BuildOS one way to help you stay in motion after the first capture.
-
-			Set up your daily brief: https://build-os.com/profile?tab=briefs
+			Connect your calendar: https://build-os.com/profile?tab=calendar
 
 			DJ",
-			    "branchKey": "follow_through_missing",
-			    "label": "email_4/follow_through_missing",
-			    "subject": "Capture is only half the system",
+			    "branchKey": "calendar",
+			    "label": "email_4/calendar",
+			    "subject": "Plan your project around your real week",
 			  },
 			  {
 			    "body": "Hi Alex,
 
-			By now you have probably felt one of two things: either it clicked, or you still do not know the best way to use this for your work.
+			Quick question: what are you working on, and is BuildOS helping with it?
 
-			If you are still in the second group, reply and tell me what you are trying to move forward.
-
-			BuildOS tends to click fastest for people who need to:
-			- turn scattered project thinking into a usable plan
-			- keep context attached to work across multiple sessions
-			- stop bouncing between notes, task lists, and stateless AI chats
-			- get one clear next move when everything feels equally urgent
-
-			You do not need a huge system.
-
-			You need one project in BuildOS that becomes more useful every time you come back to it.
-
-			Open BuildOS: https://build-os.com/onboarding
-
-			Or just reply to this email with what you are building.
-
-			DJ",
-			    "branchKey": "general_check_in",
-			    "label": "email_5/general_check_in",
-			    "subject": "What are you building right now?",
-			  },
-			  {
-			    "body": "Hi Alex,
-
-			You have already been back in BuildOS at least once, which is usually when it starts to click.
-
-			If you are still in the second group, reply and tell me what you are trying to move forward.
-
-			BuildOS tends to click fastest for people who need to:
-			- turn scattered project thinking into a usable plan
-			- keep context attached to work across multiple sessions
-			- stop bouncing between notes, task lists, and stateless AI chats
-			- get one clear next move when everything feels equally urgent
-
-			You do not need a huge system.
-
-			You need one project in BuildOS that becomes more useful every time you come back to it.
+			Just reply to this email. I read every one, and if something is in your way I will help.
 
 			Open BuildOS: https://build-os.com/projects/project-1
 
-			Or just reply to this email with what you are building.
-
 			DJ",
-			    "branchKey": "returning_check_in",
-			    "label": "email_5/returning_check_in",
+			    "branchKey": "check_in",
+			    "label": "email_5/check_in",
 			    "subject": "What are you building right now?",
 			  },
 			]
 		`);
 	});
 
+	it('keeps every email short, plain and on one action', () => {
+		for (const [step, topic, overrides] of TOPIC_VARIANTS) {
+			const email = topicEmail(step, topic, overrides);
+			const words = email.body
+				.replace(/https?:\/\/\S+/g, '')
+				.split(/\s+/)
+				.filter(Boolean).length;
+			expect(words, `${step}/${topic}`).toBeLessThanOrEqual(110);
+			expect(email.body, `${step}/${topic}`).not.toContain('\u2014');
+			expect(email.html, `${step}/${topic}`).not.toContain('\u2014');
+			// One button per email.
+			expect(email.html.match(/display: inline-block; background-color/g)?.length).toBe(1);
+		}
+	});
+
+	it('puts a picture in the emails that ask them to connect their AI or invite people', () => {
+		const agents = topicEmail('email_2', 'connect_agent', PROJECT);
+		expect(agents.html).toContain(`<img src="${BASE_URL}/api/public/email-art/agents.png"`);
+		expect(agents.body).toContain('Then ask it: "What\'s next on Book launch?"');
+		const team = topicEmail('email_3', 'invite_people', PROJECT);
+		expect(team.html).toContain(`<img src="${BASE_URL}/api/public/email-art/team.png"`);
+		expect(team.ctaUrl).toBe(`${BASE_URL}/projects/project-1?share=1`);
+		expect(team.body).toContain('1. Invite your friends.');
+	});
+
 	it('keeps banned voice phrases out of rendered welcome copy', () => {
 		const rendered = [
-			contentVariant('email_1/welcome', 'email_1'),
-			contentVariant('email_2/no_project', 'email_2'),
-			contentVariant('email_2/already_created_project', 'email_2', {
-				projectCount: 1,
-				latestProjectId: 'project-1'
-			}),
-			contentVariant('email_3/no_project', 'email_3'),
-			contentVariant('email_3/finish_setup', 'email_3', {
-				projectCount: 1,
-				latestProjectId: 'project-1'
-			}),
-			contentVariant('email_3/reopen_project', 'email_3', {
-				projectCount: 1,
-				latestProjectId: 'project-1',
-				onboardingCompleted: true
-			}),
-			contentVariant('email_4/finish_setup', 'email_4'),
-			contentVariant('email_4/follow_through_missing', 'email_4', {
-				onboardingCompleted: true
-			}),
-			contentVariant('email_5/general_check_in', 'email_5'),
-			contentVariant('email_5/returning_check_in', 'email_5', {
-				projectCount: 1,
-				latestProjectId: 'project-1',
-				lastVisit: '2026-03-02T02:00:00.000Z'
-			}),
+			...TOPIC_VARIANTS.map(([step, topic, overrides]) => topicEmail(step, topic, overrides)),
 			contentVariant('email_1/joined_project', 'email_1', JOINED),
 			contentVariant('email_2/joined_project', 'email_2', JOINED)
 		];
@@ -531,16 +411,14 @@ describe('welcome sequence content', () => {
 		expect(email.html).toContain('&lt;b&gt;Launch&lt;/b&gt; &amp; Co');
 	});
 
-	it('keeps the regular emails once they have a project of their own', () => {
+	it('moves an invited friend to the regular thread once they have a project of their own', () => {
 		const email = buildWelcomeEmailContent(
 			'email_1',
 			createProgress(),
 			createState({ ...JOINED, projectCount: 1, latestProjectId: 'project-1' }),
 			BASE_URL
 		);
-		expect(email.branchKey).toBe('welcome');
-		expect(email.body).toContain(
-			`Already use ChatGPT or Claude? Connect it and it can work in your BuildOS projects too: ${BASE_URL}/integrations`
-		);
+		expect(email.branchKey).toBe('connect_agent');
+		expect(email.ctaUrl).toBe(`${BASE_URL}/integrations`);
 	});
 });

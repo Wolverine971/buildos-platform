@@ -1,5 +1,7 @@
 // apps/web/src/lib/server/welcome-sequence.logic.test.ts
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('$env/dynamic/private', () => ({ env: { PRIVATE_EMAIL_LINK_SECRET: 'test-secret' } }));
 
 import { buildWelcomeEmailContent } from './welcome-sequence.content';
 import {
@@ -7,9 +9,13 @@ import {
 	getWelcomeBacklogSkip,
 	hasReturnedForSecondSession,
 	isOutsideWelcomeWindow,
+	pickWelcomeTopic,
+	topicForSentEmail,
 	WELCOME_SEQUENCE_WINDOW_DAYS,
 	type WelcomeSequenceProductState,
-	type WelcomeSequenceProgress
+	type WelcomeSequenceProgress,
+	type WelcomeSequenceStep,
+	type WelcomeTopic
 } from './welcome-sequence.logic';
 
 function createProgress(overrides: Partial<WelcomeSequenceProgress> = {}): WelcomeSequenceProgress {
@@ -46,122 +52,197 @@ function createState(
 }
 
 describe('welcome sequence logic', () => {
-	it('sends invited friends the joined-project welcome until they have a project', () => {
+	const DAY0 = new Date('2026-03-01T10:30:00.000Z');
+	const DAY1 = new Date('2026-03-02T10:30:00.000Z');
+	const DAY3 = new Date('2026-03-04T10:30:00.000Z');
+	const DAY9 = new Date('2026-03-10T10:30:00.000Z');
+	const sentThrough = (...steps: WelcomeSequenceStep[]) =>
+		createProgress({
+			sentAt: Object.fromEntries(steps.map((step) => [step, '2026-03-01T10:01:00.000Z']))
+		});
+
+	it('sends invited friends the joined-project emails until they have a project', () => {
 		const joined = { joinedProjectId: 'project-joined', joinedProjectName: 'Spring Launch' };
+		expect(determineNextWelcomeAction(createProgress(), createState(joined), DAY0)).toMatchObject({
+			action: 'send',
+			step: 'email_1',
+			branchKey: 'joined_project'
+		});
 		expect(
-			determineNextWelcomeAction(
-				createProgress(),
-				createState(joined),
-				new Date('2026-03-01T10:30:00.000Z')
-			)
-		).toMatchObject({ action: 'send', step: 'email_1', branchKey: 'joined_project' });
-		expect(
-			determineNextWelcomeAction(
-				createProgress({ sentAt: { email_1: '2026-03-01T10:01:00.000Z' } }),
-				createState(joined),
-				new Date('2026-03-02T10:30:00.000Z')
-			)
+			determineNextWelcomeAction(sentThrough('email_1'), createState(joined), DAY1)
 		).toMatchObject({ action: 'send', step: 'email_2', branchKey: 'joined_project' });
+		// Their AI is already connected: day 1 moves on instead of asking again.
 		expect(
 			determineNextWelcomeAction(
-				createProgress({ sentAt: { email_1: '2026-03-01T10:01:00.000Z' } }),
-				createState({ ...joined, projectCount: 1, latestProjectId: 'project-1' }),
-				new Date('2026-03-02T10:30:00.000Z')
+				sentThrough('email_1'),
+				createState({ ...joined, agentConnected: true }),
+				DAY1
 			)
-		).toMatchObject({ branchKey: 'already_created_project' });
+		).toMatchObject({ step: 'email_2', branchKey: 'daily_brief' });
+		// Once they start their own project they get the regular thread.
+		expect(
+			determineNextWelcomeAction(
+				sentThrough('email_1'),
+				createState({ ...joined, projectCount: 1, latestProjectId: 'project-1' }),
+				DAY1
+			)
+		).toMatchObject({ branchKey: 'connect_agent' });
 	});
 
-	it('sends Email 2 after one day when no project exists', () => {
-		const action = determineNextWelcomeAction(
-			createProgress({
-				sentAt: {
-					email_1: '2026-03-01T10:01:00.000Z'
-				}
-			}),
-			createState(),
-			new Date('2026-03-02T10:30:00.000Z')
-		);
-
-		expect(action).toMatchObject({
-			action: 'send',
-			step: 'email_2',
-			branchKey: 'no_project'
+	it('asks someone who never started a project what they are working on, then offers their AI', () => {
+		expect(determineNextWelcomeAction(createProgress(), createState(), DAY0)).toMatchObject({
+			step: 'email_1',
+			branchKey: 'start_project'
 		});
+		expect(
+			determineNextWelcomeAction(
+				sentThrough('email_1'),
+				createState({ topicsSent: ['start_project'] }),
+				DAY1
+			)
+		).toMatchObject({ step: 'email_2', branchKey: 'connect_agent' });
+		// Nothing else fits someone with no project, so the middle emails are skipped...
+		expect(
+			determineNextWelcomeAction(
+				sentThrough('email_1', 'email_2'),
+				createState({ topicsSent: ['start_project', 'connect_agent'] }),
+				DAY3
+			)
+		).toMatchObject({ action: 'skip', step: 'email_3', reason: 'nothing_new_to_suggest' });
+		// ...and the last one is a personal note.
+		expect(
+			determineNextWelcomeAction(
+				sentThrough('email_1', 'email_2', 'email_3', 'email_4'),
+				createState({ topicsSent: ['start_project', 'connect_agent'] }),
+				DAY9
+			)
+		).toMatchObject({ step: 'email_5', branchKey: 'check_in' });
 	});
 
-	it('sends Email 2 with already_created_project branch when a first project already exists', () => {
-		const action = determineNextWelcomeAction(
-			createProgress({
-				sentAt: {
-					email_1: '2026-03-01T10:01:00.000Z'
-				}
-			}),
-			createState({
-				projectCount: 1,
-				latestProjectId: 'project-1'
-			}),
-			new Date('2026-03-02T10:30:00.000Z')
-		);
+	it('never asks someone who already made a project to start one', () => {
+		const state = createState({ projectCount: 2, latestProjectId: 'project-1' });
+		expect(pickWelcomeTopic('email_1', state, DAY0)).toBe('connect_agent');
+		expect(
+			pickWelcomeTopic('email_2', { ...state, topicsSent: ['connect_agent'] }, DAY1)
+		).toBe('invite_people');
+	});
 
-		expect(action).toMatchObject({
-			action: 'send',
-			step: 'email_2',
-			branchKey: 'already_created_project'
+	it('asks what changed only when the project has gone quiet', () => {
+		const base = createState({
+			projectCount: 1,
+			latestProjectId: 'project-1',
+			agentConnected: true
 		});
+		expect(
+			pickWelcomeTopic('email_3', { ...base, latestProjectUpdatedAt: '2026-03-01T12:00:00.000Z' }, DAY3)
+		).toBe('update_project');
+		// Edited yesterday: they are already updating it.
+		expect(
+			pickWelcomeTopic('email_3', { ...base, latestProjectUpdatedAt: '2026-03-03T12:00:00.000Z' }, DAY3)
+		).toBe('invite_people');
 	});
 
-	it('skips Email 4 when onboarding is complete and a follow-through channel is already set up', () => {
-		const action = determineNextWelcomeAction(
-			createProgress({
-				sentAt: {
-					email_1: '2026-03-01T10:01:00.000Z',
-					email_2: '2026-03-02T10:01:00.000Z',
-					email_3: '2026-03-04T10:01:00.000Z'
-				}
-			}),
-			createState({
-				onboardingCompleted: true,
-				projectCount: 1,
+	it('never suggests a daily brief or calendar they already have', () => {
+		const everythingButSetup = createState({
+			projectCount: 1,
+			latestProjectId: 'project-1',
+			latestProjectUpdatedAt: '2026-03-04T09:00:00.000Z',
+			agentConnected: true,
+			hasInvitedSomeone: true
+		});
+		expect(pickWelcomeTopic('email_4', everythingButSetup, DAY3)).toBe('daily_brief');
+		expect(
+			pickWelcomeTopic('email_4', { ...everythingButSetup, emailDailyBriefEnabled: true }, DAY3)
+		).toBe('calendar');
+		expect(
+			pickWelcomeTopic('email_4', { ...everythingButSetup, smsChannelEnabled: true }, DAY3)
+		).toBe('calendar');
+		expect(
+			pickWelcomeTopic(
+				'email_4',
+				{ ...everythingButSetup, emailDailyBriefEnabled: true, calendarConnected: true },
+				DAY3
+			)
+		).toBeNull();
+	});
+
+	it('leaves fully set-up people alone until the last personal note', () => {
+		const active = createState({
+			projectCount: 3,
+			latestProjectId: 'project-1',
+			// They keep updating their project, so "what changed?" never fires.
+			latestProjectUpdatedAt: '2026-03-10T09:00:00.000Z',
+			agentConnected: true,
+			hasInvitedSomeone: true,
+			emailDailyBriefEnabled: true,
+			calendarConnected: true
+		});
+		for (const step of ['email_1', 'email_2', 'email_3', 'email_4'] as const) {
+			expect(pickWelcomeTopic(step, active, DAY3)).toBeNull();
+		}
+		expect(pickWelcomeTopic('email_5', active, DAY9)).toBe('check_in');
+	});
+
+	it('walks the five example people from the thread map day by day', () => {
+		const days: [WelcomeSequenceStep, Date][] = [
+			['email_1', DAY0],
+			['email_2', DAY1],
+			['email_3', DAY3],
+			['email_4', new Date('2026-03-07T10:30:00.000Z')],
+			['email_5', DAY9]
+		];
+		const walk = (state: Partial<WelcomeSequenceProductState>) => {
+			const sent: WelcomeTopic[] = [];
+			return days.map(([step, now]) => {
+				const topic = pickWelcomeTopic(step, createState({ ...state, topicsSent: [...sent] }), now);
+				if (topic) sent.push(topicForSentEmail(step, topic) ?? topic);
+				return topic;
+			});
+		};
+		const project = { projectCount: 1, latestProjectId: 'p1', latestProjectName: 'Book launch' };
+		const editsDaily = { latestProjectUpdatedAt: '2026-03-10T09:00:00.000Z' };
+		expect(walk({})).toEqual(['start_project', 'connect_agent', null, null, 'check_in']);
+		expect(
+			walk({ ...project, projectCount: 2, latestProjectUpdatedAt: '2026-03-01T10:00:00.000Z' })
+		).toEqual(['connect_agent', 'invite_people', 'update_project', 'daily_brief', 'calendar']);
+		expect(walk({ joinedProjectId: 'j1', joinedProjectName: 'Spring Launch' })).toEqual([
+			'joined_project',
+			'joined_project',
+			'daily_brief',
+			null,
+			'check_in'
+		]);
+		expect(walk({ ...project, ...editsDaily, agentConnected: true })).toEqual([
+			'invite_people',
+			'daily_brief',
+			'calendar',
+			null,
+			'check_in'
+		]);
+		expect(
+			walk({
+				...project,
+				...editsDaily,
+				agentConnected: true,
+				hasInvitedSomeone: true,
 				emailDailyBriefEnabled: true,
-				smsChannelEnabled: true,
-				calendarConnected: true,
-				latestProjectId: 'project-1'
-			}),
-			new Date('2026-03-07T10:30:00.000Z')
-		);
-
-		expect(action).toMatchObject({
-			action: 'skip',
-			step: 'email_4',
-			branchKey: 'follow_through_ready'
-		});
+				calendarConnected: true
+			})
+		).toEqual([null, null, null, null, 'check_in']);
 	});
 
-	it('sends Email 4 when onboarding is complete but no follow-through channel exists', () => {
-		const action = determineNextWelcomeAction(
-			createProgress({
-				sentAt: {
-					email_1: '2026-03-01T10:01:00.000Z',
-					email_2: '2026-03-02T10:01:00.000Z',
-					email_3: '2026-03-04T10:01:00.000Z'
-				}
-			}),
-			createState({
-				onboardingCompleted: true,
-				projectCount: 1,
-				latestProjectId: 'project-1'
-			}),
-			new Date('2026-03-07T10:30:00.000Z')
-		);
-
-		expect(action).toMatchObject({
-			action: 'send',
-			step: 'email_4',
-			branchKey: 'follow_through_missing'
-		});
+	it('maps emails sent before the thread onto its topics so nothing repeats', () => {
+		expect(topicForSentEmail('email_1', 'welcome')).toBe('start_project');
+		expect(topicForSentEmail('email_2', 'already_created_project')).toBe('update_project');
+		expect(topicForSentEmail('email_4', 'follow_through_missing')).toBe('daily_brief');
+		expect(topicForSentEmail('email_5', 'general_check_in')).toBe('check_in');
+		expect(topicForSentEmail('email_2', 'joined_project')).toBe('connect_agent');
+		expect(topicForSentEmail('email_1', 'joined_project')).toBe('joined_project');
+		expect(topicForSentEmail('email_3', 'invite_people')).toBe('invite_people');
+		expect(topicForSentEmail('email_3', 'something_else')).toBeNull();
 	});
 
-	it('detects a returning user and keeps project CTA for Email 5', () => {
+	it('adds a "you have been back" line to the check-in for returning people', () => {
 		const progress = createProgress({
 			sentAt: {
 				email_1: '2026-03-01T10:01:00.000Z',
@@ -177,11 +258,18 @@ describe('welcome sequence logic', () => {
 
 		expect(hasReturnedForSecondSession(progress, state)).toBe(true);
 
-		const email = buildWelcomeEmailContent('email_5', progress, state, 'https://build-os.com');
+		const email = buildWelcomeEmailContent(
+			'email_5',
+			progress,
+			state,
+			'https://build-os.com',
+			'check_in'
+		);
 
-		expect(email.branchKey).toBe('returning_check_in');
+		expect(email.branchKey).toBe('check_in');
 		expect(email.ctaUrl).toBe('https://build-os.com/projects/project-123');
-		expect(email.body).toContain('reply to this email');
+		expect(email.body).toContain("You've been back in BuildOS");
+		expect(email.body).toContain('Just reply to this email.');
 	});
 
 	it('keeps plain-text greetings unescaped while escaping HTML greetings', () => {

@@ -22,6 +22,8 @@ import {
 	type WelcomeSequenceProductState,
 	type WelcomeSequenceProgress,
 	type WelcomeSequenceStep,
+	type WelcomeTopic,
+	topicForSentEmail,
 	WELCOME_SEQUENCE_STEPS,
 	WELCOME_SEQUENCE_VERSION
 } from './welcome-sequence.logic';
@@ -156,7 +158,7 @@ function toProgress(row: WelcomeSequenceRow): WelcomeSequenceProgress {
 
 interface WelcomeProjectLookup {
 	count: number;
-	latestProject: { id: string; updated_at: string | null } | null;
+	latestProject: { id: string; name: string | null; updated_at: string | null } | null;
 	/** The latest project they joined but did not create (an invite or invite link). */
 	joinedProject: { id: string; name: string; ownerName: string | null; ownerApps: ArtAgent[] } | null;
 }
@@ -874,7 +876,7 @@ export class WelcomeSequenceService {
 		now: Date
 	): Promise<{ emailId: string | null; metadata: Record<string, unknown> }> {
 		const content = await this.applyWelcomeCopyOverride(
-			buildWelcomeEmailContent(step, progress, state, this.baseUrl),
+			buildWelcomeEmailContent(step, progress, state, this.baseUrl, branchKey),
 			state
 		);
 		const metadata = this.buildQueueEventMetadata(enrollment, step, state, branchKey, {
@@ -1398,6 +1400,7 @@ export class WelcomeSequenceService {
 
 		const [
 			projectLookup,
+			threadSignals,
 			briefPrefsResult,
 			notificationPrefsResult,
 			smsPrefsResult,
@@ -1405,6 +1408,7 @@ export class WelcomeSequenceService {
 			calendarConnectionsResult
 		] = await Promise.all([
 			this.loadWelcomeProjects(userId, actorId),
+			this.loadThreadSignals(userId, actorId),
 			this.supabase
 				.from('user_brief_preferences')
 				.select('is_active')
@@ -1480,6 +1484,14 @@ export class WelcomeSequenceService {
 			joinedProjectName: projectLookup.joinedProject?.name ?? null,
 			joinedOwnerName: projectLookup.joinedProject?.ownerName ?? null,
 			joinedOwnerApps: projectLookup.joinedProject?.ownerApps ?? [],
+			latestProjectName: projectLookup.latestProject?.name ?? null,
+			latestProjectUpdatedAt: await this.latestProjectActivity(
+				projectLookup.latestProject?.id ?? null,
+				projectLookup.latestProject?.updated_at ?? null
+			),
+			agentConnected: threadSignals.agentConnected,
+			hasInvitedSomeone: threadSignals.hasInvitedSomeone,
+			topicsSent: threadSignals.topicsSent,
 			emailDailyBriefEnabled,
 			smsChannelEnabled,
 			calendarConnected:
@@ -1547,17 +1559,82 @@ export class WelcomeSequenceService {
 		return createdActor.id as string;
 	}
 
+	/**
+	 * What the thread checks before each email: is an AI connected, have they brought anyone
+	 * into their work, and which topics did earlier welcome emails already cover.
+	 */
+	private async loadThreadSignals(
+		userId: string,
+		actorId: string
+	): Promise<{ agentConnected: boolean; hasInvitedSomeone: boolean; topicsSent: WelcomeTopic[] }> {
+		const [callers, invites, members, sentLogs] = await Promise.all([
+			this.supabase
+				.from('external_agent_callers')
+				.select('id', { count: 'exact', head: true })
+				.eq('user_id', userId)
+				.eq('status', 'trusted'),
+			this.supabase
+				.from('onto_project_invites')
+				.select('id', { count: 'exact', head: true })
+				.eq('invited_by_actor_id', actorId),
+			this.supabase
+				.from('onto_project_members')
+				.select('actor_id, onto_projects!inner(created_by)')
+				.eq('onto_projects.created_by', actorId)
+				.is('removed_at', null)
+				.limit(20),
+			this.supabase
+				.from('email_logs')
+				.select('metadata')
+				.eq('user_id', userId)
+				.eq('status', 'sent')
+				.contains('metadata', { campaign: 'welcome-sequence' })
+		]);
+		for (const [label, result] of [
+			['agent connections', callers],
+			['invites', invites],
+			['project members', members],
+			['sent welcome emails', sentLogs]
+		] as const) {
+			if (result.error) {
+				throw new Error(
+					`Failed to load ${label} for welcome sequence: ${result.error.message}`
+				);
+			}
+		}
+		const othersInProjects = ((members.data ?? []) as { actor_id: string }[]).some(
+			(row) => row.actor_id !== actorId
+		);
+		const topicsSent: WelcomeTopic[] = [];
+		for (const row of (sentLogs.data ?? []) as { metadata: unknown }[]) {
+			const metadata = (row.metadata ?? {}) as Record<string, unknown>;
+			const topic = topicForSentEmail(
+				typeof metadata.sequence_step === 'string' ? metadata.sequence_step : null,
+				typeof metadata.branch_key === 'string' ? metadata.branch_key : null
+			);
+			if (topic && !topicsSent.includes(topic)) topicsSent.push(topic);
+		}
+		return {
+			agentConnected: (callers.count ?? 0) > 0,
+			hasInvitedSomeone: othersInProjects || (invites.count ?? 0) > 0,
+			topicsSent
+		};
+	}
+
 	private async loadWelcomeProjects(
 		userId: string,
 		actorId: string
 	): Promise<WelcomeProjectLookup> {
 		const ownerIds = Array.from(new Set([actorId, userId].filter(Boolean)));
-		const projects = new Map<string, { id: string; updated_at: string | null }>();
+		const projects = new Map<
+			string,
+			{ id: string; name: string | null; updated_at: string | null }
+		>();
 
 		for (const ownerId of ownerIds) {
 			const { data, error } = await this.supabase
 				.from('onto_projects')
-				.select('id, updated_at')
+				.select('id, name, updated_at')
 				.eq('created_by', ownerId)
 				// The Workspace (loose items) isn't a project.
 				.eq('kind', 'project')
@@ -1575,6 +1652,7 @@ export class WelcomeSequenceService {
 
 				projects.set(project.id, {
 					id: project.id,
+					name: (project as { name?: string | null }).name ?? null,
 					updated_at: project.updated_at ?? null
 				});
 			}
@@ -1593,6 +1671,39 @@ export class WelcomeSequenceService {
 			latestProject: sortedProjects[0] ?? null,
 			joinedProject: await this.loadJoinedProject(ownerIds)
 		};
+	}
+
+	/**
+	 * When their latest project last changed: the project itself, or its newest task or doc
+	 * (editing a task doesn't always touch the project's own time). Best effort: on failure the
+	 * project's own time is used.
+	 */
+	private async latestProjectActivity(
+		projectId: string | null,
+		projectUpdatedAt: string | null
+	): Promise<string | null> {
+		if (!projectId) return projectUpdatedAt;
+		try {
+			const [task, doc] = await Promise.all(
+				(['onto_tasks', 'onto_documents'] as const).map((table) =>
+					this.supabase
+						.from(table)
+						.select('updated_at')
+						.eq('project_id', projectId)
+						.order('updated_at', { ascending: false })
+						.limit(1)
+						.maybeSingle()
+				)
+			);
+			const times = [projectUpdatedAt, task?.data?.updated_at, doc?.data?.updated_at]
+				.filter((value): value is string => typeof value === 'string')
+				.map((value) => Date.parse(value))
+				.filter((value) => !Number.isNaN(value));
+			return times.length ? new Date(Math.max(...times)).toISOString() : projectUpdatedAt;
+		} catch (error) {
+			console.warn('[WelcomeSequence] Failed to load project activity:', error);
+			return projectUpdatedAt;
+		}
 	}
 
 	/**
@@ -1663,7 +1774,8 @@ export class WelcomeSequenceService {
 				.from('external_agent_callers')
 				.select('provider, last_used_at')
 				.eq('user_id', actor.user_id)
-				.eq('status', 'active')
+				// A working connection is 'trusted'; 'revoked' ones are gone.
+				.eq('status', 'trusted')
 				.order('last_used_at', { ascending: false, nullsFirst: false })
 				.limit(20);
 			const ownerApps: ArtAgent[] = [];
@@ -1741,7 +1853,7 @@ export class WelcomeSequenceService {
 		}
 
 		const content = await this.applyWelcomeCopyOverride(
-			buildWelcomeEmailContent(step, progress, state, this.baseUrl),
+			buildWelcomeEmailContent(step, progress, state, this.baseUrl, branchKey),
 			state
 		);
 		const sentField = stepTimestampField(step, 'sent');

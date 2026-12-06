@@ -2,19 +2,18 @@
 import {
 	BRAND_TAGLINE,
 	FIRST_PROJECT_PROMPT,
-	PROJECT_UPDATE_PROMPT,
 	START_PROJECT_CTA
 } from '$lib/constants/brand';
 import { generateMinimalEmailHTML } from '$lib/utils/emailTemplate';
-import { agentsArtUrl, inviteArtUrl } from '$lib/server/email-art/email-art-links';
+import { agentsArtUrl, inviteArtUrl, teamArtUrl } from '$lib/server/email-art/email-art-links';
 import {
-	getEmail3Branch,
-	getEmail4Branch,
 	hasReturnedForSecondSession,
-	joinedOnly,
+	pickWelcomeTopic,
+	WELCOME_TOPICS,
 	type WelcomeSequenceProductState,
 	type WelcomeSequenceProgress,
-	type WelcomeSequenceStep
+	type WelcomeSequenceStep,
+	type WelcomeTopic
 } from './welcome-sequence.logic';
 
 export interface WelcomeEmailContent {
@@ -80,11 +79,6 @@ function firstName(name: string | null): string | null {
 function getPlainGreeting(name: string | null): string {
 	const resolvedFirstName = firstName(name);
 	return resolvedFirstName ? `Hi ${resolvedFirstName},` : 'Hi,';
-}
-
-function getHtmlGreeting(name: string | null): string {
-	const resolvedFirstName = firstName(name);
-	return resolvedFirstName ? `Hi ${escapeHtml(resolvedFirstName)},` : 'Hi,';
 }
 
 function getIntentHook(intent: string | null): string | null {
@@ -254,338 +248,232 @@ function buildJoinedEmail2(
 	);
 }
 
-function buildEmail1(state: WelcomeSequenceProductState, baseUrl: string): WelcomeEmailContent {
-	if (joinedOnly(state)) return buildJoinedEmail1(state, baseUrl);
-	return buildProjectInvitation(
-		state,
-		'email_1',
-		'welcome',
-		'Welcome to BuildOS',
-		START_PROJECT_CTA,
-		getWelcomeUrls(baseUrl, state).start,
-		[
-			`Welcome to BuildOS. ${BRAND_TAGLINE}`,
-			'Tell it what you are working on. BuildOS organizes your notes, tasks, and next steps.',
-			`Start with this:\n"${FIRST_PROJECT_PROMPT}"`,
-			'Paste any rough notes you already have. Then open the project to review the tasks and documents it creates.',
-			`Already use ChatGPT or Claude? Connect it and it can work in your BuildOS projects too: ${connectUrl(baseUrl)}`
-		]
-	);
+// ---------------------------------------------------------------------------
+// The thread: one short email per topic, one action each. The topic is picked in
+// welcome-sequence.logic.ts from the person's state at send time.
+// ---------------------------------------------------------------------------
+
+function projectName(state: WelcomeSequenceProductState): string {
+	return state.latestProjectName?.trim() || 'your project';
 }
 
-function buildEmail2(state: WelcomeSequenceProductState, baseUrl: string): WelcomeEmailContent {
-	if (joinedOnly(state)) return buildJoinedEmail2(state, baseUrl);
-	const urls = getWelcomeUrls(baseUrl, state);
-	if (state.projectCount > 0) {
-		return buildProjectInvitation(
-			state,
-			'email_2',
-			'already_created_project',
-			'Tell your project what changed',
-			'Re-open your project',
-			urls.project,
-			[
-				'You have started a project in BuildOS. Give it one update next.',
-				PROJECT_UPDATE_PROMPT,
-				'Open the project chat and describe the change you want. Then open the task or document to check the result.',
-				'Keep working in that same project as your plans develop.'
-			]
-		);
-	}
-
-	const intentHook = getIntentHook(state.onboardingIntent);
-	return buildProjectInvitation(
-		state,
-		'email_2',
-		'no_project',
-		'Bring the rough notes you already have',
-		START_PROJECT_CTA,
-		urls.openApp,
-		[
-			'Pick one thing you are working on: a book, a video, a launch, or a project of your own.',
-			`Describe it like this:\n"${FIRST_PROJECT_PROMPT}"`,
-			...(intentHook ? [`If you came to BuildOS to ${intentHook}, start there.`] : []),
-			'BuildOS turns that conversation into a project with tasks and documents you can open and edit.'
-		]
-	);
+function projectUrl(state: WelcomeSequenceProductState, baseUrl: string): string {
+	return getWelcomeUrls(baseUrl, state).project;
 }
 
-function buildEmail3(state: WelcomeSequenceProductState, baseUrl: string): WelcomeEmailContent {
-	const branchKey = getEmail3Branch(state);
-	const urls = getWelcomeUrls(baseUrl, state);
-	if (branchKey === 'no_project') {
-		return buildProjectInvitation(
-			state,
-			'email_3',
-			branchKey,
-			'One conversation to start your project',
-			START_PROJECT_CTA,
-			urls.openApp,
-			[
-				'Your first message can be the rough version of what you are trying to do.',
-				`"${FIRST_PROJECT_PROMPT}"`,
-				'After BuildOS creates the project, open a task or document. If something needs changing, tell it in chat.'
-			]
-		);
-	}
-	if (branchKey === 'finish_setup') {
-		return buildProjectInvitation(
-			state,
-			'email_3',
-			branchKey,
-			'Your project is saved. Pick up from there.',
-			'Finish setup',
-			urls.openApp,
-			[
-				'You have already created a project in BuildOS.',
-				'Finish the remaining onboarding steps, then open that project. Calendar and notification connections are optional.',
-				PROJECT_UPDATE_PROMPT,
-				'Your next conversation can build on the work you have already saved.'
-			]
-		);
-	}
-	return buildProjectInvitation(
-		state,
-		'email_3',
-		branchKey,
-		'Pick up where you left off',
-		'Re-open your project',
-		urls.project,
-		[
-			'Open the project you started and look at its notes and unfinished tasks.',
-			PROJECT_UPDATE_PROMPT,
-			'Use the project chat to make the update, check the result, and ask what to tackle next.',
-			'That is the loop: start a project, update it as you work, and come back to keep going.'
-		]
-	);
+/** The first email opens with a welcome, whatever it is about. */
+function welcomeLine(step: WelcomeSequenceStep, line: string): string | null {
+	return step === 'email_1' ? line : null;
 }
 
-function buildEmail4(state: WelcomeSequenceProductState, baseUrl: string): WelcomeEmailContent {
-	const branch = getEmail4Branch(state).branchKey;
-	const urls = getWelcomeUrls(baseUrl, state);
-	const greeting = getPlainGreeting(state.name);
-	const htmlGreeting = getHtmlGreeting(state.name);
-
-	if (branch === 'finish_setup') {
-		const ctaLabel = 'Finish setup';
-		const ctaUrl = urls.openApp;
-		const subject = 'Capture is only half the system';
-		const body = renderWelcomeTemplate(
-			`{{greeting}}
-
-Getting your ideas out is step one.
-
-Making sure BuildOS can keep showing up for the work after that is step two.
-
-If you still have onboarding left, finish it now so the project you started does not turn into another thing you have to remember on your own.
-
-You do not need to set up everything at once.
-
-Just get set up enough that BuildOS can keep showing up for the work after the first capture.
-
-{{ctaLabel}}: {{ctaUrl}}
-
-DJ`,
-			{ greeting, ctaLabel, ctaUrl }
-		);
-
-		const html = wrapEmailHtml(
-			subject,
-			renderWelcomeTemplate(
-				`
-				<p>{{htmlGreeting}}</p>
-				<p>Getting your ideas out is step one.</p>
-				<p>Making sure BuildOS can keep showing up for the work after that is step two.</p>
-				<p>If you still have onboarding left, finish it now so the project you started does not turn into another thing you have to remember on your own.</p>
-				<p>You do not need to set up everything at once.</p>
-				<p>Just get set up enough that BuildOS can keep showing up for the work after the first capture.</p>
-			`,
-				{ htmlGreeting }
-			),
-			ctaLabel,
-			ctaUrl
-		);
-
-		return {
-			step: 'email_4',
-			branchKey: branch,
-			subject,
-			body,
-			html,
-			ctaLabel,
-			ctaUrl
-		};
-	}
-
-	const needsEmailBrief = !state.emailDailyBriefEnabled;
-	const needsSmsChannel = !state.smsChannelEnabled;
-	const needsCalendar = !state.calendarConnected;
-	const ctaLabel = needsEmailBrief
-		? 'Set up your daily brief'
-		: needsSmsChannel
-			? 'Turn on notifications'
-			: needsCalendar
-				? 'Connect your calendar'
-				: 'Finish setup';
-	const ctaUrl = needsEmailBrief
-		? urls.briefs
-		: needsSmsChannel
-			? urls.notifications
-			: needsCalendar
-				? urls.calendar
-				: urls.notifications;
-	const subject = 'Capture is only half the system';
-	const body = renderWelcomeTemplate(
-		`{{greeting}}
-
-Getting your ideas out is step one.
-
-Following through without having to remember everything yourself is step two.
-
-That is where the rest of setup matters.
-
-Pick one:
-- turn on the email daily brief
-- verify your phone if you want SMS nudges
-- connect your calendar if time and deadlines are part of your workflow
-
-You do not need to set up everything at once.
-
-Just give BuildOS one way to help you stay in motion after the first capture.
-
-{{ctaLabel}}: {{ctaUrl}}
-
-DJ`,
-		{ greeting, ctaLabel, ctaUrl }
-	);
-
-	const html = wrapEmailHtml(
-		subject,
-		renderWelcomeTemplate(
-			`
-			<p>{{htmlGreeting}}</p>
-			<p>Getting your ideas out is step one.</p>
-			<p>Following through without having to remember everything yourself is step two.</p>
-			<p>That is where the rest of setup matters.</p>
-			<p>Pick one:</p>
-			<ul>
-				<li>turn on the email daily brief</li>
-				<li>verify your phone if you want SMS nudges</li>
-				<li>connect your calendar if time and deadlines are part of your workflow</li>
-			</ul>
-			<p>You do not need to set up everything at once.</p>
-			<p>Just give BuildOS one way to help you stay in motion after the first capture.</p>
-		`,
-			{ htmlGreeting }
-		),
-		ctaLabel,
-		ctaUrl
-	);
-
-	return {
-		step: 'email_4',
-		branchKey: branch,
-		subject,
-		body,
-		html,
-		ctaLabel,
-		ctaUrl
-	};
-}
-
-function buildEmail5(
-	progress: WelcomeSequenceProgress,
+function startProjectEmail(
+	step: WelcomeSequenceStep,
 	state: WelcomeSequenceProductState,
 	baseUrl: string
 ): WelcomeEmailContent {
-	const returned = hasReturnedForSecondSession(progress, state);
-	const urls = getWelcomeUrls(baseUrl, state);
-	const ctaLabel = 'Open BuildOS';
-	const ctaUrl = state.projectCount > 0 ? urls.project : urls.openApp;
-	const subject = 'What are you building right now?';
-	const greeting = getPlainGreeting(state.name);
-	const htmlGreeting = getHtmlGreeting(state.name);
-
-	const opening = returned
-		? 'You have already been back in BuildOS at least once, which is usually when it starts to click.'
-		: 'By now you have probably felt one of two things: either it clicked, or you still do not know the best way to use this for your work.';
-
-	const body = renderWelcomeTemplate(
-		`{{greeting}}
-
-{{opening}}
-
-If you are still in the second group, reply and tell me what you are trying to move forward.
-
-BuildOS tends to click fastest for people who need to:
-- turn scattered project thinking into a usable plan
-- keep context attached to work across multiple sessions
-- stop bouncing between notes, task lists, and stateless AI chats
-- get one clear next move when everything feels equally urgent
-
-You do not need a huge system.
-
-You need one project in BuildOS that becomes more useful every time you come back to it.
-
-{{ctaLabel}}: {{ctaUrl}}
-
-Or just reply to this email with what you are building.
-
-DJ`,
-		{ greeting, opening, ctaLabel, ctaUrl }
+	const intentHook = getIntentHook(state.onboardingIntent);
+	return buildProjectInvitation(
+		state,
+		step,
+		'start_project',
+		step === 'email_1' ? 'Welcome to BuildOS. What are you working on?' : 'What are you working on?',
+		START_PROJECT_CTA,
+		getWelcomeUrls(baseUrl, state).start,
+		[
+			welcomeLine(step, `Welcome to BuildOS. ${BRAND_TAGLINE}`),
+			"What's one thing you're working on right now? A launch, a book, a client job, anything.",
+			`Tell BuildOS about it in a few messy sentences, like:\n"${FIRST_PROJECT_PROMPT}"`,
+			intentHook ? `You said you want to ${intentHook}. Start there.` : null,
+			'It turns that into a project with tasks and docs you can open and change.'
+		]
 	);
-
-	const html = wrapEmailHtml(
-		subject,
-		renderWelcomeTemplate(
-			`
-			<p>{{htmlGreeting}}</p>
-			<p>{{opening}}</p>
-			<p>If you are still in the second group, reply and tell me what you are trying to move forward.</p>
-			<p>BuildOS tends to click fastest for people who need to:</p>
-			<ul>
-				<li>turn scattered project thinking into a usable plan</li>
-				<li>keep context attached to work across multiple sessions</li>
-				<li>stop bouncing between notes, task lists, and stateless AI chats</li>
-				<li>get one clear next move when everything feels equally urgent</li>
-			</ul>
-			<p>You do not need a huge system.</p>
-			<p>You need one project in BuildOS that becomes more useful every time you come back to it.</p>
-			<p>Or just reply to this email with what you are building.</p>
-		`,
-			{ htmlGreeting, opening: escapeHtml(opening) }
-		),
-		ctaLabel,
-		ctaUrl
-	);
-
-	return {
-		step: 'email_5',
-		branchKey: returned ? 'returning_check_in' : 'general_check_in',
-		subject,
-		body,
-		html,
-		ctaLabel,
-		ctaUrl
-	};
 }
 
-export function buildWelcomeEmailContent(
+function connectAgentEmail(
+	step: WelcomeSequenceStep,
+	state: WelcomeSequenceProductState,
+	baseUrl: string
+): WelcomeEmailContent {
+	const hasProject = state.projectCount > 0;
+	const name = projectName(state);
+	return buildProjectInvitation(
+		state,
+		step,
+		'connect_agent',
+		'Using ChatGPT or Claude? Connect it to BuildOS',
+		'Connect your AI',
+		connectUrl(baseUrl),
+		[
+			welcomeLine(
+				step,
+				hasProject
+					? `Welcome to BuildOS. You already started ${name}.`
+					: 'Welcome to BuildOS.'
+			),
+			'If you use any of these, you can connect them to BuildOS:',
+			{
+				art: agentsArtUrl(baseUrl),
+				alt: 'ChatGPT, Claude, Claude Code, Codex, Gemini and any MCP app, all connecting to BuildOS',
+				text: AGENTS_TEXT
+			},
+			hasProject
+				? `Then ask it: "What's next on ${name}?" It reads the project and can update it for you.`
+				: 'Then tell it: "Set up my project in BuildOS." It does the typing for you.',
+			'Takes about two minutes. You choose which projects it can see.'
+		]
+	);
+}
+
+function updateProjectEmail(
+	step: WelcomeSequenceStep,
+	state: WelcomeSequenceProductState,
+	baseUrl: string
+): WelcomeEmailContent {
+	const name = projectName(state);
+	return buildProjectInvitation(
+		state,
+		step,
+		'update_project',
+		`What's changed on ${name}?`,
+		`Update ${name}`,
+		projectUrl(state, baseUrl),
+		[
+			`Anything move on ${name} since you last opened it? Something finished, a new idea, a deadline that slipped?`,
+			'Tell it in one line. BuildOS updates the right tasks and shows you exactly what changed.',
+			state.agentConnected
+				? 'Or tell your connected AI, right where you are working.'
+				: null
+		]
+	);
+}
+
+function invitePeopleEmail(
+	step: WelcomeSequenceStep,
+	state: WelcomeSequenceProductState,
+	baseUrl: string
+): WelcomeEmailContent {
+	const name = projectName(state);
+	const share = state.latestProjectId
+		? `${baseUrl}/projects/${state.latestProjectId}?share=1`
+		: `${baseUrl}/projects`;
+	return buildProjectInvitation(
+		state,
+		step,
+		'invite_people',
+		`Working on ${name} with someone?`,
+		`Invite someone to ${name}`,
+		share,
+		[
+			`Bring them into ${name}. Three steps:`,
+			{
+				art: teamArtUrl(baseUrl),
+				alt: '1. Invite your friends. 2. Invite your agents. 3. Invite your friends’ agents. Everyone works from one shared project.',
+				text: '1. Invite your friends.\n2. Invite your agents.\n3. Your friends invite their agents.'
+			},
+			'Everyone, and every AI, works from the same project. Anyone can ask "What\'s new?" and get the same answer.'
+		]
+	);
+}
+
+function dailyBriefEmail(
+	step: WelcomeSequenceStep,
+	state: WelcomeSequenceProductState,
+	baseUrl: string
+): WelcomeEmailContent {
+	return buildProjectInvitation(
+		state,
+		step,
+		'daily_brief',
+		"Want one email each morning with what's next?",
+		'Turn on my daily brief',
+		getWelcomeUrls(baseUrl, state).briefs,
+		[
+			"Turn on your daily brief: one short email each morning with what's due, what changed, and what to do first.",
+			state.projectCount === 0 && state.joinedProjectName
+				? `It covers ${state.joinedProjectName} too.`
+				: null,
+			'You can turn it off anytime.'
+		]
+	);
+}
+
+function calendarEmail(
+	step: WelcomeSequenceStep,
+	state: WelcomeSequenceProductState,
+	baseUrl: string
+): WelcomeEmailContent {
+	return buildProjectInvitation(
+		state,
+		step,
+		'calendar',
+		'Plan your project around your real week',
+		'Connect your calendar',
+		getWelcomeUrls(baseUrl, state).calendar,
+		[
+			`Connect your Google Calendar so BuildOS can see your week and help you fit ${projectName(state)} around it.`,
+			'You can disconnect it anytime.'
+		]
+	);
+}
+
+function checkInEmail(
 	step: WelcomeSequenceStep,
 	progress: WelcomeSequenceProgress,
 	state: WelcomeSequenceProductState,
 	baseUrl: string
 ): WelcomeEmailContent {
-	switch (step) {
-		case 'email_1':
-			return buildEmail1(state, baseUrl);
-		case 'email_2':
-			return buildEmail2(state, baseUrl);
-		case 'email_3':
-			return buildEmail3(state, baseUrl);
-		case 'email_4':
-			return buildEmail4(state, baseUrl);
-		case 'email_5':
-			return buildEmail5(progress, state, baseUrl);
+	const urls = getWelcomeUrls(baseUrl, state);
+	return buildProjectInvitation(
+		state,
+		step,
+		'check_in',
+		'What are you building right now?',
+		'Open BuildOS',
+		state.projectCount > 0 ? urls.project : urls.openApp,
+		[
+			hasReturnedForSecondSession(progress, state)
+				? "You've been back in BuildOS, which is usually when it starts to click."
+				: null,
+			'Quick question: what are you working on, and is BuildOS helping with it?',
+			'Just reply to this email. I read every one, and if something is in your way I will help.'
+		]
+	);
+}
+
+function isWelcomeTopic(value: string | null | undefined): value is WelcomeTopic {
+	return Boolean(value && (WELCOME_TOPICS as readonly string[]).includes(value));
+}
+
+/**
+ * The email for one step of the thread. Send paths pass the topic they decided on; previews
+ * leave it out and the topic is picked from the state, falling back to the personal check-in.
+ */
+export function buildWelcomeEmailContent(
+	step: WelcomeSequenceStep,
+	progress: WelcomeSequenceProgress,
+	state: WelcomeSequenceProductState,
+	baseUrl: string,
+	topic?: string | null
+): WelcomeEmailContent {
+	const chosen = isWelcomeTopic(topic) ? topic : (pickWelcomeTopic(step, state) ?? 'check_in');
+	switch (chosen) {
+		case 'joined_project':
+			return step === 'email_1'
+				? buildJoinedEmail1(state, baseUrl)
+				: buildJoinedEmail2(state, baseUrl);
+		case 'start_project':
+			return startProjectEmail(step, state, baseUrl);
+		case 'connect_agent':
+			return connectAgentEmail(step, state, baseUrl);
+		case 'update_project':
+			return updateProjectEmail(step, state, baseUrl);
+		case 'invite_people':
+			return invitePeopleEmail(step, state, baseUrl);
+		case 'daily_brief':
+			return dailyBriefEmail(step, state, baseUrl);
+		case 'calendar':
+			return calendarEmail(step, state, baseUrl);
+		case 'check_in':
+			return checkInEmail(step, progress, state, baseUrl);
 	}
 }
