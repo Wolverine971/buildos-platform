@@ -137,8 +137,8 @@
 					title={line.text}
 					onclick={() => onOpenStartHere(document.id)}
 				>
-					{#if line.label}<span class="text-muted-foreground">{line.label}</span
-						>{' '}{/if}{line.text}
+					{#if line.label}<span class="text-muted-foreground">{`${line.label} `}</span
+						>{/if}{line.text}
 				</button>
 			{:else if content !== null}
 				<p class="truncate text-sm text-muted-foreground">

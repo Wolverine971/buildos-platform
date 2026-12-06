@@ -8,12 +8,12 @@
 
 <h2 class="text-lg font-semibold">Connect BuildOS in ChatGPT</h2>
 {#if intent === 'write'}
-	<p class="mt-2 text-[0.9375rem] leading-relaxed">
+	<p class="mt-2 text-base leading-relaxed">
 		Open ChatGPT on the web in your <strong>Business, Enterprise, or Edu</strong> workspace. Personal
 		Pro supports read-only custom connections.
 	</p>
 {/if}
-<p class="mt-2 text-[0.9375rem] leading-relaxed">
+<p class="mt-2 text-base leading-relaxed">
 	Open <a class={linkStyle} href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer"
 		>ChatGPT Plugins</a
 	>
@@ -60,7 +60,7 @@
 		>
 	</p>
 </details>
-<p class="mt-2 text-[0.9375rem] leading-relaxed">
+<p class="mt-2 text-base leading-relaxed">
 	In a new regular chat, type <strong>@</strong> and select the BuildOS plugin when you run the
 	project check below. If ChatGPT first asks you to connect there, complete the BuildOS approval
 	and retry the check.

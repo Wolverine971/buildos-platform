@@ -13,7 +13,6 @@ import {
 	type ProjectAuditSuggestionRole
 } from '@buildos/shared-types';
 import {
-	auditCatalogDocumentId,
 	auditProse,
 	compactAuditText,
 	sanitizeAuditEvidenceRefs,

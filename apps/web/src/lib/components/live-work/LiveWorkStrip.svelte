@@ -72,8 +72,8 @@
 						type="button"
 						class="agent"
 						onclick={() => openLiveWorkCard(card)}
-						>{card.runsOn}{#if projectName(card.projectId)}{' '}<span
-								class="font-normal">in {projectName(card.projectId)}</span
+						>{card.runsOn}{#if projectName(card.projectId)}<span
+								class="font-normal">{` in ${projectName(card.projectId)}`}</span
 							>{/if}</button
 					>{/each}
 			</span>
@@ -91,8 +91,8 @@
 				{#if needs.length === 1}
 					<a class="need" href={resolve('/projects/[id]', { id: needs[0]![0] })}>
 						{totals.needsYou}
-						{totals.needsYou === 1 ? 'needs' : 'need'} you{#if projectName(needs[0]![0])}{' '}<span
-								class="font-normal">in {projectName(needs[0]![0])}</span
+						{totals.needsYou === 1 ? 'needs' : 'need'} you{#if projectName(needs[0]![0])}<span
+								class="font-normal">{` in ${projectName(needs[0]![0])}`}</span
 							>{/if}
 					</a>
 				{:else}

@@ -132,13 +132,12 @@
 						<p class="text">{step.text}</p>
 						{#if step.items.length + step.more > 1}
 							<p class="items">
-								{#each step.items as entry, index (`${entry.type}:${entry.id}`)}{#if index > 0},{' '}{/if}{#if !step.gone && OPENABLE.has(entry.type)}<a
+								{#each step.items as entry, index (`${entry.type}:${entry.id}`)}{index > 0 ? ', ' : ''}{#if !step.gone && OPENABLE.has(entry.type)}<a
 											href={itemHref(entry.type, entry.id)}
 											onclick={() => onNavigate?.()}
 											>{entry.title ?? 'Untitled'}</a
 										>{:else}<span>{entry.title ?? 'Untitled'}</span
-										>{/if}{/each}{#if step.more > 0}{' '}and
-									{step.more} more{/if}
+										>{/if}{/each}{step.more > 0 ? ` and ${step.more} more` : ''}
 							</p>
 						{:else if step.items.length === 1 && !step.gone && OPENABLE.has(step.items[0]!.type)}
 							<p class="items">

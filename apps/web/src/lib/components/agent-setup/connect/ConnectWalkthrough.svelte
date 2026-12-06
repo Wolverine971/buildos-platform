@@ -122,7 +122,7 @@
 					<h3 class="mt-1 text-2xl font-semibold leading-tight tracking-tight">
 						{step.title}
 					</h3>
-					<p class="mt-2 text-[15px] leading-relaxed text-muted-foreground">
+					<p class="mt-2 text-base leading-relaxed text-muted-foreground">
 						{step.body}
 					</p>
 					{#if step.copy}<CopyField
