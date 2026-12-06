@@ -3355,7 +3355,9 @@ describe('external tool gateway', () => {
 					changeSource: 'agent_call',
 					actorContext: {
 						externalAgentCallerId: '11111111-1111-1111-1111-111111111111',
-						agentCallSessionId: '22222222-2222-2222-2222-222222222222'
+						agentCallSessionId: '22222222-2222-2222-2222-222222222222',
+						agentRunId: null,
+						changeChannel: null
 					}
 				}
 			}
@@ -3372,7 +3374,9 @@ describe('external tool gateway', () => {
 			undefined,
 			{
 				externalAgentCallerId: '11111111-1111-1111-1111-111111111111',
-				agentCallSessionId: '22222222-2222-2222-2222-222222222222'
+				agentCallSessionId: '22222222-2222-2222-2222-222222222222',
+				agentRunId: null,
+				changeChannel: null
 			}
 		);
 		expect(notifyEntityMentionsAddedMock).toHaveBeenCalledTimes(1);

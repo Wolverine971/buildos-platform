@@ -864,10 +864,9 @@ describe('ProjectDesktop', () => {
 		);
 	});
 
-	it('reads docs and tasks beside the list, walks them and chats about them', async () => {
-		const back = vi.spyOn(history, 'back').mockImplementation(() => undefined);
+	it('opens a document beside the list and walks into its nested folder', async () => {
 		page.state = { desktopCard: 'ws', desktopDepth: 1 };
-		const { onDataChanged } = renderDesktop({ projects: WS_AS_WORKSPACE });
+		renderDesktop({ projects: WS_AS_WORKSPACE });
 
 		await fireEvent.click(await screen.findByRole('tab', { name: /docs/i }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Pricing notes' }));
@@ -893,9 +892,14 @@ describe('ProjectDesktop', () => {
 		expect(await screen.findByText('Body of d2')).toBeTruthy();
 		const nested = screen.getByRole('button', { name: 'Old prices' });
 		expect(nested.getAttribute('aria-current')).toBe('true');
+	});
 
-		// A task changes state in one tap; the list and tiles catch up.
-		await fireEvent.click(screen.getByRole('tab', { name: /Tasks/ }));
+	it('completes a task from the reader and opens and closes its chat', async () => {
+		const back = vi.spyOn(history, 'back').mockImplementation(() => undefined);
+		page.state = { desktopCard: 'ws', desktopDepth: 1 };
+		const { onDataChanged } = renderDesktop({ projects: WS_AS_WORKSPACE });
+
+		await fireEvent.click(await screen.findByRole('tab', { name: /Tasks/ }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Call Ana' }));
 		// The status row's Done (the header no longer carries a check).
 		const markDone = (await screen.findByRole('button', {

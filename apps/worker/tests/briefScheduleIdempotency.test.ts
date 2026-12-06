@@ -51,6 +51,12 @@ function query(result: Promise<QueryResult>) {
 		in() {
 			return this;
 		},
+		order() {
+			return this;
+		},
+		range() {
+			return result;
+		},
 		contains() {
 			return this;
 		},

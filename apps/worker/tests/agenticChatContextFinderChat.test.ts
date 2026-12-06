@@ -155,7 +155,13 @@ describe('ChatContextFinder', () => {
 
 	// 2026-12-05: calendar and daily brief chats without a project run the Everything finder.
 	// With a project id they are this finder's, exactly as a project chat is.
-	it('serves a calendar or daily brief turn that has a project exactly like a project turn', async () => {
+	it('serves a calendar or daily brief turn that has a project exactly like a project turn', async ({
+		onTestFinished
+	}) => {
+		const rankerClock = vi.spyOn(performance, 'now').mockReturnValue(0);
+		onTestFinished(() => {
+			rankerClock.mockRestore();
+		});
 		const run = async (overrides: Partial<AgenticChatTurnProviderRequestV1>) => {
 			const { decide, decider } = fakeDecider(scores);
 			const found = (await new ChatContextFinder({
