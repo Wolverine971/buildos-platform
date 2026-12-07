@@ -56,6 +56,8 @@
 		type DocTreeImageLink
 	} from './tree-images';
 	import { projectImageEvents } from '$lib/stores/projectImageEvents';
+	import { documentShareEvents } from '$lib/stores/document-share-events';
+	import type { DocumentShareMark } from '$lib/types/document-share';
 	import { dataMutationEvents, mutationAffectsProject } from '$lib/stores/projectDataMutations';
 	import { createDragDropState } from './useDragDrop.svelte';
 	import { containsPinnedNode } from './drop-geometry';
@@ -487,6 +489,33 @@
 		}
 	}
 
+	// Which documents are open to someone outside the project (a mark on their rows).
+	let shareMarks = $state.raw<Record<string, DocumentShareMark>>({});
+	let shareMarksRequest = 0;
+	async function fetchShareMarks() {
+		if (!browser) return;
+		const request = ++shareMarksRequest;
+		try {
+			const res = await fetch(`/api/onto/projects/${projectId}/document-shares`);
+			if (!res.ok) return;
+			const payload: { data?: { marks?: Record<string, DocumentShareMark> } } =
+				await res.json();
+			if (request !== shareMarksRequest) return;
+			shareMarks = payload.data?.marks ?? {};
+		} catch {
+			// Marks are additive; a failed load keeps the last good state.
+		}
+	}
+	$effect(() => {
+		let first = true;
+		const unsubscribe = documentShareEvents.subscribe(() => {
+			if (first) return;
+			void fetchShareMarks();
+		});
+		first = false;
+		return unsubscribe;
+	});
+
 	function openImage(imageId: string) {
 		viewerImageId = imageId;
 		viewerOpen = true;
@@ -801,6 +830,7 @@
 	// Lifecycle
 	onMount(() => {
 		void fetchImages({ skipIfRecent: true });
+		void fetchShareMarks();
 		if (structure) {
 			loading = false;
 			publishDataLoaded();
@@ -982,6 +1012,7 @@
 					{sharedFolderId}
 					{sharedCount}
 					{tableRowCounts}
+					{shareMarks}
 				/>
 			{/each}
 		</div>

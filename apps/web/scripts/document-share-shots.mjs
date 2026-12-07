@@ -1,8 +1,9 @@
 // apps/web/scripts/document-share-shots.mjs
 //
 // Screenshots of document sharing, against a running web server and the database it points
-// at: the Share window (desktop and phone), the reader page behind the link (open, private,
-// and as the invited person), and "Shared with me" on the home screen. Free: no model
+// at: the Share window (levels, link, pages inside, a request to answer), the reader page
+// (pages inside, comments, Edit, sign in to comment, ask for access, private), the mark on
+// the document list, "Documents you've shared", and "Shared with me". Free: no model
 // calls (the home screen's daily-brief request is blocked), and no email (test addresses are
 // listed as undeliverable).
 //
@@ -75,13 +76,70 @@ const { data: document, error: documentError } = await admin
 	.select('id')
 	.single();
 if (documentError) throw new Error(`document: ${documentError.message}`);
+const pageInside = async (title, content) => {
+	const { data, error } = await admin
+		.from('onto_documents')
+		.insert({
+			project_id: project.id,
+			created_by: owner.actorId,
+			title: `${PREFIX}${title}`,
+			type_key: 'document.default',
+			content
+		})
+		.select('id')
+		.single();
+	if (error) throw new Error(`page: ${error.message}`);
+	return data.id;
+};
+const kickoff = await pageInside(
+	'Kickoff call script',
+	'Ask what success looks like in ninety days.'
+);
+const welcome = await pageInside('Welcome note template', 'Hi {name}, glad to have you with us.');
+const pricing = await pageInside('Pricing notes', 'Internal only.');
+await admin
+	.from('onto_projects')
+	.update({
+		doc_structure: {
+			version: 1,
+			root: [
+				{
+					id: document.id,
+					order: 0,
+					children: [
+						{ id: kickoff, order: 0 },
+						{ id: welcome, order: 1 }
+					]
+				},
+				{ id: pricing, order: 1 }
+			]
+		}
+	})
+	.eq('id', project.id);
 await dropQueuedJobs(admin, owner.userId, startedAt);
 
 const shareApi = `/api/onto/documents/${document.id}/share`;
-const invited = await owner.call('POST', `${shareApi}/people`, { email: guest.email });
+const invited = await owner.call('POST', `${shareApi}/people`, {
+	email: guest.email,
+	access: 'comment'
+});
 if (invited.status !== 200) throw new Error(`invite: ${invited.status} ${invited.error}`);
-await owner.call('PATCH', shareApi, { link_access: 'view' });
+await owner.call('PATCH', shareApi, { link_access: 'comment' });
 const readerUrl = `${base}${new URL(invited.data.share.url).pathname}`;
+const token = new URL(invited.data.share.url).pathname.split('/').pop();
+const personId = invited.data.share.people[0].id;
+await guest.call('POST', `/api/share/documents/${token}/comments`, {
+	body: 'Can we send the welcome note before the kickoff call instead of after?'
+});
+await owner.call('POST', '/api/onto/comments', {
+	project_id: project.id,
+	entity_type: 'document',
+	entity_id: document.id,
+	body: 'Good call. I moved it up.'
+});
+await guest.call('POST', `/api/share/documents/${token}/comments`, {
+	body: 'Week two could use a short survey too.'
+});
 
 // The other way round, for the home screen: the second account owns a document and shares it
 // with the test account, whose home screen then shows "Shared with me". (The second account
@@ -136,7 +194,7 @@ const PHONE = { ...devices['iPhone 14'] };
 
 let n = 0;
 /** One fresh tab per picture (the dev build is heavy; a tab that navigates twice can crash). */
-async function picture(name, { who = null, device = DESKTOP, path, steps }) {
+async function picture(name, { who = null, device = DESKTOP, path, steps, full = false }) {
 	const context = await browser.newContext(device);
 	if (who) await context.addCookies(cookiesOf(who));
 	// Opening home would start today's daily brief, a paid model call. Never let it through.
@@ -160,7 +218,7 @@ async function picture(name, { who = null, device = DESKTOP, path, steps }) {
 		await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
 		const note = await steps?.(page);
 		await page.waitForTimeout(900);
-		await page.screenshot({ path: file });
+		await page.screenshot({ path: file, fullPage: full });
 		console.log(`saved ${file}${note ? `  (${note})` : ''}`);
 	} catch (error) {
 		await page.screenshot({ path: file }).catch(() => {});
@@ -185,23 +243,64 @@ async function openShareWindow(page) {
 try {
 	const docPath = `/projects?open=document:${document.id}`;
 	await picture('share-window-desktop', { who: owner, path: docPath, steps: openShareWindow });
-	await picture('share-window-web-tab', {
-		who: owner,
-		path: docPath,
-		steps: async (page) => {
-			await openShareWindow(page);
-			await page.getByRole('tab', { name: 'Put it on the web' }).click();
-		}
-	});
 	await picture('share-window-phone', {
 		who: owner,
 		device: PHONE,
 		path: docPath,
-		steps: openShareWindow
+		steps: async (page) => {
+			await openShareWindow(page);
+			await page
+				.getByRole('dialog')
+				.getByText('Anyone with the link')
+				.scrollIntoViewIfNeeded();
+		}
 	});
-	await picture('reader-link-on-desktop', { path: readerUrl });
-	await picture('reader-link-on-phone', { device: PHONE, path: readerUrl });
-	await picture('reader-as-invited-person', { who: guest, path: readerUrl });
+	await picture('reader-commenter-desktop', {
+		who: guest,
+		path: readerUrl,
+		full: true,
+		steps: async (page) => {
+			await page.getByText('Good call. I moved it up.').waitFor({ timeout: 30000 });
+			return 'pages inside listed, comments loaded';
+		}
+	});
+	await picture('reader-page-inside', { who: guest, path: `${readerUrl}?page=${kickoff}` });
+	await picture('reader-link-signed-out-phone', { device: PHONE, path: readerUrl, full: true });
+	await owner.call('PATCH', `${shareApi}/people/${personId}`, { access: 'edit' });
+	await picture('reader-editor-editing', {
+		who: guest,
+		path: readerUrl,
+		steps: async (page) => {
+			await page.getByRole('button', { name: 'Edit' }).click({ timeout: 30000 });
+			await page.getByLabel('Document text (Markdown)').waitFor({ timeout: 15000 });
+			return 'Edit opens the text';
+		}
+	});
+	await picture('document-list-marks', {
+		who: owner,
+		path: `/projects/${project.id}`,
+		steps: async (page) => {
+			await page
+				.getByRole('tab', { name: /Knowledge base/ })
+				.first()
+				.click({ timeout: 90000 });
+			await page
+				.getByLabel(/^Shared:/)
+				.first()
+				.waitFor({ timeout: 30000 });
+			return 'shared mark on the document row';
+		}
+	});
+	await picture('people-tab-documents-youve-shared', {
+		who: owner,
+		path: '/profile?tab=people',
+		steps: async (page) => {
+			const heading = page.getByRole('heading', { name: "Documents you've shared" });
+			await heading.waitFor({ timeout: 60000 });
+			await heading.scrollIntoViewIfNeeded();
+			return 'listed with Stop';
+		}
+	});
 	await picture('home-shared-with-me', {
 		who: owner,
 		path: '/',
@@ -215,22 +314,15 @@ try {
 			return 'the shared document is listed in the sidebar';
 		}
 	});
-	await picture('home-shared-with-me-phone', {
-		who: owner,
-		device: PHONE,
-		path: '/',
-		steps: async (page) => {
-			const row = page.getByRole('link', { name: /Venue shortlist/ });
-			await row.waitFor({ timeout: 30000 });
-			await row.scrollIntoViewIfNeeded();
-			return 'the shared document is listed at the end of Today';
-		}
-	});
+	// Removed, they ask to be let back in; the owner sees it in the Share window.
+	await owner.call('DELETE', `${shareApi}/people/${personId}`);
 	await owner.call('PATCH', shareApi, { link_access: 'off' });
+	await picture('reader-ask-for-access', { who: guest, path: readerUrl });
+	await guest.call('POST', `/api/share/documents/${token}/request`);
+	await picture('reader-asked', { who: guest, path: readerUrl });
+	await picture('share-window-request', { who: owner, path: docPath, steps: openShareWindow });
+	await owner.call('POST', `${shareApi}/stop`);
 	await picture('reader-private-signed-out', { path: readerUrl });
-	const people = (await owner.call('GET', shareApi)).data?.people ?? [];
-	if (people[0]) await owner.call('DELETE', `${shareApi}/people/${people[0].id}`);
-	await picture('reader-not-invited', { who: guest, path: readerUrl });
 } finally {
 	await browser.close();
 	await cleanup();

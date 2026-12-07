@@ -179,16 +179,18 @@ function isPathProperty(key: string): boolean {
 	return name.endsWith('pathname') || name === 'landing_page';
 }
 
-// `/share/<token>` (read a chat) and `/join/<token>` (join a project) links are bearer
-// credentials: anyone holding one gets in.
+// `/share/<token>` (read a chat), `/join/<token>` (join a project) and `/d/<token>` (read a
+// shared document) links are bearer credentials: anyone holding one gets in.
 const SHARE_TOKEN_PATH = /\/share\/[A-Za-z0-9]{16,}(?=$|[/?#])/g;
 const JOIN_TOKEN_PATH = /\/join\/[A-Za-z0-9_-]{16,}(?=$|[/?#])/g;
+const DOCUMENT_TOKEN_PATH = /\/d\/[A-Za-z0-9_-]{16,}(?=$|[/?#])/g;
 
 function maskShareTokens(value: unknown): unknown {
 	return typeof value === 'string'
 		? value
 				.replace(SHARE_TOKEN_PATH, '/share/[token]')
 				.replace(JOIN_TOKEN_PATH, '/join/[token]')
+				.replace(DOCUMENT_TOKEN_PATH, '/d/[token]')
 		: value;
 }
 

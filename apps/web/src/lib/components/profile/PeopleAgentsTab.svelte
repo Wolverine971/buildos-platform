@@ -22,6 +22,7 @@
 	import PeopleRequests from '$lib/components/people/PeopleRequests.svelte';
 	import AccessHistory from '$lib/components/people/AccessHistory.svelte';
 	import SharedKnowledgeSection from '$lib/components/knowledge/SharedKnowledgeSection.svelte';
+	import SharedDocumentsSection from '$lib/components/share/SharedDocumentsSection.svelte';
 	import type { PeopleHubData } from '$lib/components/people/hub/hub-types';
 
 	let {
@@ -163,6 +164,8 @@
 	{/if}
 
 	<SharedKnowledgeSection />
+
+	<SharedDocumentsSection />
 
 	{#if loading && !hub}
 		<div

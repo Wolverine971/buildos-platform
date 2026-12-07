@@ -802,7 +802,9 @@
 	// The Share window, for the document it was opened on (stepping to another item closes it).
 	let sharingDocumentId = $state<string | null>(null);
 	const shareableDocument = $derived(
-		item.kind === 'document' && current?.doc && !isTable ? current.doc : null
+		item.kind === 'document' && current?.doc && !isTable && current.doc.state_key !== 'archived'
+			? current.doc
+			: null
 	);
 
 	async function openDetails() {

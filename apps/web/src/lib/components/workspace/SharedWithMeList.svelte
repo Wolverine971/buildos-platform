@@ -9,6 +9,12 @@
 	import type { SharedWithMeDocument } from '$lib/types/document-share';
 
 	let { documents }: { documents: SharedWithMeDocument[] } = $props();
+
+	const LEVEL: Record<SharedWithMeDocument['access'], string> = {
+		view: 'view only',
+		comment: 'can comment',
+		edit: 'can edit'
+	};
 </script>
 
 <ul class="list">
@@ -19,7 +25,9 @@
 				<span class="text">
 					<span class="title">{document.title}</span>
 					<span class="from">
-						{document.shared_by ? `${document.shared_by} · view only` : 'View only'}
+						{document.shared_by
+							? `${document.shared_by} · ${LEVEL[document.access]}`
+							: LEVEL[document.access]}
 					</span>
 				</span>
 			</a>

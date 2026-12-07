@@ -27,9 +27,12 @@
 		Globe,
 		GripVertical,
 		ImageIcon,
+		Link2,
 		Share2,
-		Table2 as Table
+		Table2 as Table,
+		Users
 	} from '$lib/icons/lucide';
+	import type { DocumentShareMark } from '$lib/types/document-share';
 	import { isTableTypeKey } from '@buildos/shared-agent-ops/tables';
 	import { formatRowCount } from '$lib/components/table-surfaces/table-surface-utils';
 	import type { EnrichedDocTreeNode } from '$lib/types/onto-api';
@@ -70,6 +73,8 @@
 		sharedCount?: number;
 		/** Live row counts for table documents (props.table.row_count), keyed by document id. */
 		tableRowCounts?: Map<string, number>;
+		/** Documents open to someone outside the project, keyed by document id. */
+		shareMarks?: Record<string, DocumentShareMark>;
 	}
 
 	let {
@@ -92,8 +97,23 @@
 		onOpenImage,
 		sharedFolderId = null,
 		sharedCount = 0,
-		tableRowCounts
+		tableRowCounts,
+		shareMarks
 	}: Props = $props();
+
+	const shareMark = $derived(shareMarks?.[node.id] ?? null);
+	const shareLabel = $derived.by(() => {
+		if (!shareMark) return null;
+		const parts: string[] = [];
+		if (shareMark.link_access !== 'off') parts.push('anyone with the link');
+		if (shareMark.people_count > 0) {
+			parts.push(
+				`${shareMark.people_count} ${shareMark.people_count === 1 ? 'guest' : 'guests'}`
+			);
+		}
+		if (shareMark.request_count > 0) parts.push(`${shareMark.request_count} asking`);
+		return `Shared: ${parts.join(', ')}`;
+	});
 
 	async function handleCopyPublicLink(e: MouseEvent) {
 		e.preventDefault();
@@ -444,6 +464,25 @@
 			</button>
 		{/if}
 
+		<!-- Open to someone outside the project (a link or guests): informational -->
+		{#if shareMark && shareLabel}
+			<span
+				class="mr-1 inline-flex flex-shrink-0 items-center gap-1 px-2 py-1 text-2xs font-medium text-muted-foreground"
+				title={shareLabel}
+				aria-label={shareLabel}
+			>
+				{#if shareMark.link_access !== 'off'}
+					<Link2 class="h-3 w-3" aria-hidden="true" />
+				{:else}
+					<Users class="h-3 w-3" aria-hidden="true" />
+				{/if}
+				{#if shareMark.request_count > 0}
+					<span class="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>
+				{/if}
+				<span class="hidden sm:inline">Shared</span>
+			</span>
+		{/if}
+
 		<!-- Shared-with-sub-projects folder: same pill shape as Public, informational only -->
 		{#if isSharedFolder}
 			<span
@@ -509,6 +548,7 @@
 						{sharedFolderId}
 						{sharedCount}
 						{tableRowCounts}
+						{shareMarks}
 					/>
 				</div>
 			{/each}

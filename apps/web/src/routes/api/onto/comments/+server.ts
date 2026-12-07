@@ -244,8 +244,48 @@ export const GET: RequestHandler = async ({ request, locals }) => {
 			return ApiResponse.databaseError(error);
 		}
 
+		// Guests on a shared document (and other people outside the project) can comment, but
+		// the actor rules only show names of fellow members. Someone in the project sees the
+		// name of whoever commented here, and nothing else about them.
+		const rows = (comments ?? []) as Array<{
+			created_by: string | null;
+			author: {
+				id: string;
+				name: string | null;
+				user_id: string | null;
+				kind: string;
+			} | null;
+		}>;
+		const unnamed = hasAccess
+			? [
+					...new Set(
+						rows
+							.filter((row) => !row.author && row.created_by)
+							.map((row) => row.created_by!)
+					)
+				]
+			: [];
+		if (unnamed.length > 0) {
+			const { data: actors } = await admin
+				.from('onto_actors')
+				.select('id, name, kind')
+				.in('id', unnamed);
+			const byId = new Map((actors ?? []).map((actor) => [actor.id, actor]));
+			for (const row of rows) {
+				const actor = row.created_by ? byId.get(row.created_by) : undefined;
+				if (!row.author && actor) {
+					row.author = {
+						id: actor.id,
+						name: actor.name,
+						user_id: null,
+						kind: actor.kind
+					};
+				}
+			}
+		}
+
 		return ApiResponse.success({
-			comments: comments ?? [],
+			comments: rows,
 			actorId
 		});
 	} catch (error) {

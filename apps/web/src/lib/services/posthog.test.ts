@@ -406,6 +406,34 @@ describe('PostHog session recording privacy', () => {
 		});
 	});
 
+	it('masks shared-document link tokens in page view URLs and never records those pages', async () => {
+		const { isRecordingAllowed, scrubPostHogEvent } = await import('./posthog');
+		const token = 'Ab3dEf6hIj9lMn2pQr5tUvWx_yZ01234';
+		const scrubbed = scrubPostHogEvent({
+			uuid: '019f0000-0000-7000-8000-000000000006',
+			event: '$pageview',
+			properties: {
+				$current_url: `https://build-os.com/d/${token}?from=mail`,
+				$pathname: `/d/${token}`,
+				$prev_pageview_pathname: `/d/${token}/pages`
+			}
+		});
+		expect(scrubbed?.properties).toEqual({
+			$current_url: 'https://build-os.com/d/[token]',
+			$pathname: '/d/[token]',
+			$prev_pageview_pathname: '/d/[token]/pages'
+		});
+		expect(isRecordingAllowed({ routeId: '/(public)/d/[token]', signedIn: false })).toBe(false);
+		// Ordinary short paths are left alone.
+		expect(
+			scrubPostHogEvent({
+				uuid: '019f0000-0000-7000-8000-000000000007',
+				event: '$pageview',
+				properties: { $pathname: '/d/short' }
+			})?.properties
+		).toEqual({ $pathname: '/d/short' });
+	});
+
 	describe('start and stop', () => {
 		beforeEach(() => {
 			vi.resetModules();

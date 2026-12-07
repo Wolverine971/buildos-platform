@@ -38,6 +38,11 @@ database in `us-west-1`) was roughly 10–30 ms.
 - `apps/web/src/lib/server/chat-share-review.ts` uses the service key string as an HMAC secret.
   That string doesn't change in this task, so it's unaffected. It matters only if someone later
   replaces the legacy API keys.
+- Document share links (`/d/<token>`, `apps/web/src/lib/server/document-share.service.ts`) are
+  derived from `PRIVATE_DOCUMENT_SHARE_SECRET`, falling back to the service key string when that
+  is unset. If the secret they use changes, every document share link already sent stops
+  working (the owner's next Share window shows the new link). Set `PRIVATE_DOCUMENT_SHARE_SECRET`
+  before replacing the legacy API keys so links survive it.
 
 ## Steps
 
@@ -112,9 +117,9 @@ RESULT: checks are local. The rotation is in effect.
 Supabase Auth accepted the exact HS256 token held in memory since before rotation. Its
 original session cookie also loaded `/today` (HTTP 200).
 
-| Post-rotation check | Result |
-| --- | --- |
-| Web sign-in | BuildOS Test signed in through the production form, loaded `/today`, and opened an existing project. |
-| Google sign-in | The button reached the Google Accounts sign-in screen. The check stopped before account selection. |
-| Agent chat Realtime | The open chat received a uniquely tagged preview on the test account’s private channel. The probe used the legacy service-role API key to publish it. |
-| Installed app and iPhone app | Awaiting DJ’s confirmation that both opened already signed in. |
+| Post-rotation check          | Result                                                                                                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web sign-in                  | BuildOS Test signed in through the production form, loaded `/today`, and opened an existing project.                                                  |
+| Google sign-in               | The button reached the Google Accounts sign-in screen. The check stopped before account selection.                                                    |
+| Agent chat Realtime          | The open chat received a uniquely tagged preview on the test account’s private channel. The probe used the legacy service-role API key to publish it. |
+| Installed app and iPhone app | Awaiting DJ’s confirmation that both opened already signed in.                                                                                        |
