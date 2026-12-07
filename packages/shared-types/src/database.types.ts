@@ -18470,6 +18470,120 @@ export type Database = {
           },
         ]
       }
+      onto_document_share_people: {
+        Row: {
+          access: string
+          created_at: string
+          email: string
+          first_opened_at: string | null
+          id: string
+          invited_by: string | null
+          last_emailed_at: string | null
+          last_opened_at: string | null
+          removed_at: string | null
+          share_id: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          access?: string
+          created_at?: string
+          email: string
+          first_opened_at?: string | null
+          id?: string
+          invited_by?: string | null
+          last_emailed_at?: string | null
+          last_opened_at?: string | null
+          removed_at?: string | null
+          share_id: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          access?: string
+          created_at?: string
+          email?: string
+          first_opened_at?: string | null
+          id?: string
+          invited_by?: string | null
+          last_emailed_at?: string | null
+          last_opened_at?: string | null
+          removed_at?: string | null
+          share_id?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onto_document_share_people_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onto_document_share_people_share_id_fkey"
+            columns: ["share_id"]
+            isOneToOne: false
+            referencedRelation: "onto_document_shares"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onto_document_share_people_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      onto_document_shares: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          document_id: string
+          id: string
+          link_access: string
+          token_hash: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          document_id: string
+          id?: string
+          link_access?: string
+          token_hash: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          document_id?: string
+          id?: string
+          link_access?: string
+          token_hash?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onto_document_shares_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onto_document_shares_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: true
+            referencedRelation: "onto_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       onto_document_versions: {
         Row: {
           created_at: string

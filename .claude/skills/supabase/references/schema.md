@@ -1,6 +1,6 @@
 # BuildOS Database Schema Reference
 
-Complete column listing for all 332 tables, grouped by domain.
+Complete column listing for all 334 tables, grouped by domain.
 
 **Source:** `packages/shared-types/src/database.schema.ts`
 
@@ -14,7 +14,7 @@ For enum values, constraints, and RLS, check migrations in `supabase/migrations/
 
 - [Users & Auth](#users--auth) (6 tables)
 - [People & Contacts](#people--contacts) (7 tables)
-- [Ontology System](#ontology-system) (49 tables)
+- [Ontology System](#ontology-system) (51 tables)
 - [Projects & Tasks (Legacy)](#projects--tasks-legacy) (23 tables)
 - [Chat & Agents](#chat--agents) (47 tables)
 - [Calendar](#calendar) (14 tables)
@@ -136,6 +136,14 @@ applied_at `string?` · applied_by_actor_id `string?` · base_content_hash `stri
 ### onto_document_rows
 
 cell_meta `NonNullable<Json>` · cells `NonNullable<Json>` · created_at `string` · created_by `string?` · deleted_at `string?` · document_id `string` · id `string` · position `number` · row_number `number` · updated_at `string` · updated_by `string?` · version `number`
+
+### onto_document_share_people
+
+access `string` · created_at `string` · email `string` · first_opened_at `string?` · id `string` · invited_by `string?` · last_emailed_at `string?` · last_opened_at `string?` · removed_at `string?` · share_id `string` · updated_at `string` · user_id `string?`
+
+### onto_document_shares
+
+created_at `string` · created_by `string?` · document_id `string` · id `string` · link_access `string` · token_hash `string` · updated_at `string`
 
 ### onto_document_versions
 

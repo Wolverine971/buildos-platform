@@ -38,6 +38,7 @@
 		PanelRightOpen,
 		Pencil,
 		RefreshCw,
+		Share2,
 		Table2 as Table,
 		Target,
 		Trash2,
@@ -798,6 +799,11 @@
 	// doesn't carry: assignees, repeats, tags, links, comments, activity.
 	// 'task-doc' starts a doc for the open task.
 	let detailEditor = $state<ReaderItem['kind'] | 'task-doc' | null>(null);
+	// The Share window, for the document it was opened on (stepping to another item closes it).
+	let sharingDocumentId = $state<string | null>(null);
+	const shareableDocument = $derived(
+		item.kind === 'document' && current?.doc && !isTable ? current.doc : null
+	);
 
 	async function openDetails() {
 		if (titleEditing) await finishTitleEdit();
@@ -1321,6 +1327,16 @@
 			>
 				<img src="/brain-bolt.webp" alt="" class="h-6 w-6 rounded object-cover" />
 			</IconButton>
+			{#if shareableDocument}
+				<IconButton
+					size="lg"
+					label="Share this doc"
+					tooltip={false}
+					icon={Share2}
+					iconClass="size-5"
+					onclick={() => (sharingDocumentId = shareableDocument?.id ?? null)}
+				/>
+			{/if}
 			<IconButton
 				size="lg"
 				label="Close"
@@ -1366,6 +1382,15 @@
 				>
 					<img src="/brain-bolt.webp" alt="" class="h-5 w-5 rounded object-cover" />
 				</IconButton>
+				{#if shareableDocument}
+					<IconButton
+						size="sm"
+						label="Share this doc"
+						title="Share"
+						icon={Share2}
+						onclick={() => (sharingDocumentId = shareableDocument?.id ?? null)}
+					/>
+				{/if}
 				{#if canShowList}
 					<IconButton
 						size="sm"
@@ -2411,6 +2436,18 @@
 		}}
 		oncancel={() => (confirmingRemove = false)}
 	/>
+{/if}
+
+{#if shareableDocument && sharingDocumentId === shareableDocument.id}
+	{#await import('$lib/components/ontology/DocumentShareWindow.svelte') then { default: DocumentShareWindow }}
+		<DocumentShareWindow
+			documentId={shareableDocument.id}
+			documentTitle={title}
+			webActionLabel="Open the full editor to publish"
+			onClose={() => (sharingDocumentId = null)}
+			onSetUpPublicPage={() => (detailEditor = 'document')}
+		/>
+	{/await}
 {/if}
 
 {#if (detailEditor === 'document' && current?.doc) || (detailEditor === 'task-doc' && current?.task)}

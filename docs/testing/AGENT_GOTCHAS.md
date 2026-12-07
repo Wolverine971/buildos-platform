@@ -28,6 +28,12 @@
 - Never send a chat message in a browser check without the owner's OK: the turn runs on the prod
   chat worker and costs money.
 - Sign in only as the test account ([TEST_ACCOUNTS.md](TEST_ACCOUNTS.md)).
+- The second test account has never finished setup, so its home screen is the setup screen
+  ("How do you want to start?"), not the app (seen 2026-12-07). To picture something on a home
+  screen in a two-person check, make the second account the giver and the main test account the
+  receiver (`apps/web/scripts/document-share-shots.mjs` does). Block
+  `**/api/daily-briefs/ensure-today` in the browser context so opening home can't start a paid
+  brief.
 - Other sessions test on the same test account at the same time, and their cleanup can delete
   your pending queue jobs (2026-12-04: a scheduled agent job's run waited as a pending job for 3
   minutes, a sweep deleted it, and the run sat "queued" for 20 minutes until the stranded-run

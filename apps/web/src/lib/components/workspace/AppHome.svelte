@@ -68,6 +68,8 @@
 	import WorkspaceSidebar from '$lib/components/workspace/WorkspaceSidebar.svelte';
 	import WorkspaceSidebarRail from '$lib/components/workspace/WorkspaceSidebarRail.svelte';
 	import { createSidebarSections } from '$lib/components/workspace/workspace-sidebar.svelte';
+	import { createSharedWithMe } from '$lib/components/workspace/shared-with-me.svelte';
+	import SharedWithMeList from '$lib/components/workspace/SharedWithMeList.svelte';
 	import WorkspaceToday from '$lib/components/workspace/WorkspaceToday.svelte';
 	import WorkspaceFirstRun from '$lib/components/workspace/WorkspaceFirstRun.svelte';
 	import { createWorkspaceToday } from '$lib/components/workspace/workspace-today.svelte';
@@ -135,6 +137,9 @@
 	const wideScreen = new MediaQuery('min-width: 1024px', false);
 	const sidebarSections = createSidebarSections();
 	onMount(() => sidebarSections.restore());
+	// Documents other people shared with this person (one at a time, not whole projects).
+	const sharedWithMe = createSharedWithMe();
+	onMount(() => void sharedWithMe.load());
 
 	// ---------- Today (the top of the sidebar; its own side on phones) ----------
 	// The day arrives streamed with the page and is re-read in place after that.
@@ -1923,6 +1928,7 @@
 			todayNext={todayNextLine}
 			unsortedCount={workspaceHome && !projectsLoading ? workspaceHome.items.length : null}
 			unsortedNewest={workspaceHome?.items[0]?.title ?? null}
+			shared={sharedWithMe.documents}
 			recent={dashboard?.recent ?? null}
 		>
 			{#snippet todayBody()}
@@ -1953,6 +1959,17 @@
 			onOpenCloseOut={() => void todayWindows?.openCloseOut()}
 		/>
 	</ErrorBoundary>
+	<!-- Phones have no sidebar: documents other people shared sit at the end of Today. -->
+	{#if !wideScreen.current && sharedWithMe.documents.length > 0}
+		<section class="mt-6" aria-labelledby="shared-with-me-heading">
+			<h2 id="shared-with-me-heading" class="micro-label px-2 pb-1 text-muted-foreground">
+				Shared with me
+			</h2>
+			<ErrorBoundary area="home-shared-with-me">
+				<SharedWithMeList documents={sharedWithMe.documents} />
+			</ErrorBoundary>
+		</section>
+	{/if}
 {/snippet}
 
 {#snippet sideRail(api: RailApi)}
@@ -1961,6 +1978,7 @@
 		todayNext={today.timeline.next?.time ?? null}
 		todayAlert={today.overdueCount > 0}
 		unsortedCount={workspaceHome ? workspaceHome.items.length : null}
+		sharedCount={sharedWithMe.documents.length}
 		onPick={(section) => {
 			api.reveal();
 			sidebarSections.show(section);

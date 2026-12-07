@@ -56,6 +56,7 @@
 	import DocumentVoiceNotesPanel from './DocumentVoiceNotesPanel.svelte';
 	import DocMoveModal from './doc-tree/DocMoveModal.svelte';
 	import OrganizeEntryButton from '$lib/components/organize/OrganizeEntryButton.svelte';
+	import DocumentShareWindow from './DocumentShareWindow.svelte';
 	import DocDeleteConfirmModal from './doc-tree/DocDeleteConfirmModal.svelte';
 	import type { VersionListItem } from './DocumentVersionHistoryPanel.svelte';
 	import type { EntityKind, LinkedEntitiesResult } from './linked-entities/linked-entities.types';
@@ -683,6 +684,8 @@
 	let showImageInsertModal = $state(false);
 	let exportingFormat = $state<DocumentExportFormat | null>(null);
 	let showExportMenu = $state(false);
+	// The Share window: invite a person, "Anyone with the link", and the door to the public page.
+	let showShareWindow = $state(false);
 	let exportMenuRef = $state<HTMLDivElement | null>(null);
 	let exportButtonRef = $state<HTMLButtonElement | null>(null);
 	let exportMenuPos = $state({ top: 0, right: 0 });
@@ -1195,6 +1198,7 @@
 		activeMobileTab = null;
 		showDetailsPanel = false;
 		showPublicPage = false;
+		showShareWindow = false;
 		showImages = false;
 		showVersionHistory = false;
 		showVoiceNotes = false;
@@ -3813,6 +3817,22 @@
 				</div>
 			</div>
 			<div class="flex items-center gap-1">
+				<!-- Share: one place for who can open this document. Tables and a parent's
+					 shared copy are left out for now. -->
+				{#if isEditing && activeDocumentId && !isTableDocument && !inheritance && !isArchivedDocument}
+					<button
+						type="button"
+						onclick={() => (showShareWindow = true)}
+						disabled={documentControlsLocked || loading}
+						class="flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+						title="Share this document"
+						aria-label="Share this document"
+						aria-haspopup="dialog"
+					>
+						<Share2 class="h-4 w-4 shrink-0" />
+						<span class="hidden sm:inline">Share</span>
+					</button>
+				{/if}
 				<!-- More actions: copy URL / open page / export — consolidated so the
 					 header stays uncrowded, especially on mobile (Hyperplexed T2-2) -->
 				<div class="relative" bind:this={exportMenuRef}>
@@ -4910,6 +4930,21 @@
 			onClose={() => (showTableInsertPicker = false)}
 		/>
 	{/await}
+{/if}
+
+{#if showShareWindow && activeDocumentId}
+	{#key activeDocumentId}
+		<DocumentShareWindow
+			documentId={activeDocumentId}
+			documentTitle={title}
+			publicPage={{ live: isLiveDocument, url: publicPageUrlPath }}
+			onClose={() => (showShareWindow = false)}
+			onSetUpPublicPage={() => {
+				showPublicPage = true;
+				void handleMakeDocumentPublic();
+			}}
+		/>
+	{/key}
 {/if}
 
 {#if activeDocumentId && publicPageDraft && publicPagePreview}

@@ -1,11 +1,12 @@
 <!-- apps/web/src/lib/components/workspace/WorkspaceSidebarRail.svelte -->
 <!--
 	The folded /projects sidebar: one icon per section (Today with the time of the next thing,
-	Unsorted with its count, Recent chats). Hovering the strip slides the sidebar out; clicking
+	Unsorted with its count, Shared with me when there is any, Recent chats). Hovering the strip
+	slides the sidebar out; clicking
 	an icon opens that section in it.
 -->
 <script lang="ts">
-	import { Inbox, MessageSquare, Sun } from '$lib/icons/lucide';
+	import { Inbox, MessageSquare, Sun, Users } from '$lib/icons/lucide';
 	import type { SidebarSection, SidebarSections } from './workspace-sidebar.svelte';
 
 	let {
@@ -13,6 +14,7 @@
 		todayNext,
 		todayAlert,
 		unsortedCount,
+		sharedCount = 0,
 		onPick
 	}: {
 		sections: SidebarSections;
@@ -21,6 +23,8 @@
 		/** Something today needs a look (overdue tasks): a dot on the sun. */
 		todayAlert: boolean;
 		unsortedCount: number | null;
+		/** Documents other people shared with this person; no icon when zero. */
+		sharedCount?: number;
 		onPick: (section: SidebarSection) => void;
 	} = $props();
 
@@ -45,6 +49,19 @@
 			under: null,
 			dot: false
 		},
+		...(sharedCount > 0
+			? [
+					{
+						section: 'shared' as const,
+						label: `Shared with me, ${sharedCount} ${sharedCount === 1 ? 'document' : 'documents'}`,
+						title: 'Shared with me',
+						Icon: Users,
+						badge: null,
+						under: null,
+						dot: false
+					}
+				]
+			: []),
 		{
 			section: 'chats' as const,
 			label: 'Recent chats',

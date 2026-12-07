@@ -1,17 +1,20 @@
 <!-- apps/web/src/lib/components/workspace/WorkspaceSidebar.svelte -->
 <!--
-	The /projects sidebar on wide screens: Today, Unsorted and Recent chats, each a section
+	The /projects sidebar on wide screens: Today, Unsorted, Shared with me (only when someone
+	has shared a document with this person) and Recent chats, each a section
 	that opens and folds with a click. A folded section still shows one line (what's next
 	today, the newest unsorted item, the latest chat), so the sidebar reads at a glance
 	without opening anything.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { ChevronRight, Inbox, MessageSquare, Sun } from '$lib/icons/lucide';
+	import { ChevronRight, Inbox, MessageSquare, Sun, Users } from '$lib/icons/lucide';
 	import RecentActivityPanels from '$lib/components/dashboard/RecentActivityPanels.svelte';
 	import { getDashboardChatPresentation } from '$lib/components/dashboard/dashboard-presentation';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import type { UserDashboardAnalytics } from '$lib/types/dashboard-analytics';
+	import type { SharedWithMeDocument } from '$lib/types/document-share';
+	import SharedWithMeList from './SharedWithMeList.svelte';
 	import type { SidebarSection, SidebarSections } from './workspace-sidebar.svelte';
 
 	let {
@@ -20,6 +23,7 @@
 		todayNext,
 		unsortedCount,
 		unsortedNewest,
+		shared = [],
 		recent,
 		todayBody,
 		unsorted
@@ -33,6 +37,8 @@
 		unsortedCount: number | null;
 		/** Title of the newest unsorted item, shown when the section is folded. */
 		unsortedNewest: string | null;
+		/** Documents other people shared with this person; the section hides when empty. */
+		shared?: SharedWithMeDocument[];
 		/** null while the page's streamed analytics are on their way. */
 		recent: UserDashboardAnalytics['recent'] | null;
 		/** The day as one timeline. */
@@ -114,6 +120,26 @@
 			</div>
 		{/if}
 	</section>
+
+	{#if shared.length > 0}
+		<section class="section" data-side-section="shared">
+			{@render header(
+				'shared',
+				'Shared with me',
+				Users,
+				String(shared.length),
+				shared[0]?.title ?? null,
+				null
+			)}
+			{#if sections.isOpen('shared')}
+				<div id="side-body-shared" class="body">
+					<ErrorBoundary area="sidebar-shared-with-me">
+						<SharedWithMeList documents={shared} />
+					</ErrorBoundary>
+				</div>
+			{/if}
+		</section>
+	{/if}
 
 	<section class="section" data-side-section="chats">
 		{@render header(

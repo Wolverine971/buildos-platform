@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-05T05:07:35.298Z
+// Generated on: 2026-12-07T19:57:24.269Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -3461,6 +3461,29 @@ export type DatabaseSchema = {
 		updated_by: string | null;
 		version: number;
 	};
+	onto_document_share_people: {
+		access: string;
+		created_at: string;
+		email: string;
+		first_opened_at: string | null;
+		id: string;
+		invited_by: string | null;
+		last_emailed_at: string | null;
+		last_opened_at: string | null;
+		removed_at: string | null;
+		share_id: string;
+		updated_at: string;
+		user_id: string | null;
+	};
+	onto_document_shares: {
+		created_at: string;
+		created_by: string | null;
+		document_id: string;
+		id: string;
+		link_access: string;
+		token_hash: string;
+		updated_at: string;
+	};
 	onto_document_versions: {
 		created_at: string;
 		created_by: string;
@@ -5803,6 +5826,8 @@ export const tableNames = [
 	'onto_comments',
 	'onto_document_proposals',
 	'onto_document_rows',
+	'onto_document_share_people',
+	'onto_document_shares',
 	'onto_document_versions',
 	'onto_documents',
 	'onto_edges',
