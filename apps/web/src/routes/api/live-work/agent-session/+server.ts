@@ -1,9 +1,9 @@
 // apps/web/src/routes/api/live-work/agent-session/+server.ts
 /**
  * GET /api/live-work/agent-session?project=<id>&agent=<callerId>
- * One of the viewer's own connected agents (Claude Code, Codex, ...) in one project
- * over the last day: what it said it was doing, then what it read and changed.
- * 404 for anyone else's agent or a project the viewer is not on.
+ * One connected agent (Claude Code, Codex, ...) in one project over the last day: what
+ * it read and changed, plus what it said it was doing when it is the viewer's own.
+ * 404 for a project the viewer is not on, or an agent whose person is not on it.
  */
 
 import type { RequestHandler } from './$types';
@@ -26,7 +26,8 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 		const actorId = await ensureActorId(locals.supabase as any, user.id);
 		const session = await loadAgentSession({
 			// Call records are private to the agent's person; the service checks that the
-			// agent is the viewer's own and that the viewer is on the project first.
+			// viewer and the agent's person are both on the project first, and reads a
+			// teammate's agent's status reports never.
 			admin: createAdminSupabaseClient(),
 			viewerUserId: user.id,
 			viewerActorId: actorId,

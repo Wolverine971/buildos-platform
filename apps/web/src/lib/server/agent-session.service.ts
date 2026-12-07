@@ -5,8 +5,11 @@
 // records: every connector call (agent_call_tool_executions), including the one-line
 // status reports agents send with report_agent_status.
 //
-// Only the agent's own person may load it. Reads with the admin client after that
-// check, and keeps only calls about items in this project.
+// Anyone on the project may load it for any agent whose person is also on the project
+// (DJ, 2026-12-06: you can see what a teammate's agent read and changed in a project
+// you share). What the agent said it was doing stays its own person's: a teammate's
+// view never reads those reports. Reads with the admin client after those checks, and
+// keeps only calls about items in this project.
 
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import type {
@@ -40,6 +43,8 @@ export const STATUS_FRESH_MS = 30 * 60_000;
 const MAX_SESSIONS = 10;
 const MAX_STEP_ITEMS = 3;
 const MAX_COUNTS = 6;
+/** Slices in a session's timeline. */
+export const BEAT_COUNT = 40;
 
 /** One recorded call, already placed in this project. */
 export interface AgentSessionCallRow {
@@ -157,7 +162,11 @@ function describeReads(rows: AgentSessionCallRow[], items: AgentSessionItem[]): 
 	if (things.length > 0) clauses.push(`Read ${joinList(things)}`);
 	if (searches.length > 0)
 		clauses.push(`${clauses.length > 0 ? 'searched' : 'Searched'} ${joinList(searches)}`);
-	return clauses.join(things.length > 1 ? ', and ' : ' and ') || 'Read the project';
+	const text = clauses.join(things.length > 1 ? ', and ' : ' and ') || 'Read the project';
+	// The same thing over and over is the news: "Read the task list 14 times".
+	return things.length + searches.length === 1 && rows.length > 1
+		? `${text} ${rows.length} times`
+		: text;
 }
 
 function describeStep(
@@ -277,6 +286,27 @@ function countLines(rows: AgentSessionCallRow[]): string[] {
 		});
 }
 
+/** The session cut into BEAT_COUNT equal slices: reads and changes in each. */
+export function sessionBeats(run: AgentSessionCallRow[]): { reads: number; changes: number }[] {
+	const start = ms(run[0]!.at);
+	const span = ms(run.at(-1)!.at) - start;
+	const beats = Array.from({ length: span > 0 ? BEAT_COUNT : 1 }, () => ({
+		reads: 0,
+		changes: 0
+	}));
+	for (const row of run) {
+		const verb = verbOf(row.op);
+		if (row.failed || verb === 'said') continue;
+		const slot =
+			span > 0
+				? Math.min(BEAT_COUNT - 1, Math.floor(((ms(row.at) - start) / span) * BEAT_COUNT))
+				: 0;
+		if (verb === 'read') beats[slot]!.reads += 1;
+		else beats[slot]!.changes += 1;
+	}
+	return beats;
+}
+
 /**
  * Splits one agent's calls in one project into sessions, newest first, each with its
  * steps oldest first. Pure, exported for tests.
@@ -302,7 +332,12 @@ export function assembleAgentSessions(rows: AgentSessionCallRow[]): AgentSession
 				failed: run.filter((row) => row.failed).length,
 				counts: countLines(run),
 				steps: buildSteps(run),
-				said: said ? { text: said.said!, at: said.at, done: said.done === true } : null
+				said: said ? { text: said.said!, at: said.at, done: said.done === true } : null,
+				reads: run.filter((row) => !row.failed && verbOf(row.op) === 'read').length,
+				changes: run.filter(
+					(row) => !row.failed && verbOf(row.op) !== 'read' && verbOf(row.op) !== 'said'
+				).length,
+				beats: sessionBeats(run)
 			};
 		});
 }
@@ -329,8 +364,9 @@ export function agentSessionLive(sessions: AgentSession[], now: number): boolean
 }
 
 /** Where the agent runs, from its setup key (a structured id: provider:local:name). */
-export function agentWhere(callerKey: string): string | null {
-	return callerKey.split(':')[1] === 'local' ? 'On your computer' : null;
+export function agentWhere(callerKey: string, ownerFirstName: string | null = null): string | null {
+	if (callerKey.split(':')[1] !== 'local') return null;
+	return ownerFirstName ? `On ${ownerFirstName}’s computer` : 'On your computer';
 }
 
 export async function loadAgentSession(params: {
@@ -344,34 +380,48 @@ export async function loadAgentSession(params: {
 	const db = params.admin as any;
 	const nowMs = (params.now ?? new Date()).getTime();
 
-	const [callerResult, memberResult, projectResult] = await Promise.all([
+	const [callerResult, membersResult, projectResult] = await Promise.all([
 		db
 			.from('external_agent_callers')
 			.select('id, user_id, provider, caller_key, metadata, status, last_used_at')
 			.eq('id', params.callerId)
-			.eq('user_id', params.viewerUserId)
 			.maybeSingle(),
 		db
 			.from('onto_project_members')
-			.select('project_id')
+			.select(
+				'actor_id, actor:onto_actors!onto_project_members_actor_id_fkey(id, name, user_id)'
+			)
 			.eq('project_id', params.projectId)
-			.eq('actor_id', params.viewerActorId)
-			.is('removed_at', null)
-			.maybeSingle(),
+			.is('removed_at', null),
 		db.from('onto_projects').select('id, name').eq('id', params.projectId).maybeSingle()
 	]);
 	if (callerResult.error) throw callerResult.error;
-	if (memberResult.error) throw memberResult.error;
-	// Someone else's agent, or a project the viewer is not on: nothing to show.
-	if (!callerResult.data || !memberResult.data || !projectResult.data) return null;
+	if (membersResult.error) throw membersResult.error;
+	if (!callerResult.data || !projectResult.data) return null;
 	const caller = callerResult.data as TeamCallerRow;
+	const members = (membersResult.data ?? []) as Array<{
+		actor_id: string;
+		actor: { id: string; name: string | null; user_id: string | null } | null;
+	}>;
+	const viewerIsMember = members.some((member) => member.actor_id === params.viewerActorId);
+	const ownerMember = members.find((member) => member.actor?.user_id === caller.user_id);
+	// A project the viewer is not on, or an agent whose person is not on it: nothing to show.
+	if (!viewerIsMember || !ownerMember) return null;
+	const mine = caller.user_id === params.viewerUserId;
+	const ownerName = ownerMember.actor?.name?.trim() || 'Someone';
+	const ownerFirst = ownerName.split(/\s+/)[0] || ownerName;
 
-	const { data: executions, error } = await db
+	let query = db
 		.from('agent_call_tool_executions')
 		.select(
-			'id, op, status, entity_kind, entity_id, created_at, project_id:args->>project_id, document_id:args->>document_id, said:args->>status, done:args->>done'
+			mine
+				? 'id, op, status, entity_kind, entity_id, created_at, project_id:args->>project_id, document_id:args->>document_id, said:args->>status, done:args->>done'
+				: 'id, op, status, entity_kind, entity_id, created_at, project_id:args->>project_id, document_id:args->>document_id'
 		)
-		.eq('external_agent_caller_id', caller.id)
+		.eq('external_agent_caller_id', caller.id);
+	// What a teammate's agent said it was doing is theirs alone: never read it.
+	if (!mine) query = query.neq('op', AGENT_STATUS_OP);
+	const { data: executions, error } = await query
 		.gte('created_at', new Date(nowMs - SESSION_LOOKBACK_MS).toISOString())
 		.lte('created_at', new Date(nowMs).toISOString())
 		.order('created_at', { ascending: false })
@@ -391,6 +441,7 @@ export async function loadAgentSession(params: {
 	const rows: AgentSessionCallRow[] = [];
 	for (const row of raw) {
 		if (!row.id || !row.op || !row.created_at || row.status === 'pending') continue;
+		if (!mine && row.op === AGENT_STATUS_OP) continue;
 		const item = row.op === AGENT_STATUS_OP ? null : readItem(row);
 		const entity = item ? entities.get(`${item.entity_type}:${item.entity_id}`) : undefined;
 		// In this project: its item lives here, or it named this project.
@@ -417,8 +468,9 @@ export async function loadAgentSession(params: {
 		agent: {
 			id: caller.id,
 			name: agentDisplayName(caller),
-			where: agentWhere(caller.caller_key)
+			where: agentWhere(caller.caller_key, mine ? null : ownerFirst)
 		},
+		owner: { name: ownerName, mine },
 		project: { id: projectResult.data.id, name: projectResult.data.name ?? 'Project' },
 		lastCallAt: sessions[0]?.endedAt ?? null,
 		live: agentSessionLive(sessions, nowMs),

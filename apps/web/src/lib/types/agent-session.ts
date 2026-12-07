@@ -1,8 +1,9 @@
 // apps/web/src/lib/types/agent-session.ts
-// One outside agent's work in one project, as its person sees it when they open the
-// agent's line on the live panel: what it said it was doing, then what it read and
+// One outside agent's work in one project, as seen when its line on the live panel is
+// opened: what it said it was doing, then what it read and
 // changed, in order. Built by $lib/server/agent-session.service from the calls BuildOS
-// already records. Only ever shown to the agent's own person.
+// already records. Anyone on the project may open it; what the agent said it was
+// doing (report_agent_status) is only ever shown to the agent's own person.
 
 export interface AgentSessionItem {
 	type: string;
@@ -44,6 +45,16 @@ export interface AgentSession {
 	steps: AgentSessionStep[];
 	/** The newest line the agent reported in this session. */
 	said: AgentSessionSaid | null;
+	/** Calls that read something, and calls that changed something (failed ones aside). */
+	reads: number;
+	changes: number;
+	/** The session cut into equal slices, oldest first: how much it read and changed in each. */
+	beats: AgentSessionBeat[];
+}
+
+export interface AgentSessionBeat {
+	reads: number;
+	changes: number;
 }
 
 export interface AgentSessionPayload {
@@ -53,6 +64,8 @@ export interface AgentSessionPayload {
 		/** "On your computer" for an agent set up on a machine; null when unknown. */
 		where: string | null;
 	};
+	/** The person the agent works for. `mine` when that is the viewer. */
+	owner: { name: string; mine: boolean };
 	project: { id: string; name: string };
 	lastCallAt: string | null;
 	/** Called in the last two minutes, or said it is working within the last half hour. */

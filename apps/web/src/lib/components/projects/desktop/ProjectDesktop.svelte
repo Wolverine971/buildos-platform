@@ -46,6 +46,7 @@
 	import DesktopTile from './DesktopTile.svelte';
 	import DesktopKey from './DesktopKey.svelte';
 	import DesktopHoverCard from './DesktopHoverCard.svelte';
+	import DesktopLiveCard from './DesktopLiveCard.svelte';
 	import DesktopDock from './DesktopDock.svelte';
 	import DesktopArrangeMenu from './DesktopArrangeMenu.svelte';
 	import DesktopFolderPanel from './DesktopFolderPanel.svelte';
@@ -1002,6 +1003,74 @@
 		hover = null;
 	}
 
+	// ---------- The orange dot: what's working in a project ----------
+
+	/** Opened by resting the mouse on a tile's dot, or pinned by clicking it. */
+	let liveDot = $state.raw<{ id: string; anchor: DOMRect; pinned: boolean } | null>(null);
+	let liveDotTimer: ReturnType<typeof setTimeout> | null = null;
+	const liveDotProject = $derived(liveDot ? (index.byId.get(liveDot.id) ?? null) : null);
+	const liveDotWork = $derived(liveDot ? liveWork.payload?.projects[liveDot.id] : undefined);
+
+	function liveMarkOf(event: Event): HTMLElement | null {
+		const target = event.target as Element | null;
+		return target?.closest<HTMLElement>('[data-live-mark]') ?? null;
+	}
+
+	function keepLiveDot() {
+		if (liveDotTimer) clearTimeout(liveDotTimer);
+		liveDotTimer = null;
+	}
+
+	function leaveLiveDot() {
+		keepLiveDot();
+		if (liveDot?.pinned) return;
+		// A short grace so the mouse can cross from the dot onto the card.
+		liveDotTimer = setTimeout(() => {
+			liveDotTimer = null;
+			if (!liveDot?.pinned) liveDot = null;
+		}, 220);
+	}
+
+	function closeLiveDot() {
+		keepLiveDot();
+		liveDot = null;
+	}
+
+	function liveDotOver(event: PointerEvent) {
+		if (event.pointerType !== 'mouse' || drag.dragging || pending) return;
+		const mark = liveMarkOf(event);
+		const id = mark?.dataset.liveMark;
+		if (!mark || !id) return;
+		keepLiveDot();
+		clearHoverTimer();
+		hover = null;
+		if (liveDot?.id === id) return;
+		liveDot = { id, anchor: mark.getBoundingClientRect(), pinned: false };
+	}
+
+	function liveDotOut(event: PointerEvent) {
+		const mark = liveMarkOf(event);
+		if (!mark || mark.contains(event.relatedTarget as Node | null)) return;
+		leaveLiveDot();
+	}
+
+	/** A click or tap on the dot pins its card instead of opening the project. */
+	function liveDotClick(event: MouseEvent): boolean {
+		const mark = liveMarkOf(event);
+		const id = mark?.dataset.liveMark;
+		if (!mark || !id) return false;
+		event.preventDefault();
+		event.stopPropagation();
+		keepLiveDot();
+		clearHoverTimer();
+		hover = null;
+		liveDot =
+			liveDot?.id === id && liveDot.pinned
+				? null
+				: { id, anchor: mark.getBoundingClientRect(), pinned: true };
+		return true;
+	}
+
 	// ---------- Drag ----------
 
 	let announcement = $state('');
@@ -1527,6 +1596,8 @@
 			if (drag.dragging) {
 				event.preventDefault();
 				drag.cancel();
+			} else if (liveDot) {
+				closeLiveDot();
 			} else if (hover) {
 				hover = null;
 			} else if (
@@ -1580,7 +1651,10 @@
 	role="presentation"
 	onpointerdown={drag.pointerdown}
 	onpointerdowncapture={pressCapture}
+	onpointerover={liveDotOver}
+	onpointerout={liveDotOut}
 	onclickcapture={(event) => {
+		if (liveDotClick(event)) return;
 		swallowDropClick(event);
 		if (!event.defaultPrevented) pressCapture(event);
 	}}
@@ -2028,7 +2102,22 @@
 	{/if}
 {/snippet}
 
-{#if hoverProject && hover && !openProject}
+{#if liveDot && liveDotProject && liveDotWork && !openProject && !drag.dragging}
+	<ErrorBoundary area="projects-live-dot">
+		<DesktopLiveCard
+			projectName={liveDotProject.name}
+			live={liveDotWork}
+			anchor={liveDot.anchor}
+			now={liveWork.now}
+			pinned={liveDot.pinned}
+			onEnter={keepLiveDot}
+			onLeave={leaveLiveDot}
+			onClose={closeLiveDot}
+		/>
+	</ErrorBoundary>
+{/if}
+
+{#if hoverProject && hover && !openProject && !liveDot}
 	<DesktopHoverCard
 		project={hoverProject}
 		inside={childrenOf(hoverProject.id)}

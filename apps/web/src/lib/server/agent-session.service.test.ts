@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
 	agentSessionLive,
 	agentWhere,
+	BEAT_COUNT,
 	latestSaid,
+	loadAgentSession,
 	assembleAgentSessions,
 	verbOf,
 	type AgentSessionCallRow
 } from './agent-session.service';
+import { AGENT_STATUS_OP } from './agent-call/agent-status-tools.service';
 
 const T0 = Date.parse('2026-12-02T20:09:00Z');
 const at = (minutes: number) => new Date(T0 + minutes * 60_000).toISOString();
@@ -49,7 +52,7 @@ describe('assembleAgentSessions', () => {
 		const [session] = assembleAgentSessions(rows);
 		expect(session!.calls).toBe(7);
 		expect(session!.steps.map((step) => step.text)).toEqual([
-			'Read the project status',
+			'Read the project status 2 times',
 			'Updated 2 tasks',
 			'Read doc “START HERE”',
 			'Updated doc “START HERE”'
@@ -152,8 +155,191 @@ describe('agentSessionLive', () => {
 	});
 });
 
+describe('a session at a glance (2026-12-06)', () => {
+	it('counts reads and changes and lays them on a timeline, failed calls and status aside', () => {
+		const rows = [
+			call({ op: 'onto.task.list', min: 0 }),
+			call({ op: 'onto.task.list', min: 1.5 }),
+			call({ op: 'onto.task.list', min: 3 }),
+			call({ op: AGENT_STATUS_OP, min: 4, said: 'Checking tasks' }),
+			call({ op: 'onto.task.create', min: 5, item: task('t1', 'Review wireframes') }),
+			call({ op: 'onto.task.update', min: 6, failed: true }),
+			call({ op: 'onto.task.list', min: 10 })
+		];
+		const [session] = assembleAgentSessions(rows);
+		expect(session).toMatchObject({ reads: 4, changes: 1 });
+		expect(session!.beats).toHaveLength(BEAT_COUNT);
+		expect(session!.beats[0]).toEqual({ reads: 1, changes: 0 });
+		expect(session!.beats[BEAT_COUNT - 1]).toEqual({ reads: 1, changes: 0 });
+		expect(session!.beats.reduce((sum, beat) => sum + beat.changes, 0)).toBe(1);
+		expect(session!.beats.reduce((sum, beat) => sum + beat.reads, 0)).toBe(4);
+	});
+
+	it('gives a one-call session a single slice', () => {
+		const [session] = assembleAgentSessions([call({ op: 'onto.task.list', min: 0 })]);
+		expect(session!.beats).toEqual([{ reads: 1, changes: 0 }]);
+	});
+});
+
+/** Just enough of the admin client: filters by eq / neq / is / in, ignores the rest. */
+function fakeDb(tables: Record<string, Array<Record<string, unknown>>>) {
+	const seen: Array<{ table: string; select: string; neq: Array<[string, unknown]> }> = [];
+	return {
+		seen,
+		from(table: string) {
+			const filters: Array<(row: Record<string, unknown>) => boolean> = [];
+			const entry = { table, select: '', neq: [] as Array<[string, unknown]> };
+			seen.push(entry);
+			const rows = () => (tables[table] ?? []).filter((row) => filters.every((f) => f(row)));
+			const builder: any = {
+				select(columns: string) {
+					entry.select = columns;
+					return builder;
+				},
+				eq(column: string, value: unknown) {
+					filters.push((row) => row[column] === value);
+					return builder;
+				},
+				neq(column: string, value: unknown) {
+					entry.neq.push([column, value]);
+					filters.push((row) => row[column] !== value);
+					return builder;
+				},
+				is(column: string, value: unknown) {
+					filters.push((row) => (row[column] ?? null) === value);
+					return builder;
+				},
+				in(column: string, values: unknown[]) {
+					filters.push((row) => values.includes(row[column]));
+					return builder;
+				},
+				gte: () => builder,
+				lte: () => builder,
+				order: () => builder,
+				limit: () => builder,
+				maybeSingle: () => Promise.resolve({ data: rows()[0] ?? null, error: null }),
+				then: (resolve: (value: unknown) => unknown) =>
+					Promise.resolve({ data: rows(), error: null }).then(resolve)
+			};
+			return builder;
+		}
+	};
+}
+
+describe('loadAgentSession: who may see an agent’s work (2026-12-06)', () => {
+	const PROJECT = 'p-cadre';
+	const NOW = new Date(T0 + 30 * 60_000);
+	const member = (actor: string, user: string, name: string) => ({
+		project_id: PROJECT,
+		actor_id: actor,
+		removed_at: null,
+		actor: { id: actor, name, user_id: user }
+	});
+	const tables = () => ({
+		external_agent_callers: [
+			{
+				id: 'caller-phil',
+				user_id: 'u-phil',
+				provider: 'claude',
+				caller_key: 'oauth:abc',
+				metadata: {},
+				status: 'active'
+			}
+		],
+		onto_project_members: [
+			member('a-dj', 'u-dj', 'DJ Wayne'),
+			member('a-phil', 'u-phil', 'Phil Velayo')
+		],
+		onto_projects: [{ id: PROJECT, name: 'The Cadre' }],
+		agent_call_tool_executions: [
+			{
+				id: 'e1',
+				external_agent_caller_id: 'caller-phil',
+				op: 'onto.task.list',
+				status: 'completed',
+				created_at: at(1),
+				project_id: PROJECT
+			},
+			{
+				id: 'e2',
+				external_agent_caller_id: 'caller-phil',
+				op: AGENT_STATUS_OP,
+				status: 'completed',
+				created_at: at(2),
+				project_id: PROJECT,
+				said: 'Drafting the member app plan',
+				done: 'false'
+			},
+			{
+				id: 'e3',
+				external_agent_caller_id: 'caller-phil',
+				op: 'onto.task.create',
+				status: 'completed',
+				created_at: at(3),
+				project_id: PROJECT
+			}
+		]
+	});
+
+	it('shows a teammate what Phil’s agent read and changed, never what it said', async () => {
+		const db = fakeDb(tables());
+		const session = await loadAgentSession({
+			admin: db as any,
+			viewerUserId: 'u-dj',
+			viewerActorId: 'a-dj',
+			projectId: PROJECT,
+			callerId: 'caller-phil',
+			now: NOW
+		});
+		expect(session?.owner).toEqual({ name: 'Phil Velayo', mine: false });
+		expect(session?.said).toBeNull();
+		expect(session?.sessions[0]).toMatchObject({ reads: 1, changes: 1, said: null });
+		expect(session?.sessions[0]!.steps.some((step) => step.kind === 'status')).toBe(false);
+		const executions = db.seen.find((entry) => entry.table === 'agent_call_tool_executions')!;
+		expect(executions.select).not.toContain('said:');
+		expect(executions.neq).toContainEqual(['op', AGENT_STATUS_OP]);
+	});
+
+	it('shows Phil his own agent’s line', async () => {
+		const session = await loadAgentSession({
+			admin: fakeDb(tables()) as any,
+			viewerUserId: 'u-phil',
+			viewerActorId: 'a-phil',
+			projectId: PROJECT,
+			callerId: 'caller-phil',
+			now: NOW
+		});
+		expect(session?.owner.mine).toBe(true);
+		expect(session?.said?.text).toBe('Drafting the member app plan');
+	});
+
+	it('shows nothing to someone not on the project, or when the agent’s person is not on it', async () => {
+		const outsider = await loadAgentSession({
+			admin: fakeDb(tables()) as any,
+			viewerUserId: 'u-stranger',
+			viewerActorId: 'a-stranger',
+			projectId: PROJECT,
+			callerId: 'caller-phil',
+			now: NOW
+		});
+		expect(outsider).toBeNull();
+		const withoutPhil = tables();
+		withoutPhil.onto_project_members = [member('a-dj', 'u-dj', 'DJ Wayne')];
+		const ownerGone = await loadAgentSession({
+			admin: fakeDb(withoutPhil) as any,
+			viewerUserId: 'u-dj',
+			viewerActorId: 'a-dj',
+			projectId: PROJECT,
+			callerId: 'caller-phil',
+			now: NOW
+		});
+		expect(ownerGone).toBeNull();
+	});
+});
+
 describe('agentWhere', () => {
-	it('says an agent set up on a machine runs on your computer', () => {
+	it('says an agent set up on a machine runs on your computer, or a teammate’s', () => {
+		expect(agentWhere('codex-cli:local:codex-all-projects', 'Phil')).toBe('On Phil’s computer');
 		expect(agentWhere('codex-cli:local:codex-all-projects')).toBe('On your computer');
 		expect(agentWhere('openclaw:workspace:cadre-claude')).toBeNull();
 		expect(agentWhere('oauth:bo_cl_abc')).toBeNull();

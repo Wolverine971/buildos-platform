@@ -10,7 +10,14 @@
 import type { LiveWorkCard } from '$lib/types/live-work';
 import { openAgentRunCard } from '$lib/services/agent-run-notification.bridge';
 
-export function openLiveWorkCard(card: LiveWorkCard): void {
+/**
+ * `projects`: every project the same agent is working in right now, so its session
+ * view can switch between them (an outside agent only).
+ */
+export function openLiveWorkCard(
+	card: LiveWorkCard,
+	projects: ReadonlyArray<{ id: string; name: string }> = []
+): void {
 	const open = card.open;
 	if (!open) return;
 	if (open.kind === 'agent_run') {
@@ -20,7 +27,7 @@ export function openLiveWorkCard(card: LiveWorkCard): void {
 	if (open.kind === 'agent_session') {
 		window.dispatchEvent(
 			new CustomEvent('buildos:open-agent-session', {
-				detail: { projectId: open.projectId, agentId: open.agentId }
+				detail: { projectId: open.projectId, agentId: open.agentId, projects }
 			})
 		);
 		return;

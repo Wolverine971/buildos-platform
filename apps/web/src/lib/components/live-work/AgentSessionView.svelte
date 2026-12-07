@@ -1,10 +1,11 @@
 <!-- apps/web/src/lib/components/live-work/AgentSessionView.svelte -->
 <!--
-	One of your outside agents (Claude Code, Codex, ...) in one project: the zoom level
-	under its line on the live panel. What it says it is doing, then what it read and
-	changed, in order, each item a link into the project. Earlier sessions from the
-	last day fold below. Reads /api/live-work/agent-session and keeps reading while
-	the agent is working.
+	One outside agent (Claude Code, Codex, ...) in one project: the zoom level under its
+	line on the live panel. A plain summary and a timeline of reading vs changing, what
+	it says it is doing (your own agents only), then what it read and changed, in order,
+	each item a link into the project. A teammate's agent shows the same minus what it
+	said. Earlier sessions from the last day fold below. Reads
+	/api/live-work/agent-session and keeps reading while the agent is working.
 -->
 <script lang="ts">
 	import './live-work.css';
@@ -74,6 +75,30 @@
 
 	const newest = $derived(session?.sessions[0] ?? null);
 	const earlier = $derived(session?.sessions.slice(1) ?? []);
+	/** "Your Claude" stays "Claude"; a teammate's reads "Phil’s Claude". */
+	const who = $derived.by(() => {
+		if (!session) return '';
+		if (session.owner.mine) return session.agent.name;
+		const first = session.owner.name.split(/\s+/)[0] || session.owner.name;
+		return `${first}’s ${session.agent.name}`;
+	});
+	const ownerFirst = $derived(
+		session ? session.owner.name.split(/\s+/)[0] || session.owner.name : ''
+	);
+	const tallest = $derived(Math.max(1, ...(newest?.beats ?? []).map((beat) => beat.reads)));
+
+	function plural(count: number, one: string, many: string): string {
+		return `${count} ${count === 1 ? one : many}`;
+	}
+
+	/** "Mostly reading: 116 reads and 2 changes." */
+	function summary(item: AgentSession): string {
+		const reads = plural(item.reads, 'read', 'reads');
+		if (item.changes === 0) return `Only reading so far: ${reads}, nothing changed.`;
+		const changes = plural(item.changes, 'change', 'changes');
+		if (item.reads >= item.changes * 5) return `Mostly reading: ${reads} and ${changes}.`;
+		return `${changes} and ${reads}.`;
+	}
 
 	const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 	const day = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
@@ -132,7 +157,10 @@
 						<p class="text">{step.text}</p>
 						{#if step.items.length + step.more > 1}
 							<p class="items">
-								{#each step.items as entry, index (`${entry.type}:${entry.id}`)}{index > 0 ? ', ' : ''}{#if !step.gone && OPENABLE.has(entry.type)}<a
+								{#each step.items as entry, index (`${entry.type}:${entry.id}`)}{index >
+									0
+										? ', '
+										: ''}{#if !step.gone && OPENABLE.has(entry.type)}<a
 											href={itemHref(entry.type, entry.id)}
 											onclick={() => onNavigate?.()}
 											>{entry.title ?? 'Untitled'}</a
@@ -166,7 +194,7 @@
 			<span class="mark" aria-hidden="true">{session.agent.name.charAt(0).toUpperCase()}</span
 			>
 			<div class="min-w-0">
-				<p class="name">{session.agent.name} in {session.project.name}</p>
+				<p class="name">{who} in {session.project.name}</p>
 				<p class="sub">
 					{#if session.live}<i class="live-dot"></i>{/if}
 					<span
@@ -193,9 +221,34 @@
 			</div>
 		{/if}
 
+		{#if newest && newest.beats.length > 1}
+			<section class="glance" aria-label="Reading and changing over this session">
+				<p class="sum">{summary(newest)}</p>
+				<div class="beats" aria-hidden="true">
+					{#each newest.beats as beat, index (index)}
+						<span
+							class="beat"
+							class:change={beat.changes > 0}
+							class:empty={beat.reads + beat.changes === 0}
+							style:height="{beat.changes > 0
+								? 100
+								: Math.max(8, (beat.reads / tallest) * 70)}%"
+						></span>
+					{/each}
+				</div>
+				<p class="ends">
+					<span>{time(newest.startedAt)}</span>
+					<span class="key"
+						><i class="sw"></i>reading <i class="sw change"></i>changed something</span
+					>
+					<span>{session.live ? 'now' : time(newest.endedAt)}</span>
+				</p>
+			</section>
+		{/if}
+
 		{#if !newest}
 			<p class="py-4 text-sm text-muted-foreground">
-				No calls from {session.agent.name} in this project in the last day.
+				No calls from {who} in this project in the last day.
 			</p>
 		{:else}
 			<section class="block">
@@ -230,7 +283,12 @@
 			{/if}
 		{/if}
 
-		{#if !session.said}
+		{#if !session.owner.mine}
+			<p class="tip">
+				You see what {who} read and changed in this project. What {ownerFirst} asks it to do
+				stays private to {ownerFirst}.
+			</p>
+		{:else if !session.said}
 			<p class="tip">
 				Only what {session.agent.name} does in BuildOS shows here. Ask it to report its status
 				to BuildOS while it works, and you’ll see a line about its work outside BuildOS too.
@@ -315,6 +373,63 @@
 	.hint {
 		font-size: 12px;
 		color: hsl(var(--muted-foreground));
+	}
+	.glance {
+		display: grid;
+		gap: 8px;
+		padding: 12px;
+		border-radius: 10px;
+		border: 1px solid hsl(var(--border));
+		background: hsl(var(--background));
+	}
+	.sum {
+		font-size: 14px;
+		color: hsl(var(--foreground));
+	}
+	.beats {
+		display: flex;
+		align-items: flex-end;
+		gap: 2px;
+		height: 40px;
+	}
+	.beat {
+		flex: 1;
+		min-width: 2px;
+		border-radius: 2px;
+		background: hsl(var(--muted-foreground) / 0.45);
+	}
+	.beat.empty {
+		height: 2px !important;
+		background: hsl(var(--border));
+	}
+	.beat.change {
+		background: hsl(var(--accent));
+	}
+	.ends {
+		display: flex;
+		justify-content: space-between;
+		gap: 8px;
+		font-family: var(--font-mono, ui-monospace, monospace);
+		font-size: 11px;
+		color: hsl(var(--muted-foreground));
+		font-variant-numeric: tabular-nums;
+	}
+	.key {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-family: inherit;
+	}
+	.sw {
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		border-radius: 2px;
+		background: hsl(var(--muted-foreground) / 0.45);
+	}
+	.sw.change {
+		margin-left: 8px;
+		background: hsl(var(--accent));
 	}
 	.counts {
 		display: flex;

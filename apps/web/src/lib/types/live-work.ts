@@ -34,13 +34,16 @@ export type LiveWorkState =
 	/** Set to run later: a scheduled job's next run. Only ever the viewer's own. */
 	| 'upcoming';
 
-/** How the viewer opens a card. Only present on the viewer's own work. */
+/** How the viewer opens a card. On the viewer's own work, and on any outside agent's. */
 export type LiveWorkOpen =
 	| { kind: 'agent_run'; runId: string }
 	| { kind: 'chat'; sessionId: string }
 	/** A scheduled job opens its editor in the AI Inbox's Automations tab. */
 	| { kind: 'scheduled_job'; jobId: string }
-	/** Your outside agent opens its session: what it said, read and changed here. */
+	/**
+	 * An outside agent opens its session: what it read and changed here. Anyone on the
+	 * project can open it; only the agent's own person sees what it said.
+	 */
 	| { kind: 'agent_session'; projectId: string; agentId: string }
 	/** A review that found things opens them in the AI Inbox's Suggestions tab. */
 	| { kind: 'suggestions' };
@@ -54,6 +57,11 @@ export interface LiveWorkItem {
 export interface LiveWorkCard {
 	/** Stable across polls: `<kind>:<source id>`. */
 	id: string;
+	/**
+	 * The same agent working in two projects has one key here, so it is counted once
+	 * ("1 agent working", not 2). Falls back to `id` when left out.
+	 */
+	agentKey?: string;
 	kind: LiveWorkKind;
 	projectId: string;
 	/** The line's subject: "Phil", "Your agent", "Phil's Claude", "Project Review". */

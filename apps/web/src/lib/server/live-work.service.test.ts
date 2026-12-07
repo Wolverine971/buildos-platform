@@ -660,15 +660,20 @@ describe('what outside agents say they are doing (2026-12-03)', () => {
 		expect(assembleLiveWork(data, asDj)[SHARED]!.working).toBe(1);
 	});
 
-	it('never shows a teammate the line, the session or anything to open', () => {
+	it('never shows a teammate the line, but lets them open what it read and changed (2026-12-06)', () => {
 		const data = rows({ statuses: [status({})] });
 		const card = assembleLiveWork(data, asPhil)[SHARED]!.cards[0]!;
 		expect(card).toMatchObject({
 			who: 'DJ’s Codex',
 			doing: 'Working in this project',
 			said: null,
-			open: null
+			open: { kind: 'agent_session', projectId: SHARED, agentId: 'caller-1' }
 		});
+	});
+
+	it('gives the same agent one key in every project, so it is counted once', () => {
+		const card = assembleLiveWork(rows({ statuses: [status({})] }), asDj)[SHARED]!.cards[0]!;
+		expect(card.agentKey).toBe('connected_agent:caller-1');
 	});
 
 	it('uses the newest call for what it touches and still shows the line', () => {

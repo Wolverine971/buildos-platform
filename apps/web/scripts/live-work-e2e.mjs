@@ -12,7 +12,8 @@
 // (docs/testing/TEST_ACCOUNTS.md). The agents in the story belong to the teammate, because
 // the test account can be at its limit of three active runs. It checks: a teammate who has the project open shows
 // as here (with the item they are looking at) and never to themselves; your own agent
-// shows in full and a teammate's as one line with no label and nothing to open; "needs
+// shows in full and a teammate's as one line with no label (a teammate's outside
+// agent opens what it read and changed, never what it said; live-work-drill-e2e.mjs); "needs
 // you" counts only for the person being waited on; a connected agent's edit shows under
 // its owner's name; "hide me" removes you at once; non-members get nothing. With
 // --screenshot, the Projects page, its hover card and the project pill are captured in
@@ -271,10 +272,11 @@ try {
 		const withAgent = (await live(mate))?.projects?.[project.id];
 		const agentCard = withAgent?.cards?.find((card) => card.kind === 'connected_agent');
 		check(
-			'you see a teammate’s connected agent and what it touched',
+			'you see a teammate’s connected agent and what it touched, and can open its work (2026-12-06)',
 			agentCard?.who === `${ownerFirst}’s Claude Code` &&
 				agentCard?.doing === 'Updating task “Book the venue for the launch”' &&
-				agentCard?.open === null,
+				agentCard?.said === null &&
+				agentCard?.open?.kind === 'agent_session',
 			agentCard ?? withAgent
 		);
 		check('it counts as an agent working', withAgent?.working === 2, withAgent);

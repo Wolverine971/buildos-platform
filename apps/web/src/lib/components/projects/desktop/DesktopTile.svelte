@@ -13,7 +13,8 @@
 
 	Live work sits in the corners, never in the color: top right, agents working here
 	(or a solid count when some need you); bottom left, people who have the project
-	open. Small tiles get one dot. See $lib/types/live-work.
+	open. Small tiles get one dot. See $lib/types/live-work. The agents mark carries
+	data-live-mark: ProjectDesktop opens DesktopLiveCard from it (hover or click).
 -->
 <script lang="ts">
 	import './desktop-colors.css';
@@ -121,12 +122,13 @@
 	{/if}
 	{#if live && liveAny}
 		{#if size === 'sm' || size === 'xs'}
-			<span class="live-pip" class:need={live.needsYou > 0}></span>
+			<span class="live-pip" class:need={live.needsYou > 0} data-live-mark={project.id}
+			></span>
 		{:else}
 			{#if live.needsYou > 0}
-				<span class="live-mark need">{live.needsYou}</span>
+				<span class="live-mark need" data-live-mark={project.id}>{live.needsYou}</span>
 			{:else if live.working > 0}
-				<span class="live-mark">
+				<span class="live-mark" data-live-mark={project.id}>
 					<i class="live-dot"></i>{#if live.working > 1}{live.working}{/if}
 				</span>
 			{/if}
@@ -339,6 +341,20 @@
 		font-weight: 500;
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
+	}
+	/* A bigger target than the dot: resting the mouse on it opens what's working here. */
+	.live-mark::before {
+		content: '';
+		position: absolute;
+		inset: -8px;
+		border-radius: 99px;
+	}
+	.live-mark {
+		cursor: pointer;
+		transition: transform 120ms ease;
+	}
+	.live-mark:hover {
+		transform: scale(1.15);
 	}
 	.live-mark.need {
 		background: hsl(var(--accent));

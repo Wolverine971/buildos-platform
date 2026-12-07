@@ -46,6 +46,59 @@ export function inShort(value: string | null, now: number): string {
 
 export type LiveWorkTotals = { working: number; needsYou: number; people: number };
 
+/** Agents count toward "working" in these states (as on the server). */
+const WORKING_STATES = new Set<LiveWorkCard['state']>(['working', 'waiting', 'lost_contact']);
+
+/** One agent, wherever it is working right now: one line on the Projects page. */
+export interface LiveAgent {
+	key: string;
+	/** Its freshest card: who, what it is doing, how to open it. */
+	card: LiveWorkCard;
+	/** Every project it is working in, freshest first. */
+	projectIds: string[];
+	needsYou: boolean;
+}
+
+/**
+ * Live agents across all projects, the same agent once however many projects it is in
+ * ("Phil's Claude in 2 projects"). Needs you first, then yours, then freshest.
+ */
+export function liveAgents(projects: Record<string, LiveWorkProject>): LiveAgent[] {
+	const byKey = new Map<string, LiveAgent>();
+	const seen = (card: LiveWorkCard) => (card.lastSeenAt ? Date.parse(card.lastSeenAt) : 0) || 0;
+	for (const [projectId, project] of Object.entries(projects)) {
+		for (const card of project.cards) {
+			if (card.kind === 'person' || card.kind === 'change') continue;
+			if (card.state !== 'needs_you' && !WORKING_STATES.has(card.state)) continue;
+			const key = card.agentKey ?? card.id;
+			const agent = byKey.get(key);
+			if (!agent) {
+				byKey.set(key, {
+					key,
+					card,
+					projectIds: [projectId],
+					needsYou: card.state === 'needs_you'
+				});
+				continue;
+			}
+			if (!agent.projectIds.includes(projectId)) agent.projectIds.push(projectId);
+			if (card.state === 'needs_you') agent.needsYou = true;
+			if (seen(card) > seen(agent.card)) {
+				agent.card = card;
+				agent.projectIds = [
+					projectId,
+					...agent.projectIds.filter((id) => id !== projectId)
+				];
+			}
+		}
+	}
+	return [...byKey.values()].sort((a, b) => {
+		if (a.needsYou !== b.needsYou) return a.needsYou ? -1 : 1;
+		if (a.card.mine !== b.card.mine) return a.card.mine ? -1 : 1;
+		return seen(b.card) - seen(a.card);
+	});
+}
+
 export function createLiveWork(options: {
 	/** One project, with its recently finished work. All projects when left out. */
 	projectId?: string;
@@ -136,14 +189,20 @@ export function createLiveWork(options: {
 		},
 		get totals(): LiveWorkTotals {
 			const people = new Set<string>();
-			let working = 0;
 			let needsYou = 0;
 			for (const project of Object.values(payload?.projects ?? {})) {
-				working += project.working;
 				needsYou += project.needsYou;
 				for (const person of project.people) people.add(person.actorId);
 			}
+			// The same agent in two projects is one agent working, not two.
+			const working = liveAgents(payload?.projects ?? {}).filter(
+				(agent) => !agent.needsYou
+			).length;
 			return { working, needsYou, people: people.size };
+		},
+		/** Every agent working right now, each once (see liveAgents). */
+		get agents(): LiveAgent[] {
+			return liveAgents(payload?.projects ?? {});
 		},
 		refresh,
 		/** Whether teammates can see when the viewer is in a project. */

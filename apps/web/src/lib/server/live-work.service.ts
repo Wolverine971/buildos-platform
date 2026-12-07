@@ -473,7 +473,8 @@ export function assembleLiveWork(
 	// One card per connected agent per project, from its newest call and the newest
 	// line it reported. It is working while it called in the last two minutes, or
 	// said it is working (and not done) in the last half hour. Its owner sees the line
-	// and can open its session; a teammate sees only that it is working.
+	// it reported. Anyone on the project can open its session: what it read and changed
+	// here (DJ, 2026-12-06), but never the line, which stays its owner's.
 	const touchByKey = new Map<string, LiveAgentTouchRow>();
 	for (const touch of rows.touches) {
 		const key = `${touch.project_id}|${touch.caller_id}`;
@@ -506,6 +507,7 @@ export function assembleLiveWork(
 		const said = mine && status && (saying || finished) ? status.said : null;
 		cards.push({
 			id: `connected_agent:${source.project_id}:${source.caller_id}`,
+			agentKey: `connected_agent:${source.caller_id}`,
 			kind: 'connected_agent',
 			projectId: source.project_id,
 			who: mine
@@ -529,9 +531,7 @@ export function assembleLiveWork(
 			lastSeenAt: [touch?.at, status?.at]
 				.filter((at): at is string => Boolean(at))
 				.sort((a, b) => ms(b) - ms(a))[0]!,
-			open: mine
-				? { kind: 'agent_session', projectId: source.project_id, agentId: source.caller_id }
-				: null
+			open: { kind: 'agent_session', projectId: source.project_id, agentId: source.caller_id }
 		});
 	}
 
