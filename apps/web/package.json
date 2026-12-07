@@ -154,7 +154,7 @@
 		"@codemirror/lint": "6.9.8",
 		"@codemirror/search": "6.7.2",
 		"@codemirror/state": "6.6.0",
-		"@codemirror/view": "6.42.0",
+		"@codemirror/view": "6.44.2",
 		"@googleapis/calendar": "16.0.0",
 		"@jsquash/webp": "1.4.0",
 		"@lezer/common": "1.5.7",
