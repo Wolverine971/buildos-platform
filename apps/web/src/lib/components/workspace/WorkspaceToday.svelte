@@ -6,6 +6,7 @@
 	page; the page owns the windows it opens (brief, overdue, chat, the task reader).
 -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { resolve } from '$app/paths';
 	import { formatInTimeZone } from 'date-fns-tz';
 	import { staggerIn } from '$lib/attachments/stagger-in';
@@ -17,6 +18,7 @@
 		Check,
 		ChevronRight,
 		Clock,
+		Moon,
 		Pencil,
 		Plus,
 		RefreshCcw,
@@ -47,7 +49,8 @@
 		onViewBrief,
 		onPreloadBrief,
 		onOpenOverdue,
-		onNudge
+		onNudge,
+		onOpenCloseOut
 	}: {
 		today: WorkspaceToday;
 		user: { id: string; email?: string; is_admin?: boolean; timezone?: string | null };
@@ -62,7 +65,31 @@
 		onOpenOverdue: () => void;
 		/** Draft a follow-up to someone the person is waiting on. */
 		onNudge: (item: TodayWaitingItem) => void;
+		/** Open the evening close-out window. */
+		onOpenCloseOut: () => void;
 	} = $props();
+
+	const startHere = $derived(today.startHere);
+	/** "Due today · Spring launch": why it is the pick, then where it lives. */
+	const startHereLine = $derived(
+		startHere
+			? [startHere.why.replace(/\.$/, ''), startHere.projectName].filter(Boolean).join(' · ')
+			: ''
+	);
+	const closeOutCount = $derived(today.closeOutPicks.length);
+
+	function openStartHere() {
+		const pick = startHere;
+		if (!pick) return;
+		trackLoopEvent('loop_decision_made', 'today', {
+			source_type: 'start_here',
+			action: 'open',
+			kind: pick.kind,
+			project_id: pick.projectId
+		});
+		if (pick.task) openTask(pick.task);
+		else if (pick.projectId) onOpenProject(pick.projectId);
+	}
 
 	const timeline = $derived(today.timeline);
 	const timezone = $derived(today.feed?.timezone ?? 'UTC');
@@ -182,7 +209,7 @@
 		<div class="failed" role="alert">
 			<AlertCircle class="h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
 			<span>Your day didn't load.</span>
-			<a href={resolve('/projects')} data-sveltekit-reload>Try again</a>
+			<a href={APP_HOME_PATH} data-sveltekit-reload>Try again</a>
 		</div>
 	{:else}
 		<!-- ---------- Earlier ---------- -->
@@ -331,7 +358,32 @@
 
 		<!-- ---------- The rest of today ---------- -->
 		<section aria-label="The rest of today">
-			{#if nothingLeft}
+			{#if startHere}
+				<!-- The one best next thing, moved up out of the list below (plain rules, no AI). -->
+				<div class="start" {@attach staggerIn()}>
+					<span class="start-tag">Start here</span>
+					<div class="row split">
+						{#if startHere.task}{@render check(startHere.task)}{/if}
+						<button type="button" class="main open" onclick={openStartHere}>
+							<span class="title">{startHere.title}</span>
+							<span class="sub">{startHereLine}</span>
+						</button>
+						{#if today.canSkipStartHere}
+							<button
+								type="button"
+								class="skip"
+								title="Show the next pick"
+								onclick={today.skipStartHere}
+							>
+								Skip<ChevronRight class="h-3 w-3" aria-hidden="true" />
+							</button>
+						{/if}
+					</div>
+				</div>
+			{/if}
+			{#if nothingLeft && startHere}
+				<!-- Start here is the whole rest of the day: no "nothing else" line needed. -->
+			{:else if nothingLeft}
 				<p class="quiet">
 					{today.calendarsLoading
 						? 'Checking your calendars…'
@@ -411,6 +463,20 @@
 						</li>
 					{/each}
 				</ul>
+			{/if}
+
+			{#if today.closeOutDue}
+				<!-- From 5pm: the day ends with one line, until it has been done. -->
+				<button type="button" class="closeout" onclick={onOpenCloseOut}>
+					<Moon class="h-4 w-4 shrink-0" aria-hidden="true" />
+					<span class="main">
+						<span class="title">Close out the day</span>
+						<span class="sub"
+							>{closeOutCount} thing{closeOutCount === 1 ? '' : 's'} to check off</span
+						>
+					</span>
+					<ChevronRight class="h-4 w-4 shrink-0" aria-hidden="true" />
+				</button>
 			{/if}
 
 			<div class="chips">
@@ -850,6 +916,78 @@
 	.refresh:hover {
 		color: hsl(var(--foreground));
 		background: hsl(var(--muted) / 0.6);
+	}
+	/* Start here: the one best next thing, lifted out of the list right under Now. */
+	.start {
+		margin: 2px 0 4px;
+		padding: 6px 2px 2px;
+		border: 1px solid hsl(var(--accent) / 0.35);
+		border-radius: 10px;
+		background: hsl(var(--accent) / 0.06);
+	}
+	.start-tag {
+		display: block;
+		padding: 0 8px;
+		font-size: 10px;
+		font-weight: 700;
+		line-height: 14px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: hsl(var(--accent));
+	}
+	.start .row.split {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+	}
+	.start .row.split:not(:has(.tick)) {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+	.start .title {
+		font-weight: 500;
+	}
+	.skip {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		min-height: 28px;
+		padding: 2px 4px 2px 8px;
+		border-radius: 6px;
+		font-size: 12px;
+		line-height: 16px;
+		color: hsl(var(--muted-foreground));
+	}
+	/* Close out the day: the last line of today, evenings only. */
+	.closeout {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		width: 100%;
+		min-height: 44px;
+		margin-top: 6px;
+		padding: 8px 10px;
+		border: 1px solid hsl(var(--border));
+		border-radius: 10px;
+		background: hsl(var(--card));
+		text-align: left;
+		color: hsl(var(--muted-foreground));
+		transition: border-color var(--motion-hover) var(--ease-out);
+	}
+	.closeout .main {
+		flex: 1;
+	}
+	@media (hover: hover) {
+		.skip:hover {
+			color: hsl(var(--foreground));
+			background: hsl(var(--muted) / 0.6);
+		}
+		.closeout:hover {
+			border-color: hsl(var(--foreground) / 0.25);
+		}
+	}
+	.skip:focus-visible,
+	.closeout:focus-visible {
+		outline: 2px solid hsl(var(--ring));
+		outline-offset: -2px;
 	}
 	.chips {
 		display: flex;

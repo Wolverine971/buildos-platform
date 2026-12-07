@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/calendar/CalendarAnalysisResults.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -385,7 +386,7 @@
 			handleClose();
 
 			// Navigate to projects page
-			await goto('/projects');
+			await goto(APP_HOME_PATH);
 		} catch (error) {
 			toastService.error(
 				error instanceof Error ? error.message : 'Failed to create projects'

@@ -26,20 +26,20 @@ export function projectPopupLocation(url: URL, projectId: string): string {
 	params.delete('open');
 	const rest = params.toString();
 	// Readable like the card writes it: open=task:<id>, not open=task%3A<id>.
-	return `/projects?open=${open}${rest ? `&${rest}` : ''}`;
+	return `/?open=${open}${rest ? `&${rest}` : ''}`;
 }
 
 /** A doc's or task's old page (`/projects/<id>/documents|tasks/<item>`): open it in its card. */
 export function itemPopupLocation(kind: 'document' | 'task', itemId: string): string {
-	return `/projects?open=${kind}:${itemId}`;
+	return `/?open=${kind}:${itemId}`;
 }
 
 /**
  * Organize and Consolidate used to be pages under the project; they open inside its card now
  * (`tool=organize|consolidate`). Their own options ride along under names the card reads:
  *   /projects/<id>/organize?with=<p>&document=<d>&history=1
- *     → /projects?open=project:<id>&tool=organize&with=<p>&ref=document:<d>&history=1
- *   /projects/<id>/consolidate/<run> → /projects?open=project:<id>&tool=consolidate&run=<run>
+ *     → /?open=project:<id>&tool=organize&with=<p>&ref=document:<d>&history=1
+ *   /projects/<id>/consolidate/<run> → /?open=project:<id>&tool=consolidate&run=<run>
  */
 export function toolPopupLocation(
 	projectId: string,
@@ -49,5 +49,5 @@ export function toolPopupLocation(
 		tool.kind === 'consolidate'
 			? new URLSearchParams({ tool: 'consolidate', run: tool.runId })
 			: organizeArrival(projectId, tool.url.searchParams);
-	return `/projects?open=project:${projectId}&${params.toString().replace(/%3A/g, ':')}`;
+	return `/?open=project:${projectId}&${params.toString().replace(/%3A/g, ':')}`;
 }

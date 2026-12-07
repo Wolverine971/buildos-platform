@@ -6,6 +6,7 @@
 	The AI chat flow handles all project setup through conversation.
 -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import LoadingSkeleton from '$lib/components/ui/LoadingSkeleton.svelte';
@@ -44,7 +45,7 @@
 				duration: TOAST_DURATION.LONG
 			});
 		}
-		goto('/projects');
+		goto(APP_HOME_PATH);
 	}
 </script>
 
@@ -61,8 +62,7 @@
 			<p class="text-sm text-muted-foreground mb-4">{loadError}</p>
 			<div class="flex flex-wrap justify-center gap-2">
 				<Button variant="primary" onclick={loadChat}>Try again</Button>
-				<Button variant="outline" onclick={() => goto('/projects')}>Back to Projects</Button
-				>
+				<Button variant="outline" onclick={() => goto(APP_HOME_PATH)}>Back to home</Button>
 			</div>
 		</div>
 	{:else if !AgentChatModal}

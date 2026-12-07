@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/dashboard/calendar/+page.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { format } from 'date-fns';
@@ -784,9 +785,9 @@
 			>
 				{#snippet toolbarStart()}
 					<a
-						href={resolve('/projects')}
+						href={APP_HOME_PATH}
 						data-sveltekit-preload-data="hover"
-						aria-label="Back to projects"
+						aria-label="Back to home"
 						class="-ml-1 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
 					>
 						<ArrowLeft class="h-4 w-4" />

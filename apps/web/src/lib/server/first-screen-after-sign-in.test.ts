@@ -29,14 +29,14 @@ describe('firstScreenAfterSignIn', () => {
 		expect(needsOnboarding).toHaveBeenCalledWith(expect.anything(), user);
 	});
 
-	it('sends everyone else to Today', async () => {
+	it('sends everyone else home', async () => {
 		needsOnboarding.mockResolvedValue(false);
 		await expect(
 			firstScreenAfterSignIn(profileClient(null), {
 				id: 'user-1',
 				onboarding_completed_at: '2026-01-01'
 			})
-		).resolves.toBe('/projects');
+		).resolves.toBe('/');
 	});
 
 	it('reads the profile when handed a bare auth user (Google, email links)', async () => {
@@ -51,19 +51,19 @@ describe('firstScreenAfterSignIn', () => {
 		});
 	});
 
-	it('falls back to Today (which still redirects correctly) on any failure', async () => {
+	it('falls back to home (which still redirects correctly) on any failure', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		await expect(
 			firstScreenAfterSignIn(profileClient(null, { message: 'down' }), { id: 'user-1' })
-		).resolves.toBe('/projects');
+		).resolves.toBe('/');
 		needsOnboarding.mockRejectedValue(new Error('down'));
 		await expect(
 			firstScreenAfterSignIn(profileClient(null), {
 				id: 'user-1',
 				onboarding_completed_at: null
 			})
-		).resolves.toBe('/projects');
-		await expect(firstScreenAfterSignIn(profileClient(null), null)).resolves.toBe('/projects');
+		).resolves.toBe('/');
+		await expect(firstScreenAfterSignIn(profileClient(null), null)).resolves.toBe('/');
 		expect(warn).toHaveBeenCalledOnce();
 		warn.mockRestore();
 	});

@@ -69,7 +69,7 @@ The brief is grounded in your workspace memory, so it gets better as you add pro
 
 ## Act on it in chat
 
-Tap a brief card on the dashboard and the agent opens with the brief loaded. Useful prompts:
+Open today's brief from the Today section on your home screen and start a chat from it. The agent opens with the brief loaded. Useful prompts:
 
 - _"Turn today's priorities into calendar blocks."_
 - _"Explain why this task is on today's brief."_

@@ -72,11 +72,11 @@
 		type="button"
 		class="dock-item slot {dropClass('desktop')}"
 		data-drop-kind="desktop"
-		title="Workspace: drop a doc or task here to unsort it, or a sub-project to take it out to the top level"
+		title="Home: drop a doc or task here to unsort it, or a sub-project to take it out to the top level"
 		onclick={onDesktop}
 	>
 		<span class="slot-tile"><LayoutGrid class="h-4 w-4" /></span>
-		<span class="d-label">Workspace</span>
+		<span class="d-label">Home</span>
 	</button>
 	<span class="sep" aria-hidden="true"></span>
 	{#each items as { project, inside } (project.id)}

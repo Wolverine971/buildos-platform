@@ -17,7 +17,7 @@ describe('/sms/monitoring page server', () => {
 		});
 	});
 
-	it('sends non-admin users home (Today)', async () => {
+	it('sends non-admin users home', async () => {
 		await expect(
 			load({
 				locals: {
@@ -27,7 +27,7 @@ describe('/sms/monitoring page server', () => {
 				},
 				url: new URL('https://build-os.com/sms/monitoring')
 			} as any)
-		).rejects.toMatchObject({ status: 303, location: '/projects' });
+		).rejects.toMatchObject({ status: 303, location: '/' });
 	});
 
 	it('loads for admin users', async () => {

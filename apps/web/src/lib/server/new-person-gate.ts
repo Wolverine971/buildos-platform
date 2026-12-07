@@ -67,7 +67,7 @@ export async function sendNewPersonToSetup({
 			(await ownsChatSession(supabase, user.id, launch.resumeChatId)));
 	if (arrivedWithLaunch) {
 		cookies.set(CHAT_LAUNCH_GRACE_COOKIE, '1', {
-			path: '/projects',
+			path: '/',
 			httpOnly: true,
 			sameSite: 'lax',
 			maxAge: CHAT_LAUNCH_GRACE_SECONDS

@@ -1,12 +1,10 @@
 // apps/web/src/lib/components/today/today-picks.ts
-// The short deck Today puts on top ("Start here" / "Next up"), browsed one card at a time.
+// The few things worth doing next, in order. Today's "Start here" line shows the first one
+// (Skip moves down the list) and the evening close-out asks about the top three.
 // Plain rules, no model: due soonest, then what starts today, then someone waiting on you,
-// then what you just added. The first pass takes one per project so the top cards spread out;
+// then what you just added. The first pass takes one per project so the top picks spread out;
 // if there's room left, the next-best items from the same projects fill the rest.
 import type { TodayTask, TodayWaitingItem } from '$lib/types/today';
-
-/** How the person moved through the Today deck (analytics only). */
-export type DeckVia = 'swipe' | 'button' | 'key';
 
 export type TodayPickKind = 'due' | 'start' | 'waiting' | 'new' | 'agent' | 'progress';
 
@@ -20,15 +18,6 @@ export interface TodayPick {
 	task: TodayTask | null;
 	waiting: TodayWaitingItem | null;
 }
-
-export const PICK_TAGS: Record<TodayPickKind, string> = {
-	due: 'Due soon',
-	start: 'Starts today',
-	waiting: 'Waiting on you',
-	new: 'You just added this',
-	agent: 'An agent made this',
-	progress: 'In progress'
-};
 
 const MAX_PICKS = 6;
 /** The evening close-out only asks about the top few, so it stays a 30-second check. */
@@ -164,6 +153,3 @@ export function timeOfDay(hour: number): TimeOfDay {
 
 /** The person's answer for one pick in the evening close-out. */
 export type CloseOutAnswer = 'done' | 'progress' | 'not_today' | 'let_go';
-
-/** What the person did with a suggestion the brief keeps repeating. */
-export type RepeatedChoice = 'keep' | 'snooze' | 'let_go';

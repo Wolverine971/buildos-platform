@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/profile/CalendarTab.svelte -->
 <script lang="ts">
+	import { appHomeHref } from '$lib/config/app-home';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
@@ -1008,7 +1009,7 @@
 										<Button
 											variant="ghost"
 											size="sm"
-											onclick={() => goto('/projects?source=calendar')}
+											onclick={() => goto(appHomeHref('source=calendar'))}
 											class="pressable"
 										>
 											View all {calendarProjects.length} calendar projects

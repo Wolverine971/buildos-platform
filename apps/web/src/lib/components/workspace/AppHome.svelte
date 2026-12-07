@@ -1,4 +1,7 @@
-<!-- apps/web/src/routes/projects/+page.svelte -->
+<!-- apps/web/src/lib/components/workspace/AppHome.svelte -->
+<!-- The app's home screen, shown at the bare address to a signed-in person (src/routes/+page.ts
+     picks it; signed-out visitors get landing/PublicHome.svelte). Today sits at the top of the
+     sidebar, then loose items and recent chats; the project tiles fill the page. -->
 <script lang="ts">
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
@@ -13,6 +16,8 @@
 	} from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import type { PageData } from '../../../routes/$types';
+	import { APP_HOME_PATH, appHomeHref } from '$lib/config/app-home';
 	import { toastService, TOAST_DURATION } from '$lib/stores/toast.store';
 	import type { DataMutationSummary } from '$lib/components/agent/agent-chat.types';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -77,11 +82,7 @@
 	import FindResults from '$lib/components/workspace/FindResults.svelte';
 	import { createFindSearch } from '$lib/components/workspace/find-search.svelte';
 	import { registerFindHost } from '$lib/components/workspace/find-bridge';
-	import {
-		PANE_LIMITS,
-		type FindItem,
-		type OpenKind
-	} from '$lib/components/workspace/find-model';
+	import { PANE_LIMITS, type OpenKind } from '$lib/components/workspace/find-model';
 	import { seedChatProjectTiles } from '$lib/components/chat/project-selector-browser';
 	import { openContextChat } from '$lib/components/agent/open-context-chat';
 	import { warmAgentChatModal } from '$lib/components/agent/load-agent-chat-modal';
@@ -109,13 +110,19 @@
 		mergeProjectSummaries
 	} from '$lib/components/projects/project-list';
 
-	let { data } = $props();
+	let { data }: { data: Extract<PageData, { app: true }> } = $props();
 
-	// The page's own chat window: a new project, or a drafted follow-up from Today's
-	// "Waiting on" list.
+	// The page's own chat window: a new project, a drafted follow-up from Today's "Waiting on"
+	// list, or what the person said happened in the evening close-out.
 	let showChatModal = $state(false);
 	let AgentChatModal = $state<any>(null);
-	let chatSeed = $state<{ contextType: ChatContextType; entityId?: string; draft?: string }>({
+	let chatSeed = $state<{
+		contextType: ChatContextType;
+		entityId?: string;
+		draft?: string;
+		/** Send the draft as soon as chat opens (the person already pressed Send). */
+		autoSend?: boolean;
+	}>({
 		contextType: 'project_create'
 	});
 	let isPullRefreshing = $state(false);
@@ -131,12 +138,13 @@
 
 	// ---------- Today (the top of the sidebar; its own side on phones) ----------
 	// The day arrives streamed with the page and is re-read in place after that.
-	const today = createWorkspaceToday();
+	const today = createWorkspaceToday({ looseProjectId: () => data.workspaceId });
 	const supabase = getSupabaseContext();
 	let todayWindows = $state<{
 		viewBrief: (brief: DailyBrief) => Promise<void>;
 		preloadBrief: () => void;
 		openOverdue: (overdueCount?: number) => Promise<void>;
+		openCloseOut: () => Promise<void>;
 	} | null>(null);
 	const todaySource = $derived(data.today);
 	let todayStreamVersion = 0;
@@ -170,6 +178,18 @@
 			? formatInTimeZone(new Date(today.feed.dayStart), today.feed.timezone, 'EEE, MMM d')
 			: null
 	);
+	/** Home's heading is the date, in the person's timezone (known before the day lands). */
+	const homeHeading = $derived.by(() => {
+		const at = today.feed ? new Date(today.feed.dayStart) : new Date();
+		const zone =
+			today.feed?.timezone ??
+			data.userTimezone ??
+			Intl.DateTimeFormat().resolvedOptions().timeZone;
+		return {
+			long: formatInTimeZone(at, zone, 'EEEE, MMMM d'),
+			short: formatInTimeZone(at, zone, 'EEE, MMM d')
+		};
+	});
 	/** One line for the folded Today section: what's next, or how the day stands. */
 	const todayNextLine = $derived.by(() => {
 		if (!today.feed) return null;
@@ -231,6 +251,24 @@
 		});
 	}
 
+	// The close-out's "anything else happen?" note: chat takes it and updates the projects.
+	async function talkCloseOut(text: string) {
+		try {
+			AgentChatModal ??= (await import('$lib/components/agent/AgentChatModal.svelte'))
+				.default;
+		} catch {
+			toastService.error('Chat couldn’t be opened. Try again.');
+			return;
+		}
+		chatSeed = {
+			contextType: 'general',
+			draft: `Closing out my day. Here's what happened:\n${text}`,
+			autoSend: true
+		};
+		showChatModal = true;
+		trackLoopEvent('loop_chat_opened', 'today', { chat_source: 'close_out' });
+	}
+
 	function handleChatClose(summary?: DataMutationSummary) {
 		showChatModal = false;
 		if (!summary?.hasChanges) return;
@@ -239,7 +277,7 @@
 			return;
 		}
 		if (summary.affectedProjectIds.length > 0) {
-			toastService.success('Project created. It’s on your Workspace', {
+			toastService.success('Project created. It’s on your home screen.', {
 				duration: TOAST_DURATION.LONG
 			});
 			// refreshAll, not invalidateAll: invalidate wipes page.state, which holds the
@@ -497,7 +535,7 @@
 	);
 
 	// `?open=kind:id`: open the item once the tiles are in. The landing entry loses the
-	// parameter first, so Back from the card returns to a plain /projects.
+	// parameter first, so Back from the card returns to plain home.
 	// Only a navigation honors it. A refresh after an edit (invalidate) reruns the load with
 	// the landing address, `?open` and all, and used to reopen that item over whatever you
 	// had moved on to.
@@ -1143,9 +1181,9 @@
 		else params.set('state', scope);
 
 		const query = params.toString();
-		const nextUrl = resolve(query ? `/projects?${query}` : '/projects');
+		const nextUrl = appHomeHref(query);
 		if (nextUrl === `${page.url.pathname}${page.url.search}`) return;
-		await goto(resolve(query ? `/projects?${query}` : '/projects'), {
+		await goto(appHomeHref(query), {
 			replaceState: true,
 			keepFocus: true,
 			noScroll: true
@@ -1196,7 +1234,7 @@
 		}
 
 		const query = params.toString();
-		await goto(resolve(query ? `/projects?${query}` : '/projects'), {
+		await goto(appHomeHref(query), {
 			replaceState: true,
 			keepFocus: true,
 			noScroll: tab === 'graph'
@@ -1220,7 +1258,7 @@
 		}
 	});
 
-	// Deep-link support: /projects?state=active applies the same scope used by Filters.
+	// Deep-link support: /?state=active applies the same scope used by Filters.
 	$effect(() => {
 		const scope = normalizeProjectListScope(page.url.searchParams.get('state'));
 		untrack(() => {
@@ -1262,7 +1300,7 @@
 </script>
 
 <svelte:head>
-	<title>Workspace | BuildOS</title>
+	<title>BuildOS</title>
 </svelte:head>
 
 <PullToRefresh
@@ -1280,8 +1318,8 @@
 			class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
 			data-zoom-still
 		>
-			<!-- Phones with a project open: the title steps aside (the card's own path says
-			     Workspace), leaving Calendar and New. -->
+			<!-- Home has no name of its own (it is BuildOS, and the logo says so): the heading is
+			     the date. Phones with a project open: it steps aside, leaving Calendar and New. -->
 			<div
 				class={[
 					'min-w-0 space-y-1',
@@ -1290,7 +1328,13 @@
 			>
 				<div class="flex items-center gap-2.5">
 					<h1 class="text-2xl font-medium text-foreground">
-						{activeTab === 'overview' ? 'Workspace' : 'Ontology graph'}
+						{#if activeTab === 'overview'}
+							<span class="sr-only">BuildOS, </span><span class="sm:hidden"
+								>{homeHeading.short}</span
+							><span class="hidden sm:inline">{homeHeading.long}</span>
+						{:else}
+							Ontology graph
+						{/if}
 					</h1>
 					{#if activeTab === 'overview' && projectsLoading}
 						<LoaderCircle
@@ -1309,7 +1353,7 @@
 				<div
 					class="col-start-2 row-start-1 flex items-center gap-1.5 sm:gap-2 lg:col-start-3"
 				>
-					<!-- Chat about the whole Workspace. An open project's card has its own bolt
+					<!-- Chat about everything. An open project's card has its own bolt
 					     (chat about that project), so this one steps aside while a card is open. -->
 					{#if !desktopCardOpen}
 						<Button
@@ -1320,8 +1364,8 @@
 							onfocus={warmAgentChatModal}
 							ontouchstart={warmAgentChatModal}
 							class="shrink-0 gap-1.5 px-1 text-xs sm:pl-1.5 sm:pr-3 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1"
-							aria-label="Open Workspace chat"
-							title="Chat about your Workspace"
+							aria-label="Open chat"
+							title="Chat about anything in BuildOS"
 						>
 							<img
 								src="/brain-bolt.webp"
@@ -1331,7 +1375,7 @@
 								height="24"
 								decoding="async"
 							/>
-							<span class="hidden sm:inline">Workspace chat</span>
+							<span class="hidden sm:inline">Chat</span>
 						</Button>
 					{/if}
 					<Button
@@ -1387,7 +1431,7 @@
 					onclick={() => setActiveTab('overview')}
 					class="shrink-0 whitespace-nowrap"
 				>
-					Back to Workspace
+					Back
 				</Button>
 			{/if}
 		</header>
@@ -1423,7 +1467,7 @@
 							<Button
 								variant="primary"
 								size="sm"
-								onclick={() => goto(resolve('/projects'), { replaceState: true })}
+								onclick={() => goto(APP_HOME_PATH, { replaceState: true })}
 							>
 								Try again
 							</Button>
@@ -1906,6 +1950,7 @@
 			onPreloadBrief={() => todayWindows?.preloadBrief()}
 			onOpenOverdue={() => void todayWindows?.openOverdue(today.overdueCount)}
 			onNudge={(item) => void nudgeWaiting(item)}
+			onOpenCloseOut={() => void todayWindows?.openCloseOut()}
 		/>
 	</ErrorBoundary>
 {/snippet}
@@ -1994,16 +2039,23 @@
 	}}
 />
 
-<!-- The page's chat window: a new project, or a drafted follow-up from Today. -->
+<!-- The page's chat window: a new project, a drafted follow-up, or the close-out's note. -->
 {#if AgentChatModal && showChatModal}
 	<AgentChatModal
 		isOpen={showChatModal}
 		contextType={chatSeed.contextType}
 		entityId={chatSeed.entityId}
 		initialDraft={chatSeed.draft ?? null}
+		autoSendInitialDraft={chatSeed.autoSend ?? false}
 		onClose={handleChatClose}
 	/>
 {/if}
 
-<!-- The brief, brief chat and overdue windows that Today's lines open. -->
-<TodayWindows bind:this={todayWindows} bind:open={todayModalOpen} onchanged={refreshToday} />
+<!-- The brief, brief chat, overdue and close-out windows that Today's lines open. -->
+<TodayWindows
+	bind:this={todayWindows}
+	bind:open={todayModalOpen}
+	{today}
+	onchanged={refreshToday}
+	ontalk={(text) => void talkCloseOut(text)}
+/>

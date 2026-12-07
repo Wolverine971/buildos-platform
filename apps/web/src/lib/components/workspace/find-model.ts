@@ -156,7 +156,7 @@ export function groupFindResults(
 	};
 }
 
-// ---------- Item links: /projects?open=kind:id ----------
+// ---------- Item links: /?open=kind:id ----------
 
 /** What `?open=` can point at: anything search finds, plus plans and milestones (the reader
  * opens them from a project's Structure, and the address keeps them across a reload). */
@@ -192,7 +192,7 @@ export function openParam(ref: OpenRef): string {
 
 /** The link that opens an item on /projects (search results, ⌘K, chat). */
 export function openHref(ref: OpenRef): string {
-	return `/projects?open=${openParam(ref)}`;
+	return `/?open=${openParam(ref)}`;
 }
 
 /** Where an item lives, for its row: "Workspace" or the project's name. */

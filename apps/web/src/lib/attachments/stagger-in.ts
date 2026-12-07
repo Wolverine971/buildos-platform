@@ -12,8 +12,7 @@ import type { Attachment } from 'svelte/attachments';
  *
  * For content that arrives after the page is up (a fetch, a lazy panel). Anything rendered while
  * the page first boots, server-rendered rows included, shows as is: replaying what the person can
- * already see would read as a flicker. The Today calendar animates its server-rendered chips
- * with CSS for that reason (TodayTwoWeeks.svelte).
+ * already see would read as a flicker.
  */
 
 export const STAGGER_STEP_MS = 55;

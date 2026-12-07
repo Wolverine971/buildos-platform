@@ -1,10 +1,11 @@
 // apps/web/src/lib/components/workspace/workspace-today.svelte.ts
 //
-// The day, held for the Workspace page: the Today section of the sidebar (and the Today side on
+// The day, held for the home screen: the Today section of the sidebar (and the Today side on
 // phones) and the sun on the folded strip all read the same one. The page streams the first
 // payload in; after that, refresh() re-reads it without reloading the page, so an open project
 // card stays put.
 import { SvelteSet } from 'svelte/reactivity';
+import { formatInTimeZone } from 'date-fns-tz';
 import { requireApiData } from '$lib/utils/api-client-helpers';
 import { fetchConnectedGoogleCalendarEvents } from '$lib/services/calendar-items.service';
 import {
@@ -20,6 +21,13 @@ import {
 	buildTodayTimeline,
 	type TodayTimeline
 } from '$lib/components/today/today-timeline';
+import {
+	CLOSE_OUT_PICKS,
+	pickTodayFocus,
+	timeOfDay,
+	type CloseOutAnswer,
+	type TodayPick
+} from '$lib/components/today/today-picks';
 import type { CalendarItem } from '$lib/types/calendar-items';
 import type { ConnectedGoogleCalendarEvent } from '$lib/types/google-calendar-integration';
 import type {
@@ -33,8 +41,45 @@ import type {
 
 export type WaitingStatus = 'open' | 'resolved' | 'dismissed';
 
-/** Call while a component is being set up (it starts the minute clock and the calendar read). */
-export function createWorkspaceToday() {
+/** What the home screen calls the place loose items live (the sidebar's section name). */
+const LOOSE_PLACE_NAME = 'Unsorted';
+
+/**
+ * Loose items belong to a hidden "Workspace" project. On the day they say where they are in
+ * the screen's own words: "Unsorted", the sidebar section right below Today.
+ */
+function nameLoosePlace(
+	payload: WorkspaceTodayData,
+	looseProjectId: string | null | undefined
+): WorkspaceTodayData {
+	if (!looseProjectId) return payload;
+	const rename = <T extends { project_id: string | null; project_name: string | null }>(
+		rows: T[]
+	): T[] =>
+		rows.map((row) =>
+			row.project_id === looseProjectId ? { ...row, project_name: LOOSE_PLACE_NAME } : row
+		);
+	return {
+		...payload,
+		feed: {
+			...payload.feed,
+			tasks: rename(payload.feed.tasks),
+			projectNames: { ...payload.feed.projectNames, [looseProjectId]: LOOSE_PLACE_NAME }
+		},
+		attention: { ...payload.attention, waiting: rename(payload.attention.waiting) },
+		changes: payload.changes
+			? { ...payload.changes, entries: rename(payload.changes.entries) }
+			: payload.changes
+	};
+}
+
+/**
+ * Call while a component is being set up (it starts the minute clock and the calendar read).
+ * `looseProjectId` reads the id of the project that holds loose items, once the page knows it.
+ */
+export function createWorkspaceToday({
+	looseProjectId
+}: { looseProjectId?: () => string | null | undefined } = {}) {
 	let data = $state.raw<WorkspaceTodayData | null>(null);
 	/** 'loading' until the first payload lands; 'failed' when the day couldn't be read. */
 	let status = $state<'loading' | 'ready' | 'failed'>('loading');
@@ -114,8 +159,169 @@ export function createWorkspaceToday() {
 		(data?.attention.waiting ?? []).filter((item) => !settledWaiting.has(item.id))
 	);
 
+	// ---------- Start here: the one best next thing ----------
+	// Plain rules, no model (today-picks.ts): due soonest, what starts today, someone waiting
+	// on you, what you just added. "Skip" moves to the next pick for this visit.
+	const skippedPicks = new SvelteSet<string>();
+	const picks = $derived.by<TodayPick[]>(() => {
+		if (!feed) return [];
+		const zone = feed.timezone;
+		return pickTodayFocus({
+			tasks: withoutRemoved(feed.tasks),
+			waiting,
+			doneIds,
+			weekdayOf: (dueAt) => {
+				const date = new Date(dueAt);
+				return Number.isNaN(date.getTime()) ? null : formatInTimeZone(date, zone, 'EEE');
+			}
+		});
+	});
+	const startHere = $derived(picks.find((pick) => !skippedPicks.has(pick.key)) ?? null);
+
+	function skipStartHere() {
+		if (!startHere) return;
+		trackLoopEvent('loop_decision_made', 'today', {
+			source_type: 'start_here',
+			action: 'skip',
+			kind: startHere.kind,
+			project_id: startHere.projectId
+		});
+		skippedPicks.add(startHere.key);
+		// Past the last pick: start over from the first.
+		if (picks.every((pick) => skippedPicks.has(pick.key))) skippedPicks.clear();
+	}
+
+	// Start here is that task's line, moved up: it doesn't also sit in the list below.
+	const shownTimeline = $derived.by<TodayTimeline>(() => {
+		const taskId = startHere?.task?.id;
+		if (!taskId) return timeline;
+		return {
+			...timeline,
+			ahead: timeline.ahead.filter(
+				(row) => !(row.kind === 'task' && row.task?.id === taskId)
+			),
+			tasks: timeline.tasks.filter((line) => line.task.id !== taskId)
+		};
+	});
+
+	// ---------- Evening close-out ----------
+	// From 5pm (the person's clock) the day ends with one line, "Close out the day", until
+	// it has been done. Done-for-today is remembered in this browser only.
+	const dayPart = $derived(
+		feed ? timeOfDay(Number(formatInTimeZone(new Date(nowMs), feed.timezone, 'H'))) : 'morning'
+	);
+	let closedOutDate = $state<string | null>(null);
+	const closeOutKey = (date: string) => `buildos:today:closeout-done:${date}`;
+	$effect(() => {
+		const date = feed?.date;
+		if (!date) return;
+		try {
+			if (localStorage.getItem(closeOutKey(date)) === '1') closedOutDate = date;
+		} catch {
+			// Storage unavailable: the line just shows again after a reload.
+		}
+	});
+	const closeOutPicks = $derived(picks.slice(0, CLOSE_OUT_PICKS));
+	const closeOutDue = $derived(
+		dayPart === 'evening' && closeOutPicks.length > 0 && closedOutDate !== feed?.date
+	);
+
+	function markClosedOut() {
+		const date = feed?.date;
+		if (!date) return;
+		closedOutDate = date;
+		try {
+			localStorage.setItem(closeOutKey(date), '1');
+		} catch {
+			// Storage unavailable: remembered until reload.
+		}
+	}
+
+	/** What BuildOS saw today, for the top of the close-out: your changes, then each agent's. */
+	async function loadSeenToday(): Promise<{ you: number; agents: string[] }> {
+		if (!feed) return { you: 0, agents: [] };
+		try {
+			const response = await fetch(
+				`/api/today/changes?since=${encodeURIComponent(feed.dayStart)}`
+			);
+			const result = await requireApiData<{ feed: WhatChangedFeed }>(response);
+			const entries = result.feed.entries;
+			// BuildOS chat is the person talking; connected agents (Claude Code, Codex) are not.
+			const you = entries.filter(
+				(entry) => entry.actor_kind === 'you' || entry.actor_kind === 'agent'
+			).length;
+			const byAgent = new Map<string, { count: number; projects: Set<string> }>();
+			for (const entry of entries) {
+				if (entry.actor_kind !== 'external_agent' && entry.actor_kind !== 'member')
+					continue;
+				const row = byAgent.get(entry.actor_label) ?? { count: 0, projects: new Set() };
+				row.count += 1;
+				row.projects.add(entry.project_name);
+				byAgent.set(entry.actor_label, row);
+			}
+			const agents = [...byAgent].map(
+				([label, row]) =>
+					`${label}: ${row.count} change${row.count === 1 ? '' : 's'} in ${[...row.projects].slice(0, 3).join(', ')}`
+			);
+			return { you, agents };
+		} catch {
+			return { you: 0, agents: [] };
+		}
+	}
+
+	async function taskRequest(taskId: string, method: 'PATCH' | 'DELETE', body: object) {
+		try {
+			const response = await fetch(`/api/onto/tasks/${taskId}`, {
+				method,
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body)
+			});
+			return response.ok;
+		} catch {
+			return false;
+		}
+	}
+
+	/** Save the close-out's answers. Returns how many changes were saved. */
+	async function applyCloseOut(
+		answers: { pick: TodayPick; answer: CloseOutAnswer }[]
+	): Promise<number> {
+		let saved = 0;
+		for (const { pick, answer } of answers) {
+			if (answer === 'not_today') continue;
+			let ok = false;
+			if (answer === 'done') {
+				if (pick.task) {
+					ok =
+						doneIds.has(pick.task.id) ||
+						(await taskRequest(pick.task.id, 'PATCH', { state_key: 'done' }));
+					if (ok) doneIds.add(pick.task.id);
+				}
+				if (pick.waiting) ok = (await setWaitingStatus(pick.waiting, 'resolved')) || ok;
+			} else if (answer === 'progress') {
+				if (pick.task)
+					ok = await taskRequest(pick.task.id, 'PATCH', { state_key: 'in_progress' });
+			} else if (answer === 'let_go') {
+				if (pick.task) ok = await taskRequest(pick.task.id, 'DELETE', { archive: true });
+				else if (pick.waiting) ok = await setWaitingStatus(pick.waiting, 'dismissed');
+			}
+			if (ok) saved += 1;
+		}
+		const wanted = answers.filter((entry) => entry.answer !== 'not_today').length;
+		trackLoopEvent('loop_decision_made', 'today', {
+			source_type: 'close_out',
+			action: 'apply',
+			answered_count: answers.length,
+			saved_count: saved
+		});
+		if (saved < wanted) toastService.error('Some changes didn’t save. Try those again.');
+		else markClosedOut();
+		void refresh();
+		return saved;
+	}
+
 	function patch(next: Partial<WorkspaceTodayData>) {
-		if (data) data = { ...data, ...next };
+		if (data) data = nameLoosePlace({ ...data, ...next }, looseProjectId?.());
 	}
 
 	/** The page's streamed payload (first load, and each full reload after). */
@@ -125,7 +331,7 @@ export function createWorkspaceToday() {
 			if (!data) status = 'failed';
 			return;
 		}
-		data = payload;
+		data = nameLoosePlace(payload, looseProjectId?.());
 		status = 'ready';
 		doneIds.clear();
 		settledWaiting.clear();
@@ -251,8 +457,25 @@ export function createWorkspaceToday() {
 		get briefChip() {
 			return data?.briefChip;
 		},
+		/** The day's lines, without the task that Start here has moved up. */
 		get timeline() {
-			return timeline;
+			return shownTimeline;
+		},
+		/** The one best next thing, or null when nothing qualifies. */
+		get startHere() {
+			return startHere;
+		},
+		/** Whether Skip has anywhere to go. */
+		get canSkipStartHere() {
+			return picks.length > 1;
+		},
+		/** True from 5pm until today's close-out is done, when there is something to check off. */
+		get closeOutDue() {
+			return closeOutDue;
+		},
+		/** The few picks the close-out asks about (it stays a 30-second check). */
+		get closeOutPicks() {
+			return closeOutPicks;
 		},
 		/** Every open ask, including ones acted on this visit (their rows keep an Undo). */
 		get waitingAll() {
@@ -284,7 +507,11 @@ export function createWorkspaceToday() {
 		land,
 		refresh,
 		toggleDone,
-		setWaitingStatus
+		setWaitingStatus,
+		skipStartHere,
+		loadSeenToday,
+		applyCloseOut,
+		markClosedOut
 	};
 }
 

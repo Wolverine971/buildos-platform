@@ -3,7 +3,7 @@
 	"short_name": "BuildOS",
 	"description": "Brain dump into BuildOS and let the Brain Bolt organize scattered thoughts into action.",
 	"id": "/",
-	"start_url": "/projects?source=pwa",
+	"start_url": "/?source=pwa",
 	"scope": "/",
 	"icons": [
 		{
@@ -73,19 +73,6 @@
 		}
 	],
 	"shortcuts": [
-		{
-			"name": "Workspace",
-			"short_name": "Workspace",
-			"description": "Your projects and loose notes",
-			"url": "/projects",
-			"icons": [
-				{
-					"src": "/AppImages/android/android-launchericon-96-96.png?v=20261005",
-					"sizes": "96x96",
-					"type": "image/png"
-				}
-			]
-		},
 		{
 			"name": "History",
 			"short_name": "History",

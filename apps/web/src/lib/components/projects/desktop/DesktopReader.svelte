@@ -11,6 +11,7 @@
 	A task lists the docs made for it, which open here too.
 -->
 <script lang="ts">
+	import { appHomeHref } from '$lib/config/app-home';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import {
@@ -1082,7 +1083,7 @@
 	// Everything lives in its project's card on /projects: this opens the item there (from
 	// Today, say). Inside a card the link is hidden; it would only reopen the same thing.
 	function fullPageHref(target: ReaderItem): string {
-		return `${resolve('/projects')}?open=${target.kind}:${target.id}`;
+		return appHomeHref(`open=${target.kind}:${target.id}`);
 	}
 	const pageHref = $derived(fullPageHref(item));
 

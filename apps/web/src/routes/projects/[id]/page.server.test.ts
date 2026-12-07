@@ -162,9 +162,9 @@ describe('projects/[id] +page.server load (forwards to the project card)', () =>
 
 	afterEach(() => vi.restoreAllMocks());
 
-	const card = (open: string, rest = '') => `/projects?open=${open}${rest}`;
+	const card = (open: string, rest = '') => `/?open=${open}${rest}`;
 
-	it('forwards a project you can open to its card on /projects', async () => {
+	it('forwards a project you can open to its card on home', async () => {
 		const { event, operations } = createHarness();
 
 		await expect(load(event)).rejects.toMatchObject({
@@ -277,12 +277,12 @@ describe('projects/[id] +page.server load (forwards to the project card)', () =>
 		});
 	});
 
-	it('sends a Workspace link home to /projects', async () => {
+	it('sends a Workspace link home', async () => {
 		const { event } = createHarness({
 			bundleData: { id: PROJECT_ID, kind: 'workspace', route_access_state: 'allowed' }
 		});
 
-		await expect(load(event)).rejects.toMatchObject({ status: 307, location: '/projects' });
+		await expect(load(event)).rejects.toMatchObject({ status: 307, location: '/' });
 	});
 
 	it('opens ?doc= deep links in the card reader before any read', async () => {
@@ -293,7 +293,7 @@ describe('projects/[id] +page.server load (forwards to the project card)', () =>
 
 		await expect(load(event)).rejects.toMatchObject({
 			status: 307,
-			location: `/projects?open=document:${documentId}`
+			location: `/?open=document:${documentId}`
 		});
 		expect(operations).toEqual([]);
 	});

@@ -44,7 +44,7 @@ describe('where "Earlier" begins', () => {
 		expect(cookies.set).toHaveBeenCalledWith(
 			TODAY_CHANGES_SINCE_COOKIE,
 			'2026-12-04T09:00:00.000Z',
-			expect.objectContaining({ path: '/projects', httpOnly: true, maxAge: 1800 })
+			expect.objectContaining({ path: '/', httpOnly: true, maxAge: 1800 })
 		);
 		// A reload within the half hour keeps the same anchor, not "since a second ago".
 		expect(resolveChangesSince(cookies as never, NOW, 'America/New_York')).toBe(

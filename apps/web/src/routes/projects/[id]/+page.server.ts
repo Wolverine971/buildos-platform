@@ -2,15 +2,16 @@
 /**
  * The old project page. A project now lives in its card on /projects (the whole project view
  * inside the Workspace desktop), so this address only forwards there:
- *   /projects/<id>?entity=task&entity_id=<t>  →  /projects?open=task:<t>
- *   /projects/<id>?view=work                  →  /projects?open=project:<id>&view=work
+ *   /projects/<id>?entity=task&entity_id=<t>  →  /?open=task:<t>
+ *   /projects/<id>?view=work                  →  /?open=project:<id>&view=work
  *
  * It still answers the questions only it can, before forwarding: no session → sign in;
  * combined into another project → that one; no access → this route's 403 screen (which
- * offers switching accounts); not found → 404; the Workspace → /projects.
+ * offers switching accounts); not found → 404; the Workspace → home.
  * `?doc=<id>` opens that document in the card (`open=document:<id>`). `openPublish` (the
  * public page's "Edit") is not carried; the old page dropped it too.
  */
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import type { PageServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
 import { readMergedProjectDestination } from '$lib/server/projects/merged-project-redirect';
@@ -86,7 +87,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		throw redirect(303, `/auth/login?redirect=${encodeURIComponent(destination)}`);
 	}
 	// The Workspace (the viewer's loose items) is /projects itself.
-	if (data.kind === 'workspace') throw redirect(307, '/projects');
+	if (data.kind === 'workspace') throw redirect(307, APP_HOME_PATH);
 
 	throw redirect(307, projectPopupLocation(url, id));
 };

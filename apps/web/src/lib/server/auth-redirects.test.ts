@@ -56,7 +56,7 @@ describe('redirectToLogin', () => {
 					safeGetSession: vi.fn().mockResolvedValue({ session: {}, user: { id: 'u' } })
 				}
 			} as any)
-		).rejects.toMatchObject({ status: 303, location: '/projects' });
+		).rejects.toMatchObject({ status: 303, location: '/' });
 	});
 
 	it.each([
@@ -70,10 +70,10 @@ describe('redirectToLogin', () => {
 		'/register?redirect=/auth/login',
 		'//evil.example/projects',
 		'https://build-os.com/projects'
-	])('sends a signed-in visitor to Today instead of %s', async (target) => {
+	])('sends a signed-in visitor home instead of %s', async (target) => {
 		await expect(
 			signedInVisit(loginLoad, `/auth/login?redirect=${encodeURIComponent(target)}`)
-		).rejects.toMatchObject({ status: 303, location: '/projects' });
+		).rejects.toMatchObject({ status: 303, location: '/' });
 	});
 });
 
@@ -85,11 +85,11 @@ describe('sign-up keeps the link for a signed-in visitor', () => {
 	});
 
 	it.each(['/auth/login', 'https://evil.example', ''])(
-		'falls back to Today for %j',
+		'falls back to home for %j',
 		async (target) => {
 			await expect(
 				signedInVisit(registerLoad, `/auth/register?redirect=${encodeURIComponent(target)}`)
-			).rejects.toMatchObject({ status: 303, location: '/projects' });
+			).rejects.toMatchObject({ status: 303, location: '/' });
 		}
 	);
 

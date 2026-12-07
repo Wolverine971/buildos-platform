@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/projects/[id]/+error.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -47,7 +48,7 @@
 	}
 
 	function handleGoBack() {
-		goto('/projects');
+		goto(APP_HOME_PATH);
 	}
 
 	function handleSwitchAccount() {
@@ -144,7 +145,7 @@
 						</Button>
 						<Button variant="outline" size="md" onclick={handleGoBack}>
 							<ArrowLeft class="h-4 w-4 shrink-0" />
-							Back to Projects
+							Back to home
 						</Button>
 					{:else}
 						<Button variant="primary" size="md" onclick={handleRetry}>
@@ -153,7 +154,7 @@
 						</Button>
 						<Button variant="outline" size="md" onclick={handleGoBack}>
 							<ArrowLeft class="w-4 h-4" />
-							Back to Projects
+							Back to home
 						</Button>
 					{/if}
 				</div>

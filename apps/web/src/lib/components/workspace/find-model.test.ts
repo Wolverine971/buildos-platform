@@ -119,6 +119,6 @@ describe('item links', () => {
 		expect(parseOpenParam(`milestone:${UUID}`)).toEqual({ kind: 'milestone', id: UUID });
 		expect(parseOpenParam(`risk:${UUID}`)).toBeNull();
 		expect(parseOpenParam(null)).toBeNull();
-		expect(openHref({ kind: 'goal', id: UUID })).toBe(`/projects?open=goal:${UUID}`);
+		expect(openHref({ kind: 'goal', id: UUID })).toBe(`/?open=goal:${UUID}`);
 	});
 });

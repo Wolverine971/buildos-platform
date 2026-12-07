@@ -21,7 +21,6 @@
 	import { onMount, tick } from 'svelte';
 	import {
 		BookUser,
-		FolderOpen,
 		StickyNote,
 		User,
 		LogOut,
@@ -179,6 +178,8 @@
 			projectName: projectName || 'Project'
 		};
 	});
+	/** On the app's home screen (the bare address shows the marketing page when signed out). */
+	const isAppHome = $derived(page.route.id === '/' && Boolean(user));
 	const projectChat = $derived.by((): ChatLaunch => {
 		const card = readerChat.readProject?.();
 		const onProjectPage = page.route.id?.startsWith('/projects/[id]') && !page.error;
@@ -202,10 +203,9 @@
 		return id && id.trim() ? id : null;
 	});
 
+	// Home (the day, loose notes and tasks, every project) has no link of its own: it is
+	// BuildOS, so the logo goes there.
 	const navItems = [
-		// The Workspace is home: the day (Today, at the top of its sidebar), loose notes and
-		// tasks, and every project.
-		{ href: '/projects', label: 'Workspace', icon: FolderOpen },
 		// { href: '/time-blocks', label: 'Time Blocks', icon: Clock },
 		{ href: '/history', label: 'History', icon: StickyNote },
 		// The personal knowledge graph: people you know, orgs, websites, videos (tasker 160).
@@ -567,7 +567,7 @@
 				parkedFocus.projectId === projectChat.entityId
 			);
 		}
-		return page.route.id !== '/projects' || parkedFocus === null;
+		return !isAppHome || parkedFocus === null;
 	}
 
 	// How long a chat button waits to learn what its id is before the page's own chat opens.
@@ -860,7 +860,7 @@
 
 		if (summary?.hasChanges && summary.affectedProjectIds.length > 0) {
 			if (wasProjectCreate) {
-				toastService.success('Project created! Head to Projects to explore it.', {
+				toastService.success('Project created! Find it on your home screen.', {
 					duration: TOAST_DURATION.LONG
 				});
 			} else {
@@ -972,7 +972,7 @@
 				<!-- Logo - different styles for authenticated vs unauthenticated -->
 				<div class="flex-shrink-0 flex items-center">
 					{#if user}
-						<!-- Authenticated: Text logo; home is the Workspace -->
+						<!-- Authenticated: Text logo, which is the way home -->
 						<a
 							href={APP_HOME_PATH}
 							class="flex items-center group"

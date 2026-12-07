@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/dashboard/OverdueTaskTriageModal.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import { browser } from '$app/environment';
 	import { flip } from 'svelte/animate';
@@ -913,7 +914,7 @@
 				<p class="text-xs text-muted-foreground">Nothing left to triage</p>
 				<div class="pt-1">
 					<a
-						href="/projects"
+						href={APP_HOME_PATH}
 						class="text-xs font-medium text-accent hover:underline underline-offset-2"
 					>
 						Go to projects

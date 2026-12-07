@@ -43,7 +43,7 @@ describe('Ready completion handoff', () => {
 		vi.unstubAllGlobals();
 		localStorage.clear();
 	});
-	it('carries only the matching creation conversation into the Workspace when setup finishes', async () => {
+	it('carries only the matching creation conversation home when setup finishes', async () => {
 		const conversation = { projectId: 'project', sessionId: 'creation-session' };
 		writeOnboardingDraft('user-1', 'capture', { draft: 'Original note', conversation });
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ success: true })));
@@ -63,15 +63,12 @@ describe('Ready completion handoff', () => {
 			}
 		});
 		const finish = await screen.findByRole('button', {
-			name: 'Finish setup and open your Workspace'
+			name: 'Finish setup and open BuildOS'
 		});
 		await waitFor(() => expect(finish).toBeEnabled());
 		await fireEvent.click(finish);
 		await waitFor(() =>
-			expect(goto).toHaveBeenCalledWith(
-				'/projects?activated_project=project',
-				expect.any(Object)
-			)
+			expect(goto).toHaveBeenCalledWith('/?activated_project=project', expect.any(Object))
 		);
 		expect(readOnboardingDraft('user-1', 'capture')).toBeNull();
 		expect(readOnboardingDraft('user-1', 'today-capture')).toEqual({ text: '', conversation });
@@ -86,7 +83,7 @@ describe('Ready completion handoff', () => {
 		vi.stubGlobal('fetch', fetchMock);
 		render(ReadyStep, props);
 		const finish = await screen.findByRole('button', {
-			name: 'Finish setup and open your Workspace'
+			name: 'Finish setup and open BuildOS'
 		});
 		await waitFor(() => expect(finish).toBeEnabled());
 		await fireEvent.click(finish);
@@ -95,7 +92,7 @@ describe('Ready completion handoff', () => {
 		expect(screen.queryByText('Setup complete')).not.toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'Retry finishing setup' }));
 		await waitFor(() =>
-			expect(goto).toHaveBeenCalledWith('/projects', {
+			expect(goto).toHaveBeenCalledWith('/', {
 				invalidateAll: true,
 				replaceState: true
 			})
@@ -115,16 +112,16 @@ describe('Ready completion handoff', () => {
 		localStorage.setItem('buildos:onboarding:user-1:capture', 'draft');
 		render(ReadyStep, props);
 		const finish = await screen.findByRole('button', {
-			name: 'Finish setup and open your Workspace'
+			name: 'Finish setup and open BuildOS'
 		});
 		await waitFor(() => expect(finish).toBeEnabled());
 		await fireEvent.click(finish);
 		await fireEvent.click(finish);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		resolveSave(Response.json({ success: true }));
-		expect(await screen.findByRole('link', { name: 'Open your Workspace' })).toHaveAttribute(
+		expect(await screen.findByRole('link', { name: 'Open BuildOS' })).toHaveAttribute(
 			'href',
-			'/projects'
+			'/'
 		);
 		await waitFor(() =>
 			expect(screen.getByRole('alert')).toHaveTextContent('Setup is complete')

@@ -14,6 +14,7 @@
 // that watermark could be missing siblings, so it waits for the next page. That makes
 // the union lossless and duplicate-free across pages.
 
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import {
 	projectLogChange,
 	projectLogChannelNote,
@@ -1121,7 +1122,7 @@ async function fetchCalendarAnalyses(
 			actor_label: 'Calendar',
 			status: failed ? 'error' : 'ok',
 			stats,
-			href: '/projects',
+			href: APP_HOME_PATH,
 			children: [],
 			count: 1
 		};

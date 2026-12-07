@@ -139,7 +139,7 @@
 			await goto(destination, { invalidateAll: true, replaceState: true });
 		} catch (error) {
 			completionError = completed
-				? 'Setup is complete. Open your Workspace to continue.'
+				? 'Setup is complete. Open BuildOS to continue.'
 				: error instanceof Error
 					? error.message
 					: 'Setup could not be completed. Please try again.';
@@ -255,7 +255,7 @@
 		<a
 			href={destination}
 			class="flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 py-3 font-medium text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-			>Open your Workspace <ArrowRight class="ml-2 h-4 w-4" /></a
+			>Open BuildOS <ArrowRight class="ml-2 h-4 w-4" /></a
 		>
 	{:else}
 		<Button
@@ -270,7 +270,7 @@
 				? 'Finishing setup…'
 				: completionError
 					? 'Retry finishing setup'
-					: 'Finish setup and open your Workspace'}
+					: 'Finish setup and open BuildOS'}
 			<ArrowRight class="ml-2 h-4 w-4" />
 		</Button>
 	{/if}

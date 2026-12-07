@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/invites/[token]/+page.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { goto, invalidate } from '$app/navigation';
 	import { toastService } from '$lib/stores/toast.store';
 	import { logOntologyClientError } from '$lib/utils/ontology-client-logger';
@@ -217,7 +218,7 @@
 				</div>
 				<div class="mt-4 pt-3 border-t border-border">
 					<a
-						href="/projects"
+						href={APP_HOME_PATH}
 						class="inline-flex items-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-accent-foreground shadow-ink pressable transition-colors hover:bg-accent/90"
 					>
 						Go to projects
@@ -322,7 +323,7 @@
 						</div>
 						<div class="mt-4">
 							<a
-								href="/projects"
+								href={APP_HOME_PATH}
 								class="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-sm font-semibold text-foreground shadow-ink pressable transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 							>
 								Go to your projects

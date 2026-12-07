@@ -46,7 +46,7 @@
 	>
 		<nav class="mb-3 flex items-center justify-between gap-3" aria-label="BuildOS">
 			<a
-				href={signedIn ? '/projects' : '/'}
+				href="/"
 				class="inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 			>
 				<img src="/brain-bolt-80.png" alt="" class="h-6 w-6" width="24" height="24" />

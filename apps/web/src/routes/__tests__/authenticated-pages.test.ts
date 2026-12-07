@@ -30,7 +30,7 @@ vi.mock('$lib/services/ontology/ontology-projects.service', () => ({
 	fetchProjectSummaries: mockFetchProjectSummaries
 }));
 
-// The Workspace is home: it sends brand-new people to setup and streams the day (both have
+// Home sends brand-new people to setup and streams the day (both have
 // their own tests; here they only need to be asked).
 vi.mock('$lib/server/new-person-gate', () => ({
 	sendNewPersonToSetup: mockSendNewPersonToSetup
@@ -95,80 +95,9 @@ describe('Authenticated Pages', () => {
 		]);
 	});
 
-	describe('Homepage (/) - landing/redirect', () => {
-		it('returns an empty payload for unauthenticated users', async () => {
-			const { load } = await import('../+page.server');
-
-			const result = await load({
-				locals: {
-					safeGetSession: vi.fn().mockResolvedValue({ user: null })
-				},
-				url: new URL('https://build-os.com/')
-			} as any);
-
-			expect(result).toEqual({});
-		});
-
-		it('redirects an un-onboarded authenticated user into /onboarding, preserving the query string', async () => {
-			const { load } = await import('../+page.server');
-
-			// mockUser.onboarding_completed_at is null and they have no projects → onboarding.
-			await expect(
-				load({
-					locals: {
-						safeGetSession: vi.fn().mockResolvedValue({ user: mockUser }),
-						supabase: { from: vi.fn(() => createCountQuery(0)) }
-					},
-					url: new URL('https://build-os.com/?open=agent-chat')
-				} as any)
-			).rejects.toMatchObject({
-				status: 303,
-				location: '/onboarding?open=agent-chat'
-			});
-		});
-
-		it('sends a returning user with projects to /projects even when onboarding is unset', async () => {
-			const { load } = await import('../+page.server');
-
-			await expect(
-				load({
-					locals: {
-						safeGetSession: vi.fn().mockResolvedValue({ user: mockUser }),
-						supabase: { from: vi.fn(() => createCountQuery(2)) }
-					},
-					url: new URL('https://build-os.com/?open=agent-chat')
-				} as any)
-			).rejects.toMatchObject({
-				status: 303,
-				location: '/projects?open=agent-chat'
-			});
-		});
-
-		it('redirects a completed user to /projects, preserving the query string', async () => {
-			const { load } = await import('../+page.server');
-
-			await expect(
-				load({
-					locals: {
-						safeGetSession: vi.fn().mockResolvedValue({
-							user: {
-								...mockUser,
-								onboarding_completed_at: '2026-01-01T00:00:00.000Z'
-							}
-						})
-					},
-					url: new URL('https://build-os.com/?open=agent-chat')
-				} as any)
-			).rejects.toMatchObject({
-				status: 303,
-				location: '/projects?open=agent-chat'
-			});
-		});
-	});
-
-	describe('/projects page', () => {
+	describe('home, signed in (the app at the bare address)', () => {
 		it('returns actorId, projectCount, and streamed projects', async () => {
-			const { load } = await import('../projects/+page.server');
+			const { loadAppHome } = await import('$lib/server/app-home');
 			const depends = vi.fn();
 			const cookies = { get: vi.fn(), set: vi.fn() };
 			const untrack = <T>(fn: () => T) => fn();
@@ -182,18 +111,16 @@ describe('Authenticated Pages', () => {
 				rpc: vi.fn()
 			};
 
-			const result = await load({
-				locals: {
-					safeGetSession: vi.fn().mockResolvedValue({ user: mockUser }),
-					supabase,
-					serverTiming: null
-				},
-				depends,
-				cookies,
-				untrack,
-				url: new URL('https://build-os.com/projects?activated_project=proj-1')
-			} as any);
-			if (!result) throw new Error('Expected authenticated projects page data');
+			const result = await loadAppHome(
+				{
+					locals: { supabase, serverTiming: null },
+					depends,
+					cookies,
+					untrack,
+					url: new URL('https://build-os.com/?activated_project=proj-1')
+				} as any,
+				mockUser as any
+			);
 
 			expect(depends).toHaveBeenCalledWith('ontology:projects');
 			// Home's two extra jobs: the setup check, then the day streamed for the sidebar.
@@ -227,20 +154,6 @@ describe('Authenticated Pages', () => {
 					signals: null
 				}
 			]);
-		});
-
-		it('rejects unauthenticated users', async () => {
-			const { load } = await import('../projects/+page.server');
-			await expect(
-				load({
-					locals: {
-						safeGetSession: vi.fn().mockResolvedValue({ user: null }),
-						supabase: {},
-						serverTiming: null
-					},
-					depends: vi.fn()
-				} as any)
-			).rejects.toBeDefined();
 		});
 	});
 

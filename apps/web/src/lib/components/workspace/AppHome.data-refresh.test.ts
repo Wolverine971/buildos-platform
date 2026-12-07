@@ -1,15 +1,15 @@
-// apps/web/src/routes/projects/page.data-refresh.test.ts
+// apps/web/src/lib/components/workspace/AppHome.data-refresh.test.ts
 // @vitest-environment jsdom
 //
 // SvelteKit hands a page a new `data` object whenever any load re-runs, the root layout's
-// included (declining an invite in the Workspace header does that). The page's own loads did not
+// included (declining an invite in the header does that). The page's own loads did not
 // re-run then: `data.projects` and `data.workspace` are the same, already-answered promises.
 // The page must not treat that as fresh data: doing so put the first load's list back over
 // every change made since, and asked the server to auto-file the same notes again.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidate } from '$app/navigation';
-import ProjectsPage from './+page.svelte';
+import ProjectsPage from './AppHome.svelte';
 
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(),

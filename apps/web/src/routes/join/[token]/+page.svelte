@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/join/[token]/+page.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { goto } from '$app/navigation';
 	import SEOHead from '$lib/components/SEOHead.svelte';
 	import { SITE_URL } from '$lib/constants/seo';
@@ -57,7 +58,7 @@
 	const loginUrl = $derived(`/auth/login?redirect=${encodeURIComponent(redirectTo)}`);
 	const registerUrl = $derived(`/auth/register?redirect=${encodeURIComponent(redirectTo)}`);
 	const switchAccountUrl = $derived(`/auth/logout?redirect=${encodeURIComponent(loginUrl)}`);
-	const homeUrl = $derived(signedIn ? '/projects' : '/');
+	const homeUrl = '/';
 
 	const pageTitle = $derived(
 		active ? `${projectName} | Join on BuildOS` : 'Project invite | BuildOS'
@@ -271,7 +272,7 @@
 						</button>
 					{:else}
 						<a
-							href="/projects"
+							href={APP_HOME_PATH}
 							class="mt-4 inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground shadow-ink pressable transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 						>
 							Go to your projects

@@ -85,7 +85,7 @@ async function location(load: (event: never) => unknown, e: never) {
 	throw new Error('expected a redirect');
 }
 
-describe('pages under a project forward into its card on /projects', () => {
+describe('pages under a project forward into its card on home', () => {
 	it('opens a doc or task from its old page in the card reader', async () => {
 		const doc = await location(
 			loadDocumentPage as never,
@@ -94,13 +94,13 @@ describe('pages under a project forward into its card on /projects', () => {
 				document_id: ITEM_ID
 			})
 		);
-		expect(doc).toMatchObject({ status: 307, location: `/projects?open=document:${ITEM_ID}` });
+		expect(doc).toMatchObject({ status: 307, location: `/?open=document:${ITEM_ID}` });
 
 		const task = await location(
 			loadTaskPage as never,
 			event(`/projects/${PROJECT_ID}/tasks/${ITEM_ID}`, { id: PROJECT_ID, task_id: ITEM_ID })
 		);
-		expect(task).toMatchObject({ status: 307, location: `/projects?open=task:${ITEM_ID}` });
+		expect(task).toMatchObject({ status: 307, location: `/?open=task:${ITEM_ID}` });
 	});
 
 	it('sends logged-out visitors to sign in first', async () => {
@@ -127,7 +127,7 @@ describe('pages under a project forward into its card on /projects', () => {
 		);
 		expect(result).toMatchObject({
 			status: 307,
-			location: `/projects?open=project:${PROJECT_ID}&tool=organize&with=${OTHER_ID}&ref=document:${ITEM_ID}&history=1`
+			location: `/?open=project:${PROJECT_ID}&tool=organize&with=${OTHER_ID}&ref=document:${ITEM_ID}&history=1`
 		});
 	});
 
@@ -136,7 +136,7 @@ describe('pages under a project forward into its card on /projects', () => {
 			loadOrganize as never,
 			event(`/projects/${PROJECT_ID}/organize`, { id: PROJECT_ID }, { merged: OTHER_ID })
 		);
-		expect(result.location).toBe(`/projects?open=project:${OTHER_ID}&tool=organize`);
+		expect(result.location).toBe(`/?open=project:${OTHER_ID}&tool=organize`);
 	});
 
 	it("opens a consolidation run (the chat's review link) in its own project's card", async () => {
@@ -151,7 +151,7 @@ describe('pages under a project forward into its card on /projects', () => {
 		);
 		expect(result).toMatchObject({
 			status: 307,
-			location: `/projects?open=project:${OTHER_ID}&tool=consolidate&run=${ITEM_ID}`
+			location: `/?open=project:${OTHER_ID}&tool=consolidate&run=${ITEM_ID}`
 		});
 	});
 });

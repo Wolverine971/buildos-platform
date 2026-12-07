@@ -60,9 +60,9 @@ it('pauses offscreen and in a hidden tab, then resumes the walkthrough on return
 	render(HomepageV2);
 	const tour = screen.getByRole('region', { name: TOUR });
 	const today = screen.getByRole('button', { name: /^1?\s*Today$/ });
-	const workspace = screen.getByRole('button', { name: /^2?\s*Workspace$/ });
-	// The Today step is two beats: 2.6s, then the click into the workspace at 1.9s.
-	const playTodayStep = () => vi.advanceTimersByTimeAsync(4600);
+	const projects = screen.getByRole('button', { name: /^2?\s*Projects$/ });
+	// The Today step is two beats: 3.2s on the day, then 1.9s on to the projects.
+	const playTodayStep = () => vi.advanceTimersByTimeAsync(5100);
 
 	intersect(tour);
 	intersect(tour, 0.1);
@@ -76,7 +76,7 @@ it('pauses offscreen and in a hidden tab, then resumes the walkthrough on return
 	visibility.mockReturnValue('visible');
 	await fireEvent(document, new Event('visibilitychange'));
 	await playTodayStep();
-	expect(workspace).toHaveAttribute('aria-current', 'step');
+	expect(projects).toHaveAttribute('aria-current', 'step');
 });
 
 it('jumps to a picked step and stays there', async () => {

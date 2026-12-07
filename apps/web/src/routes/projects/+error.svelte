@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/projects/+error.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -49,7 +50,7 @@
 	}
 
 	function handleGoToWorkspace() {
-		window.location.href = '/projects';
+		window.location.href = APP_HOME_PATH;
 	}
 
 	function handleLogIn() {
@@ -109,7 +110,7 @@
 						</Button>
 					{:else if status === 404}
 						<Button variant="primary" size="md" onclick={handleGoToWorkspace}>
-							Back to Workspace
+							Back to home
 						</Button>
 					{:else}
 						<Button variant="primary" size="md" onclick={handleRetry}>

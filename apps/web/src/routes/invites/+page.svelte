@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/invites/+page.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { untrack } from 'svelte';
 	import { goto, invalidate } from '$app/navigation';
 	import { toastService } from '$lib/stores/toast.store';
@@ -196,7 +197,7 @@
 				</div>
 				<div class="mt-4 pt-3 border-t border-border">
 					<a
-						href="/projects"
+						href={APP_HOME_PATH}
 						class="inline-flex items-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-accent-foreground shadow-ink pressable transition-colors hover:bg-accent/90"
 					>
 						Go to projects
@@ -216,7 +217,7 @@
 					You're all caught up. New and recently declined invitations will show up here.
 				</p>
 				<a
-					href="/projects"
+					href={APP_HOME_PATH}
 					class="mt-4 inline-flex items-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-accent-foreground shadow-ink pressable transition-colors hover:bg-accent/90"
 				>
 					Browse projects

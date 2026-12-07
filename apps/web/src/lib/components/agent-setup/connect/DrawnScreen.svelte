@@ -184,7 +184,7 @@
 			{:else if draw.scene === 'bos-profile'}
 				<div class="row mb">
 					<span class="logo">Build<b>OS</b></span><span class="gry small"
-						>Today · Workspace · <span class="hot pad">Your name ▾</span></span
+						>History · Knowledge · <span class="hot pad">Your name ▾</span></span
 					>
 				</div>
 				<div class="bosrow">

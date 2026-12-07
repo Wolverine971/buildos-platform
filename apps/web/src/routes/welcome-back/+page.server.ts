@@ -1,4 +1,5 @@
 // apps/web/src/routes/welcome-back/+page.server.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
@@ -15,7 +16,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		);
 	}
 
-	const continueUrl = new URL('/projects', url.origin);
+	const continueUrl = new URL(APP_HOME_PATH, url.origin);
 	for (const [key, value] of url.searchParams.entries()) {
 		continueUrl.searchParams.set(key, value);
 	}

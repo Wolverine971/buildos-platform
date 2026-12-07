@@ -46,7 +46,7 @@ export function resolveChangesSince(cookies: Cookies, now: Date, timezone?: stri
 		cookieInstant(cookies.get(TODAY_CHANGES_SINCE_COOKIE)) ??
 		cookieInstant(cookies.get(TODAY_LAST_VISIT_COOKIE)) ??
 		new Date(now.getTime() - DEFAULT_CHANGES_WINDOW_MS).toISOString();
-	const options = { path: '/projects', httpOnly: true, sameSite: 'lax' as const };
+	const options = { path: '/', httpOnly: true, sameSite: 'lax' as const };
 	cookies.set(TODAY_CHANGES_SINCE_COOKIE, anchor, { ...options, maxAge: CHANGES_SINCE_SECONDS });
 	cookies.set(TODAY_LAST_VISIT_COOKIE, now.toISOString(), {
 		...options,

@@ -1,7 +1,7 @@
 {
 	"buildos-agents": {
-		"src": "/integrations/screens/buildos-agents.webp?v=20261203",
-		"capturedAt": "2026-12-03",
+		"src": "/integrations/screens/buildos-agents.webp?v=20261207",
+		"capturedAt": "2026-12-07",
 		"page": "https://build-os.com/profile?tab=people",
 		"width": 1400,
 		"height": 338,
@@ -13,21 +13,21 @@
 		}
 	},
 	"buildos-approve": {
-		"src": "/integrations/screens/buildos-approve.webp?v=20261203",
-		"capturedAt": "2026-12-03",
+		"src": "/integrations/screens/buildos-approve.webp?v=20261207",
+		"capturedAt": "2026-12-07",
 		"page": "https://build-os.com/oauth/authorize",
 		"width": 1400,
-		"height": 634,
+		"height": 665,
 		"hot": {
 			"x": 0.05,
-			"y": 0.3285,
+			"y": 0.3079,
 			"w": 0.8237,
-			"h": 0.3314
+			"h": 0.3706
 		}
 	},
 	"buildos-key-form": {
-		"src": "/integrations/screens/buildos-key-form.webp?v=20261203",
-		"capturedAt": "2026-12-03",
+		"src": "/integrations/screens/buildos-key-form.webp?v=20261207",
+		"capturedAt": "2026-12-07",
 		"page": "https://build-os.com/profile?tab=people",
 		"width": 1344,
 		"height": 1376,
@@ -39,8 +39,8 @@
 		}
 	},
 	"buildos-people": {
-		"src": "/integrations/screens/buildos-people.webp?v=20261203",
-		"capturedAt": "2026-12-03",
+		"src": "/integrations/screens/buildos-people.webp?v=20261207",
+		"capturedAt": "2026-12-07",
 		"page": "https://build-os.com/profile?tab=people",
 		"width": 1400,
 		"height": 775,

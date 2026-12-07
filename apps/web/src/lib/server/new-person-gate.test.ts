@@ -38,7 +38,7 @@ function fakeSupabase(ownedChatId: string | null = null) {
 
 function gate(
 	user: { id: string; onboarding_completed_at?: string | null },
-	url = 'https://example.test/projects',
+	url = 'https://example.test/',
 	cookies = fakeCookies(),
 	supabase: unknown = {}
 ) {
@@ -71,7 +71,7 @@ describe('the Workspace sends brand-new people to setup', () => {
 		await expect(
 			gate(
 				{ id: 'user-1', onboarding_completed_at: '2026-09-09' },
-				`https://example.test/projects?chat=${CHAT_ID}`,
+				`https://example.test/?chat=${CHAT_ID}`,
 				cookies,
 				supabase
 			)
@@ -94,9 +94,7 @@ describe('the Workspace sends brand-new people to setup', () => {
 			onboarding: 'true',
 			new_user: 'true'
 		});
-		await expect(
-			gate(NEW_USER, `https://example.test/projects?${launch}`)
-		).resolves.toBeUndefined();
+		await expect(gate(NEW_USER, `https://example.test/?${launch}`)).resolves.toBeUndefined();
 		expect(needsOnboarding).not.toHaveBeenCalled();
 	});
 
@@ -107,24 +105,22 @@ describe('the Workspace sends brand-new people to setup', () => {
 			skill: 'going_viral',
 			prompt: 'hi'
 		});
-		await gate(NEW_USER, `https://example.test/projects?${launch}`, cookies);
+		await gate(NEW_USER, `https://example.test/?${launch}`, cookies);
 		expect(cookies.set).toHaveBeenCalledWith(
 			CHAT_LAUNCH_GRACE_COOKIE,
 			'1',
-			expect.objectContaining({ path: '/projects', httpOnly: true, maxAge: 3600 })
+			expect.objectContaining({ path: '/', httpOnly: true, maxAge: 3600 })
 		);
 
 		// Navigation removes the launch params; the re-run sees a bare address plus the cookie.
-		await expect(
-			gate(NEW_USER, 'https://example.test/projects', cookies)
-		).resolves.toBeUndefined();
+		await expect(gate(NEW_USER, 'https://example.test/', cookies)).resolves.toBeUndefined();
 		expect(needsOnboarding).not.toHaveBeenCalled();
 	});
 
 	it('keeps a resumed chat through setup and URL cleanup', async () => {
 		const cookies = fakeCookies();
 		const supabase = fakeSupabase(CHAT_ID);
-		await gate(NEW_USER, `https://example.test/projects?chat=${CHAT_ID}`, cookies, supabase);
+		await gate(NEW_USER, `https://example.test/?chat=${CHAT_ID}`, cookies, supabase);
 		expect(supabase.from).toHaveBeenCalledWith('chat_sessions');
 		expect(supabase.query.eq).toHaveBeenCalledWith('id', CHAT_ID);
 		expect(supabase.query.eq).toHaveBeenCalledWith('user_id', 'user-1');
@@ -135,7 +131,7 @@ describe('the Workspace sends brand-new people to setup', () => {
 		);
 
 		await expect(
-			gate(NEW_USER, 'https://example.test/projects', cookies, supabase)
+			gate(NEW_USER, 'https://example.test/', cookies, supabase)
 		).resolves.toBeUndefined();
 		expect(needsOnboarding).not.toHaveBeenCalled();
 	});
@@ -144,7 +140,7 @@ describe('the Workspace sends brand-new people to setup', () => {
 		const cookies = fakeCookies();
 		const supabase = fakeSupabase('someone-elses-chat');
 		await expect(
-			gate(NEW_USER, `https://example.test/projects?chat=${CHAT_ID}`, cookies, supabase)
+			gate(NEW_USER, `https://example.test/?chat=${CHAT_ID}`, cookies, supabase)
 		).rejects.toMatchObject({ status: 303, location: '/onboarding' });
 		expect(supabase.query.maybeSingle).toHaveBeenCalledOnce();
 		expect(cookies.set).not.toHaveBeenCalled();
@@ -153,10 +149,10 @@ describe('the Workspace sends brand-new people to setup', () => {
 	it('only looks up the chat when a `?chat=` link is present and no grace is running', async () => {
 		needsOnboarding.mockResolvedValue(false);
 		const supabase = fakeSupabase(CHAT_ID);
-		await gate(NEW_USER, 'https://example.test/projects', fakeCookies(), supabase);
+		await gate(NEW_USER, 'https://example.test/', fakeCookies(), supabase);
 		await gate(
 			NEW_USER,
-			`https://example.test/projects?chat=${CHAT_ID}`,
+			`https://example.test/?chat=${CHAT_ID}`,
 			fakeCookies({ [CHAT_LAUNCH_GRACE_COOKIE]: '1' }),
 			supabase
 		);
@@ -164,8 +160,8 @@ describe('the Workspace sends brand-new people to setup', () => {
 	});
 
 	it('still sends a new person to setup when the launch has nothing to open', async () => {
-		await expect(
-			gate(NEW_USER, 'https://example.test/projects?open=agent-chat')
-		).rejects.toMatchObject({ status: 303, location: '/onboarding' });
+		await expect(gate(NEW_USER, 'https://example.test/?open=agent-chat')).rejects.toMatchObject(
+			{ status: 303, location: '/onboarding' }
+		);
 	});
 });

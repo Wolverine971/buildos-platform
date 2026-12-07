@@ -1,10 +1,11 @@
 <!-- apps/web/src/lib/components/workspace/FindRow.svelte -->
 <!--
 	One Workspace search result: kind icon, title, where it lives, and the words that matched
-	inside its text. It is a real link (/projects?open=kind:id), so ⌘-click and copy work;
+	inside its text. It is a real link (/?open=kind:id), so ⌘-click and copy work;
 	a plain click hands the item to `onOpen` so the page can open it in place.
 -->
 <script lang="ts">
+	import { appHomeHref } from '$lib/config/app-home';
 	import {
 		Circle,
 		CircleCheck,
@@ -90,7 +91,7 @@
 </script>
 
 <a
-	href={resolve(`/projects?open=${openParam(item)}`)}
+	href={appHomeHref(`open=${openParam(item)}`)}
 	class={['row', { active }]}
 	data-find-row={`${item.kind}:${item.id}`}
 	aria-current={active ? 'true' : undefined}

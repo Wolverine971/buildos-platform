@@ -211,7 +211,7 @@ describe('onboarding entry and resume', () => {
 		expect(result.joinedProject).toBeNull();
 		expect(result.savedProjectId).toBe('project-1');
 	});
-	it('routes an already completed session to Today before loading projects', async () => {
+	it('routes an already completed session home before loading projects', async () => {
 		await expect(
 			load({
 				locals: {
@@ -222,7 +222,7 @@ describe('onboarding entry and resume', () => {
 				depends: vi.fn(),
 				url: new URL('https://example.test/onboarding')
 			} as any)
-		).rejects.toMatchObject({ status: 303, location: '/projects' });
+		).rejects.toMatchObject({ status: 303, location: '/' });
 		expect(ensureActor).not.toHaveBeenCalled();
 	});
 	it.each([

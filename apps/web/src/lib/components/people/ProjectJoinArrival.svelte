@@ -20,7 +20,7 @@
 		projectId: string;
 		projectName: string;
 		isAuthenticated: boolean;
-		/** Shown in the project's card on /projects, where the address is `/projects?…`. */
+		/** Shown in the project's card on home, where the address is `/?…`. */
 		inCard?: boolean;
 	} = $props();
 

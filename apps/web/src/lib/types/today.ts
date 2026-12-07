@@ -142,7 +142,7 @@ export type TodayCalendarSource = GoogleCalendarSourceSummary & {
 	emailAddress: string;
 };
 
-/** The whole day, as the Workspace page streams it to the Today section of its sidebar. */
+/** The whole day, as the home screen streams it to the Today section of its sidebar. */
 export interface WorkspaceTodayData {
 	feed: TodayFeed;
 	attention: TodayAttention;

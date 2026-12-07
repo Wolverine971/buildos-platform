@@ -554,18 +554,8 @@ const handleSupabase: Handle = async ({ event, resolve }) => {
 		if (!event.locals.user.is_admin) throw redirect(303, APP_HOME_PATH);
 	}
 
-	// Keep the public homepage out of the authenticated app bundle and data path.
-	// Preserve auth/toast query parameters when old links still land on `/`.
-	// Signed-in users land on the Workspace (APP_HOME_PATH), which owns the onboarding
-	// decision (sendNewPersonToSetup): users with no projects go into the flow, while older
-	// accounts that have projects but a null onboarding_completed_at stay out of it.
-	if (
-		pathname === '/' &&
-		event.locals.user &&
-		(event.request.method === 'GET' || event.request.method === 'HEAD')
-	) {
-		throw redirect(303, `${APP_HOME_PATH}${event.url.search}`);
-	}
+	// The bare address is home for both audiences: the app when signed in, the marketing
+	// page when not (src/routes/+page.server.ts decides; +page.ts keeps their code apart).
 
 	const mutationGuardEnabled =
 		CONSUMPTION_BILLING_GUARD_ENABLED &&

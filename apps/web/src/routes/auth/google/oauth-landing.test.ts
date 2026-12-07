@@ -37,7 +37,7 @@ it('lands a completed legacy Gmail sign-in on a validated local page', async () 
 	};
 	await expect(
 		gmailCallback({ url, request: new Request(url), locals: { supabase } } as any)
-	).rejects.toMatchObject({ location: '/projects?auth_success=true' });
+	).rejects.toMatchObject({ location: '/?auth_success=true' });
 });
 
 function callbackEvent(path: string) {
@@ -65,28 +65,28 @@ describe('Google OAuth sign-in landing', () => {
 
 	// Home is /projects for every sign-in path. The OAuth state's own redirect (a Try in BuildOS
 	// launch, an invite) still wins inside the handler; successPath is only the fallback.
-	it('lands Google sign-in on Today when no redirect rides the state', async () => {
+	it('lands Google sign-in on home when no redirect rides the state', async () => {
 		await loginCallback(callbackEvent('/auth/google/login-callback'));
 
 		expect(handleCallbackMock).toHaveBeenCalledWith(
 			expect.any(URL),
 			expect.objectContaining({
 				redirectPath: '/auth/login',
-				successPath: '/projects',
+				successPath: '/',
 				isRegistration: false,
 				legalAcceptanceToken: 'legal-token'
 			})
 		);
 	});
 
-	it('lands Google sign-up on Today too (Today routes a new account into onboarding)', async () => {
+	it('lands Google sign-up on home too (home routes a new account into onboarding)', async () => {
 		await registerCallback(callbackEvent('/auth/google/register-callback'));
 
 		expect(handleCallbackMock).toHaveBeenCalledWith(
 			expect.any(URL),
 			expect.objectContaining({
 				redirectPath: '/auth/register',
-				successPath: '/projects',
+				successPath: '/',
 				isRegistration: true,
 				legalAcceptanceToken: 'legal-token'
 			})

@@ -6,15 +6,17 @@
  *
  * Launch: opening the installed app used to show a black screen until the server had
  * built the whole home page (~1.5–3 s on a phone). The worker now answers app launches
- * from the device: the saved home screen (the Workspace) when it is from today, otherwise
- * a softly fading Brain Bolt. Either one swaps to the live page as soon as it arrives.
+ * from the device: the saved home screen when it is from today, otherwise a softly fading
+ * Brain Bolt. Either one swaps to the live page as soon as it arrives.
  *
- * Home was the Today page until 2026-12-06; it is the Workspace (/projects) now. Apps
- * installed before that still open `/today?source=pwa`, so that address stays a launch.
+ * Home is the bare address: the app for a signed-in person, the marketing page for anyone
+ * else (the server marks the app with the `x-buildos-home: app` header). Home was `/today`
+ * until 2026-12-06 and `/projects` for a day after; apps installed back then still open
+ * those addresses with `?source=pwa`, so they stay launches.
  */
 
 // Service Worker version - increment to force update
-const SW_VERSION = '1.4.0';
+const SW_VERSION = '1.5.0';
 
 // ---------------------------------------------------------------------------
 // Launch screen + saved home screen
@@ -28,11 +30,16 @@ const SNAPSHOT_TAKEN_AT_HEADER = 'x-buildos-snapshot-at';
 const SNAPSHOT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const LAUNCH_ICON_PATH = '/launch/brain-bolt.webp';
 // Keep in sync with APP_HOME_PATH in $lib/config/app-home.ts.
-const HOME_PATH = '/projects';
+const HOME_PATH = '/';
+// Keep in sync with APP_ENTRY_PATH: "open the app" for someone who may be signed out. It
+// forwards a signed-in person home and sends anyone else to sign in.
+const ENTRY_PATH = '/projects';
 // Start addresses baked into apps installed before home moved. They launch like HOME_PATH.
-const OLD_START_PATHS = ['/today'];
-// The manifest start_url is `/projects?source=pwa`, so a launch is never confused with an
-// ordinary visit to the Workspace.
+const OLD_START_PATHS = ['/today', '/projects'];
+// Set by the server on the signed-in home page only (src/routes/+page.server.ts).
+const APP_HOME_HEADER = 'x-buildos-home';
+// The manifest start_url is `/?source=pwa`, so a launch is never confused with an ordinary
+// visit to home.
 const LAUNCH_SOURCE_PARAM = 'source';
 const LAUNCH_SOURCE_VALUE = 'pwa';
 // mode-watcher's storage key; the launch pages resolve light/dark exactly like it does.
@@ -41,11 +48,8 @@ const MODE_STORAGE_KEY = 'mode-watcher-mode';
 /**
  * Which launch behavior a top-level navigation gets.
  * - 'app-launch': the home-screen icon (start_url). Saved home screen or Brain Bolt.
- * - 'home': a plain visit to `/`. Signed-in users (a saved screen exists) get the Brain
- *   Bolt and go straight to the Workspace, skipping the server's `/` → home redirect.
- *   Signed-out visitors get the normal homepage.
- * - 'app-home': any other Workspace load. Passed through, saved for the next launch, and
- *   answered from the saved screen when the phone is offline.
+ * - 'app-home': any other load of home. Passed through. When it is the app it is saved for
+ *   the next launch, and answered from the saved screen when the phone is offline.
  */
 function classifyNavigation(url) {
 	if (url.origin !== self.location.origin) return null;
@@ -55,17 +59,22 @@ function classifyNavigation(url) {
 	) {
 		return 'app-launch';
 	}
-	if (url.pathname === '/' && url.search === '') return 'home';
 	if (url.pathname === HOME_PATH) return 'app-home';
 	return null;
 }
 
-/** Home's URL with the launch marker removed and every other parameter kept. */
-function launchTarget(url) {
+/**
+ * Where a launch goes: the launch marker removed, every other parameter kept. With a saved
+ * screen the person was signed in last time, so it is home itself. Without one they may be
+ * signed out, and home would show them the marketing page; the entry address asks them to
+ * sign in instead (and forwards straight home when they already are).
+ */
+function launchTarget(url, hasSnapshot = true) {
 	const params = new URLSearchParams(url.search);
 	params.delete(LAUNCH_SOURCE_PARAM);
 	const search = params.toString();
-	return search ? `${HOME_PATH}?${search}` : HOME_PATH;
+	const path = hasSnapshot ? HOME_PATH : ENTRY_PATH;
+	return search ? `${path}?${search}` : path;
 }
 
 function isSameLocalDay(a, b) {
@@ -98,13 +107,21 @@ function isRedirectResponse(response) {
 	return response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400);
 }
 
-function shouldSaveSnapshot(url, response) {
+function isHtmlPage(response) {
 	return (
-		url.search === '' &&
 		response.status === 200 &&
 		response.type === 'basic' &&
 		(response.headers.get('content-type') || '').includes('text/html')
 	);
+}
+
+/** The signed-in app, as opposed to the marketing page the same address shows signed out. */
+function isAppHomeResponse(response) {
+	return isHtmlPage(response) && response.headers.get(APP_HOME_HEADER) === 'app';
+}
+
+function shouldSaveSnapshot(url, response) {
+	return url.search === '' && isAppHomeResponse(response);
 }
 
 const STYLESHEET_LINK_PATTERN = /<link\b[^>]*\brel=["']?stylesheet["']?[^>]*>/gi;
@@ -242,8 +259,8 @@ function htmlResponse(body) {
 }
 
 async function handleAppLaunch(url, now = Date.now()) {
-	const target = launchTarget(url);
 	const snapshot = await readSnapshot(now);
+	const target = launchTarget(url, Boolean(snapshot));
 	if (snapshot && target === HOME_PATH && isSameLocalDay(snapshot.takenAt, now)) {
 		const html = await snapshot.response.text();
 		return htmlResponse(
@@ -251,12 +268,6 @@ async function handleAppLaunch(url, now = Date.now()) {
 		);
 	}
 	return htmlResponse(renderLaunchScreen({ mode: 'refresh', target }));
-}
-
-async function handleHome(request, now = Date.now()) {
-	const snapshot = await readSnapshot(now);
-	if (!snapshot) return fetch(request);
-	return htmlResponse(renderLaunchScreen({ mode: 'refresh', target: HOME_PATH }));
 }
 
 async function handleHomeNavigation(event, url) {
@@ -282,8 +293,12 @@ async function handleHomeNavigation(event, url) {
 				console.warn('[ServiceWorker] Could not save the home screen:', error)
 			)
 		);
-	} else if (isRedirectResponse(response)) {
-		// Home redirects when the session is gone (→ sign in): forget the saved screen.
+	} else if (
+		isRedirectResponse(response) ||
+		(isHtmlPage(response) && !isAppHomeResponse(response))
+	) {
+		// Home redirected (→ setup or sign in) or showed the marketing page: nobody is signed
+		// in any more, so forget the saved screen.
 		event.waitUntil(clearSnapshot().catch(() => undefined));
 	}
 	return response;
@@ -331,8 +346,6 @@ self.addEventListener('fetch', (event) => {
 	const kind = classifyNavigation(url);
 	if (kind === 'app-launch') {
 		event.respondWith(handleAppLaunch(url).catch(() => fetch(request)));
-	} else if (kind === 'home') {
-		event.respondWith(handleHome(request).catch(() => fetch(request)));
 	} else if (kind === 'app-home') {
 		event.respondWith(handleHomeNavigation(event, url));
 	}
@@ -348,7 +361,6 @@ self.__buildosLaunch = {
 	renderLaunchScreen,
 	renderSnapshot,
 	handleAppLaunch,
-	handleHome,
 	handleHomeNavigation,
 	saveSnapshot,
 	readSnapshot

@@ -1,6 +1,7 @@
 <!-- apps/web/src/lib/components/project/workspace/ProjectWorkspaceOptionsMenu.svelte -->
 <!-- Project-level controls restored from the original project workspace. -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import { goto, invalidateAll, replaceState } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -202,7 +203,7 @@
 			await deleteProject(project.id);
 			toastService.success('Moved to Trash. Restore it from Projects within 30 days.');
 			showDeleteProjectModal = false;
-			await goto('/projects');
+			await goto(APP_HOME_PATH);
 		} catch (error) {
 			deleteProjectError =
 				error instanceof Error ? error.message : 'Failed to delete project';
@@ -399,7 +400,7 @@
 			}}
 			onDeleted={() => {
 				showProjectEditModal = false;
-				void goto('/projects');
+				void goto(APP_HOME_PATH);
 			}}
 			onHandOff={canOpenCollaboration ? openHandOff : undefined}
 		/>
@@ -427,7 +428,7 @@
 			projectId={project.id}
 			projectName={project.name || 'Project'}
 			canManageMembers={canAdmin}
-			onLeftProject={() => void goto('/projects')}
+			onLeftProject={() => void goto(APP_HOME_PATH)}
 			onMembersChanged={() => void ensureNotificationSettingsLoaded(true)}
 			onOwnershipChanged={() => void invalidateAll()}
 			onClose={() => (showCollaborationModal = false)}

@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/+layout.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import '../app.css';
 	import '$lib/styles/pwa.css';
@@ -359,8 +360,8 @@
 	let needsOnboarding = $derived(Boolean(user && !completedOnboarding));
 	let showOnboardingModal = $derived.by(() => {
 		if (!needsOnboarding) return false;
-		// Projects is the home surface (the dashboard folded into it, 2026-10-01).
-		const isHome = page?.url?.pathname === '/projects';
+		// Home is the app at the bare address (only reached here when signed in).
+		const isHome = page?.url?.pathname === APP_HOME_PATH;
 		if (!isHome) return false;
 		return forceOnboardingActive || (onboardingProgress < 25 && !checkModalDismissed());
 	});

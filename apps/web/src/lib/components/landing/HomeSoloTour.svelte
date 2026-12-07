@@ -1,12 +1,12 @@
 <!-- apps/web/src/lib/components/landing/HomeSoloTour.svelte -->
 <!--
   The hero walkthrough: one person using BuildOS on their own, as a click-through of real
-  screens. Today page, into the workspace, open a project, ask what's going on, get the answer,
-  ask for a change, see it land. A pointer moves to what gets clicked, and each screen grows
-  out of the spot that was clicked, the way the app zooms.
-  The screens are screenshots of the real app components with sample data, captured from
-  /design-system/home-shots/tour (?frame=…, ?phone=1), light and dark, to static/home/tour.
-  Click targets come from that capture (targets.json), as fractions of the frame.
+  screens. Home with the day open, the projects beside it, open a project, ask what's going
+  on, get the answer, ask for a change, see it land. A pointer moves to what gets clicked, and
+  each screen grows out of the spot that was clicked, the way the app zooms.
+  The screens are screenshots of the real app with sample data, captured from
+  /design-system/home-shots/tour (?frame=…, ?phone=1), light and dark, to static/home/tour by
+  `node apps/web/scripts/home-tour-shots.mjs`, which also prints the click targets below.
   It plays while on screen, pauses offscreen and in a hidden tab, and stops for good once
   someone picks a step. Reduced motion shows each screen without the pointer or zoom.
 -->
@@ -22,21 +22,24 @@
 	};
 	let { onStepChange }: Props = $props();
 
-	/** Where each frame's click target sits, as fractions of the frame (from targets.json). */
+	/**
+	 * Where each frame's click target sits, as fractions of the frame (printed by
+	 * scripts/home-tour-shots.mjs). A laptop shows the day and the projects at once, so its
+	 * `today` screen has nothing to click; a phone taps "Projects" on the switch.
+	 */
 	const TARGETS: Record<'desktop' | 'phone', Partial<Record<FrameName, Box>>> = {
 		desktop: {
-			today: { x: 0.203, y: 0.0175, w: 0.0949, h: 0.045 },
-			workspace: { x: 0.0187, y: 0.2433, w: 0.0818, h: 0.1325 },
-			project: { x: 0.7629, y: 0.2142, w: 0.0281, h: 0.045 },
+			workspace: { x: 0.0906, y: 0.3283, w: 0.0822, h: 0.1325 },
+			project: { x: 0.7504, y: 0.2342, w: 0.0281, h: 0.045 },
 			ask: { x: 0.2, y: 0.8517, w: 0.6, h: 0.1167 },
-			changed: { x: 0.0458, y: 0.55, w: 0.1964, h: 0.0761 }
+			changed: { x: 0.0583, y: 0.57, w: 0.1964, h: 0.0761 }
 		},
 		phone: {
-			today: { x: 0.8872, y: 0.0194, w: 0.0923, h: 0.05 },
-			workspace: { x: 0.041, y: 0.2889, w: 0.2218, h: 0.15 },
-			project: { x: 0.8231, y: 0.2069, w: 0.1128, h: 0.0611 },
+			today: { x: 0.4439, y: 0.2917, w: 0.2196, h: 0.0611 },
+			workspace: { x: 0.041, y: 0.3778, w: 0.2218, h: 0.15 },
+			project: { x: 0.8231, y: 0.2181, w: 0.1128, h: 0.0611 },
 			ask: { x: 0.0462, y: 0.8472, w: 0.9077, h: 0.1333 },
-			changed: { x: 0.0872, y: 0.7028, w: 0.6462, h: 0.0837 }
+			changed: { x: 0.0872, y: 0.7139, w: 0.6462, h: 0.0837 }
 		}
 	};
 
@@ -56,14 +59,19 @@
 			beats: [
 				{
 					frame: 'today',
-					say: 'Your day starts on Today: what is due and what moved.',
-					ms: 2600
+					say: 'Open BuildOS and your day is right there: what happened, what is next.',
+					ms: 3200
 				},
-				{ frame: 'today', say: 'Open your workspace.', click: true, ms: 1900 }
+				{
+					frame: 'today',
+					say: 'Your projects are on the same screen.',
+					click: true,
+					ms: 1900
+				}
 			]
 		},
 		{
-			label: 'Workspace',
+			label: 'Projects',
 			beats: [
 				{
 					frame: 'workspace',
@@ -109,15 +117,15 @@
 	const FRAMES: FrameName[] = ['today', 'workspace', 'project', 'ask', 'change', 'changed'];
 
 	/**
-	 * How each screen arrives, the way the app moves: Today to Workspace is a page change, a
-	 * project grows out of its tile, the chat opens over the project like its window does
+	 * How each screen arrives, the way the app moves: the day folds away to leave the projects
+	 * (the same screen, so it just fades), a project grows out of its tile, the chat opens over the project like its window does
 	 * (a sheet from the bottom on phones), a new chat turn swaps in place, and closing the chat
 	 * drops back to the project.
 	 */
-	type Move = 'fade' | 'page' | 'zoom' | 'open' | 'swap' | 'close';
+	type Move = 'fade' | 'zoom' | 'open' | 'swap' | 'close';
 	const MOVE_INTO: Record<FrameName, Move> = {
 		today: 'fade',
-		workspace: 'page',
+		workspace: 'fade',
 		project: 'zoom',
 		ask: 'open',
 		change: 'swap',
@@ -261,8 +269,8 @@
 	};
 
 	const ALT: Record<FrameName, string> = {
-		today: 'The BuildOS Today page, with a note about [your project] and the link to your workspace.',
-		workspace: 'Your BuildOS workspace: a grid of your projects, some shared and some private.',
+		today: 'BuildOS when you open it: today as one timeline (what already happened, a line for now, where to start, what is coming up) next to your projects.',
+		workspace: 'Your projects in BuildOS as a grid of tiles, some shared and some private.',
 		project: '[your project] open in BuildOS: its tasks, docs and goals.',
 		ask: "The project's chat. You ask what is going on and what changed last; BuildOS answers with who changed what.",
 		change: 'You ask BuildOS to move the photographer task to Friday and plan launch week. It makes the change and lists what changed.',
@@ -476,10 +484,6 @@
 
 	.in-fade {
 		animation: tour-fade 380ms ease-out both;
-	}
-	/* A new page: a quick swap, like following a link. */
-	.in-page {
-		animation: tour-fade 160ms ease-out both;
 	}
 	/* The project grows out of the tile that was clicked, like the workspace zoom. */
 	.in-zoom {

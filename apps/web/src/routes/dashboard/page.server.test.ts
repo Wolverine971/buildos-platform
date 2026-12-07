@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 describe('dashboard route', () => {
-	it('sends visitors home to Today, keeping the query string', async () => {
+	it('sends visitors to the sign-in-checked entry address, keeping the query string', async () => {
 		const { load } = await import('./+page.server');
 
 		await expect(

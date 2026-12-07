@@ -192,7 +192,7 @@ describe('Auth invite flow', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
 
 		await waitFor(() => {
-			expect(gotoMock).toHaveBeenCalledWith('/projects', { invalidateAll: true });
+			expect(gotoMock).toHaveBeenCalledWith('/', { invalidateAll: true });
 		});
 	});
 
@@ -299,7 +299,7 @@ describe('Auth invite flow', () => {
 
 		// Home is /projects; it sends a brand-new account on into onboarding.
 		await waitFor(() => {
-			expect(gotoMock).toHaveBeenCalledWith('/projects', { invalidateAll: true });
+			expect(gotoMock).toHaveBeenCalledWith('/', { invalidateAll: true });
 		});
 	});
 

@@ -1,8 +1,9 @@
 <!-- apps/web/src/lib/components/dashboard/TodayWindows.svelte -->
 <!--
-  The windows the Today section opens: today's brief, the chat about that brief, and the
-  overdue sorter. The Workspace page mounts this once and calls it; the section itself only
-  draws the lines you click. Each window loads on first use (and warms up when the page is idle).
+  The windows the Today section opens: today's brief, the chat about that brief, the overdue
+  sorter, and the evening close-out. The home screen mounts this once and calls it; the section
+  itself only draws the lines you click. Each window loads on first use (and warms up when the
+  page is idle).
 -->
 <script lang="ts">
 	import { browser } from '$app/environment';
@@ -13,6 +14,8 @@
 	import { briefChatSessionStore } from '$lib/stores/briefChatSession.store';
 	import { trackLoopEvent } from '$lib/services/loop-telemetry';
 	import { toastService } from '$lib/stores/toast.store';
+	import type { TodayPick } from '$lib/components/today/today-picks';
+	import type { WorkspaceToday } from '$lib/components/workspace/workspace-today.svelte';
 
 	type IdleWindow = Window & {
 		requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number;
@@ -20,11 +23,17 @@
 	};
 
 	let {
+		today,
 		onchanged,
+		ontalk,
 		open = $bindable(false)
 	}: {
+		/** The day: the close-out reads its picks from it and saves its answers through it. */
+		today?: WorkspaceToday;
 		/** A window changed something (a task rescheduled, a chat that edited): re-read the page. */
 		onchanged?: () => Promise<void> | void;
+		/** The close-out's "anything else happen?" note, to hand to chat. */
+		ontalk?: (text: string) => void;
 		/** True while any of the windows is up (the page pauses pull-to-refresh). */
 		open?: boolean;
 	} = $props();
@@ -37,9 +46,15 @@
 	let briefChatSessionId = $state<string | null>(null);
 	let overdueOpen = $state(false);
 	let openingOverdue = false;
+	let TodayCloseOut = $state<any>(null);
+	// The picks are held from the moment the window opens: answering one must not reshuffle
+	// the list under the person's finger.
+	let closeOutPicks = $state.raw<TodayPick[] | null>(null);
+	let seenYou = $state<number | null>(null);
+	let seenAgents = $state<string[]>([]);
 
 	$effect(() => {
-		open = Boolean(brief) || Boolean(briefChatBrief) || overdueOpen;
+		open = Boolean(brief) || Boolean(briefChatBrief) || overdueOpen || closeOutPicks !== null;
 	});
 
 	async function loadDailyBriefModal() {
@@ -133,6 +148,31 @@
 		overdueOpen = false;
 		if (summary?.hasChanges) void onchanged?.();
 	}
+
+	/** The evening check: did today's top picks happen? */
+	export async function openCloseOut() {
+		if (!today || closeOutPicks !== null) return;
+		try {
+			TodayCloseOut ??= (await import('$lib/components/today/TodayCloseOut.svelte')).default;
+		} catch {
+			toastService.error('Could not open the close-out');
+			return;
+		}
+		closeOutPicks = today.closeOutPicks;
+		seenYou = null;
+		seenAgents = [];
+		trackLoopEvent('loop_surface_opened', 'today', { source_type: 'close_out' });
+		const seen = await today.loadSeenToday();
+		seenYou = seen.you;
+		seenAgents = seen.agents;
+	}
+
+	function talkCloseOut(text: string) {
+		// Saying what happened counts as closing out, even with nothing ticked.
+		today?.markClosedOut();
+		closeOutPicks = null;
+		ontalk?.(text);
+	}
 </script>
 
 {#if DailyBriefModal && brief}
@@ -156,4 +196,15 @@
 
 {#if OverdueTaskTriageModal && overdueOpen}
 	<OverdueTaskTriageModal isOpen={true} initialProjectId={null} onClose={closeOverdue} />
+{/if}
+
+{#if TodayCloseOut && today && closeOutPicks !== null}
+	<TodayCloseOut
+		picks={closeOutPicks}
+		{seenYou}
+		{seenAgents}
+		onApply={today.applyCloseOut}
+		onTalk={talkCloseOut}
+		onClose={() => (closeOutPicks = null)}
+	/>
 {/if}

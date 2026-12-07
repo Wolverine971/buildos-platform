@@ -198,8 +198,8 @@ try {
 	await shot('1-overview');
 
 	check(
-		'crumb back to Workspace',
-		await card.getByRole('button', { name: 'Workspace', exact: true }).isVisible()
+		'crumb back to Home',
+		await card.getByRole('button', { name: 'Home', exact: true }).isVisible()
 	);
 	// Phones drop the card's own buttons (the crumb collapses) so the name keeps its room.
 	const collapseShown = await card
@@ -222,7 +222,14 @@ try {
 		(await card.getByRole('button', { name: /Project options/ }).count()) > 0
 	);
 	check('status pill', (await card.locator('text=/Active|Planning/').count()) > 0);
-	for (const name of ['Overview', 'Structure', 'Knowledge base', 'Activity', 'Mentioned', 'Nested'])
+	for (const name of [
+		'Overview',
+		'Structure',
+		'Knowledge base',
+		'Activity',
+		'Mentioned',
+		'Nested'
+	])
 		check(
 			`tab ${name}`,
 			(await card.getByRole('tab', { name: new RegExp(name) }).count()) === 1
@@ -277,7 +284,10 @@ try {
 		'board hidden in outline view',
 		!(await card.locator('[aria-label="Task kanban board"]').isVisible())
 	);
-	check('outline shows the task', await card.getByText('Record the demo video').first().isVisible());
+	check(
+		'outline shows the task',
+		await card.getByText('Record the demo video').first().isVisible()
+	);
 
 	await card.getByText('Record the demo video').first().click();
 	await page.waitForURL(/open=task/, { timeout: 15000 }).catch(() => {});
@@ -354,14 +364,11 @@ try {
 			throw new Error(`old address landed on ${page.url()}`);
 		});
 	await page.waitForTimeout(800);
-	check(
-		'old address lands on /projects',
-		new URL(page.url()).pathname === '/projects',
-		page.url()
-	);
+	check('old address lands on /projects', new URL(page.url()).pathname === '/', page.url());
 	check(
 		'old ?view=work opens on Tasks',
-		(await card.getByRole('tab', { name: /Structure/ }).getAttribute('aria-selected')) === 'true'
+		(await card.getByRole('tab', { name: /Structure/ }).getAttribute('aria-selected')) ===
+			'true'
 	);
 	check('the link’s tab leaves the address', !page.url().includes('view='), page.url());
 	// Open the sub-project from here: the link's Tasks tab must not follow it.
@@ -451,11 +458,7 @@ try {
 		'the doc closes for it',
 		!(await page.getByText('One email, one post, one video.').first().isVisible())
 	);
-	check(
-		'Organize opens inside the card',
-		new URL(page.url()).pathname === '/projects',
-		page.url()
-	);
+	check('Organize opens inside the card', new URL(page.url()).pathname === '/', page.url());
 	await page.goBack();
 	await page.waitForTimeout(800);
 	check('Back closes Organize', !(await organizeHeading.isVisible()));

@@ -11,6 +11,7 @@
   grid: the chip takes whatever cell `class` gives it and the tray spans the full row beneath.
 -->
 <script lang="ts">
+	import { appHomeHref } from '$lib/config/app-home';
 	import { goto, invalidate } from '$app/navigation';
 	import { invalidateKeepingState } from '$lib/utils/invalidate-keeping-state';
 	import { CheckCircle2, UserPlus, XCircle } from '$lib/icons/lucide';
@@ -97,7 +98,7 @@
 				payload?.data?.projectId ?? payload?.data?.project_id ?? invite.project_id;
 			const targetHref = projectId
 				? `/projects/${projectId}?message=${encodeURIComponent('Invite accepted')}`
-				: `/projects?message=${encodeURIComponent('Invite accepted')}`;
+				: appHomeHref(`message=${encodeURIComponent('Invite accepted')}`);
 			void invalidate('app:invites');
 			await goto(targetHref);
 		} catch (error) {

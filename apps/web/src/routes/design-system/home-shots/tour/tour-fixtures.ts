@@ -1,6 +1,7 @@
 // apps/web/src/routes/design-system/home-shots/tour/tour-fixtures.ts
-// Sample data for the homepage tour harness: one person's workspace and the "[your project]"
-// project, before and after a chat moves the photographer task to Friday and plans launch week.
+// Sample data for the homepage tour harness: one person's home screen (their day and their
+// projects) and the "[your project]" project, before and after a chat moves the photographer
+// task to Friday and plans launch week.
 // Shaped like the app's own API answers so the real components draw it. Dates are relative to
 // now (weekday words only on screen), so the shots never look stale.
 
@@ -12,9 +13,10 @@ import type {
 	StructureItem
 } from '$lib/components/project/structure/structure-model';
 import type { ProjectTeamPayload } from '$lib/types/project-team';
-import type { TodayTask, WhatChangedFeed } from '$lib/types/today';
+import type { CalendarItem } from '$lib/types/calendar-items';
+import type { LooseItem, WorkspaceHome } from '$lib/components/workspace/workspace-model';
+import type { TodayTask, WhatChangedFeed, WorkspaceTodayData } from '$lib/types/today';
 import type { UserDashboardAnalytics } from '$lib/types/dashboard-analytics';
-import type { TodayPick } from '$lib/components/today/today-picks';
 
 export const PROJECT_ID = '00000000-0000-4000-8000-0000000005a1';
 export const PROJECT_NAME = '[your project]';
@@ -49,7 +51,7 @@ const dateOnly = (iso: string) => iso.slice(0, 10);
 
 export const FRIDAY = nextWeekday(5);
 
-// ---------- Workspace (the Projects page tiles) ----------
+// ---------- The project tiles on the home screen ----------
 
 const projectIds: Record<string, string> = {
 	'[your project]': PROJECT_ID,
@@ -634,69 +636,88 @@ export function teamPayload(stage: Stage): ProjectTeamPayload {
 	};
 }
 
-// ---------- Today ----------
+// ---------- Today (the top of the home screen's sidebar) ----------
 
-export const TODAY_PICKS: TodayPick[] = [
-	{
-		key: `task:${TASK_IDS.email}`,
-		kind: 'agent',
-		title: 'Review the launch email draft',
-		projectId: PROJECT_ID,
-		projectName: PROJECT_NAME,
-		why: 'Your Claude Code drafted it this morning. It is waiting for your review.',
-		task: {
-			id: TASK_IDS.email,
-			project_id: PROJECT_ID,
-			project_name: PROJECT_NAME,
-			title: 'Review the launch email draft',
-			description: null,
-			state_key: 'in_progress',
-			due_at: null,
-			start_at: null,
-			priority: null,
-			updated_at: ago(4 * HOUR),
-			bucket: 'new',
-			created_by_you: false
-		},
-		waiting: null
-	},
-	{
-		key: `task:${TASK_IDS.photographer}`,
-		kind: 'progress',
-		title: 'Book the launch photographer',
-		projectId: PROJECT_ID,
-		projectName: PROJECT_NAME,
-		why: 'You were in the middle of this.',
-		task: null,
-		waiting: null
-	}
-];
+/** The project that holds loose items; the screen calls that place "Unsorted". */
+export const LOOSE_PROJECT_ID = '00000000-0000-4000-8000-0000000005b0';
 
-export function whatChangedFeed(): WhatChangedFeed {
+/** A clock time on a day counted from today (local time), as an instant. */
+function at(hour: number, minute = 0, days = 0): string {
+	const date = new Date();
+	date.setDate(date.getDate() + days);
+	date.setHours(hour, minute, 0, 0);
+	return date.toISOString();
+}
+/** The last second of a day: how the app stores "due that day", with no clock time. */
+function endOfDay(days: number): string {
+	const date = new Date();
+	date.setDate(date.getDate() + days);
+	date.setHours(23, 59, 59, 0);
+	return date.toISOString();
+}
+/** YYYY-MM-DD on the local calendar. */
+function localDate(days = 0): string {
+	const date = new Date();
+	date.setDate(date.getDate() + days);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function calendarEvent(
+	id: string,
+	title: string,
+	start: string,
+	end: string,
+	projectName: string
+): CalendarItem {
+	return {
+		calendar_item_id: id,
+		item_type: 'event',
+		item_kind: 'event',
+		source_table: 'onto_events',
+		title,
+		start_at: start,
+		end_at: end,
+		all_day: false,
+		timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+		project_id: projectIds[projectName] ?? PROJECT_ID,
+		owner_entity_type: null,
+		owner_entity_id: null,
+		task_id: null,
+		event_id: id,
+		state_key: 'scheduled',
+		type_key: null,
+		props: null,
+		created_at: ago(3 * DAY),
+		updated_at: ago(3 * DAY)
+	} as CalendarItem;
+}
+
+/** What changed since the last visit: two agents this morning, a teammate last night. */
+function tourChanges(): WhatChangedFeed {
 	const entry = (
 		id: string,
 		entityId: string,
 		name: string,
 		actorKind: WhatChangedFeed['entries'][number]['actor_kind'],
 		actor: string,
-		at: number,
-		action: WhatChangedFeed['entries'][number]['action'] = 'updated'
-	) => ({
+		latestAt: string
+	): WhatChangedFeed['entries'][number] => ({
 		id,
 		project_id: PROJECT_ID,
 		project_name: PROJECT_NAME,
 		entity_type: 'task',
 		entity_id: entityId,
 		entity_name: name,
-		action,
+		action: 'updated',
 		change_source: null,
 		actor_kind: actorKind,
 		actor_label: actor,
 		occurrences: 1,
-		latest_at: ago(at)
+		latest_at: latestAt
 	});
 	return {
-		since: ago(20 * HOUR),
+		since: at(17, 0, -1),
 		entries: [
 			entry(
 				'wc-1',
@@ -704,7 +725,7 @@ export function whatChangedFeed(): WhatChangedFeed {
 				'Pricing page review',
 				'external_agent',
 				'Codex',
-				3 * HOUR
+				at(8, 40)
 			),
 			entry(
 				'wc-2',
@@ -712,17 +733,17 @@ export function whatChangedFeed(): WhatChangedFeed {
 				'Launch email',
 				'external_agent',
 				'Claude Code',
-				4 * HOUR
+				at(8, 5)
 			),
-			entry('wc-3', TASK_IDS.venue, 'Venue (Maya)', 'member', 'Maya', 5 * HOUR)
+			entry('wc-3', TASK_IDS.venue, 'Venue (Maya)', 'member', 'Maya', at(18, 20, -1))
 		],
 		totalLogCount: 3,
 		truncated: false
 	};
 }
 
-/** Today's "Due this week and new" list: tasks across the workspace, relative words only. */
-export function todayTasks(): TodayTask[] {
+/** Tasks on the day: one due today (Start here), one in progress, two due this week. */
+function tourTasks(): TodayTask[] {
 	const task = (
 		id: string,
 		projectName: string,
@@ -738,7 +759,7 @@ export function todayTasks(): TodayTask[] {
 		title,
 		description: null,
 		state_key: state,
-		due_at: dueInDays === null ? null : inDays(dueInDays),
+		due_at: dueInDays === null ? null : endOfDay(dueInDays),
 		start_at: null,
 		priority: null,
 		updated_at: ago(3 * HOUR),
@@ -749,12 +770,21 @@ export function todayTasks(): TodayTask[] {
 	});
 	return [
 		task(
-			TASK_IDS.photographer,
+			TASK_IDS.email,
 			PROJECT_NAME,
-			'Book the launch photographer',
-			'due_soon',
+			'Review the launch email draft',
+			'due_today',
 			'todo',
-			2
+			0,
+			false
+		),
+		task(
+			'00000000-0000-4000-8000-0000000076a1',
+			'[client work]',
+			'Send the monthly report',
+			'due_today',
+			'todo',
+			0
 		),
 		task(
 			TASK_IDS.landing,
@@ -765,26 +795,144 @@ export function todayTasks(): TodayTask[] {
 			null
 		),
 		task(
-			'00000000-0000-4000-8000-0000000076a1',
-			'[client work]',
-			'Send the monthly report',
+			TASK_IDS.photographer,
+			PROJECT_NAME,
+			'Book the launch photographer',
 			'due_soon',
 			'todo',
-			3
+			2
 		),
 		task(
 			'00000000-0000-4000-8000-0000000076a2',
 			'[another project]',
 			'Read beta-reader notes',
-			'new',
+			'due_soon',
 			'todo',
-			null,
-			false
+			1
 		)
 	];
 }
 
-/** The Workspace page's "Recent activity" under the tiles (no due dates: none are printed). */
+/**
+ * The whole day, as the home screen streams it to Today. Capture with the clock set to
+ * mid-morning (the capture script does): one meeting is over, two are still ahead.
+ */
+export function tourToday(): WorkspaceTodayData {
+	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const sunday = new Date();
+	sunday.setHours(0, 0, 0, 0);
+	sunday.setDate(sunday.getDate() - sunday.getDay());
+	const weekStart = -new Date().getDay();
+	const events = [
+		calendarEvent('ev-1', 'Weekly check-in', at(9, 0), at(9, 20), PROJECT_NAME),
+		calendarEvent('ev-2', 'Call the venue with Maya', at(11, 30), at(12, 0), PROJECT_NAME),
+		calendarEvent('ev-3', 'Client review', at(15, 0), at(15, 45), '[client work]'),
+		calendarEvent(
+			'ev-4',
+			'Photographer walkthrough',
+			at(10, 0, 1),
+			at(10, 45, 1),
+			PROJECT_NAME
+		),
+		calendarEvent('ev-5', 'Launch dry run', at(14, 0, 3), at(15, 0, 3), PROJECT_NAME)
+	];
+	return {
+		feed: {
+			date: localDate(),
+			timezone: zone,
+			dayStart: at(0, 0),
+			dayEnd: at(0, 0, 1),
+			events: events.slice(0, 3),
+			twoWeeks: {
+				start: localDate(weekStart),
+				startAt: sunday.toISOString(),
+				endAt: new Date(sunday.getTime() + 14 * DAY).toISOString(),
+				items: events
+			},
+			tasks: tourTasks(),
+			overdueCount: 0,
+			degradedSections: [],
+			projectNames: {
+				...Object.fromEntries(Object.entries(projectIds).map(([name, id]) => [id, name])),
+				[LOOSE_PROJECT_ID]: 'Workspace'
+			},
+			projects: []
+		},
+		attention: {
+			waiting: [
+				{
+					id: '00000000-0000-4000-8000-0000000077a1',
+					direction: 'on_them',
+					who: 'Jordan',
+					who_kind: 'person',
+					what: 'Sign-off on the pricing page',
+					project_id: PROJECT_ID,
+					project_name: PROJECT_NAME,
+					task_id: null,
+					since: localDate(-2)
+				}
+			],
+			repeated: []
+		},
+		briefChip: {
+			id: '00000000-0000-4000-8000-0000000078a1',
+			brief_date: localDate(),
+			priority_count: 3,
+			audio_ready: false
+		},
+		changes: tourChanges(),
+		changesSince: at(17, 0, -1),
+		calendarSources: [],
+		calendarConnected: true
+	};
+}
+
+/** Three loose items waiting in Unsorted. */
+export function tourLooseItems(): WorkspaceHome {
+	const item = (
+		id: string,
+		kind: LooseItem['kind'],
+		title: string,
+		excerpt: string | null
+	): LooseItem =>
+		({
+			id,
+			entity: kind === 'task' ? 'task' : 'document',
+			kind,
+			title,
+			excerpt,
+			created_at: ago(DAY),
+			updated_at: ago(5 * HOUR),
+			...(kind === 'task' ? { state_key: 'todo', due_at: null, start_at: null } : {})
+		}) as LooseItem;
+	return {
+		workspaceId: LOOSE_PROJECT_ID,
+		items: [
+			item(
+				'00000000-0000-4000-8000-0000000079a1',
+				'note',
+				'Idea: a waitlist page for the next launch',
+				'Collect emails before the date is set, then send one note when it is.'
+			),
+			item(
+				'00000000-0000-4000-8000-0000000079a2',
+				'task',
+				'Call the printer about flyers',
+				null
+			),
+			item(
+				'00000000-0000-4000-8000-0000000079a3',
+				'note',
+				'Notes from coffee with Sam',
+				'Pricing tiers, and who to ask about the venue.'
+			)
+		],
+		suggestions: [],
+		totals: { notes: 2, docs: 0, tasks: 1 }
+	};
+}
+
+/** The home screen's recent chats (the rest of this shape is unused there). */
 export function recentActivity(): UserDashboardAnalytics['recent'] {
 	const t = (
 		id: string,

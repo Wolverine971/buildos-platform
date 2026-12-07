@@ -1,25 +1,25 @@
 // apps/web/src/routes/+page.server.ts
-import { APP_HOME_PATH } from '$lib/config/app-home';
-import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { needsOnboarding } from '$lib/server/project-visibility';
-import { isAgentChatLaunch } from '$lib/utils/agent-chat-launch';
+import { isAppHomeLink } from '$lib/config/app-home';
+import { loadAppHome } from '$lib/server/app-home';
+import { redirectToLogin } from '$lib/server/auth-redirects';
 
-export const load: PageServerLoad = async ({ locals: { safeGetSession, supabase }, url }) => {
-	const { user } = await safeGetSession();
+/** Tells the installed app's service worker (static/sw.js) this response is the app, not the marketing page. */
+const APP_HOME_HEADER = 'x-buildos-home';
 
-	// Defense in depth for requests that bypass the early hook redirect. Same gate as the
-	// Workspace: new users (flag unset, no projects) go into the flow rather than an empty
-	// Workspace; completed users and returning users who already have projects land on it.
-	// A chat launch (Try in BuildOS) always goes to the Workspace, which keeps new users out
-	// of onboarding so the launch can open.
-	if (user) {
-		const dest =
-			!isAgentChatLaunch(url.searchParams) && (await needsOnboarding(supabase, user))
-				? '/onboarding'
-				: APP_HOME_PATH;
-		throw redirect(303, `${dest}${url.search}`);
+/**
+ * The bare address. Signed in, it is the app (a brand-new person is sent to setup from
+ * inside loadAppHome). Signed out, it is the marketing homepage, unless the link was meant
+ * for the app (`?open=...` and friends): then they sign in first and come back to it.
+ */
+export const load: PageServerLoad = async (event) => {
+	const { user } = await event.locals.safeGetSession();
+	if (!user) {
+		if (isAppHomeLink(event.url.searchParams)) redirectToLogin(event.url);
+		return { app: false as const };
 	}
 
-	return {};
+	// The same address answers differently per person: never let a shared cache keep it.
+	event.setHeaders({ [APP_HOME_HEADER]: 'app', 'cache-control': 'private, no-store' });
+	return { app: true as const, ...(await loadAppHome(event, user)) };
 };

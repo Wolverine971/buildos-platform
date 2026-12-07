@@ -91,9 +91,24 @@
   unbundled dev build is heavy. Open a fresh tab per step and launch with
   `--js-flags=--max-old-space-size=4096` (`apps/web/scripts/project-calendar-e2e.mjs`).
 
-- **Opening /projects (the Workspace, which is home) starts today's daily brief** for the signed-in account, once
-  per day (`ensure-today-brief.ts`): a real model call. Browser checks as the test account
-  trigger it on the first visit of the day (seen 2026-12-06).
+- **Opening home (the bare address, signed in) starts today's daily brief** for the signed-in
+  account, once per day (`ensure-today-brief.ts`): a real model call. Browser checks as the test
+  account trigger it on the first visit of the day (seen 2026-12-06).
+- **The bare address is two screens.** Signed in it is the app (`workspace/AppHome.svelte`),
+  signed out the marketing homepage (`landing/PublicHome.svelte`); `routes/+page.server.ts`
+  decides and `routes/+page.ts` imports only the one shown. Two traps (2026-12-07):
+    - A link meant for someone who may be signed out (an email, a notification, an old
+      bookmark) must not point at `/`: they would get the marketing page. Use `APP_ENTRY_PATH`
+      (`/projects`), which asks them to sign in and then lands on home. Links that carry an app
+      parameter (`/?open=task:<id>`, `?briefDate=`) are fine: the page sends a signed-out
+      visitor to sign in for those (`isAppHomeLink` in `$lib/config/app-home.ts`).
+    - SvelteKit's `reroute` hook cannot do this split: the browser remembers its answer per
+      address for the whole visit, so signing in or out would keep the wrong screen.
+- **Homepage walkthrough pictures** (`static/home/tour/*.webp`) are retaken with
+  `node apps/web/scripts/home-tour-shots.mjs --base http://localhost:<port>` (free: no sign-in,
+  sample data). It draws the real home screen, so retake them after the home screen, the top
+  bar or the project card changes, and paste the click targets it prints into
+  `HomeSoloTour.svelte`.
 
 - **A "Welcome to BuildOS" window covers the page for the test accounts** (seen 2026-12-03), so
   role lookups behind it time out (it makes the rest of the page inert). Click "I'll do this
@@ -442,12 +457,16 @@
   (iOS 27.2.1). Anything that pads for `safe-area-inset-top` must also add `var(--ios-top-fade)`
   (`apps/web/src/lib/styles/pwa.css`) so its content sits below the fade.
 - VP9 alpha video renders as a black square on iOS. Use HEVC-alpha `.mov`.
-- An installed app keeps the start address it was installed with. Apps added while Today was
-  home open `/today?source=pwa` forever, so `static/sw.js` still treats that as a launch
-  (`OLD_START_PATHS`) and `/today` forwards to the Workspace. When home moves again, add the old
-  address to that list instead of dropping it, and change `APP_HOME_PATH`
-  (`apps/web/src/lib/config/app-home.ts`), `HOME_PATH` in `sw.js` and `start_url` in
-  `site.webmanifest` together.
+- An installed app keeps the start address it was installed with. Apps added while home was
+  `/today` or `/projects` open `/today?source=pwa` or `/projects?source=pwa` forever, so
+  `static/sw.js` still treats those as launches (`OLD_START_PATHS`) and both addresses forward
+  home. If home moves again, add the old address to that list instead of dropping it, and
+  change `APP_HOME_PATH` (`apps/web/src/lib/config/app-home.ts`), `HOME_PATH` in `sw.js` and
+  `start_url` in `site.webmanifest` together.
+- Home (`/`) is the app or the marketing page depending on who is signed in. The service
+  worker tells them apart by the `x-buildos-home: app` response header, and only ever saves the
+  app as the launch screen. A launch with nothing saved goes through `/projects` (sign-in
+  check) instead of straight to `/`.
 - The installed app first lays a page out full screen (`innerHeight` 874 on a 402×874 phone),
   then ~300 ms later shrinks it from the top to sit under the status bar (812). Anything centered
   in the page drops by half the status bar mid-launch. The launch screen in `static/sw.js` pins a

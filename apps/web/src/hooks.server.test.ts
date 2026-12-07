@@ -316,7 +316,7 @@ describe('server hook session verification', () => {
 		const resolve = vi.fn();
 		await expect(handle({ event: f.event, resolve })).rejects.toMatchObject({
 			status: 303,
-			location: '/projects'
+			location: '/'
 		});
 		expect(f.auth.getUser).toHaveBeenCalledWith('verified-token');
 		expect(resolve).not.toHaveBeenCalled();
@@ -334,7 +334,7 @@ describe('server hook session verification', () => {
 		const resolve = vi.fn();
 		await expect(handle({ event: f.event, resolve })).rejects.toMatchObject({
 			status: 303,
-			location: '/projects'
+			location: '/'
 		});
 		expect(resolve).not.toHaveBeenCalled();
 	});

@@ -760,17 +760,15 @@ describe('ProjectDesktop', () => {
 
 		await openFolderCard();
 		// The card's address can be refreshed or shared (tasker 159).
-		expect(pushState).toHaveBeenCalledWith('/projects?open=project:ws', {
+		expect(pushState).toHaveBeenCalledWith('/?open=project:ws', {
 			desktopCard: 'ws',
 			desktopDepth: 1
 		});
 		await screen.findByRole('heading', { name: 'Wayne Strategies' });
 		// The card's crumb and Collapse frame the view; its sub-projects stay draggable.
 		const card = within(screen.getByRole('article', { name: 'Wayne Strategies' }));
-		expect(card.getByRole('button', { name: 'Workspace' })).toBeTruthy();
-		expect(
-			card.getByRole('button', { name: 'Collapse and go back to your Workspace' })
-		).toBeTruthy();
+		expect(card.getByRole('button', { name: 'Home' })).toBeTruthy();
+		expect(card.getByRole('button', { name: 'Collapse and go back home' })).toBeTruthy();
 		const nested = screen.getByRole('region', { name: 'Nested projects' });
 		const row = within(nested).getByRole('button', { name: /Redline/ });
 		expect(row.closest('[data-drag-kind="project"]')?.getAttribute('data-drag-id')).toBe(
@@ -780,7 +778,7 @@ describe('ProjectDesktop', () => {
 		expect(screen.queryByRole('link', { name: /Open project/ })).toBeNull();
 	});
 
-	it('opens a link to an old project page in place, without leaving /projects', async () => {
+	it('opens a link to an old project page in place, without leaving home', async () => {
 		renderDesktop();
 		await openFolderCard();
 		await screen.findByRole('heading', { name: 'Wayne Strategies' });
@@ -873,7 +871,7 @@ describe('ProjectDesktop', () => {
 		await fireEvent.click(await screen.findByRole('tab', { name: /docs/i }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Pricing notes' }));
 		// Opening pushes one entry, so Back closes the reader before the card.
-		expect(pushState).toHaveBeenLastCalledWith('/projects?open=document:d1', {
+		expect(pushState).toHaveBeenLastCalledWith('/?open=document:d1', {
 			desktopCard: 'ws',
 			desktopDepth: 2,
 			desktopPeek: { kind: 'document', id: 'd1' },
@@ -887,7 +885,7 @@ describe('ProjectDesktop', () => {
 		// J walks into the folder: the next doc is nested, and its folder opens.
 		await fireEvent.keyDown(window, { key: 'j' });
 		expect(replaceState).toHaveBeenLastCalledWith(
-			'/projects?open=document:d2',
+			'/?open=document:d2',
 			expect.objectContaining({ desktopPeek: { kind: 'document', id: 'd2' } })
 		);
 		expect(await screen.findByText('Body of d2')).toBeTruthy();
@@ -1111,14 +1109,14 @@ describe('ProjectDesktop', () => {
 		expect(desktop.openAt('not-on-this-desktop')).toBe(true);
 		await waitFor(() =>
 			expect(pushState).toHaveBeenLastCalledWith(
-				'/projects?open=project:not-on-this-desktop',
+				'/?open=project:not-on-this-desktop',
 				expect.objectContaining({ desktopCard: 'not-on-this-desktop' })
 			)
 		);
 		expect(desktop.openAt('ws', { kind: 'document', id: 'd1' })).toBe(true);
 		await waitFor(() =>
 			expect(pushState).toHaveBeenLastCalledWith(
-				'/projects?open=document:d1',
+				'/?open=document:d1',
 				expect.objectContaining({
 					desktopCard: 'ws',
 					desktopPeek: { kind: 'document', id: 'd1' }
@@ -1126,7 +1124,7 @@ describe('ProjectDesktop', () => {
 			)
 		);
 		expect(pushState).toHaveBeenCalledWith(
-			'/projects?open=project:ws',
+			'/?open=project:ws',
 			expect.objectContaining({ desktopCard: 'ws' })
 		);
 	});

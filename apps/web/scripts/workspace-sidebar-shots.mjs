@@ -1,8 +1,9 @@
 // apps/web/scripts/workspace-sidebar-shots.mjs
 //
-// The Workspace sidebar on /projects, as the test account, against a running web server and
-// the database it points at. Free: no model calls; any background work the captures queue is
-// dropped. (Opening /projects starts the account's daily brief once a day; see AGENT_GOTCHAS.)
+// Home (the app at the bare address) and its sidebar, as the test account, against a running
+// web server and the database it points at. Free: no model calls; any background work the
+// captures queue is dropped. (Opening home starts the account's daily brief once a day; see
+// AGENT_GOTCHAS.)
 //
 //   node apps/web/scripts/workspace-sidebar-shots.mjs --base http://localhost:5173 --out /abs/dir
 //
@@ -14,7 +15,8 @@
 //     out over the projects (tiles don't move), leaving folds it, an icon opens its section, a
 //     section header folds and opens it, picking a card up folds the sidebar, the keep-open
 //     button docks it (and survives a reload with the open sections).
-//   - The old Today page is gone: /today lands on the Workspace, the top bar has no Today link.
+//   - One address: signed in, the bare address is the app; signed out, the marketing page.
+//     /today and /projects forward home; the top bar has no Today or Workspace link.
 //   - Phones: Today is a side of the Today / Unsorted / Projects switch.
 // Prints PASS/FAIL per check. Cleans up unless --keep.
 
@@ -94,6 +96,11 @@ const endOfDay = (days) => {
 	const d = new Date();
 	return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 23, 59, 59).toISOString();
 };
+// The finished event has to be today's: just after midnight, "three hours ago" was yesterday.
+const dayStart = new Date();
+dayStart.setHours(0, 0, 0, 0);
+const pastStart = Math.max(nowMs - 3 * HOUR, dayStart.getTime() + 60 * 1000);
+const pastEnd = pastStart + Math.min(HOUR / 2, (nowMs - pastStart) / 2);
 const launch = projectIds['Spring launch'];
 const { data: seededTasks, error: taskError } = await admin
 	.from('onto_tasks')
@@ -118,8 +125,8 @@ const { error: eventError } = await admin.from('onto_events').insert(
 	[
 		{
 			title: `${PREFIX}Morning standup`,
-			start_at: iso(nowMs - 3 * HOUR),
-			end_at: iso(nowMs - 2.5 * HOUR)
+			start_at: iso(pastStart),
+			end_at: iso(pastEnd)
 		},
 		{
 			title: `${PREFIX}Call with the printer`,
@@ -202,7 +209,7 @@ const shot = async (page, name) => {
 
 try {
 	const page = await freshPage();
-	await page.goto(`${base}/projects`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+	await page.goto(`${base}/`, { waitUntil: 'domcontentloaded', timeout: 90000 });
 	await page
 		.getByText(`${PREFIX}Garage cleanout`)
 		.first()
@@ -215,8 +222,10 @@ try {
 		(await page.getByText('Recent activity', { exact: true }).count()) === 0
 	);
 	check(
-		'the top bar has no Today link',
-		(await page.locator('nav a[href="/today"], header a[href="/today"]').count()) === 0
+		'the top bar has no Today or Workspace link (the logo is the way home)',
+		(await page
+			.locator('nav a[href="/today"], header a[href="/today"], nav a[href="/projects"]')
+			.count()) === 0 && (await page.locator('nav a[href="/"]').count()) >= 1
 	);
 	const sun = page.locator('.home .rail button').first();
 	const sunLabel = (await sun.getAttribute('aria-label')) ?? '';
@@ -292,6 +301,55 @@ try {
 		(await inSection('The rest of today', 'Fix the invite email')) === 1 &&
 			(await inSection('The rest of today', 'Draft the pricing page')) === 1
 	);
+	// Start here: the one best next thing, lifted out of the list (not shown twice).
+	const start = today.locator('.start');
+	const startTitle = async () => ((await start.locator('.title').textContent()) ?? '').trim();
+	const firstPick = await startTitle();
+	check(
+		'Start here sits right under the Now line with one pick and why',
+		(await start.count()) === 1 &&
+			(await start.getByText('Start here', { exact: true }).count()) === 1 &&
+			firstPick.length > 0 &&
+			((await start.locator('.sub').textContent()) ?? '').trim().length > 0,
+		firstPick
+	);
+	const startPlace = await today.evaluate((root) => ({
+		now: root.querySelector('.now')?.getBoundingClientRect().top ?? Number.NaN,
+		start: root.querySelector('.start')?.getBoundingClientRect().top ?? Number.NaN,
+		firstRow:
+			root
+				.querySelector('section[aria-label="The rest of today"] ul.rows')
+				?.getBoundingClientRect().top ?? Number.NaN
+	}));
+	check(
+		'Start here is above the rest of the day',
+		startPlace.now < startPlace.start && startPlace.start < startPlace.firstRow,
+		JSON.stringify(startPlace)
+	);
+	check(
+		'the Start here task is not repeated in the list below',
+		(await today
+			.locator('section[aria-label="The rest of today"] .title')
+			.filter({ hasText: firstPick })
+			.count()) === 1
+	);
+	await shot(page, '02a1-start-here');
+	const skip = start.getByRole('button', { name: /Skip/ });
+	if (await skip.count()) {
+		await skip.click();
+		await page.waitForTimeout(300);
+		const secondPick = await startTitle();
+		check('Skip moves to the next pick', secondPick !== firstPick, secondPick);
+		check(
+			'the skipped task goes back into the list, still once',
+			(await today
+				.locator('section[aria-label="The rest of today"] .title')
+				.filter({ hasText: firstPick })
+				.count()) === 1
+		);
+	} else {
+		check('Skip moves to the next pick', false, 'no Skip button (only one pick?)');
+	}
 	check(
 		'tomorrow is in Coming up, with its event and what is due',
 		(await today.locator('section[aria-label="Coming up"]').getByText('Tomorrow').count()) ===
@@ -435,7 +493,7 @@ try {
 	await page.close();
 	const again = await context.newPage();
 	again.on('pageerror', (error) => console.log(`page error: ${error.message}`));
-	await again.goto(`${base}/projects`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+	await again.goto(`${base}/`, { waitUntil: 'domcontentloaded', timeout: 90000 });
 	await again
 		.getByText(`${PREFIX}Garage cleanout`)
 		.first()
@@ -523,21 +581,134 @@ try {
 			return { name: pair.slice(0, i), value: pair.slice(i + 1), url: base };
 		})
 	);
-	const forwarded = await forwardContext.request.get(`${base}/today?open=agent-chat`, {
-		maxRedirects: 0
-	});
+	const hop = async (path) => {
+		const response = await forwardContext.request.get(`${base}${path}`, { maxRedirects: 0 });
+		return { status: response.status(), to: response.headers().location, response };
+	};
+	const oldToday = await hop('/today?open=agent-chat');
 	check(
-		'/today forwards to the Workspace and keeps what it carried',
-		forwarded.status() === 307 && forwarded.headers().location === '/projects?open=agent-chat',
-		`${forwarded.status()} ${forwarded.headers().location}`
+		'/today forwards on and keeps what it carried',
+		oldToday.status === 307 && oldToday.to === '/projects?open=agent-chat',
+		`${oldToday.status} ${oldToday.to}`
 	);
-	const root = await forwardContext.request.get(`${base}/`, { maxRedirects: 0 });
+	const old = await hop('/projects?open=agent-chat');
 	check(
-		'the bare address sends a signed-in person to the Workspace',
-		root.status() === 303 && root.headers().location === '/projects',
-		`${root.status()} ${root.headers().location}`
+		'/projects (the old address) forwards a signed-in person home, link kept',
+		old.status === 307 && old.to === '/?open=agent-chat',
+		`${old.status} ${old.to}`
 	);
+	const root = await hop('/');
+	const rootHtml = await root.response.text();
+	check(
+		'signed in, the bare address is the app itself (no redirect), marked for the installed app',
+		root.status === 200 &&
+			root.response.headers()['x-buildos-home'] === 'app' &&
+			rootHtml.includes('<title>BuildOS</title>'),
+		`${root.status} marker=${root.response.headers()['x-buildos-home']}`
+	);
+
+	const signedOut = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+	const publicRoot = await signedOut.request.get(`${base}/`, { maxRedirects: 0 });
+	const publicHtml = await publicRoot.text();
+	check(
+		'signed out, the same address is the marketing homepage, unmarked',
+		publicRoot.status() === 200 &&
+			publicRoot.headers()['x-buildos-home'] === undefined &&
+			publicHtml.includes('A project workspace you can talk to'),
+		`${publicRoot.status()} marker=${publicRoot.headers()['x-buildos-home']}`
+	);
+	const publicDeep = await signedOut.request.get(`${base}/?open=task:abc`, { maxRedirects: 0 });
+	check(
+		'signed out, a link into the app asks them to sign in and remembers the link',
+		publicDeep.status() === 303 &&
+			publicDeep.headers().location === '/auth/login?redirect=%2F%3Fopen%3Dtask%3Aabc',
+		`${publicDeep.status()} ${publicDeep.headers().location}`
+	);
+	const publicOld = await signedOut.request.get(`${base}/projects`, { maxRedirects: 0 });
+	check(
+		'signed out, /projects asks them to sign in (not the marketing page)',
+		publicOld.status() === 303 &&
+			(publicOld.headers().location ?? '').startsWith('/auth/login?redirect='),
+		`${publicOld.status()} ${publicOld.headers().location}`
+	);
+	await signedOut.close();
 	await forwardContext.close();
+
+	// ---------- Evening: close out the day ----------
+	// The browser's clock is set to 6:30pm on the account's clock; the line shows from 5pm.
+	const { data: profile } = await admin
+		.from('users')
+		.select('timezone')
+		.eq('id', owner.userId)
+		.single();
+	const zone = profile?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const hourIn = (ms) =>
+		Number(
+			new Intl.DateTimeFormat('en-US', {
+				timeZone: zone,
+				hour: 'numeric',
+				hourCycle: 'h23'
+			}).format(new Date(ms))
+		);
+	let evening = Date.now();
+	while (hourIn(evening) !== 18) evening += 15 * 60 * 1000;
+	const eveningContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+	await eveningContext.addCookies(
+		owner.cookie.split('; ').map((pair) => {
+			const i = pair.indexOf('=');
+			return { name: pair.slice(0, i), value: pair.slice(i + 1), url: base };
+		})
+	);
+	const night = await eveningContext.newPage();
+	night.on('pageerror', (error) => console.log(`page error: ${error.message}`));
+	await night.clock.setFixedTime(new Date(evening + 30 * 60 * 1000));
+	await night.goto(`${base}/`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+	await night
+		.getByText(`${PREFIX}Garage cleanout`)
+		.first()
+		.waitFor({ state: 'attached', timeout: 45000 });
+	await night.waitForTimeout(1500);
+	await night.locator('.home .rail button').first().click();
+	const nightToday = night.locator('#side-body-today');
+	await nightToday.waitFor({ state: 'visible', timeout: 15000 });
+	const closeLine = nightToday.locator('.closeout');
+	await closeLine.waitFor({ state: 'visible', timeout: 15000 }).catch(() => undefined);
+	check(
+		'from 5pm, today ends with "Close out the day" and how many to check off',
+		(await closeLine.count()) === 1 &&
+			/Close out the day/.test((await closeLine.textContent()) ?? '') &&
+			/\d thing/.test((await closeLine.textContent()) ?? ''),
+		((await closeLine.textContent().catch(() => '')) ?? '').trim()
+	);
+	await closeLine.scrollIntoViewIfNeeded().catch(() => undefined);
+	await shot(night, '08-close-out-line');
+	await closeLine.click();
+	const closeWindow = night.getByRole('dialog', { name: 'Close out the day' });
+	await closeWindow.waitFor({ state: 'visible', timeout: 15000 }).catch(() => undefined);
+	await night.waitForTimeout(1200);
+	check(
+		'the line opens the check: what BuildOS saw, then did-these-happen for a few picks',
+		(await closeWindow.getByText('What BuildOS saw today').count()) === 1 &&
+			(await closeWindow.getByText('Did these happen?').count()) === 1 &&
+			(await closeWindow.getByRole('button', { name: 'Not today' }).count()) >= 1 &&
+			(await closeWindow.getByRole('button', { name: 'Not today' }).count()) <= 3
+	);
+	await shot(night, '09-close-out-window');
+	// "Not today" changes nothing in the account; it only answers the check.
+	await closeWindow.getByRole('button', { name: 'Not today' }).first().click();
+	await closeWindow.getByRole('button', { name: /^Apply/ }).click();
+	await night.waitForTimeout(1200);
+	check(
+		'applying says what was updated',
+		(await closeWindow.getByText(/Updated 0 things/).count()) === 1
+	);
+	await night.keyboard.press('Escape');
+	await night.waitForTimeout(600);
+	check(
+		'once done, the close-out line is gone for the day',
+		(await nightToday.locator('.closeout').count()) === 0
+	);
+	await eveningContext.close();
 
 	// ---------- Phones ----------
 	const { devices } = await import('@playwright/test');
@@ -556,7 +727,7 @@ try {
 			.click({ timeout: 20000 })
 			.catch(() => {});
 	});
-	await phone.goto(`${base}/projects`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+	await phone.goto(`${base}/`, { waitUntil: 'domcontentloaded', timeout: 90000 });
 	await phone
 		.locator('.today section[aria-label="Coming up"]')
 		.first()

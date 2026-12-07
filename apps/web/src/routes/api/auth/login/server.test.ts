@@ -355,10 +355,10 @@ describe('POST /api/auth/login', () => {
 	it('sends people who finished setup, or already have projects, to Today', async () => {
 		preflightMock.mockResolvedValue({ hasProjects: false, actorId: 'actor-1' });
 		const done = await signIn({ id: 'user-1', onboarding_completed_at: '2026-01-01' });
-		expect(done.payload.data.firstScreen).toBe('/projects');
+		expect(done.payload.data.firstScreen).toBe('/');
 
 		preflightMock.mockResolvedValue({ hasProjects: true, actorId: 'actor-1' });
 		const hasProjects = await signIn({ id: 'user-1', onboarding_completed_at: null });
-		expect(hasProjects.payload.data.firstScreen).toBe('/projects');
+		expect(hasProjects.payload.data.firstScreen).toBe('/');
 	});
 });

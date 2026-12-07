@@ -2,9 +2,10 @@
 <!--
 	⌘K anywhere (tasker 159, step two): the same search and result rows as the /projects pane,
 	in a window. Arrow keys walk the rows, Enter opens one. On /projects a result opens in
-	place; anywhere else it goes to /projects?open=kind:id, which opens its card and reader.
+	place; anywhere else it goes to /?open=kind:id, which opens its card and reader.
 -->
 <script lang="ts">
+	import { appHomeHref } from '$lib/config/app-home';
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -45,7 +46,7 @@
 	function choose(item: FindItem) {
 		close();
 		if (openFoundInPlace(item)) return;
-		void goto(resolve(`/projects?open=${openParam(item)}`));
+		void goto(appHomeHref(`open=${openParam(item)}`));
 	}
 
 	async function move(step: number) {

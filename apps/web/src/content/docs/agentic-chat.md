@@ -16,7 +16,7 @@ It's context-aware. Where you open it shapes what it focuses on.
 ## Where to find it
 
 - **Nav icon.** The default entry point — opens with a context picker.
-- **Dashboard brief card.** Opens split-pane on desktop, bottom-sheet on mobile, with today's brief already loaded.
+- **Today's brief.** Open the brief from the Today section on your home screen and chat from there, with the brief already loaded.
 - **Inside a document or milestone.** Scopes the conversation to that entity.
 - **Before your first message.** A context selection screen confirms what the agent will look at, and lets you change it.
 

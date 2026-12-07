@@ -391,7 +391,7 @@
 			class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
 			aria-label="Where this project lives"
 		>
-			<button type="button" class="dk-crumb" onclick={onCollapse}>Workspace</button>
+			<button type="button" class="dk-crumb" onclick={onCollapse}>Home</button>
 			<span class="crumb-here min-w-0 gap-2"
 				><span aria-hidden="true">/</span><span class="truncate"
 					>{workspace ? 'Unsorted' : shortName(project.name)}</span
@@ -440,7 +440,7 @@
 					type="button"
 					class="dk-action dk-action-quiet collapse-wide"
 					onclick={onCollapse}
-					aria-label="Collapse and go back to your Workspace"
+					aria-label="Collapse and go back home"
 				>
 					<Minimize2 class="h-4 w-4" />
 					<span class="hidden sm:inline">Collapse</span>

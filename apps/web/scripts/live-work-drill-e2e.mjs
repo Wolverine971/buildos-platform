@@ -342,7 +342,7 @@ async function screenshots({ cadre, content }) {
 		await page.waitForTimeout(500);
 		check(
 			'clicking the dot keeps it open, and does not open the project',
-			(await card.isVisible()) && new URL(page.url()).pathname === '/projects',
+			(await card.isVisible()) && new URL(page.url()).pathname === '/',
 			page.url()
 		);
 		await save('5-dot-pinned');
@@ -350,8 +350,7 @@ async function screenshots({ cadre, content }) {
 		await card.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => undefined);
 		check(
 			'Escape closes it and leaves the page as it was',
-			!(await card.isVisible().catch(() => false)) &&
-				new URL(page.url()).pathname === '/projects'
+			!(await card.isVisible().catch(() => false)) && new URL(page.url()).pathname === '/'
 		);
 		await cadreDot.click();
 		await card.waitFor({ timeout: 3000 });

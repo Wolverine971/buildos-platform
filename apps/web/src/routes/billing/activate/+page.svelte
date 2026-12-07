@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/billing/activate/+page.svelte -->
 <script lang="ts">
+	import { APP_HOME_PATH, appHomeHref } from '$lib/config/app-home';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { AlertCircle, CheckCircle2, LoaderCircle, Lock } from 'lucide-svelte';
@@ -61,7 +62,7 @@
 			const stillFrozen = Boolean(context?.consumptionGate?.is_frozen);
 
 			if (!stillFrozen) {
-				await goto('/projects?billing=activated', { replaceState: true });
+				await goto(appHomeHref('billing=activated'), { replaceState: true });
 				return true;
 			}
 		} catch (pollError) {
@@ -186,7 +187,7 @@
 				</Button>
 			{:else}
 				<a
-					href="/projects?billing=activated"
+					href={appHomeHref('billing=activated')}
 					class="inline-flex items-center justify-center rounded-md border border-accent bg-accent px-4 py-2.5 font-semibold text-accent-foreground shadow-ink hover:opacity-95"
 				>
 					Continue to Workspace
@@ -194,7 +195,7 @@
 			{/if}
 
 			<a
-				href="/projects"
+				href={APP_HOME_PATH}
 				class="inline-flex items-center justify-center rounded-md border border-border bg-card px-4 py-2.5 font-semibold text-foreground shadow-ink hover:bg-muted"
 			>
 				View Workspace (Read-only)
