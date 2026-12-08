@@ -98,8 +98,8 @@
 					>
 					{#if agents.length === 1}
 						<span class="name"
-							>{agents[0]!.card.who}{#if whereShort(agents[0]!)}{' '}<span
-									class="muted">{whereShort(agents[0]!)}</span
+							>{agents[0]!.card.who}{#if whereShort(agents[0]!)}<span
+									class="muted">{` ${whereShort(agents[0]!)}`}</span
 								>{/if}</span
 						>
 					{/if}
@@ -120,8 +120,8 @@
 					{#if needs.length === 1}
 						<a class="need" href={resolve('/projects/[id]', { id: needs[0]![0] })}>
 							{totals.needsYou}
-							{totals.needsYou === 1 ? 'needs' : 'need'} you{#if projectName(needs[0]![0])}{' '}<span
-									class="font-normal">in {projectName(needs[0]![0])}</span
+							{totals.needsYou === 1 ? 'needs' : 'need'} you{#if projectName(needs[0]![0])}<span
+									class="font-normal">{` in ${projectName(needs[0]![0])}`}</span
 								>{/if}
 						</a>
 					{:else if agents.length > 0}
@@ -158,7 +158,7 @@
 								<p class="said" title={agent.card.said}>“{agent.card.said}”</p>
 							{/if}
 							<p class="doing">
-								{agent.card.doing}{#if where(agent)}{' · '}{where(agent)}{/if}
+								{agent.card.doing}{#if where(agent)}{` · ${where(agent)}`}{/if}
 							</p>
 						</div>
 						<span class="when">{agoShort(agent.card.lastSeenAt, live.now)}</span>
