@@ -6,14 +6,7 @@
 // proxies tool listing/calls to the remote BuildOS connector over HTTPS.
 //
 // All diagnostics go to stderr so they never corrupt the stdio JSON-RPC stream.
-import {
-	Server,
-	type CallToolResult,
-	type ListResourcesResult,
-	type ListResourceTemplatesResult,
-	type ListToolsResult,
-	type ReadResourceResult
-} from '@modelcontextprotocol/server';
+import { Server, type CallToolResult, type ReadResourceResult } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { loadConfig, BRIDGE_VERSION } from './config';
 import { BuildosRemoteMcpClient, translateRemoteMcpError } from './client';
@@ -59,8 +52,8 @@ function createBridgeServer(client: BuildosRemoteMcpClient, profile?: string): S
 		}
 	);
 
-	server.setRequestHandler('tools/list', async () => {
-		return (await forwardRemoteMcpRequest(() => client.listTools())) as ListToolsResult;
+	server.setRequestHandler('tools/list', (request) => {
+		return forwardRemoteMcpRequest(() => client.listTools(request.params?.cursor));
 	});
 
 	server.setRequestHandler('tools/call', async (request) => {
@@ -70,14 +63,12 @@ function createBridgeServer(client: BuildosRemoteMcpClient, profile?: string): S
 		return server.projectCallToolResult(result, { type: 'object' });
 	});
 
-	server.setRequestHandler('resources/list', async () => {
-		return (await forwardRemoteMcpRequest(() => client.listResources())) as ListResourcesResult;
+	server.setRequestHandler('resources/list', (request) => {
+		return forwardRemoteMcpRequest(() => client.listResources(request.params?.cursor));
 	});
 
-	server.setRequestHandler('resources/templates/list', async () => {
-		return (await forwardRemoteMcpRequest(() =>
-			client.listResourceTemplates()
-		)) as ListResourceTemplatesResult;
+	server.setRequestHandler('resources/templates/list', (request) => {
+		return forwardRemoteMcpRequest(() => client.listResourceTemplates(request.params?.cursor));
 	});
 
 	server.setRequestHandler('resources/read', async (request) => {

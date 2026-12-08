@@ -61,7 +61,14 @@
 	let method = $state<ConnectMethod>('signin');
 	let openedAt = $state(0);
 	/** Kept here so going Back and in again doesn't reset a connection already seen. */
-	let connected = $state<string | null>(null);
+	let confirmation = $state<{
+		appId: ConnectAppId;
+		method: ConnectMethod;
+		name: string;
+	} | null>(null);
+	const connected = $derived(
+		confirmation?.appId === appId && confirmation.method === method ? confirmation.name : null
+	);
 	let root = $state<HTMLDivElement>();
 
 	const appName = $derived(connectApp(appId)?.name ?? 'your AI');
@@ -163,7 +170,6 @@
 		door = null;
 		void focusHeading();
 	}
-
 </script>
 
 <div class="mx-auto max-w-4xl px-4 py-8 sm:py-12" bind:this={root}>
@@ -198,22 +204,22 @@
 
 		<div class="mt-8 grid gap-4 {aiOff ? 'mx-auto max-w-md' : 'sm:grid-cols-2'}">
 			{#if !aiOff}
-			<button type="button" class="door" onclick={() => choose('ai')}>
-				<span class="door-icon"><Bot class="h-6 w-6" aria-hidden="true" /></span>
-				<span class="block text-xl font-semibold text-foreground">
-					{joined ? 'Have my AI catch me up' : 'Have my AI set it up'}
-				</span>
-				<span class="mt-2 block text-sm text-muted-foreground">
-					{joined
-						? `Connect ChatGPT, Claude, Codex or another AI you already use, so it can read ${projectName} and tell you what’s going on.`
-						: 'Connect ChatGPT, Claude, Codex or another AI you already use. It asks a few questions and builds your first project.'}
-				</span>
-				<span
-					class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-accent"
-				>
-					About 2 minutes <ArrowRight class="h-4 w-4" aria-hidden="true" />
-				</span>
-			</button>
+				<button type="button" class="door" onclick={() => choose('ai')}>
+					<span class="door-icon"><Bot class="h-6 w-6" aria-hidden="true" /></span>
+					<span class="block text-xl font-semibold text-foreground">
+						{joined ? 'Have my AI catch me up' : 'Have my AI set it up'}
+					</span>
+					<span class="mt-2 block text-sm text-muted-foreground">
+						{joined
+							? `Connect ChatGPT, Claude, Codex or another AI you already use, so it can read ${projectName} and tell you what’s going on.`
+							: 'Connect ChatGPT, Claude, Codex or another AI you already use. It asks a few questions and builds your first project.'}
+					</span>
+					<span
+						class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-accent"
+					>
+						About 2 minutes <ArrowRight class="h-4 w-4" aria-hidden="true" />
+					</span>
+				</button>
 			{/if}
 			<button type="button" class="door" onclick={() => choose('learn')}>
 				<span class="door-icon"><Compass class="h-6 w-6" aria-hidden="true" /></span>
@@ -253,11 +259,7 @@
 			{/if}
 		</div>
 	{:else}
-		<button
-			type="button"
-			class="quiet -ml-3 inline-flex items-center gap-1.5"
-			onclick={back}
-		>
+		<button type="button" class="quiet -ml-3 inline-flex items-center gap-1.5" onclick={back}>
 			<ArrowLeft class="h-4 w-4" aria-hidden="true" /> Back
 		</button>
 
@@ -269,8 +271,8 @@
 			</p>
 			{#if joined}
 				<p class="mt-2 max-w-2xl text-sm font-medium text-foreground">
-					On the BuildOS approval screen, {projectName} is already ticked. Keep it ticked so your
-					AI can see it.
+					On the BuildOS approval screen, {projectName} is already ticked. Keep it ticked so
+					your AI can see it.
 				</p>
 			{/if}
 			<div class="mt-6">
@@ -285,7 +287,10 @@
 						class="flex items-start gap-3 rounded-lg border border-success/40 bg-success/10 px-4 py-3"
 						role="status"
 					>
-						<CircleCheck class="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
+						<CircleCheck
+							class="mt-0.5 h-5 w-5 shrink-0 text-success"
+							aria-hidden="true"
+						/>
 						<p class="text-sm">
 							<span class="font-semibold">Your AI is connected.</span>
 							<span class="text-muted-foreground">BuildOS sees "{connected}".</span>
@@ -294,11 +299,11 @@
 				{:else}
 					<ConnectLiveCheck
 						compact
-						{appName}
+						{appId}
 						{method}
 						since={openedAt}
 						active={door === 'ai'}
-						onConnected={(name) => (connected = name)}
+						onConnected={(name) => (confirmation = { appId, method, name })}
 					/>
 				{/if}
 				<div>
@@ -322,7 +327,8 @@
 			<div class="mx-auto mt-4 max-w-xl">
 				<p class="text-sm text-muted-foreground">{slide + 1} of {slides.length}</p>
 				<div
-					class="mt-3 rounded-xl border border-border bg-card p-6 shadow-ink tx tx-frame tx-weak sm:p-8" aria-live="polite"
+					class="mt-3 rounded-xl border border-border bg-card p-6 shadow-ink tx tx-frame tx-weak sm:p-8"
+					aria-live="polite"
 				>
 					<span class="door-icon"><Icon class="h-6 w-6" aria-hidden="true" /></span>
 					<h1 class="text-2xl font-semibold text-foreground sm:text-3xl">

@@ -444,6 +444,21 @@ describe('CallerProvisioningService', () => {
 		).rejects.toBeInstanceOf(CallerProvisioningError);
 	});
 
+	it('keeps key provisioning from replacing an OAuth caller or claiming OAuth metadata', async () => {
+		const { CallerProvisioningService } = await import('./caller-provisioning.service');
+		const admin = { from: vi.fn() };
+		const service = new CallerProvisioningService(admin);
+		for (const request of [
+			{ caller_key: 'oauth:registered' },
+			{ caller_key: 'local', metadata: { auth_scheme: 'oauth' } }
+		]) {
+			await expect(
+				service.provisionForUser('member', { provider: 'claude', ...request })
+			).rejects.toMatchObject({ status: 400 });
+		}
+		expect(admin.from).not.toHaveBeenCalled();
+	});
+
 	it('rejects provisioning when provider is not a safe slug', async () => {
 		const state: State = { callerRows: [], bootstrapRows: [] };
 		const { CallerProvisioningService, CallerProvisioningError } = await import(
@@ -509,6 +524,81 @@ describe('CallerProvisioningService', () => {
 			...BUILDOS_AGENT_READ_OPS,
 			'onto.task.create',
 			'onto.task.update'
+		]);
+	});
+
+	it('polls only trusted connections owned by the signed-in user and returns setup fields', async () => {
+		const row = {
+			id: 'caller',
+			provider: 'claude',
+			token_prefix: 'oauth',
+			grants: [
+				{
+					id: 'grant',
+					created_at: '2026-12-01T00:00:00Z',
+					last_used_at: '2026-12-03T00:00:00Z',
+					client: {
+						client_id: 'registered',
+						client_name: 'Claude',
+						registration_source: 'dynamic'
+					}
+				}
+			],
+			created_at: '2026-12-01T00:00:00Z',
+			last_used_at: null,
+			installation_name: 'Claude',
+			token_hash: 'private-hash',
+			policy: { scope_mode: 'read_only' }
+		};
+		const query = {
+			select: vi.fn().mockReturnThis(),
+			eq: vi.fn().mockReturnThis(),
+			order: vi.fn(async () => ({
+				data: [
+					row,
+					{
+						...row,
+						id: 'key',
+						token_prefix: 'boca_sample',
+						caller_key: 'oauth:legacy',
+						grants: []
+					},
+					{ ...row, id: 'revoked-grant', grants: [] }
+				],
+				error: null
+			}))
+		};
+		const admin = { from: vi.fn(() => query) };
+		const { CallerProvisioningService } = await import('./caller-provisioning.service');
+		const result = await new CallerProvisioningService(admin).connectionStatusForUser('member');
+		expect(admin.from.mock.calls).toEqual([['external_agent_callers']]);
+		expect(query.eq.mock.calls).toEqual([
+			['user_id', 'member'],
+			['status', 'trusted'],
+			['grants.status', 'active'],
+			['grants.client.status', 'active']
+		]);
+		expect(result.callers).toEqual([
+			{
+				id: 'grant',
+				provider: 'claude',
+				created_at: row.created_at,
+				last_used_at: row.grants[0].last_used_at,
+				installation_name: 'Claude',
+				client_name: 'Claude',
+				name_verified: false,
+				method: 'signin'
+			},
+			{
+				id: 'key',
+				provider: 'claude',
+				created_at: row.created_at,
+				last_used_at: null,
+				installation_name: 'Claude',
+				client_name: null,
+				name_verified: false,
+				method: 'key'
+			}
 		]);
 	});
 

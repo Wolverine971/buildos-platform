@@ -107,7 +107,7 @@
 				<div class="min-w-0">
 					{#if step.draw.kind === 'live'}
 						<ConnectLiveCheck
-							appName={app.name}
+							appId={app.id}
 							{method}
 							since={openedAt}
 							active={isOpen && i === index}

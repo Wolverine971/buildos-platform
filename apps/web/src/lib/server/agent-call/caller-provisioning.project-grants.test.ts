@@ -300,37 +300,25 @@ describe('connector one-click project grants', () => {
 		).rejects.toMatchObject({ status: 404 });
 	});
 
-	it('switches to all standard projects in place: future projects appear, restricted ones stay out', async () => {
+	// Project selection and rollback are exercised against PostgreSQL in
+	// supabase/tests/agent_connector_permission_edits.check.sql.
+	it('submits a project-only change and records the resulting scope', async () => {
 		const tables = baseTables();
+		const saved = {
+			...tables.external_agent_callers![0],
+			project_scope_mode: 'all_unrestricted'
+		};
+		const rpc = vi.fn(async () => ({ data: { status: 'saved', caller: saved }, error: null }));
 		const { CallerProvisioningService } = await import('./caller-provisioning.service');
-		const service = new CallerProvisioningService(fakeAdmin(tables));
-
-		await service.switchToAllProjectsForUser(USER_ID, CALLER_ID);
-		await flushAsyncWrites();
-
-		const caller = tables.external_agent_callers![0]!;
-		expect(caller.project_scope_mode).toBe('all_unrestricted');
-		expect(caller.policy).toMatchObject({
-			scope_mode: 'read_write',
-			project_scope_mode: 'all_unrestricted',
-			// Redundant explicit grant for an owned standard project is dropped.
-			allowed_project_ids: [],
-			allowed_ops: ['onto.project.get', 'onto.task.create']
+		const service = new CallerProvisioningService({ ...fakeAdmin(tables), rpc });
+		const result = await service.switchToAllProjectsForUser(USER_ID, CALLER_ID);
+		expect(rpc).toHaveBeenCalledWith('update_agent_connector_permissions', {
+			p_user_id: USER_ID,
+			p_caller_id: CALLER_ID,
+			p_policy: null
 		});
-		expect(await effectiveProjectIds(tables)).toEqual([OLD_PROJECT, NEW_PROJECT].sort());
-
-		// A project created after the switch is included without another click.
-		const LATER_PROJECT = '55555555-5555-4555-8555-555555555555';
-		tables.onto_projects!.push({ id: LATER_PROJECT, external_agent_access: 'standard' });
-		mocks.fetchProjectSummaries.mockResolvedValue([
-			summary(OLD_PROJECT, 'Old project'),
-			summary(NEW_PROJECT, 'Book project'),
-			summary(RESTRICTED_PROJECT, 'Private journal'),
-			summary(LATER_PROJECT, 'Created later')
-		]);
-		expect(await effectiveProjectIds(tables)).toEqual(
-			[OLD_PROJECT, NEW_PROJECT, LATER_PROJECT].sort()
-		);
+		expect(result.caller.project_scope_mode).toBe('all_unrestricted');
+		await flushAsyncWrites();
 		expect(tables.security_events).toEqual([
 			expect.objectContaining({
 				event_type: 'agent.caller.permissions_updated',
@@ -340,36 +328,6 @@ describe('connector one-click project grants', () => {
 				})
 			})
 		]);
-	});
-
-	it('keeps explicit grants for shared projects when switching to all', async () => {
-		const SHARED_PROJECT = '66666666-6666-4666-8666-666666666666';
-		mocks.fetchProjectSummaries.mockResolvedValue([
-			summary(OLD_PROJECT, 'Old project'),
-			summary(SHARED_PROJECT, 'Team project', true)
-		]);
-		const tables = baseTables(
-			selectedStaticCaller({
-				policy: {
-					scope_mode: 'read_only',
-					project_scope_mode: 'selected',
-					allowed_project_ids: [OLD_PROJECT, SHARED_PROJECT]
-				}
-			})
-		);
-		tables.onto_projects!.push({ id: SHARED_PROJECT, external_agent_access: 'standard' });
-		const { CallerProvisioningService } = await import('./caller-provisioning.service');
-		const service = new CallerProvisioningService(fakeAdmin(tables));
-
-		await service.switchToAllProjectsForUser(USER_ID, CALLER_ID);
-
-		expect((tables.external_agent_callers![0]!.policy as Row).allowed_project_ids).toEqual([
-			SHARED_PROJECT
-		]);
-		const active = tables.external_agent_project_permissions!.filter(
-			(row) => row.revoked_at === null
-		);
-		expect(active.map((row) => row.project_id)).toEqual([SHARED_PROJECT]);
 	});
 
 	it('adds OAuth grants per grant row and never widens an OAuth read-only grant to write', async () => {
@@ -414,12 +372,6 @@ describe('connector one-click project grants', () => {
 			OLD_PROJECT,
 			NEW_PROJECT
 		]);
-
-		await service.switchToAllProjectsForUser(USER_ID, CALLER_ID);
-		expect(tables.agent_oauth_grants![0]).toMatchObject({
-			scope_mode: 'read_only',
-			project_scope_mode: 'all_unrestricted'
-		});
 	});
 
 	describe('access walls the person clears here (tasker 140)', () => {
@@ -530,7 +482,14 @@ describe('connector one-click project grants', () => {
 			tables.external_agent_project_permissions![0]!.access_mode = 'read_only';
 			mocks.fetchProjectSummaries.mockResolvedValue([summary(OLD_PROJECT, 'Old project')]);
 			const { CallerProvisioningService } = await import('./caller-provisioning.service');
-			const service = new CallerProvisioningService(fakeAdmin(tables));
+			const rpc = vi.fn(async (_name: string, args: { p_policy: Row }) => ({
+				data: {
+					status: 'saved',
+					caller: { ...tables.external_agent_callers![0], policy: args.p_policy }
+				},
+				error: null
+			}));
+			const service = new CallerProvisioningService({ ...fakeAdmin(tables), rpc });
 
 			const before = await service.getProjectGrantContextForUser(
 				USER_ID,
@@ -542,17 +501,31 @@ describe('connector one-click project grants', () => {
 
 			await service.allowWritesForUser(USER_ID, CALLER_ID, OLD_PROJECT);
 			await flushAsyncWrites();
-			const caller = tables.external_agent_callers![0]!;
-			expect(caller.token_hash).toBe('hash-before');
-			expect((caller.policy as Row).scope_mode).toBe('read_write');
-			expect((caller.policy as Row).allowed_ops).toEqual(
+			expect(rpc).toHaveBeenCalledTimes(1);
+			const savedPolicy = rpc.mock.calls[0]![1].p_policy;
+			expect(savedPolicy).toMatchObject({
+				scope_mode: 'read_write',
+				project_scope_mode: 'selected',
+				allowed_project_ids: [OLD_PROJECT]
+			});
+			expect(savedPolicy.allowed_ops).toEqual(
 				expect.arrayContaining(['onto.task.create', 'onto.document.update'])
 			);
-			expect((caller.policy as Row).allowed_ops).not.toContain('onto.task.delete');
-			const live = tables.external_agent_project_permissions!.filter(
-				(row) => row.project_id === OLD_PROJECT && row.revoked_at === null
-			);
-			expect(live.map((row) => row.access_mode)).toEqual(['read_write']);
+			expect(savedPolicy.allowed_ops).not.toContain('onto.task.delete');
+			expect(tables.external_agent_callers![0]!.token_hash).toBe('hash-before');
+		});
+
+		it('rejects an invalid project selection before changing any write access', async () => {
+			const tables = baseTables();
+			const { CallerProvisioningService } = await import('./caller-provisioning.service');
+			await expect(
+				new CallerProvisioningService(fakeAdmin(tables)).allowWritesForUser(
+					USER_ID,
+					CALLER_ID,
+					'invalid-project'
+				)
+			).rejects.toMatchObject({ status: 400 });
+			expect(tables.security_events).toHaveLength(0);
 		});
 
 		it('a link with no project (a read-only connection) still offers the one step', async () => {

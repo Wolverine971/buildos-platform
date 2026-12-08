@@ -18,21 +18,37 @@
 	} from 'lucide-svelte';
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
-	let scopeMode = $state<'read_only' | 'read_write'>('read_only');
-	let supportsWrite = $derived(data.authorization.scope.split(' ').includes('buildos.write'));
-	let selectedProjects = $state<string[]>([]);
-	let projectScope = $state<'all_unrestricted' | 'selected'>('all_unrestricted');
+	const scopes = $derived(data.authorization.scope.split(' '));
+	const supportsRead = $derived(scopes.includes('buildos.read'));
+	const supportsWrite = $derived(scopes.includes('buildos.write'));
+	let scopeMode = $derived<'read_only' | 'read_write' | null>(
+		form?.choices?.scopeMode === 'read_write' && supportsWrite
+			? 'read_write'
+			: supportsRead
+				? 'read_only'
+				: null
+	);
+	let selectedProjects = $derived(
+		data.projects
+			.filter((project) => form?.choices?.projectIds.includes(project.id))
+			.map((project) => project.id)
+	);
+	let projectScope = $derived<'all_unrestricted' | 'selected'>(
+		form?.choices?.projectScope ?? 'all_unrestricted'
+	);
 	/** A shared project pre-ticked because setup's "catch me up" door just sent them here. */
 	let hintedProjectName = $state<string | null>(null);
 
 	// "All my projects" leaves shared projects out, so someone connecting an AI to a project
 	// they joined would approve a connection that can't see it. Start them on the right choice.
 	onMount(() => {
+		if (form?.choices) return;
 		const start = initialProjectSelection(data.projects, readConnectProjectHint());
 		if (start.scope === 'all_unrestricted') return;
 		projectScope = start.scope;
 		selectedProjects = start.ids;
-		hintedProjectName = data.projects.find((project) => project.id === start.hinted)?.name ?? null;
+		hintedProjectName =
+			data.projects.find((project) => project.id === start.hinted)?.name ?? null;
 	});
 
 	const hiddenFields = $derived([
@@ -45,6 +61,8 @@
 		['code_challenge_method', data.authorization.code_challenge_method],
 		['resource', data.authorization.resource]
 	]);
+	// A failed form action re-runs the page load at the form URL.
+	const consentAction = $derived('?/authorize&' + new URLSearchParams(hiddenFields).toString());
 </script>
 
 <SEOHead
@@ -120,7 +138,7 @@
 		{#if data.retainedAccess}
 			<form
 				method="POST"
-				action="?/authorize"
+				action={consentAction}
 				class="mb-6 space-y-4 rounded-lg border border-border bg-card p-6 shadow-ink"
 			>
 				{#each hiddenFields as [name, value] (name)}<input
@@ -176,7 +194,7 @@
 			</form>
 			<h2 class="mb-4 font-semibold">Or explicitly replace base permissions</h2>
 		{/if}
-		<form method="POST" action="?/authorize" class="space-y-6">
+		<form method="POST" action={consentAction} class="space-y-6">
 			{#each hiddenFields as [name, value] (name)}
 				<input type="hidden" {name} {value} />
 			{/each}
@@ -199,33 +217,40 @@
 				</header>
 
 				<div class="space-y-3">
-					<label
-						class="group relative flex cursor-pointer gap-3 rounded-lg border p-4 transition-colors"
-						class:border-accent={scopeMode === 'read_only'}
-						class:bg-accent={false}
-						class:bg-muted={scopeMode === 'read_only'}
-						class:border-border={scopeMode !== 'read_only'}
-						class:bg-background={scopeMode !== 'read_only'}
-					>
-						<input
-							type="radio"
-							name="scope_mode"
-							value="read_only"
-							bind:group={scopeMode}
-							class="mt-1 h-4 w-4 shrink-0 accent-foreground"
-						/>
-						<span class="min-w-0 flex-1">
-							<span class="flex items-center gap-2">
-								<Lock class="h-4 w-4 text-muted-foreground" />
-								<span class="font-medium text-foreground">Read only</span>
+					{#if supportsRead}
+						<label
+							class="group relative flex cursor-pointer gap-3 rounded-lg border p-4 transition-colors"
+							class:border-accent={scopeMode === 'read_only'}
+							class:bg-accent={false}
+							class:bg-muted={scopeMode === 'read_only'}
+							class:border-border={scopeMode !== 'read_only'}
+							class:bg-background={scopeMode !== 'read_only'}
+						>
+							<input
+								type="radio"
+								name="scope_mode"
+								value="read_only"
+								bind:group={scopeMode}
+								class="mt-1 h-4 w-4 shrink-0 accent-foreground"
+							/>
+							<span class="min-w-0 flex-1">
+								<span class="flex items-center gap-2">
+									<Lock class="h-4 w-4 text-muted-foreground" />
+									<span class="font-medium text-foreground">Read only</span>
+								</span>
+								<span
+									class="mt-1.5 block text-sm leading-relaxed text-muted-foreground"
+								>
+									Find project information and get summaries.
+								</span>
 							</span>
-							<span
-								class="mt-1.5 block text-sm leading-relaxed text-muted-foreground"
-							>
-								Find project information and get summaries.
-							</span>
-						</span>
-					</label>
+						</label>
+					{:else}
+						<p class="text-sm text-muted-foreground">
+							This app requires write access. Choose Read and write to connect, or
+							deny the request.
+						</p>
+					{/if}
 
 					{#if supportsWrite}
 						<label
@@ -240,6 +265,7 @@
 								name="scope_mode"
 								value="read_write"
 								bind:group={scopeMode}
+								required={!supportsRead}
 								class="mt-1 h-4 w-4 shrink-0 accent-foreground"
 							/>
 							<span class="min-w-0 flex-1">
@@ -261,6 +287,7 @@
 								<input
 									type="checkbox"
 									name="allow_table_create"
+									checked={form?.choices?.allowTableCreate === true}
 									class="mt-1 h-4 w-4 shrink-0 accent-foreground"
 								/>
 								<span>
@@ -405,6 +432,8 @@
 												>
 													{project.name}{project.is_shared
 														? ' · Shared with you'
+														: ''}{project.is_restricted
+														? ' · Restricted'
 														: ''}
 												</span>
 												{#if project.description}
@@ -468,6 +497,7 @@
 					type="submit"
 					name="decision"
 					value="deny"
+					formnovalidate
 					class="rounded-lg border border-border bg-card px-5 py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
 				>
 					Deny
@@ -478,7 +508,7 @@
 					value="approve"
 					class="rounded-lg bg-foreground px-5 py-3 text-sm font-semibold text-background shadow-ink transition-opacity hover:opacity-90"
 				>
-					{scopeMode === 'read_write' && supportsWrite
+					{(scopeMode === 'read_write' || !supportsRead) && supportsWrite
 						? 'Approve read and write'
 						: 'Approve read-only access'}
 				</button>

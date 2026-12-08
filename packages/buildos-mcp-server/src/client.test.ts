@@ -78,6 +78,28 @@ describe('BuildosRemoteMcpClient', () => {
 		expect(headers['Mcp-Name']).toBe('fetch');
 	});
 
+	it.each([
+		['listTools', 'tools/list', 'tools'],
+		['listResources', 'resources/list', 'resources'],
+		['listResourceTemplates', 'resources/templates/list', 'resourceTemplates']
+	] as const)('pages through %s using the remote cursor', async (list, method, key) => {
+		const client = new BuildosRemoteMcpClient(CONFIG, async (_url, init) => {
+			const request = JSON.parse(String(init.body));
+			expect(request.method).toBe(method);
+			return jsonResponse({
+				jsonrpc: '2.0',
+				id: request.id,
+				result:
+					request.params?.cursor === 'page-2'
+						? { [key]: [{ name: 'second' }] }
+						: { [key]: [{ name: 'first' }], nextCursor: 'page-2' }
+			});
+		});
+		const first = await client[list]();
+		expect(first.nextCursor).toBe('page-2');
+		expect(await client[list](first.nextCursor)).toEqual({ [key]: [{ name: 'second' }] });
+	});
+
 	it('forwards resource template listing and resource operation names', async () => {
 		const fetchFn = vi.fn(async (_input: string, init: RequestInit) => {
 			const body = JSON.parse(init.body as string);

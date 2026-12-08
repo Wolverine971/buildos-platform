@@ -173,7 +173,8 @@
 			<section class="mt-10" aria-labelledby="setup-title">
 				<h2 id="setup-title" class="section-title">Set it up</h2>
 				<p class="mt-1 text-muted-foreground">
-					Every click, with a picture of where it is. Click a screenshot to see it full size.
+					Every click, with a picture of where it is. Click a screenshot to see it full
+					size.
 				</p>
 				<div class="mt-5">
 					<GuideSteps app={walkthrough} bind:method />
@@ -183,14 +184,14 @@
 			<section class="mt-12" aria-labelledby="worked-title">
 				<h2 id="worked-title" class="section-title">Check it worked</h2>
 				<p class="mt-1 max-w-2xl text-muted-foreground">
-					Signed in to BuildOS in this browser? This line turns green the moment
-					{data.client.name} connects. Then ask it "What’s new in my projects?"
+					Ask {data.client.name} to list your BuildOS projects. If you’re signed in to BuildOS
+					in this browser, you can see when your connection checks in below.
 				</p>
 				<div class="mt-4 max-w-2xl">
 					{#if openedAt}
 						<ConnectLiveCheck
 							compact
-							appName={walkthrough.name}
+							appId={walkthrough.id}
 							{method}
 							since={openedAt}
 							active={true}
@@ -210,166 +211,172 @@
 					? 'The details: what your plan allows, shared projects, checking project access, and what to do when something is blocked.'
 					: 'Each step, including shared projects and what to do when something is blocked.'}
 			</p>
-		<ol class="steps rounded-xl border border-border bg-card shadow-ink">
-			<li>
-				<h2>What should your agent do?</h2>
-				<fieldset class="mt-2 flex flex-wrap gap-2">
-					<legend class="sr-only">Choose what you want your agent to do</legend>
-					{#each intents as option (option.value)}
-						<label
-							class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/5"
-						>
-							<input
-								type="radio"
-								name="intent"
-								value={option.value}
-								checked={intent === option.value}
-								onchange={() => changeIntent(option.value)}
-								class="accent-current"
-							/>{option.label}
-						</label>
-					{/each}
-				</fieldset>
-				<button
-					type="button"
-					class="mt-3 text-sm text-accent underline underline-offset-4"
-					onclick={() => document.getElementById('check-project-access')?.focus()}
-					>Already connected? Check project access</button
-				>
-			</li>
-			<li>
-				{#if data.client.slug === 'claude-code'}
-					<ClaudeTerminalSetup {endpoint} {copyBlock} />
-				{:else if data.client.slug === 'codex'}
-					<CodexTerminalSetup {intent} {endpoint} {copyBlock} />
-				{:else if claudeBrowser}
-					<ClaudeBrowserSetup {cloud} {endpoint} {connectorUrl} />
-				{:else if data.client.slug === 'chatgpt'}
-					<ChatGPTBrowserSetup {intent} {connectorUrl} />
-				{:else}
-					<h2>Connect BuildOS in {data.client.name}</h2>
-					<p>Follow the steps in Set it up above, then approve and check below.</p>
-				{/if}
-			</li>
-			<li>
-				<h2>Approve access in BuildOS</h2>
-				<p>
-					Sign in as the person who owns or joined the project. Choose <strong
-						>{intent === 'write' ? 'Read and write' : 'Read only'}</strong
-					>. For a project someone shared with you, choose
-					<strong>Only selected projects</strong>, check its name, and approve the
-					connection. If you are replacing an existing approval, check every project this
-					connection should keep.
-				</p>
-				{#if intent === 'write'}
-					<p>
-						In a shared project, the owner must give you editor access and allow your
-						agents to write. Your agent can then add tasks and documents and edit work
-						you created or are assigned to.
-					</p>
-				{/if}
-			</li>
-			<li>
-				<h2 id="check-project-access" tabindex="-1">
-					Check it in your {terminal ? 'terminal' : 'chat'}
-				</h2>
-				{#if cloud}
-					<p>
-						Open <a
-							class={linkStyle}
-							href="https://claude.ai/code"
-							target="_blank"
-							rel="noreferrer">Claude Code on the web</a
-						>
-						in the same Claude account and organization. Start a new cloud session, enable
-						BuildOS if prompted, and run the check there. For BuildOS-only work, choose
-						<strong>No repository</strong> if offered.
-					</p>
-				{:else if data.client.slug === 'claude-web'}
-					<p>
-						Open a new Claude chat or Cowork task in the same workspace. Use <strong
-							>+ → Connectors</strong
-						> to enable BuildOS for this conversation.
-					</p>
-				{/if}
-				<p>
-					{isValidUUID(project)
-						? 'The prompt includes the project from your setup link.'
-						: 'Copy the prompt and enter your BuildOS project link.'}
-				</p>
-				{#if searchOnly}
-					{@render copyBlock('Project lookup', readCheck)}
-					<p>
-						The title and link of the project you requested confirm read access, even in
-						an empty project.
-					</p>
-				{:else}
-					<p>
-						{#if intent === 'write'}
-							Your agent can add a task here when the same connection reports <strong
-								>ready</strong
+			<ol class="steps rounded-xl border border-border bg-card shadow-ink">
+				<li>
+					<h2>What should your agent do?</h2>
+					<fieldset class="mt-2 flex flex-wrap gap-2">
+						<legend class="sr-only">Choose what you want your agent to do</legend>
+						{#each intents as option (option.value)}
+							<label
+								class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/5"
 							>
-							and <strong>can_write: true</strong> and offers
-							<strong>create_onto_task</strong>.
-						{:else}A <strong>ready</strong> result confirms project access.{/if}
+								<input
+									type="radio"
+									name="intent"
+									value={option.value}
+									checked={intent === option.value}
+									onchange={() => changeIntent(option.value)}
+									class="accent-current"
+								/>{option.label}
+							</label>
+						{/each}
+					</fieldset>
+					<button
+						type="button"
+						class="mt-3 text-sm text-accent underline underline-offset-4"
+						onclick={() => document.getElementById('check-project-access')?.focus()}
+						>Already connected? Check project access</button
+					>
+				</li>
+				<li>
+					{#if data.client.slug === 'claude-code'}
+						<ClaudeTerminalSetup {endpoint} {copyBlock} />
+					{:else if data.client.slug === 'codex'}
+						<CodexTerminalSetup {intent} {endpoint} {copyBlock} />
+					{:else if claudeBrowser}
+						<ClaudeBrowserSetup {cloud} {endpoint} {connectorUrl} />
+					{:else if data.client.slug === 'chatgpt'}
+						<ChatGPTBrowserSetup {intent} {connectorUrl} />
+					{:else}
+						<h2>Connect BuildOS in {data.client.name}</h2>
+						<p>Follow the steps in Set it up above, then approve and check below.</p>
+					{/if}
+				</li>
+				<li>
+					<h2>Approve access in BuildOS</h2>
+					<p>
+						Sign in as the person who owns or joined the project. Choose <strong
+							>{intent === 'write' ? 'Read and write' : 'Read only'}</strong
+						>. For a project someone shared with you, choose
+						<strong>Only selected projects</strong>, check its name, and approve the
+						connection. If you are replacing an existing approval, check every project
+						this connection should keep.
 					</p>
-					{@render copyBlock('Access check', prompt)}
-				{/if}
-				<details>
-					<summary>Connected, but still blocked?</summary>
-					{#if data.client.slug === 'chatgpt'}
+					{#if intent === 'write'}
 						<p>
-							<strong>Only search and fetch?</strong> Those tools can read project records.
-							For edits, use the write connection in a regular chat. If BuildOS reports
-							write access but the tool is missing, ask your ChatGPT admin to review enabled
-							actions and refresh or republish the plugin’s tool list.
+							In a shared project, the owner must give you editor access and allow
+							your agents to write. Your agent can then add tasks and documents and
+							edit work you created or are assigned to.
 						</p>
-					{:else if cloud}
+					{/if}
+				</li>
+				<li>
+					<h2 id="check-project-access" tabindex="-1">
+						Check it in your {terminal ? 'terminal' : 'chat'}
+					</h2>
+					{#if cloud}
 						<p>
-							<strong>Using Remote Control?</strong> A session started on your
-							computer uses that computer’s
-							<a class={linkStyle} href={'/integrations/claude-code' + page.url.hash}
-								>Claude Code setup</a
-							>.
+							Open <a
+								class={linkStyle}
+								href="https://claude.ai/code"
+								target="_blank"
+								rel="noreferrer">Claude Code on the web</a
+							>
+							in the same Claude account and organization. Start a new cloud session, enable
+							BuildOS if prompted, and run the check there. For BuildOS-only work, choose
+							<strong>No repository</strong> if offered.
 						</p>
+					{:else if data.client.slug === 'claude-web'}
 						<p>
-							<strong>Works in Claude chat only?</strong> Confirm BuildOS is enabled for
-							this cloud session. Your Claude workspace owner can check organization tool
-							controls and the cloud environment. Then start a new session.
+							Open a new Claude chat or Cowork task in the same workspace. Use <strong
+								>+ → Connectors</strong
+							> to enable BuildOS for this conversation.
 						</p>
 					{/if}
 					<p>
-						<strong>Project missing?</strong> Open the project link in BuildOS with the
-						account you connected and accept any pending invitation. A
-						<strong>needs_you</strong> result can include a grant link. Use it to add this
-						project to an existing connection.
+						{isValidUUID(project)
+							? 'The prompt includes the project from your setup link.'
+							: 'Copy the prompt and enter your BuildOS project link.'}
 					</p>
-					{#if intent === 'write' && !terminal}
+					{#if searchOnly}
+						{@render copyBlock('Project lookup', readCheck)}
 						<p>
-							<strong>Connection approved for reads?</strong> Start a fresh sign-in
-							{#if claudeBrowser}from BuildOS in Claude Connectors (disconnect, then
-								connect)
-							{:else}from the action-enabled BuildOS plugin in ChatGPT{/if}. Approve
-							<strong>Read and write</strong> and the projects to keep, then run the check
-							in a fresh chat.
+							The title and link of the project you requested confirm read access,
+							even in an empty project.
 						</p>
-					{/if}
-					{#if terminal && intent === 'write'}
+					{:else}
 						<p>
-							<strong>Ready, but the task tool is missing?</strong> Use the terminal setup
-							above to check which server is active. If it only shows search and fetch,
-							switch to the connection that offers BuildOS actions and repeat the check.
+							{#if intent === 'write'}
+								Your agent can add a task here when the same connection reports <strong
+									>ready</strong
+								>
+								and <strong>can_write: true</strong> and offers
+								<strong>create_onto_task</strong>.
+							{:else}A <strong>ready</strong> result confirms project access.{/if}
 						</p>
+						{@render copyBlock('Access check', prompt)}
 					{/if}
-					<p>
-						<strong>Needs owner?</strong> The BuildOS project owner can review your role
-						and agent access under Share. If a request is pending, check again after the
-						owner answers.
-					</p>
-				</details>
-			</li>
-		</ol>
-		<p aria-live="polite" class="mt-2 text-sm text-muted-foreground">{copied}</p>
+					<details>
+						<summary>Connected, but still blocked?</summary>
+						{#if data.client.slug === 'chatgpt'}
+							<p>
+								<strong>Only search and fetch?</strong> Those tools can read project
+								records. For edits, use the write connection in a regular chat. If BuildOS
+								reports write access but the tool is missing, ask your ChatGPT admin
+								to review enabled actions and refresh or republish the plugin’s tool
+								list.
+							</p>
+						{:else if cloud}
+							<p>
+								<strong>Using Remote Control?</strong> A session started on your
+								computer uses that computer’s
+								<a
+									class={linkStyle}
+									href={'/integrations/claude-code' + page.url.hash}
+									>Claude Code setup</a
+								>.
+							</p>
+							<p>
+								<strong>Works in Claude chat only?</strong> Confirm BuildOS is enabled
+								for this cloud session. Your Claude workspace owner can check organization
+								tool controls and the cloud environment. Then start a new session.
+							</p>
+						{/if}
+						<p>
+							<strong>Project missing?</strong> Open the project link in BuildOS with
+							the account you connected and accept any pending invitation. A
+							<strong>needs_you</strong> result can include a grant link. Use it to add
+							this project to an existing connection.
+						</p>
+						{#if intent === 'write' && !terminal}
+							<p>
+								<strong>Connection approved for reads?</strong> Start a fresh
+								sign-in
+								{#if claudeBrowser}from BuildOS in Claude Connectors (disconnect,
+									then connect)
+								{:else}from the action-enabled BuildOS plugin in ChatGPT{/if}.
+								Approve
+								<strong>Read and write</strong> and the projects to keep, then run the
+								check in a fresh chat.
+							</p>
+						{/if}
+						{#if terminal && intent === 'write'}
+							<p>
+								<strong>Ready, but the task tool is missing?</strong> Use the terminal
+								setup above to check which server is active. If it only shows search
+								and fetch, switch to the connection that offers BuildOS actions and repeat
+								the check.
+							</p>
+						{/if}
+						<p>
+							<strong>Needs owner?</strong> The BuildOS project owner can review your role
+							and agent access under Share. If a request is pending, check again after
+							the owner answers.
+						</p>
+					</details>
+				</li>
+			</ol>
+			<p aria-live="polite" class="mt-2 text-sm text-muted-foreground">{copied}</p>
 		</section>
 
 		<div class="mt-12 max-w-3xl">
