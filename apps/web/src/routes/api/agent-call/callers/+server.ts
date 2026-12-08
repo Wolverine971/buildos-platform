@@ -64,6 +64,11 @@ export const GET: RequestHandler = async (event) => {
 
 	try {
 		const service = new CallerProvisioningService();
+		if (event.url.searchParams.get('view') === 'connection-status') {
+			const response = ApiResponse.success(await service.connectionStatusForUser(user.id));
+			response.headers.set('Cache-Control', 'private, no-store');
+			return response;
+		}
 		return ApiResponse.success(await service.listForUser(user.id));
 	} catch (error) {
 		return provisioningErrorResponse(event, error, 'agent_call.callers.list');

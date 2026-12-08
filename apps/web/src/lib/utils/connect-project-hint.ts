@@ -27,21 +27,31 @@ export function readConnectProjectHint(now = Date.now()): string | null {
 }
 
 /**
- * What the approval screen should start with. Never narrower than "All my projects": a hinted
- * shared project is added to everything they own, and someone who owns nothing but has shared
- * projects starts with all of them.
+ * Carry standard owned projects into a hinted selection. Restricted projects
+ * require a deliberate checkbox selection, even when the hint names one.
  */
 export function initialProjectSelection(
-	projects: Array<{ id: string; is_shared: boolean; kind?: string | null }>,
+	projects: Array<{
+		id: string;
+		is_shared: boolean;
+		is_restricted: boolean;
+		kind?: string | null;
+	}>,
 	hintedId: string | null
 ): { scope: 'all_unrestricted' | 'selected'; ids: string[]; hinted: string | null } {
-	const own = projects.filter((project) => !project.is_shared).map((project) => project.id);
-	const shared = projects.filter((project) => project.is_shared).map((project) => project.id);
-	const hinted = hintedId && shared.includes(hintedId) ? hintedId : null;
-	if (hinted) return { scope: 'selected', ids: [...own, hinted], hinted };
+	const standard = projects.filter((project) => !project.is_restricted);
+	const own = standard.filter((project) => !project.is_shared).map((project) => project.id);
+	const shared = standard.filter((project) => project.is_shared).map((project) => project.id);
+	const hintedProject = projects.find((project) => project.is_shared && project.id === hintedId);
+	if (hintedProject) {
+		if (hintedProject.is_restricted) return { scope: 'selected', ids: own, hinted: null };
+		return { scope: 'selected', ids: [...own, hintedProject.id], hinted: hintedProject.id };
+	}
 	// With nothing of their own but the Workspace, "All my projects" would leave out everything.
-	const ownProjects = projects.filter((project) => !project.is_shared && project.kind !== 'workspace');
+	const ownProjects = standard.filter(
+		(project) => !project.is_shared && project.kind !== 'workspace'
+	);
 	if (shared.length && ownProjects.length === 0)
-		return { scope: 'selected', ids: [...own, ...shared], hinted };
+		return { scope: 'selected', ids: [...own, ...shared], hinted: null };
 	return { scope: 'all_unrestricted', ids: [], hinted: null };
 }

@@ -10,15 +10,17 @@ uses two independent controls.
 - `all_unrestricted` includes every current and future **owned** project whose
   `external_agent_access` is `standard`.
 - `selected` includes only projects with an explicit connector permission.
-- Shared projects never inherit connector access. They require an explicit
-  permission even when the connector uses `all_unrestricted`.
+- Shared projects require the owner's permission for that member's agents. The
+  member must also grant the project explicitly or enable **Projects shared with
+  me** on this connection. That toggle includes eligible standard shared projects.
 - The legacy `allowed_project_ids` values remain as a write-through compatibility
   mirror. They are not an authorization fallback; `project_scope_mode` and active
   explicit permission rows are authoritative. The call-gateway dial path still
   negotiates `selected` scope from the mirror, so every writer keeps it in sync.
-- Under `all_unrestricted`, explicit rows exist only for shared or restricted
-  exceptions. Saving a connector in that mode drops explicit rows for owned
-  standard projects, so marking a project `restricted` later cuts access off.
+- Switching to `all_unrestricted` drops redundant grants on owned standard projects.
+  A writable connection keeps an existing read-only limit on a standard project.
+  If the owner later marks that project Restricted, access ends. The owner can
+  then grant the project again. Each OAuth authorization follows its own mode.
 - `all_unrestricted` is the default for new keys and OAuth consent. In `selected`
   mode, choosing every project freezes today's list; the Agent keys editor warns
   about this and offers to switch.
@@ -80,8 +82,8 @@ refuses revoked connectors, and offers two actions:
 - **Share just this project** adds explicit permission rows in place. The access
   level follows the key, or each active OAuth grant, and the mode is unchanged.
 - **Share all my projects** switches the connector to `all_unrestricted` in
-  place. It keeps the read/write level and allowed ops, and keeps only shared or
-  restricted exceptions.
+  place. It keeps the read/write level, allowed operations, explicit shared and
+  restricted projects, and any narrower read-only limits on standard projects.
 
 Both actions, and every Agent keys edit, write security events
 (`agent.caller.project_access_granted`, `agent.caller.permissions_updated`).

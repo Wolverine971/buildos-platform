@@ -1,5 +1,11 @@
 // packages/buildos-mcp-server/src/client.ts
-import { ProtocolError, ResourceNotFoundError } from '@modelcontextprotocol/server';
+import {
+	ProtocolError,
+	ResourceNotFoundError,
+	type ListToolsResult,
+	type ListResourcesResult,
+	type ListResourceTemplatesResult
+} from '@modelcontextprotocol/server';
 import { BRIDGE_NAME, BRIDGE_VERSION, type BridgeConfig } from './config';
 
 const MCP_PROTOCOL_VERSION = '2025-06-18';
@@ -69,9 +75,8 @@ export class BuildosRemoteMcpClient {
 		return url.toString();
 	}
 
-	async listTools(): Promise<{ tools: unknown[] }> {
-		const result = (await this.rpc('tools/list')) as { tools?: unknown[] } | undefined;
-		return { tools: Array.isArray(result?.tools) ? result!.tools : [] };
+	async listTools(cursor?: string): Promise<ListToolsResult> {
+		return this.listPage('tools/list', 'tools', cursor) as Promise<ListToolsResult>;
 	}
 
 	async callTool(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -81,20 +86,30 @@ export class BuildosRemoteMcpClient {
 		return result ?? {};
 	}
 
-	async listResources(): Promise<{ resources: unknown[] }> {
-		const result = (await this.rpc('resources/list')) as { resources?: unknown[] } | undefined;
-		return { resources: Array.isArray(result?.resources) ? result!.resources : [] };
+	async listResources(cursor?: string): Promise<ListResourcesResult> {
+		return this.listPage('resources/list', 'resources', cursor) as Promise<ListResourcesResult>;
 	}
 
-	async listResourceTemplates(): Promise<{ resourceTemplates: unknown[] }> {
-		const result = (await this.rpc('resources/templates/list')) as
-			| { resourceTemplates?: unknown[] }
+	async listResourceTemplates(cursor?: string): Promise<ListResourceTemplatesResult> {
+		return this.listPage(
+			'resources/templates/list',
+			'resourceTemplates',
+			cursor
+		) as Promise<ListResourceTemplatesResult>;
+	}
+
+	private async listPage(
+		method: string,
+		key: string,
+		cursor?: string
+	): Promise<Record<string, unknown>> {
+		const result = (await this.rpc(method, cursor === undefined ? undefined : { cursor })) as
+			| Record<string, unknown>
 			| undefined;
-		return {
-			resourceTemplates: Array.isArray(result?.resourceTemplates)
-				? result.resourceTemplates
-				: []
-		};
+		if (!Array.isArray(result?.[key])) {
+			throw new Error(`BuildOS MCP returned an invalid list for ${method}`);
+		}
+		return result;
 	}
 
 	async readResource(uri: string): Promise<Record<string, unknown>> {

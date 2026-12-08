@@ -7,10 +7,10 @@ import {
 	writeConnectProjectHint
 } from './connect-project-hint';
 
-const ws = { id: 'ws', is_shared: false, kind: 'workspace' };
-const mine = { id: 'mine', is_shared: false };
-const theirs = { id: 'theirs', is_shared: true };
-const other = { id: 'other', is_shared: true };
+const ws = { id: 'ws', is_shared: false, is_restricted: false, kind: 'workspace' };
+const mine = { id: 'mine', is_shared: false, is_restricted: false };
+const theirs = { id: 'theirs', is_shared: true, is_restricted: false };
+const other = { id: 'other', is_shared: true, is_restricted: false };
 
 afterEach(() => localStorage.clear());
 
@@ -31,6 +31,23 @@ describe('connect project hint', () => {
 		expect(initialProjectSelection([ws, theirs, other], null)).toEqual({
 			scope: 'selected',
 			ids: ['ws', 'theirs', 'other'],
+			hinted: null
+		});
+	});
+	it('leaves restricted owned and shared projects unchecked, including the hinted project', () => {
+		const locked = { ...mine, is_restricted: true };
+		const lockedShared = { ...theirs, is_restricted: true };
+		expect(initialProjectSelection([ws, locked, theirs], 'theirs').ids).toEqual([
+			'ws',
+			'theirs'
+		]);
+		expect(initialProjectSelection([ws, lockedShared, other], null).ids).toEqual([
+			'ws',
+			'other'
+		]);
+		expect(initialProjectSelection([ws, lockedShared], 'theirs')).toEqual({
+			scope: 'selected',
+			ids: ['ws'],
 			hinted: null
 		});
 	});

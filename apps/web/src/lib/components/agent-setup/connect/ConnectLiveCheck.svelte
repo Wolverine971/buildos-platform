@@ -1,24 +1,24 @@
 <!-- apps/web/src/lib/components/agent-setup/connect/ConnectLiveCheck.svelte -->
-<!-- The walkthrough's last step: watches the signed-in person's agent connections and turns
-     green when the app shows up. When the walkthrough opens it notes the connections that already
-     exist; after that, a brand-new connection counts (for a key, once it has been used), and so
-     does an old one that had been idle and comes back to life (reconnecting a broken setup).
-     An agent that is already busy every few minutes never counts, so it can't fake a success. -->
+<!-- Watch for a trusted connection using the selected setup method. Some OAuth clients
+     share a provider identity, so show their reported name when the app is ambiguous. -->
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { CircleCheck, LoaderCircle } from '$lib/icons/lucide';
+	import { connectApp, type ConnectAppId, type ConnectMethod } from './connect-guides';
 
 	type Caller = {
 		id: string;
-		status: string;
+		provider: string;
+		method: ConnectMethod;
 		created_at: string;
-		updated_at: string;
 		last_used_at: string | null;
-		metadata?: Record<string, unknown> | null;
+		installation_name: string | null;
+		client_name?: string | null;
+		name_verified: boolean;
 	};
 
 	let {
-		appName,
+		appId,
 		method,
 		since,
 		active,
@@ -26,104 +26,127 @@
 		compact = false,
 		onConnected
 	}: {
-		appName: string;
-		method: 'signin' | 'key';
-		/** When the walkthrough opened (ms). */
+		appId: ConnectAppId;
+		method: ConnectMethod;
 		since: number;
-		/** Only poll while this step is on screen. */
 		active: boolean;
 		helpHref?: string;
-		/** One status row instead of the walkthrough's big card (setup's start screen). */
 		compact?: boolean;
 		onConnected?: (name: string) => void;
 	} = $props();
+	const appName = $derived(connectApp(appId)?.name ?? 'your app');
+	const keyProviders: Partial<Record<ConnectAppId, string>> = {
+		'claude-code': 'claude-code',
+		codex: 'codex-cli',
+		gemini: 'gemini'
+	};
 
 	const POLL_MS = 4000;
 	const SLOW_AFTER_MS = 3 * 60_000;
-	// A connection unused for this long before the walkthrough counts when it is used again.
 	const IDLE_MS = 10 * 60_000;
 
-	let status = $state<'loading' | 'waiting' | 'connected' | 'signed-out' | 'error'>('loading');
+	let status = $state<'loading' | 'waiting' | 'connected' | 'detected' | 'signed-out' | 'error'>(
+		'loading'
+	);
 	let connectedName = $state('');
 	let slow = $state(false);
-	let timer: ReturnType<typeof setTimeout> | null = null;
-	let startedWatching = 0;
-
-	/** Connection id → when it was last used, as of the walkthrough opening. */
 	let baseline: Map<string, string | null> | null = null;
+	let baselineSince = 0;
 
-	async function loadCallers(): Promise<Caller[] | 'signed-out'> {
-		const response = await fetch('/api/agent-call/callers', { cache: 'no-store' });
-		if (response.status === 401) return 'signed-out';
-		const body = await response.json().catch(() => null);
-		if (!response.ok || !body?.data) throw new Error('lookup failed');
-		return (body.data.callers ?? []) as Caller[];
-	}
-
-	function match(callers: Caller[], before: Map<string, string | null>): Caller | undefined {
-		return callers.find((caller) => {
-			if (caller.status === 'revoked') return false;
-			if (!before.has(caller.id)) return method === 'signin' || Boolean(caller.last_used_at);
-			const then = before.get(caller.id);
-			const wasIdle = !then || Date.parse(then) < since - IDLE_MS;
-			return wasIdle && Boolean(caller.last_used_at) && caller.last_used_at !== then;
+	async function loadCallers(signal: AbortSignal): Promise<Caller[] | 'signed-out'> {
+		const response = await fetch('/api/agent-call/callers?view=connection-status', {
+			cache: 'no-store',
+			signal
 		});
+		if (response.status === 401) return 'signed-out';
+		if (!response.ok) throw new Error('Connection lookup failed');
+		const body = await response.json();
+		if (!Array.isArray(body?.data?.callers)) throw new Error('Missing connection status');
+		return body.data.callers;
 	}
 
-	// Note what exists as soon as the walkthrough opens (every slide mounts then).
-	$effect(() => {
-		if (!since || baseline) return;
-		void loadCallers()
-			.then((callers) => {
-				if (callers === 'signed-out') status = 'signed-out';
-				else baseline = new Map(callers.map((caller) => [caller.id, caller.last_used_at]));
-			})
-			.catch(() => {});
-	});
+	function appMatch(caller: Caller, id: ConnectAppId, name: string): 'yes' | 'unknown' | 'no' {
+		if (id === 'other') return 'unknown';
+		if (caller.method === 'key') return caller.provider === keyProviders[id] ? 'yes' : 'no';
+		if (caller.name_verified && caller.client_name?.toLowerCase() === name.toLowerCase())
+			return 'yes';
+		if (caller.provider === 'claude' && id !== 'claude' && id !== 'claude-code') return 'no';
+		if (caller.provider === 'chatgpt' && id !== 'chatgpt' && id !== 'codex') return 'no';
+		return 'unknown';
+	}
 
-	async function poll() {
-		timer = null;
-		try {
-			const callers = await loadCallers();
-			if (callers === 'signed-out') {
-				status = 'signed-out';
-				return;
-			}
-			if (!baseline) {
-				// The opening snapshot failed; this first look becomes the starting point.
-				baseline = new Map(callers.map((caller) => [caller.id, caller.last_used_at]));
-			}
-			const found = match(callers, baseline);
-			if (found) {
-				const name = found.metadata?.installation_name;
-				connectedName = typeof name === 'string' ? name : appName;
-				status = 'connected';
-				onConnected?.(connectedName);
-				return;
-			}
-			status = 'waiting';
-		} catch {
-			// One failed look-up is not worth alarming anyone; keep watching quietly.
-			if (status === 'loading') status = 'error';
+	$effect(() => {
+		const start = since;
+		const watching = active;
+		const selectedApp = appId;
+		const selectedName = appName;
+		const selectedMethod = method;
+		if (!start) return;
+		if (baselineSince !== start) {
+			baseline = null;
+			baselineSince = start;
 		}
-		slow = Date.now() - startedWatching > SLOW_AFTER_MS;
-		if (active) timer = setTimeout(poll, POLL_MS);
-	}
+		const controller = new AbortController();
+		let timer: ReturnType<typeof setTimeout>;
+		const watchStarted = Date.now();
 
-	$effect(() => {
-		if (!active) return;
-		const done = untrack(() => status === 'connected' || status === 'signed-out');
-		if (done) return;
-		if (!startedWatching) startedWatching = Date.now();
-		if (!timer) void poll();
+		async function poll() {
+			let delay = POLL_MS;
+			try {
+				const callers = await loadCallers(controller.signal);
+				if (controller.signal.aborted) return;
+				if (callers === 'signed-out') {
+					status = 'signed-out';
+					delay = 30_000;
+				} else {
+					const before = (baseline ??= new Map(
+						callers.map((c) => [c.id, c.last_used_at])
+					));
+					if (!watching) return;
+					const candidates = callers.filter((c) => {
+						if (c.method !== selectedMethod) return false;
+						const fresh = !before.has(c.id) || Date.parse(c.created_at) >= start;
+						const used = c.last_used_at ? Date.parse(c.last_used_at) : 0;
+						const previous = before.get(c.id);
+						const resumed =
+							(!previous || Date.parse(previous) < start - IDLE_MS) && used >= start;
+						return fresh ? selectedMethod === 'signin' || used >= start : resumed;
+					});
+					const matches = candidates.filter(
+						(c) => appMatch(c, selectedApp, selectedName) === 'yes'
+					);
+					const found = matches.find(
+						(c) => c.last_used_at && Date.parse(c.last_used_at) >= start
+					);
+					if (found) {
+						connectedName = found.installation_name || selectedName;
+						status = 'connected';
+						onConnected?.(connectedName);
+						return;
+					}
+					const detected =
+						matches[0] ??
+						candidates.find(
+							(c) => appMatch(c, selectedApp, selectedName) === 'unknown'
+						);
+					connectedName = detected?.installation_name || 'a new connection';
+					status = detected ? 'detected' : 'waiting';
+				}
+			} catch {
+				if (controller.signal.aborted) return;
+				status = 'error';
+			}
+			slow = Date.now() - watchStarted > SLOW_AFTER_MS;
+			if (watching) timer = setTimeout(poll, delay);
+		}
+
+		status = 'loading';
+		slow = false;
+		if (watching || !baseline) void untrack(poll);
 		return () => {
-			if (timer) clearTimeout(timer);
-			timer = null;
+			controller.abort();
+			clearTimeout(timer);
 		};
-	});
-
-	onDestroy(() => {
-		if (timer) clearTimeout(timer);
 	});
 </script>
 
@@ -140,6 +163,11 @@
 				<span class="font-semibold">{appName} is connected.</span>
 				<span class="text-muted-foreground">BuildOS sees "{connectedName}".</span>
 			</p>
+		{:else if status === 'detected'}
+			<p class="text-sm text-muted-foreground">
+				BuildOS sees "{connectedName}". Ask {appName} to list your BuildOS projects to confirm
+				it can use the connection.
+			</p>
 		{:else if status === 'signed-out'}
 			<p class="text-sm text-muted-foreground">
 				Ask {appName}: "Use BuildOS to list my projects." If it answers, you're connected.
@@ -154,7 +182,7 @@
 				<span class="text-muted-foreground">
 					{method === 'key'
 						? 'This turns green the first time it uses your key.'
-						: 'This turns green on its own after you approve in BuildOS.'}
+						: 'After approval, ask it to list your BuildOS projects.'}
 				</span>
 				{#if slow || status === 'error'}
 					<span class="mt-1 block">
@@ -185,6 +213,11 @@
 				class="text-sm font-medium text-accent underline underline-offset-4"
 				href="/profile?tab=people#agents">See it in People &amp; agents</a
 			>
+		{:else if status === 'detected'}
+			<p class="text-sm text-muted-foreground">
+				BuildOS sees "{connectedName}". Ask {appName} to list your BuildOS projects to confirm
+				it can use the connection.
+			</p>
 		{:else if status === 'signed-out'}
 			<p class="text-lg font-semibold">Check it in {appName}</p>
 			<p class="max-w-sm text-sm text-muted-foreground">
@@ -193,7 +226,9 @@
 			</p>
 			<a
 				class="text-sm font-medium text-accent underline underline-offset-4"
-				href="/auth/login">Sign in to BuildOS to watch for it here</a
+				href="/auth/login"
+				target="_blank"
+				rel="noreferrer">Sign in to BuildOS to watch for it here</a
 			>
 		{:else}
 			<LoaderCircle
@@ -204,7 +239,7 @@
 			<p class="max-w-sm text-sm text-muted-foreground">
 				{method === 'key'
 					? `Ask ${appName} something about your projects. This turns green the first time it uses your key.`
-					: 'Leave this open. It turns green on its own after you approve in BuildOS.'}
+					: 'After approval, ask it to list your BuildOS projects.'}
 			</p>
 			{#if slow || status === 'error'}
 				<p class="max-w-sm text-sm">

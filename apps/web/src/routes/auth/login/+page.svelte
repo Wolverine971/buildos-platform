@@ -10,8 +10,8 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import { CircleCheck, Eye, EyeOff } from '$lib/icons/lucide';
 	import { validateEmailClient } from '$lib/utils/client-email-validation';
-	import { normalizeRedirectPath } from '$lib/utils/auth-redirect';
-	import { authErrorMessage, authNoticeMessage } from '$lib/utils/auth-status';
+	import { normalizeRedirectPath, passwordLoginDestination } from '$lib/utils/auth-redirect';
+	import { AUTH_ERROR_COPY, authErrorMessage, authNoticeMessage } from '$lib/utils/auth-status';
 	import { logAuthClientError } from '$lib/utils/auth-client-logger';
 	import { CURRENT_POLICY_VERSIONS } from '$lib/legal/policy-versions';
 
@@ -24,8 +24,6 @@
 
 	let loading = $state(false);
 	let googleLoading = $state(false);
-	let email = $state('');
-	let password = $state('');
 	let showPassword = $state(false);
 	let error = $state(authErrorMessage(initialParams.get('error')) ?? '');
 	let notice = $state(authNoticeMessage(initialParams.get('notice')) ?? '');
@@ -83,13 +81,11 @@
 			reason === 'email_not_confirmed' ||
 			lowerMessage.includes('email not confirmed')
 		) {
-			return 'Your email is not confirmed yet. Check your inbox and spam folder for the confirmation email.';
+			return AUTH_ERROR_COPY.email_not_confirmed;
 		}
 
 		return rawMessage;
 	}
-
-	const PENDING_INVITES_PATH = `/invites?message=${encodeURIComponent('You have project invites to review')}`;
 
 	// Fetch the likely destination's code while the person is still typing, so the jump
 	// after sign-in only waits on data.
@@ -101,7 +97,7 @@
 	}
 
 	// Validate email on blur for instant feedback
-	function validateEmail() {
+	function validateEmail(email: string) {
 		emailError = '';
 		if (!email.trim()) {
 			return;
@@ -113,11 +109,19 @@
 		}
 	}
 
-	async function handleLogin() {
+	async function handleLogin(form: HTMLFormElement) {
 		if (loading || googleLoading) return;
 
-		// Validation
-		if (!email?.trim() || !password) {
+		// Read what is in the inputs, including text autofilled or typed before hydration.
+		const fields = new FormData(form);
+		const email = fields.get('email');
+		const password = fields.get('password');
+		if (
+			typeof email !== 'string' ||
+			!email.trim() ||
+			typeof password !== 'string' ||
+			!password
+		) {
 			error = 'Email and password are required';
 			return;
 		}
@@ -189,12 +193,7 @@
 
 			// Server has set the cookies, now just navigate using SvelteKit
 			// This will trigger the layout to reload with the new session
-			const redirectTarget = resolveRedirectTarget();
-			const pendingRedirect =
-				!redirectTarget && result?.data?.hasPendingInvites ? PENDING_INVITES_PATH : null;
-			const firstScreen =
-				result?.data?.firstScreen === '/onboarding' ? '/onboarding' : APP_HOME_PATH;
-			const destination = redirectTarget ?? pendingRedirect ?? firstScreen;
+			const destination = passwordLoginDestination(redirectParam, result?.data);
 
 			await goto(destination, {
 				invalidateAll: true // This ensures all load functions re-run
@@ -293,9 +292,9 @@
 		window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 	}
 
-	function handleSubmit(event: Event) {
+	function handleSubmit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		event.preventDefault();
-		handleLogin();
+		void handleLogin(event.currentTarget);
 	}
 
 	// Coming back from Google via the browser's back button restores this page from the
@@ -376,12 +375,15 @@
 		{/if}
 
 		<form
+			method="POST"
+			action="/api/auth/login"
 			onsubmit={handleSubmit}
 			onfocusin={preloadDestination}
 			class="space-y-4"
 			aria-labelledby="login-heading"
 			aria-describedby="login-description"
 		>
+			{#if redirectParam}<input type="hidden" name="redirect" value={redirectParam} />{/if}
 			<div>
 				<label for="email" class="mb-1.5 block text-sm font-medium text-foreground">
 					Email
@@ -389,7 +391,7 @@
 				<div class="relative tx tx-grid tx-weak rounded-lg overflow-hidden">
 					<input
 						id="email"
-						bind:value={email}
+						name="email"
 						type="email"
 						autocomplete="email"
 						inputmode="email"
@@ -400,7 +402,7 @@
 						aria-describedby={emailError ? 'email-error' : undefined}
 						disabled={busy}
 						placeholder="you@example.com"
-						onblur={validateEmail}
+						onblur={(event) => validateEmail(event.currentTarget.value)}
 						class="relative z-10 h-11 w-full rounded-lg border border-border bg-background px-3.5 text-base text-foreground shadow-ink-inner transition-colors placeholder:text-muted-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 sm:text-sm"
 					/>
 				</div>
@@ -418,7 +420,7 @@
 				<div class="relative tx tx-grid tx-weak rounded-lg overflow-hidden">
 					<input
 						id="password"
-						bind:value={password}
+						name="password"
 						type={showPassword ? 'text' : 'password'}
 						autocomplete="current-password"
 						enterkeyhint="go"

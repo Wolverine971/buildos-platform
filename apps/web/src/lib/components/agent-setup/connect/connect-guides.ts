@@ -100,7 +100,7 @@ const place = (href: string) => ({
 const approve = (app: string): ConnectStep => ({
 	id: 'approve',
 	title: 'Approve in BuildOS',
-	body: `A BuildOS page opens. Choose "Read and write" so ${app} can add tasks for you, then scroll down and click "Approve read and write".`,
+	body: `Choose the projects ${app} should see. Read-only access is enough for questions and summaries. If you want it to add tasks, choose "Read and write" when offered. Then approve your choice.`,
 	shot: 'buildos-approve',
 	draw: { kind: 'approve' }
 });
@@ -115,7 +115,7 @@ const openTerminal = (extra = ''): ConnectStep => ({
 const live = (app: string): ConnectStep => ({
 	id: 'check',
 	title: 'Did it work?',
-	body: `BuildOS watches for ${app} to connect and tells you the moment it does.`,
+	body: `Ask ${app} to list your BuildOS projects. Check below for activity from your connection.`,
 	draw: { kind: 'live' }
 });
 

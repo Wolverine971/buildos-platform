@@ -74,8 +74,8 @@ export const POST: RequestHandler = async (event) => {
 			{
 				client_id: client.client_id,
 				client_name: client.client_name,
-				client_uri: client.client_uri,
-				logo_uri: client.logo_uri,
+				client_uri: client.client_uri ?? undefined,
+				logo_uri: client.logo_uri ?? undefined,
 				redirect_uris: client.redirect_uris,
 				application_type: client.application_type,
 				grant_types: ['authorization_code', 'refresh_token'],

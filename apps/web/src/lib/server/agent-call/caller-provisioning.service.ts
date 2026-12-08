@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import { isValidUUID } from '@buildos/shared-types';
 import type {
 	AgentCallSessionRecord,
+	AgentOAuthClientRecord,
 	BuildosAgentAllowedOp,
 	BuildosAgentCallerListResponse,
 	BuildosAgentCallerProvisionRequest,
@@ -49,6 +50,7 @@ import {
 import { AgentCallBootstrapLinkService } from './bootstrap-link.service';
 import { ensureUserBuildosAgent } from './callee-resolution';
 import { hashAgentCallerToken } from './caller-auth';
+import { hasVerifiedOAuthClientName } from './oauth-connector.service';
 import { logSecurityEvent, type SecurityEventLogOptions } from '$lib/server/security-event-logger';
 import {
 	replaceExplicitProjectPermissions,
@@ -169,15 +171,23 @@ function parseProvisionRequest(body: unknown): BuildosAgentCallerProvisionReques
 		body.project_scope_mode,
 		allowedProjectIds === undefined ? 'all_unrestricted' : 'selected'
 	);
+	const callerKey = validateStringField(body.caller_key, 'caller_key', 255);
+	const metadata = normalizeMetadata(body.metadata);
+	if (callerKey.startsWith('oauth:') || metadata?.auth_scheme === 'oauth') {
+		throw new CallerProvisioningError(
+			'OAuth connections must be created or reconnected through sign-in.',
+			400
+		);
+	}
 
 	return {
 		provider: normalizeProviderField(body.provider),
-		caller_key: validateStringField(body.caller_key, 'caller_key', 255),
+		caller_key: callerKey,
 		scope_mode: scopeMode,
 		allowed_ops: allowedOps,
 		allowed_project_ids: allowedProjectIds,
 		project_scope_mode: projectScopeMode,
-		metadata: normalizeMetadata(body.metadata)
+		metadata
 	};
 }
 
@@ -1022,6 +1032,63 @@ export class CallerProvisioningService {
 		};
 	}
 
+	/** The setup guide polls this while someone connects an app. */
+	async connectionStatusForUser(userId: string) {
+		type StatusRow = Pick<
+			ExternalAgentCallerRecord,
+			'id' | 'provider' | 'created_at' | 'last_used_at' | 'token_prefix'
+		> & {
+			installation_name: string | null;
+			grants: Array<{
+				id: string;
+				created_at: string;
+				last_used_at: string | null;
+				client: Pick<
+					AgentOAuthClientRecord,
+					'client_id' | 'registration_source' | 'client_name'
+				>;
+			}>;
+		};
+		const { data, error } = await this.admin
+			.from('external_agent_callers')
+			.select(
+				'id, provider, token_prefix, created_at, last_used_at, installation_name:metadata->>installation_name, grants:agent_oauth_grants(id, created_at, last_used_at, client:agent_oauth_clients!inner(client_id, registration_source, client_name))'
+			)
+			.eq('user_id', userId)
+			.eq('status', 'trusted')
+			.eq('grants.status', 'active')
+			.eq('grants.client.status', 'active')
+			.order('created_at', { ascending: false });
+		if (error) throw new CallerProvisioningError('Failed to check agent connections', 500);
+		return {
+			callers: ((data ?? []) as StatusRow[]).flatMap((row) => {
+				const base = { provider: row.provider, installation_name: row.installation_name };
+				if (row.token_prefix !== 'oauth') {
+					return [
+						{
+							...base,
+							id: row.id,
+							created_at: row.created_at,
+							last_used_at: row.last_used_at,
+							client_name: null as string | null,
+							name_verified: false,
+							method: 'key'
+						}
+					];
+				}
+				return row.grants.map((grant) => ({
+					...base,
+					id: grant.id,
+					created_at: grant.created_at,
+					last_used_at: grant.last_used_at,
+					client_name: grant.client.client_name,
+					name_verified: hasVerifiedOAuthClientName(grant.client),
+					method: 'signin'
+				}));
+			})
+		};
+	}
+
 	async listForUser(userId: string): Promise<BuildosAgentCallerListResponse> {
 		const buildosAgent = await ensureUserBuildosAgent(this.admin, userId);
 		const visibleProjects = await this.loadVisibleProjects(userId);
@@ -1264,90 +1331,59 @@ export class CallerProvisioningService {
 				? await this.dropInheritedProjectIds(userId, resolvedProjectIds)
 				: resolvedProjectIds;
 		const effectiveAllowedOps = allowedOps ?? defaultAllowedOpsForMode(scopeMode);
-		const previousScopeMode = extractScopeModeFromPolicy(caller.policy);
-		const previousProjectScopeMode = normalizeProjectScopeMode(
-			caller.project_scope_mode,
-			extractProjectScopeModeFromPolicy(caller.policy)
+		return this.saveConnectorPermissions(
+			userId,
+			caller,
+			buildCallerPolicy({
+				scopeMode,
+				allowedOps: effectiveAllowedOps,
+				allowedProjectIds,
+				projectScopeMode
+			})
 		);
-		const isOAuth = isOAuthCallerRecord(caller);
-		let oauthGrants: Array<{ id: string; scope_mode: string }> = [];
-		if (isOAuth) {
-			const { data: grants, error: grantsError } = await this.admin
-				.from('agent_oauth_grants')
-				.select('id, scope_mode')
-				.eq('user_id', userId)
-				.eq('external_agent_caller_id', callerId)
-				.eq('status', 'active');
-			if (grantsError) throw new CallerProvisioningError('Failed to load OAuth grants', 500);
-			oauthGrants = (grants ?? []) as Array<{ id: string; scope_mode: string }>;
-			if (oauthGrants.length === 0) {
+	}
+
+	private async saveConnectorPermissions(
+		userId: string,
+		caller: ExternalAgentCallerRecord,
+		policy: Record<string, unknown> | null
+	): Promise<{ caller: BuildosAgentCallerSummary }> {
+		const { data, error } = await this.admin.rpc('update_agent_connector_permissions', {
+			p_user_id: userId,
+			p_caller_id: caller.id,
+			p_policy: policy
+		});
+		if (error) throw new CallerProvisioningError('Failed to update connector permissions', 500);
+		switch (data?.status) {
+			case 'not_found':
+				throw new CallerProvisioningError('Connector not found', 404);
+			case 'inactive':
+				throw new CallerProvisioningError(
+					'This connection is inactive. Reconnect it to change access.',
+					409
+				);
+			case 'no_active_grant':
 				throw new CallerProvisioningError(
 					'This OAuth connector has no active grant. Reconnect it to change access.',
 					409
 				);
-			}
-			if (
-				scopeMode === 'read_write' &&
-				oauthGrants.some((grant) => grant.scope_mode !== 'read_write')
-			) {
+			case 'write_consent_required':
 				throw new CallerProvisioningError(
-					'Reconnect this OAuth connector to approve write access. Existing tokens can be narrowed here but cannot be widened.',
+					'Reconnect this OAuth connector to approve write access.',
 					409
 				);
-			}
+			case 'read_consent_required':
+				throw new CallerProvisioningError(
+					'Reconnect this app with BuildOS read access to use it read-only.',
+					409
+				);
+			case 'saved':
+				break;
+			default:
+				throw new CallerProvisioningError('Failed to update connector permissions', 500);
 		}
-		const policy = buildCallerPolicy({
-			scopeMode,
-			allowedOps: effectiveAllowedOps,
-			allowedProjectIds,
-			projectScopeMode
-		});
-
-		const { data: updatedCaller, error: updateError } = await this.admin
-			.from('external_agent_callers')
-			.update({ project_scope_mode: projectScopeMode, policy })
-			.eq('id', callerId)
-			.eq('user_id', userId)
-			.select('*')
-			.single();
-		if (updateError || !updatedCaller) {
-			throw new CallerProvisioningError('Failed to update connector permissions', 500);
-		}
-
-		if (isOAuth) {
-			for (const grant of oauthGrants) {
-				const { error } = await this.admin
-					.from('agent_oauth_grants')
-					.update({
-						scope_mode: scopeMode,
-						scope:
-							scopeMode === 'read_write'
-								? 'buildos.read buildos.write offline_access'
-								: 'buildos.read offline_access',
-						allowed_ops: effectiveAllowedOps,
-						allowed_project_ids: allowedProjectIds ?? null,
-						project_scope_mode: projectScopeMode
-					})
-					.eq('id', grant.id);
-				if (error) throw new CallerProvisioningError('Failed to update OAuth grant', 500);
-				await replaceExplicitProjectPermissions({
-					admin: this.admin,
-					userId,
-					callerId,
-					oauthGrantId: grant.id,
-					projectIds: allowedProjectIds ?? [],
-					accessMode: scopeMode
-				});
-			}
-		} else {
-			await replaceExplicitProjectPermissions({
-				admin: this.admin,
-				userId,
-				callerId,
-				projectIds: allowedProjectIds ?? [],
-				accessMode: scopeMode
-			});
-		}
+		const updatedCaller = data.caller as ExternalAgentCallerRecord;
+		const summary = mapCallerSummary(updatedCaller);
 
 		await logSecurityEvent(
 			{
@@ -1357,24 +1393,27 @@ export class CallerProvisioningService {
 				severity: 'medium',
 				actorType: 'user',
 				actorUserId: userId,
-				externalAgentCallerId: callerId,
+				externalAgentCallerId: caller.id,
 				targetType: 'external_agent_caller',
-				targetId: callerId,
+				targetId: caller.id,
 				metadata: {
 					provider: caller.provider,
 					callerKey: caller.caller_key,
-					previousScopeMode,
-					scopeMode,
-					previousProjectScopeMode,
-					projectScopeMode,
-					explicitProjectCount: allowedProjectIds.length,
-					isOAuth
+					previousScopeMode: extractScopeModeFromPolicy(caller.policy),
+					scopeMode: summary.scope_mode,
+					previousProjectScopeMode: normalizeProjectScopeMode(
+						caller.project_scope_mode,
+						extractProjectScopeModeFromPolicy(caller.policy)
+					),
+					projectScopeMode: summary.project_scope_mode,
+					explicitProjectCount: summary.allowed_project_ids?.length ?? 0,
+					isOAuth: isOAuthCallerRecord(caller)
 				}
 			},
 			{ ...this.securityEventOptions, supabase: this.admin }
 		);
 
-		return { caller: mapCallerSummary(updatedCaller as ExternalAgentCallerRecord) };
+		return { caller: summary };
 	}
 
 	/**
@@ -1543,7 +1582,10 @@ export class CallerProvisioningService {
 	): Promise<{ status: 'allowed' }> {
 		const caller = await this.loadGrantableCaller(userId, callerId);
 		const isOAuth = isOAuthCallerRecord(caller);
-		const targetProjectId = projectId && isValidUUID(projectId) ? projectId : null;
+		if (projectId != null && !isValidUUID(projectId)) {
+			throw new CallerProvisioningError('project_id must be a valid UUID', 400);
+		}
+		const targetProjectId = projectId ?? null;
 		if (targetProjectId) {
 			await this.resolveAllowedProjectIds(userId, [targetProjectId]);
 		}
@@ -1830,37 +1872,7 @@ export class CallerProvisioningService {
 		callerId: string
 	): Promise<{ caller: BuildosAgentCallerSummary }> {
 		const caller = await this.loadGrantableCaller(userId, callerId);
-		let scopeMode = extractScopeModeFromPolicy(caller.policy);
-		let allowedOps = extractAllowedOpsFromPolicy(caller.policy, scopeMode);
-		let explicitProjectIds = stringArray(caller.policy?.allowed_project_ids);
-		if (isOAuthCallerRecord(caller)) {
-			// OAuth grants carry the consented level; never let this click widen it.
-			const oauthGrants = await this.loadActiveOAuthGrants(userId, callerId);
-			scopeMode = oauthGrants.every((grant) => grant.scope_mode === 'read_write')
-				? 'read_write'
-				: 'read_only';
-			const grantOps = oauthGrants
-				.map((grant) => stringArray(grant.allowed_ops))
-				.find((ops) => ops.length > 0);
-			allowedOps = extractAllowedOpsFromPolicy(
-				{ scope_mode: scopeMode, allowed_ops: grantOps },
-				scopeMode
-			);
-			explicitProjectIds = Array.from(
-				new Set(oauthGrants.flatMap((grant) => stringArray(grant.allowed_project_ids)))
-			);
-		}
-
-		const visibleProjectIds = new Set(
-			(await this.loadVisibleProjects(userId)).map((project) => project.id)
-		);
-		return this.updatePermissionsForUser(userId, callerId, {
-			scope_mode: scopeMode,
-			// Always pass the current list so a narrowed read-only key never widens.
-			allowed_ops: allowedOps,
-			project_scope_mode: 'all_unrestricted',
-			allowed_project_ids: explicitProjectIds.filter((id) => visibleProjectIds.has(id))
-		});
+		return this.saveConnectorPermissions(userId, caller, null);
 	}
 
 	async getUsageDetailForUser(

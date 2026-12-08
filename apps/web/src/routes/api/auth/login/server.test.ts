@@ -339,6 +339,61 @@ describe('POST /api/auth/login', () => {
 		return { payload: await response.json(), locals };
 	}
 
+	const invitePage = '/invites?message=You%20have%20project%20invites%20to%20review';
+	it.each([
+		{
+			redirect: '/oauth/authorize?client_id=desktop&state=keep-me',
+			pending: true,
+			destination: '/oauth/authorize?client_id=desktop&state=keep-me'
+		},
+		{ redirect: '/invites/invite-token', pending: false, destination: '/invites/invite-token' },
+		{ redirect: '', pending: true, destination: invitePage },
+		{ redirect: 'https://example.org', pending: false, destination: '/onboarding' }
+	])(
+		'continues a native password POST to $destination',
+		async ({ redirect, pending, destination }) => {
+			const user = { id: 'member', email: 'user@example.com', onboarding_completed_at: null };
+			preflightMock.mockResolvedValue({ hasProjects: false, actorId: 'actor-1' });
+			createAuthenticatedSupabaseClientMock.mockReturnValue(
+				createUsersClient({ existingUser: user })
+			);
+			const locals = createLocals({
+				sessionClient: createUsersClient({ existingUser: user }),
+				signInUser: user,
+				pendingInvites: pending ? [{}] : []
+			});
+			const request = new Request('https://build-os.com/api/auth/login', {
+				method: 'POST',
+				body: new URLSearchParams({
+					email: user.email,
+					password: 'form-password',
+					redirect
+				})
+			});
+			const response = await POST({ request, locals } as any);
+			expect(response.status).toBe(303);
+			expect(response.headers.get('location')).toBe(destination);
+			expect(response.headers.get('cache-control')).toBe('no-store');
+			expect(locals.supabase.auth.signInWithPassword).toHaveBeenCalledExactlyOnceWith({
+				email: user.email,
+				password: 'form-password'
+			});
+		}
+	);
+
+	it('returns a failed native submission to sign-in with the original destination', async () => {
+		const target = '/invites/invite-token';
+		const request = new Request('https://build-os.com/api/auth/login', {
+			method: 'POST',
+			body: new URLSearchParams({ email: '', password: 'form-password', redirect: target })
+		});
+		const response = await POST({ request, locals: {} } as any);
+		expect(response.status).toBe(303);
+		expect(response.headers.get('location')).toBe(
+			'/auth/login?error=password_failed&redirect=' + encodeURIComponent(target)
+		);
+	});
+
 	it('does not re-check the session Auth just issued (no extra Auth round trip)', async () => {
 		const { payload, locals } = await signIn({ id: 'user-1', onboarding_completed_at: null });
 		expect(payload.success).toBe(true);

@@ -74,26 +74,36 @@ describe('StartDoors', () => {
 	});
 
 	it('stays green after going Back and opening the AI door again', async () => {
-		let calls = 0;
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () => {
-				calls++;
-				const callers =
-					calls > 2
-						? [{ id: 'c1', status: 'active', created_at: '', updated_at: '', last_used_at: null, metadata: { installation_name: 'ChatGPT' } }]
-						: [];
-				return new Response(JSON.stringify({ data: { callers } }), { status: 200 });
+				const checkedIn = new Date().toISOString();
+				return Response.json({
+					data: {
+						callers: [
+							{
+								id: 'c1',
+								provider: 'chatgpt',
+								method: 'signin',
+								client_name: 'ChatGPT',
+								name_verified: true,
+								installation_name: 'ChatGPT',
+								created_at: checkedIn,
+								last_used_at: checkedIn
+							}
+						]
+					}
+				});
 			})
 		);
 		render(StartDoors, { onFinish: vi.fn() });
 		await fireEvent.click(screen.getByRole('button', { name: /Have my AI set it up/ }));
-		expect(await screen.findByText(/Your AI is connected/, {}, { timeout: 8000 })).toBeInTheDocument();
+		expect(await screen.findByText(/Your AI is connected/)).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: /^Back$/ }));
 		await fireEvent.click(screen.getByRole('button', { name: /Have my AI set it up/ }));
 		expect(screen.getByText(/Your AI is connected/)).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: /Continue/ })).toBeInTheDocument();
-	}, 15000);
+	});
 
 	it('offers only the tour when the owner keeps AI out of the project', () => {
 		render(StartDoors, {

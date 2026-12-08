@@ -43,6 +43,7 @@ describe('OAuth connector helpers', () => {
 
 	it('defaults OAuth requests to read-only access with refresh support', () => {
 		expect(parseOAuthScopes(null)).toEqual(['buildos.read', 'offline_access']);
+		expect(parseOAuthScopes(null, ['buildos.read'])).toEqual(['buildos.read']);
 	});
 
 	it('normalizes scope strings in BuildOS order', () => {
@@ -74,6 +75,46 @@ describe('OAuth connector helpers', () => {
 
 	it('rejects unsupported OAuth scopes', () => {
 		expect(() => parseOAuthScopes('buildos.delete')).toThrow(OAuthConnectorError);
+		expect(() => parseOAuthScopes('offline_access')).toThrow(OAuthConnectorError);
+	});
+
+	it('keeps invalid registration metadata and empty stored scopes from becoming full access', async () => {
+		const db = new FakeDb();
+		for (const scope of [
+			'unknown',
+			'',
+			'offline_access',
+			'buildos.read unknown',
+			null,
+			['buildos.write']
+		]) {
+			await expect(
+				registerDynamicOAuthClient(db, {
+					redirect_uris: ['https://example.test/callback'],
+					scope
+				})
+			).rejects.toMatchObject({
+				status: 400,
+				code: 'invalid_client_metadata'
+			});
+		}
+		for (const allowed_scopes of [[], ['unknown'], null]) {
+			const stored = new FakeDb({
+				agent_oauth_clients: [
+					{
+						client_id: 'stored',
+						status: 'active',
+						redirect_uris: ['https://example.test/callback'],
+						allowed_scopes
+					}
+				]
+			});
+			const client = await resolveOAuthClient(stored, 'stored');
+			expect(client?.allowed_scopes).toEqual([]);
+			expect(() => parseOAuthScopes(null, client!.allowed_scopes)).toThrow(
+				OAuthConnectorError
+			);
+		}
 	});
 
 	it('never adds write access when the client did not request it', () => {
@@ -87,6 +128,15 @@ describe('OAuth connector helpers', () => {
 		expect(
 			scopesForOAuthApproval(['buildos.read', 'buildos.write', 'offline_access'], 'read_only')
 		).toEqual(['buildos.read', 'offline_access']);
+	});
+
+	it('requires a requested read scope when a person declines write-only access', () => {
+		expect(() => scopesForOAuthApproval(['buildos.write'], 'read_only')).toThrow(
+			OAuthConnectorError
+		);
+		expect(() =>
+			scopesForOAuthApproval(['buildos.write', 'offline_access'], 'read_only')
+		).toThrow(OAuthConnectorError);
 	});
 
 	it('builds canonical MCP resource metadata URLs', () => {
@@ -165,6 +215,20 @@ describe('OAuth connector helpers', () => {
 
 	it('connects the published ChatGPT identity without letting search consent replace an action grant', async () => {
 		const admin = new FakeDb();
+		// The database contract checks persistence and rollback. This adapter must hand
+		// it distinct identities and the permissions actually selected for each profile.
+		admin.rpcs.approve_agent_oauth_consent = (args) => ({
+			data: {
+				caller: { id: args.p_caller_key },
+				grant: {
+					id: args.p_resource,
+					resource: args.p_resource,
+					scope: args.p_scope,
+					...(args.p_policy as Record<string, unknown>)
+				}
+			},
+			error: null
+		});
 		const origin = 'https://build-os.com';
 		const base = origin + '/mcp/buildos';
 		const dataUrl = base + '?profile=chatgpt_data_app';
@@ -218,20 +282,10 @@ describe('OAuth connector helpers', () => {
 			scope_mode: 'read_only'
 		});
 		expect(reads.caller.id).not.toBe(actions.caller.id);
-		expect(admin.table('agent_oauth_grants')).toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({
-					id: actions.grant.id,
-					resource: base,
-					scope_mode: 'read_write'
-				}),
-				expect.objectContaining({
-					id: reads.grant.id,
-					resource: dataUrl,
-					scope_mode: 'read_only'
-				})
-			])
-		);
+		expect(actions.caller.id).toBe('oauth:' + clientId);
+		expect(reads.caller.id).toMatch(/^oauth:search:/);
+		expect(actions.grant.scope_mode).toBe('read_write');
+		expect(actions.grant.resource).toBe(base);
 	});
 
 	it.each([

@@ -28604,6 +28604,20 @@ export type Database = {
         }
         Returns: Json
       }
+      approve_agent_oauth_consent: {
+        Args: {
+          p_caller_hash: string
+          p_caller_key: string
+          p_code: Json
+          p_metadata: Json
+          p_policy: Json
+          p_provider: string
+          p_resource: string
+          p_scope: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       begin_agentic_chat_effect: {
         Args: {
           p_canonical_argument_hash: string
@@ -33618,6 +33632,10 @@ export type Database = {
         Returns: Json
       }
       unaccent: { Args: { "": string }; Returns: string }
+      update_agent_connector_permissions: {
+        Args: { p_caller_id: string; p_policy: Json; p_user_id: string }
+        Returns: Json
+      }
       update_cycle: {
         Args: {
           p_cycle_id: string

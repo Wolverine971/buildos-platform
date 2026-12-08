@@ -106,7 +106,10 @@ export const actions: Actions = {
 
 		const formData = await request.formData();
 		const rawProjectId = formData.get('project_id');
-		const projectId = typeof rawProjectId === 'string' && rawProjectId ? rawProjectId : null;
+		if (rawProjectId !== null && typeof rawProjectId !== 'string') {
+			return fail(400, { error: 'Choose a valid project.', reconnect: false });
+		}
+		const projectId = rawProjectId;
 		const service = new CallerProvisioningService(
 			undefined,
 			getSecurityEventLogOptions(platform)

@@ -163,8 +163,9 @@
 - Vitest: `beforeEach(() => mock.mockReset())` returns the mock, and Vitest runs a returned
   function as teardown. A mock set to reject then fails the test after it ends, blamed on the line
   that made the error. Use braces.
-- Playwright on local dev: clicking a form button before hydration does a native submit (the
-  URL becomes `/auth/login?`). Wait for `networkidle` plus a moment before interacting.
+- Password sign-in can finish before hydration. With login scripts paused, pressing Enter should
+  make a native `POST /api/auth/login` and return a 303 to the original destination. To check
+  the JavaScript path, wait for the Show password toggle to work and expect a JSON POST instead.
 - An `async` function that returns a promise waits for it. To hand SvelteKit a promise to
   stream from a load helper, box it (`{ pending: promise }`).
 

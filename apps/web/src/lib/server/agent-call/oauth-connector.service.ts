@@ -26,7 +26,6 @@ import {
 } from './agent-call-policy';
 import { ensureUserBuildosAgent } from './callee-resolution';
 import { hashAgentCallerToken } from './caller-auth';
-import { replaceExplicitProjectPermissions } from './project-access.service';
 
 export const BUILDOS_MCP_PATH = '/mcp/buildos';
 export const BUILDOS_MCP_CLIENT_PROFILE_ID = 'claude-browser';
@@ -282,10 +281,6 @@ function normalizeOptionalUrl(value: unknown): string | null {
 }
 
 function normalizeAllowedScopes(value: unknown): BuildosAgentOAuthScope[] {
-	if (value === undefined || value === null) {
-		return [...BUILDOS_OAUTH_SCOPES];
-	}
-
 	const rawScopes = Array.isArray(value)
 		? value
 		: typeof value === 'string'
@@ -300,7 +295,24 @@ function normalizeAllowedScopes(value: unknown): BuildosAgentOAuthScope[] {
 		scopes.push(normalized);
 	}
 
-	return scopes.length > 0 ? scopes : [...BUILDOS_OAUTH_SCOPES];
+	return scopes;
+}
+
+function registrationScopes(value: unknown): BuildosAgentOAuthScope[] {
+	if (value === undefined) return [...BUILDOS_OAUTH_SCOPES];
+	const entries = typeof value === 'string' ? value.trim().split(/\s+/) : [];
+	const scopes = normalizeAllowedScopes(entries);
+	if (
+		(!scopes.includes('buildos.read') && !scopes.includes('buildos.write')) ||
+		scopes.length !== new Set(entries).size
+	) {
+		throw new OAuthConnectorError(
+			'Include buildos.read or buildos.write and use only supported BuildOS scopes',
+			400,
+			'invalid_client_metadata'
+		);
+	}
+	return scopes;
 }
 
 export function parseOAuthScopes(
@@ -308,7 +320,9 @@ export function parseOAuthScopes(
 	allowedScopes: readonly BuildosAgentOAuthScope[] = BUILDOS_OAUTH_SCOPES
 ): BuildosAgentOAuthScope[] {
 	const allowed = new Set(allowedScopes);
-	const requested = scopeValue?.trim() ? scopeValue.trim().split(/\s+/) : [...DEFAULT_SCOPES];
+	const requested = scopeValue?.trim()
+		? scopeValue.trim().split(/\s+/)
+		: DEFAULT_SCOPES.filter((scope) => allowed.has(scope));
 	const scopes: BuildosAgentOAuthScope[] = [];
 
 	for (const entry of requested) {
@@ -327,7 +341,11 @@ export function parseOAuthScopes(
 	}
 
 	if (!scopes.includes('buildos.read') && !scopes.includes('buildos.write')) {
-		scopes.unshift('buildos.read');
+		throw new OAuthConnectorError(
+			'Request an allowed BuildOS access scope',
+			400,
+			'invalid_scope'
+		);
 	}
 
 	return scopes;
@@ -358,9 +376,17 @@ export function scopesForOAuthApproval(
 	requestedScopes: readonly BuildosAgentOAuthScope[],
 	scopeMode: AgentCallScope['mode']
 ): BuildosAgentOAuthScope[] {
-	return requestedScopes.filter(
+	const approved = requestedScopes.filter(
 		(scope) => scope !== 'buildos.write' || scopeMode === 'read_write'
 	);
+	if (!approved.includes('buildos.read') && !approved.includes('buildos.write')) {
+		throw new OAuthConnectorError(
+			'This app requested write access only. To connect read-only, have it request buildos.read.',
+			400,
+			'invalid_scope'
+		);
+	}
+	return approved;
 }
 
 export function mcpResourceUrl(origin: string): string {
@@ -453,6 +479,17 @@ function inferOAuthClientProvider(client: AgentOAuthClientRecord): string {
 	return 'remote_mcp';
 }
 
+export function hasVerifiedOAuthClientName(
+	client: Pick<AgentOAuthClientRecord, 'client_id' | 'registration_source'>
+): boolean {
+	if (['static', 'admin', 'anthropic_held'].includes(client.registration_source)) return true;
+	return (
+		client.registration_source === 'cimd' &&
+		(client.client_id === 'https://chatgpt.com/oauth/codex/client.json' ||
+			client.client_id === 'https://chatgpt.com/oauth/client.json')
+	);
+}
+
 function isAllowedClientMetadataHost(url: URL): boolean {
 	if (url.username || url.password || url.port || url.hash || url.search) return false;
 	const hostname = url.hostname.toLowerCase();
@@ -541,7 +578,7 @@ export async function resolveOAuthClient(
 		clientUri: normalizeOptionalUrl(metadata.client_uri),
 		logoUri: normalizeOptionalUrl(metadata.logo_uri),
 		redirectUris,
-		allowedScopes: normalizeAllowedScopes(metadata.scope),
+		allowedScopes: registrationScopes(metadata.scope),
 		clientType: 'public',
 		registrationSource: 'cimd',
 		metadata: {
@@ -637,7 +674,7 @@ export async function registerDynamicOAuthClient(
 		clientUri: normalizeOptionalUrl(body.client_uri),
 		logoUri: normalizeOptionalUrl(body.logo_uri),
 		redirectUris,
-		allowedScopes: normalizeAllowedScopes(body.scope),
+		allowedScopes: registrationScopes(body.scope),
 		clientType: 'public',
 		registrationSource: 'dynamic',
 		metadata: {
@@ -738,162 +775,6 @@ export function buildOAuthRedirect(params: {
 	return url.toString();
 }
 
-async function createOrUpdateOAuthCaller(params: {
-	admin: any;
-	userId: string;
-	resource: string;
-	client: AgentOAuthClientRecord;
-	scope: AgentCallScope;
-	scopes: BuildosAgentOAuthScope[];
-	projectScopeMode: BuildosAgentProjectScopeMode;
-}): Promise<ExternalAgentCallerRecord> {
-	const provider = inferOAuthClientProvider(params.client);
-	const readProfile = params.resource.endsWith(READ_PROFILE_QUERY);
-	const callerKey = readProfile
-		? 'oauth:search:' + hashSecret(params.client.client_id)
-		: ('oauth:' + params.client.client_id).slice(0, 255);
-	const name = params.client.client_name || BUILDOS_CONNECTOR_PUBLIC_NAME;
-	const metadata = {
-		auth_scheme: 'oauth',
-		client_id: params.client.client_id,
-		client_name: params.client.client_name,
-		client_profile_id: BUILDOS_MCP_CLIENT_PROFILE_ID,
-		connector_name: BUILDOS_CONNECTOR_PUBLIC_NAME,
-		installation_name: readProfile ? name + ' (search only)' : name,
-		oauth_scopes: params.scopes
-	};
-
-	const { data: existing, error: existingError } = await params.admin
-		.from('external_agent_callers')
-		.select('*')
-		.eq('user_id', params.userId)
-		.eq('provider', provider)
-		.eq('caller_key', callerKey)
-		.maybeSingle();
-
-	if (existingError) {
-		throw new OAuthConnectorError('Failed to load OAuth caller', 500, 'server_error');
-	}
-
-	if (existing) {
-		const { data: updated, error } = await params.admin
-			.from('external_agent_callers')
-			.update({
-				status: 'trusted',
-				project_scope_mode: params.projectScopeMode,
-				policy: buildCallerPolicy({
-					scopeMode: params.scope.mode,
-					allowedProjectIds: params.scope.project_ids,
-					allowedOps: params.scope.allowed_ops,
-					projectScopeMode: params.projectScopeMode
-				}),
-				metadata: {
-					...((existing.metadata as Record<string, unknown> | null) ?? {}),
-					...metadata
-				}
-			})
-			.eq('id', existing.id)
-			.select('*')
-			.single();
-
-		if (error || !updated) {
-			throw new OAuthConnectorError('Failed to update OAuth caller', 500, 'server_error');
-		}
-		return updated as ExternalAgentCallerRecord;
-	}
-
-	const internalCredential = randomToken('bo_oauth_caller');
-	const { data: inserted, error } = await params.admin
-		.from('external_agent_callers')
-		.insert({
-			user_id: params.userId,
-			provider,
-			caller_key: callerKey,
-			token_prefix: 'oauth',
-			token_hash: hashAgentCallerToken(internalCredential),
-			status: 'trusted',
-			project_scope_mode: params.projectScopeMode,
-			policy: buildCallerPolicy({
-				scopeMode: params.scope.mode,
-				allowedProjectIds: params.scope.project_ids,
-				allowedOps: params.scope.allowed_ops,
-				projectScopeMode: params.projectScopeMode
-			}),
-			metadata
-		})
-		.select('*')
-		.single();
-
-	if (error || !inserted) {
-		throw new OAuthConnectorError('Failed to create OAuth caller', 500, 'server_error');
-	}
-
-	return inserted as ExternalAgentCallerRecord;
-}
-
-async function createOrUpdateOAuthGrant(params: {
-	admin: any;
-	userId: string;
-	client: AgentOAuthClientRecord;
-	caller: ExternalAgentCallerRecord;
-	resource: string;
-	scopes: BuildosAgentOAuthScope[];
-	scope: AgentCallScope;
-	projectScopeMode: BuildosAgentProjectScopeMode;
-}): Promise<AgentOAuthGrantRecord> {
-	const { data: existing, error: existingError } = await params.admin
-		.from('agent_oauth_grants')
-		.select('*')
-		.eq('user_id', params.userId)
-		.eq('client_id', params.client.client_id)
-		.eq('resource', params.resource)
-		.eq('status', 'active')
-		.maybeSingle();
-
-	if (existingError) {
-		throw new OAuthConnectorError('Failed to load OAuth grant', 500, 'server_error');
-	}
-
-	const payload = {
-		user_id: params.userId,
-		client_id: params.client.client_id,
-		external_agent_caller_id: params.caller.id,
-		client_profile_id: BUILDOS_MCP_CLIENT_PROFILE_ID,
-		resource: params.resource,
-		scope: scopeString(params.scopes),
-		scope_mode: params.scope.mode,
-		allowed_ops: params.scope.allowed_ops ?? allowedOpsForScopes(params.scopes),
-		allowed_project_ids: params.scope.project_ids ?? null,
-		project_scope_mode: params.projectScopeMode,
-		status: 'active'
-	};
-
-	if (existing) {
-		const { data: updated, error } = await params.admin
-			.from('agent_oauth_grants')
-			.update(payload)
-			.eq('id', existing.id)
-			.select('*')
-			.single();
-		if (error || !updated) {
-			throw new OAuthConnectorError('Failed to update OAuth grant', 500, 'server_error');
-		}
-		return mapGrantRecord(updated as Record<string, unknown>);
-	}
-
-	const { data: inserted, error } = await params.admin
-		.from('agent_oauth_grants')
-		.insert(payload)
-		.select('*')
-		.single();
-
-	if (error || !inserted) {
-		throw new OAuthConnectorError('Failed to create OAuth grant', 500, 'server_error');
-	}
-
-	return mapGrantRecord(inserted as Record<string, unknown>);
-}
-
 export async function loadVisibleProjectsForOAuth(admin: any, userId: string) {
 	const actorId = await ensureActorId(admin, userId);
 	return fetchProjectSummaries(admin, actorId);
@@ -909,7 +790,11 @@ export async function approveOAuthAuthorization(params: {
 	projectScopeMode?: BuildosAgentProjectScopeMode;
 	securityEventOptions?: SecurityEventLogOptions;
 	request?: Request;
-}): Promise<{ code: string; grant: AgentOAuthGrantRecord; caller: ExternalAgentCallerRecord }> {
+}): Promise<{
+	code: string;
+	grant: AgentOAuthGrantRecord;
+	caller: Omit<ExternalAgentCallerRecord, 'token_hash'>;
+}> {
 	const projectScopeMode =
 		params.projectScopeMode ??
 		(Array.isArray(params.allowedProjectIds) ? 'selected' : 'all_unrestricted');
@@ -939,63 +824,51 @@ export async function approveOAuthAuthorization(params: {
 		allowedProjectIds = uniqueProjectIds;
 	}
 
-	const scope: AgentCallScope = {
-		mode: scopeModeFromScopes(normalizedScopes),
-		allowed_ops: allowedOpsForScopes(normalizedScopes, params.allowTableCreate),
-		...(allowedProjectIds === undefined ? {} : { project_ids: allowedProjectIds })
-	};
-	const caller = await createOrUpdateOAuthCaller({
-		admin: params.admin,
-		resource: params.authorizationRequest.resource,
-		userId: params.userId,
-		client: params.authorizationRequest.client,
-		scope,
-		scopes: normalizedScopes,
-		projectScopeMode
-	});
-	const grant = await createOrUpdateOAuthGrant({
-		admin: params.admin,
-		userId: params.userId,
-		client: params.authorizationRequest.client,
-		caller,
-		resource: params.authorizationRequest.resource,
-		scopes: normalizedScopes,
-		scope,
-		projectScopeMode
-	});
-	await replaceExplicitProjectPermissions({
-		admin: params.admin,
-		userId: params.userId,
-		callerId: caller.id,
-		oauthGrantId: grant.id,
-		projectIds: projectScopeMode === 'selected' ? (allowedProjectIds ?? []) : [],
-		accessMode: scope.mode,
-		source: 'selected'
-	});
+	const { client, resource, redirectUri, codeChallenge } = params.authorizationRequest;
+	const readProfile = resource.endsWith(READ_PROFILE_QUERY);
+	const name = client.client_name || BUILDOS_CONNECTOR_PUBLIC_NAME;
+	const scopeMode = scopeModeFromScopes(normalizedScopes);
 	const code = randomToken('bo_code');
-	const { error } = await params.admin.from('agent_oauth_authorization_codes').insert({
-		code_hash: hashSecret(code),
-		client_id: params.authorizationRequest.client.client_id,
-		user_id: params.userId,
-		grant_id: grant.id,
-		external_agent_caller_id: caller.id,
-		redirect_uri: params.authorizationRequest.redirectUri,
-		resource: params.authorizationRequest.resource,
-		scope: grant.scope,
-		policy_snapshot: {
-			scope_mode: grant.scope_mode,
-			allowed_ops: grant.allowed_ops,
-			allowed_project_ids: grant.allowed_project_ids,
-			project_scope_mode: grant.project_scope_mode
+	const { data, error } = await params.admin.rpc('approve_agent_oauth_consent', {
+		p_user_id: params.userId,
+		p_provider: inferOAuthClientProvider(client),
+		p_caller_key: readProfile
+			? 'oauth:search:' + hashSecret(client.client_id)
+			: ('oauth:' + client.client_id).slice(0, 255),
+		p_caller_hash: hashAgentCallerToken(randomToken('bo_oauth_caller')),
+		p_metadata: {
+			auth_scheme: 'oauth',
+			client_id: client.client_id,
+			client_name: client.client_name,
+			client_profile_id: BUILDOS_MCP_CLIENT_PROFILE_ID,
+			connector_name: BUILDOS_CONNECTOR_PUBLIC_NAME,
+			installation_name: readProfile ? name + ' (search only)' : name,
+			oauth_scopes: normalizedScopes
 		},
-		code_challenge: params.authorizationRequest.codeChallenge,
-		code_challenge_method: 'S256',
-		expires_at: addSeconds(AUTHORIZATION_CODE_TTL_SECONDS)
+		p_policy: buildCallerPolicy({
+			scopeMode,
+			allowedOps: allowedOpsForScopes(normalizedScopes, params.allowTableCreate),
+			allowedProjectIds,
+			projectScopeMode
+		}),
+		p_resource: resource,
+		p_scope: scopeString(normalizedScopes),
+		p_code: {
+			code_hash: hashSecret(code),
+			redirect_uri: redirectUri,
+			code_challenge: codeChallenge,
+			expires_at: addSeconds(AUTHORIZATION_CODE_TTL_SECONDS)
+		}
 	});
-
-	if (error) {
-		throw new OAuthConnectorError('Failed to issue authorization code', 500, 'server_error');
+	if (error || !data?.grant || !data?.caller) {
+		throw new OAuthConnectorError(
+			'Failed to save connector approval. Please try again.',
+			500,
+			'server_error'
+		);
 	}
+	const caller = data.caller as Omit<ExternalAgentCallerRecord, 'token_hash'>;
+	const grant = mapGrantRecord(data.grant);
 
 	await logSecurityEvent(
 		{

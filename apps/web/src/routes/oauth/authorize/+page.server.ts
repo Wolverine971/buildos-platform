@@ -8,6 +8,7 @@ import {
 	loadRetainedOAuthAccess,
 	approveRetainedOAuthAccess,
 	buildOAuthRedirect,
+	hasVerifiedOAuthClientName,
 	loadOAuthAuthorizationRequest,
 	loadVisibleProjectsForOAuth,
 	OAuthConnectorError
@@ -58,6 +59,18 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	try {
 		const authorizationRequest = await loadOAuthAuthorizationRequest(admin, url);
 		const projects = await loadVisibleProjectsForOAuth(admin, user.id);
+		// Keep each PostgREST URL bounded, even for owners with hundreds of projects.
+		const standardIds = new Set<string>();
+		for (let offset = 0; offset < projects.length; offset += 100) {
+			const ids = projects.slice(offset, offset + 100).map((project) => project.id);
+			const { data, error } = await locals.supabase
+				.from('onto_projects')
+				.select('id')
+				.eq('external_agent_access', 'standard')
+				.in('id', ids);
+			if (error) throw error;
+			for (const project of data ?? []) standardIds.add(project.id);
+		}
 
 		return {
 			retainedAccess: await loadRetainedOAuthAccess(admin, user.id, authorizationRequest),
@@ -70,9 +83,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				// Shown on the consent screen: the name is self-chosen for self-registered
 				// clients, so the person also sees where the approval code will be sent.
 				redirect_host: redirectHost(authorizationRequest.redirectUri),
-				name_verified: ['static', 'admin', 'anthropic_held'].includes(
-					String(authorizationRequest.client.registration_source)
-				),
+				name_verified: hasVerifiedOAuthClientName(authorizationRequest.client),
 				response_type: authorizationRequest.responseType,
 				scope: authorizationRequest.scope,
 				state: authorizationRequest.state,
@@ -85,6 +96,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				name: project.name,
 				description: project.description ?? null,
 				is_shared: project.is_shared,
+				is_restricted: !standardIds.has(project.id),
 				kind: project.kind ?? null
 			})),
 			userEmail: user.email ?? null
@@ -100,27 +112,47 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 export const actions: Actions = {
 	authorize: async ({ request, locals, url, platform }) => {
+		const form = await request.formData();
+		const authorizationUrl = authorizationUrlFromForm(form, url.origin);
 		const { user } = await locals.safeGetSession();
 		if (!user) {
 			throw redirect(
 				303,
-				`/auth/login?redirect=${encodeURIComponent(currentPathWithSearch(url))}`
+				`/auth/login?redirect=${encodeURIComponent(currentPathWithSearch(authorizationUrl))}`
 			);
 		}
 
-		const form = await request.formData();
 		const decision = form.get('decision');
+		const scopeMode = form.get('scope_mode') === 'read_write' ? 'read_write' : 'read_only';
+		const projectScope =
+			form.get('project_scope') === 'all_unrestricted' ? 'all_unrestricted' : 'selected';
+		const projectIds = form
+			.getAll('project_ids')
+			.filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+		const allowTableCreate =
+			scopeMode === 'read_write' && form.get('allow_table_create') === 'on';
+		// A native form POST reloads the page on failure. Restore the person's choices
+		// for review, including a deliberately empty project selection.
+		const choices =
+			decision === 'approve'
+				? ({ scopeMode, projectScope, projectIds, allowTableCreate } as const)
+				: null;
 		if (!['approve', 'deny', 'retain_scoped'].some((value) => value === decision)) {
-			return fail(400, { error: 'Choose whether to approve or deny this connection.' });
+			return fail(400, {
+				error: 'Choose whether to approve or deny this connection.',
+				choices
+			});
 		}
 		if (
 			decision === 'approve' &&
 			!['selected', 'all_unrestricted'].some((value) => value === form.get('project_scope'))
 		) {
-			return fail(400, { error: 'Choose which projects this connection may access.' });
+			return fail(400, {
+				error: 'Choose which projects this connection may access.',
+				choices
+			});
 		}
 		const admin = createAdminSupabaseClient();
-		const authorizationUrl = authorizationUrlFromForm(form, url.origin);
 		let redirectTarget: string | null = null;
 
 		try {
@@ -152,26 +184,13 @@ export const actions: Actions = {
 					state: authorizationRequest.state
 				});
 			} else {
-				const scopeMode =
-					form.get('scope_mode') === 'read_write' ? 'read_write' : 'read_only';
-				const projectScope =
-					form.get('project_scope') === 'selected' ? 'selected' : 'all_unrestricted';
-				const selectedProjectIds = form
-					.getAll('project_ids')
-					.filter(
-						(value): value is string =>
-							typeof value === 'string' && value.trim().length > 0
-					);
-				const allowedProjectIds =
-					projectScope === 'selected' ? selectedProjectIds : undefined;
-
 				const { code } = await approveOAuthAuthorization({
 					admin,
 					userId: user.id,
 					authorizationRequest,
 					scopeMode,
-					allowTableCreate: form.get('allow_table_create') === 'on',
-					allowedProjectIds,
+					allowTableCreate,
+					allowedProjectIds: projectScope === 'selected' ? projectIds : undefined,
 					projectScopeMode: projectScope,
 					securityEventOptions: getSecurityEventLogOptions(platform),
 					request
@@ -186,14 +205,14 @@ export const actions: Actions = {
 			}
 		} catch (err) {
 			if (err instanceof OAuthConnectorError) {
-				return fail(err.status, { error: err.description });
+				return fail(err.status, { error: err.description, choices });
 			}
 			console.error('[OAuth Authorize] Approval failed:', err);
-			return fail(500, { error: 'Failed to approve connector access' });
+			return fail(500, { error: 'Failed to approve connector access', choices });
 		}
 
 		if (!redirectTarget) {
-			return fail(500, { error: 'Failed to complete connector authorization' });
+			return fail(500, { error: 'Failed to complete connector authorization', choices });
 		}
 
 		throw redirect(303, redirectTarget);
