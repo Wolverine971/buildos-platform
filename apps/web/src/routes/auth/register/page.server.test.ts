@@ -18,7 +18,7 @@ const defaults = {
 
 function submit(
 	fetch: typeof globalThis.fetch,
-	changes: Partial<typeof defaults> = {},
+	changes: Partial<Record<keyof typeof defaults, string>> = {},
 	target = destination
 ) {
 	const url = new URL('https://build-os.com/auth/register');
