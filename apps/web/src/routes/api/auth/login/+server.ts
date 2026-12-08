@@ -1,6 +1,9 @@
 // apps/web/src/routes/api/auth/login/+server.ts
 import { APP_HOME_PATH } from '$lib/config/app-home';
-import type { RequestHandler } from './$types';
+import type { RequestEvent, RequestHandler } from './$types';
+import { passwordLoginDestination } from '$lib/utils/auth-redirect';
+import { authErrorPath } from '$lib/utils/auth-status';
+import { withPostLoginRedirect } from '$lib/server/auth-redirects';
 import type { User } from '@supabase/supabase-js';
 import { firstScreenFromProjectCheck } from '$lib/server/first-screen-after-sign-in';
 import { preflightProjectVisibility } from '$lib/server/project-visibility';
@@ -64,28 +67,49 @@ async function checkPendingInvites(
 	}
 }
 
-export const POST: RequestHandler = async ({ request, platform, locals }) => {
-	const { supabase } = locals;
-	const parsed = await parseJsonRequest(request, loginRequestSchema);
-	if (!parsed.ok) return parsed.response;
-	const payload = parsed.data;
+export const POST: RequestHandler = async (event) => {
+	const mediaType = event.request.headers
+		.get('content-type')
+		?.split(';', 1)[0]
+		?.trim()
+		.toLowerCase();
+	if (mediaType === 'application/x-www-form-urlencoded') {
+		const form = new URLSearchParams(await event.request.text());
+		const response = await signIn(event, {
+			email: form.get('email') ?? '',
+			password: form.get('password') ?? ''
+		});
+		const result = await response.json();
+		const target = form.get('redirect');
+		const errorCode =
+			result.code === ErrorCode.EMAIL_NOT_CONFIRMED
+				? 'email_not_confirmed'
+				: 'password_failed';
+		const location = response.ok
+			? passwordLoginDestination(target, result.data)
+			: withPostLoginRedirect(authErrorPath('/auth/login', errorCode), target);
+		return new Response(null, {
+			status: 303,
+			headers: { Location: location, 'Cache-Control': 'no-store' }
+		});
+	}
 
-	const { email, password } = payload ?? {};
+	const parsed = await parseJsonRequest(event.request, loginRequestSchema);
+	if (!parsed.ok) return parsed.response;
+	return signIn(event, parsed.data);
+};
+
+async function signIn(
+	{ request, platform, locals }: RequestEvent,
+	{ email, password }: z.infer<typeof loginRequestSchema>
+): Promise<Response> {
+	const { supabase } = locals;
 
 	if (!email || !password) {
 		return ApiResponse.error(
 			'Email and password are required',
 			HttpStatus.BAD_REQUEST,
 			ErrorCode.MISSING_FIELD,
-			{ fields: ['email', 'password'] }
-		);
-	}
-
-	if (typeof email !== 'string' || typeof password !== 'string') {
-		return ApiResponse.error(
-			'Email and password must be strings',
-			HttpStatus.BAD_REQUEST,
-			ErrorCode.INVALID_FIELD,
 			{ fields: ['email', 'password'] }
 		);
 	}
@@ -337,4 +361,4 @@ export const POST: RequestHandler = async ({ request, platform, locals }) => {
 		});
 		return ApiResponse.internalError(err, 'Login failed');
 	}
-};
+}

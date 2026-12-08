@@ -1,4 +1,5 @@
 // apps/web/src/lib/utils/auth-redirect.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
 
 const PLACEHOLDER_ORIGIN = 'https://buildos.invalid';
 // Structural URL check, not language classification. Browsers read `\` as `/` and drop tabs
@@ -12,6 +13,19 @@ function safeDecode(value: string): string | null {
 	} catch {
 		return null;
 	}
+}
+
+/** Password sign-in follows the link the person opened before choosing a default landing page. */
+export function passwordLoginDestination(
+	redirect: string | null,
+	data?: { hasPendingInvites?: boolean; firstScreen?: string }
+): string {
+	const target = normalizeRedirectPath(redirect);
+	if (target) return target;
+	if (data?.hasPendingInvites) {
+		return `/invites?message=${encodeURIComponent('You have project invites to review')}`;
+	}
+	return data?.firstScreen === '/onboarding' ? '/onboarding' : APP_HOME_PATH;
 }
 
 /**

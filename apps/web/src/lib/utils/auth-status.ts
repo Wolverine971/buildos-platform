@@ -9,6 +9,9 @@
  */
 
 export const AUTH_ERROR_COPY = {
+	password_failed: 'We couldn’t sign you in. Check your email and password and try again.',
+	email_not_confirmed:
+		'Your email is not confirmed yet. Check your inbox and spam folder for the confirmation email.',
 	google_cancelled: 'Google sign-in was cancelled. Try again whenever you’re ready.',
 	google_unavailable: 'Google sign-in is temporarily unavailable. Please try again in a moment.',
 	google_failed: 'Google sign-in didn’t finish. Please try again.',

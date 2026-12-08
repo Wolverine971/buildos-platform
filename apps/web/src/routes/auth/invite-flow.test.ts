@@ -94,6 +94,28 @@ describe('Auth invite flow', () => {
 		}));
 	});
 
+	it('renders a native password POST and submits values entered before listeners attach', async () => {
+		const target = '/oauth/authorize?client_id=desktop&state=keep-me';
+		setPageUrl('http://localhost/auth/login?redirect=' + encodeURIComponent(target));
+		vi.mocked(fetch).mockResolvedValueOnce(await okJson({ success: true, data: {} }));
+		render(LoginPage);
+		const form = screen.getByRole<HTMLFormElement>('form');
+		expect(form.method).toBe('post');
+		expect(form.getAttribute('action')).toBe('/api/auth/login');
+		screen.getByLabelText<HTMLInputElement>(/^email$/i).value = 'invitee@example.com';
+		screen.getByLabelText<HTMLInputElement>(/^password$/i).value = 'form-password';
+		expect(Object.fromEntries(new FormData(form))).toEqual({
+			email: 'invitee@example.com',
+			password: 'form-password',
+			redirect: target
+		});
+		await fireEvent.submit(form);
+		await waitFor(() => expect(gotoMock).toHaveBeenCalledWith(target, { invalidateAll: true }));
+		expect(vi.mocked(fetch).mock.calls[0]?.[1]?.body).toBe(
+			JSON.stringify({ email: 'invitee@example.com', password: 'form-password' })
+		);
+	});
+
 	it('sends users back to the invite page after login when an invite redirect is present', async () => {
 		setPageUrl('http://localhost/auth/login?redirect=/invites/invite-token');
 		(global.fetch as any).mockImplementation((input: RequestInfo | URL) => {
