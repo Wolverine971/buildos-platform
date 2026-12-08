@@ -528,6 +528,7 @@ describe('CallerProvisioningService', () => {
 	});
 
 	it('polls only trusted connections owned by the signed-in user and returns setup fields', async () => {
+		const grantLastUsedAt = '2026-12-03T00:00:00Z';
 		const row = {
 			id: 'caller',
 			provider: 'claude',
@@ -536,7 +537,7 @@ describe('CallerProvisioningService', () => {
 				{
 					id: 'grant',
 					created_at: '2026-12-01T00:00:00Z',
-					last_used_at: '2026-12-03T00:00:00Z',
+					last_used_at: grantLastUsedAt,
 					client: {
 						client_id: 'registered',
 						client_name: 'Claude',
@@ -583,7 +584,7 @@ describe('CallerProvisioningService', () => {
 				id: 'grant',
 				provider: 'claude',
 				created_at: row.created_at,
-				last_used_at: row.grants[0].last_used_at,
+				last_used_at: grantLastUsedAt,
 				installation_name: 'Claude',
 				client_name: 'Claude',
 				name_verified: false,
