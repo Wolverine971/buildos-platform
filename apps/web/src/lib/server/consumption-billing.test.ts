@@ -59,6 +59,21 @@ describe('frozen-account spend gate', () => {
 		expect(classifyFrozenMutationCapability('/api/next-feature/run')).toBe('other_mutation');
 	});
 
+	it('applies the workspace freeze to shared document edits and new comments', () => {
+		const doc = `/api/share/documents/${RUN}`;
+		expect(shouldGuardMutationForConsumptionBilling(doc, 'PATCH')).toBe(true);
+		expect(shouldGuardMutationForConsumptionBilling(`${doc}/comments`, 'POST')).toBe(true);
+		expect(classifyFrozenMutationCapability(doc)).toBe('workspace_write');
+		expect(shouldGuardMutationForConsumptionBilling(`${doc}/comments`, 'GET')).toBe(false);
+		expect(shouldGuardMutationForConsumptionBilling(`${doc}/request`, 'POST')).toBe(false);
+		expect(shouldGuardMutationForConsumptionBilling(`${doc}/comments/${RUN}`, 'DELETE')).toBe(
+			false
+		);
+		expect(shouldGuardMutationForConsumptionBilling(`${doc}/comments/${RUN}`, 'PATCH')).toBe(
+			true
+		);
+	});
+
 	it.each([
 		`/api/agent-runs/${RUN}/cancel`,
 		`/api/agent-runs/${RUN}/pause`,
@@ -102,28 +117,37 @@ describe('frozen-account spend gate', () => {
 // something to frozen accounts is always a reviewed change to this list.
 describe('write endpoints open to a frozen account', () => {
 	const API_ROOT = join(process.cwd(), 'src/routes/api');
-	const MUTATING_EXPORT = /export (?:const|async function|function) (?:POST|PUT|PATCH|DELETE)\b/;
-
-	function mutatingRoutes(dir: string, found: string[] = []): string[] {
-		for (const entry of readdirSync(dir)) {
-			const full = join(dir, entry);
-			if (statSync(full).isDirectory()) {
-				mutatingRoutes(full, found);
-			} else if (entry === '+server.ts' && MUTATING_EXPORT.test(readFileSync(full, 'utf8'))) {
-				found.push(`/api${dir.slice(API_ROOT.length)}`);
-			}
-		}
-		return found;
-	}
+	const MUTATING_EXPORT = /export (?:const|async function|function) (POST|PUT|PATCH|DELETE)\b/g;
 
 	/** `/api/x/[id]/y` as a request would spell it. */
 	const samplePath = (route: string) =>
 		route.replace(/\[\.\.\.[^\]]+\]/g, 'a/b').replace(/\[[^\]]+\]/g, RUN);
 
+	function openMutatingRoutes(dir: string, found: string[] = []): string[] {
+		for (const entry of readdirSync(dir)) {
+			const full = join(dir, entry);
+			if (statSync(full).isDirectory()) {
+				openMutatingRoutes(full, found);
+			} else if (entry === '+server.ts') {
+				const route = `/api${dir.slice(API_ROOT.length)}`;
+				const methods = readFileSync(full, 'utf8').matchAll(MUTATING_EXPORT);
+				for (const [, method] of methods) {
+					if (
+						method &&
+						!shouldGuardMutationForConsumptionBilling(samplePath(route), method)
+					) {
+						found.push(route);
+						break;
+					}
+				}
+			}
+		}
+		return found;
+	}
+
 	it('matches the reviewed list', () => {
-		const open = mutatingRoutes(API_ROOT)
+		const open = openMutatingRoutes(API_ROOT)
 			.filter((route) => !route.startsWith('/api/cron/'))
-			.filter((route) => !shouldGuardMutationForConsumptionBilling(samplePath(route), 'POST'))
 			.sort();
 		expect(open).toMatchInlineSnapshot(`
 			[
@@ -184,6 +208,8 @@ describe('write endpoints open to a frozen account', () => {
 			  "/api/search",
 			  "/api/search/more",
 			  "/api/share/[token]/view",
+			  "/api/share/documents/[token]/comments/[commentId]",
+			  "/api/share/documents/[token]/request",
 			  "/api/sms/preferences",
 			  "/api/sms/scheduled/[id]",
 			  "/api/sms/verify",

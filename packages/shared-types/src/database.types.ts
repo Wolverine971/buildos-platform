@@ -18538,12 +18538,69 @@ export type Database = {
           },
         ]
       }
+      onto_document_share_requests: {
+        Row: {
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          share_id: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          share_id: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          share_id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onto_document_share_requests_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onto_document_share_requests_share_id_fkey"
+            columns: ["share_id"]
+            isOneToOne: false
+            referencedRelation: "onto_document_shares"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onto_document_share_requests_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       onto_document_shares: {
         Row: {
           created_at: string
           created_by: string | null
           document_id: string
           id: string
+          include_children: boolean
           link_access: string
           token_hash: string
           updated_at: string
@@ -18554,6 +18611,7 @@ export type Database = {
           created_by?: string | null
           document_id: string
           id?: string
+          include_children?: boolean
           link_access?: string
           token_hash: string
           updated_at?: string
@@ -18563,6 +18621,7 @@ export type Database = {
           created_by?: string | null
           document_id?: string
           id?: string
+          include_children?: boolean
           link_access?: string
           token_hash?: string
           updated_at?: string
@@ -29735,6 +29794,19 @@ export type Database = {
         Args: { p_project_id: string }
         Returns: boolean
       }
+      current_user_document_share_access: {
+        Args: { p_document_id: string }
+        Returns: string
+      }
+      current_user_document_shares: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          access: string
+          invited_at: string
+          person_id: string
+          share_id: string
+        }[]
+      }
       cycle_definition_payload_is_valid: {
         Args: {
           p_attention_policy: string
@@ -29895,6 +29967,10 @@ export type Database = {
       disable_calendar_connection: {
         Args: { p_connection_id: string; p_user_id: string }
         Returns: undefined
+      }
+      document_share_owner_leaving: {
+        Args: { p_project_id: string }
+        Returns: boolean
       }
       email_relevance_discovery_batch_is_valid: {
         Args: { p_batch: Json }

@@ -44,7 +44,6 @@ const ALLOWED_MUTATION_PREFIXES_WHEN_FROZEN = [
 	'/api/error-tracking/',
 	'/api/email-tracking/',
 	'/api/notification-tracking/',
-	'/api/share/',
 	// Machine callers that authenticate on their own. /api/agent-call/ carries an outside
 	// agent's reads as POSTs, so it cannot be blocked by method; its writes go through the
 	// agent gateway, which does not check the freeze yet.
@@ -66,6 +65,13 @@ const ALLOWED_MUTATION_PATTERNS_WHEN_FROZEN = [
 	/^\/api\/consolidation\/runs\/[^/]+\/(cancel|undo|veto)\/?$/,
 	/^\/api\/knowledge\/research\/cancel\/?$/,
 	/^\/api\/workspace\/(capture\/sort|graduate)\/undo\/?$/
+];
+
+// Shared documents accept real workspace edits. Only these share actions are exempt.
+const ALLOWED_SHARE_ACTIONS_WHEN_FROZEN = [
+	/^POST \/api\/share\/[^/]+\/view\/?$/,
+	/^POST \/api\/share\/documents\/[^/]+\/request\/?$/,
+	/^DELETE \/api\/share\/documents\/[^/]+\/comments\/[^/]+\/?$/
 ];
 
 // The lists below only choose the message a blocked request gets; they do not decide what is
@@ -93,6 +99,7 @@ const AI_MUTATION_PREFIXES_WHEN_FROZEN = [
 
 // Edits to the person's own records:
 const WORKSPACE_MUTATION_PREFIXES_WHEN_FROZEN = [
+	'/api/share/documents/',
 	'/api/onto/',
 	'/api/projects/',
 	'/api/tasks/',
@@ -143,7 +150,11 @@ export function classifyFrozenMutationCapability(pathname: string): FrozenMutati
 	return 'other_mutation';
 }
 
-export function isAllowedFrozenMutation(pathname: string): boolean {
+export function isAllowedFrozenMutation(pathname: string, method = 'POST'): boolean {
+	if (matchesPrefix(pathname, '/api/share/')) {
+		const action = `${method.toUpperCase()} ${pathname}`;
+		return ALLOWED_SHARE_ACTIONS_WHEN_FROZEN.some((pattern) => pattern.test(action));
+	}
 	for (const prefix of ALLOWED_MUTATION_PREFIXES_WHEN_FROZEN) {
 		if (matchesPrefix(pathname, prefix)) return true;
 	}
@@ -159,5 +170,5 @@ export function shouldGuardMutationForConsumptionBilling(
 	if (pathname.startsWith('/api/cron/')) return false;
 
 	// Block by default: anything not explicitly open to a frozen account is guarded.
-	return !isAllowedFrozenMutation(pathname);
+	return !isAllowedFrozenMutation(pathname, method);
 }
