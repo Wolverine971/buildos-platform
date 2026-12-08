@@ -9,9 +9,42 @@ vi.mock('$env/dynamic/private', () => ({ env: { PRIVATE_SUPABASE_SERVICE_KEY: 't
 vi.mock('$env/static/public', () => ({ PUBLIC_APP_URL: 'https://build-os.com' }));
 vi.mock('$app/environment', () => ({ dev: false }));
 
-import { load } from './+page.server';
+import { actions, load } from './+page.server';
 
 const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+
+describe('joining before the page is interactive', () => {
+	it.each([
+		['joined', '/onboarding?joined=p1'],
+		['already_member', '/projects/p1'],
+		['rejoin_requested', `/join/${TOKEN}`]
+	])('routes the %s outcome from the membership API', async (status, location) => {
+		const { args } = event(null, { id: 'u1' });
+		const fetch = vi
+			.fn()
+			.mockResolvedValue(Response.json({ data: { status, project_id: 'p1' } }));
+		await expect(actions.join({ ...args, fetch })).rejects.toMatchObject({
+			status: 303,
+			location
+		});
+		expect(fetch).toHaveBeenCalledWith(
+			'/api/onto/invite-links/join',
+			expect.objectContaining({
+				method: 'POST',
+				body: JSON.stringify({ token: TOKEN })
+			})
+		);
+	});
+
+	it('preserves the invite when the session expires before joining', async () => {
+		const { args } = event(null);
+		const fetch = vi.fn();
+		await expect(actions.join({ ...args, fetch })).rejects.toMatchObject({
+			location: `/auth/login?redirect=${encodeURIComponent(args.url.pathname)}`
+		});
+		expect(fetch).not.toHaveBeenCalled();
+	});
+});
 
 function event(rpcResult: unknown, user: unknown = null, token = TOKEN) {
 	const rpc = vi.fn().mockResolvedValue(rpcResult);
