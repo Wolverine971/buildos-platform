@@ -72,7 +72,7 @@ export const actions = {
 			case 'already_member':
 				if (!result.project_id)
 					return fail(500, { error: 'The project could not be opened.' });
-				redirect(
+				return redirect(
 					303,
 					projectArrivalHref(
 						result.project_id,
@@ -84,7 +84,7 @@ export const actions = {
 			case 'rejoin_requested':
 			case 'rejoin_pending':
 				// The preview now shows the pending request, including after a refresh.
-				redirect(303, url.pathname);
+				return redirect(303, url.pathname);
 			default:
 				return { problem: inviteLinkProblem(result.status, result.project_name) };
 		}
