@@ -17,7 +17,7 @@ import { ensureActorId } from '$lib/services/ontology/ontology-projects.service'
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
 import { loadLiveWork, setPresenceHidden } from '$lib/server/live-work.service';
 
-export const GET: RequestHandler = async ({ url, locals }) => {
+export const GET: RequestHandler = async ({ url, request, locals }) => {
 	const { user } = await locals.safeGetSession();
 	if (!user) return ApiResponse.unauthorized('Authentication required');
 
@@ -36,7 +36,11 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 			projectId: projectId ?? undefined,
 			includeRecent: url.searchParams.get('recent') === '1'
 		});
-		return ApiResponse.success({ live });
+		// Read every few seconds while a screen is open. `at` (when it was read) changes every
+		// time and the reader ignores it, so it stays out of the fingerprint: an unchanged
+		// picture answers with an empty 304.
+		const { at: _readAt, ...unchanged } = live;
+		return ApiResponse.revalidated(request, { live }, { fingerprintOf: unchanged });
 	} catch (error) {
 		console.error('[Live Work API] load failed:', error);
 		return ApiResponse.internalError(error, 'Failed to load live activity');

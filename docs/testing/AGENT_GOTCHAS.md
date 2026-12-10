@@ -31,7 +31,9 @@
 - The second test account has never finished setup, so its home screen is the setup screen
   ("How do you want to start?"), not the app (seen 2026-12-07). To picture something on a home
   screen in a two-person check, make the second account the giver and the main test account the
-  receiver (`apps/web/scripts/document-share-shots.mjs` does). Block
+  receiver (`apps/web/scripts/document-share-shots.mjs` does). Its setup window also opens over
+  the project card on `/` and ignores Escape, so Playwright clicks there time out; hide
+  `.modal-root` with a style tag and use `dispatchEvent('click')` (`nested-join-e2e.mjs`). Block
   `**/api/daily-briefs/ensure-today` in the browser context so opening home can't start a paid
   brief.
 - Other sessions test on the same test account at the same time, and their cleanup can delete
@@ -87,6 +89,15 @@
   to be dropped into the repo's gitignored `tmp/` folder.
 
 ## Browser and layout checks
+
+- **Playwright's `context.route()` turns the browser's HTTP cache off** for that context, so a
+  check of ETag / 304 answers (or of what a returning visitor re-downloads) shows full 200s.
+  Measure caching in a context with no routes; to keep home from starting the paid daily brief,
+  open a page other than `/` (2026-12-09).
+- **Two `vite build`s are comparable only if nothing else changed in between**: other sessions
+  edit this shared checkout, and a formatter run mid-build changes output. When comparing file
+  names across builds, find the files whose code really changed before blaming the build
+  (`apps/web/vite.config.ts` `stableKitChunks` keeps names stable across unchanged rebuilds).
 
 - **`replaceState` on first load throws** "Cannot call replaceState(...) before router is
   initialized" from an `$effect`, `onMount` or even `afterNavigate`: the router starts after

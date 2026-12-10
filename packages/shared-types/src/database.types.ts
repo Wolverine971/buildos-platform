@@ -22813,6 +22813,33 @@ export type Database = {
           },
         ]
       }
+      project_nest_settings: {
+        Row: {
+          hidden_from_parent_members: boolean
+          project_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          hidden_from_parent_members?: boolean
+          project_id: string
+          updated_at?: string
+        }
+        Update: {
+          hidden_from_parent_members?: boolean
+          project_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_nest_settings_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "onto_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_notification_batches: {
         Row: {
           action_counts: NonNullable<Json>
@@ -28733,6 +28760,10 @@ export type Database = {
           status: string
         }[]
       }
+      cancel_nested_project_join: {
+        Args: { p_project_id: string }
+        Returns: Json
+      }
       chat_restore_display_json_v1: {
         Args: { p_budget?: number; p_depth?: number; p_value: Json }
         Returns: Json
@@ -30642,6 +30673,10 @@ export type Database = {
         }[]
       }
       get_my_data_summary: { Args: Record<PropertyKey, never>; Returns: Json }
+      get_nested_project_join_state: {
+        Args: { p_project_id: string; p_user_id?: string }
+        Returns: Json
+      }
       get_notification_active_subscriptions: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -31894,6 +31929,7 @@ export type Database = {
         Args: { p_actor_id?: string; p_project_id: string }
         Returns: Json
       }
+      onto_project_family_v2: { Args: { p_project_id: string }; Returns: Json }
       onto_project_fold_apply: {
         Args: {
           p_confirmation_token: string
@@ -32852,6 +32888,17 @@ export type Database = {
         }
         Returns: Json
       }
+      request_nested_project_join: {
+        Args: {
+          p_agent_label?: string
+          p_caller_id?: string
+          p_note?: string
+          p_oauth_grant_id?: string
+          p_project_id: string
+          p_user_id?: string
+        }
+        Returns: Json
+      }
       request_user_data_export: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -33381,6 +33428,10 @@ export type Database = {
       set_default_calendar_source: {
         Args: { p_calendar_source_id: string; p_user_id: string }
         Returns: string
+      }
+      set_nested_project_hidden: {
+        Args: { p_hidden: boolean; p_project_id: string }
+        Returns: Json
       }
       set_project_editor_agents_write: {
         Args: { p_enabled: boolean; p_project_id: string }

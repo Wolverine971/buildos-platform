@@ -266,6 +266,61 @@
 		];
 	}
 
+	// ---- Join: a member of a parent project asks into one of its nested projects ----
+	// The owner picks the role and agents; both start at the person's standing in the parent.
+	let joinChoices = $state<Record<string, { role: PersonRole; agent_access: AgentAccess }>>({});
+
+	function joinChoice(request: IncomingPeopleRequest) {
+		return (
+			joinChoices[request.id] ?? {
+				role: request.role_requested,
+				agent_access: fitAgentAccessToRole(
+					request.role_requested,
+					request.agent_access_requested ?? DEFAULT_AGENT_ACCESS
+				)
+			}
+		);
+	}
+
+	function setJoinRole(request: IncomingPeopleRequest, role: PersonRole) {
+		const current = joinChoice(request);
+		joinChoices[request.id] = {
+			role,
+			agent_access: fitAgentAccessToRole(role, current.agent_access)
+		};
+	}
+
+	function setJoinAgents(request: IncomingPeopleRequest, agentAccess: AgentAccess) {
+		const current = joinChoice(request);
+		joinChoices[request.id] = {
+			...current,
+			agent_access: fitAgentAccessToRole(current.role, agentAccess)
+		};
+	}
+
+	/** A join adds them to the one nested project, with what the owner chose. */
+	function joinGrants(request: IncomingPeopleRequest) {
+		if (!request.project) return [];
+		const choice = joinChoice(request);
+		return [
+			{
+				project_id: request.project.id,
+				role: choice.role,
+				agent_access: fitAgentAccessToRole(choice.role, choice.agent_access)
+			}
+		];
+	}
+
+	function parentStanding(request: IncomingPeopleRequest): string | null {
+		if (!request.parent) return null;
+		const role = request.parent.role;
+		return role === 'owner'
+			? `They own ${request.parent.name}.`
+			: role
+				? `They’re ${roleWithArticle(role)} in ${request.parent.name}.`
+				: `It’s nested in ${request.parent.name}.`;
+	}
+
 	async function decide(
 		request: IncomingPeopleRequest,
 		decision: 'approve' | 'decline' | 'block'
@@ -276,7 +331,9 @@
 				? []
 				: request.kind === 'rejoin'
 					? rejoinGrants(request)
-					: checkedGrants;
+					: request.kind === 'join_child'
+						? joinGrants(request)
+						: checkedGrants;
 		if (decision === 'approve' && grants.length === 0) return;
 
 		decidingId = request.id;
@@ -304,7 +361,11 @@
 			selections = {};
 			if (decision === 'approve') onchanged?.();
 
-			if (decision === 'approve' && request.kind === 'rejoin') {
+			if (decision === 'approve' && request.kind === 'join_child') {
+				toastService.success(`${name} is in ${request.project?.name ?? 'the project'}`);
+			} else if (decision === 'decline' && request.kind === 'join_child') {
+				toastService.success(`Told ${name} not now. They can ask again in a week.`);
+			} else if (decision === 'approve' && request.kind === 'rejoin') {
 				toastService.success(
 					`${name} is back in ${request.project?.name ?? 'the project'}`
 				);
@@ -745,7 +806,16 @@
 							</p>
 						</div>
 
-						{#if request.kind === 'rejoin'}
+						{#if request.kind === 'join_child'}
+							{@const standing = parentStanding(request)}
+							<p class="mt-2 text-sm text-foreground [overflow-wrap:anywhere]">
+								Asked to join
+								<span class="font-medium">{request.project?.name}</span>
+							</p>
+							{#if standing}
+								<p class="mt-1 text-xs text-muted-foreground">{standing}</p>
+							{/if}
+						{:else if request.kind === 'rejoin'}
 							<p class="mt-2 text-sm text-foreground">
 								Wants to rejoin
 								<span class="font-medium">{request.project?.name}</span>
@@ -1048,14 +1118,18 @@
 										? `Block ${name}?`
 										: request.kind === 'rejoin'
 											? `Deny ${name}’s rejoin?`
-											: `Decline ${name}’s request?`}
+											: request.kind === 'join_child'
+												? `Tell ${name} not now?`
+												: `Decline ${name}’s request?`}
 								</p>
 								<p class="text-xs text-muted-foreground">
 									{pendingConfirm.decision === 'block'
 										? 'Their requests stop reaching you. They won’t be told.'
 										: request.kind === 'rejoin'
 											? `They can’t ask to rejoin ${request.project?.name ?? 'this project'} again. You can still invite them yourself later.`
-											: 'They’ll see it was declined, and can ask again after 30 days.'}
+											: request.kind === 'join_child'
+												? `They’ll see you said no for now, and can ask again in a week. They stay in ${request.parent?.name ?? 'the parent project'}.`
+												: 'They’ll see it was declined, and can ask again after 30 days.'}
 								</p>
 								<div class="flex flex-wrap items-center gap-2">
 									<Button
@@ -1079,7 +1153,95 @@
 											? 'Block'
 											: request.kind === 'rejoin'
 												? 'Deny'
-												: 'Decline'}
+												: request.kind === 'join_child'
+													? 'Not now'
+													: 'Decline'}
+									</Button>
+								</div>
+							</div>
+						{:else if request.kind === 'join_child'}
+							{@const choice = joinChoice(request)}
+							<div class="mt-3 grid gap-3">
+								<div class="grid min-w-0 grid-cols-2 gap-2 sm:max-w-sm">
+									<div class="min-w-0 space-y-1">
+										<label
+											for="join-role-{request.id}"
+											class="text-xs font-medium text-muted-foreground"
+											>Role</label
+										>
+										<Select
+											id="join-role-{request.id}"
+											size="sm"
+											placeholder=""
+											value={choice.role}
+											disabled={decidingId !== null}
+											onchange={(value) =>
+												setJoinRole(
+													request,
+													value === 'editor' ? 'editor' : 'viewer'
+												)}
+										>
+											<option value="viewer">Viewer</option>
+											<option value="editor">Editor</option>
+										</Select>
+									</div>
+									<div class="min-w-0 space-y-1">
+										<label
+											for="join-agents-{request.id}"
+											class="text-xs font-medium text-muted-foreground"
+											>Their agents</label
+										>
+										<Select
+											id="join-agents-{request.id}"
+											size="sm"
+											placeholder=""
+											value={choice.agent_access}
+											disabled={decidingId !== null}
+											aria-describedby="join-agents-hint-{request.id}"
+											onchange={(value) =>
+												setJoinAgents(request, value as AgentAccess)}
+										>
+											<option value="off">Off</option>
+											<option value="read">Read</option>
+											<option
+												value="write"
+												disabled={choice.role !== 'editor'}
+												>Write{choice.role !== 'editor'
+													? ' (Editors only)'
+													: ''}</option
+											>
+										</Select>
+									</div>
+								</div>
+								<p
+									id="join-agents-hint-{request.id}"
+									class="text-xs text-muted-foreground"
+								>
+									{agentAccessDescription(choice.agent_access)}
+								</p>
+								<div class="flex flex-wrap items-center gap-2">
+									<Button
+										type="button"
+										variant="primary"
+										size="sm"
+										loading={busy}
+										disabled={decidingId !== null}
+										onclick={() => decide(request, 'approve')}
+									>
+										Let them in
+									</Button>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										disabled={decidingId !== null}
+										onclick={() =>
+											(confirming = {
+												requestId: request.id,
+												decision: 'decline'
+											})}
+									>
+										Not now
 									</Button>
 								</div>
 							</div>
@@ -1252,11 +1414,17 @@
 									{/if}
 								</p>
 								<p class="text-xs text-muted-foreground">
-									To {request.role_requested === 'editor'
-										? 'edit'
-										: 'view'}{request.project_hint
-										? ` “${request.project_hint}”`
-										: ''} ·
+									{#if request.kind === 'join_child'}
+										To join “{request.project?.name ??
+											request.project_hint ??
+											'a nested project'}” ·
+									{:else}
+										To {request.role_requested === 'editor'
+											? 'edit'
+											: 'view'}{request.project_hint
+											? ` “${request.project_hint}”`
+											: ''} ·
+									{/if}
 									<time datetime={request.created_at}
 										>{formatRelativeTime(request.created_at)}</time
 									>

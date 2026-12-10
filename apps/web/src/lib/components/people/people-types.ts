@@ -29,11 +29,14 @@ export type IncomingPeopleRequest = {
 	expires_at: string | null;
 	/**
 	 * access = wants to see your projects; rejoin = a former member used the project's
-	 * link; upgrade = a member (or their agent) wants more in projects they're already in.
+	 * link; upgrade = a member (or their agent) wants more in projects they're already in;
+	 * join_child = a member of a parent project wants to join one of its nested projects.
 	 */
-	kind: 'access' | 'rejoin' | 'upgrade';
-	/** The project a rejoin is about; for an upgrade, the first project asked about. */
+	kind: 'access' | 'rejoin' | 'upgrade' | 'join_child';
+	/** The project a rejoin or join is about; for an upgrade, the first project asked about. */
 	project: { id: string; name: string } | null;
+	/** join_child only: the parent they're in, and their role there now. */
+	parent: { id: string; name: string; role: 'owner' | 'editor' | 'viewer' | null } | null;
 	/** Upgrade only: each project asked about (1 to 10, all yours). Empty otherwise. */
 	items: UpgradeRequestItem[];
 	agent_access_requested: AgentAccess | null;
@@ -50,7 +53,9 @@ export type OutgoingPeopleRequest = {
 	created_at: string;
 	decided_at: string | null;
 	status: 'pending' | 'approved' | 'declined' | 'expired' | 'canceled';
-	kind: 'access' | 'rejoin' | 'upgrade';
+	kind: 'access' | 'rejoin' | 'upgrade' | 'join_child';
+	/** join_child only: the nested project they asked to join. */
+	project: { id: string; name: string } | null;
 	settled_elsewhere: boolean;
 	/** Only structured grants returned for the owner's decision, never inferred from a hint. */
 	projects: Array<{
@@ -144,13 +149,19 @@ function readIncoming(value: unknown): IncomingPeopleRequest | null {
 	// An upgrade with nothing readable to approve isn't shown at all.
 	const items = row.kind === 'upgrade' ? readUpgradeItems(row.items) : [];
 	if (row.kind === 'upgrade' && items.length === 0) return null;
+	// A join with no project to answer for isn't shown at all.
+	if (row.kind === 'join_child' && !projectId) return null;
 	const kind =
 		row.kind === 'upgrade'
 			? 'upgrade'
 			: row.kind === 'rejoin' && projectId
 				? 'rejoin'
-				: 'access';
+				: row.kind === 'join_child'
+					? 'join_child'
+					: 'access';
 	const firstItem = items[0];
+	const parentRow = kind === 'join_child' ? record(row.parent) : null;
+	const parentId = text(parentRow?.id);
 	return {
 		id,
 		created_at: createdAt,
@@ -160,6 +171,19 @@ function readIncoming(value: unknown): IncomingPeopleRequest | null {
 			? { id: projectId, name: text(project?.name) ?? 'your project' }
 			: firstItem
 				? { id: firstItem.project_id, name: firstItem.project_name }
+				: null,
+		parent:
+			parentRow && parentId
+				? {
+						id: parentId,
+						name: text(parentRow.name) ?? 'the parent project',
+						role:
+							parentRow.role === 'owner' ||
+							parentRow.role === 'editor' ||
+							parentRow.role === 'viewer'
+								? parentRow.role
+								: null
+					}
 				: null,
 		items,
 		agent_access_requested: isAgentAccess(row.agent_access_requested)
@@ -215,7 +239,15 @@ function readOutgoing(value: unknown): OutgoingPeopleRequest | null {
 		created_at: createdAt,
 		decided_at: text(row.decided_at),
 		status,
-		kind: row.kind === 'upgrade' || row.kind === 'rejoin' ? row.kind : 'access',
+		kind:
+			row.kind === 'upgrade' || row.kind === 'rejoin' || row.kind === 'join_child'
+				? row.kind
+				: 'access',
+		project: (() => {
+			const project = row.kind === 'join_child' ? record(row.project) : null;
+			const id = text(project?.id);
+			return project && id ? { id, name: text(project.name) ?? 'this project' } : null;
+		})(),
 		settled_elsewhere: row.settled_elsewhere === true,
 		projects,
 		role_requested: isPersonRole(row.role_requested) ? row.role_requested : 'viewer',

@@ -12,6 +12,7 @@
 -->
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { Pause, Play } from '$lib/icons/lucide';
 
 	type FrameName = 'today' | 'workspace' | 'project' | 'ask' | 'change' | 'changed';
@@ -151,6 +152,17 @@
 	const autoplay = $derived(playing && visible && !reducedMotion);
 	const targets = $derived(TARGETS[phone ? 'phone' : 'desktop']);
 
+	/**
+	 * Screens whose pictures are fetched: the one showing and the one after it, plus any already
+	 * shown. All six sit stacked in one spot, so "lazy" alone fetched every one on page load
+	 * (about 400 KB a visitor who never watches past the first screen didn't need).
+	 */
+	const fetched = new SvelteSet<FrameName>([BEATS[0]!.frame, BEATS[1 % BEATS.length]!.frame]);
+	function fetchAround(index: number) {
+		fetched.add(BEATS[index]!.frame);
+		fetched.add(BEATS[(index + 1) % BEATS.length]!.frame);
+	}
+
 	/** Where the last click was: the next frame grows from there. */
 	let origin = $state({ x: 50, y: 50 });
 
@@ -179,6 +191,7 @@
 			leaveTimer = setTimeout(() => (leaving = null), MOVE_MS);
 		}
 		beatIndex = next;
+		fetchAround(next);
 		finished = false;
 		if (BEATS[next]!.step !== previousStep) onStepChange?.(BEATS[next]!.step, reason);
 	}
@@ -299,7 +312,7 @@
 				style="--ox: {origin.x}%; --oy: {origin.y}%"
 				aria-hidden={!shown}
 			>
-				{#each ['light', 'dark'] as const as theme (theme)}
+				{#each fetched.has(frame) ? (['light', 'dark'] as const) : [] as theme (theme)}
 					<picture class={theme === 'light' ? 'block dark:hidden' : 'hidden dark:block'}>
 						<source
 							media="(max-width: 640px)"
@@ -312,7 +325,7 @@
 							alt={shown ? ALT[frame] : ''}
 							width="1920"
 							height="1200"
-							loading={frame === 'today' ? 'eager' : 'lazy'}
+							loading={frame === 'today' && theme === 'light' ? 'eager' : 'lazy'}
 							decoding="async"
 						/>
 					</picture>

@@ -14,7 +14,7 @@ import {
 	type SessionRejection
 } from '$lib/server/session-verification';
 import { readUserBearerToken } from '$lib/server/bearer-auth';
-import { dev } from '$app/environment';
+import { dev, version } from '$app/environment';
 import { getRequestEvent } from '$app/server';
 import type { ErrorSeverity } from '$lib/types/error-logging';
 import {
@@ -49,6 +49,7 @@ import { sanitizeLogData, sanitizeLogText } from '$lib/utils/logging-helpers';
 import { getLegacyRedirectPath } from '$lib/utils/legacy-redirects';
 import { describeServerRuntimeVersions } from '$lib/server/runtime-versions';
 import { routedPathname } from '$lib/server/routed-pathname';
+import { stampBuildVersion } from '$lib/server/build-version';
 import { setInternalErrorReporter } from '$lib/utils/api-response';
 
 console.info(describeServerRuntimeVersions());
@@ -829,9 +830,18 @@ const handleDeploymentSkew: Handle = async ({ event, resolve }) => {
 	return response;
 };
 
+// Writes the build version onto <html> for the browser build (see $lib/server/build-version).
+const handleBuildVersion: Handle = ({ event, resolve }) =>
+	resolve(event, { transformPageChunk: ({ html }) => stampBuildVersion(html, version) });
+
 // Export handle — security headers wrap handleSupabase so they apply to every
 // response, including handleSupabase's early returns.
-export const handle = sequence(handleSecurityHeaders, handleDeploymentSkew, handleSupabase);
+export const handle = sequence(
+	handleSecurityHeaders,
+	handleDeploymentSkew,
+	handleBuildVersion,
+	handleSupabase
+);
 
 // PERFORMANCE: Optimized error handler with minimal logging overhead
 export const handleError: HandleServerError = async ({ error, event }) => {

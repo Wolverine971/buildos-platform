@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-08T14:51:24.671Z
+// Generated on: 2026-12-10T04:34:26.554Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -4453,6 +4453,11 @@ export type DatabaseSchema = {
 		updated_at: string;
 		user_id: string;
 	};
+	project_nest_settings: {
+		hidden_from_parent_members: boolean;
+		project_id: string;
+		updated_at: string;
+	};
 	project_notification_batches: {
 		action_counts: NonNullable<Json>;
 		actor_counts: NonNullable<Json>;
@@ -5904,6 +5909,7 @@ export const tableNames = [
 	'project_daily_briefs',
 	'project_drafts',
 	'project_loop_runs',
+	'project_nest_settings',
 	'project_notification_batches',
 	'project_questions',
 	'project_review_signals',

@@ -285,6 +285,40 @@ export function buildRejoinRequestEmail(input: {
 	return { subject, html, text };
 }
 
+/**
+ * A member of a parent project asked to join one of its nested projects (tasker 177).
+ * The note is not copied into the email; the owner reads it in BuildOS.
+ */
+export function buildJoinChildRequestEmail(input: {
+	requester: Pick<PersonRow, 'name' | 'username'>;
+	projectName: string;
+	parentName: string | null;
+	roleInParent: string | null;
+	hasNote: boolean;
+	reviewUrl: string;
+	expiresAt: string | null;
+}): EmailParts {
+	const name = displayName(input.requester);
+	const subject = `${name} asked to join ${input.projectName}`;
+	const asked = input.parentName
+		? `${withHandle(input.requester)} is ${roleWithArticle(input.roleInParent)} in ${input.parentName} and asked to join ${input.projectName}, which is nested inside it.`
+		: `${withHandle(input.requester)} asked to join ${input.projectName}.`;
+	const choice = `They stay out until you decide. You choose whether they view or edit, and what their agents may do.${input.hasNote ? ' They added a note.' : ''}`;
+	const until = longDate(input.expiresAt);
+	const footer = `${until ? `The request expires on ${until} if you don’t answer. ` : ''}You get this email because you own ${input.projectName}.`;
+
+	const html = render(subject, [
+		heading(subject),
+		paragraph(asked),
+		paragraph(choice, { muted: true, size: 14 }),
+		button('Review request', input.reviewUrl),
+		fallbackLink(input.reviewUrl),
+		paragraph(footer, { muted: true, size: 12 })
+	]);
+	const text = [asked, choice, `Review request: ${input.reviewUrl}`, footer].join('\n\n');
+	return { subject, html, text };
+}
+
 export type UpgradeNeed = 'agents_read' | 'agents_write' | 'edit';
 
 function upgradeAsk(need: string | null | undefined, project: string): string {
@@ -423,6 +457,39 @@ export async function sendPeopleRequestReceivedEmail(
 				need: typeof items[0]?.need === 'string' ? items[0].need : null,
 				agentLabel:
 					request.via === 'agent' ? (request.via_agent_label ?? 'Their agent') : null,
+				hasNote: Boolean(request.note?.trim()),
+				reviewUrl: `${baseUrl}/profile?tab=people#requests`,
+				expiresAt: request.expires_at
+			});
+			return await send(deps.mailer ?? new EmailService(admin as any), to, parts, {
+				recipientUserId: owner.id,
+				createdBy: requester.id,
+				type: 'people_request_received',
+				requestId
+			});
+		}
+		if (request.kind === 'join_child' && request.project_id) {
+			const { data: project, error: projectError } = await (admin as any)
+				.from('onto_projects')
+				.select('name, parent_project_id')
+				.eq('id', request.project_id)
+				.maybeSingle();
+			if (projectError) throw projectError;
+			let parentName: string | null = null;
+			if (typeof project?.parent_project_id === 'string') {
+				const { data: parent } = await (admin as any)
+					.from('onto_projects')
+					.select('name')
+					.eq('id', project.parent_project_id)
+					.maybeSingle();
+				parentName = parent?.name?.trim() || null;
+			}
+			const parts = buildJoinChildRequestEmail({
+				requester,
+				projectName: project?.name?.trim() || 'your project',
+				parentName,
+				// Set from their standing in the parent when they asked.
+				roleInParent: request.role_requested,
 				hasNote: Boolean(request.note?.trim()),
 				reviewUrl: `${baseUrl}/profile?tab=people#requests`,
 				expiresAt: request.expires_at

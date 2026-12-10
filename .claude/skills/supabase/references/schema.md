@@ -1,6 +1,6 @@
 # BuildOS Database Schema Reference
 
-Complete column listing for all 335 tables, grouped by domain.
+Complete column listing for all 336 tables, grouped by domain.
 
 **Source:** `packages/shared-types/src/database.schema.ts`
 
@@ -15,7 +15,7 @@ For enum values, constraints, and RLS, check migrations in `supabase/migrations/
 - [Users & Auth](#users--auth) (6 tables)
 - [People & Contacts](#people--contacts) (7 tables)
 - [Ontology System](#ontology-system) (52 tables)
-- [Projects & Tasks (Legacy)](#projects--tasks-legacy) (23 tables)
+- [Projects & Tasks (Legacy)](#projects--tasks-legacy) (24 tables)
 - [Chat & Agents](#chat--agents) (47 tables)
 - [Calendar](#calendar) (14 tables)
 - [Notifications](#notifications) (7 tables)
@@ -360,6 +360,10 @@ calendar_color_id `string?` · calendar_settings `Json?` · calendar_sync_enable
 ### project_loop_runs
 
 brief `Json?` · chat_session_id `string?` · cost_usd `number?` · created_at `string` · error_message `string?` · finished_at `string?` · id `string` · project_id `string` · queue_job_id `string?` · started_at `string?` · status `string` · suggestion_count `number` · summary `string?` · trigger_reason `string` · updated_at `string` · user_id `string`
+
+### project_nest_settings
+
+hidden_from_parent_members `boolean` · project_id `string` · updated_at `string`
 
 ### project_notification_batches
 

@@ -681,5 +681,106 @@ describe('people tools', () => {
 				}
 			});
 		});
+		describe('a nested project the person is not in yet (tasker 177)', () => {
+			const NESTED = '22222222-2222-4222-8222-222222222222';
+			const locked = {
+				status: 'locked',
+				project_id: NESTED,
+				project_name: 'Content Ops',
+				parent_id: PROJECT,
+				parent_name: '9takes',
+				owner_name: 'DJ',
+				request: null
+			};
+
+			it('check_project_access offers to ask the owner, without naming the project', async () => {
+				const { admin } = fakeAdmin((name) =>
+					name === 'get_nested_project_join_state'
+						? { data: locked, error: null }
+						: { data: null, error: null }
+				);
+				const result = await executePeopleTool({
+					admin,
+					userId: 'user-me',
+					callerId: 'caller-1',
+					scope: writeScope,
+					toolName: 'check_project_access',
+					arguments: { project_id: NESTED, intent: 'read' }
+				});
+				expect(result.result).toMatchObject({
+					status: 'needs_owner',
+					access_needed: {
+						wall: 'not_in_nested_project',
+						who_can_fix: 'owner',
+						owner_name: 'DJ',
+						need: 'join',
+						next: {
+							tool: 'request_project_access',
+							args: { project_id: NESTED, need: 'join' },
+							ask_your_person_first: true
+						}
+					}
+				});
+				expect(JSON.stringify(result.result)).not.toContain('Content Ops');
+			});
+
+			it('stays not_found when the person may not know it exists', async () => {
+				const { admin } = fakeAdmin(() => ({ data: { status: 'none' }, error: null }));
+				const result = await executePeopleTool({
+					admin,
+					userId: 'user-me',
+					callerId: 'caller-1',
+					scope: writeScope,
+					toolName: 'check_project_access',
+					arguments: { project_id: NESTED }
+				});
+				expect(result.result).toMatchObject({ status: 'not_found' });
+			});
+
+			it('asks to join with need join, as the agent, and emails the owner once', async () => {
+				mocks.sendPeopleRequestReceivedEmail.mockClear();
+				const { admin, calls } = fakeAdmin((name) =>
+					name === 'request_nested_project_join'
+						? {
+								data: { status: 'sent', request_id: 'j1', owner_name: 'DJ' },
+								error: null
+							}
+						: { data: null, error: null }
+				);
+				const result = await executePeopleTool({
+					admin,
+					userId: 'user-me',
+					callerId: 'caller-1',
+					scope: writeScope,
+					toolName: 'request_project_access',
+					arguments: { project_id: NESTED, need: 'join', note: 'For the video plan' }
+				});
+				expect(result.result).toMatchObject({ status: 'sent', owner_name: 'DJ' });
+				expect(
+					calls.find((call) => call.name === 'request_nested_project_join')
+				).toMatchObject({
+					args: {
+						p_project_id: NESTED,
+						p_note: 'For the video plan',
+						p_user_id: 'user-me',
+						p_caller_id: 'caller-1'
+					}
+				});
+				expect(calls.some((call) => call.name === 'create_project_upgrade_request')).toBe(
+					false
+				);
+				expect(mocks.sendPeopleRequestReceivedEmail).toHaveBeenCalledTimes(1);
+
+				const two = await executePeopleTool({
+					admin,
+					userId: 'user-me',
+					callerId: 'caller-1',
+					scope: writeScope,
+					toolName: 'request_project_access',
+					arguments: { project_ids: [NESTED, PROJECT], need: 'join' }
+				});
+				expect(two.ok).toBe(false);
+			});
+		});
 	});
 });

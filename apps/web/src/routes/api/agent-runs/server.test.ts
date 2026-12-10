@@ -33,6 +33,7 @@ function createSupabaseMock(data: unknown[] = [], error: unknown = null) {
 function event(supabase: unknown, user: { id: string } | null = { id: 'user-1' }) {
 	return {
 		url: new URL('http://localhost/api/agent-runs?limit=25'),
+		request: new Request('http://localhost/api/agent-runs?limit=25'),
 		locals: {
 			supabase,
 			safeGetSession: vi.fn(async () => ({ user }))

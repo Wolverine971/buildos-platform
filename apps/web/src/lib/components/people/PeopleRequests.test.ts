@@ -509,3 +509,94 @@ describe('PeopleRequests: upgrade requests', () => {
 		expect(toastSuccessMock).not.toHaveBeenCalled();
 	});
 });
+
+describe('PeopleRequests: join a nested project (tasker 177)', () => {
+	const join = {
+		id: 'req-join',
+		created_at: '2026-12-09T12:00:00.000Z',
+		expires_at: '2026-12-23T12:00:00.000Z',
+		kind: 'join_child',
+		role_requested: 'editor',
+		agent_access_requested: 'read',
+		project_hint: 'Content Ops',
+		project: { id: 'ops-id', name: 'Content Ops' },
+		parent: { id: 'hub-id', name: 'The Cadre', role: 'editor' },
+		note: 'I’d like to help with the YouTube side',
+		via: 'web',
+		via_agent_label: null,
+		from: { name: 'Matt Z', handle: null, email: 'matt@example.com' }
+	};
+
+	it('says who asked, for what, and their role in the parent', () => {
+		render(PeopleRequests, { props: page([join]) });
+		expect(screen.getByText(/Asked to join/)).toBeInTheDocument();
+		expect(screen.getByText('They’re an editor in The Cadre.')).toBeInTheDocument();
+		expect(screen.getByText('“I’d like to help with the YouTube side”')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Choose what to share' })).toBeNull();
+	});
+
+	it('lets them in with their parent role by default, or what the owner picks', async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => ({ success: true, data: { status: 'approved' } })
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		render(PeopleRequests, { props: page([join]) });
+
+		await fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'viewer' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Let them in' }));
+		await waitFor(() =>
+			expect(sentBody(fetchMock)).toEqual({
+				decision: 'approve',
+				grants: [{ project_id: 'ops-id', role: 'viewer', agent_access: 'read' }]
+			})
+		);
+		await waitFor(() =>
+			expect(toastSuccessMock).toHaveBeenCalledWith('Matt Z is in Content Ops')
+		);
+	});
+
+	it('says not now after a confirm, and that they can ask again in a week', async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => ({ success: true, data: { status: 'declined' } })
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		render(PeopleRequests, { props: page([join]) });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+		expect(
+			screen.getByText(/can ask again in a week. They stay in The Cadre/)
+		).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+		await waitFor(() =>
+			expect(sentBody(fetchMock)).toEqual({ decision: 'decline', grants: [] })
+		);
+	});
+
+	it('shows the person’s own join request in You asked', () => {
+		render(PeopleRequests, {
+			props: {
+				...page([]),
+				requests: readPeopleRequests({
+					incoming: [],
+					outgoing: [
+						{
+							id: 'out-join',
+							created_at: '2026-12-09T12:00:00.000Z',
+							kind: 'join_child',
+							status: 'pending',
+							role_requested: 'editor',
+							project_hint: 'Content Ops',
+							project: { id: 'ops-id', name: 'Content Ops' },
+							projects: [],
+							via: 'web',
+							to: { name: 'DJ', handle: 'djwayne' }
+						}
+					]
+				})
+			}
+		});
+		expect(screen.getByText(/To join “Content Ops”/)).toBeInTheDocument();
+	});
+});

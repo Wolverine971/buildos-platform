@@ -2,7 +2,7 @@
 
 # 177: See a nested project you're not in, and ask to get in
 
-**Status:** OPEN, not started · **Opened:** 2026-12-09 · **Pri:** P2 · **From:** the Matt invite walk-through (board: https://claude.ai/artifact/FDnaRzNsDaaDnJKq9vfduy, step 11)
+**Status:** BUILT 2026-12-09, migration applied to production, code uncommitted (needs deploy + DJ's try with Matt) · **Opened:** 2026-12-09 · **Pri:** P2 · **From:** the Matt invite walk-through (board: https://claude.ai/artifact/FDnaRzNsDaaDnJKq9vfduy, step 11)
 
 **DJ (2026-12-09):** "If you don't have access to it, you should be able to request permission to see the nested project. You should see that there's a nested project, but he shouldn't be able to get into it. He can request access to the nested project."
 
@@ -51,3 +51,25 @@ The Cadre has a nested project, "The Cadre Content Operations". When DJ invites 
 ## Exit
 
 Shipped to production, the two-account run passes on build-os.com, and DJ has tried it with Matt on The Cadre Content Operations.
+
+## Build notes (2026-12-09)
+
+- Migration `supabase/migrations/20261209160000_nested_project_join_requests.sql` (applied and
+  recorded): `onto_project_family_v2` (v1 + `locked_children`, `owned_children`; signed-in
+  sessions only, so agents never get it), `request_nested_project_join`,
+  `cancel_nested_project_join`, `get_nested_project_join_state`, `set_nested_project_hidden`,
+  `project_nest_settings`, kind `join_child`, its own pending slot per (person, project), a
+  commit-time trigger that closes a waiting join request when the person gets in another way,
+  and `list_people_requests` with the parent for join requests. Check:
+  `supabase/tests/20261209160000_nested_project_join_requests.check.sql`.
+- Approval uses the existing `decide_people_request` (access/rejoin branch); no change there.
+- Web: `LockedProjectRow.svelte`, `nested-join.ts`, `/api/onto/projects/[id]/join-request`,
+  `/api/onto/projects/[id]/nest-visibility`, the Nested projects tab
+  (`DesktopProjectView.svelte`), `ProjectChildrenSection.svelte`, the 403 page, the owner's
+  card in `PeopleRequests.svelte`, the join email in `people-emails.ts`.
+- Agents: wall `not_in_nested_project` with need `join` in `diagnoseProjectAccess`;
+  `request_project_access` takes `need: 'join'`; agents' outgoing list hides the name.
+- Nesting is one level deep (a nested project can't hold another), so "grandchildren" don't exist.
+- Free two-account run: `node apps/web/scripts/nested-join-e2e.mjs --base <dev url> [--shots dir]`
+  (30 checks pass). Board: https://claude.ai/artifact/SXjDeoHaZTCaWRKiDcnSJD
+- Left: deploy, DJ tries it with Matt on The Cadre Content Operations, then the run on build-os.com.

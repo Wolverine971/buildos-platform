@@ -89,7 +89,7 @@ export const PEOPLE_TOOLS: BuildosAgentToolDefinition[] = [
 	{
 		name: 'request_project_access',
 		description:
-			"Ask the owner of a project shared with your person for more: let your person's agents see it (agents_read), let them make changes (agents_write), or make your person an editor so you can make changes (edit). Use it when a refusal's details.access_needed.next names this tool, and only after your person says yes. It goes out in your person's name, labelled as sent by you. Nothing changes until the owner answers in BuildOS. One request per owner: asking again adds to the request already waiting. Then call check_project_access to see the answer.",
+			"Ask the owner of a project shared with your person for more: let your person's agents see it (agents_read), let them make changes (agents_write), or make your person an editor so you can make changes (edit). For a nested project your person isn't in yet, inside a project they are in, ask to let them in (join, one project at a time). Use it when a refusal's details.access_needed.next names this tool, and only after your person says yes. It goes out in your person's name, labelled as sent by you. Nothing changes until the owner answers in BuildOS. One request per owner: asking again adds to the request already waiting. Then call check_project_access to see the answer.",
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -106,7 +106,7 @@ export const PEOPLE_TOOLS: BuildosAgentToolDefinition[] = [
 				},
 				need: {
 					type: 'string',
-					enum: ['agents_read', 'agents_write', 'edit'],
+					enum: ['agents_read', 'agents_write', 'edit', 'join'],
 					description: 'From details.access_needed.need.'
 				},
 				note: {
@@ -445,7 +445,7 @@ async function listPeople(params: {
 			? buildConnectorGrantUrl({ origin: params.connectorOrigin, callerId: params.callerId })
 			: null;
 	return ok({
-		requests_sent: Array.isArray(lists.outgoing) ? lists.outgoing : [],
+		requests_sent: Array.isArray(lists.outgoing) ? lists.outgoing.map(withoutLockedNames) : [],
 		requests_waiting_for_your_person: incoming,
 		shared_with_you: sharedWithYou,
 		...(notYetGranted > 0
@@ -465,7 +465,85 @@ async function listPeople(params: {
 	});
 }
 
-const NEEDS = new Set<AccessNeed>(['agents_read', 'agents_write', 'edit']);
+const NEEDS = new Set<AccessNeed>(['agents_read', 'agents_write', 'edit', 'join']);
+
+/**
+ * A request to join a nested project names a project the person isn't in yet; agents
+ * never see its name (tasker 177). The id stays, so check_project_access still works.
+ */
+function withoutLockedNames(row: unknown): unknown {
+	if (!row || typeof row !== 'object') return row;
+	const request = row as Record<string, unknown>;
+	if (request.kind !== 'join_child' || request.status === 'approved') return row;
+	const project =
+		request.project && typeof request.project === 'object'
+			? (request.project as Record<string, unknown>)
+			: null;
+	return {
+		...request,
+		project_hint: null,
+		project: project ? { id: project.id ?? null } : null
+	};
+}
+
+const JOIN_MESSAGES: Record<string, string> = {
+	declined_recently:
+		'The owner said not now in the last 7 days. Your person can ask again after that, or talk to them directly.',
+	rate_limited:
+		'Your person has 10 requests waiting. Once some are answered, they can ask again.',
+	not_found:
+		"Your person can't ask to join that project: it isn't nested in a project they're in. Use check_project_access to see what's in the way."
+};
+
+/** need = join: ask the owner of a nested project to let the person in (tasker 177). */
+async function requestNestedJoin(params: {
+	admin: any;
+	userId: string;
+	callerId: string;
+	oauthGrantId?: string;
+	projectIds: string[];
+	note: string | null;
+}) {
+	if (params.projectIds.length !== 1) {
+		return fail('INVALID_ARGUMENTS', 'Ask to join one project at a time (project_id).');
+	}
+	const agentLabel = await resolveAgentLabel(params.admin, params.callerId, params.oauthGrantId);
+	const { data, error } = await params.admin.rpc('request_nested_project_join', {
+		p_project_id: params.projectIds[0],
+		p_note: params.note,
+		p_user_id: params.userId,
+		p_caller_id: params.callerId,
+		p_oauth_grant_id: params.oauthGrantId ?? null,
+		p_agent_label: agentLabel
+	});
+	if (error) return fail('INTERNAL', 'Could not send the request. Try again shortly.');
+	const outcome = (data ?? {}) as Record<string, unknown>;
+	const status = typeof outcome.status === 'string' ? outcome.status : 'unknown';
+	const ownerName = typeof outcome.owner_name === 'string' ? outcome.owner_name : null;
+	const owner = ownerName ?? 'the owner';
+	if (status === 'sent' || status === 'already_pending') {
+		if (status === 'sent' && typeof outcome.request_id === 'string') {
+			await sendPeopleRequestReceivedEmail(outcome.request_id, { admin: params.admin });
+		}
+		return ok({
+			status: status === 'sent' ? 'sent' : 'already_waiting',
+			request_id: outcome.request_id ?? null,
+			expires_at: outcome.expires_at ?? null,
+			owner_name: ownerName,
+			say_to_user:
+				status === 'sent'
+					? `I asked ${owner} to let you in. Nothing changes until they answer in BuildOS.`
+					: `You already asked ${owner} to let you in. It's waiting for their answer.`,
+			next_step:
+				'Pause the task. When your person says the owner answered, call check_project_access, then retry.'
+		});
+	}
+	const reason = status === 'rate_limited' ? 'rate_limited' : status;
+	return ok({
+		status,
+		message: JOIN_MESSAGES[reason] ?? 'The request could not be sent.'
+	});
+}
 
 const UPGRADE_MESSAGES: Record<string, string> = {
 	waiting_other:
@@ -509,7 +587,17 @@ async function requestProjectAccess(params: {
 	}
 	const need = params.args.need;
 	if (typeof need !== 'string' || !NEEDS.has(need as AccessNeed)) {
-		return fail('INVALID_ARGUMENTS', 'need must be agents_read, agents_write, or edit.');
+		return fail('INVALID_ARGUMENTS', 'need must be agents_read, agents_write, edit, or join.');
+	}
+	if (need === 'join') {
+		return await requestNestedJoin({
+			admin: params.admin,
+			userId: params.userId,
+			callerId: params.callerId,
+			oauthGrantId: params.oauthGrantId,
+			projectIds,
+			note: readOptionalText(params.args.note, 500)
+		});
 	}
 
 	const agentLabel = await resolveAgentLabel(params.admin, params.callerId, params.oauthGrantId);
@@ -617,6 +705,24 @@ async function latestUpgradeRequest(
 	);
 }
 
+/** The newest request from this person to join this nested project, if any. */
+async function latestJoinRequest(
+	admin: any,
+	userId: string,
+	projectId: string
+): Promise<Record<string, unknown> | null> {
+	const { data, error } = await admin
+		.from('people_requests')
+		.select('id, status, created_at, decided_at, expires_at')
+		.eq('from_user_id', userId)
+		.eq('kind', 'join_child')
+		.eq('project_id', projectId)
+		.order('created_at', { ascending: false })
+		.limit(1);
+	if (error || !Array.isArray(data)) return null;
+	return (data[0] as Record<string, unknown> | undefined) ?? null;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 async function checkProjectAccess(params: {
@@ -678,7 +784,10 @@ async function checkProjectAccess(params: {
 		return ok({ status: 'needs_you', project_id: projectId, access_needed: accessNeeded });
 	}
 
-	const request = await latestUpgradeRequest(params.admin, params.userId, projectId);
+	const request =
+		diagnosis.access_needed.need === 'join'
+			? await latestJoinRequest(params.admin, params.userId, projectId)
+			: await latestUpgradeRequest(params.admin, params.userId, projectId);
 	const requestStatus = typeof request?.status === 'string' ? request.status : null;
 	const expiresAt =
 		typeof request?.expires_at === 'string' ? Date.parse(request.expires_at) : NaN;

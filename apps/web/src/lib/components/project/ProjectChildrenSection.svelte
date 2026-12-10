@@ -1,7 +1,8 @@
 <!-- apps/web/src/lib/components/project/ProjectChildrenSection.svelte -->
 <!--
 	"Inside this project" on a hub's Overview: one row per sub-project the viewer
-	can open (state + next step), linking to it. Hidden when there are none.
+	can open (state + next step), linking to it, then the ones they aren't in as
+	locked rows with "Ask to join" (tasker 177). Hidden when there are none.
 	Admins (on the hub or the sub-project) can take a sub-project back out.
 -->
 <script lang="ts">
@@ -11,11 +12,13 @@
 	import { formatProjectResumeCue } from '$lib/components/projects/project-list';
 	import ConfirmationModal from '$lib/components/ui/ConfirmationModal.svelte';
 	import { toastService } from '$lib/stores/toast.store';
-	import type { ProjectFamilyChildV1 } from '@buildos/shared-types';
+	import type { ProjectFamilyChildV1, ProjectFamilyLockedChildV1 } from '@buildos/shared-types';
 	import { detachProject, possessive } from './project-family';
+	import LockedProjectRow from './LockedProjectRow.svelte';
 
 	let {
 		subProjects,
+		lockedProjects = [],
 		totalCount,
 		projectId,
 		projectName = 'this project',
@@ -24,6 +27,8 @@
 	}: {
 		/** Sub-projects the viewer can open. */
 		subProjects: ProjectFamilyChildV1[];
+		/** Sub-projects the viewer isn't in but may ask to join (name only). */
+		lockedProjects?: ProjectFamilyLockedChildV1[];
 		/** Every sub-project, including ones the viewer can't open. */
 		totalCount: number;
 		projectId?: string;
@@ -33,7 +38,10 @@
 		onFamilyChanged?: () => void | Promise<void>;
 	} = $props();
 
-	const hiddenCount = $derived(Math.max(0, totalCount - subProjects.length));
+	const hiddenCount = $derived(
+		Math.max(0, totalCount - subProjects.length - lockedProjects.length)
+	);
+	const shownCount = $derived(subProjects.length + lockedProjects.length);
 	let removing = $state<ProjectFamilyChildV1 | null>(null);
 	let removeSaving = $state(false);
 	let removeError = $state<string | null>(null);
@@ -69,7 +77,7 @@
 	}
 </script>
 
-{#if subProjects.length > 0}
+{#if shownCount > 0}
 	<section class="min-w-0 border-t border-border pt-4" aria-labelledby="overview-children-title">
 		<header class="flex min-w-0 items-center justify-between gap-3 px-1 pb-3">
 			<div class="flex min-w-0 items-center gap-2">
@@ -79,7 +87,7 @@
 				</h2>
 			</div>
 			<span class="stamp shrink-0 text-xs text-muted-foreground">
-				{subProjects.length}
+				{shownCount}
 			</span>
 		</header>
 
@@ -133,6 +141,11 @@
 							{/if}
 						</div>
 					{/if}
+				</li>
+			{/each}
+			{#each lockedProjects as child (child.id)}
+				<li class="min-w-0">
+					<LockedProjectRow {child} parentName={projectName} />
 				</li>
 			{/each}
 		</ul>

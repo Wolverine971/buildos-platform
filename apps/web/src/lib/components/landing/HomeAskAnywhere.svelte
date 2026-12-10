@@ -7,6 +7,7 @@
      using the real BuildOS connector tool names. -->
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { ArrowRight } from '$lib/icons/lucide';
 	import AppIcon from '$lib/components/agent-setup/connect/AppIcon.svelte';
 	import type { ConnectAppId } from '$lib/components/agent-setup/connect/connect-guides';
@@ -88,15 +89,27 @@
 	let onScreen = $state(false);
 	const place = $derived(PLACES[current]!);
 
+	/**
+	 * Tabs whose pictures are fetched: the one showing and the next, plus any already shown. The
+	 * five sit in one grid cell, so "lazy" alone fetched all of them (about 300 KB) as soon as
+	 * the block neared the screen. The rest hold their place with an empty box the same shape.
+	 */
+	const fetched = new SvelteSet<number>([0, 1]);
+	function show(index: number) {
+		current = index;
+		fetched.add(index);
+		fetched.add((index + 1) % PLACES.length);
+	}
+
 	function pick(index: number) {
 		picked = true;
-		current = index;
+		show(index);
 	}
 
 	// Step through the places while on screen, until someone picks one.
 	$effect(() => {
 		if (picked || !onScreen) return;
-		const timer = setInterval(() => (current = (current + 1) % PLACES.length), STEP_MS);
+		const timer = setInterval(() => show((current + 1) % PLACES.length), STEP_MS);
 		return () => clearInterval(timer);
 	});
 
@@ -195,7 +208,12 @@
 			     and the page below never jumps when the tab changes. -->
 			{#each PLACES as item, index (item.id)}
 				<figure class:off={index !== current}>
-					{#if item.dark}
+					{#if !fetched.has(index)}
+						<div
+							class="placeholder"
+							style:aspect-ratio="{item.light.wide.width} / {item.light.wide.height}"
+						></div>
+					{:else if item.dark}
 						{@render picture(item.light, item.alt, 'dark:hidden')}
 						{@render picture(item.dark, item.alt, 'hidden dark:block')}
 					{:else}
@@ -351,6 +369,9 @@
 	}
 	.off {
 		visibility: hidden;
+	}
+	.placeholder {
+		width: 100%;
 	}
 	/* Phone shots differ a lot in height; there the panel fits the picture showing. */
 	@media (max-width: 767px) {

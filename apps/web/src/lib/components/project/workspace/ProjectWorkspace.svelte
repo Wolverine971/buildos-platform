@@ -2330,7 +2330,11 @@
 												projectName={project.name || 'this project'}
 												{canEdit}
 												subProjects={family?.children ?? []}
-												totalCount={family?.child_count ?? 0}
+												lockedProjects={family?.locked_children ?? []}
+												totalCount={family?.locked_children
+													? family.children.length +
+														family.locked_children.length
+													: (family?.child_count ?? 0)}
 												onFamilyChanged={refreshFamily}
 											/>
 										{/if}

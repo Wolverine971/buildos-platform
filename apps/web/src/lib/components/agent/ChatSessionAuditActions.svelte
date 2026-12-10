@@ -25,11 +25,6 @@
 	import { page } from '$app/state';
 	import { portal } from '$lib/attachments/portal';
 	import { toastService } from '$lib/stores/toast.store';
-	import {
-		downloadChatSessionAuditMarkdown,
-		fetchChatSessionAuditPayload
-	} from '$lib/services/admin/chat-session-audit-export';
-	import { downloadChatSessionAuditBundle } from '$lib/services/admin/chat-session-audit-bundle';
 
 	interface Props {
 		sessionId?: string | null;
@@ -90,12 +85,19 @@
 
 		isExporting = true;
 		try {
+			// Admin-only, so the export code (and its zip library) loads on click instead of
+			// riding along in every person's chat download.
+			const [{ downloadChatSessionAuditMarkdown, fetchChatSessionAuditPayload }, bundle] =
+				await Promise.all([
+					import('$lib/services/admin/chat-session-audit-export'),
+					import('$lib/services/admin/chat-session-audit-bundle')
+				]);
 			const payload = await fetchChatSessionAuditPayload(sessionId);
 			if (format === 'markdown') {
 				downloadChatSessionAuditMarkdown(payload);
 				toastService.success('Session audit exported as markdown');
 			} else {
-				downloadChatSessionAuditBundle(payload);
+				bundle.downloadChatSessionAuditBundle(payload);
 				toastService.success('Session audit bundle exported as zip');
 			}
 		} catch (err) {

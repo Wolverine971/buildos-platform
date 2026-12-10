@@ -3,7 +3,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readSourceProvenance } from '../../packages/agentic-chat-runtime/src/provenance.mts';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { visualizer } from 'rollup-plugin-visualizer';
 import viteCompression from 'vite-plugin-compression';
@@ -21,6 +21,93 @@ const workspacePackagesDir = fileURLToPath(new URL('../../packages/', import.met
 function isIgnoredDistPath(file: string): boolean {
 	const inDist = file.includes('/dist/') || file.endsWith('/dist');
 	return inDist && !file.startsWith(workspacePackagesDir);
+}
+
+// SvelteKit stamps each build twice in its client runtime chunk: the version (the build time)
+// and a page variable named after it (`globalThis.__sveltekit_<hash>`). About 120 other chunks
+// import that chunk, so every deploy renamed them even when their code was unchanged, and
+// returning visitors downloaded them again (measured 2026-12-09: 34% of all client code re-sent
+// between two builds a day apart, against 10% really changed). This keeps both out of the code:
+//   - the browser reads the version from the page: hooks.server.ts writes it onto
+//     <html data-build-version>. The new-deploy check (version.json against this value) still
+//     works because pages are never cached.
+//   - the page variable gets one fixed name, on the server (which writes it into each page) and
+//     in the browser (which reads it). Its build-specific name only matters when two SvelteKit
+//     apps share one page, which never happens here.
+// Each rewrite fails the build if SvelteKit's source changed under it.
+const STABLE_PAGE_GLOBAL = '__sveltekit_buildos';
+function stableKitChunks(): Plugin {
+	const kitFile = (path: string) =>
+		new RegExp(`/@sveltejs/kit/src/runtime/${path.replace(/[.]/g, '\\.')}$`);
+	const rewrites = [
+		{
+			environment: 'client',
+			file: kitFile('app/env/internal.js'),
+			from: /export const version = [^;\n]+;/,
+			to: "export const version = typeof document === 'undefined' ? '' : (document.documentElement.dataset.buildVersion ?? '');"
+		},
+		{
+			environment: 'client',
+			file: kitFile('client/client.js'),
+			from: /__SVELTEKIT_PAYLOAD__|globalThis\.__sveltekit_(?!dev\b)[a-z0-9]+/g,
+			to: `globalThis.${STABLE_PAGE_GLOBAL}`
+		},
+		{
+			environment: 'client',
+			file: kitFile('app/paths/internal/client.js'),
+			from: /__SVELTEKIT_PAYLOAD__|globalThis\.__sveltekit_(?!dev\b)[a-z0-9]+/g,
+			to: `globalThis.${STABLE_PAGE_GLOBAL}`
+		},
+		{
+			environment: 'server',
+			file: kitFile('server/utils.js'),
+			from: /`__sveltekit_\$\{options\.version_hash\}`/,
+			to: `'${STABLE_PAGE_GLOBAL}'`
+		}
+	];
+	const done = new Set<number>();
+	return {
+		name: 'buildos-stable-kit-chunks',
+		apply: 'build',
+		enforce: 'pre',
+		transform(code, id) {
+			const environment = this.environment.config.consumer;
+			let next = code;
+			rewrites.forEach((rewrite, index) => {
+				if (rewrite.environment !== environment || !rewrite.file.test(id)) return;
+				const rewritten = next.replace(rewrite.from, rewrite.to);
+				if (rewritten === next)
+					this.error(`SvelteKit changed ${id}: update stableKitChunks in vite.config.ts`);
+				next = rewritten;
+				done.add(index);
+			});
+			return next === code ? undefined : { code: next, map: null };
+		},
+		generateBundle(_options, bundle) {
+			// The server writes the fixed name into pages, so browser code reading any other
+			// (say a new SvelteKit module, or $env/dynamic/public) would find nothing.
+			if (this.environment.config.consumer !== 'client') return;
+			for (const chunk of Object.values(bundle)) {
+				const stray =
+					chunk.type === 'chunk' &&
+					chunk.code.match(/__sveltekit_(?!dev\b|buildos\b)[a-z0-9]{4,}\b/)?.[0];
+				if (stray)
+					this.error(
+						`${chunk.fileName} reads ${stray}, but pages define ${STABLE_PAGE_GLOBAL}: extend stableKitChunks in vite.config.ts`
+					);
+			}
+		},
+		buildEnd() {
+			const environment = this.environment.config.consumer;
+			const missed = rewrites.filter(
+				(rewrite, index) => rewrite.environment === environment && !done.has(index)
+			);
+			if (missed.length)
+				this.error(
+					`stableKitChunks never saw ${missed.map((r) => r.file.source).join(', ')}: update vite.config.ts`
+				);
+		}
+	};
 }
 
 export default defineConfig(({ mode }) => {
@@ -88,6 +175,7 @@ export default defineConfig(({ mode }) => {
 					});
 				}
 			},
+			stableKitChunks(),
 			sveltekit(),
 			// Gzip compression for production (fallback for older browsers)
 			isProd &&

@@ -48,6 +48,7 @@ const AGENT_RUN_FULL_SELECT = '*, project:onto_projects!agent_runs_project_id_fk
 
 export const GET: RequestHandler = async ({
 	url,
+	request,
 	locals: { supabase, safeGetSession, serverTiming }
 }) => {
 	const { user } = await safeGetSession();
@@ -84,7 +85,8 @@ export const GET: RequestHandler = async ({
 			error.message
 		);
 	}
-	return ApiResponse.success({ runs: data ?? [] });
+	// Read every 30-60 s by the run dock; an unchanged list answers with an empty 304.
+	return ApiResponse.revalidated(request, { runs: data ?? [] });
 };
 
 export const POST: RequestHandler = async ({ request, locals: { safeGetSession } }) => {

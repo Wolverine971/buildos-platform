@@ -62,11 +62,17 @@ export const ACCESS_WALL = {
 	/** 6. Outside the guest lane (not the person's own or assigned work). A rule. */
 	outsideGuestLane: 'outside_guest_lane',
 	/** 7. 50 changes per project per day. A rule. */
-	dailyLimit: 'daily_limit'
+	dailyLimit: 'daily_limit',
+	/**
+	 * 8. The person isn't in this nested project, but is in its parent, so its owner can
+	 * let them in (tasker 177). Its name stays out of the payload.
+	 */
+	notInNestedProject: 'not_in_nested_project'
 } as const;
 
 export type AccessWall = (typeof ACCESS_WALL)[keyof typeof ACCESS_WALL];
-export type AccessNeed = 'agents_read' | 'agents_write' | 'edit';
+/** join: let the person into a nested project of a parent they're in (tasker 177). */
+export type AccessNeed = 'agents_read' | 'agents_write' | 'edit' | 'join';
 export type AccessWhoCanFix = 'you' | 'owner' | 'nobody';
 /** Which page the web layer links for a 'you' wall. */
 export type AccessLinkKind = 'grant' | 'allow_writes';
@@ -102,7 +108,8 @@ const WHO_CAN_FIX: Record<AccessWall, AccessWhoCanFix> = {
 	owner_allows_read_only: 'owner',
 	viewer_only: 'owner',
 	outside_guest_lane: 'nobody',
-	daily_limit: 'nobody'
+	daily_limit: 'nobody',
+	not_in_nested_project: 'owner'
 };
 
 function quoted(name: string | null | undefined): string | null {
@@ -167,6 +174,9 @@ export function buildAccessNeeded(input: {
 					? `${project ?? 'That project'} belongs to ${owner}. There I can add tasks and documents and change the ones you created or are assigned to. Goals, plans, and the rest stay with ${owner}. I can add this as a task instead, or you can make the change yourself in BuildOS if you can edit there.`
 					: `${project ?? 'That project'} belongs to ${owner}. There I can add tasks and documents and change the ones you created or are assigned to, but not this one. You can change it yourself in BuildOS, or ask ${owner} to assign it to you.`;
 			break;
+		case 'not_in_nested_project':
+			sayToUser = `You're not in that project yet. It's nested inside a project you're in, so ${owner} can let you in. Want me to ask ${owner}?`;
+			break;
 		case 'daily_limit':
 			sayToUser = `I've made ${GUEST_AGENT_DAILY_WRITE_LIMIT} changes in ${projectOrThat} today, so my changes there are paused until tomorrow. ${Owner} was told. I can still read it.`;
 			break;
@@ -197,6 +207,38 @@ export function buildAccessNeeded(input: {
 }
 
 export type ProjectAccessIntent = 'read' | 'write';
+
+/**
+ * A project the person isn't in: if it's nested in a parent they're in (and its owner
+ * didn't hide it), the owner can let them in. Otherwise not_found, as before. The
+ * nested project's name is never put in the payload.
+ */
+async function diagnoseNestedProject(
+	admin: any,
+	userId: string,
+	projectId: string
+): Promise<ProjectAccessDiagnosis> {
+	try {
+		const { data, error } = await admin.rpc('get_nested_project_join_state', {
+			p_project_id: projectId,
+			p_user_id: userId
+		});
+		const state = !error && data && typeof data === 'object' ? (data as any) : null;
+		if (state?.status !== 'locked') return { status: 'not_found' };
+		return {
+			status: 'blocked',
+			project_id: projectId,
+			access_needed: buildAccessNeeded({
+				wall: ACCESS_WALL.notInNestedProject,
+				projectId,
+				ownerName: typeof state.owner_name === 'string' ? state.owner_name : null,
+				need: 'join'
+			})
+		};
+	} catch {
+		return { status: 'not_found' };
+	}
+}
 
 export type ProjectAccessDiagnosis =
 	| { status: 'not_found' }
@@ -232,7 +274,7 @@ export async function diagnoseProjectAccess(params: {
 	const actorId = params.actorId ?? (await ensureActorId(params.admin, params.userId));
 	const projects = params.projects ?? (await fetchProjectSummaries(params.admin, actorId));
 	const project = projects.find((candidate) => candidate.id === params.projectId);
-	if (!project) return { status: 'not_found' };
+	if (!project) return await diagnoseNestedProject(params.admin, params.userId, params.projectId);
 
 	const readable =
 		!Array.isArray(params.scope.project_ids) ||

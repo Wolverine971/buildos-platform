@@ -52,7 +52,8 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!projectId || !isValidUUID(projectId)) return ApiResponse.badRequest('Invalid project ID');
 
 	const supabase = locals.supabase;
-	const familyPromise = tryGetProjectFamily(supabase, projectId);
+	// The person's own project view: nested projects they're not in show as locked rows.
+	const familyPromise = tryGetProjectFamily(supabase, projectId, { withLocked: true });
 	// "When did each member last open this project" for the Team section. Members only (the
 	// RPC checks); never blocks or fails the read.
 	void (async () => {

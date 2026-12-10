@@ -95,6 +95,15 @@ function generateETag(data: any): string {
 	return `"${hash.digest('hex')}"`;
 }
 
+/** If-None-Match holds the fingerprint (a CDN may have marked it weak with W/ on the way). */
+function etagMatches(ifNoneMatch: string | null, etag: string): boolean {
+	if (!ifNoneMatch) return false;
+	return ifNoneMatch
+		.split(',')
+		.map((tag) => tag.trim().replace(/^W\//, ''))
+		.some((tag) => tag === etag || tag === '*');
+}
+
 // Helper function to build cache control header
 function buildCacheControl(config: CacheConfig): string {
 	const parts: string[] = [];
@@ -203,6 +212,29 @@ export class ApiResponse {
 			response.headers.set('X-Request-Id', metadata.requestId);
 		}
 
+		return response;
+	}
+
+	/**
+	 * A success answer the browser can re-check almost for free. It carries a fingerprint
+	 * (ETag); when the browser asks again with it and nothing changed, the answer is an empty
+	 * 304 and the browser hands the caller the copy it already has. Meant for endpoints read on
+	 * a timer: a poll that finds nothing new costs a few hundred bytes instead of the whole list.
+	 * `fingerprintOf` leaves out fields that change on every read (a "read at" time) when the
+	 * reader does not need them fresh.
+	 */
+	static revalidated<T = unknown>(
+		request: Request,
+		data: T,
+		options: { fingerprintOf?: unknown } = {}
+	) {
+		const etag = generateETag('fingerprintOf' in options ? options.fingerprintOf : data);
+		const headers = { ETag: etag, 'Cache-Control': 'private, no-cache' };
+		if (etagMatches(request.headers.get('if-none-match'), etag)) {
+			return new Response(null, { status: 304, headers });
+		}
+		const response = this.success(data);
+		for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
 		return response;
 	}
 

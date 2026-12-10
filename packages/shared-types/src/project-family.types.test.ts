@@ -120,3 +120,42 @@ describe('buildProjectHierarchyIndexV1 (tasker 122)', () => {
 		expect(projectHierarchyFieldsV1(index, 'cadre')).toEqual({});
 	});
 });
+
+describe('parseProjectFamilyV1: locked nested projects (tasker 177)', () => {
+	const base = { project_id: 'hub', parent: null, shelf: [], children: [], child_count: 2 };
+
+	it('reads locked rows and owned children from v2, name only', () => {
+		const family = parseProjectFamilyV1({
+			...base,
+			locked_children: [
+				{
+					id: 'ops',
+					name: 'Content Ops',
+					owner_name: 'DJ',
+					request: 'pending',
+					extra: 'x'
+				},
+				{ id: 'hiring', name: 'Hiring', owner_name: null, request: 'weird' }
+			],
+			owned_children: [{ id: 'ops', hidden: true }, { id: 'x' }, { hidden: true }]
+		});
+		expect(family?.locked_children).toEqual([
+			{ id: 'ops', name: 'Content Ops', owner_name: 'DJ', request: 'pending' },
+			{ id: 'hiring', name: 'Hiring', owner_name: null, request: null }
+		]);
+		expect(family?.owned_children).toEqual([
+			{ id: 'ops', hidden: true },
+			{ id: 'x', hidden: false }
+		]);
+	});
+
+	it('leaves the fields out for v1, and never lists an open child as locked', () => {
+		expect(parseProjectFamilyV1(base)).not.toHaveProperty('locked_children');
+		const family = parseProjectFamilyV1({
+			...base,
+			children: [{ id: 'ops', name: 'Content Ops', can_detach: false }],
+			locked_children: [{ id: 'ops', name: 'Content Ops' }]
+		});
+		expect(family?.locked_children).toEqual([]);
+	});
+});

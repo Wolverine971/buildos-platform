@@ -19,7 +19,9 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!projectId || !isValidUUID(projectId)) return ApiResponse.badRequest('Invalid project ID');
 
 	try {
-		return ApiResponse.success(await getProjectFamily(locals.supabase, projectId));
+		return ApiResponse.success(
+			await getProjectFamily(locals.supabase, projectId, { withLocked: true })
+		);
 	} catch (error) {
 		const mapped = toProjectHierarchyError(error);
 		return ApiResponse.error(mapped.message, mapped.status, hierarchyErrorApiCode(mapped));

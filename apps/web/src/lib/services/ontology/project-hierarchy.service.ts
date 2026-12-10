@@ -125,13 +125,34 @@ export function toProjectHierarchyError(error: unknown): ProjectHierarchyError {
 	return new ProjectHierarchyError('unknown', 'Could not update project nesting.', 500);
 }
 
+export type ProjectFamilyReadOptions = {
+	/**
+	 * Also list nested projects the viewer is not in, as locked rows (name only), and
+	 * the viewer's own nested projects with their hide switch (tasker 177). Only for the
+	 * signed-in person's own screens: never pass it on a path whose result reaches an
+	 * agent or a model.
+	 */
+	withLocked?: boolean;
+};
+
+/** The database has no v2 yet (code shipped before its migration): read v1. */
+function isMissingFunction(error: { code?: string | null } | null | undefined): boolean {
+	return error?.code === 'PGRST202' || error?.code === '42883';
+}
+
 export async function getProjectFamily(
 	supabase: Client,
-	projectId: string
+	projectId: string,
+	options: ProjectFamilyReadOptions = {}
 ): Promise<ProjectFamilyV1> {
-	const { data, error } = await supabase.rpc('onto_project_family_v1', {
-		p_project_id: projectId
-	});
+	let { data, error } = options.withLocked
+		? await (supabase as any).rpc('onto_project_family_v2', { p_project_id: projectId })
+		: await supabase.rpc('onto_project_family_v1', { p_project_id: projectId });
+	if (options.withLocked && isMissingFunction(error)) {
+		({ data, error } = await supabase.rpc('onto_project_family_v1', {
+			p_project_id: projectId
+		}));
+	}
 	if (error) throw toProjectHierarchyError(error);
 	const family = parseProjectFamilyV1(data);
 	if (!family) throw new ProjectHierarchyError('unknown', 'Could not read project family.', 500);
@@ -141,10 +162,11 @@ export async function getProjectFamily(
 /** Same as getProjectFamily, but null on any failure (page loads must not break on it). */
 export async function tryGetProjectFamily(
 	supabase: Client,
-	projectId: string
+	projectId: string,
+	options: ProjectFamilyReadOptions = {}
 ): Promise<ProjectFamilyV1 | null> {
 	try {
-		return await getProjectFamily(supabase, projectId);
+		return await getProjectFamily(supabase, projectId, options);
 	} catch {
 		return null;
 	}

@@ -8,6 +8,10 @@
 
 	The view's reader follows the desktop's (`?open=kind:id`, Back closes it), and the
 	desktop asks `handleKey` first for Escape and the reader's keys.
+
+	The sub-projects tab also lists the nested projects the viewer isn't in, as locked
+	rows with "Ask to join", and lets the owner hide one of theirs from people who
+	aren't in it (tasker 177).
 -->
 <script lang="ts">
 	import { staggerIn } from '$lib/attachments/stagger-in';
@@ -18,7 +22,10 @@
 		takeProjectWorkspaceData,
 		type ProjectWorkspaceData
 	} from '$lib/components/project/workspace/workspace-data';
-	import { GripVertical, Minimize2, RefreshCw } from '$lib/icons/lucide';
+	import { Eye, EyeOff, GripVertical, Minimize2, RefreshCw } from '$lib/icons/lucide';
+	import LockedProjectRow from '$lib/components/project/LockedProjectRow.svelte';
+	import { setNestedProjectHidden } from '$lib/components/project/nested-join';
+	import { toastService } from '$lib/stores/toast.store';
 	import { formatProjectResumeCue, type ProjectListSummary } from '../project-list';
 	import './desktop-colors.css';
 	import './desktop-card.css';
@@ -122,6 +129,39 @@
 		view?.arrive(params);
 	}
 
+	// Nested projects the viewer isn't in, and the hide switch on the ones they own.
+	const family = $derived(load.status === 'ready' ? load.data.family : null);
+	const lockedInside = $derived(family?.locked_children ?? []);
+	let hiddenOverrides = $state<Record<string, boolean>>({});
+	let hidingId = $state<string | null>(null);
+	const ownedHidden = $derived(
+		new Map((family?.owned_children ?? []).map((child) => [child.id, child.hidden]))
+	);
+
+	function isHidden(childId: string): boolean {
+		return hiddenOverrides[childId] ?? ownedHidden.get(childId) ?? false;
+	}
+
+	async function toggleHidden(childId: string, childName: string) {
+		if (hidingId) return;
+		const next = !isHidden(childId);
+		hidingId = childId;
+		try {
+			hiddenOverrides[childId] = await setNestedProjectHidden(childId, next);
+			toastService.success(
+				next
+					? `${shortName(childName)} is hidden from people in ${shortName(project.name)} who aren't in it`
+					: `People in ${shortName(project.name)} can see ${shortName(childName)} and ask to join`
+			);
+		} catch (error) {
+			toastService.error(
+				error instanceof Error && error.message ? error.message : 'Could not save this.'
+			);
+		} finally {
+			hidingId = null;
+		}
+	}
+
 	function dropClass(key: string) {
 		if (over?.key !== key) return '';
 		return over.ok ? 'drop-ok' : 'drop-no';
@@ -155,7 +195,7 @@
 				{crumb}
 				{headerActions}
 				nested={canHold ? nested : undefined}
-				nestedCount={inside.length}
+				nestedCount={inside.length + lockedInside.length}
 			/>
 		</ErrorBoundary>
 	{:else}
@@ -266,21 +306,64 @@
 						{cue || 'No next step yet'}
 					</span>
 				</button>
-				<button
-					type="button"
-					class="dk-mv"
-					data-nodrag
-					onclick={(event) =>
-						onMove({ kind: 'project', id: child.id }, event.currentTarget)}
-				>
-					Move
-				</button>
+				<span class="flex shrink-0 items-center gap-1">
+					{#if ownedHidden.has(child.id)}
+						{@const hidden = isHidden(child.id)}
+						<button
+							type="button"
+							class="dk-mv inline-flex items-center gap-1"
+							class:nest-hidden={hidden}
+							data-nodrag
+							disabled={hidingId !== null}
+							aria-pressed={hidden}
+							title={hidden
+								? `Hidden from people in ${shortName(project.name)} who aren't in it. Click to show it.`
+								: `People in ${shortName(project.name)} who aren't in it see its name and can ask to join. Click to hide it.`}
+							aria-label={hidden
+								? `Show ${child.name} to people in ${project.name}`
+								: `Hide ${child.name} from people in ${project.name} who aren't in it`}
+							onclick={() => toggleHidden(child.id, child.name)}
+						>
+							{#if hidden}
+								<EyeOff class="h-3.5 w-3.5" aria-hidden="true" />
+								<span class="hidden sm:inline">Hidden</span>
+							{:else}
+								<Eye class="h-3.5 w-3.5" aria-hidden="true" />
+							{/if}
+						</button>
+					{/if}
+					<button
+						type="button"
+						class="dk-mv"
+						data-nodrag
+						onclick={(event) =>
+							onMove({ kind: 'project', id: child.id }, event.currentTarget)}
+					>
+						Move
+					</button>
+				</span>
 			</div>
 		{/each}
+		{#if lockedInside.length}
+			<div
+				class="pt-2"
+				class:border-t={inside.length > 0}
+				class:border-border={inside.length > 0}
+			>
+				{#if inside.length}
+					<p class="dk-hint">You're not in these yet</p>
+				{/if}
+				{#each lockedInside as child (child.id)}
+					<div {@attach staggerIn()}>
+						<LockedProjectRow {child} parentName={project.name} />
+					</div>
+				{/each}
+			</div>
+		{/if}
 		{#if inside.length}
 			<div class="border-t border-border px-2 pt-3"><DesktopKey /></div>
 		{/if}
-		{#if !inside.length || lifted?.startsWith('project:')}
+		{#if (!inside.length && !lockedInside.length) || lifted?.startsWith('project:')}
 			<div class="dk-empty-drop">
 				Drag a project from the dock here to nest it in {shortName(project.name)}
 			</div>
@@ -293,6 +376,10 @@
 	   (desktop-card.css). */
 	.card-actions {
 		display: contents;
+	}
+	/* A nested project hidden from people who aren't in it says so without a hover. */
+	.nest-hidden {
+		opacity: 1;
 	}
 	/* Kept on the 639px line of the project view's own header (ProjectWorkspace). */
 	@media (max-width: 639px) {
