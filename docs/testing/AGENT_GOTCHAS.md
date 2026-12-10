@@ -157,6 +157,9 @@
   `[Perf] GET … slow:` line with each span.
 - Headless browsers get dropped by PostHog as bots: set a real user agent and hide
   `navigator.webdriver` when testing analytics.
+- Blocking analytics in a Playwright check: match the hostname, not the whole URL. A route on
+  `/posthog/` also blocks the dev server's own `posthog-js` module, and every signed-in page
+  then shows "500 Updating BuildOS" (2026-12-09).
 
 ## SvelteKit and Svelte
 

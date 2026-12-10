@@ -27,7 +27,7 @@
 		projectArrivalMessage
 	} from '$lib/components/people/project-arrival';
 
-	let { data } = $props();
+	let { data, form = null } = $props();
 
 	let accepting = $state(false);
 	let declining = $state(false);
@@ -117,7 +117,8 @@
 					projectArrivalMessage(result.project_name || projectLabel, 'already_member')
 				);
 			}
-			void invalidate('app:invites');
+			// No separate invalidate here: it races this goto, and when the invite page's
+			// reload lands first the person stays on "You're already in" (2026-12-09).
 			await goto(
 				projectArrivalHref(
 					projectId,
@@ -275,8 +276,10 @@
 					</div>
 				{/if}
 
-				{#if actionError}
-					<p class="mt-3 text-sm text-destructive">{actionError}</p>
+				{#if actionError || form?.error}
+					<p role="alert" class="mt-3 text-sm text-destructive">
+						{actionError || form?.error}
+					</p>
 				{/if}
 
 				{#if data?.status === 'unauthenticated'}
@@ -361,18 +364,29 @@
 										: ' for 48 hours'}
 								</div>
 							{/if}
-							<button
-								onclick={handleAccept}
-								disabled={accepting || declining}
-								class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-accent-foreground shadow-ink pressable transition-colors hover:bg-accent/90 disabled:opacity-60"
+							<form
+								method="POST"
+								action="?/accept"
+								onsubmit={(event) => {
+									event.preventDefault();
+									void handleAccept();
+								}}
 							>
-								{#if accepting}
-									Accepting...
-								{:else}
-									{localStatus === 'declined' ? 'Accept anyway' : 'Accept invite'}
-								{/if}
-								<CheckCircle2 class="w-4 h-4" />
-							</button>
+								<button
+									type="submit"
+									disabled={accepting || declining}
+									class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-accent-foreground shadow-ink pressable transition-colors hover:bg-accent/90 disabled:opacity-60"
+								>
+									{#if accepting}
+										Accepting...
+									{:else}
+										{localStatus === 'declined'
+											? 'Accept anyway'
+											: 'Accept invite'}
+									{/if}
+									<CheckCircle2 class="w-4 h-4" />
+								</button>
+							</form>
 							{#if isPending}
 								<button
 									onclick={handleDecline}

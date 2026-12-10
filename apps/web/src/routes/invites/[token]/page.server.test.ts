@@ -13,6 +13,51 @@ vi.mock('$lib/services/errorLogger.service', () => ({
 }));
 
 describe('/invites/[token] +page.server', () => {
+	it('accepts the invitation identified by the URL and sends a new member to the joined project', async () => {
+		const { actions } = await import('./+page.server');
+		const rpc = vi.fn().mockResolvedValue({ data: [{ invite_id: 'invite-1' }] });
+		const fetch = vi.fn().mockResolvedValue(
+			Response.json({
+				success: true,
+				data: { projectId: 'project-1', status: 'joined', agent_access: 'off' }
+			})
+		);
+		await expect(
+			actions.accept({
+				params: { token: 'invite-token' },
+				url: new URL('https://build-os.com/invites/invite-token?/accept'),
+				locals: {
+					supabase: { rpc },
+					safeGetSession: async () => ({ user: { id: 'new-member' } })
+				},
+				fetch
+			} as unknown as Parameters<typeof actions.accept>[0])
+		).rejects.toMatchObject({
+			status: 303,
+			location: '/onboarding?joined=project-1'
+		});
+		expect(rpc).toHaveBeenCalledWith('get_project_invite_preview', {
+			p_token_hash: createHash('sha256').update('invite-token').digest('hex')
+		});
+		expect(fetch).toHaveBeenCalledWith('/api/onto/invites/invite-1/accept', { method: 'POST' });
+	});
+
+	it('returns an expired session to sign-in with the invite link', async () => {
+		const { actions } = await import('./+page.server');
+		const fetch = vi.fn();
+		await expect(
+			actions.accept({
+				params: { token: 'invite-token' },
+				url: new URL('https://build-os.com/invites/invite-token?/accept'),
+				locals: { safeGetSession: async () => ({ user: null }) },
+				fetch
+			} as unknown as Parameters<typeof actions.accept>[0])
+		).rejects.toMatchObject({
+			status: 303,
+			location: '/auth/login?redirect=%2Finvites%2Finvite-token'
+		});
+		expect(fetch).not.toHaveBeenCalled();
+	});
 	it('returns unauthenticated preview data and preserves the token path for auth redirects', async () => {
 		const { load } = await import('./+page.server');
 		const rpc = vi.fn().mockResolvedValue({

@@ -12,7 +12,7 @@
 -->
 <script lang="ts">
 	import { appHomeHref } from '$lib/config/app-home';
-	import { goto, invalidate } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { invalidateKeepingState } from '$lib/utils/invalidate-keeping-state';
 	import { CheckCircle2, UserPlus, XCircle } from '$lib/icons/lucide';
 	import TodayChip from './TodayChip.svelte';
@@ -99,8 +99,8 @@
 			const targetHref = projectId
 				? `/projects/${projectId}?message=${encodeURIComponent('Invite accepted')}`
 				: appHomeHref(`message=${encodeURIComponent('Invite accepted')}`);
-			void invalidate('app:invites');
-			await goto(targetHref);
+			// A separate invalidate races this goto and can leave the person here.
+			await goto(targetHref, { invalidateAll: true });
 		} catch (error) {
 			console.error('[WorkspaceInvites] Failed to accept invite:', error);
 			inviteActionError = error instanceof Error ? error.message : 'Failed to accept invite';

@@ -1,6 +1,7 @@
 <!-- apps/web/src/routes/auth/register/+page.svelte -->
 <script lang="ts">
 	import { APP_HOME_PATH } from '$lib/config/app-home';
+	import { onMount, untrack } from 'svelte';
 	import { BRAND_TAGLINE } from '$lib/constants/brand';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -27,14 +28,19 @@
 		saveSignupHandle
 	} from '$lib/utils/onboarding-state';
 
-	let { data } = $props();
+	let { data, form = null } = $props();
+	const submitted = untrack(() => form);
+	let canSaveHandle = $state(false);
+	onMount(() => {
+		canSaveHandle = true;
+	});
 
 	let loading = $state(false);
 	let googleLoading = $state(false);
-	let email = $state('');
+	let email = $state(submitted?.email ?? '');
 	let password = $state('');
 	let confirmPassword = $state('');
-	let name = $state('');
+	let name = $state(submitted?.name ?? '');
 	// Optional. Held in this tab and claimed on the onboarding People step once the account exists.
 	// Prefilled when someone claims a handle from a builder page (/auth/register?handle=…).
 	let handle = $state(
@@ -47,10 +53,10 @@
 			: ''
 	);
 	let legalAccepted = $state(false);
-	let error = $state('');
-	let showExistingAccountHint = $state(false);
-	let success = $state(false);
-	let successMessage = $state('');
+	let error = $state(submitted?.error ?? '');
+	let showExistingAccountHint = $state(submitted?.existingAccount ?? false);
+	let success = $state(new URL(page.url).searchParams.get('notice') === 'check_email');
+	let successMessage = $state('Check your email and open the confirmation link to continue.');
 	let emailError = $state('');
 	let redirectParam = $derived(normalizeRedirectPath(page.url.searchParams.get('redirect')));
 	// Sent here from Follow or Ask to join on someone's page: say what the account is for.
@@ -399,16 +405,15 @@
 		}
 	}
 
-	function handleSubmit(event: Event) {
+	function handleSubmit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		event.preventDefault();
-		handleRegister();
-	}
-
-	function handleKeydown(event: KeyboardEvent) {
-		if (event.key === 'Enter' && !event.shiftKey) {
-			event.preventDefault();
-			handleRegister();
-		}
+		const fields = new FormData(event.currentTarget);
+		email = String(fields.get('email') ?? '');
+		name = String(fields.get('name') ?? '');
+		password = String(fields.get('password') ?? '');
+		confirmPassword = String(fields.get('confirmPassword') ?? '');
+		legalAccepted = fields.get('legalAccepted') === 'yes';
+		void handleRegister();
 	}
 
 	// Real-time password validation feedback
@@ -475,7 +480,7 @@
 					autocapitalize="none"
 					spellcheck={false}
 					enterkeyhint="next"
-					disabled={loading || googleLoading || success}
+					disabled={!canSaveHandle || loading || googleLoading || success}
 					placeholder="yourname"
 					size="lg"
 					error={Boolean(handleError)}
@@ -489,6 +494,10 @@
 		>
 			<input
 				type="checkbox"
+				form="email-signup"
+				name="legalAccepted"
+				value="yes"
+				required
 				bind:checked={legalAccepted}
 				disabled={loading || googleLoading || success}
 				class="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-accent"
@@ -553,7 +562,13 @@
 		</div>
 
 		{#if !success}
-			<form onsubmit={handleSubmit} class="space-y-6">
+			<form id="email-signup" method="POST" onsubmit={handleSubmit} class="space-y-6">
+				<input type="hidden" name="termsVersion" value={CURRENT_POLICY_VERSIONS.terms} />
+				<input
+					type="hidden"
+					name="privacyVersion"
+					value={CURRENT_POLICY_VERSIONS.privacy}
+				/>
 				{#if error}
 					<div
 						class="rounded-lg border border-destructive/50 bg-destructive/10 text-destructive px-4 py-3 tx tx-static tx-weak"
@@ -583,6 +598,7 @@
 					>
 						<TextInput
 							id="name"
+							name="name"
 							bind:value={name}
 							type="text"
 							autocomplete="name"
@@ -596,6 +612,7 @@
 					<FormField label="Email address" labelFor="email" required={true}>
 						<TextInput
 							id="email"
+							name="email"
 							bind:value={email}
 							type="email"
 							autocomplete="email"
@@ -617,6 +634,7 @@
 					<FormField label="Password" labelFor="password" required={true}>
 						<TextInput
 							id="password"
+							name="password"
 							bind:value={password}
 							type="password"
 							autocomplete="new-password"
@@ -691,13 +709,13 @@
 					>
 						<TextInput
 							id="confirmPassword"
+							name="confirmPassword"
 							bind:value={confirmPassword}
 							type="password"
 							autocomplete="new-password"
 							enterkeyhint="done"
 							required
 							disabled={loading || googleLoading}
-							onkeydown={handleKeydown}
 							placeholder="Confirm your password"
 							size="lg"
 							error={Boolean(confirmPassword) && !passwordsMatch}
@@ -708,7 +726,7 @@
 				<div>
 					<Button
 						type="submit"
-						disabled={loading || googleLoading || !legalAccepted}
+						disabled={loading || googleLoading}
 						{loading}
 						fullWidth={true}
 						variant="primary"

@@ -325,6 +325,30 @@ describe('Auth invite flow', () => {
 		});
 	});
 
+	it('lets the browser submit the email sign-up form only after the visible terms box is checked', async () => {
+		setPageUrl('http://localhost/auth/register?redirect=%2Finvites%2Finvite-token');
+		render(RegisterPage);
+		const submit = screen.getByRole<HTMLButtonElement>('button', { name: /^create account$/i });
+		const form = submit.form!;
+		const checkbox = screen.getByRole<HTMLInputElement>('checkbox', { name: /terms of use/i });
+		expect(form.method).toBe('post');
+		expect(submit.disabled).toBe(false);
+		expect(checkbox.form).toBe(form);
+		expect(checkbox.validity.valueMissing).toBe(true);
+		await fireEvent.click(checkbox);
+		const fields = new FormData(form);
+		expect(fields.get('legalAccepted')).toBe('yes');
+		for (const name of [
+			'email',
+			'password',
+			'confirmPassword',
+			'termsVersion',
+			'privacyVersion'
+		]) {
+			expect(fields.has(name)).toBe(true);
+		}
+	});
+
 	it('keeps the invite redirect on the sign-in link after registration requires email confirmation', async () => {
 		setPageUrl('http://localhost/auth/register?redirect=/invites/invite-token');
 		(global.fetch as any).mockImplementation((input: RequestInfo | URL) => {

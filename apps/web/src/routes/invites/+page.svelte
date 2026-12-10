@@ -80,7 +80,7 @@
 			if (result?.status === 'already_member') {
 				toastService.success(projectArrivalMessage(result.project_name, 'already_member'));
 			}
-			void invalidate('app:invites');
+			// invalidateAll below refreshes invites; a separate invalidate races the goto.
 			await goto(
 				projectArrivalHref(
 					resolvedProjectId,

@@ -249,7 +249,9 @@ describe('accepting a direct invite', () => {
 			expect(fetchMock).toHaveBeenCalledWith('/api/onto/invites/invite-1/accept', {
 				method: 'POST'
 			});
-			expect(invalidate).toHaveBeenCalledWith('app:invites');
+			// goto's invalidateAll refreshes invites. A separate invalidate raced the goto and
+			// left the person on "You're already in" (2026-12-09).
+			expect(invalidate).not.toHaveBeenCalled();
 			expect(screen.queryByRole('button', { name: /Enable push/ })).not.toBeInTheDocument();
 			expect(toastService.success).not.toHaveBeenCalled();
 		}

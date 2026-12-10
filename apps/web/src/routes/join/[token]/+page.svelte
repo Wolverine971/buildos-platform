@@ -21,7 +21,7 @@
 		projectArrivalMessage
 	} from '$lib/components/people/project-arrival';
 
-	let { data } = $props();
+	let { data, form = null } = $props();
 
 	let joining = $state(false);
 	let actionError = $state<string | null>(null);
@@ -42,16 +42,18 @@
 	const problem = $derived(
 		joinProblem
 			? inviteLinkProblem(joinProblem.status, joinProblem.projectName)
-			: rejoin === 'denied'
-				? inviteLinkProblem('rejoin_denied', projectName)
-				: active
-					? null
-					: data.loadError
-						? {
-								title: 'We couldn’t open this invite link',
-								message: 'Refresh the page to try again.'
-							}
-						: inviteLinkProblem(preview.status)
+			: form?.problem
+				? form.problem
+				: rejoin === 'denied'
+					? inviteLinkProblem('rejoin_denied', projectName)
+					: active
+						? null
+						: data.loadError
+							? {
+									title: 'We couldn’t open this invite link',
+									message: 'Refresh the page to try again.'
+								}
+							: inviteLinkProblem(preview.status)
 	);
 
 	const redirectTo = $derived(data.redirectTo || '/');
@@ -69,7 +71,8 @@
 			: 'A BuildOS project invite link.'
 	);
 
-	async function join() {
+	async function join(event: SubmitEvent) {
+		event.preventDefault();
 		if (!active || joining) return;
 		joining = true;
 		actionError = null;
@@ -233,8 +236,10 @@
 					</div>
 				{/if}
 
-				{#if actionError}
-					<p class="mt-3 text-sm text-destructive" role="alert">{actionError}</p>
+				{#if actionError || form?.error}
+					<p class="mt-3 text-sm text-destructive" role="alert">
+						{actionError || form?.error}
+					</p>
 				{/if}
 
 				{#if rejoin === 'ask' || rejoin === 'pending'}
@@ -261,15 +266,16 @@
 						{/if}
 					</div>
 					{#if rejoin === 'ask'}
-						<button
-							type="button"
-							onclick={join}
-							disabled={joining}
-							class="mt-4 inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground shadow-ink pressable transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-						>
-							{joining ? 'Asking…' : 'Ask to rejoin'}
-							{#if !joining}<ArrowRight class="w-4 h-4" />{/if}
-						</button>
+						<form method="POST" action="?/join" onsubmit={join}>
+							<button
+								type="submit"
+								disabled={joining}
+								class="mt-4 inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground shadow-ink pressable transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+							>
+								{joining ? 'Asking…' : 'Ask to rejoin'}
+								{#if !joining}<ArrowRight class="w-4 h-4" />{/if}
+							</button>
+						</form>
 					{:else}
 						<a
 							href={APP_HOME_PATH}
@@ -309,10 +315,9 @@
 						</p>
 					</div>
 				{:else}
-					<div class="mt-4 space-y-2">
+					<form method="POST" action="?/join" onsubmit={join} class="mt-4 space-y-2">
 						<button
-							type="button"
-							onclick={join}
+							type="submit"
 							disabled={joining}
 							class="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground shadow-ink pressable transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
 						>
@@ -331,7 +336,7 @@
 								>
 							</p>
 						{/if}
-					</div>
+					</form>
 				{/if}
 			</section>
 		{/if}

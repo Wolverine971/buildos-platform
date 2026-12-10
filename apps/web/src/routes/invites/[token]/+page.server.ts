@@ -1,5 +1,8 @@
 // apps/web/src/routes/invites/[token]/+page.server.ts
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+import { fail, redirect } from '@sveltejs/kit';
+import { redirectToLogin } from '$lib/server/auth-redirects';
+import { projectArrivalHref } from '$lib/components/people/project-arrival';
 import { ErrorLoggerService } from '$lib/services/errorLogger.service';
 import { createHash } from 'crypto';
 
@@ -59,6 +62,10 @@ function inviteProblem(message: string | null | undefined): { title: string; mes
 	}
 }
 
+function previewInvite(supabase: App.Locals['supabase'], tokenHash: string) {
+	return supabase.rpc('get_project_invite_preview', { p_token_hash: tokenHash });
+}
+
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const token = params.token?.trim();
 	if (!token) {
@@ -68,9 +75,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const supabase = locals.supabase;
 	const tokenHash = createHash('sha256').update(token).digest('hex');
 
-	const { data, error } = await supabase.rpc('get_project_invite_preview', {
-		p_token_hash: tokenHash
-	});
+	const { data, error } = await previewInvite(supabase, tokenHash);
 
 	if (error) {
 		const errorLogger = ErrorLoggerService.getInstance(supabase);
@@ -140,3 +145,34 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		needsSetup: !user.onboarding_completed_at && !user.onboarding_project_id
 	};
 };
+
+export const actions = {
+	accept: async ({ params, locals, fetch, url }) => {
+		const { user } = await locals.safeGetSession();
+		if (!user) redirectToLogin(new URL(url.pathname, url));
+		const tokenHash = createHash('sha256').update(params.token.trim()).digest('hex');
+		const { data, error } = await previewInvite(locals.supabase, tokenHash);
+		const invite = Array.isArray(data) ? data[0] : data;
+		if (error || !invite?.invite_id)
+			return fail(400, { error: 'This invite could not be opened.' });
+		const response = await fetch(`/api/onto/invites/${invite.invite_id}/accept`, {
+			method: 'POST'
+		});
+		const result = await response.json();
+		if (!response.ok || !result.data?.projectId) {
+			return fail(response.ok ? 500 : response.status, {
+				error: result.error || 'The invitation could not be accepted.'
+			});
+		}
+		const { projectId, status, agent_access } = result.data;
+		redirect(
+			303,
+			projectArrivalHref(
+				projectId,
+				status,
+				agent_access,
+				!user.onboarding_completed_at && !user.onboarding_project_id
+			)
+		);
+	}
+} satisfies Actions;
