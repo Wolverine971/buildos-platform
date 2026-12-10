@@ -113,7 +113,11 @@ describe('welcome sequence content', () => {
 		['email_3', 'invite_people', PROJECT],
 		['email_4', 'daily_brief', PROJECT],
 		['email_4', 'calendar', PROJECT],
-		['email_5', 'check_in', PROJECT]
+		['email_5', 'check_in', PROJECT],
+		// Joined someone else's project, none of their own: day 1, day 6, day 9.
+		['email_2', 'joined_project', JOINED],
+		['email_4', 'daily_brief', JOINED],
+		['email_5', 'joined_check_in', JOINED]
 	] as const;
 
 	function topicEmail(step: WelcomeSequenceStep, topic: string, overrides: object) {
@@ -295,6 +299,58 @@ describe('welcome sequence content', () => {
 			    "label": "email_5/check_in",
 			    "subject": "What are you building right now?",
 			  },
+			  {
+			    "body": "Hi Alex,
+
+			If you use any of these, you can connect them to BuildOS:
+
+			ChatGPT, Claude, Claude Code, Codex, Gemini, or any app that speaks MCP.
+
+			Then it can read Spring Launch for you. When BuildOS asks which projects it can see, make sure Spring Launch is ticked.
+
+			Then ask it: "What's new in Spring Launch, and where could I help?"
+
+			You choose which projects it can see, and you can turn it off anytime.
+
+			Connect your AI: https://build-os.com/integrations
+
+			DJ",
+			    "branchKey": "joined_project",
+			    "label": "email_2/joined_project",
+			    "subject": "Let your AI catch you up on Spring Launch",
+			  },
+			  {
+			    "body": "Hi Alex,
+
+			Turn on your daily brief: one short email each morning with what's due, what changed, and what to do first.
+
+			Here's what one looks like: today's deadline, what's due, what got done, and where to start.
+
+			It covers Spring Launch too.
+
+			You can turn it off anytime.
+
+			Turn on my daily brief: https://build-os.com/profile?tab=briefs
+
+			DJ",
+			    "branchKey": "daily_brief",
+			    "label": "email_4/daily_brief",
+			    "subject": "Want one email each morning with what's next?",
+			  },
+			  {
+			    "body": "Hi Alex,
+
+			Quick question: how is Spring Launch going so far?
+
+			If anything is confusing, or you're stuck on something, just reply. I read every one.
+
+			Open Spring Launch: https://build-os.com/projects/project-joined
+
+			DJ",
+			    "branchKey": "joined_check_in",
+			    "label": "email_5/joined_check_in",
+			    "subject": "How's Spring Launch going?",
+			  },
 			]
 		`);
 	});
@@ -327,8 +383,8 @@ describe('welcome sequence content', () => {
 	it('keeps banned voice phrases out of rendered welcome copy', () => {
 		const rendered = [
 			...TOPIC_VARIANTS.map(([step, topic, overrides]) => topicEmail(step, topic, overrides)),
-			contentVariant('email_1/joined_project', 'email_1', JOINED),
-			contentVariant('email_2/joined_project', 'email_2', JOINED)
+			contentVariant('email_2/joined_project', 'email_2', JOINED),
+			contentVariant('email_5/joined_check_in', 'email_5', JOINED)
 		];
 
 		for (const variant of rendered) {
@@ -336,59 +392,35 @@ describe('welcome sequence content', () => {
 		}
 	});
 
-	it('welcomes an invited friend into the project they joined', () => {
-		const first = buildWelcomeEmailContent(
-			'email_1',
-			createProgress(),
-			createState(JOINED),
-			BASE_URL
-		);
-		expect(first.branchKey).toBe('joined_project');
-		expect(first.subject).toBe("You're in Spring Launch");
-		expect(first.ctaLabel).toBe('Open Spring Launch');
-		expect(first.ctaUrl).toBe(`${BASE_URL}/projects/project-joined`);
-		expect(first.body).toContain(`${BASE_URL}/integrations`);
-		expect(first.body).not.toContain('Start with one project');
-
-		const second = buildWelcomeEmailContent(
+	it('sends an invited friend the AI catch-up on day 1 and asks how it is going on day 9', () => {
+		const dayOne = buildWelcomeEmailContent(
 			'email_2',
-			createProgress({ sentAt: { email_1: STARTED_AT } }),
+			createProgress({ skippedAt: { email_1: STARTED_AT } }),
 			createState(JOINED),
 			BASE_URL
 		);
-		expect(second.branchKey).toBe('joined_project');
-		expect(second.subject).toBe('Let your AI catch you up on Spring Launch');
-		expect(second.ctaUrl).toBe(`${BASE_URL}/integrations`);
-	});
+		expect(dayOne.branchKey).toBe('joined_project');
+		expect(dayOne.subject).toBe('Let your AI catch you up on Spring Launch');
+		expect(dayOne.ctaLabel).toBe('Connect your AI');
+		expect(dayOne.ctaUrl).toBe(`${BASE_URL}/integrations`);
+		expect(dayOne.body).not.toContain('Set up my project');
 
-	it('shows the invite as a picture: who invited them, their apps, and the project', () => {
-		const email = buildWelcomeEmailContent(
-			'email_1',
+		const dayNine = buildWelcomeEmailContent(
+			'email_5',
 			createProgress(),
-			createState({
-				...JOINED,
-				name: 'Phil Valeo',
-				joinedOwnerName: 'DJ Wayne',
-				joinedOwnerApps: ['claude-code', 'chatgpt']
-			}),
+			createState({ ...JOINED, topicsSent: ['connect_agent', 'daily_brief'] }),
 			BASE_URL
 		);
-		expect(email.body).toContain('DJ Wayne invited you to Spring Launch on BuildOS.');
-		expect(email.body).toContain('Work with whatever AI you want, wherever you want.');
-		expect(email.html.match(/Work with whatever AI you want/g)?.length).toBe(1);
-		const src = email.html.match(/<img src="([^"]*email-art[^"]*)"/)?.[1]?.replaceAll('&amp;', '&');
-		expect(src).toContain(`${BASE_URL}/api/public/email-art/invite.png?d=`);
-		const data = JSON.parse(
-			Buffer.from(new URL(src!).searchParams.get('d')!, 'base64url').toString('utf8')
+		expect(dayNine.branchKey).toBe('joined_check_in');
+		expect(dayNine.subject).toBe("How's Spring Launch going?");
+		expect(dayNine.ctaLabel).toBe('Open Spring Launch');
+		expect(dayNine.ctaUrl).toBe(`${BASE_URL}/projects/project-joined`);
+		expect(dayNine.body).toContain('Quick question: how is Spring Launch going so far?');
+		expect(dayNine.body).toContain(
+			"If anything is confusing, or you're stuck on something, just reply. I read every one."
 		);
-		expect(data).toEqual({
-			p: 'Spring Launch',
-			i: 'DJ Wayne',
-			n: 'Phil',
-			a: ['claude-code', 'chatgpt']
-		});
-		// The plain-text version has no empty gap where the picture sits.
-		expect(email.body).not.toContain('\n\n\n');
+		expect(dayNine.body).not.toContain('What are you building');
+		expect(dayNine.body.endsWith('DJ')).toBe(true);
 	});
 
 	it('shows the apps they can connect as a picture on day 1', () => {
@@ -405,14 +437,16 @@ describe('welcome sequence content', () => {
 	});
 
 	it('escapes a joined project name in the email HTML', () => {
-		const email = buildWelcomeEmailContent(
-			'email_1',
-			createProgress(),
-			createState({ joinedProjectId: 'p', joinedProjectName: '<b>Launch</b> & Co' }),
-			BASE_URL
-		);
-		expect(email.html).not.toContain('<b>Launch</b>');
-		expect(email.html).toContain('&lt;b&gt;Launch&lt;/b&gt; &amp; Co');
+		for (const step of ['email_2', 'email_5'] as const) {
+			const email = buildWelcomeEmailContent(
+				step,
+				createProgress(),
+				createState({ joinedProjectId: 'p', joinedProjectName: '<b>Launch</b> & Co' }),
+				BASE_URL
+			);
+			expect(email.html, step).not.toContain('<b>Launch</b>');
+			expect(email.html, step).toContain('&lt;b&gt;Launch&lt;/b&gt; &amp; Co');
+		}
 	});
 
 	it('moves an invited friend to the regular thread once they have a project of their own', () => {

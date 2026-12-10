@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/+layout.svelte -->
 <script lang="ts">
+	import { invitePagePath } from '$lib/constants/brand';
 	import { APP_HOME_PATH } from '$lib/config/app-home';
 	import ErrorBoundary from '$lib/components/ui/ErrorBoundary.svelte';
 	import '../app.css';
@@ -1272,7 +1273,8 @@
 	{#if showNavigation}
 		<Navigation bind:element={navigationElement} {...navigationProps} />
 	{/if}
-	{#if needsOnboarding && showNavigation && !isAdminRoute && page.url.pathname !== '/onboarding' && !showOnboardingModal}
+	<!-- Not on an invite page: there the one job is Accept (2026-12-09). -->
+	{#if needsOnboarding && showNavigation && !isAdminRoute && page.url.pathname !== '/onboarding' && !invitePagePath(page.url.pathname) && !showOnboardingModal}
 		<aside
 			class="mx-auto mt-3 flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-4 text-sm"
 			aria-label="Finish your setup"

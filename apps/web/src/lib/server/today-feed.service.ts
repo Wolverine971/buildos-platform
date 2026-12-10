@@ -173,6 +173,51 @@ function isWithinDay(value: string | null, dayStartMs: number, dayEndMs: number)
 	return Number.isFinite(valueMs) && valueMs >= dayStartMs && valueMs < dayEndMs;
 }
 
+/**
+ * In a project someone else owns, a task assigned only to other people is theirs to do, so it
+ * stays out of this person's Today (an invited editor saw "Phil: review the deck" as their
+ * Start here, 2026-12-09). Unassigned tasks and tasks assigned to them stay. Owners still see
+ * everything in their own projects. If the assignee read fails, nothing is hidden.
+ */
+async function withoutOthersTasks<T extends { id: string; project_id: string }>(
+	supabase: TypedSupabaseClient,
+	tasks: T[],
+	projectById: Map<string, OntologyProjectSummary>,
+	actorId: string
+): Promise<T[]> {
+	const notMine = tasks.filter((task) => {
+		const owner = projectById.get(task.project_id)?.owner_actor_id;
+		return Boolean(owner) && owner !== actorId;
+	});
+	if (notMine.length === 0) return tasks;
+	const { data, error } = await (supabase as any)
+		.from('onto_task_assignees')
+		.select('task_id, assignee_actor_id')
+		.in(
+			'task_id',
+			notMine.map((task) => task.id)
+		);
+	if (error) {
+		console.error('[TodayFeed] Failed to load task assignees:', error);
+		return tasks;
+	}
+	const assignees = new Map<string, Set<string>>();
+	for (const row of (data ?? []) as Array<{ task_id: string; assignee_actor_id: string }>) {
+		const set = assignees.get(row.task_id) ?? new Set<string>();
+		set.add(row.assignee_actor_id);
+		assignees.set(row.task_id, set);
+	}
+	const hidden = new Set(
+		notMine
+			.filter((task) => {
+				const set = assignees.get(task.id);
+				return set !== undefined && set.size > 0 && !set.has(actorId);
+			})
+			.map((task) => task.id)
+	);
+	return hidden.size === 0 ? tasks : tasks.filter((task) => !hidden.has(task.id));
+}
+
 export async function getTodayFeed({
 	supabase,
 	userId,
@@ -279,7 +324,10 @@ export async function getTodayFeed({
 			console.error('[TodayFeed] Failed to load tasks:', error);
 			return { data: [], failed: true };
 		}
-		return { data: data ?? [], failed: false };
+		return {
+			data: await withoutOthersTasks(supabase, data ?? [], projectById, actorId),
+			failed: false
+		};
 	});
 
 	const overduePromise = measure('today.overdue_count', async () => {

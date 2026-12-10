@@ -378,23 +378,11 @@ function buildWelcomeCopyOptions(
 			state: createPreviewState()
 		},
 		{
-			step: 'email_1',
-			variantKey: 'joined_project',
-			label: 'Invited friend: you are in',
-			description:
-				"Day 0 for someone invited into another person's project. Shows the invite as a picture.",
-			state: createPreviewState({
-				joinedProjectId: '00000000-0000-4000-8000-000000000001',
-				joinedProjectName: 'Spring Launch',
-				joinedOwnerName: 'Sam Rivera',
-				joinedOwnerApps: ['claude-code', 'chatgpt']
-			})
-		},
-		{
 			step: 'email_2',
 			variantKey: 'joined_project',
-			label: 'Invited friend: connect your AI',
-			description: 'Day 1 for an invited friend with no AI connected yet.',
+			label: 'Invited friend: let your AI catch you up',
+			description:
+				"Day 1 for someone who joined another person's project and has none of their own (they get no day 0 email). Skipped if their AI is already connected.",
 			state: createPreviewState({
 				joinedProjectId: '00000000-0000-4000-8000-000000000001',
 				joinedProjectName: 'Spring Launch'
@@ -478,6 +466,18 @@ function buildWelcomeCopyOptions(
 				emailDailyBriefEnabled: true,
 				calendarConnected: true,
 				topicsSent: ['update_project']
+			})
+		},
+		{
+			step: 'email_5',
+			variantKey: 'joined_check_in',
+			label: "Invited friend: how's it going?",
+			description:
+				"Day 9 for someone who joined another person's project and has none of their own.",
+			state: createPreviewState({
+				joinedProjectId: '00000000-0000-4000-8000-000000000001',
+				joinedProjectName: 'Spring Launch',
+				topicsSent: ['connect_agent']
 			})
 		}
 	];

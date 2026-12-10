@@ -314,9 +314,6 @@ describe('Auth invite flow', () => {
 		await fireEvent.input(screen.getByLabelText(/confirm password/i), {
 			target: { value: 'Password1' }
 		});
-		await fireEvent.click(
-			screen.getByRole('checkbox', { name: /terms of use.*privacy policy/i })
-		);
 		await fireEvent.click(screen.getByRole('button', { name: /^create account$/i }));
 
 		// Home is /projects; it sends a brand-new account on into onboarding.
@@ -325,17 +322,22 @@ describe('Auth invite flow', () => {
 		});
 	});
 
-	it('lets the browser submit the email sign-up form only after the visible terms box is checked', async () => {
+	it('records terms acceptance with the form, says so in a line, and has no box to tick', async () => {
 		setPageUrl('http://localhost/auth/register?redirect=%2Finvites%2Finvite-token');
 		render(RegisterPage);
 		const submit = screen.getByRole<HTMLButtonElement>('button', { name: /^create account$/i });
 		const form = submit.form!;
-		const checkbox = screen.getByRole<HTMLInputElement>('checkbox', { name: /terms of use/i });
 		expect(form.method).toBe('post');
-		expect(submit.disabled).toBe(false);
-		expect(checkbox.form).toBe(form);
-		expect(checkbox.validity.valueMissing).toBe(true);
-		await fireEvent.click(checkbox);
+		expect(screen.queryByRole('checkbox')).toBeNull();
+		expect(screen.getByText(/by continuing, you agree to the/i)).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: /terms of use/i })).toHaveAttribute(
+			'href',
+			'/terms'
+		);
+		expect(
+			screen.getByRole<HTMLButtonElement>('button', { name: /continue with google/i })
+				.disabled
+		).toBe(false);
 		const fields = new FormData(form);
 		expect(fields.get('legalAccepted')).toBe('yes');
 		for (const name of [
@@ -349,7 +351,17 @@ describe('Auth invite flow', () => {
 		}
 	});
 
-	it('keeps the invite redirect on the sign-in link after registration requires email confirmation', async () => {
+	it('asks for a handle only when someone came to claim one', () => {
+		setPageUrl('http://localhost/auth/register?redirect=%2Finvites%2Finvite-token');
+		const { unmount } = render(RegisterPage);
+		expect(screen.queryByLabelText(/pick your handle/i)).toBeNull();
+		unmount();
+		setPageUrl('http://localhost/auth/register?handle=matt');
+		render(RegisterPage);
+		expect(screen.getByLabelText(/pick your handle/i)).toHaveValue('matt');
+	});
+
+	it('shows only the check-your-email step, naming the address and the project, after an email sign-up', async () => {
 		setPageUrl('http://localhost/auth/register?redirect=/invites/invite-token');
 		(global.fetch as any).mockImplementation((input: RequestInfo | URL) => {
 			const url = String(input);
@@ -372,7 +384,15 @@ describe('Auth invite flow', () => {
 			throw new Error(`Unhandled fetch: ${url}`);
 		});
 
-		render(RegisterPage);
+		render(RegisterPage, {
+			props: {
+				data: {
+					inviteContext: { inviterName: 'DJ Wayne', projectName: 'Spring Launch' },
+					inviteLine:
+						'DJ Wayne invited you to Spring Launch. Create your account to join.'
+				}
+			} as never
+		});
 
 		await fireEvent.input(screen.getByLabelText(/email address/i), {
 			target: { value: 'invitee@example.com' }
@@ -383,19 +403,29 @@ describe('Auth invite flow', () => {
 		await fireEvent.input(screen.getByLabelText(/confirm password/i), {
 			target: { value: 'Password1' }
 		});
-		await fireEvent.click(
-			screen.getByRole('checkbox', { name: /terms of use.*privacy policy/i })
-		);
 		await fireEvent.click(screen.getByRole('button', { name: /^create account$/i }));
 
 		await waitFor(() => {
-			expect(screen.getByText(/check your email!/i)).toBeInTheDocument();
+			expect(screen.getByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
 		});
+		expect(screen.getByText('invitee@example.com')).toBeInTheDocument();
+		expect(screen.getByText(/open it to join spring launch/i)).toBeInTheDocument();
+		// The form and its buttons are gone: nothing to press until the email is opened.
+		expect(screen.queryByRole('button', { name: /^create account$/i })).toBeNull();
+		expect(screen.queryByRole('button', { name: /continue with google/i })).toBeNull();
+		expect(screen.queryByRole('link', { name: /go to sign in/i })).toBeNull();
+	});
 
-		expect(screen.getByRole('link', { name: /go to sign in/i })).toHaveAttribute(
-			'href',
-			'/auth/login?redirect=%2Finvites%2Finvite-token'
-		);
+	it('names the invite on the sign-in page too', () => {
+		setPageUrl('http://localhost/auth/login?redirect=%2Finvites%2Finvite-token');
+		render(LoginPage, {
+			props: {
+				data: { inviteContext: { inviterName: 'DJ Wayne', projectName: 'Spring Launch' } }
+			} as never
+		});
+		expect(
+			screen.getByText('DJ Wayne invited you to Spring Launch. Sign in to join.')
+		).toBeInTheDocument();
 	});
 
 	it('names who invited them and to what when they come from an invite', () => {

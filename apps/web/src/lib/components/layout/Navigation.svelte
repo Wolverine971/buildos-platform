@@ -1,7 +1,7 @@
 <!-- apps/web/src/lib/components/layout/Navigation.svelte -->
 <script lang="ts">
 	import { APP_HOME_PATH } from '$lib/config/app-home';
-	import { publicStartCta } from '$lib/constants/brand';
+	import { invitePagePath, publicLoginHref, publicStartCta } from '$lib/constants/brand';
 	import { page } from '$app/state';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { getReaderChatContext } from './reader-chat-context';
@@ -166,6 +166,7 @@
 		{ href: '/#agents', label: 'Agent context' }
 	];
 	const startCta = $derived(publicStartCta(currentPath));
+	const loginHref = $derived(publicLoginHref(currentPath));
 	const readerChat = getReaderChatContext();
 	const taskFocus = $derived.by((): ProjectFocus | null => {
 		const { item, itemTitle, projectId, projectName } = readerChat.readItem?.() ?? page.data;
@@ -218,6 +219,8 @@
 		'transition-[color,background-color,border-color,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none';
 
 	const needsOnboarding = $derived(user && (!completedOnboarding || onboardingProgress < 100));
+	// The setup button and its % chip stay off invite pages, where the one job is Accept.
+	const showSetupNudge = $derived(needsOnboarding && !invitePagePath(currentPath));
 	const onboardingUrgent = $derived(user && onboardingProgress < 50);
 	const isOnOnboarding = $derived(currentPath === '/onboarding');
 	const userName = $derived(user?.name || user?.email || '');
@@ -1138,7 +1141,7 @@
 
 				{#if user}
 					<!-- Onboarding CTA with enhanced styling -->
-					{#if needsOnboarding}
+					{#if showSetupNudge}
 						<div class="hidden md:block">
 							<a
 								href="/onboarding"
@@ -1195,7 +1198,7 @@
 								class="w-4 h-4 text-muted-foreground group-hover:text-foreground {navMotion}"
 							/>
 						{/if}
-						{#if needsOnboarding && !showMobileMenu}
+						{#if showSetupNudge && !showMobileMenu}
 							<!-- Mobile onboarding cue: percentage chip (far more visible than a 10px dot) -->
 							<span
 								class="absolute -top-1.5 -right-1.5 inline-flex min-w-5 items-center justify-center rounded bg-accent px-1 py-0.5 font-mono text-2xs font-medium leading-none tabular-nums text-accent-foreground"
@@ -1408,7 +1411,7 @@
 							{/if}
 						</button>
 						<a
-							href="/auth/login"
+							href={loginHref}
 							class="px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted {navMotion}"
 						>
 							Log in
@@ -1466,7 +1469,7 @@
 			{#if user}
 				<!-- Mobile Navigation -->
 				<div class="px-2 pt-2 pb-2 space-y-1">
-					{#if needsOnboarding}
+					{#if showSetupNudge}
 						<a
 							href="/onboarding"
 							onclick={() => handleMenuItemClick('/onboarding')}
@@ -1722,8 +1725,8 @@
 						{/if}
 					</button>
 					<a
-						href="/auth/login"
-						onclick={() => handleMenuItemClick('/auth/login')}
+						href={loginHref}
+						onclick={() => handleMenuItemClick(loginHref)}
 						class="block px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg {navMotion}"
 					>
 						Log in

@@ -1,7 +1,7 @@
 // apps/web/src/lib/components/people/ProjectJoinArrival.test.ts
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, render, screen } from '@testing-library/svelte';
 
 const mocks = vi.hoisted(() => ({
 	page: {
@@ -11,9 +11,6 @@ const mocks = vi.hoisted(() => ({
 	afterNavigate: vi.fn(),
 	goto: vi.fn(),
 	replaceState: vi.fn(),
-	isSupported: vi.fn(() => true),
-	requestPermission: vi.fn(async () => true),
-	subscribe: vi.fn(async () => {}),
 	success: vi.fn()
 }));
 vi.mock('$app/navigation', () => ({
@@ -22,18 +19,10 @@ vi.mock('$app/navigation', () => ({
 	replaceState: mocks.replaceState
 }));
 vi.mock('$app/state', () => ({ page: mocks.page }));
-vi.mock('$lib/services/browser-push.service', () => ({
-	browserPushService: {
-		isSupported: mocks.isSupported,
-		requestPermission: mocks.requestPermission,
-		subscribe: mocks.subscribe
-	}
-}));
 vi.mock('$lib/stores/toast.store', () => ({
 	TOAST_DURATION: { EXTENDED: 10000 },
 	toastService: { success: mocks.success }
 }));
-vi.mock('$lib/utils/ontology-client-logger', () => ({ logOntologyClientError: vi.fn() }));
 
 import ProjectJoinArrival from './ProjectJoinArrival.svelte';
 
@@ -55,8 +44,6 @@ beforeEach(() => {
 		window.history.replaceState({}, '', url);
 		mocks.page.state = state;
 	});
-	mocks.isSupported.mockReturnValue(true);
-	mocks.requestPermission.mockResolvedValue(true);
 	vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
 });
 afterEach(() => {
@@ -80,16 +67,14 @@ describe('project arrival', () => {
 		);
 		mocks.afterNavigate.mock.calls[0]?.[0]();
 		expect(mocks.success).toHaveBeenCalledTimes(1);
-		expect(
-			await screen.findByRole('button', { name: 'Enable push notifications' })
-		).toBeInTheDocument();
+		// Nothing else lands on the first look: no push-notification bar.
+		expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /push notifications/i })).toBeNull();
 		expect(fetch).not.toHaveBeenCalled();
-		expect(mocks.requestPermission).not.toHaveBeenCalled();
 	});
 
 	it('does not replay arrival when Back remounts the project with its original route URL', async () => {
 		const view = arrive();
-		await fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
 		expect(mocks.page.url.searchParams.get('joined')).toBe('1');
 		expect(new URL(window.location.href).searchParams.has('joined')).toBe(false);
 		view.unmount();
@@ -109,63 +94,6 @@ describe('project arrival', () => {
 		window.history.replaceState({}, '', '/projects/project-1?joined=1');
 		arrive();
 		expect(mocks.success).toHaveBeenCalledExactlyOnceWith('You joined 9takes');
-	});
-
-	it('dismisses without changing any notification preference', async () => {
-		arrive();
-		await fireEvent.click(await screen.findByRole('button', { name: 'Not now' }));
-		expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
-		expect(fetch).not.toHaveBeenCalled();
-		expect(mocks.subscribe).not.toHaveBeenCalled();
-	});
-
-	it('only enables push after an explicit click and browser permission', async () => {
-		arrive();
-		await fireEvent.click(
-			await screen.findByRole('button', { name: 'Enable push notifications' })
-		);
-		await waitFor(() =>
-			expect(fetch).toHaveBeenCalledWith('/api/notification-preferences', {
-				method: 'PUT',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ push_enabled: true })
-			})
-		);
-		expect(mocks.requestPermission).toHaveBeenCalledTimes(1);
-		expect(mocks.subscribe).toHaveBeenCalledTimes(1);
-		await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeInTheDocument());
-	});
-
-	it('preserves preferences when browser permission is denied', async () => {
-		mocks.requestPermission.mockResolvedValue(false);
-		arrive();
-		await fireEvent.click(
-			await screen.findByRole('button', { name: 'Enable push notifications' })
-		);
-		expect(await screen.findByRole('alert')).toHaveTextContent(
-			'Push permission wasn’t granted.'
-		);
-		expect(mocks.subscribe).not.toHaveBeenCalled();
-		expect(fetch).not.toHaveBeenCalled();
-	});
-
-	it('keeps the project usable and offers retry when saving push fails', async () => {
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
-		arrive();
-		await fireEvent.click(
-			await screen.findByRole('button', { name: 'Enable push notifications' })
-		);
-		expect(await screen.findByRole('alert')).toHaveTextContent(
-			'Couldn’t save push notifications.'
-		);
-		expect(screen.getByRole('button', { name: 'Not now' })).toBeEnabled();
-	});
-
-	it('skips the push offer in unsupported browsers while retaining the arrival message', () => {
-		mocks.isSupported.mockReturnValue(false);
-		arrive();
-		expect(mocks.success).toHaveBeenCalledWith('You joined 9takes', expect.any(Object));
-		expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
 	});
 
 	it('does nothing on ordinary project visits or without authenticated data', () => {

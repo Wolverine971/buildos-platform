@@ -33,6 +33,7 @@ function project(id: string, state_key: string) {
 		state_key,
 		updated_at: '2026-07-01T00:00:00.000Z',
 		created_by: 'actor-1',
+		owner_actor_id: 'actor-1',
 		is_shared: false,
 		next_step_short: null,
 		next_step_long: null
@@ -176,6 +177,48 @@ describe('getTodayFeed', () => {
 		expect(feed.tasks.map((task) => task.id)).toEqual(['task-active']);
 		expect(feed.projects).toHaveLength(4);
 		expect(feed.degradedSections).toEqual([]);
+	});
+
+	it('leaves out tasks assigned only to other people in a project someone else owns', async () => {
+		ontologyMocks.fetchProjectSummaries.mockResolvedValue([
+			{ ...project('cadre', 'active'), owner_actor_id: 'actor-owner', is_shared: true }
+		]);
+		const task = (id: string) => ({
+			id,
+			project_id: 'cadre',
+			title: id,
+			description: null,
+			state_key: 'todo',
+			due_at: '2026-07-15T23:59:59+00:00',
+			start_at: null,
+			priority: null,
+			updated_at: '2026-07-15T10:00:00.000Z'
+		});
+		const taskQuery = makeQuery({
+			data: [task('phils-task'), task('mine'), task('nobodys'), task('shared-with-me')]
+		});
+		const assigneeQuery = makeQuery({
+			data: [
+				{ task_id: 'phils-task', assignee_actor_id: 'actor-phil' },
+				{ task_id: 'mine', assignee_actor_id: 'actor-1' },
+				{ task_id: 'shared-with-me', assignee_actor_id: 'actor-phil' },
+				{ task_id: 'shared-with-me', assignee_actor_id: 'actor-1' }
+			]
+		});
+		const overdueQuery = makeQuery({ count: 0 });
+		const from = vi.fn((table: string) =>
+			table === 'onto_task_assignees'
+				? assigneeQuery
+				: from.mock.calls.filter(([t]) => t === 'onto_tasks').length === 1
+					? taskQuery
+					: overdueQuery
+		);
+		const feed = await getTodayFeed({
+			supabase: { rpc: vi.fn().mockResolvedValue({ data: [], error: null }), from } as never,
+			userId: 'user-1',
+			timezone: 'UTC'
+		});
+		expect(feed.tasks.map((t) => t.id).sort()).toEqual(['mine', 'nobodys', 'shared-with-me']);
 	});
 
 	it('reads two weeks of events once: today keeps its slice, the strip gets the rest', async () => {

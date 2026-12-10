@@ -61,32 +61,66 @@ describe('welcome sequence logic', () => {
 			sentAt: Object.fromEntries(steps.map((step) => [step, '2026-03-01T10:01:00.000Z']))
 		});
 
-	it('sends invited friends the joined-project emails until they have a project', () => {
+	it('gives invited friends the shorter joined-only thread until they have a project', () => {
 		const joined = { joinedProjectId: 'project-joined', joinedProjectName: 'Spring Launch' };
-		expect(determineNextWelcomeAction(createProgress(), createState(joined), DAY0)).toMatchObject({
-			action: 'send',
+		// No day 0 email: the invite email and the welcome screen cover it. It is skipped, so the
+		// thread still moves on to day 1.
+		expect(determineNextWelcomeAction(createProgress(), createState(joined), DAY0)).toEqual({
+			action: 'skip',
 			step: 'email_1',
+			reason: 'joined_thread_quiet_day'
+		});
+		const skippedDay0 = createProgress({ skippedAt: { email_1: '2026-03-01T10:01:00.000Z' } });
+		expect(determineNextWelcomeAction(skippedDay0, createState(joined), DAY0)).toMatchObject({
+			action: 'wait',
+			step: 'email_2'
+		});
+		// Day 1: let your AI catch you up on the project.
+		expect(determineNextWelcomeAction(skippedDay0, createState(joined), DAY1)).toMatchObject({
+			action: 'send',
+			step: 'email_2',
 			branchKey: 'joined_project'
 		});
-		expect(
-			determineNextWelcomeAction(sentThrough('email_1'), createState(joined), DAY1)
-		).toMatchObject({ action: 'send', step: 'email_2', branchKey: 'joined_project' });
-		// Their AI is already connected: day 1 moves on instead of asking again.
+		// Day 3: quiet, so day 1's "connect your AI" is not repeated.
 		expect(
 			determineNextWelcomeAction(
-				sentThrough('email_1'),
+				createProgress({
+					skippedAt: { email_1: '2026-03-01T10:01:00.000Z' },
+					sentAt: { email_2: '2026-03-02T10:31:00.000Z' }
+				}),
+				createState({ ...joined, topicsSent: ['connect_agent'] }),
+				DAY3
+			)
+		).toEqual({ action: 'skip', step: 'email_3', reason: 'joined_thread_quiet_day' });
+		// Their AI is already connected: day 1 has nothing to ask.
+		expect(
+			determineNextWelcomeAction(
+				skippedDay0,
 				createState({ ...joined, agentConnected: true }),
 				DAY1
 			)
-		).toMatchObject({ step: 'email_2', branchKey: 'daily_brief' });
+		).toMatchObject({ action: 'skip', step: 'email_2', reason: 'nothing_new_to_suggest' });
 		// Once they start their own project they get the regular thread.
 		expect(
 			determineNextWelcomeAction(
-				sentThrough('email_1'),
+				createProgress(),
 				createState({ ...joined, projectCount: 1, latestProjectId: 'project-1' }),
-				DAY1
+				DAY0
 			)
-		).toMatchObject({ branchKey: 'connect_agent' });
+		).toMatchObject({ action: 'send', step: 'email_1', branchKey: 'connect_agent' });
+	});
+
+	it('only offers a joined friend the daily brief and the check-in once', () => {
+		const joined = createState({ joinedProjectId: 'j1', joinedProjectName: 'Spring Launch' });
+		expect(pickWelcomeTopic('email_4', joined, DAY9)).toBe('daily_brief');
+		expect(pickWelcomeTopic('email_4', { ...joined, emailDailyBriefEnabled: true }, DAY9)).toBeNull();
+		expect(pickWelcomeTopic('email_4', { ...joined, smsChannelEnabled: true }, DAY9)).toBeNull();
+		// An older thread already sent the brief on day 3.
+		expect(pickWelcomeTopic('email_4', { ...joined, topicsSent: ['daily_brief'] }, DAY9)).toBeNull();
+		expect(pickWelcomeTopic('email_5', joined, DAY9)).toBe('joined_check_in');
+		expect(
+			pickWelcomeTopic('email_5', { ...joined, topicsSent: ['joined_check_in'] }, DAY9)
+		).toBeNull();
 	});
 
 	it('asks someone who never started a project what they are working on, then offers their AI', () => {
@@ -206,12 +240,16 @@ describe('welcome sequence logic', () => {
 			walk({ ...project, projectCount: 2, latestProjectUpdatedAt: '2026-03-01T10:00:00.000Z' })
 		).toEqual(['connect_agent', 'invite_people', 'update_project', 'daily_brief', 'calendar']);
 		expect(walk({ joinedProjectId: 'j1', joinedProjectName: 'Spring Launch' })).toEqual([
-			'joined_project',
-			'joined_project',
-			'daily_brief',
 			null,
-			'check_in'
+			'joined_project',
+			null,
+			'daily_brief',
+			'joined_check_in'
 		]);
+		// A joined friend whose AI is already connected hears from the thread twice.
+		expect(
+			walk({ joinedProjectId: 'j1', joinedProjectName: 'Spring Launch', agentConnected: true })
+		).toEqual([null, null, null, 'daily_brief', 'joined_check_in']);
 		expect(walk({ ...project, ...editsDaily, agentConnected: true })).toEqual([
 			'invite_people',
 			'daily_brief',
@@ -238,6 +276,7 @@ describe('welcome sequence logic', () => {
 		expect(topicForSentEmail('email_5', 'general_check_in')).toBe('check_in');
 		expect(topicForSentEmail('email_2', 'joined_project')).toBe('connect_agent');
 		expect(topicForSentEmail('email_1', 'joined_project')).toBe('joined_project');
+		expect(topicForSentEmail('email_5', 'joined_check_in')).toBe('joined_check_in');
 		expect(topicForSentEmail('email_3', 'invite_people')).toBe('invite_people');
 		expect(topicForSentEmail('email_3', 'something_else')).toBeNull();
 	});

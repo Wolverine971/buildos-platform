@@ -6,8 +6,11 @@
   prominence). While the bar shows, its height is published as --consent-bar-space so pages
   can keep their last content (a form, a button) clear of it.
   The first-visit bar waits on sign-up, sign-in and setup: on a phone it covered "Continue with
-  Google". Nothing optional runs before a choice, so holding it costs nothing; it shows again
-  on the next page (Today), and the footer link still opens the full panel anywhere.
+  Google". It also waits on invite and invite-link pages (it covered "Accept invite"), and for
+  the rest of a visit that went through any of those screens, so someone who just joined a
+  project sees the project first (2026-12-09). Nothing optional runs before a choice, so holding
+  it costs nothing; it shows on their next visit, and the footer link still opens the full
+  panel anywhere.
 -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
@@ -31,12 +34,25 @@
 	let barHeight = $state(0);
 
 	// Screens where the first-visit bar waits (see the note at the top).
-	const HOLD_BAR_ON = ['/auth', '/onboarding'];
+	const HOLD_BAR_ON = ['/auth', '/onboarding', '/invites', '/join'];
+	const HELD_VISIT_KEY = 'buildos:consent-bar-held-this-visit';
+	let heldThisVisit = $state(false);
 	const onHeldScreen = $derived(
-		HOLD_BAR_ON.some(
-			(path) => page.url.pathname === path || page.url.pathname.startsWith(`${path}/`)
-		)
+		heldThisVisit ||
+			HOLD_BAR_ON.some(
+				(path) => page.url.pathname === path || page.url.pathname.startsWith(`${path}/`)
+			)
 	);
+	// Once a visit passes through a held screen, the rest of that visit stays clear too.
+	$effect(() => {
+		if (!onHeldScreen || heldThisVisit) return;
+		heldThisVisit = true;
+		try {
+			sessionStorage.setItem(HELD_VISIT_KEY, '1');
+		} catch {
+			// Private mode: the hold lasts until this page reloads.
+		}
+	});
 	// The full panel someone opened on purpose always shows.
 	const visible = $derived(isOpen && (showDetails || !onHeldScreen));
 
@@ -106,6 +122,11 @@
 		loadCurrentPreferences();
 		showDetails = false;
 		isOpen = !getStoredTrackingPreferences() && !privacySignal;
+		try {
+			heldThisVisit ||= sessionStorage.getItem(HELD_VISIT_KEY) === '1';
+		} catch {
+			// No session storage: only the listed screens hold the bar.
+		}
 
 		const handleOpen = (event: Event) => {
 			void openPreferences(event);

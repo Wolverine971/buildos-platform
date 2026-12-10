@@ -8,8 +8,27 @@ export const BRAND_EXPLAINER =
 export const START_PROJECT_CTA = 'Start with one project';
 
 /** The public nav and footer start button. Takes the path so a page can get its own later. */
-export function publicStartCta(_pathname: string): { href: string; label: string } {
+/** An invite or invite-link page: the signed-out nav sends people back to this invite. */
+export function invitePagePath(pathname: string): string | null {
+	return /^\/(invites|join)\/[^/]+\/?$/.test(pathname) ? pathname.replace(/\/$/, '') : null;
+}
+
+export function publicStartCta(pathname: string): { href: string; label: string } {
+	// On an invite page a generic "start a project" sign-up would drop the invite (2026-12-09).
+	const invite = invitePagePath(pathname);
+	if (invite) {
+		return {
+			href: `/auth/register?redirect=${encodeURIComponent(invite)}`,
+			label: 'Create account to join'
+		};
+	}
 	return { href: '/auth/register', label: START_PROJECT_CTA };
+}
+
+/** The nav's sign-in link, which also comes back to an invite page. */
+export function publicLoginHref(pathname: string): string {
+	const invite = invitePagePath(pathname);
+	return invite ? `/auth/login?redirect=${encodeURIComponent(invite)}` : '/auth/login';
 }
 export const FIRST_PROJECT_PROMPT =
 	"I'm working on ____. Here's what I have so far. Here's where I'm stuck.";

@@ -9,11 +9,11 @@ import {
 	agentsArtUrl,
 	calendarArtUrl,
 	dailyBriefArtUrl,
-	inviteArtUrl,
 	teamArtUrl
 } from '$lib/server/email-art/email-art-links';
 import {
 	hasReturnedForSecondSession,
+	joinedOnly,
 	pickWelcomeTopic,
 	WELCOME_TOPICS,
 	type WelcomeSequenceProductState,
@@ -187,55 +187,23 @@ function connectUrl(baseUrl: string): string {
 
 const AGENTS_TEXT = 'ChatGPT, Claude, Claude Code, Codex, Gemini, or any app that speaks MCP.';
 
-// Invited in: they joined someone else's project and have none of their own yet.
-function buildJoinedEmail1(
-	state: WelcomeSequenceProductState,
-	baseUrl: string
-): WelcomeEmailContent {
-	const name = state.joinedProjectName ?? 'your project';
-	const owner = state.joinedOwnerName?.trim() || null;
-	const invitee = firstName(state.name) ?? 'You';
-	const picture = state.joinedProjectName
-		? inviteArtUrl(baseUrl, {
-				project: state.joinedProjectName,
-				inviter: owner ?? 'Your teammate',
-				agents: state.joinedOwnerApps ?? [],
-				invitee
-			})
-		: null;
-	return buildProjectInvitation(
-		state,
-		'email_1',
-		'joined_project',
-		`You're in ${name}`,
-		`Open ${name}`,
-		`${baseUrl}/projects/${state.joinedProjectId}`,
-		[
-			owner
-				? `${owner} invited you to ${name} on BuildOS.`
-				: `You joined ${name} on BuildOS.`,
-			picture
-				? {
-						art: picture,
-						alt: `${owner ?? 'Your teammate'} and their AI apps connected to ${name}. You, with a dashed line: not connected yet. Work with whatever AI you want, wherever you want.`,
-						text: 'Work with whatever AI you want, wherever you want. Just stay connected.'
-					}
-				: null,
-			`Connect the AI you already use and it stays on the same page as ${owner ?? 'everyone else'}: ask it what's new in ${name}. Setup takes about two minutes: ${connectUrl(baseUrl)}`,
-			'Or open the project and look around: the tasks, the docs, and what is next.',
-			'When you want a project of your own, tell BuildOS what you are working on and it sets one up.'
-		]
-	);
+// Invited in: they joined someone else's project and have none of their own yet. There is no
+// day 0 email for them (the invite email and the welcome screen cover it), so day 1 is first.
+function joinedProjectUrl(state: WelcomeSequenceProductState, baseUrl: string): string {
+	return state.joinedProjectId
+		? `${baseUrl}/projects/${state.joinedProjectId}`
+		: `${baseUrl}/projects`;
 }
 
-function buildJoinedEmail2(
+function joinedCatchUpEmail(
+	step: WelcomeSequenceStep,
 	state: WelcomeSequenceProductState,
 	baseUrl: string
 ): WelcomeEmailContent {
 	const name = state.joinedProjectName ?? 'your project';
 	return buildProjectInvitation(
 		state,
-		'email_2',
+		step,
 		'joined_project',
 		`Let your AI catch you up on ${name}`,
 		'Connect your AI',
@@ -456,13 +424,35 @@ function checkInEmail(
 	);
 }
 
+/** The last email for someone who joined another person's project: how is it going? */
+function joinedCheckInEmail(
+	step: WelcomeSequenceStep,
+	state: WelcomeSequenceProductState,
+	baseUrl: string
+): WelcomeEmailContent {
+	const name = state.joinedProjectName ?? 'the project';
+	return buildProjectInvitation(
+		state,
+		step,
+		'joined_check_in',
+		`How's ${name} going?`,
+		`Open ${name}`,
+		joinedProjectUrl(state, baseUrl),
+		[
+			`Quick question: how is ${name} going so far?`,
+			"If anything is confusing, or you're stuck on something, just reply. I read every one."
+		]
+	);
+}
+
 function isWelcomeTopic(value: string | null | undefined): value is WelcomeTopic {
 	return Boolean(value && (WELCOME_TOPICS as readonly string[]).includes(value));
 }
 
 /**
  * The email for one step of the thread. Send paths pass the topic they decided on; previews
- * leave it out and the topic is picked from the state, falling back to the personal check-in.
+ * leave it out and the topic is picked from the state, falling back to the personal check-in
+ * (the joined-project one for someone who only joined another person's project).
  */
 export function buildWelcomeEmailContent(
 	step: WelcomeSequenceStep,
@@ -471,12 +461,12 @@ export function buildWelcomeEmailContent(
 	baseUrl: string,
 	topic?: string | null
 ): WelcomeEmailContent {
-	const chosen = isWelcomeTopic(topic) ? topic : (pickWelcomeTopic(step, state) ?? 'check_in');
+	const chosen = isWelcomeTopic(topic)
+		? topic
+		: (pickWelcomeTopic(step, state) ?? (joinedOnly(state) ? 'joined_check_in' : 'check_in'));
 	switch (chosen) {
 		case 'joined_project':
-			return step === 'email_1'
-				? buildJoinedEmail1(state, baseUrl)
-				: buildJoinedEmail2(state, baseUrl);
+			return joinedCatchUpEmail(step, state, baseUrl);
 		case 'start_project':
 			return startProjectEmail(step, state, baseUrl);
 		case 'connect_agent':
@@ -491,5 +481,7 @@ export function buildWelcomeEmailContent(
 			return calendarEmail(step, state, baseUrl);
 		case 'check_in':
 			return checkInEmail(step, progress, state, baseUrl);
+		case 'joined_check_in':
+			return joinedCheckInEmail(step, state, baseUrl);
 	}
 }

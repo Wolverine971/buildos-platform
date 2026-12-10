@@ -61,7 +61,7 @@ describe('StartDoors', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /Have my AI catch me up/ }));
 		expect(screen.getByRole('heading', { name: 'Connect your AI' })).toBeInTheDocument();
 		expect(
-			screen.getByText(/Use BuildOS to open the Spring Launch project/)
+			screen.getByText(/Use BuildOS to open the “Spring Launch” project/)
 		).toBeInTheDocument();
 		expect(screen.getByText(/Spring Launch is already ticked/)).toBeInTheDocument();
 		// The approval screen will pre-tick this project.

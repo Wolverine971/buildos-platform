@@ -21,7 +21,7 @@
 	import { logOntologyClientError } from '$lib/utils/ontology-client-logger';
 	import { getFirstTouchAttribution } from '$lib/services/posthog';
 	import { CURRENT_POLICY_VERSIONS } from '$lib/legal/policy-versions';
-	import { AtSign } from '$lib/icons/lucide';
+	import { AtSign, Mail } from '$lib/icons/lucide';
 	import {
 		isValidHandle,
 		normalizeHandleInput,
@@ -52,11 +52,14 @@
 			? 'Use 3 to 24 lowercase letters, numbers, or hyphens.'
 			: ''
 	);
-	let legalAccepted = $state(false);
+	// Only someone claiming a handle from a builder page (/auth/register?handle=…) sees the field.
+	// Everyone else picks a handle later, from their profile (DJ, 2026-12-09).
+	const claimingHandle = Boolean(page.url.searchParams.get('handle'));
+	// The email the confirmation link went to, shown on the "Check your email" screen.
+	let sentTo = $state('');
 	let error = $state(submitted?.error ?? '');
 	let showExistingAccountHint = $state(submitted?.existingAccount ?? false);
 	let success = $state(new URL(page.url).searchParams.get('notice') === 'check_email');
-	let successMessage = $state('Check your email and open the confirmation link to continue.');
 	let emailError = $state('');
 	let redirectParam = $derived(normalizeRedirectPath(page.url.searchParams.get('redirect')));
 	// Sent here from Follow or Ask to join on someone's page: say what the account is for.
@@ -193,10 +196,6 @@
 	// Google OAuth remains the same
 	async function handleGoogleSignUp() {
 		if (googleLoading || loading) return;
-		if (!legalAccepted) {
-			error = 'Please accept the Terms of Use and Privacy Policy to continue.';
-			return;
-		}
 
 		googleLoading = true;
 		error = '';
@@ -261,11 +260,6 @@
 		// Basic validation
 		if (!email || !password || !confirmPassword) {
 			error = 'Email, password, and confirm password are required';
-			return false;
-		}
-
-		if (!legalAccepted) {
-			error = 'Please accept the Terms of Use and Privacy Policy to continue.';
 			return false;
 		}
 
@@ -359,9 +353,7 @@
 			if (requiresEmailConfirmation) {
 				// Show success message for email confirmation
 				success = true;
-				successMessage =
-					result?.message ??
-					'Registration successful! Please check your email to confirm your account before signing in.';
+				sentTo = email;
 
 				// Clear form
 				email = '';
@@ -412,7 +404,6 @@
 		name = String(fields.get('name') ?? '');
 		password = String(fields.get('password') ?? '');
 		confirmPassword = String(fields.get('confirmPassword') ?? '');
-		legalAccepted = fields.get('legalAccepted') === 'yes';
 		void handleRegister();
 	}
 
@@ -463,106 +454,115 @@
 	<div
 		class="mt-6 rounded-lg border border-border bg-card p-5 shadow-ink sm:p-6 tx tx-grain tx-weak"
 	>
-		<div class="mb-5">
-			<FormField
-				label="Pick your handle"
-				labelFor="signup-handle"
-				required={false}
-				showOptional={true}
-				error={handleError}
-				hint="It's how people find you, invite you into their projects, and join yours."
-			>
-				<TextInput
-					id="signup-handle"
-					bind:value={handle}
-					icon={AtSign}
-					autocomplete="nickname"
-					autocapitalize="none"
-					spellcheck={false}
-					enterkeyhint="next"
-					disabled={!canSaveHandle || loading || googleLoading || success}
-					placeholder="yourname"
-					size="lg"
-					error={Boolean(handleError)}
-					onblur={() => (handleTouched = true)}
-				/>
-			</FormField>
-		</div>
-
-		<label
-			class="mb-6 flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-background/60 p-3 text-sm text-muted-foreground"
-		>
-			<input
-				type="checkbox"
-				form="email-signup"
-				name="legalAccepted"
-				value="yes"
-				required
-				bind:checked={legalAccepted}
-				disabled={loading || googleLoading || success}
-				class="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-accent"
-			/>
-			<span>
-				I agree to the
-				<a class="font-medium text-accent underline underline-offset-2" href="/terms"
-					>Terms of Use</a
+		{#if success}
+			<!-- Check your email: the only thing left to do, so nothing else on the card. -->
+			<div class="py-2 text-center" role="status" aria-live="polite">
+				<div
+					class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent/10 text-accent"
 				>
-				and acknowledge the
-				<a class="font-medium text-accent underline underline-offset-2" href="/privacy"
-					>Privacy Policy</a
-				>.
-			</span>
-		</label>
-
-		<!-- Google OAuth Button -->
-		<div class="mb-6">
-			<button
-				type="button"
-				onclick={handleGoogleSignUp}
-				disabled={googleLoading || loading || success || !legalAccepted}
-				class="w-full px-6 py-3 text-base flex items-center justify-center rounded-lg border border-border bg-card text-foreground shadow-ink hover:bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed pressable focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-			>
-				{#if !googleLoading}
-					<svg
-						class="w-5 h-5 mr-3"
-						viewBox="0 0 24 24"
-						aria-hidden="true"
-						focusable="false"
+					<Mail class="h-6 w-6" aria-hidden="true" />
+				</div>
+				<h2 class="mt-4 text-xl font-semibold text-foreground">Check your email</h2>
+				<p class="mt-2 text-sm text-muted-foreground sm:text-base">
+					We sent a link to <span class="font-medium text-foreground"
+						>{sentTo || 'your email'}</span
+					>. Open it to {data?.inviteContext
+						? `join ${data.inviteContext.projectName}`
+						: 'finish creating your account'}.
+				</p>
+				<p class="mt-3 text-sm text-muted-foreground">
+					Not there in a minute? Check spam, or
+					<button
+						type="button"
+						class="font-medium text-accent underline underline-offset-2"
+						onclick={() => {
+							success = false;
+							sentTo = '';
+						}}>use a different email</button
+					>.
+				</p>
+			</div>
+		{:else}
+			{#if claimingHandle}
+				<div class="mb-5">
+					<FormField
+						label="Pick your handle"
+						labelFor="signup-handle"
+						required={false}
+						showOptional={true}
+						error={handleError}
+						hint="It's how people find you, invite you into their projects, and join yours."
 					>
-						<path
-							fill="currentColor"
-							d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+						<TextInput
+							id="signup-handle"
+							bind:value={handle}
+							icon={AtSign}
+							autocomplete="nickname"
+							autocapitalize="none"
+							spellcheck={false}
+							enterkeyhint="next"
+							disabled={!canSaveHandle || loading || googleLoading || success}
+							placeholder="yourname"
+							size="lg"
+							error={Boolean(handleError)}
+							onblur={() => (handleTouched = true)}
 						/>
-						<path
-							fill="currentColor"
-							d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-						/>
-						<path
-							fill="currentColor"
-							d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-						/>
-						<path
-							fill="currentColor"
-							d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-						/>
-					</svg>
-				{/if}
-				{googleLoading ? 'Creating account...' : 'Continue with Google'}
-			</button>
-		</div>
+					</FormField>
+				</div>
+			{/if}
 
-		<!-- Divider -->
-		<div class="relative mb-6">
-			<div class="absolute inset-0 flex items-center">
-				<div class="w-full border-t border-border"></div>
+			<!-- Google OAuth Button -->
+			<div class="mb-6">
+				<button
+					type="button"
+					onclick={handleGoogleSignUp}
+					disabled={googleLoading || loading}
+					class="w-full px-6 py-3 text-base flex items-center justify-center rounded-lg border border-border bg-card text-foreground shadow-ink hover:bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed pressable focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+				>
+					{#if !googleLoading}
+						<svg
+							class="w-5 h-5 mr-3"
+							viewBox="0 0 24 24"
+							aria-hidden="true"
+							focusable="false"
+						>
+							<path
+								fill="currentColor"
+								d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+							/>
+							<path
+								fill="currentColor"
+								d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+							/>
+							<path
+								fill="currentColor"
+								d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+							/>
+							<path
+								fill="currentColor"
+								d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+							/>
+						</svg>
+					{/if}
+					{googleLoading ? 'Creating account...' : 'Continue with Google'}
+				</button>
 			</div>
-			<div class="relative flex justify-center text-sm">
-				<span class="px-2 bg-card text-muted-foreground">Or create account with email</span>
-			</div>
-		</div>
 
-		{#if !success}
+			<!-- Divider -->
+			<div class="relative mb-6">
+				<div class="absolute inset-0 flex items-center">
+					<div class="w-full border-t border-border"></div>
+				</div>
+				<div class="relative flex justify-center text-sm">
+					<span class="px-2 bg-card text-muted-foreground"
+						>Or create account with email</span
+					>
+				</div>
+			</div>
+
 			<form id="email-signup" method="POST" onsubmit={handleSubmit} class="space-y-6">
+				<!-- Continuing is the acceptance; the line under the buttons says so. -->
+				<input type="hidden" name="legalAccepted" value="yes" />
 				<input type="hidden" name="termsVersion" value={CURRENT_POLICY_VERSIONS.terms} />
 				<input
 					type="hidden"
@@ -737,26 +737,18 @@
 					</Button>
 				</div>
 			</form>
-		{:else}
-			<!-- Success message -->
-			<div
-				class="rounded-lg border border-accent/50 bg-accent/10 text-foreground px-4 py-3 tx tx-bloom tx-weak"
-				role="status"
-				aria-live="polite"
-			>
-				<h2 class="font-semibold mb-2 text-accent">Check your email!</h2>
-				<p>{successMessage}</p>
-			</div>
 
-			<div class="mt-4 text-center">
-				<a href={`/auth/login${redirectQuery}`}>
-					<Button variant="secondary" fullWidth={true} size="lg">Go to Sign In</Button>
-				</a>
-			</div>
-		{/if}
-
-		<!-- Sign in link -->
-		{#if !success}
+			<p class="mt-5 text-center text-xs text-muted-foreground">
+				By continuing, you agree to the
+				<a class="font-medium text-accent underline underline-offset-2" href="/terms"
+					>Terms of Use</a
+				>
+				and acknowledge the
+				<a class="font-medium text-accent underline underline-offset-2" href="/privacy"
+					>Privacy Policy</a
+				>.
+			</p>
+			<!-- Sign in link -->
 			<div class="mt-6 text-center">
 				<p class="text-sm text-muted-foreground">
 					Already have an account?

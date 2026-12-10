@@ -21,7 +21,10 @@ function at(path: string) {
 }
 
 describe('TrackingPreferences first-visit bar', () => {
-	beforeEach(() => localStorage.clear());
+	beforeEach(() => {
+		localStorage.clear();
+		sessionStorage.clear();
+	});
 	afterEach(() => cleanup());
 
 	it('shows on Today when no choice has been made', () => {
@@ -30,7 +33,7 @@ describe('TrackingPreferences first-visit bar', () => {
 		expect(screen.getByRole('button', { name: 'Necessary only' })).toBeInTheDocument();
 	});
 
-	it.each(['/auth/register', '/auth/login', '/onboarding'])(
+	it.each(['/auth/register', '/auth/login', '/onboarding', '/invites/abc', '/join/abc'])(
 		'waits on %s so it cannot cover the sign-up buttons',
 		(path) => {
 			at(path);
@@ -39,6 +42,15 @@ describe('TrackingPreferences first-visit bar', () => {
 			expect(document.documentElement.style.getPropertyValue('--consent-bar-space')).toBe('');
 		}
 	);
+
+	it('stays away for the rest of a visit that came through an invite', () => {
+		at('/invites/abc');
+		const first = render(TrackingPreferences);
+		first.unmount();
+		at('/?open=project:p1&joined=1');
+		render(TrackingPreferences);
+		expect(screen.queryByRole('button', { name: 'Necessary only' })).toBeNull();
+	});
 
 	it('still opens the full panel there when someone asks for it', async () => {
 		at('/auth/register');

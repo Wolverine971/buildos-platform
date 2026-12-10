@@ -117,12 +117,13 @@ export function buildProjectInviteEmail(input: ProjectInviteEmailInput): EmailPa
 		heading(`${inviter} invited you to ${project}`),
 		description ? quote('About this project', description) : '',
 		paragraph(role),
-		paragraph(agents, { muted: true, size: 14 }),
+		// The button comes right after the role; the AI note is for later (2026-12-09).
 		button(`Join ${project}`, input.inviteUrl),
 		paragraph(
 			'New to BuildOS? You can make an account from the invite page, then you land right in the project.',
 			{ muted: true, size: 13 }
 		),
+		paragraph(agents, { muted: true, size: 13 }),
 		fallbackLink(input.inviteUrl),
 		paragraph(expiry, { muted: true, size: 12 })
 	]);
@@ -131,9 +132,9 @@ export function buildProjectInviteEmail(input: ProjectInviteEmailInput): EmailPa
 		`${inviter} invited you to ${project} on BuildOS.`,
 		description ? `About this project: ${description}` : null,
 		role,
-		agents,
 		`Join ${project}: ${input.inviteUrl}`,
 		'New to BuildOS? You can make an account from the invite page, then you land right in the project.',
+		agents,
 		expiry
 	]
 		.filter(Boolean)

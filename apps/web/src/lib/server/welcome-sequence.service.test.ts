@@ -23,6 +23,8 @@ interface MockState {
 	actorId?: string;
 	fallbackActorId?: string;
 	projectsByActorId?: Record<string, Array<Record<string, any>>>;
+	/** Projects someone else created that this actor is a member of (onto_project_members). */
+	joinedMembershipsByActorId?: Record<string, Array<Record<string, any>>>;
 	briefPreferencesByUserId?: Record<string, Record<string, any>>;
 	notificationPreferencesByUserId?: Record<string, Record<string, any>>;
 	smsPreferencesByUserId?: Record<string, Record<string, any>>;
@@ -208,6 +210,11 @@ class QueryBuilderMock implements PromiseLike<any> {
 				count: rows.length,
 				error: null
 			};
+		}
+
+		if (this.table === 'onto_project_members' && this.getFilterValue('eq', 'actor_id')) {
+			const actorId = this.getFilterValue('eq', 'actor_id');
+			return { data: this.state.joinedMembershipsByActorId?.[actorId] ?? [], error: null };
 		}
 
 		if (this.table === 'user_brief_preferences') {
@@ -1648,6 +1655,57 @@ describe('WelcomeSequenceService backlog guard', () => {
 			next_step_number: 2
 		});
 		expect(state.welcomeRows['user-1']?.email_1_sent_at).toBe('2026-03-01T11:00:00.000Z');
+	});
+
+	it('sends no day 0 email to someone who only joined a project, then catches them up on day 1', async () => {
+		const state: MockState = {
+			users: { 'user-1': createUser('2026-03-01T10:00:00.000Z') },
+			welcomeRows: { 'user-1': createSequenceRow('user-1') },
+			updates: [],
+			failRpc: false,
+			actorId: 'actor-1',
+			joinedMembershipsByActorId: {
+				'actor-1': [
+					{
+						created_at: '2026-03-01T10:05:00.000Z',
+						agent_access: null,
+						onto_projects: {
+							id: 'project-cadre',
+							name: 'The Cadre',
+							created_by: 'actor-owner',
+							deleted_at: null
+						}
+					}
+				]
+			}
+		};
+
+		const { WelcomeSequenceService } = await import('./welcome-sequence.service');
+		const service = new WelcomeSequenceService(createMockSupabase(state) as any);
+		const dayZero = await service.processDueSequences({
+			now: new Date('2026-03-01T11:00:00.000Z')
+		});
+
+		expect(dayZero).toMatchObject({ sent: 0, skipped: 1 });
+		expect(sendEmailMock).not.toHaveBeenCalled();
+		expect(state.emailSequenceEnrollments?.['sequence-1:user-1']).toMatchObject({
+			status: 'active',
+			next_step_number: 2
+		});
+		expect(state.welcomeRows['user-1']?.email_1_skipped_at).toBe('2026-03-01T11:00:00.000Z');
+
+		const enrollment = state.emailSequenceEnrollments?.['sequence-1:user-1'];
+		if (enrollment) enrollment.next_send_at = '2026-03-02T10:00:00.000Z';
+		const dayOne = await service.processDueSequences({
+			now: new Date('2026-03-02T14:00:00.000Z')
+		});
+
+		expect(dayOne).toMatchObject({ sent: 1 });
+		expect(sendEmailMock).toHaveBeenCalledTimes(1);
+		expect(sendEmailMock.mock.calls[0]?.[0]).toMatchObject({
+			subject: 'Let your AI catch you up on The Cadre',
+			metadata: expect.objectContaining({ sequence_step: 'email_2', branch_key: 'joined_project' })
+		});
 	});
 
 	it('re-checks the person before each email: no repeat topics, nothing they already have', async () => {

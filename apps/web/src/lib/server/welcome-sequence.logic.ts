@@ -1,5 +1,4 @@
 // apps/web/src/lib/server/welcome-sequence.logic.ts
-import type { ArtAgent } from './email-art/email-art-links';
 export const WELCOME_SEQUENCE_VERSION = '2026-12-05';
 export const WELCOME_SEQUENCE_STEPS = [
 	'email_1',
@@ -31,10 +30,6 @@ export interface WelcomeSequenceProductState {
 	/** The latest project they joined but did not create (an invite or invite link). */
 	joinedProjectId: string | null;
 	joinedProjectName: string | null;
-	/** Who invited them (the joined project's owner), for the day-0 picture. */
-	joinedOwnerName?: string | null;
-	/** The AI apps the owner has connected, newest first (up to 3). */
-	joinedOwnerApps?: ArtAgent[];
 	emailDailyBriefEnabled: boolean;
 	smsChannelEnabled: boolean;
 	calendarConnected: boolean;
@@ -62,7 +57,8 @@ export const WELCOME_TOPICS = [
 	'invite_people',
 	'daily_brief',
 	'calendar',
-	'check_in'
+	'check_in',
+	'joined_check_in'
 ] as const;
 export type WelcomeTopic = (typeof WELCOME_TOPICS)[number];
 
@@ -211,6 +207,35 @@ export function joinedOnly(state: WelcomeSequenceProductState): boolean {
 }
 
 /**
+ * Days the joined-only thread stays quiet. Day 0: the invite email and the welcome screen already
+ * say hello. Day 3: day 1 already asked them to connect their AI.
+ */
+export const JOINED_THREAD_QUIET_STEPS: readonly WelcomeSequenceStep[] = ['email_1', 'email_3'];
+
+/**
+ * The shorter thread for someone who joined another person's project and has none of their own:
+ * day 1 "Let your AI catch you up", day 6 the daily brief, day 9 "How's <project> going?".
+ */
+function pickJoinedOnlyTopic(
+	step: WelcomeSequenceStep,
+	state: WelcomeSequenceProductState,
+	fresh: (topic: WelcomeTopic) => boolean
+): WelcomeTopic | null {
+	switch (step) {
+		case 'email_2':
+			return !state.agentConnected && fresh('connect_agent') ? 'joined_project' : null;
+		case 'email_4':
+			return !state.emailDailyBriefEnabled && !state.smsChannelEnabled && fresh('daily_brief')
+				? 'daily_brief'
+				: null;
+		case 'email_5':
+			return fresh('joined_check_in') && fresh('check_in') ? 'joined_check_in' : null;
+		default:
+			return null;
+	}
+}
+
+/**
  * The topic a sent email covered, for emails sent before the thread existed too. Older branch
  * keys map onto the topic they asked about, so nobody is asked the same thing twice.
  */
@@ -264,16 +289,13 @@ export function pickWelcomeTopic(
 	const sent = new Set(state.topicsSent ?? []);
 	const fresh = (topic: WelcomeTopic) => !sent.has(topic);
 	const hasProject = state.projectCount > 0;
-	const joined = joinedOnly(state);
 
-	// Invited friends: the first two emails are about the project they joined.
-	if (joined && step === 'email_1') return 'joined_project';
-	if (joined && step === 'email_2' && !state.agentConnected && fresh('connect_agent')) {
-		return 'joined_project';
-	}
+	// Invited in with nothing of their own: the shorter joined-only thread. Once they start a
+	// project of their own, the regular ladder below takes over.
+	if (joinedOnly(state)) return pickJoinedOnlyTopic(step, state, fresh);
 
 	const ladder: [WelcomeTopic, boolean][] = [
-		['start_project', !hasProject && !joined],
+		['start_project', !hasProject],
 		['connect_agent', !state.agentConnected],
 		// "What changed?" needs a few days of history and a project that has gone quiet.
 		[
@@ -281,10 +303,7 @@ export function pickWelcomeTopic(
 			hasProject && step !== 'email_1' && step !== 'email_2' && projectIsQuiet(state, now)
 		],
 		['invite_people', hasProject && !state.hasInvitedSomeone],
-		[
-			'daily_brief',
-			(hasProject || joined) && !state.emailDailyBriefEnabled && !state.smsChannelEnabled
-		],
+		['daily_brief', hasProject && !state.emailDailyBriefEnabled && !state.smsChannelEnabled],
 		['calendar', hasProject && !state.calendarConnected],
 		// The last email is a personal note asking them to reply.
 		['check_in', step === 'email_5']
@@ -319,9 +338,15 @@ export function determineNextWelcomeAction(
 		}
 
 		const topic = pickWelcomeTopic(step, state, now);
-		return topic
-			? { action: 'send', step, branchKey: topic, reason: `topic_${topic}` }
-			: { action: 'skip', step, reason: 'nothing_new_to_suggest' };
+		if (topic) return { action: 'send', step, branchKey: topic, reason: `topic_${topic}` };
+		return {
+			action: 'skip',
+			step,
+			reason:
+				joinedOnly(state) && JOINED_THREAD_QUIET_STEPS.includes(step)
+					? 'joined_thread_quiet_day'
+					: 'nothing_new_to_suggest'
+		};
 	}
 
 	return { action: 'complete', reason: 'all_steps_finalized' };

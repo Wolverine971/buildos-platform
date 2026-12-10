@@ -19,6 +19,8 @@
 	// already shows it. The URL carries only codes; the copy comes from a fixed table so a
 	// crafted link can't put its own words in a notice. Toasts are not mounted for signed-out
 	// visitors, so these render inline.
+	let { data } = $props();
+	let invite = $derived(data?.inviteContext ?? null);
 	const initialParams = new URL(page.url).searchParams;
 	const signedOut = initialParams.has('signed_out');
 
@@ -344,9 +346,17 @@
 			{signedOut ? 'You’re signed out' : 'Welcome back'}
 		</h1>
 		<p id="login-description" class="mt-2 text-sm text-muted-foreground sm:text-base">
-			{signedOut
-				? 'Sign back in whenever you’re ready.'
-				: 'Sign in to pick up where you left off.'}
+			{#if invite && !signedOut}
+				<span class="font-medium text-foreground"
+					>{invite.inviterName
+						? `${invite.inviterName} invited you to ${invite.projectName}.`
+						: `You’re invited to ${invite.projectName}.`} Sign in to join.</span
+				>
+			{:else}
+				{signedOut
+					? 'Sign back in whenever you’re ready.'
+					: 'Sign in to pick up where you left off.'}
+			{/if}
 		</p>
 	</div>
 

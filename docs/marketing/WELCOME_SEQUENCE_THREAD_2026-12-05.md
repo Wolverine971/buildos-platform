@@ -22,7 +22,21 @@ Checked in this order. The first one that fits, and was not already sent, wins.
 | 6 | Calendar | Has a project, no calendar connected | "Plan your project around your real week" | none |
 | 7 | Personal check-in | Only the last email (day 9) | "What are you working on, and is BuildOS helping? Reply." | none |
 
-Invited friends (in someone else's project, none of their own): day 0 is "You're in Spring Launch" with the invite picture. Day 1 is "connect your AI" for that project, unless their AI is already connected. After that they follow the table. Once they start their own project, the regular thread takes over.
+Invited friends (in someone else's project, none of their own) get the shorter joined-only thread below instead of this table. Once they start their own project, the regular thread takes over.
+
+## Joined-only thread (changed 2026-12-09)
+
+For someone who joined another person's project (for example Matt, invited by DJ into The Cadre) and has no project of their own. DJ's call: shorter, about the project they joined.
+
+| Day | Email | CTA |
+| --- | --- | --- |
+| 0 | None. The invite email and the welcome screen already cover it. Recorded as skipped, so the thread moves on. | |
+| 1 | "Let your AI catch you up on The Cadre" (skipped if their AI is already connected) | Connect your AI |
+| 3 | None. Day 1 already asked them to connect their AI. | |
+| 6 | "Want one email each morning with what's next?" (skipped if the brief is already on) | Turn on my daily brief |
+| 9 | "How's The Cadre going?" Quick question, reply if anything is confusing or you're stuck. | Open The Cadre |
+
+Code: `pickJoinedOnlyTopic` in `welcome-sequence.logic.ts`. Skips on days 0 and 3 are logged with reason `joined_thread_quiet_day`. The day 9 email has its own topic (`joined_check_in`), so an admin copy edit to the regular check-in does not change it.
 
 ## Examples
 
@@ -31,7 +45,7 @@ These five paths are checked by a test (`walks the five example people` in `welc
 - Signed up, never came back: day 0 start a project, day 1 connect your AI ("tell it to set up my project"), days 3 and 6 skipped, day 9 personal check-in. 3 emails.
 - Made 2 projects during setup, then went quiet: day 0 connect your AI, day 1 invite your people, day 3 what changed, day 6 daily brief, day 9 calendar.
 - Connected ChatGPT during setup and edits daily: day 0 invite your people, day 1 daily brief, day 3 calendar, day 6 skipped, day 9 check-in.
-- Invited friend: day 0 you're in, day 1 connect your AI to that project, day 3 daily brief, day 6 skipped, day 9 check-in.
+- Invited friend: day 0 skipped, day 1 let your AI catch you up, day 3 skipped, day 6 daily brief, day 9 "How's Spring Launch going?". 3 emails.
 - Fully set up and active (AI connected, someone invited, brief and calendar on, updating daily): days 0 to 6 skipped, day 9 personal check-in only.
 
 ## What it checks before every email

@@ -83,14 +83,56 @@
 	);
 	const prompt = $derived(
 		joined
-			? `Use BuildOS to open the ${projectName} project${projectUrl ? ` (${projectUrl})` : ''}. Catch me up: what it's about, what's happening now, what's next, and where I could help.`
+			? `Use BuildOS to open the “${projectName}” project${projectUrl ? ` (${projectUrl})` : ''}. Catch me up: what it's about, what's happening now, what's next, and where I could help.`
 			: "Use BuildOS to set up my first project. Ask me a few questions about what I'm working on, then create the project with tasks, a short plan, and a clear next step."
 	);
+
+	// Real BuildOS screens (the homepage tour's captures, sample data) with the spot ringed, so
+	// each card shows where the thing lives instead of only naming it (2026-12-09).
+	type Spot = { left: number; top: number; width: number; height: number };
+	type Picture = { src: string; phone?: string; alt: string; spot?: Spot };
+	const pictures = {
+		team: {
+			src: '/home/tour/project-light.webp',
+			phone: '/home/tour/project-phone-light.webp',
+			alt: 'A shared project with its Team box: who is in it and what each person changed',
+			spot: { left: 4, top: 49, width: 36, height: 44 }
+		},
+		work: {
+			src: '/home/tour/changed-light.webp',
+			phone: '/home/tour/changed-phone-light.webp',
+			alt: 'The Structure tab: the project’s tasks on a board',
+			spot: { left: 13.5, top: 31.5, width: 10, height: 7 }
+		},
+		ask: {
+			src: '/home/tour/ask-light.webp',
+			phone: '/home/tour/ask-phone-light.webp',
+			alt: 'The project chat answering “What’s going on?” with what changed',
+			spot: { left: 20, top: 84, width: 60, height: 13 }
+		},
+		brief: {
+			src: '/home/daily-brief-light.webp',
+			phone: '/home/daily-brief-phone-light.webp',
+			alt: 'A morning brief listing what matters today'
+		},
+		today: {
+			src: '/home/tour/today-light.webp',
+			phone: '/home/tour/today-phone-light.webp',
+			alt: 'BuildOS home with today’s list and your projects'
+		},
+		ai: {
+			src: '/home/chatgpt-web.webp',
+			phone: '/home/chatgpt-web-phone.webp',
+			alt: 'ChatGPT calling BuildOS to catch someone up on a project',
+			spot: { left: 13, top: 35.5, width: 31, height: 8.5 }
+		}
+	} satisfies Record<string, Picture>;
 
 	const slides = $derived([
 		joined
 			? {
 					icon: FolderOpen,
+					picture: pictures.team as Picture,
 					title: `${projectName} is a shared project`,
 					body: `${owner} and everyone they invite see the same tasks, docs and next steps. ${
 						joined.role === 'viewer'
@@ -100,26 +142,30 @@
 				}
 			: {
 					icon: MessageSquare,
+					picture: pictures.today as Picture,
 					title: 'Say what’s on your mind',
 					body: 'Type or talk through what you’re working on. Messy is fine. BuildOS turns it into a project.'
 				},
 		{
 			icon: ListChecks,
+			picture: pictures.work as Picture,
 			title: 'A project holds the work',
-			body: 'Tasks, docs, goals and plans live in one place, with a clear next step at the top.'
+			body: 'Tasks, docs, goals and plans live in one place. The Structure tab shows them all, with a clear next step at the top.'
 		},
 		joined
 			? {
 					icon: MessageSquare,
+					picture: pictures.ask as Picture,
 					title: 'Ask the project anything',
 					// Viewers can read and ask, not add work.
 					body:
 						joined.role === 'viewer'
-							? 'Open the project’s chat and ask what’s going on or what’s next.'
-							: 'Open the project’s chat to ask what’s going on, or add work by just saying it.'
+							? 'Click the BuildOS brain button at the top of the project to open its chat, then ask what’s going on or what’s next.'
+							: 'Click the BuildOS brain button at the top of the project to open its chat. Ask what’s going on, or add work by just saying it.'
 				}
 			: {
 					icon: Sun,
+					picture: pictures.brief as Picture,
 					title: 'Each day starts with a brief',
 					body: 'A short morning brief tells you what matters today across your projects.'
 				},
@@ -128,6 +174,7 @@
 			: [
 					{
 						icon: Bot,
+						picture: pictures.ai as Picture,
 						title: 'Your AI can work in it too',
 						body: joined
 							? `Connect ChatGPT, Claude or Codex and it can read ${projectName} and catch you up${viewer ? '' : ', add tasks and update docs'}. You choose which projects it sees.`
@@ -324,17 +371,41 @@
 			</div>
 		{:else}
 			{@const Icon = current.icon}
-			<div class="mx-auto mt-4 max-w-xl">
+			<div class="mx-auto mt-4 max-w-2xl">
 				<p class="text-sm text-muted-foreground">{slide + 1} of {slides.length}</p>
 				<div
-					class="mt-3 rounded-xl border border-border bg-card p-6 shadow-ink tx tx-frame tx-weak sm:p-8"
+					class="mt-3 overflow-hidden rounded-xl border border-border bg-card shadow-ink tx tx-frame tx-weak"
 					aria-live="polite"
 				>
-					<span class="door-icon"><Icon class="h-6 w-6" aria-hidden="true" /></span>
-					<h1 class="text-2xl font-semibold text-foreground sm:text-3xl">
-						{current.title}
-					</h1>
-					<p class="mt-3 text-lg text-muted-foreground">{current.body}</p>
+					{#if current.picture}
+						<div class="tour-shot">
+							<picture>
+								{#if current.picture.phone}
+									<source
+										media="(max-width: 639px)"
+										srcset={current.picture.phone}
+									/>
+								{/if}
+								<img src={current.picture.src} alt={current.picture.alt} />
+							</picture>
+							{#if current.picture.spot}
+								<span
+									class="tour-spot"
+									aria-hidden="true"
+									style="left:{current.picture.spot.left}%;top:{current.picture
+										.spot.top}%;width:{current.picture.spot
+										.width}%;height:{current.picture.spot.height}%"
+								></span>
+							{/if}
+						</div>
+					{/if}
+					<div class="p-6 sm:p-8">
+						<span class="door-icon"><Icon class="h-6 w-6" aria-hidden="true" /></span>
+						<h1 class="text-2xl font-semibold text-foreground sm:text-3xl">
+							{current.title}
+						</h1>
+						<p class="mt-3 text-lg text-muted-foreground">{current.body}</p>
+					</div>
 				</div>
 				<div class="mt-3 flex justify-center gap-2" aria-hidden="true">
 					{#each slides as item, index (item.title)}
@@ -383,6 +454,36 @@
 </div>
 
 <style>
+	/* A real screen, cropped to its top, with the spot to look at ringed in the accent. */
+	.tour-shot {
+		position: relative;
+		aspect-ratio: 16 / 10;
+		overflow: hidden;
+		border-bottom: 1px solid hsl(var(--border));
+		background: #fff;
+	}
+	.tour-shot img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: top;
+	}
+	.tour-spot {
+		position: absolute;
+		border: 3px solid hsl(var(--accent));
+		border-radius: 10px;
+		box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.18);
+	}
+	/* Phone pictures are framed differently, so the ring only shows on the wide picture. */
+	@media (max-width: 639px) {
+		.tour-shot {
+			aspect-ratio: 4 / 5;
+		}
+		.tour-spot {
+			display: none;
+		}
+	}
 	.door {
 		display: flex;
 		flex-direction: column;
