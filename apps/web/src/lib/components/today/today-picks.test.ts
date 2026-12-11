@@ -97,6 +97,30 @@ describe('pickTodayFocus', () => {
 		]);
 	});
 
+	it("never says 'You added this' about a teammate's task", () => {
+		const picks = pickTodayFocus({
+			tasks: [
+				task('teammates-new', {
+					bucket: 'new',
+					created_by_you: false,
+					added_by_someone_else: true
+				}),
+				task('teammates-started', {
+					bucket: 'in_progress',
+					created_by_you: false,
+					added_by_someone_else: true
+				})
+			],
+			waiting: [],
+			doneIds: new Set(),
+			weekdayOf
+		});
+		expect(picks.map((pick) => [pick.key, pick.kind, pick.why])).toEqual([
+			['task:teammates-new', 'new', 'New in the last few days.'],
+			['task:teammates-started', 'progress', 'Already in progress.']
+		]);
+	});
+
 	it('uses the linked task for a waiting ask and never shows that task twice', () => {
 		const linked = task('linked', { due_in_days: 5, project_id: 'x' });
 		const picks = pickTodayFocus({

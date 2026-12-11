@@ -224,7 +224,14 @@ export interface OntoProjectWithRelations {
 	isShared: boolean;
 	activityLogs: ProjectActivityEntry[];
 	startHere: ProjectStartHereContext | null;
+	/** Every task in the project: context for what changed and how the project stands. */
 	tasks: OntoTask[];
+	/**
+	 * Set only for a project someone else owns, once the assignee read worked: the
+	 * tasks that are the reader's to do (assigned to them, or theirs and unassigned).
+	 * Absent means every task in `tasks` is the reader's. See readerTaskScope.ts.
+	 */
+	readerTasks?: OntoTask[];
 	goals: OntoGoal[];
 	plans: OntoPlan[];
 	milestones: OntoMilestone[];
@@ -545,6 +552,12 @@ export interface ProjectBriefData {
 	openTaskCount: number;
 	blockedTasks: OntoTask[];
 	unblockingTasks: OntoTask[];
+	/**
+	 * True when someone else owns the project and the today / overdue / this week /
+	 * upcoming / blocked / unblocking lists hold only the reader's tasks. The recent
+	 * lists and `openTaskCount` still cover the whole project.
+	 */
+	tasksScopedToReader?: boolean;
 	// Strategic task splits per PROJECT_CONTEXT_ENRICHMENT_SPEC.md
 	recentlyUpdatedTasks: OntoTask[]; // Updated in last 7 days, ordered by updated_at desc
 	upcomingTasks: OntoTask[]; // Due/start in next 7 days (deduplicated from recent)

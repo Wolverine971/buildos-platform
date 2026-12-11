@@ -174,28 +174,30 @@ function isWithinDay(value: string | null, dayStartMs: number, dayEndMs: number)
 }
 
 /**
- * In a project someone else owns, a task assigned only to other people is theirs to do, so it
- * stays out of this person's Today (an invited editor saw "Phil: review the deck" as their
- * Start here, 2026-12-09). Unassigned tasks and tasks assigned to them stay. Owners still see
- * everything in their own projects. If the assignee read fails, nothing is hidden.
+ * What counts as this person's to-do. In their own projects, every task. In a project someone
+ * else owns, only tasks assigned to them, or ones they added that nobody else holds: the rest is
+ * the owner's work (an invited editor saw the owner's Speed Hunt jobs as their Start here,
+ * 2026-12-09). If the assignee read fails, nothing is hidden.
  */
-async function withoutOthersTasks<T extends { id: string; project_id: string }>(
+async function onlyTasksMineToDo<
+	T extends { id: string; project_id: string; created_by?: string | null }
+>(
 	supabase: TypedSupabaseClient,
 	tasks: T[],
 	projectById: Map<string, OntologyProjectSummary>,
 	actorId: string
 ): Promise<T[]> {
-	const notMine = tasks.filter((task) => {
+	const inOthersProjects = tasks.filter((task) => {
 		const owner = projectById.get(task.project_id)?.owner_actor_id;
 		return Boolean(owner) && owner !== actorId;
 	});
-	if (notMine.length === 0) return tasks;
+	if (inOthersProjects.length === 0) return tasks;
 	const { data, error } = await (supabase as any)
 		.from('onto_task_assignees')
 		.select('task_id, assignee_actor_id')
 		.in(
 			'task_id',
-			notMine.map((task) => task.id)
+			inOthersProjects.map((task) => task.id)
 		);
 	if (error) {
 		console.error('[TodayFeed] Failed to load task assignees:', error);
@@ -208,10 +210,11 @@ async function withoutOthersTasks<T extends { id: string; project_id: string }>(
 		assignees.set(row.task_id, set);
 	}
 	const hidden = new Set(
-		notMine
+		inOthersProjects
 			.filter((task) => {
 				const set = assignees.get(task.id);
-				return set !== undefined && set.size > 0 && !set.has(actorId);
+				if (set && set.size > 0) return !set.has(actorId);
+				return task.created_by !== actorId;
 			})
 			.map((task) => task.id)
 	);
@@ -304,7 +307,7 @@ export async function getTodayFeed({
 		const { data, error } = await supabase
 			.from('onto_tasks')
 			.select(
-				'id, project_id, title, description, state_key, due_at, start_at, priority, updated_at, created_at'
+				'id, project_id, title, description, state_key, due_at, start_at, priority, updated_at, created_at, created_by'
 			)
 			.in('project_id', projectIds)
 			.is('deleted_at', null)
@@ -325,25 +328,56 @@ export async function getTodayFeed({
 			return { data: [], failed: true };
 		}
 		return {
-			data: await withoutOthersTasks(supabase, data ?? [], projectById, actorId),
+			data: await onlyTasksMineToDo(supabase, data ?? [], projectById, actorId),
 			failed: false
 		};
 	});
 
 	const overduePromise = measure('today.overdue_count', async () => {
 		if (projectIds.length === 0) return { data: 0, failed: false };
-		const { count, error } = await supabase
-			.from('onto_tasks')
-			.select('id', { count: 'exact', head: true })
-			.in('project_id', projectIds)
-			.is('deleted_at', null)
-			.in('state_key', [...ACTIVE_TASK_STATES])
-			.lt('due_at', dayStartIso);
-		if (error) {
-			console.error('[TodayFeed] Failed to count overdue tasks:', error);
+		// Own projects are counted in the database; in other people's projects only overdue
+		// tasks that are this person's to-do count (see onlyTasksMineToDo).
+		const ownIds = projectIds.filter((id) => {
+			const owner = projectById.get(id)?.owner_actor_id;
+			return !owner || owner === actorId;
+		});
+		const othersIds = projectIds.filter((id) => !ownIds.includes(id));
+		const [own, others] = await Promise.all([
+			ownIds.length === 0
+				? Promise.resolve({ count: 0, error: null })
+				: supabase
+						.from('onto_tasks')
+						.select('id', { count: 'exact', head: true })
+						.in('project_id', ownIds)
+						.is('deleted_at', null)
+						.in('state_key', [...ACTIVE_TASK_STATES])
+						.lt('due_at', dayStartIso),
+			othersIds.length === 0
+				? Promise.resolve({ data: [], error: null })
+				: supabase
+						.from('onto_tasks')
+						.select('id, project_id, created_by')
+						.in('project_id', othersIds)
+						.is('deleted_at', null)
+						.in('state_key', [...ACTIVE_TASK_STATES])
+						.lt('due_at', dayStartIso)
+						.limit(TASK_FETCH_LIMIT)
+		]);
+		if (own.error || others.error) {
+			console.error('[TodayFeed] Failed to count overdue tasks:', own.error ?? others.error);
 			return { data: 0, failed: true };
 		}
-		return { data: count ?? 0, failed: false };
+		const mine = await onlyTasksMineToDo(
+			supabase,
+			(others.data ?? []) as Array<{
+				id: string;
+				project_id: string;
+				created_by: string | null;
+			}>,
+			projectById,
+			actorId
+		);
+		return { data: (own.count ?? 0) + mine.length, failed: false };
 	});
 
 	const dayStartMs = dayStart.getTime();
@@ -412,7 +446,11 @@ export async function getTodayFeed({
 		...task,
 		project_name: project.name,
 		bucket,
-		created_by_you: !agentMadeIds.has(task.id),
+		// Only "you" when this person's actor added it; a teammate's task isn't "You added this".
+		created_by_you:
+			!agentMadeIds.has(task.id) && (!task.created_by || task.created_by === actorId),
+		added_by_someone_else:
+			!agentMadeIds.has(task.id) && Boolean(task.created_by) && task.created_by !== actorId,
 		due_in_days: dueInDays(task.due_at, date, timezone)
 	}));
 

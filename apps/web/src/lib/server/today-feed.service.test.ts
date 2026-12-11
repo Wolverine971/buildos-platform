@@ -179,13 +179,14 @@ describe('getTodayFeed', () => {
 		expect(feed.degradedSections).toEqual([]);
 	});
 
-	it('leaves out tasks assigned only to other people in a project someone else owns', async () => {
+	it('in a project someone else owns, keeps only tasks assigned to you or added by you', async () => {
 		ontologyMocks.fetchProjectSummaries.mockResolvedValue([
 			{ ...project('cadre', 'active'), owner_actor_id: 'actor-owner', is_shared: true }
 		]);
-		const task = (id: string) => ({
+		const task = (id: string, created_by = 'actor-owner') => ({
 			id,
 			project_id: 'cadre',
+			created_by,
 			title: id,
 			description: null,
 			state_key: 'todo',
@@ -195,7 +196,13 @@ describe('getTodayFeed', () => {
 			updated_at: '2026-07-15T10:00:00.000Z'
 		});
 		const taskQuery = makeQuery({
-			data: [task('phils-task'), task('mine'), task('nobodys'), task('shared-with-me')]
+			data: [
+				task('phils-task'),
+				task('mine'),
+				task('owners-unassigned'),
+				task('added-by-me', 'actor-1'),
+				task('shared-with-me')
+			]
 		});
 		const assigneeQuery = makeQuery({
 			data: [
@@ -205,7 +212,12 @@ describe('getTodayFeed', () => {
 				{ task_id: 'shared-with-me', assignee_actor_id: 'actor-1' }
 			]
 		});
-		const overdueQuery = makeQuery({ count: 0 });
+		const overdueQuery = makeQuery({
+			data: [
+				{ id: 'owners-late', project_id: 'cadre', created_by: 'actor-owner' },
+				{ id: 'my-late', project_id: 'cadre', created_by: 'actor-1' }
+			]
+		});
 		const from = vi.fn((table: string) =>
 			table === 'onto_task_assignees'
 				? assigneeQuery
@@ -218,7 +230,23 @@ describe('getTodayFeed', () => {
 			userId: 'user-1',
 			timezone: 'UTC'
 		});
-		expect(feed.tasks.map((t) => t.id).sort()).toEqual(['mine', 'nobodys', 'shared-with-me']);
+		expect(feed.tasks.map((t) => t.id).sort()).toEqual([
+			'added-by-me',
+			'mine',
+			'shared-with-me'
+		]);
+		// A teammate's task is never "You added this".
+		const byId = new Map(feed.tasks.map((t) => [t.id, t]));
+		expect(byId.get('mine')).toMatchObject({
+			created_by_you: false,
+			added_by_someone_else: true
+		});
+		expect(byId.get('added-by-me')).toMatchObject({
+			created_by_you: true,
+			added_by_someone_else: false
+		});
+		// Only overdue work that is yours counts toward Today's overdue alert.
+		expect(feed.overdueCount).toBe(1);
 	});
 
 	it('reads two weeks of events once: today keeps its slice, the strip gets the rest', async () => {

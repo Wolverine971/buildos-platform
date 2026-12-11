@@ -17,6 +17,7 @@ import type { TypedSupabaseClient } from '@buildos/supabase-client';
 import { DEEPSEEK_V4_FLASH_MODEL, XIAOMI_MIMO_V26_FLASH_MODEL } from '@buildos/smart-llm';
 import { SmartLLMService } from '../../lib/services/smart-llm-service.js';
 import { buildProjectAccessFilter } from './ontologyBriefDataLoader.js';
+import { scopeTasksToReader } from './readerTaskScope.js';
 
 export const TODAY_WAITING_MODELS = [DEEPSEEK_V4_FLASH_MODEL, XIAOMI_MIMO_V26_FLASH_MODEL] as const;
 export const TODAY_WAITING_MAX_ITEMS = 12;
@@ -60,6 +61,7 @@ export interface WaitingTaskInput {
 	due_at: string | null;
 	updated_at: string | null;
 	created_at: string | null;
+	created_by?: string | null;
 }
 
 export interface WaitingExistingItem {
@@ -180,7 +182,7 @@ export async function loadTodayWaitingInputs(
 
 	const { data: projectRows, error: projectError } = await supabase
 		.from('onto_projects')
-		.select('id, name, next_step_short, next_step_long, updated_at')
+		.select('id, name, next_step_short, next_step_long, updated_at, created_by')
 		.or(
 			buildProjectAccessFilter({
 				actorId,
@@ -194,13 +196,20 @@ export async function loadTodayWaitingInputs(
 		.order('updated_at', { ascending: false })
 		.limit(MAX_PROJECTS);
 	if (projectError) throw new Error(`Failed to load projects: ${projectError.message}`);
-	const projects = (projectRows ?? []) as WaitingProjectInput[];
+	const projectsWithOwner = (projectRows ?? []) as Array<
+		WaitingProjectInput & { created_by: string | null }
+	>;
+	const projects: WaitingProjectInput[] = projectsWithOwner.map(
+		({ created_by: _createdBy, ...project }) => project
+	);
 
 	let tasks: WaitingTaskInput[] = [];
 	if (projects.length > 0) {
 		const { data: taskRows, error: taskError } = await supabase
 			.from('onto_tasks')
-			.select('id, project_id, title, description, state_key, due_at, updated_at, created_at')
+			.select(
+				'id, project_id, title, description, state_key, due_at, updated_at, created_at, created_by'
+			)
 			.in(
 				'project_id',
 				projects.map((project) => project.id)
@@ -211,7 +220,16 @@ export async function loadTodayWaitingInputs(
 			.order('updated_at', { ascending: false })
 			.limit(TASK_FETCH_LIMIT);
 		if (taskError) throw new Error(`Failed to load tasks: ${taskError.message}`);
-		tasks = selectWaitingTasks((taskRows ?? []) as WaitingTaskInput[], now);
+		// "Waiting on you" reads only the person's own to-dos: in a project someone else
+		// owns, that is tasks assigned to them, or theirs and unassigned.
+		const { tasks: readerTasks } = await scopeTasksToReader({
+			supabase,
+			tasks: (taskRows ?? []) as WaitingTaskInput[],
+			projects: projectsWithOwner,
+			reader: { actorId, userId },
+			logLabel: '[TodayWaitingItems]'
+		});
+		tasks = selectWaitingTasks(readerTasks, now);
 	}
 
 	const { data: existingRows, error: existingError } = await supabase

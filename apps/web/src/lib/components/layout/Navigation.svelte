@@ -219,8 +219,14 @@
 		'transition-[color,background-color,border-color,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none';
 
 	const needsOnboarding = $derived(user && (!completedOnboarding || onboardingProgress < 100));
-	// The setup button and its % chip stay off invite pages, where the one job is Accept.
-	const showSetupNudge = $derived(needsOnboarding && !invitePagePath(currentPath));
+	// The setup button and its % chip stay off invite pages, where the one job is Accept, and off
+	// the "You're in <project>" welcome, where a spinning "Setting up" linked to the same page.
+	const joinedWelcome = $derived(
+		currentPath === '/onboarding' && page.url.searchParams.has('joined')
+	);
+	const showSetupNudge = $derived(
+		needsOnboarding && !invitePagePath(currentPath) && !joinedWelcome
+	);
 	const onboardingUrgent = $derived(user && onboardingProgress < 50);
 	const isOnOnboarding = $derived(currentPath === '/onboarding');
 	const userName = $derived(user?.name || user?.email || '');

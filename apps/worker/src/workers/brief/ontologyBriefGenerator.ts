@@ -782,7 +782,9 @@ export async function generateOntologyProjectBrief(
 				llmNextStepShort === sanitizeNextStepShort(project.project.next_step_short) &&
 				llmNextStepLong === sanitizeNextStepLong(project.project.next_step_long);
 
-			if (llmNextStepShort && !nextStepKept) {
+			// In a project someone else owns, the write-up sees only the reader's tasks,
+			// so it must not rewrite the project's shared next step from that slice.
+			if (llmNextStepShort && !nextStepKept && !project.tasksScopedToReader) {
 				const now = new Date().toISOString();
 				const { data: persistedProject, error: nextStepError } = await supabase
 					.from('onto_projects')

@@ -141,6 +141,7 @@
 	} from './workspace-data';
 	import ProjectProgressOverview from '$lib/components/project/ProjectProgressOverview.svelte';
 	import ProjectTeamSection from '$lib/components/project/ProjectTeamSection.svelte';
+	import ProjectForYou from '$lib/components/project/ProjectForYou.svelte';
 	import ScheduledJobsList from '$lib/components/agent/ScheduledJobsList.svelte';
 	import ProjectStatusPill from '$lib/components/project/ProjectStatusPill.svelte';
 	import ProjectCalendarButton from '$lib/components/project/ProjectCalendarButton.svelte';
@@ -1873,11 +1874,13 @@
 								/>
 							{/key}
 						</ErrorBoundary>
+						<!-- Setting up the calendar is the owner's job; everyone opens it once it exists.
+						     (An invited editor's biggest button was "Create project calendar", 2026-12-09.) -->
 						<ProjectCalendarButton
 							projectId={project.id}
 							refreshKey={calendarRefreshKey}
 							bind:calendar={projectCalendar}
-							{canEdit}
+							canEdit={access.canAdmin}
 							onOpen={() => optionsMenu?.openCalendar()}
 							onCreate={() => optionsMenu?.openCalendarSetup()}
 						/>
@@ -2298,6 +2301,26 @@
 											onTalk={canEdit ? openProjectChat : undefined}
 										/>
 									{:else}
+										{#if !access.isOwner}
+											<!-- In someone else's project, first say what is yours to do. -->
+											<ErrorBoundary
+												area="project-for-you"
+												context={{ projectId: project.id }}
+											>
+												<ProjectForYou
+													projectId={project.id}
+													onOpenTask={(taskId) =>
+														openEntity('task', taskId)}
+													onOpenStartHere={contextDocument?.id
+														? () =>
+																openStartHereFromMemory(
+																	contextDocument!.id
+																)
+														: undefined}
+												/>
+											</ErrorBoundary>
+										{/if}
+
 										<!-- People before tasks: who's here, what their agents did, comments. -->
 										<ErrorBoundary
 											area="project-team"
@@ -2387,10 +2410,10 @@
 														{canEdit}
 														onOpenStartHere={openStartHereFromMemory}
 														onUpdateProject={openMemoryUpdateChat}
-														onCreateStartHere={[
-															'planning',
-															'active'
-														].includes(project.state_key)
+														onCreateStartHere={access.canAdmin &&
+														['planning', 'active'].includes(
+															project.state_key
+														)
 															? createStartHere
 															: undefined}
 														onShown={handleMemorySnapshotShown}

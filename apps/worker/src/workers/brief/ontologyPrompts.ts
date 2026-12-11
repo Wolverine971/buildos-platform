@@ -666,7 +666,10 @@ ${holidays && holidays.length > 0 ? `Holidays: ${holidays.join(', ')}\n` : ''}
 		for (const project of [...briefData.projects]
 			.sort(compareProjectsForPromptInclusion)
 			.slice(0, 5)) {
-			prompt += `- **${project.project.name}**: ${project.todaysTasks.length} today`;
+			const scope = project.tasksScopedToReader
+				? " (owned by someone else; today, overdue, upcoming and blocked count only the user's own tasks)"
+				: '';
+			prompt += `- **${project.project.name}**${scope}: ${project.todaysTasks.length} today`;
 			if (project.overdueTasks.length > 0) {
 				prompt += `, ${project.overdueTasks.length} overdue`;
 			}
@@ -767,6 +770,11 @@ ${fingerprint ? '' : `Date: ${date}\n`}Timezone: ${timezone}
 - Type: ${project.project.type_key}
 ${project.project.description ? `- Description: ${project.project.description}` : ''}
 `;
+
+	if (project.tasksScopedToReader) {
+		prompt += `\n## Whose Tasks\n`;
+		prompt += `Someone else owns this project and the reader is a member. Today's Tasks, Overdue, This Week, Upcoming and Blocked list only the reader's own tasks (assigned to them, or added by them with no one assigned). Every other task belongs to the owner or a teammate: mention it only as project context, never as something the reader should do.\n`;
+	}
 
 	if (project.startHere) {
 		prompt += `\n## Project Start Here\n`;

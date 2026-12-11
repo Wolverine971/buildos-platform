@@ -26,6 +26,8 @@ export interface TodayTask {
 	created_at?: string | null;
 	/** True when the person added it themselves (by hand or through chat), not an agent. */
 	created_by_you?: boolean;
+	/** True when a teammate added it (in a shared project), not this person or their agents. */
+	added_by_someone_else?: boolean;
 	/** Calendar days from today to the due date (−1 = yesterday), when it has one. */
 	due_in_days?: number | null;
 }

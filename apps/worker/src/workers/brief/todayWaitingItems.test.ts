@@ -451,6 +451,90 @@ describe('refreshTodayWaitingItems', () => {
 		expect(options.signal).toBe(controller.signal);
 	});
 
+	describe('in a project someone else owns', () => {
+		const sharedTask = (id: string, created_by: string) => ({
+			id,
+			project_id: 'proj-shared',
+			title: `Task ${id}`,
+			description: null,
+			state_key: 'todo',
+			due_at: null,
+			updated_at: '2026-11-03T00:00:00Z',
+			created_at: '2026-11-01T00:00:00Z',
+			created_by,
+			deleted_at: null,
+			archived_at: null
+		});
+		const sharedTables = () =>
+			baseTables({
+				onto_project_members: [
+					{ actor_id: 'actor-1', project_id: 'proj-a', removed_at: null },
+					{ actor_id: 'actor-1', project_id: 'proj-shared', removed_at: null }
+				],
+				onto_projects: [
+					{ ...baseTables().onto_projects[0], created_by: 'actor-1' },
+					{
+						id: 'proj-shared',
+						name: 'The Cadre',
+						next_step_short: null,
+						next_step_long: null,
+						updated_at: '2026-11-03T00:00:00Z',
+						created_by: 'actor-owner',
+						state_key: 'active',
+						deleted_at: null,
+						archived_at: null
+					}
+				],
+				onto_tasks: [
+					...baseTables().onto_tasks,
+					sharedTask('owners-job', 'actor-owner'),
+					sharedTask('assigned-to-me', 'actor-owner'),
+					sharedTask('mine-unassigned', 'actor-1'),
+					sharedTask('mine-given-away', 'actor-1')
+				],
+				onto_task_assignees: [
+					{ task_id: 'assigned-to-me', assignee_actor_id: 'actor-1' },
+					{ task_id: 'mine-given-away', assignee_actor_id: 'actor-owner' }
+				]
+			});
+
+		it("reads only the person's own tasks there", async () => {
+			const db = fakeDb(sharedTables());
+			const llm = llmReturning({ resolved_keys: [], items: [] });
+			await refreshTodayWaitingItems(params(db.client, llm));
+
+			const prompt = (llm.getJSONResponse.mock.calls[0] as any[])[0].userPrompt as string;
+			expect(prompt).toContain("Get Matt's OK on the pitch");
+			expect(prompt).toContain('Task assigned-to-me');
+			expect(prompt).toContain('Task mine-unassigned');
+			expect(prompt).not.toContain('Task owners-job');
+			expect(prompt).not.toContain('Task mine-given-away');
+		});
+
+		it('hides nothing when the assignee read fails', async () => {
+			const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+			const db = fakeDb(sharedTables());
+			const from = db.client.from;
+			db.client.from = (table: string) =>
+				table === 'onto_task_assignees'
+					? {
+							select: () => ({
+								in: () =>
+									Promise.resolve({ data: null, error: { message: 'down' } })
+							})
+						}
+					: from(table);
+			const llm = llmReturning({ resolved_keys: [], items: [] });
+			await refreshTodayWaitingItems(params(db.client, llm));
+
+			const prompt = (llm.getJSONResponse.mock.calls[0] as any[])[0].userPrompt as string;
+			expect(prompt).toContain('Task owners-job');
+			expect(prompt).toContain('Task mine-given-away');
+			expect(errorSpy).toHaveBeenCalled();
+			errorSpy.mockRestore();
+		});
+	});
+
 	it('writes nothing when the caller gave up while the model was answering', async () => {
 		const controller = new AbortController();
 		const db = fakeDb(

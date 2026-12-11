@@ -86,19 +86,30 @@ export function pickTodayFocus({
 								why: 'You added this in the last few days.'
 							}
 						}
-					: {
-							score: 50,
-							pick: {
-								...base,
-								kind: 'agent',
-								why: 'One of your agents made this for you to look at.'
+					: task.added_by_someone_else
+						? {
+								score: 60,
+								pick: { ...base, kind: 'new', why: 'New in the last few days.' }
 							}
-						}
+						: {
+								score: 50,
+								pick: {
+									...base,
+									kind: 'agent',
+									why: 'One of your agents made this for you to look at.'
+								}
+							}
 			);
 		} else if (task.bucket === 'in_progress') {
 			scored.push({
 				score: 40,
-				pick: { ...base, kind: 'progress', why: 'You were in the middle of this.' }
+				pick: {
+					...base,
+					kind: 'progress',
+					why: task.added_by_someone_else
+						? 'Already in progress.'
+						: 'You were in the middle of this.'
+				}
 			});
 		}
 	}

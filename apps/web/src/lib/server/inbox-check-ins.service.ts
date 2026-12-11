@@ -45,7 +45,9 @@ type AnySupabase = any;
 
 const OPEN_TASK_STATES = ['todo', 'in_progress', 'blocked'] as const;
 const CHECK_IN_PROJECT_STATES = ['active', 'planning'] as const;
-const WRITE_ACCESS_LEVELS = ['write', 'admin'] as const;
+// Check-ins ask whether a project's late work still matters, which is the owner's call. An
+// invited editor was about to get the owner's overdue tasks in their Inbox (2026-12-09).
+const CHECK_IN_ACCESS_LEVELS = ['admin'] as const;
 const MEMBERSHIP_LIMIT = 500;
 const OVERDUE_TASK_LIMIT = 1000;
 const ACTIVITY_ROW_LIMIT = 1000;
@@ -108,7 +110,7 @@ function newerOf(a: string | null | undefined, b: string | null | undefined): st
 // ---------------------------------------------------------------------------
 
 /**
- * Active and planning projects the user can write to, as a member. RLS alone is not
+ * Active and planning projects the user runs (admin access), as a member. RLS alone is not
  * enough: admins can read every project, and check-ins are only for your own.
  */
 async function loadCheckInProjectRows(
@@ -123,7 +125,7 @@ async function loadCheckInProjectRows(
 		)
 		.eq('actor_id', actorId)
 		.is('removed_at', null)
-		.in('access', [...WRITE_ACCESS_LEVELS])
+		.in('access', [...CHECK_IN_ACCESS_LEVELS])
 		.in('onto_projects.state_key', [...CHECK_IN_PROJECT_STATES])
 		.eq('onto_projects.kind', 'project')
 		.is('onto_projects.deleted_at', null)

@@ -19,6 +19,7 @@ import {
 	readStartHereAuthoredSections,
 	stripStartHereScaffolding
 } from '@buildos/shared-agent-ops/ontology/start-here';
+import { isProjectOwnedByReader, scopeTasksToReader } from './readerTaskScope.js';
 
 // ============================================================================
 // ENTITY CAPS (from PROJECT_CONTEXT_ENRICHMENT_SPEC.md)
@@ -1332,6 +1333,24 @@ export function findMissingOwnerMembershipProjectIds(params: {
 		.map((project) => project.id);
 }
 
+/**
+ * Tasks in shared projects that are someone else's work (not in `readerTasks`).
+ * Empty when no project was narrowed to the reader.
+ */
+export function collectOthersTaskIds(
+	projectsData: Array<Pick<OntoProjectWithRelations, 'tasks' | 'readerTasks'>>
+): Set<string> {
+	const ids = new Set<string>();
+	for (const data of projectsData) {
+		if (!data.readerTasks) continue;
+		const readerIds = new Set(data.readerTasks.map((task) => task.id));
+		for (const task of data.tasks) {
+			if (!readerIds.has(task.id)) ids.add(task.id);
+		}
+	}
+	return ids;
+}
+
 // ============================================================================
 // GOAL PROGRESS UTILITIES
 // ============================================================================
@@ -2093,7 +2112,7 @@ export class OntologyBriefDataLoader {
 			const entry: ProjectActivityEntry = {
 				projectId: log.project_id,
 				projectName: project.name || 'Untitled Project',
-				isShared: project.created_by ? project.created_by !== actorId : false,
+				isShared: !isProjectOwnedByReader(project.created_by, { actorId, userId }),
 				actorId: log.changed_by_actor_id,
 				actorName: log.external_agent_caller_id
 					? formatAgentLabel({
@@ -2132,7 +2151,7 @@ export class OntologyBriefDataLoader {
 			this.supabase
 				.from('onto_tasks')
 				.select(
-					'id, title, project_id, state_key, type_key, priority, due_at, start_at, due_date, start_date, description, completed_at, updated_at, created_at'
+					'id, title, project_id, state_key, type_key, priority, due_at, start_at, due_date, start_date, description, completed_at, updated_at, created_at, created_by'
 				)
 				.in('project_id', projectIds)
 				.is('deleted_at', null)
@@ -2248,6 +2267,16 @@ export class OntologyBriefDataLoader {
 		const requirements = (requirementsResult.data || []) as OntoRequirement[];
 		const edges = (edgesResult.data || []) as OntoEdge[];
 		const startHereByProject = await this.loadStartHereContexts(startHereRows);
+		// In projects someone else owns, only tasks assigned to the reader (or theirs and
+		// unassigned) are their to-dos. The full list stays on `tasks` as context.
+		const readerScope = await scopeTasksToReader({
+			supabase: this.supabase,
+			tasks,
+			projects,
+			reader: { actorId, userId },
+			logLabel: '[OntologyBriefDataLoader]'
+		});
+		const readerTaskIds = new Set(readerScope.tasks.map((task) => task.id));
 
 		console.log('[OntologyBriefDataLoader] Loaded entities:', {
 			projects: projects.length,
@@ -2284,7 +2313,10 @@ export class OntologyBriefDataLoader {
 				briefDateStr,
 				timezone
 			);
-			const isShared = project.created_by ? project.created_by !== actorId : false;
+			const isShared = !isProjectOwnedByReader(project.created_by, { actorId, userId });
+			const readerTasks = readerScope.scopedProjectIds.has(project.id)
+				? projectTasks.filter((task) => readerTaskIds.has(task.id))
+				: undefined;
 			const projectActivityLogs = activityByProject.get(project.id) ?? [];
 			const recentUpdates = getRecentUpdates({
 				project,
@@ -2310,6 +2342,7 @@ export class OntologyBriefDataLoader {
 				activityLogs: projectActivityLogs,
 				startHere: startHereByProject.get(project.id) ?? null,
 				tasks: projectTasks,
+				...(readerTasks ? { readerTasks } : {}),
 				goals: projectGoals,
 				plans: projectPlans,
 				milestones: projectMilestones,
@@ -2525,6 +2558,9 @@ export class OntologyBriefDataLoader {
 			projectsData.map((data) => [data.project.id, data.project.name || 'Untitled Project'])
 		);
 		const allTasks = projectsData.flatMap((data) => data.tasks);
+		// Dates on someone else's tasks in a shared project are not the reader's day.
+		const readerTasks = projectsData.flatMap((data) => data.readerTasks ?? data.tasks);
+		const othersTaskIds = collectOthersTaskIds(projectsData);
 		const taskProjectMap = new Map(
 			allTasks.map((task) => [
 				task.id,
@@ -2644,7 +2680,8 @@ export class OntologyBriefDataLoader {
 					timezone
 				)
 			)
-			.filter((item): item is CalendarBriefItem => item !== null);
+			.filter((item): item is CalendarBriefItem => item !== null)
+			.filter((item) => !item.taskId || !othersTaskIds.has(item.taskId));
 
 		const { data: legacyRows, error: legacyError } = await this.supabase
 			.from('task_calendar_events')
@@ -2672,7 +2709,7 @@ export class OntologyBriefDataLoader {
 				.filter((taskId): taskId is string => Boolean(taskId))
 		);
 		const syntheticTaskItems = buildSyntheticTaskCalendarItems(
-			allTasks,
+			readerTasks,
 			projectNameMap,
 			tasksWithExplicitEvents,
 			todayStart,
@@ -2803,8 +2840,14 @@ export class OntologyBriefDataLoader {
 		const allRisks = projectsData.flatMap((p) => p.risks);
 		const allRequirements = projectsData.flatMap((p) => p.requirements);
 
-		// Categorize all tasks
-		const categorizedTasks = categorizeTasks(allTasks, briefDate, timezone);
+		// The reader's to-dos: due today, overdue, upcoming, blocked, work modes, Start
+		// Here. In a project someone else owns, only tasks that are the reader's count.
+		const readerTasks = projectsData.flatMap((p) => p.readerTasks ?? p.tasks);
+		const categorizedTasks = categorizeTasks(readerTasks, briefDate, timezone);
+		// What changed and what got done stay whole-project context.
+		const contextTasks = projectsData.some((p) => p.readerTasks !== undefined)
+			? categorizeTasks(allTasks, briefDate, timezone)
+			: categorizedTasks;
 
 		const groupTasksByProject = (tasks: OntoTask[]): Map<string, OntoTask[]> => {
 			const grouped = new Map<string, OntoTask[]>();
@@ -2823,7 +2866,7 @@ export class OntologyBriefDataLoader {
 		const overdueTasksByProject = groupTasksByProject(categorizedTasks.overdueTasks);
 		const upcomingTasksByProject = groupTasksByProject(categorizedTasks.upcomingTasks);
 		const blockedTasksByProject = groupTasksByProject(categorizedTasks.blockedTasks);
-		const recentlyUpdatedByProject = groupTasksByProject(categorizedTasks.recentlyUpdated);
+		const recentlyUpdatedByProject = groupTasksByProject(contextTasks.recentlyUpdated);
 		const taskProjectIds = new Map(allTasks.map((task) => [task.id, task.project_id]));
 
 		const groupCalendarByProject = (
@@ -2916,7 +2959,7 @@ export class OntologyBriefDataLoader {
 
 		// Strategic task splits per PROJECT_CONTEXT_ENRICHMENT_SPEC.md
 		// 1) Recent Updates: updated in last 7 days, order by updated_at desc, cap 10
-		const recentlyUpdatedTasks = categorizedTasks.recentlyUpdated.slice(
+		const recentlyUpdatedTasks = contextTasks.recentlyUpdated.slice(
 			0,
 			ENTITY_CAPS.TASKS_RECENT
 		);
@@ -2957,7 +3000,12 @@ export class OntologyBriefDataLoader {
 				const projectGoals = data.goals
 					.map((g) => data.goalProgress.get(g.id))
 					.filter((g): g is GoalProgress => g !== undefined);
-				const unblockingTasks = findUnblockingTasks(data.tasks, data.edges);
+				const readerTaskIds = data.readerTasks
+					? new Set(data.readerTasks.map((task) => task.id))
+					: null;
+				const unblockingTasks = findUnblockingTasks(data.tasks, data.edges).filter(
+					(unblocking) => !readerTaskIds || readerTaskIds.has(unblocking.task.id)
+				);
 				const projectRequirements = [...data.requirements].sort(
 					(a, b) => parseISO(b.created_at).getTime() - parseISO(a.created_at).getTime()
 				);
@@ -3040,6 +3088,7 @@ export class OntologyBriefDataLoader {
 					openTaskCount: projectOpenTasks.length,
 					blockedTasks: projectBlockedTasks,
 					unblockingTasks: unblockingTasks.map((u) => u.task),
+					tasksScopedToReader: data.readerTasks !== undefined,
 					recentlyUpdatedTasks: projectRecentlyUpdated,
 					upcomingTasks: projectUpcoming
 				};
@@ -3058,7 +3107,7 @@ export class OntologyBriefDataLoader {
 			staleInProgressTasks: categorizedTasks.staleInProgressTasks,
 			highPriorityCount,
 			recentUpdates: allRecentUpdates,
-			recentlyCompletedTasks: categorizedTasks.recentlyCompleted,
+			recentlyCompletedTasks: contextTasks.recentlyCompleted,
 			recentlyPausedProjects,
 			tasksByWorkMode,
 			projects,

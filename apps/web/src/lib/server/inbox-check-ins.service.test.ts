@@ -234,7 +234,7 @@ describe('loadInboxCheckIns', () => {
 
 		const members = queries.find((query) => query.table === 'onto_project_members')!;
 		expect(filterValue(members, 'eq', 'actor_id')).toBe('actor-1');
-		expect(filterValue(members, 'in', 'access')).toEqual(['write', 'admin']);
+		expect(filterValue(members, 'in', 'access')).toEqual(['admin']);
 		expect(filterValue(members, 'in', 'onto_projects.state_key')).toEqual([
 			'active',
 			'planning'

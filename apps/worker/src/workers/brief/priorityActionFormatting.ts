@@ -11,7 +11,10 @@ export interface BriefPriorityAction {
 interface PriorityActionBriefData {
 	overdueTasks: OntoTask[];
 	todaysTasks: OntoTask[];
-	projects: Array<Pick<ProjectBriefData, 'unblockingTasks'>>;
+	projects: Array<
+		Pick<ProjectBriefData, 'unblockingTasks'> &
+			Partial<Pick<ProjectBriefData, 'project' | 'isShared'>>
+	>;
 	goals: GoalProgress[];
 }
 
@@ -77,9 +80,17 @@ export function extractPriorityActions(briefData: PriorityActionBriefData): Brie
 		if (actions.length >= 5) break;
 	}
 
+	// A goal in a project someone else owns is the owner's to address, not the reader's.
+	const sharedProjectIds = new Set(
+		briefData.projects
+			.filter((project) => project.isShared && project.project)
+			.map((project) => project.project!.id)
+	);
 	const seenGoalIds = new Set<string>();
 	const goalsAtRisk = briefData.goals.filter(
-		(goal) => goal.status === 'at_risk' || goal.status === 'behind'
+		(goal) =>
+			(goal.status === 'at_risk' || goal.status === 'behind') &&
+			!sharedProjectIds.has(goal.goal.project_id)
 	);
 	for (const goal of goalsAtRisk) {
 		if (actions.length >= 5) break;
