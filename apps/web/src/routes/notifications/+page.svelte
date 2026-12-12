@@ -9,6 +9,7 @@
 	secondary links inside it.
 -->
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import {
 		Activity,
@@ -204,13 +205,14 @@
 			return copy.getTime();
 		};
 
-		const today = startOfDay(new Date());
+		// Local calendar days can be 23 or 25 hours at a daylight saving boundary.
+		const boundary = new Date();
 		const entryDay = startOfDay(date);
-		const dayMs = 86_400_000;
-
-		if (entryDay === today) return 'Today';
-		if (entryDay === today - dayMs) return 'Yesterday';
-		if (entryDay > today - 7 * dayMs) {
+		if (entryDay === startOfDay(boundary)) return 'Today';
+		boundary.setDate(boundary.getDate() - 1);
+		if (entryDay === startOfDay(boundary)) return 'Yesterday';
+		boundary.setDate(boundary.getDate() - 6);
+		if (entryDay > startOfDay(boundary)) {
 			return date.toLocaleDateString(undefined, { weekday: 'long' });
 		}
 		return date.toLocaleDateString(undefined, {
@@ -256,85 +258,68 @@
 		expanded = next;
 	}
 
-	function laneQuery(lane: LaneFilter): string {
-		return lane === 'all' ? '' : `&lanes=${lane}`;
-	}
+	let currentRequest: AbortController | undefined;
+	onDestroy(() => currentRequest?.abort());
 
-	async function fetchPage(
-		before: string | null,
-		lane: LaneFilter
-	): Promise<ActivityTimelinePage> {
-		const params = new URLSearchParams({ limit: '30' });
-		if (before) params.set('before', before);
-		const response = await fetch(`/api/activity?${params.toString()}${laneQuery(lane)}`);
-		const json = await response.json();
-		if (!response.ok || !json?.success) {
-			throw new Error(json?.error ?? 'Failed to load activity');
-		}
-		return json.data as ActivityTimelinePage;
-	}
-
-	async function loadMore() {
-		if (loading || !hasMore || !cursor) return;
+	async function requestPage(before: string | null) {
+		// Returning to a previous filter can leave two requests for the same lane.
+		// Only the newest one may update the list, loading state or error.
+		currentRequest?.abort();
+		const request = new AbortController();
+		currentRequest = request;
 		loading = true;
 		loadError = null;
-
-		const requestedLane = activeLane;
-		const requestedCursor = cursor;
+		const params = new URLSearchParams({ limit: '30' });
+		if (before) params.set('before', before);
+		if (activeLane !== 'all') params.set('lanes', activeLane);
 
 		try {
-			const page = await fetchPage(requestedCursor, requestedLane);
-			// The filter may have changed while this request was in flight.
-			if (requestedLane !== activeLane) return;
-
+			const response = await fetch(`/api/activity?${params}`, { signal: request.signal });
+			const json = await response.json();
+			if (request.signal.aborted) return;
+			if (!response.ok || !json?.success)
+				throw new Error(json?.error ?? 'Failed to load activity');
+			const page: ActivityTimelinePage = json.data;
 			const fresh = page.entries.filter((entry) => !seenIds.has(entry.id));
 			for (const entry of fresh) seenIds.add(entry.id);
 			entries = [...entries, ...fresh];
 			degraded = page.degraded;
 
-			// A page that advances neither the cursor nor the list means the feed cannot
-			// make progress; stopping here prevents an endless scroll-fetch loop.
-			const stalled = fresh.length === 0 && page.nextCursor === requestedCursor;
+			// Stop an inclusive cursor that no longer advances the list.
+			const stalled = fresh.length === 0 && page.nextCursor === before;
 			cursor = page.nextCursor;
-			hasMore = page.hasMore && !stalled;
+			hasMore = page.hasMore && !!cursor && !stalled;
 		} catch (error) {
-			console.error('[Activity] Failed to load more', error);
-			loadError = 'Could not load more activity.';
-			hasMore = false;
+			if (request.signal.aborted) return;
+			console.error('[Activity] Failed to load activity', error);
+			loadError = before ? 'Could not load more activity.' : 'Could not load activity.';
 		} finally {
-			loading = false;
+			if (currentRequest === request) {
+				loading = false;
+				currentRequest = undefined;
+			}
 		}
 	}
 
-	async function selectLane(lane: LaneFilter) {
+	function loadMore() {
+		if (!loading && !loadError && hasMore && cursor) void requestPage(cursor);
+	}
+
+	function selectLane(lane: LaneFilter) {
 		if (lane === activeLane) return;
 		activeLane = lane;
-		loading = true;
-		loadError = null;
 		entries = [];
 		seenIds = new Set();
 		cursor = null;
 		hasMore = false;
-
-		try {
-			const page = await fetchPage(null, lane);
-			if (lane !== activeLane) return;
-			entries = page.entries;
-			seenIds = new Set(page.entries.map((entry) => entry.id));
-			cursor = page.nextCursor;
-			hasMore = page.hasMore;
-			degraded = page.degraded;
-		} catch (error) {
-			console.error('[Activity] Failed to filter', error);
-			loadError = 'Could not load that filter.';
-		} finally {
-			loading = false;
-		}
+		degraded = [];
+		expanded = new Set();
+		void requestPage(null);
 	}
 
 	$effect(() => {
 		const target = sentinel;
-		if (!target) return;
+		if (!target || loading || loadError || !hasMore || !cursor) return;
 
 		const observer = new IntersectionObserver(
 			(observed) => {
@@ -385,7 +370,7 @@
 				type="button"
 				onclick={() => selectLane('all')}
 				aria-pressed={activeLane === 'all'}
-				class="rounded-full border px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-ring {activeLane ===
+				class="min-h-11 rounded-full border px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-ring {activeLane ===
 				'all'
 					? 'border-foreground bg-foreground text-background'
 					: 'border-border bg-card text-muted-foreground hover:border-border-strong hover:text-foreground'}"
@@ -397,7 +382,7 @@
 					type="button"
 					onclick={() => selectLane(lane.key)}
 					aria-pressed={activeLane === lane.key}
-					class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-ring {activeLane ===
+					class="inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-ring {activeLane ===
 					lane.key
 						? LANE_STYLES[lane.key].chip
 						: 'border-border bg-card text-muted-foreground hover:border-border-strong hover:text-foreground'}"
@@ -411,15 +396,6 @@
 			{/each}
 		</div>
 
-		{#if loadError}
-			<div
-				class="mt-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-			>
-				<AlertCircle class="h-4 w-4 shrink-0" aria-hidden="true" />
-				<span>{loadError}</span>
-			</div>
-		{/if}
-
 		{#if degraded.length > 0}
 			<div
 				class="mt-4 rounded-lg border border-warning/30 bg-warning/10 px-4 py-2.5 text-xs text-foreground"
@@ -429,7 +405,7 @@
 			</div>
 		{/if}
 
-		{#if entries.length === 0 && !loading}
+		{#if entries.length === 0 && !loading && !loadError}
 			<div
 				class="mt-6 flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-14 text-center shadow-ink"
 			>
@@ -669,11 +645,25 @@
 					<Loader2 class="h-4 w-4 animate-spin" aria-hidden="true" />
 					Loading activity…
 				</span>
+			{:else if loadError}
+				<div
+					role="alert"
+					class="flex flex-wrap items-center justify-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+				>
+					<AlertCircle class="h-4 w-4 shrink-0" aria-hidden="true" />
+					<span>{loadError}</span>
+					<button
+						type="button"
+						onclick={() => requestPage(cursor)}
+						class="min-h-11 rounded-md border border-border bg-card px-3 font-medium text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+						>Try again</button
+					>
+				</div>
 			{:else if hasMore}
 				<button
 					type="button"
 					onclick={() => loadMore()}
-					class="rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					class="min-h-11 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 				>
 					Load more
 				</button>

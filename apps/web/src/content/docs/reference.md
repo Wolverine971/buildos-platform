@@ -5,17 +5,22 @@ slug: reference
 summary: FAQ, contact, feedback, support channels, and other places to go when the rest of the BuildOS docs don't cover what you're looking for.
 icon: BookOpen
 order: 10
-lastUpdated: 2026-04-17
+lastUpdated: 2026-12-11
 path: apps/web/src/content/docs/reference.md
 ---
 
-The docs are meant to cover the working surfaces. When you need something more specific, these are the places to go.
+## Find an answer
 
-## Inside BuildOS
+- [Help & FAQ](/help) lets you search the guides and common questions.
+- [Integrations](/integrations) walks you through connecting ChatGPT, Claude, Codex, and other agents.
+- [Pricing](/pricing) lists current plan details.
 
-- **[Help & FAQ](/help)** — searchable answers to the most common questions.
-- **[Integrations](/integrations)** — detailed setup for Google Calendar, agent keys, SMS, and more.
-- **[Profile](/profile)** — account, notification preferences, billing, and agent keys.
+## Manage your workspace
+
+- [Account](/profile) contains your profile, password, and account controls.
+- [People & agents](/profile?tab=people) shows your connections and access requests.
+- [Calendar](/profile?tab=calendar) connects your Google Calendar.
+- [Notifications](/profile?tab=notifications) controls delivery preferences. [Activity](/notifications) shows recent updates.
 
 ## Talk to us
 

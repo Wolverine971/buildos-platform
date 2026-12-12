@@ -1,5 +1,6 @@
 <!-- apps/web/src/lib/components/SEOHead.svelte -->
 <script lang="ts">
+	import { BRAND_TAGLINE } from '$lib/constants/brand';
 	import {
 		DEFAULT_SOCIAL_IMAGE_ALT,
 		DEFAULT_SOCIAL_IMAGE_HEIGHT,
@@ -7,15 +8,16 @@
 		DEFAULT_SOCIAL_IMAGE_URL,
 		DEFAULT_SOCIAL_IMAGE_WIDTH,
 		DEFAULT_TWITTER_CREATOR,
-		DEFAULT_TWITTER_SITE
+		DEFAULT_TWITTER_SITE,
+		SITE_DESCRIPTION
 	} from '$lib/constants/seo';
 	import { serializeJsonLd } from '$lib/utils/json-ld';
 
 	let {
-		title = 'BuildOS - Turn Messy Thinking into Structured Work',
-		description = 'BuildOS is a thinking environment for people making complex things. Bring rough ideas, notes, and research, then turn them into structured projects with memory and a clear next move.',
+		title = `BuildOS — ${BRAND_TAGLINE}`,
+		description = SITE_DESCRIPTION,
 		canonical = 'https://build-os.com/',
-		keywords = 'thinking environment, project memory, creator workflow, author workflow, YouTube workflow, task organization, daily briefs, voice notes',
+		keywords = 'project workspace, project memory, creator workflow, author workflow, YouTube workflow, task organization, daily briefs, voice notes',
 		ogType = 'website',
 		ogImage = DEFAULT_SOCIAL_IMAGE_URL,
 		ogImageAlt = DEFAULT_SOCIAL_IMAGE_ALT,

@@ -1,6 +1,7 @@
 // apps/web/scripts/generate-sitemap.ts
 import { writeFileSync, readFileSync, existsSync } from 'fs';
 import { join } from 'path';
+import { HOME_PAGE_LAST_MODIFIED, ROADMAP_LAST_MODIFIED } from '../src/lib/constants/seo';
 import { parse as parseYaml } from 'yaml';
 import { getFamilyId, isIndexableHub } from '../src/lib/skills/skill-gallery';
 import { getLegacyRedirectPath } from '../src/lib/utils/legacy-redirects';
@@ -75,19 +76,19 @@ const DEFAULT_LASTMOD = '2025-10-05'; // Static fallback date for empty categori
 const STATIC_URLS: SitemapUrl[] = [
 	{
 		loc: `${BASE_URL}/`,
-		lastmod: '2026-03-27',
+		lastmod: HOME_PAGE_LAST_MODIFIED,
 		changefreq: 'weekly',
 		priority: '1.0'
 	},
 	{
 		loc: `${BASE_URL}/about`,
-		lastmod: '2026-03-27',
+		lastmod: '2026-12-11',
 		changefreq: 'monthly',
 		priority: '0.8'
 	},
 	{
 		loc: `${BASE_URL}/pricing`,
-		lastmod: '2026-03-27',
+		lastmod: '2026-12-11',
 		changefreq: 'weekly',
 		priority: '0.8'
 	},
@@ -106,7 +107,7 @@ const STATIC_URLS: SitemapUrl[] = [
 	},
 	{
 		loc: `${BASE_URL}/contact`,
-		lastmod: '2026-03-27',
+		lastmod: '2026-12-11',
 		changefreq: 'monthly',
 		priority: '0.6'
 	},
@@ -118,13 +119,13 @@ const STATIC_URLS: SitemapUrl[] = [
 	},
 	{
 		loc: `${BASE_URL}/road-map`,
-		lastmod: '2026-03-27',
+		lastmod: ROADMAP_LAST_MODIFIED,
 		changefreq: 'weekly',
 		priority: '0.9'
 	},
 	{
 		loc: `${BASE_URL}/help`,
-		lastmod: '2026-03-27',
+		lastmod: '2026-12-11',
 		changefreq: 'weekly',
 		priority: '0.9'
 	},

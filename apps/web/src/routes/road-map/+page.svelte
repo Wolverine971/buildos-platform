@@ -1,5 +1,7 @@
 <!-- apps/web/src/routes/road-map/+page.svelte -->
 <script lang="ts">
+	import { page } from '$app/state';
+	import { publicStartCta } from '$lib/constants/brand';
 	import SEOHead from '$lib/components/SEOHead.svelte';
 	import {
 		ArrowRight,
@@ -27,10 +29,13 @@
 	import type { Icon } from '$lib/icons/lucide';
 	import {
 		DEFAULT_ORGANIZATION_ID,
+		ROADMAP_LAST_MODIFIED,
 		DEFAULT_ORGANIZATION_LOGO_IMAGE,
 		SITE_NAME,
 		SITE_URL
 	} from '$lib/constants/seo';
+
+	const startCta = $derived(publicStartCta(page.url.pathname, Boolean(page.data.user)));
 
 	type RoadmapItem = {
 		title: string;
@@ -46,9 +51,9 @@
 			icon: Mic
 		},
 		{
-			title: 'Persistent project memory',
+			title: 'Today and your projects',
 			description:
-				'Keep activity, source context, document history, relationships, and daily briefs attached to the work.',
+				'See today’s work and your daily brief alongside your projects. Open Activity to review recent changes.',
 			icon: History
 		},
 		{
@@ -64,15 +69,15 @@
 			icon: Bot
 		},
 		{
-			title: 'Graph and collaboration',
+			title: 'Project sharing',
 			description:
-				'Visualize how work connects, invite project members with scoped roles, and publish selected documents to the web.',
+				'Invite teammates, review requests in People & agents, and choose what each person and their agents can access.',
 			icon: Network
 		},
 		{
 			title: 'Connected workflows',
 			description:
-				'Sync with Google Calendar, search across structured work, repeat tasks, and connect outside agents through MCP.',
+				'Connect Google Calendar, search across projects, and bring your project context to ChatGPT, Claude, or Codex.',
 			icon: Calendar
 		}
 	];
@@ -99,7 +104,7 @@
 		{
 			title: 'Choose the paid model deliberately',
 			description:
-				'Billing is not active. We will define the paid experience and communicate it clearly before any account can be charged.',
+				'Keep plan details on the Pricing page and make it clear when a subscription starts and what it covers.',
 			icon: Clock3
 		}
 	];
@@ -151,9 +156,9 @@
 			icon: Users
 		},
 		{
-			title: 'Native mobile, if the evidence supports it',
+			title: 'Mobile access',
 			description:
-				'The responsive web app comes first. Native iOS and Android remain an option when mobile usage justifies a second client.',
+				'Use BuildOS in your mobile browser today. We’re exploring how a native app can make it easier to capture a note, check a brief, or open a project on the go.',
 			icon: Smartphone
 		}
 	];
@@ -163,7 +168,7 @@
 	title="BuildOS Roadmap | Shipped, Now, Next, and Exploring"
 	description="See what BuildOS has shipped, what we are improving now, what comes next, and which longer-term ideas we are exploring for project memory and agent-assisted work."
 	canonical="https://build-os.com/road-map"
-	keywords="BuildOS roadmap, thinking environment roadmap, project memory, agent work, project context, BuildOS features"
+	keywords="BuildOS roadmap, project workspace roadmap, project memory, agent work, project context, BuildOS features"
 	jsonLd={{
 		'@context': 'https://schema.org',
 		'@type': 'Article',
@@ -185,7 +190,7 @@
 			logo: DEFAULT_ORGANIZATION_LOGO_IMAGE
 		},
 		datePublished: '2025-07-21',
-		dateModified: '2026-07-10',
+		dateModified: ROADMAP_LAST_MODIFIED,
 		mainEntityOfPage: `${SITE_URL}/road-map`
 	}}
 />
@@ -211,7 +216,16 @@
 					</div>
 				</div>
 
-				<p class="micro-label mb-3 text-accent">PUBLIC ROADMAP · UPDATED JULY 10, 2026</p>
+				<p class="micro-label mb-3 text-accent">
+					Public roadmap · Updated <time datetime={ROADMAP_LAST_MODIFIED}
+						>{new Intl.DateTimeFormat('en-US', {
+							month: 'long',
+							day: 'numeric',
+							year: 'numeric',
+							timeZone: 'UTC'
+						}).format(new Date(ROADMAP_LAST_MODIFIED))}</time
+					>
+				</p>
 				<h1
 					id="roadmap-heading"
 					class="mx-auto max-w-4xl text-3xl font-semibold leading-tight text-pretty sm:text-5xl"
@@ -221,9 +235,8 @@
 				<p
 					class="mx-auto mt-5 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base"
 				>
-					BuildOS is becoming a thinking environment where rough input becomes structured
-					work, project memory compounds, and people and agents operate from the same
-					context.
+					See what you can do in BuildOS today, from planning your day to sharing a
+					project with teammates and AI agents.
 				</p>
 			</div>
 
@@ -463,11 +476,11 @@
 
 				<div class="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
 					<a
-						href="/auth/register"
+						href={startCta.href}
 						class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-accent bg-accent px-5 py-2.5 text-sm font-semibold text-accent-foreground shadow-ink pressable transition-opacity hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-auto"
 					>
 						<Sparkles class="h-4 w-4 shrink-0" aria-hidden="true" />
-						Start with a project
+						{startCta.label}
 					</a>
 					<a
 						href="/feedback"

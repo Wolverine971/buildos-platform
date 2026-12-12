@@ -2,35 +2,24 @@
 layout: docs
 title: Notifications
 slug: notifications
-summary: In-app, push, email, and SMS notifications routed per event type and per channel, with delivery preferences and one unified activity log you can audit.
+summary: Choose how to receive updates and find recent changes in Activity.
 icon: Bell
 order: 8
-lastUpdated: 2026-04-17
+lastUpdated: 2026-12-11
 path: apps/web/src/content/docs/notifications.md
 ---
 
-Notifications in BuildOS are multi-channel and per-event configurable. The goal is to reach you once, in the right place, for the right reason — not to flood you.
+## Choose how to receive updates
 
-## Channels
+Open [Settings → Notifications](/profile?tab=notifications) to choose how BuildOS reaches you. Check the channels available for each kind of update. For browser push notifications, you also need to allow notifications on that device.
 
-- **In-app.** Always on. The Notifications Center at `/notifications` (visible once you're signed in) is the activity log.
-- **Push.** Browser and mobile web push.
-- **Email.** Delivered to the address on your account.
-- **SMS.** Opt in from profile preferences.
+For daily briefs, choose your schedule in [Brief settings](/profile?tab=briefs). Use [Notifications](/profile?tab=notifications) to turn email delivery on or off. SMS delivery depends on availability and phone verification.
 
-## Per-event routing
+## Find a past update
 
-Each notification type — daily briefs, task reminders, calendar events, system alerts — can route to any mix of channels. You could, for example:
+Open [Activity](/notifications) to see recent changes across your projects, newest first. Use **Notifications** to narrow the list to alerts. **Agent work**, **Your edits**, and **System** show other kinds of activity. Choose **Everything** to return to the full timeline.
 
-- Send **daily briefs** to email only.
-- Send **task reminders** to push and in-app.
-- Reserve **SMS** for urgent calendar events.
-
-Configure routing from the Notifications Center or profile preferences.
-
-## The activity log
-
-`/notifications` (visible once you're signed in) is the single place to see every notification you've received, across every channel, in chronological order. Use it to audit what went out, replay something you missed, or turn off a channel that's gotten noisy.
+Open a linked entry to see the original item. If an entry groups several changes, expand its details to see them individually.
 
 ## Next
 

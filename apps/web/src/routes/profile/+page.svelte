@@ -11,16 +11,6 @@
 	import { browser } from '$app/environment';
 	import Button from '$lib/components/ui/Button.svelte';
 
-	import BriefsTab from '$lib/components/profile/BriefsTab.svelte';
-	import CalendarTab from '$lib/components/profile/CalendarTab.svelte';
-	import EmailTab from '$lib/components/profile/EmailTab.svelte';
-	import AccountTab from '$lib/components/profile/AccountTab.svelte';
-	import ContactsTab from '$lib/components/profile/ContactsTab.svelte';
-	import NotificationsTab from '$lib/components/profile/NotificationsTab.svelte';
-	import PeopleAgentsTab from '$lib/components/profile/PeopleAgentsTab.svelte';
-	import BillingTab from '$lib/components/profile/BillingTab.svelte';
-	import CyclesTab from '$lib/components/profile/CyclesTab.svelte';
-	import DataTab from '$lib/components/profile/DataTab.svelte';
 	import SettingsNavigation from '$lib/components/profile/SettingsNavigation.svelte';
 	import { getSettingsDestinations } from '$lib/components/profile/settings-navigation';
 	import {
@@ -58,7 +48,7 @@
 		cyclesProfileEnabled: data.cyclesProfileEnabled,
 		stripeEnabled: data.stripeEnabled
 	});
-	let activeTab = $derived(resolveProfileTab(page.url.searchParams.get('tab'), tabVisibility));
+	const panel = $derived(data.panel);
 	let settingsDestinations = $derived(getSettingsDestinations(tabVisibility));
 
 	/**
@@ -105,6 +95,8 @@
 		// URL state remains shareable and gets a real history entry so browser
 		// back/forward navigation restores the visible Settings destination.
 		const url = new URL(page.url);
+		// The account deletion deep link belongs to that visit, not to other tabs.
+		url.searchParams.delete('section');
 		if (nextTab === 'account') {
 			url.searchParams.delete('tab');
 		} else {
@@ -211,6 +203,7 @@
 						</p>
 					</div>
 					<Button
+						aria-label="Dismiss success message"
 						onclick={() => (saveSuccess = false)}
 						variant="ghost"
 						size="sm"
@@ -234,6 +227,7 @@
 						</p>
 					</div>
 					<Button
+						aria-label="Dismiss error message"
 						onclick={() => (saveError = false)}
 						variant="ghost"
 						size="sm"
@@ -286,14 +280,14 @@
 			<div class="min-w-0 md:sticky md:top-4">
 				<SettingsNavigation
 					destinations={settingsDestinations}
-					activeId={activeTab}
+					activeId={panel.id}
 					onchange={switchTab}
 				/>
 			</div>
 
-			<main class="min-w-0" aria-label="Settings content">
-				{#if activeTab === 'account'}
-					<AccountTab
+			<section class="min-w-0" aria-label="Settings content">
+				{#if panel.id === 'account'}
+					<panel.View
 						user={data.user}
 						initialSection={page.url.searchParams.get('section') === 'delete'
 							? 'danger'
@@ -301,44 +295,44 @@
 						onsuccess={handleComponentSuccess}
 						onerror={handleComponentError}
 					/>
-				{:else if activeTab === 'contacts'}
-					<ContactsTab
-						onsuccess={handleComponentSuccess}
-						onerror={handleComponentError}
-					/>
-				{:else if activeTab === 'cycles' && data.cyclesProfileEnabled}
-					<CyclesTab executionAuthority={data.cyclesExecutionAuthority} />
-				{:else if activeTab === 'briefs'}
-					<BriefsTab
+				{:else if panel.id === 'contacts'}
+					<panel.View onsuccess={handleComponentSuccess} onerror={handleComponentError} />
+				{:else if panel.id === 'cycles' && data.cyclesProfileEnabled}
+					<panel.View executionAuthority={data.cyclesExecutionAuthority} />
+				{:else if panel.id === 'briefs'}
+					<panel.View
 						isAdmin={data.isAdmin}
 						initialVoiceNarrationEnabled={data.voiceNarrationEnabled}
 						onsuccess={handleComponentSuccess}
 						onerror={handleComponentError}
 					/>
-				{:else if activeTab === 'calendar'}
-					<CalendarTab
+				{:else if panel.id === 'calendar'}
+					<panel.View
 						{data}
 						{form}
 						onsuccess={handleComponentSuccess}
 						onerror={handleComponentError}
 					/>
-				{:else if activeTab === 'email'}
-					<EmailTab onsuccess={handleComponentSuccess} onerror={handleComponentError} />
-				{:else if activeTab === 'notifications'}
-					<NotificationsTab userId={data.user.id} />
-				{:else if activeTab === 'people'}
-					<PeopleAgentsTab
+				{:else if panel.id === 'email'}
+					<panel.View onsuccess={handleComponentSuccess} onerror={handleComponentError} />
+				{:else if panel.id === 'notifications'}
+					<panel.View userId={data.user.id} />
+				{:else if panel.id === 'people'}
+					<panel.View
 						userName={data.user?.name || data.user?.email || 'You'}
 						initialSection={profileTabAliasSection(page.url.searchParams.get('tab'))}
 						onsuccess={handleComponentSuccess}
 						onerror={handleComponentError}
 					/>
-				{:else if activeTab === 'data'}
-					<DataTab />
-				{:else if activeTab === 'billing' && data.stripeEnabled}
-					<BillingTab subscriptionDetails={data.subscriptionDetails} />
+				{:else if panel.id === 'data'}
+					<panel.View />
+				{:else if panel.id === 'billing' && data.stripeEnabled}
+					<panel.View
+						subscriptionDetails={data.subscriptionDetails}
+						unavailable={data.billingUnavailable}
+					/>
 				{/if}
-			</main>
+			</section>
 		</div>
 	</div>
 </div>

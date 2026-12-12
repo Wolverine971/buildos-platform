@@ -1,56 +1,47 @@
 <!-- apps/web/src/routes/help/+page.svelte -->
 <script lang="ts">
-	import BuildOSLogo from '$lib/components/layout/BuildOSLogo.svelte';
-	import {
-		Brain,
-		Target,
-		FolderOpen,
-		Calendar,
-		StickyNote,
-		Search,
-		MessageCircle,
-		ArrowRight,
-		HelpCircle,
-		ChevronDown
-	} from 'lucide-svelte';
+	import { ArrowRight, BookOpen, ChevronDown, Search } from '$lib/icons/lucide';
 	import TextInput from '$lib/components/ui/TextInput.svelte';
 	import SEOHead from '$lib/components/SEOHead.svelte';
+	import { BRAND_DESCRIPTION } from '$lib/constants/brand';
 	import { SITE_URL } from '$lib/constants/seo';
+	import { listDocSections } from '$lib/utils/docs';
 
+	// Search all guides, including the ones outside the four starting points.
+	const guides = listDocSections();
+	const featured = ['getting-started', 'projects-tasks-plans', 'calendar', 'daily-briefs'];
 	const faqs = [
 		{
 			question: 'What is BuildOS?',
-			answer: 'BuildOS is a thinking environment for people making complex things. You start in chat with rough ideas, notes, voice memos, and research, and BuildOS turns them into structured projects with persistent memory and a clear next move.'
+			answer: BRAND_DESCRIPTION
 		},
 		{
-			question: 'What should I bring to my first BuildOS session?',
-			answer: 'Bring rough thoughts, notes, voice memos, scripts, or research from a real project. BuildOS turns the messy version into projects, tasks, documents, and milestones that match what you are actually building.'
+			question: 'What should I bring to my first project?',
+			answer: 'Start with a goal, a few rough notes, and anything blocking you. Paste them into chat or record a voice note. You can review and edit the tasks and documents BuildOS creates.'
 		},
 		{
-			question: 'How is BuildOS different from Notion, Obsidian, or a task manager?',
-			answer: 'Notion gives you blank pages. Task managers give you orphan lists. Stateless AI chats forget context between sessions. BuildOS connects capture, tasks, documents, and persistent project memory in one place, so context stays warm instead of scattered across six disconnected apps.'
-		},
-		{
-			question: 'Do I need to organize my notes before using BuildOS?',
-			answer: 'No. BuildOS is built for messy input. Dump rough notes, voice memos, scripts, or research as-is. Structure comes out the other side — organized projects, tasks, documents, and milestones that stay connected over time.'
+			question: 'Can I work with other people?',
+			answer: 'Open a project and choose Share to invite someone. Choose what they can see or change. You can manage invitations and connections in Settings under People & agents.'
 		},
 		{
 			question: 'Does BuildOS sync with Google Calendar?',
-			answer: 'Yes. BuildOS integrates with Google Calendar to sync tasks with due dates and read existing events, so your project work is scheduled around commitments you already have booked.'
+			answer: 'Yes. Connect Google Calendar in Settings to see your events and schedule work around them. You can also use BuildOS without connecting a calendar.'
 		},
 		{
-			question: 'What are daily briefs?',
-			answer: 'Daily briefs are personalized morning summaries showing what you worked on, what is next across your projects, and which tasks are due today. They are generated each day based on your active projects and delivered in-app or by email.'
+			question: 'Where do I find my daily brief?',
+			answer: 'Open Today on your home screen to see your brief. Use Brief settings to adjust the schedule and Notifications to choose how you receive it.'
 		},
 		{
-			question: 'Who is BuildOS for?',
-			answer: 'People making complex things whose work depends on preserved context: authors, YouTubers, podcasters, newsletter operators, course creators, researchers, and builders juggling product work alongside content. BuildOS is for work that generic productivity tools flatten.'
+			question: 'How do I reset my password?',
+			answer: 'On the sign-in page, choose Forgot password and enter your account email. If you’re signed in, go to Settings, open Account, and select Password.'
 		},
 		{
-			question: 'Is BuildOS charging users yet?',
-			answer: 'Not yet. Paid billing is not active. The Pricing page shows the planned Pro price, and creating an account does not charge you.'
+			question: 'How much does BuildOS cost?',
+			answer: 'The Pricing page shows the current price, trial terms, and whether paid billing is available. Creating an account alone does not start a paid subscription.',
+			href: '/pricing',
+			label: 'View pricing'
 		}
-	] as const;
+	];
 
 	const faqJsonLd = {
 		'@context': 'https://schema.org',
@@ -60,387 +51,184 @@
 		mainEntity: faqs.map((faq) => ({
 			'@type': 'Question',
 			name: faq.question,
-			acceptedAnswer: {
-				'@type': 'Answer',
-				text: faq.answer
-			}
+			acceptedAnswer: { '@type': 'Answer', text: faq.answer }
 		}))
 	};
+
+	let query = $state('');
+	const terms = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean));
+	function matches(text: string) {
+		const searchable = text.toLowerCase();
+		return terms.every((term) => searchable.includes(term));
+	}
+
+	const results = $derived(
+		guides.filter((guide) =>
+			terms.length
+				? matches(`${guide.title} ${guide.summary}`)
+				: featured.includes(guide.slug)
+		)
+	);
+	const questions = $derived(faqs.filter((faq) => matches(`${faq.question} ${faq.answer}`)));
+	const count = $derived(results.length + questions.length);
 </script>
 
 <SEOHead
-	title="BuildOS Help Center — Guides, Tutorials, and Getting Started"
-	description="Learn how to structure projects, generate daily briefs, and get the most out of BuildOS. Tutorials, walkthroughs, and answers to common questions."
+	title="BuildOS Help Center — Guides and common questions"
+	description="Find help with your first project, tasks, Google Calendar, daily briefs, and agent connections."
 	canonical="https://build-os.com/help"
-	keywords="BuildOS help, AI project planning, daily briefs, project organization, getting started, BuildOS tutorials, BuildOS support"
-	author="DJ Wayne"
 	jsonLd={faqJsonLd}
 />
 
-<div class="min-h-screen bg-background">
-	<!-- Header -->
-	<div class="bg-card py-20 rounded-lg">
-		<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-			<div class="flex justify-center mb-8">
-				<BuildOSLogo class="w-16 h-16 rounded-md" alt="BuildOS" />
-			</div>
-			<h1 class="text-4xl md:text-5xl font-bold text-foreground mb-6">
-				How can we help you?
-			</h1>
-			<p class="text-xl text-muted-foreground mb-8 max-w-3xl mx-auto">
-				Get the most out of BuildOS with our guides, tutorials, and support resources.
-			</p>
-
-			<!-- Search Bar -->
-			<div class="relative max-w-2xl mx-auto">
-				<div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-					<Search class="h-5 w-5 text-muted-foreground" />
+<div class="min-h-screen bg-background text-foreground">
+	<div class="mx-auto max-w-6xl px-3 py-6 sm:px-6 sm:py-10">
+		<header
+			class="rounded-xl border border-border bg-card px-4 py-7 shadow-ink tx tx-frame tx-weak sm:p-10"
+		>
+			<div class="mx-auto max-w-2xl text-center">
+				<p class="micro-label text-accent">BuildOS Help Center</p>
+				<h1 class="mt-3 text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
+					How can we help?
+				</h1>
+				<div class="mt-5 text-left">
+					<TextInput
+						type="search"
+						aria-label="Search guides and questions"
+						placeholder="Search guides and questions"
+						enterkeyhint="search"
+						icon={Search}
+						bind:value={query}
+					/>
 				</div>
-				<TextInput
-					type="text"
-					placeholder="Search help articles..."
-					class="pl-10"
-					size="md"
-				/>
-			</div>
-		</div>
-	</div>
-
-	<!-- Quick Start -->
-	<section class="py-20 rounded-lg">
-		<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-			<div class="text-center mb-16">
-				<h2 class="text-3xl font-bold text-foreground mb-4">Quick Start Guide</h2>
-				<p class="text-lg text-muted-foreground">
-					Get up and running with BuildOS in minutes
-				</p>
-			</div>
-
-			<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-				<a
-					href="/blogs/getting-started/first-project-setup"
-					class="group bg-card rounded-lg border border-border shadow-ink p-6 hover:shadow-ink-strong transition-all duration-300 hover:scale-105 tx tx-grain tx-weak pressable"
-				>
-					<div
-						class="flex items-center justify-center w-12 h-12 bg-accent/10 rounded-lg mb-4 group-hover:scale-110 transition-transform"
-					>
-						<Brain class="w-6 h-6 text-accent" />
-					</div>
-					<h3 class="font-semibold text-foreground mb-2">1. Start a Project</h3>
-					<p class="text-sm text-muted-foreground">
-						Start by talking through what you want to build
-					</p>
-				</a>
-
-				<a
-					href="/blogs/getting-started/first-project-setup"
-					class="group bg-card rounded-lg border border-border shadow-ink p-6 hover:shadow-ink-strong transition-all duration-300 hover:scale-105 tx tx-grain tx-weak pressable"
-				>
-					<div
-						class="flex items-center justify-center w-12 h-12 bg-muted rounded-lg mb-4 group-hover:scale-110 transition-transform"
-					>
-						<FolderOpen class="w-6 h-6 text-foreground" />
-					</div>
-					<h3 class="font-semibold text-foreground mb-2">2. Organize</h3>
-					<p class="text-sm text-muted-foreground">
-						Let AI help structure your thoughts into projects
-					</p>
-				</a>
-
-				<a
-					href="/blogs/getting-started/understanding-life-goals"
-					class="group bg-card rounded-lg border border-border shadow-ink p-6 hover:shadow-ink-strong transition-all duration-300 hover:scale-105 tx tx-grain tx-weak pressable"
-				>
-					<div
-						class="flex items-center justify-center w-12 h-12 bg-muted rounded-lg mb-4 group-hover:scale-110 transition-transform"
-					>
-						<Target class="w-6 h-6 text-foreground" />
-					</div>
-					<h3 class="font-semibold text-foreground mb-2">3. Set Goals</h3>
-					<p class="text-sm text-muted-foreground">
-						Define your life goals and connect them to tasks
-					</p>
-				</a>
-
-				<a
-					href="/blogs/getting-started/daily-brief-guide"
-					class="group bg-card rounded-lg border border-border shadow-ink p-6 hover:shadow-ink-strong transition-all duration-300 hover:scale-105 tx tx-grain tx-weak pressable"
-				>
-					<div
-						class="flex items-center justify-center w-12 h-12 bg-muted rounded-lg mb-4 group-hover:scale-110 transition-transform"
-					>
-						<Calendar class="w-6 h-6 text-foreground" />
-					</div>
-					<h3 class="font-semibold text-foreground mb-2">4. Execute</h3>
-					<p class="text-sm text-muted-foreground">Use daily briefs to stay on track</p>
-				</a>
-			</div>
-		</div>
-	</section>
-
-	<!-- Popular Articles -->
-	<section class="py-20 bg-card rounded-lg">
-		<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-			<div class="text-center mb-16">
-				<h2 class="text-3xl font-bold text-foreground mb-4">Popular Help Articles</h2>
-			</div>
-
-			<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-				<article
-					class="bg-background rounded-lg p-6 hover:shadow-ink transition-shadow border border-border"
-				>
-					<h3 class="font-semibold text-foreground mb-3">Set up your first project</h3>
-					<p class="text-muted-foreground text-sm mb-4">
-						Learn how to turn messy project context into goals, tasks, and next steps.
-					</p>
-					<a
-						href="/blogs/getting-started/first-project-setup"
-						class="text-accent text-sm font-medium hover:underline flex items-center"
-					>
-						Read more <ArrowRight class="w-4 h-4 ml-1" />
-					</a>
-				</article>
-
-				<article
-					class="bg-background rounded-lg p-6 hover:shadow-ink transition-shadow border border-border"
-				>
-					<h3 class="font-semibold text-foreground mb-3">
-						Setting up your first project
-					</h3>
-					<p class="text-muted-foreground text-sm mb-4">
-						A step-by-step guide to creating and organizing your first project in Build
-						OS.
-					</p>
-					<a
-						href="/blogs/getting-started/first-project-setup"
-						class="text-accent text-sm font-medium hover:underline flex items-center"
-					>
-						Read more <ArrowRight class="w-4 h-4 ml-1" />
-					</a>
-				</article>
-
-				<article
-					class="bg-background rounded-lg p-6 hover:shadow-ink transition-shadow border border-border"
-				>
-					<h3 class="font-semibold text-foreground mb-3">
-						Understanding life goals vs projects
-					</h3>
-					<p class="text-muted-foreground text-sm mb-4">
-						Learn the difference between strategic life goals and tactical projects.
-					</p>
-					<a
-						href="/blogs/getting-started/understanding-life-goals"
-						class="text-accent text-sm font-medium hover:underline flex items-center"
-					>
-						Read more <ArrowRight class="w-4 h-4 ml-1" />
-					</a>
-				</article>
-
-				<article
-					class="bg-background rounded-lg p-6 hover:shadow-ink transition-shadow border border-border"
-				>
-					<h3 class="font-semibold text-foreground mb-3">
-						Using daily briefs effectively
-					</h3>
-					<p class="text-muted-foreground text-sm mb-4">
-						Make the most of your daily AI-generated briefs and insights.
-					</p>
-					<a
-						href="/blogs/getting-started/daily-brief-guide"
-						class="text-accent text-sm font-medium hover:underline flex items-center"
-					>
-						Read more <ArrowRight class="w-4 h-4 ml-1" />
-					</a>
-				</article>
-
-				<article
-					class="bg-background rounded-lg p-6 hover:shadow-ink transition-shadow border border-border"
-				>
-					<h3 class="font-semibold text-foreground mb-3">
-						Task management best practices
-					</h3>
-					<p class="text-muted-foreground text-sm mb-4">
-						Learn how to organize and prioritize your tasks for maximum productivity.
-					</p>
-					<a
-						href="/blogs/productivity-tips/task-management-best-practices"
-						class="text-accent text-sm font-medium hover:underline flex items-center"
-					>
-						Read more <ArrowRight class="w-4 h-4 ml-1" />
-					</a>
-				</article>
-
-				<article
-					class="bg-background rounded-lg p-6 hover:shadow-ink transition-shadow border border-border"
-				>
-					<h3 class="font-semibold text-foreground mb-3">
-						Troubleshooting common issues
-					</h3>
-					<p class="text-muted-foreground text-sm mb-4">
-						Solutions to the most common problems users encounter with BuildOS.
-					</p>
-					<a
-						href="/blogs/advanced-guides/troubleshooting-common-issues"
-						class="text-accent text-sm font-medium hover:underline flex items-center"
-					>
-						Read more <ArrowRight class="w-4 h-4 ml-1" />
-					</a>
-				</article>
-			</div>
-		</div>
-	</section>
-
-	<!-- Frequently Asked Questions -->
-	<section class="py-20 bg-background rounded-lg">
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-			<div class="text-center mb-12">
-				<div
-					class="inline-flex items-center justify-center w-12 h-12 bg-accent/10 rounded-lg mb-4"
-				>
-					<HelpCircle class="w-6 h-6 text-accent" />
-				</div>
-				<h2 class="text-3xl font-bold text-foreground mb-4">Frequently asked questions</h2>
-				<p class="text-lg text-muted-foreground">
-					Quick answers to the things people ask before they start.
-				</p>
-			</div>
-
-			<div class="space-y-3">
-				{#each faqs as faq (faq.question)}
-					<details
-						class="group bg-card rounded-lg border border-border shadow-ink tx tx-frame tx-weak overflow-hidden"
-					>
-						<summary
-							class="flex items-center justify-between gap-4 cursor-pointer list-none p-5 font-semibold text-foreground hover:bg-accent/5 transition-colors"
+				<p role="status" class="mt-3 text-sm text-muted-foreground">
+					{#if terms.length}
+						{count === 0 ? 'No results' : count === 1 ? '1 result' : `${count} results`}
+						<button
+							type="button"
+							class="ml-2 rounded px-1 py-2 font-medium text-accent underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring"
+							onclick={() => (query = '')}>Clear search</button
 						>
-							<span>{faq.question}</span>
-							<ChevronDown
-								class="w-5 h-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
-							/>
-						</summary>
-						<div class="px-5 pb-5 text-muted-foreground leading-relaxed">
-							{faq.answer}
-						</div>
-					</details>
-				{/each}
-			</div>
-		</div>
-	</section>
-
-	<!-- Categories -->
-	<section class="py-20 bg-background rounded-lg">
-		<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-			<div class="text-center mb-16">
-				<h2 class="text-3xl font-bold text-foreground mb-4">Browse by Category</h2>
-			</div>
-
-			<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-				<div
-					class="bg-card rounded-lg border border-border shadow-ink p-8 tx tx-frame tx-weak"
-				>
-					<div
-						class="flex items-center justify-center w-12 h-12 bg-accent/10 rounded-lg mb-6"
-					>
-						<Brain class="w-6 h-6 text-accent" />
-					</div>
-					<h3 class="text-xl font-bold text-foreground mb-4">Getting Started</h3>
-					<p class="text-muted-foreground mb-6">
-						Learn the basics of BuildOS and how to set up your personal operating
-						system.
-					</p>
-					<a
-						href="/blogs/getting-started"
-						class="text-accent font-medium hover:underline flex items-center"
-					>
-						View articles <ArrowRight class="w-4 h-4 ml-1" />
-					</a>
-				</div>
-
-				<div
-					class="bg-card rounded-lg border border-border shadow-ink p-8 tx tx-frame tx-weak"
-				>
-					<div
-						class="flex items-center justify-center w-12 h-12 bg-muted rounded-lg mb-6"
-					>
-						<FolderOpen class="w-6 h-6 text-foreground" />
-					</div>
-					<h3 class="text-xl font-bold text-foreground mb-4">Productivity Tips</h3>
-					<p class="text-muted-foreground mb-6">
-						Master advanced techniques and optimize your workflow with BuildOS.
-					</p>
-					<a
-						href="/blogs/productivity-tips"
-						class="text-accent font-medium hover:underline flex items-center"
-					>
-						View articles <ArrowRight class="w-4 h-4 ml-1" />
-					</a>
-				</div>
-
-				<div
-					class="bg-card rounded-lg border border-border shadow-ink p-8 tx tx-frame tx-weak"
-				>
-					<div
-						class="flex items-center justify-center w-12 h-12 bg-muted rounded-lg mb-6"
-					>
-						<StickyNote class="w-6 h-6 text-foreground" />
-					</div>
-					<h3 class="text-xl font-bold text-foreground mb-4">Advanced Guides</h3>
-					<p class="text-muted-foreground mb-6">
-						Deep-dive tutorials and troubleshooting for power users.
-					</p>
-					<a
-						href="/blogs/advanced-guides"
-						class="text-accent font-medium hover:underline flex items-center"
-					>
-						View articles <ArrowRight class="w-4 h-4 ml-1" />
-					</a>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<!-- Still Need Help -->
-	<section class="py-20 bg-card rounded-lg">
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-			<h2 class="text-3xl font-bold text-foreground mb-6">Still need help?</h2>
-			<p class="text-lg text-muted-foreground mb-12">
-				Can't find what you're looking for? We're here to help.
-			</p>
-
-			<div class="grid grid-cols-1">
-				<a
-					href="/feedback"
-					class="bg-accent/10 border border-accent/30 rounded-lg p-8 hover:shadow-ink transition-all duration-300 group tx tx-bloom tx-weak pressable"
-				>
-					<div
-						class="flex items-center justify-center w-12 h-12 bg-accent/10 rounded-lg mb-4 mx-auto group-hover:scale-110 transition-transform"
-					>
-						<MessageCircle class="w-6 h-6 text-accent" />
-					</div>
-					<h3 class="text-xl font-bold text-foreground mb-3">Send Feedback</h3>
-					<p class="text-muted-foreground">Share your thoughts or request new features</p>
-				</a>
-			</div>
-		</div>
-	</section>
-
-	<!-- Beta Notice -->
-	<section class="my-4 py-16 bg-accent rounded-lg">
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-			<div class="bg-card/10 rounded-lg p-8 tx tx-grain tx-weak">
-				<h3 class="text-2xl font-bold text-accent-foreground mb-4">BuildOS is in Beta</h3>
-				<p class="text-accent-foreground/80 mb-6">
-					We're constantly improving and adding new features. If you encounter any issues
-					or have suggestions, please let us know!
+					{:else}
+						Try “calendar”, “voice notes”, or “daily brief”.
+					{/if}
 				</p>
+			</div>
+		</header>
+
+		{#if count === 0}
+			<p class="py-8 text-center text-muted-foreground">
+				Try a shorter search or <a
+					class="font-medium text-accent underline underline-offset-4"
+					href="/docs">browse all guides</a
+				>.
+			</p>
+		{:else}
+			<div
+				class={['mt-8 grid gap-8', results.length && questions.length && 'lg:grid-cols-2']}
+			>
+				{#if results.length}
+					<section aria-labelledby="guides-heading">
+						<div class="mb-3 flex items-center justify-between gap-2">
+							<h2 id="guides-heading" class="text-xl font-semibold tracking-tight">
+								{terms.length ? 'Guides' : 'Popular guides'}
+							</h2>
+							<a
+								href="/docs"
+								class="inline-flex min-h-11 items-center gap-1 rounded text-sm font-medium text-accent hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+							>
+								All docs <ArrowRight class="h-4 w-4" aria-hidden="true" />
+							</a>
+						</div>
+						<ul
+							class="divide-y divide-border rounded-lg border border-border bg-card shadow-ink"
+						>
+							{#each results as guide (guide.slug)}
+								<li>
+									<a
+										href={`/docs/${guide.slug}`}
+										class="group flex items-start gap-3 rounded-lg p-4 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+									>
+										<BookOpen
+											class="mt-0.5 h-5 w-5 shrink-0 text-accent"
+											aria-hidden="true"
+										/>
+										<span class="min-w-0 grow">
+											<span class="block font-medium group-hover:underline"
+												>{guide.title}</span
+											>
+											<span
+												class="mt-1 block text-sm leading-relaxed text-muted-foreground"
+												>{guide.summary}</span
+											>
+										</span>
+										<ArrowRight
+											class="mt-1 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-accent"
+											aria-hidden="true"
+										/>
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+
+				{#if questions.length}
+					<section aria-labelledby="questions-heading">
+						<h2
+							id="questions-heading"
+							class="mb-3 flex min-h-11 items-center text-xl font-semibold tracking-tight"
+						>
+							Frequently asked questions
+						</h2>
+						<div class="space-y-2">
+							{#each questions as faq (faq.question)}
+								<details
+									class="group rounded-lg border border-border bg-card shadow-ink"
+								>
+									<summary
+										class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg p-4 font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+									>
+										{faq.question}
+										<ChevronDown
+											class="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+											aria-hidden="true"
+										/>
+									</summary>
+									<p
+										class="px-4 pb-4 pt-1 text-sm leading-relaxed text-muted-foreground"
+									>
+										{faq.answer}
+										{#if faq.href}
+											<a
+												class="font-medium text-accent underline underline-offset-4"
+												href={faq.href}>{faq.label}</a
+											>
+										{/if}
+									</p>
+								</details>
+							{/each}
+						</div>
+					</section>
+				{/if}
+			</div>
+		{/if}
+
+		<section
+			class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border py-5"
+		>
+			<h2 class="text-lg font-semibold">Still need help?</h2>
+			<div class="flex flex-wrap items-center gap-4 text-sm font-medium">
+				<a
+					href="/contact"
+					class="inline-flex min-h-11 items-center rounded hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+					>Contact us</a
+				>
 				<a
 					href="/feedback"
-					class="inline-flex items-center px-6 py-3 bg-card text-accent font-semibold rounded-lg hover:bg-card/90 transition-colors shadow-ink"
+					class="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 shadow-ink hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+					>Send feedback</a
 				>
-					<MessageCircle class="w-5 h-5 mr-2" />
-					Give Feedback
-				</a>
 			</div>
-		</div>
-	</section>
+		</section>
+	</div>
 </div>

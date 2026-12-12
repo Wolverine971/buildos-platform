@@ -1,5 +1,7 @@
 <!-- apps/web/src/routes/contact/+page.svelte -->
 <script lang="ts">
+	import { page } from '$app/state';
+	import { publicStartCta } from '$lib/constants/brand';
 	import { BUILDOS_MAILING_ADDRESS_LINES } from '@buildos/shared-types';
 	import BuildOSLogo from '$lib/components/layout/BuildOSLogo.svelte';
 	import {
@@ -13,6 +15,8 @@
 		Twitter
 	} from '$lib/icons/lucide';
 	import SEOHead from '$lib/components/SEOHead.svelte';
+
+	const startCta = $derived(publicStartCta(page.url.pathname, Boolean(page.data.user)));
 
 	const contactPaths = [
 		{
@@ -56,9 +60,9 @@
 
 <SEOHead
 	title="Contact BuildOS — Partnerships, Press, and Founder Contact"
-	description="Reach BuildOS founder DJ Wayne. Partnerships, press, investor inquiries, and user feedback. BuildOS is a thinking environment for people making complex things."
+	description="Contact BuildOS founder DJ Wayne and the team for product support, partnerships, press, investor inquiries, and feedback."
 	canonical="https://build-os.com/contact"
-	keywords="BuildOS contact, DJ Wayne, thinking environment, partnerships, press, founder contact, investor contact"
+	keywords="BuildOS contact, DJ Wayne, project workspace, partnerships, press, founder contact, investor contact"
 	author="DJ Wayne"
 />
 
@@ -232,19 +236,19 @@
 			<div class="mx-auto max-w-3xl text-center">
 				<MessageCircle class="mx-auto h-6 w-6 text-accent" aria-hidden="true" />
 				<h2 id="try-heading" class="mt-3 text-2xl font-bold text-foreground">
-					Want to try BuildOS instead?
+					Ready to work on a project?
 				</h2>
 				<p
 					class="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base"
 				>
-					Create a free account and start in chat. Paid billing is not active, so creating
-					an account will not charge you.
+					Bring your rough notes to chat and turn them into tasks, documents, and next
+					steps.
 				</p>
 				<a
-					href="/auth/register"
+					href={startCta.href}
 					class="pressable mt-5 inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-accent bg-accent px-6 py-3 text-sm font-semibold text-accent-foreground shadow-ink transition-colors hover:bg-accent/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
 				>
-					Start in chat
+					{startCta.label}
 					<ArrowRight class="h-4 w-4 shrink-0" aria-hidden="true" />
 				</a>
 			</div>

@@ -15,14 +15,17 @@ import { resolveProfileTab } from '$lib/components/profile/profile-tabs';
 // Type for subscription details
 type SubscriptionDetails = {
 	subscription: Database['public']['Tables']['customer_subscriptions']['Row'] & {
-		subscription_plans: Database['public']['Tables']['subscription_plans']['Row'] | null;
+		subscription_plans: Pick<
+			Database['public']['Tables']['subscription_plans']['Row'],
+			'name' | 'price_cents' | 'billing_interval'
+		> | null;
 	};
 	invoices: Database['public']['Tables']['invoices']['Row'][];
 };
 
 // Type for page load return
 type PageLoadReturn = {
-	user: any;
+	user: NonNullable<App.Locals['user']> & { user_metadata?: { name?: string } };
 	userContext: Database['public']['Tables']['user_context']['Row'] | null;
 	progressData: {
 		completed: boolean;
@@ -40,6 +43,7 @@ type PageLoadReturn = {
 	justCompletedOnboarding: boolean;
 	activeTab: string;
 	subscriptionDetails: SubscriptionDetails | null;
+	billingUnavailable: boolean;
 	stripeEnabled: boolean;
 	cyclesProfileEnabled: boolean;
 	cyclesExecutionAuthority: 'preview';
@@ -67,7 +71,7 @@ export const load = async (event: ServerLoadEvent): Promise<PageLoadReturn> => {
 	// Progress is computed inline from userContext below, so we don't need to
 	// fetch it via OnboardingProgressService (would duplicate the user_context
 	// query).
-	const [userContext, userData, subscription, cyclesProfileEnabled] = await Promise.all([
+	const [userContext, userData, subscriptionResult, cyclesProfileEnabled] = await Promise.all([
 		// Get user context
 		supabase
 			.from('user_context')
@@ -105,28 +109,17 @@ export const load = async (event: ServerLoadEvent): Promise<PageLoadReturn> => {
 				);
 			}),
 
-		// Get active subscription (only when Stripe is enabled)
+		// Two foreign keys point at plans. The plan_id join matches the webhook's plan.
 		stripeEnabled
-			? (
-					supabase.from('customer_subscriptions').select(
-						`
-						*,
-						subscription_plans (
-							name,
-							description,
-							price,
-							currency,
-							interval,
-							interval_count
-						)
-					`
-					) as any
-				)
+			? supabase
+					.from('customer_subscriptions')
+					.select(
+						'*, subscription_plans!customer_subscriptions_plan_id_fkey(name, price_cents, billing_interval)'
+					)
 					.eq('user_id', user.id)
 					.order('created_at', { ascending: false })
 					.limit(1)
 					.maybeSingle()
-					.then(({ data }: { data: any }) => data ?? null)
 			: Promise.resolve(null),
 
 		// Visibility is an explicit product cohort and is independent from Cycle rows
@@ -151,17 +144,18 @@ export const load = async (event: ServerLoadEvent): Promise<PageLoadReturn> => {
 	});
 
 	// Fetch recent invoices once we have the subscription id.
+	const subscription = subscriptionResult?.data;
 	let subscriptionDetails: SubscriptionDetails | null = null;
 	if (subscription) {
 		const { data: invoices } = await supabase
 			.from('invoices')
 			.select('*')
-			.eq('subscription_id', subscription.id as string)
+			.eq('subscription_id', subscription.id)
 			.order('created_at', { ascending: false })
 			.limit(10);
 
 		subscriptionDetails = {
-			subscription: subscription as SubscriptionDetails['subscription'],
+			subscription,
 			invoices: (invoices || []) as SubscriptionDetails['invoices']
 		};
 	}
@@ -231,6 +225,7 @@ export const load = async (event: ServerLoadEvent): Promise<PageLoadReturn> => {
 		justCompletedOnboarding,
 		activeTab, // Pass the active tab to the client
 		subscriptionDetails,
+		billingUnavailable: Boolean(subscriptionResult?.error),
 		stripeEnabled,
 		cyclesProfileEnabled,
 		// No shared legacy/Cycle ownership cohort exists yet. Keep every profile

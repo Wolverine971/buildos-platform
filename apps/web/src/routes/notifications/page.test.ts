@@ -324,3 +324,52 @@ describe('/notifications activity timeline', () => {
 		);
 	});
 });
+
+it('ignores obsolete responses even after returning to the same filter', async () => {
+	const pending: Array<(response: Response) => void> = [];
+	const request = vi.fn(() => new Promise<Response>((resolve) => pending.push(resolve)));
+	vi.stubGlobal('fetch', request);
+	render(NotificationsPage, { props: { data: { page: page(), error: null } } });
+	const select = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+	await select('Notifications');
+	await select('Your edits');
+	await select('Notifications');
+	const response = (title: string) =>
+		Response.json({ success: true, data: page({ entries: [entry({ title })] }) });
+	pending[1]!(Response.json({ success: false }));
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(screen.getByRole('status')).toHaveTextContent('Loading activity');
+	expect(screen.queryByRole('alert')).toBeNull();
+	pending[2]!(response('New notification'));
+	await screen.findByText('New notification');
+	pending[0]!(response('Old notification'));
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(screen.queryByText('Old notification')).toBeNull();
+	expect(screen.getByText('New notification')).toBeInTheDocument();
+});
+
+it('retries the failed cursor without claiming the timeline ended or dropping entries', async () => {
+	const request = vi
+		.fn()
+		.mockRejectedValueOnce(new Error('offline'))
+		.mockResolvedValueOnce(
+			Response.json({
+				success: true,
+				data: page({ entries: [entry({ id: 'older', title: 'Earlier update' })] })
+			})
+		);
+	vi.stubGlobal('fetch', request);
+	render(NotificationsPage, {
+		props: {
+			data: { page: page({ nextCursor: '2026-12-03T10:00:00Z', hasMore: true }), error: null }
+		}
+	});
+	await fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+	await screen.findByRole('alert');
+	expect(screen.queryByText("That's the whole timeline.")).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+	expect(await screen.findByText('Earlier update')).toBeInTheDocument();
+	expect(request.mock.calls[0]![0]).toBe(request.mock.calls[1]![0]);
+	expect(screen.getByText('Project audit — BuildOS')).toBeInTheDocument();
+	expect(screen.queryByRole('alert')).toBeNull();
+});

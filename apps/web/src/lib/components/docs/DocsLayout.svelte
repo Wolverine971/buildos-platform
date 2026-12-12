@@ -19,7 +19,9 @@
 	<div class="mx-auto max-w-7xl px-2 py-6 sm:px-4 sm:py-10 lg:px-6">
 		<div class="grid grid-cols-1 gap-5 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8">
 			<aside class="lg:sticky lg:top-6 lg:self-start">
-				<DocsSidebar {sections} {activeSlug} />
+				{#key activeSlug}
+					<DocsSidebar {sections} {activeSlug} />
+				{/key}
 			</aside>
 
 			<div id="docs-main" class="min-w-0">

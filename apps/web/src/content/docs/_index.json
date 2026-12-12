@@ -3,7 +3,7 @@
 		{
 			"slug": "getting-started",
 			"title": "Getting Started",
-			"summary": "Your first ten minutes in BuildOS — sign up, capture a project, and see how the pieces fit together.",
+			"summary": "Start a project, bring in your notes, or join someone who invited you.",
 			"icon": "Zap",
 			"order": 1
 		},
@@ -17,7 +17,7 @@
 		{
 			"slug": "brain-dump",
 			"title": "Brain Dump & Voice Notes",
-			"summary": "Capture messy thinking in text or voice; BuildOS structures it into project memory.",
+			"summary": "Turn rough notes or a voice recording into project tasks and documents.",
 			"icon": "Brain",
 			"order": 3
 		},
@@ -38,21 +38,21 @@
 		{
 			"slug": "calendar",
 			"title": "Calendar & Time Blocks",
-			"summary": "Turn tasks into scheduled work with Google Calendar and the time-blocks surface.",
+			"summary": "Connect Google Calendar and make time for tasks alongside your events.",
 			"icon": "Calendar",
 			"order": 6
 		},
 		{
 			"slug": "daily-briefs",
 			"title": "Daily Briefs",
-			"summary": "AI daily briefs that turn project context, tasks, blockers, and calendar commitments into a focused plan.",
+			"summary": "See what changed, what’s blocked, and what to focus on today.",
 			"icon": "Mail",
 			"order": 7
 		},
 		{
 			"slug": "notifications",
 			"title": "Notifications",
-			"summary": "Multi-channel notifications: in-app, push, email, and SMS.",
+			"summary": "Choose how to receive updates and find recent changes in Activity.",
 			"icon": "Bell",
 			"order": 8
 		},

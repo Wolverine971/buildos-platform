@@ -1,19 +1,37 @@
 <!-- apps/web/src/lib/components/profile/BillingTab.svelte -->
 <script lang="ts">
-	import { enhance } from '$app/forms';
 	import { CreditCard, CircleCheck, Settings } from '$lib/icons/lucide';
 	import Button from '$lib/components/ui/Button.svelte';
 	import TabHeader from './_shared/TabHeader.svelte';
 	import SettingsCard from './_shared/SettingsCard.svelte';
 	import { requireApiData } from '$lib/utils/api-client-helpers';
 	import { toastService } from '$lib/stores/toast.store';
-	import type { PageData } from '../../../routes/profile/$types';
+	import type { PageServerData } from '../../../routes/profile/$types';
 
 	interface Props {
-		subscriptionDetails: PageData['subscriptionDetails'];
+		subscriptionDetails: PageServerData['subscriptionDetails'];
+		unavailable?: boolean;
 	}
 
-	let { subscriptionDetails }: Props = $props();
+	let { subscriptionDetails, unavailable = false }: Props = $props();
+	let openingPortal = $state(false);
+
+	async function openPortal() {
+		if (openingPortal) return;
+		openingPortal = true;
+		try {
+			const response = await fetch('/api/stripe/portal', { method: 'POST' });
+			const { url } = await requireApiData<{ url: string }>(
+				response,
+				'Could not open billing'
+			);
+			if (!url) throw new Error('Missing portal URL');
+			window.location.assign(url);
+		} catch {
+			toastService.error('Could not open billing. Please try again.');
+			openingPortal = false;
+		}
+	}
 
 	// Stripe statuses arrive as keys like `past_due`; show them as plain words.
 	function formatStatus(status: string | null | undefined): string {
@@ -46,27 +64,31 @@
 		description="Manage your subscription and payment history."
 	/>
 
-	{#if subscriptionDetails?.subscription}
+	{#if unavailable}
+		<p role="alert" class="text-sm text-destructive">
+			Could not load your subscription. Please reload to try again.
+		</p>
+	{:else if subscriptionDetails?.subscription}
 		<!-- Active Subscription -->
 		<SettingsCard
 			title={subscriptionDetails.subscription.subscription_plans?.name || 'Pro plan'}
-			description="Active subscription"
+			description="Subscription details"
 			icon={CircleCheck}
 			labelledById="active-subscription-heading"
 		>
 			<div class="space-y-4">
 				<div>
-					<p class="text-2xl font-medium tabular-nums text-foreground">
-						${(
-							(subscriptionDetails.subscription.subscription_plans?.price_cents ??
-								0) / 100
-						).toFixed(2)}<span class="text-sm font-normal text-muted-foreground"
-							>/{subscriptionDetails.subscription.subscription_plans
-								?.billing_interval}</span
-						>
-					</p>
+					{#if subscriptionDetails.subscription.subscription_plans}
+						{@const plan = subscriptionDetails.subscription.subscription_plans}
+						<p class="text-2xl font-medium tabular-nums text-foreground">
+							${(plan.price_cents / 100).toFixed(2)}{#if plan.billing_interval}<span
+									class="text-sm font-normal text-muted-foreground"
+									>/{plan.billing_interval}</span
+								>{/if}
+						</p>
+					{/if}
 					<p class="text-xs text-muted-foreground mt-1">
-						Next billing: {subscriptionDetails.subscription.current_period_end
+						Period end: {subscriptionDetails.subscription.current_period_end
 							? new Date(
 									subscriptionDetails.subscription.current_period_end
 								).toLocaleDateString()
@@ -100,17 +122,17 @@
 					</div>
 				</dl>
 
-				<form method="POST" action="/api/stripe/portal" use:enhance>
-					<Button
-						type="submit"
-						variant="secondary"
-						size="sm"
-						class="pressable"
-						icon={Settings}
-					>
-						Manage subscription
-					</Button>
-				</form>
+				<Button
+					onclick={openPortal}
+					loading={openingPortal}
+					disabled={openingPortal}
+					variant="secondary"
+					size="sm"
+					class="pressable"
+					icon={Settings}
+				>
+					Manage subscription
+				</Button>
 			</div>
 		</SettingsCard>
 

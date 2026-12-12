@@ -104,9 +104,12 @@
 		options[nextIndex]?.focus();
 	}
 
-	function handleDesktopSelection(event: MouseEvent, destination: SettingsDestination) {
+	function handleSelection(event: MouseEvent, destination: SettingsDestination, mobile = false) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+			return;
 		event.preventDefault();
-		onchange(destination.id);
+		if (mobile) void selectDestination(destination);
+		else onchange(destination.id);
 	}
 </script>
 
@@ -126,7 +129,7 @@
 						<li>
 							<a
 								href={getProfileTabHref(destination.id)}
-								onclick={(event) => handleDesktopSelection(event, destination)}
+								onclick={(event) => handleSelection(event, destination)}
 								aria-current={destination.id === activeId ? 'page' : undefined}
 								class={[
 									'group flex min-h-10 min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -208,10 +211,7 @@
 								role="menuitemradio"
 								aria-checked={destination.id === activeId}
 								tabindex={destination.id === activeId ? 0 : -1}
-								onclick={(event) => {
-									event.preventDefault();
-									void selectDestination(destination);
-								}}
+								onclick={(event) => handleSelection(event, destination, true)}
 								class="flex min-h-11 min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted/50 focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 							>
 								<Icon

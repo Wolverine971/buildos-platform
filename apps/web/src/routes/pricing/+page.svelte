@@ -1,7 +1,8 @@
 <!-- apps/web/src/routes/pricing/+page.svelte -->
 <script lang="ts">
 	import { AlertCircle, Brain, Check } from '$lib/icons/lucide';
-	import { goto } from '$app/navigation';
+	import { APP_HOME_PATH } from '$lib/config/app-home';
+	import { BRAND_TAGLINE } from '$lib/constants/brand';
 	import type { PageData } from './$types';
 	import Button from '$lib/components/ui/Button.svelte';
 	import SEOHead from '$lib/components/SEOHead.svelte';
@@ -21,8 +22,8 @@
 	let billingIsLive = $derived(Boolean(data.stripeEnabled));
 	let pricingDescription = $derived(
 		billingIsLive
-			? 'Choose the BuildOS plan. Start with a 14-day free trial, then keep turning messy thinking into structured projects with memory for $20/month.'
-			: 'Review the planned BuildOS Pro price. Billing is not active yet, and creating an account will not charge you.'
+			? 'Try BuildOS Pro free for 14 days, then subscribe for $20 a month. Keep your project notes, tasks, and plans together.'
+			: 'BuildOS is free to use while billing is inactive. The planned Pro price is $20 a month.'
 	);
 
 	const coreFeatures = [
@@ -40,15 +41,14 @@
 	] as const;
 
 	async function handleSubscribe() {
-		if (!data.user) {
-			goto('/auth/register');
+		if (
+			isLoading ||
+			!data.user ||
+			!billingIsLive ||
+			data.hasActiveSubscription ||
+			data.billingUnavailable
+		)
 			return;
-		}
-
-		if (data.hasActiveSubscription) {
-			goto('/profile?tab=billing');
-			return;
-		}
 
 		isLoading = true;
 		error = '';
@@ -65,9 +65,8 @@
 				'Failed to create checkout session'
 			);
 
-			if (result.url) {
-				window.location.href = result.url;
-			}
+			if (!result.url) throw new Error('Could not open checkout. Please try again.');
+			window.location.assign(result.url);
 		} catch (err) {
 			// Subscription error
 			error = err instanceof Error ? err.message : 'Failed to start subscription';
@@ -77,17 +76,15 @@
 </script>
 
 <SEOHead
-	title="Pricing - BuildOS | Thinking Environment for Complex Work"
+	title="BuildOS Pro pricing"
 	description={pricingDescription}
 	canonical="https://build-os.com/pricing"
-	keywords="BuildOS pricing, thinking environment pricing, project memory, structured work, project organization"
+	keywords="BuildOS pricing, project workspace, project memory, structured work, project organization"
 	jsonLd={{
 		'@context': 'https://schema.org',
 		'@type': 'Product',
 		name: 'BuildOS Pro',
-		description: billingIsLive
-			? 'Thinking environment for complex work with a 14-day free trial.'
-			: 'Thinking environment for complex work. Paid billing is not active yet.',
+		description: pricingDescription,
 		url: `${SITE_URL}/pricing`,
 		image: DEFAULT_SOCIAL_IMAGE_OBJECT,
 		brand: {
@@ -141,9 +138,13 @@
 				<p
 					class="mx-auto max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg"
 				>
-					{billingIsLive
-						? 'Start with a 14-day free trial. No credit card required, cancel anytime.'
-						: 'Review the planned Pro plan before paid billing launches.'}
+					{#if !billingIsLive}
+						BuildOS is free to use while billing is inactive.
+					{:else if data.user}
+						Manage your plan and billing details in Settings.
+					{:else}
+						Start with a 14-day free trial. No credit card required.
+					{/if}
 				</p>
 
 				{#if error}
@@ -165,7 +166,7 @@
 			<div class="mx-auto max-w-md" role="region" aria-label="Pricing plan">
 				<!-- BuildOS Pro -->
 				<article
-					class="border border-border bg-card shadow-ink p-6 sm:p-8 relative tx tx-frame tx-weak wt-card"
+					class="rounded-xl border border-border bg-card shadow-ink p-6 sm:p-8 relative tx tx-frame tx-weak wt-card"
 					aria-labelledby="pro-plan-heading"
 				>
 					{#if !billingIsLive}
@@ -178,11 +179,13 @@
 						</div>
 					{:else if data.trialStatus?.is_in_trial}
 						<!-- Trial Badge -->
-						<div class="absolute -top-3 left-1/2 transform -translate-x-1/2">
+						<div class="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap">
 							<span
 								class="bg-accent text-accent-foreground px-3 py-1 rounded-full text-sm font-semibold shadow-ink"
 							>
-								{data.trialStatus.days_until_trial_end} Days Left in Trial
+								{data.trialStatus.days_until_trial_end}
+								{data.trialStatus.days_until_trial_end === 1 ? 'day' : 'days'} left in
+								trial
 							</span>
 						</div>
 					{/if}
@@ -192,7 +195,7 @@
 							BuildOS Pro
 						</h2>
 						<p class="mb-5 text-muted-foreground">
-							Your thinking environment for complex work
+							{BRAND_TAGLINE}
 						</p>
 						<div class="text-4xl font-bold text-foreground mb-2">
 							$20
@@ -221,22 +224,25 @@
 						</p>
 					</div>
 
-					{#if !data.stripeEnabled}
-						<Button
-							onclick={() => goto('/auth/register')}
-							variant="primary"
-							size="lg"
-							fullWidth
-						>
-							Create free account
-						</Button>
-					{:else if data.hasActiveSubscription}
+					{#if !data.user || !billingIsLive || data.hasActiveSubscription}
 						<a
-							href="/profile?tab=billing"
-							class="w-full bg-accent hover:opacity-90 text-accent-foreground py-3 px-6 rounded-lg font-semibold transition-colors text-center block shadow-ink pressable focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+							href={!data.user
+								? '/auth/register'
+								: billingIsLive
+									? '/profile?tab=billing'
+									: APP_HOME_PATH}
+							class="pressable flex min-h-12 w-full items-center justify-center rounded-lg bg-accent px-4 py-3 text-center font-medium text-accent-foreground shadow-ink transition-colors hover:bg-accent/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 						>
-							Manage Subscription
+							{#if !data.user}
+								{billingIsLive ? 'Start 14-day free trial' : 'Create free account'}
+							{:else}
+								{billingIsLive ? 'Manage subscription' : 'Open workspace'}
+							{/if}
 						</a>
+					{:else if data.billingUnavailable}
+						<p role="alert" class="text-sm text-destructive">
+							Could not verify your subscription. Please reload to try again.
+						</p>
 					{:else}
 						<Button
 							onclick={handleSubscribe}
@@ -246,15 +252,7 @@
 							size="lg"
 							fullWidth
 						>
-							{#if isLoading}
-								Processing...
-							{:else if data.user}
-								{data.trialStatus?.is_in_trial
-									? 'Subscribe Now'
-									: 'Start Free Trial'}
-							{:else}
-								Start 14-Day Free Trial
-							{/if}
+							{isLoading ? 'Opening checkout…' : 'Subscribe to Pro'}
 						</Button>
 					{/if}
 				</article>
@@ -383,33 +381,35 @@
 		</div>
 	</section>
 
-	<!-- Final CTA -->
-	<section class="bg-muted py-12 sm:py-16">
-		<div class="mx-auto max-w-7xl px-2 sm:px-4 lg:px-6">
-			<div class="mx-auto max-w-4xl text-center">
-				<h2 class="mb-3 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-					{billingIsLive
-						? 'Ready to turn messy thinking into structured work?'
-						: 'Start building before paid billing begins.'}
-				</h2>
-				<p
-					class="mx-auto mb-7 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg"
-				>
-					{billingIsLive
-						? 'Start your 14-day free trial today. No credit card required.'
-						: 'Create an account today. There is no active subscription or automatic charge.'}
-				</p>
-
-				<div class="flex justify-center">
-					<a
-						href="/auth/register"
-						class="pressable inline-flex min-h-12 items-center rounded-lg border border-accent bg-accent px-6 py-3 text-base font-semibold text-accent-foreground shadow-ink transition-colors hover:bg-accent/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
+	{#if !data.user}
+		<!-- Final CTA -->
+		<section class="bg-muted py-12 sm:py-16">
+			<div class="mx-auto max-w-7xl px-2 sm:px-4 lg:px-6">
+				<div class="mx-auto max-w-4xl text-center">
+					<h2 class="mb-3 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+						{billingIsLive
+							? 'Ready to start your first project?'
+							: 'Start with one project.'}
+					</h2>
+					<p
+						class="mx-auto mb-7 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg"
 					>
-						<Brain class="w-5 h-5 mr-3" aria-hidden="true" />
-						{billingIsLive ? 'Start Free Trial' : 'Create free account'}
-					</a>
+						{billingIsLive
+							? 'Start your 14-day free trial today. No credit card required.'
+							: 'Create a free account. You choose whether to subscribe when billing launches.'}
+					</p>
+
+					<div class="flex justify-center">
+						<a
+							href="/auth/register"
+							class="pressable inline-flex min-h-12 items-center rounded-lg border border-accent bg-accent px-6 py-3 text-base font-semibold text-accent-foreground shadow-ink transition-colors hover:bg-accent/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
+						>
+							<Brain class="w-5 h-5 mr-3" aria-hidden="true" />
+							{billingIsLive ? 'Start Free Trial' : 'Create free account'}
+						</a>
+					</div>
 				</div>
 			</div>
-		</div>
-	</section>
+		</section>
+	{/if}
 </div>

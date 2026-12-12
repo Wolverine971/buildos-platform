@@ -1,6 +1,5 @@
 <!-- apps/web/src/routes/docs/[slug]/+page.svelte -->
 <script lang="ts">
-	import type { ComponentType } from 'svelte';
 	import { ArrowLeft, Clock, History } from '$lib/icons/lucide';
 	import SEOHead from '$lib/components/SEOHead.svelte';
 	import DocsPrevNext from '$lib/components/docs/DocsPrevNext.svelte';
@@ -14,23 +13,12 @@
 
 	let { data }: { data: PageData } = $props();
 
-	type DocContentModule = {
-		default: ComponentType;
-	};
-
-	const docModules = import.meta.glob('/src/content/docs/*.md', {
-		eager: true
-	}) as Record<string, DocContentModule>;
-
-	const contentComponent = $derived(
-		docModules[`/src/content/docs/${data.doc.slug}.md`]?.default ?? null
-	);
 	const canonical = $derived(`${SITE_URL}/docs/${data.doc.slug}`);
 	const seoTitle = $derived(data.doc.seoTitle ?? `${data.doc.title} — BuildOS Docs`);
 	const seoDescription = $derived(data.doc.seoDescription ?? data.doc.summary);
 	const seoKeywords = $derived(
 		data.doc.seoKeywords ??
-			`BuildOS, ${data.doc.title.toLowerCase()}, thinking environment, project memory, structured work, documentation`
+			`BuildOS, ${data.doc.title.toLowerCase()}, project workspace, project memory, documentation`
 	);
 	const formattedLastUpdated = $derived(
 		data.doc.lastUpdated
@@ -170,14 +158,7 @@
 			prose-th:text-foreground prose-td:text-foreground/90
 			prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg"
 	>
-		{#if !contentComponent}
-			<div class="text-center py-12">
-				<p class="text-sm text-destructive">Documentation content was not found.</p>
-			</div>
-		{:else}
-			{@const Content = contentComponent}
-			<Content />
-		{/if}
+		<data.Content />
 	</div>
 
 	<hr class="border-border" />

@@ -1,5 +1,6 @@
 // apps/web/src/lib/utils/docs.ts
 import { error } from '@sveltejs/kit';
+import type { Component } from 'svelte';
 import docsIndex from '../../content/docs/_index.json';
 
 export interface DocSectionMeta {
@@ -21,7 +22,7 @@ export interface DocPage extends DocSectionMeta {
 type DocsIndex = { sections: DocSectionMeta[] };
 
 type DocModule = {
-	default?: unknown;
+	default: Component;
 	metadata?: Record<string, unknown>;
 };
 
@@ -79,19 +80,17 @@ export function getDocSection(slug: string): DocSectionMeta | undefined {
 	return INDEX.sections.find((section) => section.slug === slug);
 }
 
-function readMarkdownModules(): Record<string, DocModule> {
-	return import.meta.glob('/src/content/docs/*.md', { eager: true }) as Record<string, DocModule>;
-}
+// The overview, sidebar and Help use only the index. Import the article on demand
+// in the universal page load so the server and browser render the same content.
+const articles = import.meta.glob<DocModule>('/src/content/docs/*.md');
 
-export async function loadDocPage(slug: string): Promise<DocPage> {
+export async function loadDocPage(slug: string) {
 	const section = getDocSection(slug);
 	if (!section) {
 		throw error(404, 'Doc section not found');
 	}
 
-	const modules = readMarkdownModules();
-	const modulePath = `/src/content/docs/${slug}.md`;
-	const module = modules[modulePath];
+	const module = await articles[`/src/content/docs/${slug}.md`]?.();
 
 	if (!module || !isDocModule(module)) {
 		throw error(404, 'Doc content not found');
@@ -101,7 +100,7 @@ export async function loadDocPage(slug: string): Promise<DocPage> {
 	const lastUpdated =
 		typeof metadata?.lastUpdated === 'string' ? (metadata.lastUpdated as string) : undefined;
 
-	return {
+	const doc: DocPage = {
 		...section,
 		lastUpdated,
 		readingTime: estimateReadingTime(module),
@@ -109,6 +108,7 @@ export async function loadDocPage(slug: string): Promise<DocPage> {
 		seoDescription: readMetadataString(metadata, 'seoDescription'),
 		seoKeywords: readMetadataKeywords(metadata)
 	};
+	return { doc, Content: module.default };
 }
 
 export function getSiblingDocs(slug: string): {

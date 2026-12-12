@@ -1,6 +1,7 @@
 <!-- apps/web/src/routes/about/+page.svelte -->
 <script lang="ts">
-	import { BRAND_DESCRIPTION, BRAND_EXPLAINER, START_PROJECT_CTA } from '$lib/constants/brand';
+	import { page } from '$app/state';
+	import { BRAND_DESCRIPTION, BRAND_EXPLAINER, publicStartCta } from '$lib/constants/brand';
 	import BuildOSLogo from '$lib/components/layout/BuildOSLogo.svelte';
 	import {
 		ArrowRight,
@@ -18,6 +19,8 @@
 		DEFAULT_ORGANIZATION_LOGO_IMAGE,
 		DEFAULT_ORGANIZATION_SOCIAL_PROFILES
 	} from '$lib/constants/seo';
+
+	const startCta = $derived(publicStartCta(page.url.pathname, Boolean(page.data.user)));
 
 	const productPrinciples = [
 		{
@@ -129,12 +132,11 @@
 
 				<div class="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
 					<a
-						href="/auth/register"
+						href={startCta.href}
 						class="pressable inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-foreground shadow-ink transition-opacity hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none sm:w-auto"
-						aria-label="Start with one project in BuildOS"
 					>
 						<Users class="h-4 w-4 shrink-0" aria-hidden="true" />
-						{START_PROJECT_CTA}
+						{startCta.label}
 					</a>
 					<a
 						href="#founder-story"
@@ -367,12 +369,11 @@
 					aria-label="About page actions"
 				>
 					<a
-						href="/auth/register"
+						href={startCta.href}
 						class="pressable inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-6 text-sm font-semibold text-accent-foreground shadow-ink transition-opacity hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
-						aria-label="Start with one project in BuildOS"
 					>
 						<Users class="h-4 w-4 shrink-0" aria-hidden="true" />
-						{START_PROJECT_CTA}
+						{startCta.label}
 					</a>
 					<a
 						href="/contact"

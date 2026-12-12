@@ -1,10 +1,16 @@
 # BuildOS
 
-> BuildOS is a thinking environment for people making complex things. It turns messy thinking into structured work: users capture unstructured thoughts through brain dumps (voice, text, or rough notes) and BuildOS organizes them into projects, tasks, and contextual relationships. Unlike stateless AI tools, BuildOS maintains compounding context—the system learns and sharpens over time as users engage with it. Key capabilities include brain dump processing, daily AI briefs, intelligent calendar integration, agentic project-aware chat, ontology-driven project management, and external agent integration. BuildOS is built for founders, creative professionals, ADHD minds, and polymaths managing complex, interconnected work.
+> BuildOS is a project workspace you can talk to. Organize rough notes into tasks, documents, and next steps. Tell it what changed and keep going. People can share projects, connect AI agents, schedule work with Google Calendar, and review their day in Today.
 
 - Website: https://build-os.com
-- Contact: dj@build-os.com
-- Pricing: 14-day free trial, then $20/month
+- Contact: team@build-os.com
+- [Pricing and current billing availability](https://build-os.com/pricing)
+
+## Product documentation
+
+- [Getting started](https://build-os.com/docs/getting-started)
+- [All guides](https://build-os.com/docs)
+- [Connect external agents](https://build-os.com/docs/connect-agents)
 
 ## Getting Started
 
@@ -20,8 +26,8 @@
 
 - [Home](https://build-os.com/): Landing page with product overview and feature highlights
 - [Pricing](https://build-os.com/pricing): Plans and pricing details
-- [Beta](https://build-os.com/beta): Early access signup
-- [Integrations](https://build-os.com/integrations): External agent integration via OpenClaw with BuildOS Agent Keys
+- [Create an account](https://build-os.com/auth/register)
+- [Integrations](https://build-os.com/integrations): Setup guides for ChatGPT, Claude, Codex, and other AI agents
 - [Roadmap](https://build-os.com/road-map): Product direction and upcoming features
 - [Help](https://build-os.com/help): Support and documentation hub
 - [Blog](https://build-os.com/blogs): All articles organized by category
@@ -52,7 +58,6 @@
 
 ## Philosophy
 
-- [Your Vision Deserves a Better Operating System](https://build-os.com/blogs/vision-deserves-better-operating-system): Founding philosophy—why existing tools fail ambitious thinkers
 - [Context Engineering, Not Agent Engineering](https://build-os.com/blogs/philosophy/agentic-vrs-context-engineering): Why context preservation matters more than agentic AI
 - [The Anti-AI Assistant Execution Engine](https://build-os.com/blogs/philosophy/anti-ai-assistant-execution-engine): BuildOS philosophy of AI as engine, not headline
 - [Compound Engineering for Your Life](https://build-os.com/blogs/philosophy/compound-engineering-for-your-life): How context compounds over time to make you more effective
@@ -60,9 +65,8 @@
 
 ## Comparisons
 
-- [BuildOS vs ChatGPT: Context That Compounds](https://build-os.com/blogs/buildos-vs-chatgpt-context-that-compounds): Why projects need more than memory—context vs stateless chat
-- [BuildOS vs Notion: Which Is Better for ADHD Minds?](https://build-os.com/blogs/buildos-vs-notion-adhd-minds): Tool comparison for complex thinkers
-- [Notion Recurring Tasks Complexity](https://build-os.com/blogs/notion-recurring-tasks-complexity): Why complex task workflows break in Notion
+- [BuildOS vs ChatGPT: Context That Compounds](https://build-os.com/blogs/case-studies/buildos-vs-chatgpt-context-that-compounds): Why projects need more than memory—context vs stateless chat
+- [BuildOS vs Notion: Which Is Better for ADHD Minds?](https://build-os.com/blogs/case-studies/buildos-vs-notion-adhd-minds): Tool comparison for complex thinkers
 
 ## Productivity
 

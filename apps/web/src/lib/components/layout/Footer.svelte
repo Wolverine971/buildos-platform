@@ -1,7 +1,7 @@
 <!-- apps/web/src/lib/components/layout/Footer.svelte -->
 <script lang="ts">
 	import { page } from '$app/state';
-	import { publicStartCta } from '$lib/constants/brand';
+	import { BRAND_TAGLINE, publicStartCta } from '$lib/constants/brand';
 	import { Linkedin, Shield, Twitter } from '$lib/icons/lucide';
 	import { DEFAULT_APP_ICON_URL } from '$lib/constants/seo';
 	import { requestTrackingPreferences } from '$lib/services/tracking-consent';
@@ -22,6 +22,7 @@
 			title: 'Product',
 			links: [
 				{ href: '/about', label: 'About' },
+				{ href: '/integrations', label: 'Integrations' },
 				{ href: '/pricing', label: 'Pricing' },
 				{ href: '/road-map', label: 'Roadmap' }
 			]
@@ -151,7 +152,7 @@
 						<p
 							class="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground lg:mx-0"
 						>
-							A thinking environment for people making complex things
+							{BRAND_TAGLINE}
 						</p>
 
 						<a

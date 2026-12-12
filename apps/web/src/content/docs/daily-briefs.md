@@ -2,9 +2,9 @@
 layout: docs
 title: Daily Briefs
 slug: daily-briefs
-summary: AI daily briefs that turn project context, tasks, blockers, and calendar commitments into a focused plan delivered by email, SMS, or in-app.
+summary: AI daily briefs that turn project context, tasks, blockers, and calendar commitments into a focused plan available in the app or by email.
 seoTitle: Daily Briefs for Project Status and Planning | BuildOS
-seoDescription: BuildOS Daily Briefs turn project context, tasks, blockers, and calendar commitments into an AI daily plan delivered by email, SMS, or in-app.
+seoDescription: BuildOS Daily Briefs turn project context, tasks, blockers, and calendar commitments into an AI daily plan available in the app or by email.
 seoKeywords:
     - AI daily brief
     - daily project brief
@@ -16,11 +16,11 @@ sitemapChangefreq: monthly
 sitemapPriority: 0.8
 icon: Mail
 order: 7
-lastUpdated: 2026-07-05
+lastUpdated: 2026-12-11
 path: apps/web/src/content/docs/daily-briefs.md
 ---
 
-A BuildOS Daily Brief is an AI-generated project status update for your whole workspace. It turns active projects, tasks, blockers, recent changes, and calendar commitments into a short daily plan you can read in email, SMS, or the app.
+A BuildOS Daily Brief is an AI-generated project status update for your whole workspace. It turns active projects, tasks, blockers, recent changes, and calendar commitments into a short daily plan you can read in the app or by email.
 
 The point is not another notification. It is a reliable answer to: what moved, what is blocked, what changed since last time, and what deserves attention today.
 
@@ -43,12 +43,9 @@ Use Daily Briefs when you want to:
 
 ## Delivery
 
-- **In-app.** Always available on the [Briefs](/briefs) page, with history and generation status.
-- **Email.** Delivered to the address on your account at your scheduled time.
-- **SMS.** Opt in from profile preferences.
-- **Push.** Available when browser/device notification preferences are enabled.
+Open **Today** on your home screen to read your brief. [Briefs](/briefs) has previous editions and generation status.
 
-Mix and match. You can turn channels on and off per brief type.
+Choose when to receive briefs in [Brief settings](/profile?tab=briefs). Turn on email delivery in [Notifications](/profile?tab=notifications). SMS delivery depends on availability and phone verification.
 
 ## What a brief contains
 

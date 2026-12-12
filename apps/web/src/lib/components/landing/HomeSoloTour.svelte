@@ -461,8 +461,11 @@
 		overflow: hidden;
 		background: hsl(var(--muted) / 0.4);
 	}
-	.stage.phone {
-		aspect-ratio: 390 / 720;
+	/* Match the picture source on first paint, before the tour starts tracking taps. */
+	@media (max-width: 640px) {
+		.stage {
+			aspect-ratio: 390 / 720;
+		}
 	}
 
 	.frame {

@@ -1,4 +1,6 @@
 // apps/web/src/lib/constants/brand.ts
+import { APP_HOME_PATH } from '$lib/config/app-home';
+
 // Public positioning and the prompts that teach the core project workflow.
 export const BRAND_TAGLINE = 'A project workspace you can talk to.';
 export const BRAND_DESCRIPTION =
@@ -7,13 +9,16 @@ export const BRAND_EXPLAINER =
 	'Paste your rough notes or tell BuildOS what you’re working on. It organizes the pieces into tasks, documents, and next steps. Tell it what changes as you go.';
 export const START_PROJECT_CTA = 'Start with one project';
 
-/** The public nav and footer start button. Takes the path so a page can get its own later. */
 /** An invite or invite-link page: the signed-out nav sends people back to this invite. */
 export function invitePagePath(pathname: string): string | null {
 	return /^\/(invites|join)\/[^/]+\/?$/.test(pathname) ? pathname.replace(/\/$/, '') : null;
 }
 
-export function publicStartCta(pathname: string): { href: string; label: string } {
+export function publicStartCta(
+	pathname: string,
+	signedIn = false
+): { href: string; label: string } {
+	if (signedIn) return { href: APP_HOME_PATH, label: 'Open workspace' };
 	// On an invite page a generic "start a project" sign-up would drop the invite (2026-12-09).
 	const invite = invitePagePath(pathname);
 	if (invite) {
