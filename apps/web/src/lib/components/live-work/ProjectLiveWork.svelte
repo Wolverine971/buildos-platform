@@ -8,7 +8,10 @@
 	teammates see them on their own tiles and pills.
 
 	Nothing shows while nothing is happening, except on a shared project, where a
-	quiet button keeps the list (and the "hide me" switch) reachable.
+	quiet button keeps the list (and the "hide me" switch) reachable. A page that has
+	a menu for it (`quietInMenu`) leaves the quiet button out and opens the list from
+	that menu with `openUnder`, so the header only carries the pill when it has
+	something to say.
 -->
 <script lang="ts">
 	import './live-work.css';
@@ -22,7 +25,9 @@
 	let {
 		projectId,
 		viewing = null,
-		onOpenItem
+		onOpenItem,
+		quietInMenu = false,
+		quietReachable = $bindable(false)
 	}: {
 		/** Mount under `{#key projectId}`: one instance follows one project. */
 		projectId: string;
@@ -30,6 +35,10 @@
 		viewing?: PresenceViewing;
 		/** Opens an item someone changed in the last hour. */
 		onOpenItem?: (item: LiveWorkItem) => void;
+		/** The page opens the quiet list from its own menu; no icon-only button here. */
+		quietInMenu?: boolean;
+		/** Out: nothing is running, but the list still has something to show (for that menu). */
+		quietReachable?: boolean;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -94,23 +103,35 @@
 		return name.trim().split(/\s+/)[0] || 'Someone';
 	}
 
+	/** Under `anchor`, lined up with its right edge, and pulled back on screen when it
+	    sits too far left for the list to fit (a phone). */
+	function placeUnder(anchor: HTMLElement) {
+		const rect = anchor.getBoundingClientRect();
+		const width = Math.min(PANEL_WIDTH, window.innerWidth - 16);
+		place = {
+			top: rect.bottom + 6,
+			right: Math.max(
+				8,
+				Math.min(window.innerWidth - rect.right, window.innerWidth - width - 8)
+			)
+		};
+		void live.refresh();
+	}
+
 	function toggle() {
-		if (!open && button) {
-			// Under the pill, lined up with its right edge, and pulled back on screen when
-			// the pill sits too far left for the list to fit (a phone).
-			const rect = button.getBoundingClientRect();
-			const width = Math.min(PANEL_WIDTH, window.innerWidth - 16);
-			place = {
-				top: rect.bottom + 6,
-				right: Math.max(
-					8,
-					Math.min(window.innerWidth - rect.right, window.innerWidth - width - 8)
-				)
-			};
-			void live.refresh();
-		}
+		if (!open && button) placeUnder(button);
 		open = !open;
 	}
+
+	/** Opens the list from the page's menu, under whatever the menu hangs from. */
+	export function openUnder(anchor: HTMLElement) {
+		placeUnder(anchor);
+		open = true;
+	}
+
+	$effect(() => {
+		quietReachable = !busy && (shared || upcoming || recent);
+	});
 
 	function close(refocus = false) {
 		open = false;
@@ -149,7 +170,7 @@
 	}
 </script>
 
-{#if busy || shared || upcoming || recent}
+{#if busy || (!quietInMenu && (shared || upcoming || recent))}
 	<button
 		bind:this={button}
 		type="button"

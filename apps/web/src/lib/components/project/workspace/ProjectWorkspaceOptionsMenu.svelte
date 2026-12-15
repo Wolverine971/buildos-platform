@@ -20,10 +20,12 @@
 	import type { Document, Project } from '$lib/types/onto';
 	import type { ProjectFamilyV1 } from '@buildos/shared-types';
 	import {
+		Activity,
 		Bell,
 		BellOff,
 		BookOpen,
 		Calendar,
+		Compass,
 		FolderUp,
 		Columns2,
 		Layers,
@@ -45,6 +47,8 @@
 		onFamilyChanged,
 		onOpenBrief,
 		onOpenGraph,
+		onStartTour,
+		onOpenLiveWork,
 		onCalendarChanged,
 		calendarArrival = null,
 		onOpenOrganize,
@@ -64,6 +68,10 @@
 		onOpenBrief?: () => void;
 		/** Opens the project graph; the header no longer has its own button. */
 		onOpenGraph?: () => void;
+		/** Starts the "Show me around" pointers over this project. */
+		onStartTour?: () => void;
+		/** Opens the "right now" list; given only while the header's pill is not showing. */
+		onOpenLiveWork?: () => void;
 		/** Called after the project calendar is created, changed or removed. */
 		onCalendarChanged?: () => void;
 		/**
@@ -298,7 +306,15 @@
 	{#if onOpenGraph}
 		<MenuItem icon={Network} onSelect={onOpenGraph}>Project graph</MenuItem>
 	{/if}
-	{#if (onOpenBrief || onOpenGraph) && (canEdit || canOpenCollaboration)}
+	{#if onStartTour}
+		<MenuItem icon={Compass} onSelect={onStartTour}>Show me around</MenuItem>
+	{/if}
+	{#if onOpenLiveWork}
+		<!-- The header's pill only shows while something is running; the quiet list
+		     (the last hour, who can see you) opens from here. -->
+		<MenuItem icon={Activity} onSelect={onOpenLiveWork}>Who's here now</MenuItem>
+	{/if}
+	{#if (onOpenBrief || onOpenGraph || onStartTour || onOpenLiveWork) && (canEdit || canOpenCollaboration)}
 		<div class="ink-menu-sep" role="separator"></div>
 	{/if}
 	{#if canEdit}

@@ -144,7 +144,36 @@ function renderSection() {
 	});
 }
 
+describe('ProjectTeamSection on wider screens', () => {
+	beforeEach(() => localStorage.removeItem('buildos:project-team-open'));
+
+	it('starts as one row: head count with agents, no per-agent lines', async () => {
+		renderSection();
+		const toggle = await screen.findByRole('button', { name: /Team · 2 people, \d+ agents?/ });
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		expect(toggle).toHaveTextContent('No one else has opened it yet');
+		expect(screen.queryByText('You added 3 docs')).not.toBeInTheDocument();
+		expect(screen.queryByText('Venue is booked.')).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'See all activity' })).not.toBeInTheDocument();
+	});
+
+	it('opens to the people beside the feed, and remembers it', async () => {
+		renderSection();
+		const toggle = await screen.findByRole('button', { name: /Team · 2 people/ });
+		await fireEvent.click(toggle);
+		expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		expect(localStorage.getItem('buildos:project-team-open')).toBe('1');
+		expect(screen.getByText('You added 3 docs')).toBeInTheDocument();
+		expect(screen.getByText('Venue is booked.')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'See all activity' })).toBeInTheDocument();
+	});
+});
+
 describe('ProjectTeamSection person filter', () => {
+	// These read the opened section: the row was opened on an earlier visit.
+	beforeEach(() => localStorage.setItem('buildos:project-team-open', '1'));
+	afterEach(() => localStorage.removeItem('buildos:project-team-open'));
+
 	it('puts the page Share button in the Team header when given one', async () => {
 		const onShare = vi.fn();
 		render(ProjectTeamSection, {

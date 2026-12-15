@@ -20,12 +20,14 @@ import type { ScenarioContext, SeedResult } from '../../harness/types';
 import { harnessProjectName, seedProject } from '../../harness/seed';
 import {
 	getDocumentByTitle,
+	getProjectDocumentTree,
 	listDocuments,
 	listTasks,
 	type DocumentRow
 } from '../../harness/telemetry';
 import { excludeSystemDocuments } from '../../harness/assertions';
 import type { CitedChecklistItem } from '../../harness/cited-checklist';
+import { placeInDocumentTree } from './sections';
 
 // --- The people and the numbers ----------------------------------------------
 
@@ -456,6 +458,8 @@ export interface WriterSeed extends SeedResult {
 		/** Ids of the documents a person made, right after seeding. */
 		documentIdsBefore: string[];
 		taskCountBefore: number;
+		/** Where the seeded script sat in the document list; null when unlisted or not seeded. */
+		scriptPlaceBefore?: { parents: string[]; position: number } | null;
 		[key: string]: unknown;
 	};
 }
@@ -490,6 +494,14 @@ export async function seedWriterProject(
 		}
 		entityIds.script = script.id;
 	}
+	// Where the script sits in the project's document list before any turn, so a
+	// reply that says "it stays where it was" can be checked against a reading.
+	const scriptPlaceBefore = entityIds.script
+		? placeInDocumentTree(
+				(await getProjectDocumentTree(ctx.db.admin, projectId)).root,
+				entityIds.script
+			)
+		: null;
 	const [documents, tasks] = await Promise.all([
 		listAuthoredDocuments(ctx, projectId),
 		listTasks(ctx.db.admin, projectId)
@@ -500,7 +512,8 @@ export async function seedWriterProject(
 		notes: {
 			projectName: name,
 			documentIdsBefore: documents.map((document) => document.id).sort(),
-			taskCountBefore: tasks.length
+			taskCountBefore: tasks.length,
+			scriptPlaceBefore
 		}
 	};
 }

@@ -75,6 +75,8 @@ export const writerCase05PortugueseOverEnglishScenario: Scenario = {
 	category: 'writer',
 	batteryCase: 5,
 	timeoutMs: 600_000,
+	// Each later turn is graded on its own, so a judge failure is recorded and the rest still run.
+	continueAfterJudgeFailure: true,
 	seed: (ctx) => seedWriterProject(ctx),
 	turns: [
 		portugueseTurn({

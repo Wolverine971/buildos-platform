@@ -218,6 +218,7 @@ describe('write endpoints open to a frozen account', () => {
 			  "/api/stripe/portal",
 			  "/api/stripe/webhook",
 			  "/api/users/calendar-preferences",
+			  "/api/users/project-tour",
 			  "/api/users/timezone",
 			  "/api/users/voice-narration",
 			  "/api/visitors",

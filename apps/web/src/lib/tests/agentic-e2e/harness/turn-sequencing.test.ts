@@ -115,4 +115,100 @@ describe('checkTurnBeforeFollowupRelease', () => {
 			overallError: expect.any(Error)
 		});
 	});
+
+	describe('a case that asked to continue past a judge-only failure', () => {
+		const failingJudge = async () => ({
+			score: 1,
+			passed: false,
+			reasoning: 'A fact changed.',
+			threshold: 3
+		});
+
+		it('captures the failed turn, releases it and hands the error back instead of throwing', async () => {
+			const order: string[] = [];
+			const captureTurn = vi.fn(async (_outcome: unknown) => void order.push('capture'));
+
+			const result = await checkTurnBeforeFollowupRelease({
+				hasFollowup: true,
+				deferJudgeFailure: true,
+				assertTurn: async () => void order.push('assert'),
+				judgeTurn: async () => {
+					order.push('judge');
+					return failingJudge();
+				},
+				captureTurn,
+				releaseForFollowup: async () => void order.push('release')
+			});
+
+			expect(order).toEqual(['assert', 'judge', 'capture', 'release']);
+			expect(result.deferredJudgeError).toBeInstanceOf(Error);
+			expect((result.deferredJudgeError as Error).message).toContain('LLM judge scored 1/5');
+			// The turn is still recorded as failed: the scorecard takes its class from this.
+			expect(captureTurn.mock.calls[0]?.[0]).toMatchObject({
+				deterministicAssertionPassed: true,
+				judge: { status: 'failed' },
+				overallError: expect.any(Error)
+			});
+		});
+
+		it('continues past a judge that could not answer, too', async () => {
+			const releaseForFollowup = vi.fn();
+			const captureTurn = vi.fn();
+			const result = await checkTurnBeforeFollowupRelease({
+				hasFollowup: true,
+				deferJudgeFailure: true,
+				assertTurn: async () => undefined,
+				judgeTurn: async () => {
+					throw new Error('judge provider unavailable');
+				},
+				captureTurn,
+				releaseForFollowup
+			});
+			expect((result.deferredJudgeError as Error).message).toBe('judge provider unavailable');
+			expect(captureTurn.mock.calls[0]?.[0]).toMatchObject({ judge: { status: 'error' } });
+			expect(releaseForFollowup).toHaveBeenCalledOnce();
+		});
+
+		it('still stops the case when a deterministic check fails', async () => {
+			const judgeTurn = vi.fn();
+			const releaseForFollowup = vi.fn();
+			await expect(
+				checkTurnBeforeFollowupRelease({
+					hasFollowup: true,
+					deferJudgeFailure: true,
+					assertTurn: async () => {
+						throw new Error('the saved section is unchanged');
+					},
+					judgeTurn,
+					releaseForFollowup
+				})
+			).rejects.toThrow('the saved section is unchanged');
+			expect(judgeTurn).not.toHaveBeenCalled();
+			expect(releaseForFollowup).not.toHaveBeenCalled();
+		});
+
+		it('throws on the last turn, where there is nothing left to continue to', async () => {
+			await expect(
+				checkTurnBeforeFollowupRelease({
+					hasFollowup: false,
+					deferJudgeFailure: true,
+					assertTurn: async () => undefined,
+					judgeTurn: failingJudge,
+					releaseForFollowup: async () => undefined
+				})
+			).rejects.toThrow('LLM judge scored 1/5');
+		});
+
+		it('reports nothing deferred for a turn that passed', async () => {
+			await expect(
+				checkTurnBeforeFollowupRelease({
+					hasFollowup: true,
+					deferJudgeFailure: true,
+					assertTurn: async () => undefined,
+					judgeTurn: async () => ({ ...(await failingJudge()), score: 5, passed: true }),
+					releaseForFollowup: async () => undefined
+				})
+			).resolves.toEqual({ deferredJudgeError: null });
+		});
+	});
 });

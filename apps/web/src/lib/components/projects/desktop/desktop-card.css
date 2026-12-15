@@ -92,11 +92,30 @@ html[data-zooming] .dk-card-shell {
 	font-size: 12px;
 }
 
-/* An icon alone (the chat bolt): square. */
+/* An icon alone: square. */
 .dk-action-icon {
 	width: 36px;
 	justify-content: center;
 	padding: 0;
+}
+
+/* The chat bolt with its word ("Chat"), so a first-time person can tell what the picture
+   is for. Phones have no room in the header: there it is the picture alone, square. */
+.dk-action-chat {
+	gap: 6px;
+	padding: 0 12px 0 6px;
+}
+
+@media (max-width: 639px) {
+	.dk-action-chat {
+		width: 36px;
+		justify-content: center;
+		padding: 0;
+	}
+
+	.dk-action-chat .dk-action-word {
+		display: none;
+	}
 }
 
 /* No frame until pointed at (Collapse, Show earlier chats). */
@@ -266,6 +285,12 @@ html[data-zooming] .dk-card-shell {
 
 	.dk-action-icon {
 		width: 44px;
+	}
+
+	@media (max-width: 639px) {
+		.dk-action-chat {
+			width: 44px;
+		}
 	}
 
 	/* The crumbs are a line of small text: a taller invisible hit area, same look. */

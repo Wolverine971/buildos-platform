@@ -114,6 +114,7 @@
 		AlertTriangle,
 		AtSign,
 		ChevronRight,
+		Compass,
 		FileText,
 		FolderTree,
 		CalendarRange,
@@ -131,6 +132,8 @@
 	import type { Snippet } from 'svelte';
 	import type { ProjectEmoji as ProjectEmojiValue } from '$lib/components/project/emoji/project-emoji';
 	import { takeCardArrival } from '$lib/components/projects/desktop/card-arrival';
+	import { projectTourOfferOpen } from '$lib/utils/project-tour-state';
+	import { projectTour } from './project-tour.svelte';
 	import ProjectToolPanel from './ProjectToolPanel.svelte';
 	import { setCardLeaveGuard } from '$lib/components/projects/desktop/card-leave-guard';
 	import type {
@@ -374,6 +377,11 @@
 	let editingEntity = $state<WorkspaceEditTarget | null>(null);
 	let showGraphModal = $state(false);
 	let optionsMenu = $state<ReturnType<typeof ProjectWorkspaceOptionsMenu> | null>(null);
+	// The header shows the "right now" pill only while something is running. Quiet, its list
+	// opens from the options menu, under the header's buttons.
+	let liveWork = $state<ReturnType<typeof ProjectLiveWork> | null>(null);
+	let liveWorkQuiet = $state(false);
+	let actionsRow = $state<HTMLElement | null>(null);
 	// Re-checks the header's Calendar button after the calendar is created, changed or removed.
 	let calendarRefreshKey = $state(0);
 	// Filled in by the header's Calendar button; the Activity tab reuses it.
@@ -628,6 +636,7 @@
 	export function arrive(params: URLSearchParams) {
 		applyArrivalParams(params);
 		if (params.get('share') === '1') pendingShareOpen = true;
+		if (params.get('tour') === '1') pendingTour = 'now';
 	}
 
 	// Going home, another project, a tab: Organize's planned moves are asked about first.
@@ -1706,6 +1715,43 @@
 		};
 	}
 
+	// "Show me around": pointers over this screen for a first-time person. It starts once the
+	// project has loaded and Overview (where the Team row is) is up.
+	//   'now'    the ⋯ menu, the "Show me around" line, or a link with ?tour=1
+	//   'first'  arriving from an invite: on its own, once per person. If they landed on
+	//            something else (a task, another tab) it does not take over; the line on
+	//            Overview offers it instead.
+	// Leaving before the last stop keeps that line on Overview for two days (project-tour-state).
+	let workspaceRoot = $state<HTMLElement | null>(null);
+	let pendingTour = $state<'now' | 'first' | null>(null);
+	let tourOn = $state(false);
+	$effect(() => {
+		if (!pendingTour || !workspaceReady || tool) return;
+		const mode = pendingTour;
+		pendingTour = null;
+		if (mode === 'first') {
+			if (projectTour.state.started_at) return;
+			if (readerItem || activeTab !== 'overview') {
+				projectTour.mark('started');
+				return;
+			}
+		}
+		if (activeTab !== 'overview') selectTab('overview');
+		projectTour.mark('started');
+		tourOn = true;
+	});
+	const tourOffer = $derived(!tourOn && projectTourOfferOpen(projectTour.state, new Date()));
+
+	/** Starts the pointers over this project (`first`: only if this person never saw them). */
+	export function startTour(mode: 'now' | 'first' = 'now') {
+		pendingTour = mode;
+	}
+
+	function endTour(finished: boolean) {
+		tourOn = false;
+		if (finished) projectTour.mark('finished');
+	}
+
 	// ?share=1 opens the Share window once the project's access has loaded.
 	let pendingShareOpen = $state(false);
 	$effect(() => {
@@ -1724,6 +1770,7 @@
 				'entity_id',
 				'id',
 				'share',
+				'tour',
 				'tool',
 				'run',
 				'with',
@@ -1732,6 +1779,7 @@
 			]);
 			applyArrivalParams(arrival);
 			pendingShareOpen = arrival.get('share') === '1';
+			if (arrival.get('tour') === '1') pendingTour = 'now';
 			urlViewApplied = true;
 		} else {
 			const startUrl = new URL(window.location.href);
@@ -1794,7 +1842,10 @@
 	/>
 </svelte:head>
 
-<div class={['text-foreground', embedded ? 'workspace-embedded' : 'min-h-screen bg-background']}>
+<div
+	bind:this={workspaceRoot}
+	class={['text-foreground', embedded ? 'workspace-embedded' : 'min-h-screen bg-background']}
+>
 	<header
 		class={[
 			'border-b border-border bg-card',
@@ -1860,6 +1911,7 @@
 				</div>
 
 				<div
+					bind:this={actionsRow}
 					class="project-actions flex shrink-0 items-center gap-1"
 					aria-label="Project actions"
 				>
@@ -1868,6 +1920,9 @@
 						<ErrorBoundary area="project-live-work" context={{ projectId: project.id }}>
 							{#key project.id}
 								<ProjectLiveWork
+									bind:this={liveWork}
+									bind:quietReachable={liveWorkQuiet}
+									quietInMenu
 									projectId={project.id}
 									viewing={liveViewing}
 									onOpenItem={(item) => openEntity(item.type, item.id)}
@@ -1933,6 +1988,10 @@
 						onFamilyChanged={refreshFamily}
 						onOpenBrief={openProjectBrief}
 						onOpenGraph={() => (showGraphModal = true)}
+						onStartTour={() => startTour()}
+						onOpenLiveWork={access.canViewLogs && liveWorkQuiet
+							? () => actionsRow && liveWork?.openUnder(actionsRow)
+							: undefined}
 						onCalendarChanged={() => (calendarRefreshKey += 1)}
 						{calendarArrival}
 					/>
@@ -1957,6 +2016,7 @@
 								bind:this={tabButtons[index]}
 								type="button"
 								id="workspace-tab-{tab.id}"
+								data-tour="tab-{tab.id}"
 								role="tab"
 								aria-selected={activeTab === tab.id}
 								aria-controls="workspace-{tab.id}"
@@ -2076,6 +2136,24 @@
 					>
 				</div>
 			</Alert>
+		{/if}
+
+		{#if tourOffer && activeTab === 'overview' && !tool}
+			<!-- They left the tour before the end: it waits here for two days, then goes. -->
+			<div class="tour-offer mb-3" role="note">
+				<Compass class="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+				<span class="min-w-0 flex-1 text-sm">
+					New to this screen? Four quick stops show where everything is.
+				</span>
+				<Button variant="outline" size="sm" onclick={() => startTour()}>
+					Show me around
+				</Button>
+				<IconButton
+					label="No thanks, hide this"
+					icon={X}
+					onclick={() => projectTour.mark('dismissed')}
+				/>
+			</div>
 		{/if}
 
 		{#if hasSearchRow && (!phone || phoneSearchOpen)}
@@ -2811,6 +2889,12 @@
 	{/await}
 {/if}
 
+{#if tourOn && workspaceRoot}
+	{#await import('./ProjectTour.svelte') then { default: ProjectTour }}
+		<ProjectTour root={workspaceRoot} onDone={endTour} />
+	{/await}
+{/if}
+
 <Modal
 	isOpen={showGraphModal}
 	onClose={() => (showGraphModal = false)}
@@ -3031,6 +3115,18 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 0.5rem;
+	}
+
+	/* The "Show me around" line for someone who left the tour early: quiet, one row. */
+	.tour-offer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 0.625rem;
+		border: 1px solid hsl(var(--accent) / 0.4);
+		border-radius: 0.75rem;
+		background: hsl(var(--accent) / 0.06);
+		padding: 0.375rem 0.375rem 0.375rem 0.75rem;
 	}
 
 	/* Every Overview section header: a line above, 16px, then the title row. Team, Nested

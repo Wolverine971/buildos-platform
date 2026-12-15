@@ -6,6 +6,7 @@
        workspace  home with the sidebar folded, so the projects have the room (phones: Projects)
        project    a project open in its card        changed  the same project after the chat
        ask, change  the project's chat
+     `?guide=1` starts the open project's "Show me around" pointers (project frame).
      `?phone=1` is the phone layout. The shot is the [data-shot="tour"] element, 960x600 (phone
      390x720); click targets carry data-tour-target. No database, no network: tour-stub.ts
      answers the components' API calls in the browser.
@@ -41,6 +42,8 @@
 	const asked = params.get('frame') as Frame | null;
 	const frame: Frame = asked && FRAMES.includes(asked) ? asked : 'today';
 	const phone = params.get('phone') === '1';
+	/** `?guide=1`: the open project starts its "Show me around" pointers. */
+	const guide = params.get('guide') === '1';
 	/** Which project tab the card opens on (project: Overview, changed: Structure). */
 	const tab = params.get('tab') ?? (frame === 'changed' ? 'work' : 'overview');
 
@@ -143,7 +146,10 @@
 		const timers: ReturnType<typeof setTimeout>[] = [];
 		// The project card opens the way a tile press opens it: the desktop's shallow history.
 		if (projectCard) {
-			if (tab !== 'overview') handCardArrival(PROJECT_ID, { view: tab });
+			const arrival: Record<string, string> = {};
+			if (tab !== 'overview') arrival.view = tab;
+			if (guide) arrival.tour = '1';
+			if (Object.keys(arrival).length > 0) handCardArrival(PROJECT_ID, arrival);
 			void tick().then(() =>
 				pushState('', { ...page.state, desktopCard: PROJECT_ID, desktopDepth: 1 })
 			);

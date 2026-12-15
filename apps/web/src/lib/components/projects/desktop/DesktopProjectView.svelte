@@ -124,6 +124,15 @@
 		return view?.handleKey(event) ?? false;
 	}
 
+	// Arriving from an invite: the project shows a newcomer around, once per person. The
+	// arrival is read before the project view exists, so it waits here for it.
+	let justJoined = $state(false);
+	$effect(() => {
+		if (!justJoined || !view) return;
+		justJoined = false;
+		view.startTour('first');
+	});
+
 	/** A link's extras for this open project (a tab, an editor, Organize, a run). */
 	export function arrive(params: URLSearchParams) {
 		view?.arrive(params);
@@ -181,6 +190,7 @@
 			projectName={project.name}
 			isAuthenticated={load.data.access.isAuthenticated}
 			inCard
+			onJoined={() => (justJoined = true)}
 		/>
 		<ErrorBoundary area="desktop-project-view" context={{ projectId: project.id }}>
 			<ProjectWorkspace
@@ -250,18 +260,21 @@
 
 {#snippet headerActions()}
 	<!-- The chat bolt is how you chat about this project (the top bar has no chat button).
-	     Going back is the Home crumb above the name (or Escape), so the header carries
-	     no button for it. -->
+	     It carries its word, like Home's Chat button: the picture alone told a first-time
+	     person nothing. Going back is the Home crumb above the name (or Escape), so the
+	     header carries no button for it. -->
 	<span class="card-actions">
 		{#if load.status === 'ready'}
 			<button
 				type="button"
-				class="dk-action dk-action-icon card-chat"
+				class="dk-action dk-action-chat card-chat"
 				onclick={() => view?.openChat()}
 				title="Chat about this project"
 				aria-label="Chat about {project.name}"
+				data-tour="chat"
 			>
 				<img src="/brain-bolt.webp" alt="" class="h-6 w-6 rounded object-cover" />
+				<span class="dk-action-word">Chat</span>
 			</button>
 		{/if}
 	</span>

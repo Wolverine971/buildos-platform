@@ -220,6 +220,14 @@ export interface Scenario {
 	batteryCase?: number;
 	/** Override for long, multi-turn journeys. Defaults to the runner's 5 minutes. */
 	timeoutMs?: number;
+	/**
+	 * Keep running the case's later turns when an earlier turn passed every
+	 * deterministic check and failed only the judge. The failed turn is still scored
+	 * as failed and the case still fails. For cases whose later turns are the point
+	 * (the second section rewrite, the skill still being on). A deterministic
+	 * failure stops the case either way.
+	 */
+	continueAfterJudgeFailure?: boolean;
 	/** Return true to skip (e.g. calendar without a connected test calendar). */
 	skip?: () => boolean;
 	/**

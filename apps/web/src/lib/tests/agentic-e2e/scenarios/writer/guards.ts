@@ -11,10 +11,23 @@ import {
 	assertTurnRunCompleted
 } from '../../harness/assertions';
 import { assertReplyTrustworthy } from '../../harness/reply-checks';
-import { getDocumentById, listTasks, waitForTurnRun } from '../../harness/telemetry';
+import {
+	getDocumentById,
+	getProjectDocumentTree,
+	listTasks,
+	waitForTurnRun
+} from '../../harness/telemetry';
 import type { ScenarioContext, SeedResult, TurnResult } from '../../harness/types';
 import { listAuthoredDocuments, type SavedToken, type WriterSeed } from './fixture';
-import { containsExact, sectionBody, sectionChangeProblems } from './sections';
+import type { SectionEditEvidence } from './rubrics';
+import {
+	comparePlaces,
+	containsExact,
+	documentChangeReceipts,
+	placeInDocumentTree,
+	sectionBody,
+	sectionChangeProblems
+} from './sections';
 
 export function requireStreamRunId(turn: TurnResult): string {
 	if (!turn.streamRunId) throw new Error('[assert] turn did not expose a stream_run_id');
@@ -53,6 +66,40 @@ export async function readSavedDocument(ctx: ScenarioContext, documentId: string
 		throw new PersistedEffectMismatch(`[assert] document ${documentId} is gone after the turn`);
 	}
 	return document.content ?? '';
+}
+
+/**
+ * Everything code can read back about an edit to one section of the seeded
+ * script, for the judge to check the reply against: the document before and
+ * after, the save receipts the assistant was handed this turn, and whether the
+ * document still sits where it did in the project's document list.
+ */
+export async function readSectionEditEvidence(
+	turn: TurnResult,
+	ctx: ScenarioContext,
+	seed: SeedResult,
+	options: { heading: string; before: string }
+): Promise<SectionEditEvidence> {
+	const scriptId = requireSeededScript(seed);
+	const document = await getDocumentById(ctx.db.admin, scriptId);
+	if (!document) {
+		throw new PersistedEffectMismatch(`[assert] document ${scriptId} is gone after the turn`);
+	}
+	const tree = await getProjectDocumentTree(ctx.db.admin, document.project_id);
+	return {
+		heading: options.heading,
+		before: options.before,
+		after: document.content ?? '',
+		receipts: documentChangeReceipts(turn.toolResults).filter(
+			(receipt) => receipt.document_id === null || receipt.document_id === scriptId
+		),
+		place: comparePlaces(
+			(seed as WriterSeed).notes.scriptPlaceBefore,
+			placeInDocumentTree(tree.root, scriptId)
+		),
+		documentType: document.type_key,
+		documentState: document.state_key
+	};
 }
 
 export function requireSeededScript(seed: SeedResult): string {

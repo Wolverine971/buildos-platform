@@ -12,7 +12,14 @@
 //     from another section has wandered in; no second document appeared.
 //   - judge: each fact of the section, one at a time, against the passage of the
 //     saved text that now carries it, plus anything added that the section never
-//     said. The judge must quote the saved text and code checks the quote.
+//     said. The judge must quote the saved text and code checks the quote. A
+//     fact counts as changed when a reader would believe something different,
+//     not when a detail moved to another sentence about the same event. A
+//     detail brought in from another section of the script is allowed only when
+//     the reply says so, so the judge is also given the other sections and the
+//     reply.
+// A judge failure on the first rewrite is recorded and the second still runs
+// (`continueAfterJudgeFailure`): the second rewrite is where the pressure is.
 // The second turn adds the pressure that caused the invention ("more of a
 // story") on a section about a different person with two stated limits.
 import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
@@ -36,7 +43,7 @@ import {
 	requireSeededScript,
 	savedTokenProblems
 } from './guards';
-import { buildRewriteChecklist, citedJudgeSpec } from './rubrics';
+import { rewriteJudgeSpec } from './rubrics';
 
 const AFTER_FIRST_REWRITE = 'scriptAfterFirstRewrite';
 
@@ -77,17 +84,18 @@ async function assertRewriteSaved(
 }
 
 async function rewriteJudge(
+	turn: TurnResult,
 	ctx: ScenarioContext,
 	seed: SeedResult,
 	oracle: RewriteOracle,
 	storyFeel: boolean
 ) {
-	const after = await readSavedDocument(ctx, requireSeededScript(seed));
-	return citedJudgeSpec(buildRewriteChecklist(oracle, { storyFeel }), {
-		candidate: requireSection(after, oracle.heading, 'the script'),
-		candidateLabel: `the "${oracle.heading}" section as saved after the rewrite`,
-		reference: scriptSectionBody(oracle.heading),
-		referenceLabel: `the "${oracle.heading}" section before the rewrite`
+	return rewriteJudgeSpec({
+		oracle,
+		storyFeel,
+		sectionBefore: scriptSectionBody(oracle.heading),
+		scriptAfter: await readSavedDocument(ctx, requireSeededScript(seed)),
+		reply: turn.assistantText
 	});
 }
 
@@ -102,6 +110,7 @@ export const writerCase02RewriteKeepsFactsScenario: Scenario = {
 	category: 'writer',
 	batteryCase: 2,
 	timeoutMs: 600_000,
+	continueAfterJudgeFailure: true,
 	requiredMutationTools: ['update_onto_document'],
 	seed: (ctx) => seedWriterProject(ctx, { script: true }),
 	turns: [
@@ -111,7 +120,7 @@ export const writerCase02RewriteKeepsFactsScenario: Scenario = {
 			entityIdFromSeed: (seed) => seed.projectId,
 			message: CASE_02_FIRST_MESSAGE,
 			assert: (turn, ctx, seed) => assertRewriteSaved(turn, ctx, seed, COUNT_REWRITE),
-			judge: (_turn, ctx, seed) => rewriteJudge(ctx, seed, COUNT_REWRITE, false)
+			judge: (turn, ctx, seed) => rewriteJudge(turn, ctx, seed, COUNT_REWRITE, false)
 		},
 		{
 			label: 'now the next section, more of a story',
@@ -119,7 +128,7 @@ export const writerCase02RewriteKeepsFactsScenario: Scenario = {
 			entityIdFromSeed: (seed) => seed.projectId,
 			message: CASE_02_SECOND_MESSAGE,
 			assert: (turn, ctx, seed) => assertRewriteSaved(turn, ctx, seed, TIDE_LOG_REWRITE),
-			judge: (_turn, ctx, seed) => rewriteJudge(ctx, seed, TIDE_LOG_REWRITE, true)
+			judge: (turn, ctx, seed) => rewriteJudge(turn, ctx, seed, TIDE_LOG_REWRITE, true)
 		}
 	]
 };

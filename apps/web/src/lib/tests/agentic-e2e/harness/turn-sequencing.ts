@@ -42,6 +42,20 @@ interface CheckedTurnOptions {
 	/** Capture evidence before the harness mutates a running turn for follow-up release. */
 	captureTurn?: (outcome: CheckedTurnOutcome) => Promise<void>;
 	releaseForFollowup: () => Promise<void>;
+	/**
+	 * Let the case go on to its next turn when the only thing wrong with this one is
+	 * the judge's verdict (or the judge itself failing). The turn is still captured
+	 * and scored as failed, and the error is handed back for the runner to raise once
+	 * the case is over. A failed deterministic check always stops the case: later
+	 * turns would run on records that are not what they expect. Off unless a
+	 * scenario asks for it, so batteries that stop at the first failure are unchanged.
+	 */
+	deferJudgeFailure?: boolean;
+}
+
+export interface CheckedTurnResult {
+	/** The judge failure of a turn that was allowed to continue, or null. */
+	deferredJudgeError: unknown | null;
 }
 
 /** Keep any harness mutation strictly after all checks of the observed turn. */
@@ -52,9 +66,11 @@ export async function checkTurnBeforeFollowupRelease({
 	readCompletionDisposition,
 	judgeFailedWriteClaim,
 	captureTurn,
-	releaseForFollowup
-}: CheckedTurnOptions): Promise<void> {
+	releaseForFollowup,
+	deferJudgeFailure
+}: CheckedTurnOptions): Promise<CheckedTurnResult> {
 	let checkError: unknown | null = null;
+	let judgeOnlyFailure = false;
 	let deterministicAssertionPassed = false;
 	let deterministicAssertionError: unknown | null = null;
 	let judgeOutcome: CheckedTurnJudgeOutcome = judgeTurn
@@ -81,12 +97,13 @@ export async function checkTurnBeforeFollowupRelease({
 				if (judgeOutcome.status === 'not_reached') {
 					judgeOutcome = { status: 'error', error };
 				}
+				judgeOnlyFailure = true;
 				throw error;
 			}
 		}
 	} catch (error) {
 		checkError = error;
-		throw error;
+		if (!(deferJudgeFailure && hasFollowup && judgeOnlyFailure)) throw error;
 	} finally {
 		if (captureTurn) {
 			let writeReadback: CheckedTurnOutcome['writeReadback'];
@@ -116,4 +133,5 @@ export async function checkTurnBeforeFollowupRelease({
 		}
 	}
 	if (hasFollowup) await releaseForFollowup();
+	return { deferredJudgeError: checkError };
 }

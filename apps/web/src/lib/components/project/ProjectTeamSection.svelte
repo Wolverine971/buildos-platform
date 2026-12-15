@@ -8,9 +8,11 @@
 	you last looked, and a box to post an update to the team (teammates get notified).
 	On a solo project: one quiet "Invite someone" line, for people who can invite.
 
-	On phones the whole section folds into one row (faces, head count, what changed since you
-	looked). Tapping it opens one line per person; a person opens to show their agents, and
-	Recent activity and Comments each open on their own.
+	The whole section starts as one row (faces, head count, what changed since you looked), so
+	a first-time person isn't met by every agent's edit count. Opening it is remembered.
+	On phones it opens to one line per person; a person opens to show their agents, and
+	Recent activity and Comments each open on their own. On wider screens it opens to the
+	people beside the feed.
 
 	Data: GET /api/onto/projects/[id]/team (which also records this visit).
 -->
@@ -95,10 +97,10 @@
 	let feedPanel = $state<HTMLElement | null>(null);
 	let loadToken = 0;
 
-	/** Phones get the folded layout; wider screens keep the two-panel one. */
+	/** Both layouts start as one row. Opened, phones stack and wider screens go two-panel. */
 	const phone = new MediaQuery('max-width: 639px', false);
 	const OPEN_KEY = 'buildos:project-team-open';
-	/** Phone layout: the one-row summary is open. Remembered across projects. */
+	/** The one-row summary is open. Remembered across projects. */
 	let teamOpen = $state(false);
 	/** Phone layout: whose agents are showing under their row. */
 	let openPersonId = $state<string | null>(null);
@@ -419,11 +421,20 @@
 		const since = sinceShortLine ? `${sinceShortLine} since you looked` : null;
 		return [since, others].filter(Boolean).join(' · ');
 	});
+	/** The wide row's head count: "2 people, 6 agents" (agents that did something here). */
+	const headCount = $derived.by(() => {
+		if (!team) return '';
+		const people = team.members.length;
+		const agents = team.members.reduce((sum, member) => sum + member.agents.length, 0);
+		const parts = [`${people} ${people === 1 ? 'person' : 'people'}`];
+		if (agents > 0) parts.push(`${agents} ${agents === 1 ? 'agent' : 'agents'}`);
+		return parts.join(', ');
+	});
 	const newActivityCount = $derived(team?.activity.filter((line) => line.isNew).length ?? 0);
 </script>
 
 {#if status === 'loading' && !team}
-	<section class="team-section" aria-busy="true" aria-label="Loading the team">
+	<section class="team-section" aria-busy="true" aria-label="Loading the team" data-tour="team">
 		<div class="h-5 w-24 animate-pulse rounded-md bg-muted"></div>
 		<div class="mt-3 h-28 animate-pulse rounded-md bg-muted"></div>
 	</section>
@@ -462,62 +473,8 @@
 	{#if phone.current}
 		<!-- Phones: one row first, the rest a tap away. -->
 		<section class="team-section is-compact" aria-labelledby="team-title">
-			<div class="compact-card">
-				<div class="compact-head">
-					<button
-						type="button"
-						class="compact-toggle"
-						aria-expanded={teamOpen}
-						aria-controls="team-compact-body"
-						onclick={toggleTeam}
-					>
-						<span class="avatar-stack" aria-hidden="true">
-							{#each team.members.slice(0, 4) as member (member.actorId)}
-								<span class="avatar avatar-sm">{initials(member.name)}</span>
-							{/each}
-							{#if team.members.length > 4}
-								<span class="avatar avatar-sm">+{team.members.length - 4}</span>
-							{/if}
-						</span>
-						<span class="block min-w-0 flex-1">
-							<span class="block text-sm font-medium">
-								<span id="team-title">Team</span>
-								<span class="font-normal text-muted-foreground">
-									· {team.members.length}
-									<span class="sr-only"
-										>{team.members.length === 1 ? 'person' : 'people'}</span
-									>
-								</span>
-							</span>
-							{#if summaryLine}
-								<span class="compact-sub">
-									{#if sinceShortLine}<span class="new-dot" aria-hidden="true"
-										></span>{/if}{summaryLine}
-								</span>
-							{/if}
-						</span>
-						{#if team.unreadComments > 0 && !teamOpen}
-							<span class="unread-count">{team.unreadComments}</span>
-						{/if}
-						<ChevronDown
-							class="chevron h-4 w-4 shrink-0 text-muted-foreground {teamOpen
-								? 'is-open'
-								: ''}"
-							aria-hidden="true"
-						/>
-					</button>
-					{#if onShare}
-						<button
-							type="button"
-							class="compact-share"
-							aria-label={shareLabel}
-							title={shareLabel}
-							onclick={onShare}
-						>
-							<UserPlus class="h-4 w-4" aria-hidden="true" />
-						</button>
-					{/if}
-				</div>
+			<div class="compact-card" data-tour="team">
+				{@render teamHead(team, 'team-compact-body')}
 
 				{#if teamOpen}
 					<div id="team-compact-body" class="compact-body">
@@ -670,120 +627,184 @@
 			</div>
 		</section>
 	{:else}
+		<!-- Wider screens: the same one row first. Opened, the people and the feed sit side by
+		     side under it. A first-time person sees who is here, not every agent's edit count. -->
 		<section class="team-section" aria-labelledby="team-title">
-			{#if sinceLine && team.since}
-				<p class="since-line" role="status">
-					<span class="new-dot" aria-hidden="true"></span>
-					<span>
-						<span class="font-medium text-foreground"
-							>Since you last looked ({when(team.since.at)}{team.since.windowLimited
-								? `, counting the last ${windowDays} days`
-								: ''}):</span
-						>
-						{sinceLine}
-					</span>
-				</p>
-			{/if}
+			<div class="compact-card is-wide" data-tour="team">
+				{@render teamHead(team, 'team-wide-body')}
+			</div>
 
-			<header class="team-header">
-				<div class="flex min-w-0 items-center gap-2">
-					<Users class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-					<h2 id="team-title" class="text-sm font-medium">Team</h2>
-					<span class="stamp text-xs text-muted-foreground">
-						{team.members.length}
-						{team.members.length === 1 ? 'person' : 'people'}
-					</span>
-				</div>
-				<div class="flex shrink-0 items-center gap-2">
-					<button type="button" class="ink-section-action" onclick={onSeeAllActivity}
-						>See all activity</button
-					>
-					{#if onShare}
-						<Button variant="outline" size="sm" icon={UserPlus} onclick={onShare}
-							>{shareLabel}</Button
-						>
-					{/if}
-				</div>
-			</header>
-
-			{#if team.degraded.length > 0}
-				<p class="mb-2 text-xs text-muted-foreground">
-					Some activity didn't load. Showing the rest.
-				</p>
-			{/if}
-
-			<div class="team-grid">
-				<div class="panel">
-					<h3 class="sr-only">People and their agents</h3>
-					<ul class="people">
-						{#each team.members as member (member.actorId)}
-							<li class="person-block">
-								<button
-									type="button"
-									class={[
-										'person',
-										selectedActorId === member.actorId && 'is-selected'
-									]}
-									aria-pressed={selectedActorId === member.actorId}
-									onclick={() => selectMember(member.actorId, true)}
+			{#if teamOpen}
+				<div id="team-wide-body" class="wide-body">
+					{#if sinceLine && team.since}
+						<p class="since-line" role="status">
+							<span class="new-dot" aria-hidden="true"></span>
+							<span>
+								<span class="font-medium text-foreground"
+									>Since you last looked ({when(team.since.at)}{team.since
+										.windowLimited
+										? `, counting the last ${windowDays} days`
+										: ''}):</span
 								>
-									<span class="sr-only">Show activity for</span>
-									<span class="avatar" aria-hidden="true"
-										>{initials(member.name)}</span
-									>
-									<span class="block min-w-0">
-										<span class="block truncate text-sm font-medium">
-											{member.name}
-											{#if member.isMe}<span
-													class="text-xs font-normal text-muted-foreground"
-													>(you)</span
-												>{/if}
-										</span>
-										<span class="block truncate text-xs text-muted-foreground">
-											{ROLE_WORDS[member.role] ?? member.role}{joinedRecently(
-												member
-											)
-												? ` · joined ${when(member.joinedAt)}`
-												: ''}
-										</span>
-									</span>
-									<span class="person-stat">
-										<span class="block text-xs font-medium text-foreground">
-											{memberStatus(member)}
-										</span>
-										<span class="block text-xs text-muted-foreground">
-											{memberDetail(member, windowDays)}
-										</span>
-									</span>
-								</button>
-								{@render agentList(member, 'agents')}
-							</li>
-						{/each}
-					</ul>
-					<!-- The Team header's Share button does this when the page passes one. -->
-					{#if canInvite && !onShare}
-						<button type="button" class="text-link mt-1" onclick={onInvite}>
-							<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
-							Invite someone
-						</button>
+								{sinceLine}
+							</span>
+						</p>
 					{/if}
-				</div>
 
-				<div class="panel" bind:this={feedPanel}>
-					<h3 class="sr-only">
-						{selectedMember
-							? `${possessive(selectedMember)} activity`
-							: 'Recent activity'}
-					</h3>
-					{@render feedBlock(team, windowDays)}
-					<div class="comments">
-						{@render commentsBlock(team)}
+					{#if team.degraded.length > 0}
+						<p class="mb-2 text-xs text-muted-foreground">
+							Some activity didn't load. Showing the rest.
+						</p>
+					{/if}
+
+					<div class="team-grid">
+						<div class="panel">
+							<h3 class="sr-only">People and their agents</h3>
+							<ul class="people">
+								{#each team.members as member (member.actorId)}
+									<li class="person-block">
+										<button
+											type="button"
+											class={[
+												'person',
+												selectedActorId === member.actorId && 'is-selected'
+											]}
+											aria-pressed={selectedActorId === member.actorId}
+											onclick={() => selectMember(member.actorId, true)}
+										>
+											<span class="sr-only">Show activity for</span>
+											<span class="avatar" aria-hidden="true"
+												>{initials(member.name)}</span
+											>
+											<span class="block min-w-0">
+												<span class="block truncate text-sm font-medium">
+													{member.name}
+													{#if member.isMe}<span
+															class="text-xs font-normal text-muted-foreground"
+															>(you)</span
+														>{/if}
+												</span>
+												<span
+													class="block truncate text-xs text-muted-foreground"
+												>
+													{ROLE_WORDS[member.role] ??
+														member.role}{joinedRecently(member)
+														? ` · joined ${when(member.joinedAt)}`
+														: ''}
+												</span>
+											</span>
+											<span class="person-stat">
+												<span
+													class="block text-xs font-medium text-foreground"
+												>
+													{memberStatus(member)}
+												</span>
+												<span class="block text-xs text-muted-foreground">
+													{memberDetail(member, windowDays)}
+												</span>
+											</span>
+										</button>
+										{@render agentList(member, 'agents')}
+									</li>
+								{/each}
+							</ul>
+							<!-- The Team header's Share button does this when the page passes one. -->
+							{#if canInvite && !onShare}
+								<button type="button" class="text-link mt-1" onclick={onInvite}>
+									<UserPlus class="h-3.5 w-3.5" aria-hidden="true" />
+									Invite someone
+								</button>
+							{/if}
+						</div>
+
+						<div class="panel" bind:this={feedPanel}>
+							<h3 class="sr-only">
+								{selectedMember
+									? `${possessive(selectedMember)} activity`
+									: 'Recent activity'}
+							</h3>
+							{@render feedBlock(team, windowDays)}
+							<div class="comments">
+								{@render commentsBlock(team)}
+							</div>
+						</div>
 					</div>
 				</div>
-			</div>
+			{/if}
 		</section>
 	{/if}
 {/if}
+
+<!-- The one row both layouts start from: faces, head count, what changed, and Share. -->
+{#snippet teamHead(t: ProjectTeamPayload, bodyId: string)}
+	<div class="compact-head">
+		<button
+			type="button"
+			class="compact-toggle"
+			aria-expanded={teamOpen}
+			aria-controls={bodyId}
+			onclick={toggleTeam}
+		>
+			<span class="avatar-stack" aria-hidden="true">
+				{#each t.members.slice(0, 4) as member (member.actorId)}
+					<span class="avatar avatar-sm">{initials(member.name)}</span>
+				{/each}
+				{#if t.members.length > 4}
+					<span class="avatar avatar-sm">+{t.members.length - 4}</span>
+				{/if}
+			</span>
+			<span class="head-text">
+				<span class="head-title text-sm font-medium">
+					<span id="team-title">Team</span>
+					<span class="font-normal text-muted-foreground">
+						{#if phone.current}
+							· {t.members.length}
+							<span class="sr-only"
+								>{t.members.length === 1 ? 'person' : 'people'}</span
+							>
+						{:else}
+							· {headCount}
+						{/if}
+					</span>
+				</span>
+				{#if summaryLine && (phone.current || !teamOpen)}
+					<span class="compact-sub">
+						{#if sinceShortLine}<span class="new-dot" aria-hidden="true"
+							></span>{/if}{summaryLine}
+					</span>
+				{/if}
+			</span>
+			{#if t.unreadComments > 0 && !teamOpen}
+				<span class="unread-count"
+					>{t.unreadComments}<span class="sr-only">
+						unread {t.unreadComments === 1 ? 'comment' : 'comments'}</span
+					></span
+				>
+			{/if}
+			<ChevronDown
+				class="chevron h-4 w-4 shrink-0 text-muted-foreground {teamOpen ? 'is-open' : ''}"
+				aria-hidden="true"
+			/>
+		</button>
+		{#if !phone.current && teamOpen}
+			<button type="button" class="ink-section-action head-link" onclick={onSeeAllActivity}
+				>See all activity</button
+			>
+		{/if}
+		{#if onShare}
+			<button
+				type="button"
+				class="compact-share"
+				aria-label={shareLabel}
+				title={shareLabel}
+				onclick={onShare}
+			>
+				<UserPlus class="h-4 w-4" aria-hidden="true" />
+				<span class="share-word" aria-hidden="true">{shareLabel}</span>
+			</button>
+		{/if}
+	</div>
+{/snippet}
 
 {#snippet agentList(member: ProjectTeamMember, listClass: string)}
 	{#if member.agents.length > 0 || member.idleAgentCount > 0}
@@ -1064,6 +1085,63 @@
 		border-top: 1px solid hsl(var(--border));
 	}
 
+	.head-text {
+		display: block;
+		min-width: 0;
+		flex: 1;
+	}
+
+	.head-title {
+		display: block;
+	}
+
+	.share-word {
+		display: none;
+	}
+
+	/* Wider screens: the row is one line, and Share keeps its word. */
+	.is-wide .compact-toggle {
+		min-height: 2.75rem;
+	}
+
+	.is-wide .head-text {
+		display: flex;
+		align-items: baseline;
+		gap: 0.75rem;
+	}
+
+	.is-wide .head-title {
+		flex-shrink: 0;
+	}
+
+	.is-wide .compact-sub {
+		min-width: 0;
+	}
+
+	.is-wide .compact-share {
+		display: flex;
+		width: auto;
+		align-items: center;
+		gap: 0.375rem;
+		padding: 0 0.875rem;
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+
+	.is-wide .share-word {
+		display: inline;
+	}
+
+	.head-link {
+		align-self: center;
+		margin: 0 0.75rem;
+		white-space: nowrap;
+	}
+
+	.wide-body {
+		margin-top: 0.75rem;
+	}
+
 	.cm-person + .cm-person,
 	.cm-disclosure {
 		border-top: 1px solid hsl(var(--border) / 0.6);
@@ -1133,15 +1211,6 @@
 		align-items: center;
 		gap: 0.5rem;
 		padding: 0 0.25rem;
-	}
-
-	.team-header {
-		display: flex;
-		min-width: 0;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		padding: 0 0.25rem 0.75rem;
 	}
 
 	.since-line {

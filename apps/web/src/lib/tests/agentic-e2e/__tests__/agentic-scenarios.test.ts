@@ -342,6 +342,7 @@ describe('agentic chat e2e scenarios (real model + tools + DB)', () => {
 					let seed: SeedResult = { entityIds: {}, notes: {} };
 					let sessionId: string | undefined;
 					const checkpointFailures: CheckpointFailure[] = [];
+					const deferredJudgeFailures: string[] = [];
 
 					try {
 						if (scenario.seed) {
@@ -377,7 +378,8 @@ describe('agentic chat e2e scenarios (real model + tools + DB)', () => {
 							sessionId = result.sessionId ?? sessionId;
 							lastTurnContext = result.lastTurnContext;
 
-							await checkTurnBeforeFollowupRelease({
+							const { deferredJudgeError } = await checkTurnBeforeFollowupRelease({
+								deferJudgeFailure: scenario.continueAfterJudgeFailure === true,
 								hasFollowup: turnIndex < scenario.turns.length - 1,
 								readCompletionDisposition: () =>
 									readCompletionDisposition(c.db.admin, result.streamRunId),
@@ -472,7 +474,10 @@ describe('agentic chat e2e scenarios (real model + tools + DB)', () => {
 										attribution.outcomeClass === 'unattributed'
 									) {
 										throw new Error(
-											`[agentic-e2e] missing model/provider/intervention attribution for ${result.streamRunId}`
+											`[agentic-e2e] missing model/provider/intervention attribution for ${result.streamRunId}` +
+												(attribution.unattributedReason
+													? `: ${attribution.unattributedReason}`
+													: '')
 										);
 									}
 								},
@@ -587,6 +592,18 @@ describe('agentic chat e2e scenarios (real model + tools + DB)', () => {
 								releaseForFollowup: () =>
 									releaseTurnForFollowup(c.db.admin, result.streamRunId)
 							});
+							if (deferredJudgeError) {
+								const message = `${turn.label ?? `turn ${turnIndex + 1}`}: ${
+									deferredJudgeError instanceof Error
+										? deferredJudgeError.message
+										: String(deferredJudgeError)
+								}`;
+								deferredJudgeFailures.push(message);
+								console.warn(
+									`[agentic-e2e] judge failed ${scenario.id} / ${message}; ` +
+										'the case continues to its next turn'
+								);
+							}
 						}
 
 						if (checkpointFailures.length > 0) {
@@ -605,6 +622,13 @@ describe('agentic chat e2e scenarios (real model + tools + DB)', () => {
 								evidence.resultClass = 'behavior_failure';
 							}
 							throw new Error(checkpointError);
+						}
+						if (deferredJudgeFailures.length > 0) {
+							throw new Error(
+								`[agentic-e2e] ${scenario.id} ran every turn; the judge failed ` +
+									`${deferredJudgeFailures.length} earlier turn(s): ` +
+									deferredJudgeFailures.join(' | ')
+							);
 						}
 					} finally {
 						try {

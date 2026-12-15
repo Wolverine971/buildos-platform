@@ -193,6 +193,9 @@ try {
 				[390, 'phone']
 			]) {
 				const context = await browser.newContext({ viewport: { width, height: 1100 } });
+				// The project opens on the home screen, which would start today's brief for an
+				// account that has none (a real model call). Free means free.
+				await context.route('**/api/daily-briefs/ensure-today', (route) => route.abort());
 				await context.addCookies(
 					who.cookie.split('; ').map((pair) => {
 						const at = pair.indexOf('=');
@@ -205,9 +208,10 @@ try {
 					timeout: 60000
 				});
 				// The test account's first-visit welcome window covers the page: wave it off.
+				// It can arrive well after the page has drawn on a busy laptop, so give it time.
 				await page
 					.getByRole('button', { name: "I'll do this later" })
-					.click({ timeout: 6000 })
+					.click({ timeout: 20000 })
 					.catch(() => undefined);
 				const section = page.locator('section[aria-labelledby="team-title"]');
 				if (name === 'phone') {
@@ -217,20 +221,7 @@ try {
 					await page.waitForTimeout(1500);
 					await page.screenshot({ path: `${shotPrefix}-${label}-phone-top.png` });
 					if (label === 'owner') {
-						// The folded Today button and the tab row's magnifier, each opened.
-						const today = page.locator('button[aria-controls="today-chips"]');
-						check(
-							'phone: one Today button with a project open',
-							await today.isVisible()
-						);
-						await today.click();
-						await page.waitForTimeout(400);
-						check(
-							'phone: Today opens to the brief',
-							await page.getByRole('group', { name: 'Today' }).isVisible()
-						);
-						await page.screenshot({ path: `${shotPrefix}-owner-phone-today.png` });
-						await today.click();
+						// The tab row's magnifier, opened. (Today lives in Home's sidebar now.)
 						const search = page.getByRole('button', { name: /^Search goals/ });
 						await search.click();
 						await page.waitForTimeout(400);
@@ -265,17 +256,23 @@ try {
 					await context.close();
 					continue;
 				}
-				await page
-					.getByRole('heading', { name: 'Team', exact: true })
-					.waitFor({ timeout: 20000 })
-					.catch(async (error) => {
-						await page.screenshot({
-							path: `${shotPrefix}-${label}-${name}-FAILED.png`
-						});
-						console.log('at', page.url());
-						throw error;
+				// Wider screens also start as one row (faces, head count): closed, then opened.
+				const wideToggle = page.getByRole('button', { name: /^Team · / });
+				await wideToggle.waitFor({ timeout: 20000 }).catch(async (error) => {
+					await page.screenshot({
+						path: `${shotPrefix}-${label}-${name}-FAILED.png`
 					});
+					console.log('at', page.url());
+					throw error;
+				});
 				await page.waitForTimeout(1500);
+				await section.screenshot({ path: `${shotPrefix}-${label}-${name}-closed.png` });
+				check(
+					`${label}: ${name} row starts closed`,
+					(await wideToggle.getAttribute('aria-expanded')) === 'false'
+				);
+				await wideToggle.click();
+				await page.waitForTimeout(500);
 				await section.screenshot({ path: `${shotPrefix}-${label}-${name}.png` });
 				if (label === 'owner') {
 					// Click the teammate: the feed narrows to what they did.
@@ -293,6 +290,40 @@ try {
 						.locator('#workspace-overview')
 						.screenshot({ path: `${shotPrefix}-owner-overview.png` });
 					console.log(`saved ${shotPrefix}-owner-overview.png`);
+				}
+				if (name === 'wide') {
+					// The header has no bare activity icon: while nothing is running, the
+					// "right now" list (and the hide-me switch) opens from the ⋯ menu.
+					check(
+						`${label}: no unlabeled activity button in the header`,
+						(await page
+							.getByRole('button', { name: 'Live activity in this project' })
+							.count()) === 0
+					);
+					await page.getByRole('button', { name: 'Project options' }).click();
+					const here = page.getByRole('menuitem', { name: "Who's here now" });
+					if (await here.isVisible().catch(() => false)) {
+						await here.click();
+						await page.waitForTimeout(600);
+						const rightNow = page.getByRole('dialog', {
+							name: 'Happening in this project right now'
+						});
+						check(
+							`${label}: ⋯ menu opens "Who's here now"`,
+							await rightNow.isVisible()
+						);
+						await page.screenshot({ path: `${shotPrefix}-${label}-whos-here.png` });
+						await page.keyboard.press('Escape');
+					} else {
+						// Something is running or someone is here: the pill itself is showing.
+						await page.keyboard.press('Escape');
+						check(
+							`${label}: the header pill says what is happening`,
+							await page
+								.locator('.project-actions button[aria-haspopup="dialog"]')
+								.isVisible()
+						);
+					}
 				}
 				console.log(`saved ${shotPrefix}-${label}-${name}.png`);
 				await context.close();

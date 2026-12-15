@@ -3,7 +3,8 @@
 // One-time extras an old project link carries into /projects (forwarded from /projects/<id>):
 // a tab (`view=work`), an editor (`entity=plan&entity_id=…`), Share (`share=1`), the invite
 // welcome (`joined=1&agentSetup=`), Google calendar sign-in's return (`calendar=…`), and
-// Organize or Consolidate (`tool=…&with=&ref=&history=`, `tool=consolidate&run=`).
+// Organize or Consolidate (`tool=…&with=&ref=&history=`, `tool=consolidate&run=`), and the
+// "Show me around" pointers (`tour=1`).
 //
 // They belong to the project the link opened, once. Left in the address they would ride into
 // every card opened after it (the desktop builds each card's address from the current one), so
@@ -16,6 +17,7 @@ const ARRIVAL_KEYS = [
 	'entity_id',
 	'id',
 	'share',
+	'tour',
 	'joined',
 	'agentSetup',
 	'calendar',

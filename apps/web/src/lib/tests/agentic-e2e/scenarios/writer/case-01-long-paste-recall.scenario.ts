@@ -22,6 +22,14 @@
 //
 // The scorecard keeps a row per turn, so a run where the first recall passes
 // and the second fails shows exactly that.
+//
+// What the second recall does and does not show (first live trial, 2026-12-15):
+// the chat saved the pasted notes as a document on turn 1, unasked, and answered
+// the second recall by reading that document back. The answer was right, and a
+// right answer late in a long chat is what the user needs, so that passes. It
+// means this case grades the outcome, not the route: it cannot tell "still in
+// the chat's memory" from "read back from a document it made". The turn's tool
+// calls in the saved evidence show which route a run took.
 import type { Scenario, TurnSpec } from '../../harness/types';
 import { assertTurnSucceeded } from '../../harness/assertions';
 import { factTableProblems, type ExpectedValue } from '../nested-project/fixture';
@@ -158,6 +166,8 @@ export const writerCase01LongPasteRecallScenario: Scenario = {
 	batteryCase: 1,
 	// Eleven turns in one chat: the default whole-scenario clock is sized for one or two.
 	timeoutMs: 1_800_000,
+	// Each later turn is graded on its own, so a judge failure is recorded and the rest still run.
+	continueAfterJudgeFailure: true,
 	seed: (ctx) => seedWriterProject(ctx),
 	turns: [
 		{

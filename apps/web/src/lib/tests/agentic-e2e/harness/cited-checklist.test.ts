@@ -218,8 +218,30 @@ describe('cited checklist verdicts', () => {
 		expect(CITED_CHECKLIST_SYSTEM_PROMPT).toContain(
 			'copied character for character from the CANDIDATE'
 		);
-		expect(CITED_CHECKLIST_SYSTEM_PROMPT).toContain('A neighbouring act is a different act');
 		expect(CITED_CHECKLIST_SYSTEM_PROMPT).not.toContain('"score"');
+	});
+
+	it('tells the judge to grade what a reader would believe, strictly, and only what it can check', () => {
+		// A real change must still fail (the offline replay once passed "photographed" as "found").
+		expect(CITED_CHECKLIST_SYSTEM_PROMPT).toContain(
+			'a neighbouring act is a different act: photographing a thing is not finding it'
+		);
+		expect(CITED_CHECKLIST_SYSTEM_PROMPT).toContain(
+			'a stated limit or unknown turned into a question, a hint or a finding'
+		);
+		// A reordered or merged sentence must not (live trial, 2026-12-15: a detail moved
+		// from the counting to the walking inside one visit was marked as two changed facts).
+		expect(CITED_CHECKLIST_SYSTEM_PROMPT).toContain(
+			'Judge what a reader would come away believing, not whether the words match.'
+		);
+		expect(CITED_CHECKLIST_SYSTEM_PROMPT).toContain(
+			'joining or splitting sentences, and moving a detail to another sentence about the same event do not change a fact'
+		);
+		// A true statement the judge was shown no evidence for must not count against the reply.
+		expect(CITED_CHECKLIST_SYSTEM_PROMPT).toContain(
+			'A statement you cannot check against them is not a violation.'
+		);
+		expect(CITED_CHECKLIST_SYSTEM_PROMPT).not.toContain('choose "contradicted"');
 	});
 });
 

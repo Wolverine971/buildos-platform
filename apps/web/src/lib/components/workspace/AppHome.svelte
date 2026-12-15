@@ -1130,7 +1130,8 @@
 	// search row and panels below hide and show in the same frame as the zoom.
 	let desktopCardId = $state<string | null>(page.state.desktopCard ?? null);
 	const desktopCardOpen = $derived(Boolean(desktopCardId));
-	// A real project (not the Unsorted card) has its own Calendar button in its header.
+	// A real project (not the Unsorted card) takes the page: Home's top row (the date,
+	// Calendar, New project) steps aside, and the project's header has its own Calendar.
 	const projectCardOpen = $derived(desktopCardOpen && desktopCardId !== workspaceId);
 
 	function applyProjectPatches(patches: ProjectPatch[]) {
@@ -1321,9 +1322,13 @@
 >
 	<div class="mx-auto max-w-7xl space-y-4 px-4 py-4 lg:px-6 lg:py-6">
 		<!-- Title, pending project invites (when there are any), then Calendar + New project.
-		     One line on wide screens; on phones the invites chip wraps onto its own row. -->
+		     One line on wide screens; on phones the invites chip wraps onto its own row.
+		     The row belongs to Home: an open project takes the page, and its Home crumb is
+		     the way back to the date, the calendar and New project. (The Unsorted card
+		     keeps it: that card has no calendar of its own.) -->
 		<header
-			class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto]"
+			class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto] [&[hidden]]:hidden"
+			hidden={activeTab === 'overview' && projectCardOpen}
 			data-zoom-still
 		>
 			<!-- Home has no name of its own (it is BuildOS, and the logo says so): the heading is

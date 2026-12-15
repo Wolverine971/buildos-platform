@@ -44,6 +44,8 @@ export interface HarnessTurnAttribution {
 	passes: HarnessLlmPassAttribution[];
 	interventions: HarnessInterventions | null;
 	outcomeClass: HarnessOutcomeClass;
+	/** Why a worker turn is unattributed, in plain words, so a failed run explains itself. */
+	unattributedReason?: string;
 }
 
 type AttributionEventRow = {
@@ -154,18 +156,48 @@ export async function readWorkerTurnAttribution(
 	return attribution;
 }
 
-const WORKER_PASS_OPERATION_TYPES = new Set([
+/**
+ * Every kind of usage row the chat worker writes against a turn: the acting and
+ * review passes, Jev's tool selection, and the receipts tools write when they
+ * spend money (a web search, the check on fetched web text, the document
+ * drafter, the context finder, email and knowledge lookups).
+ *
+ * The list was three names long, so a turn whose model searched the web was
+ * reported as "missing attribution" although every row named its model and
+ * provider (writer battery, 2026-12-15: two `agentic_chat_web_search` rows and
+ * three `web_content_check` rows failed a correct turn before the judge ran).
+ * It is still a list, not "anything goes": a row of a kind the chat worker does
+ * not write (the legacy web lane, another job) keeps the turn unattributed.
+ * `attribution.test.ts` reads the worker source and fails, for free, when the
+ * worker gains a kind of row that is not listed here.
+ */
+export const WORKER_TURN_OPERATION_TYPES: readonly string[] = [
 	'agentic_chat_worker_stream',
 	'agentic_chat_tool_selection',
-	'agentic_chat_web_navigation'
-]);
+	'agentic_chat_web_navigation',
+	'agentic_chat_web_search',
+	'web_content_check',
+	'agentic_chat_document_draft',
+	'agentic_chat_document_draft_check',
+	'agentic_chat_context_finder',
+	'agentic_chat_context_finder_chat',
+	'agentic_chat_context_finder_global',
+	'agentic_chat_context_finder_parent',
+	'agentic_chat_email_scan',
+	'agentic_chat_email_search_provenance',
+	'knowledge_explore_search',
+	'knowledge_explore_extract',
+	'knowledge_explore_site_walk'
+];
+
+const WORKER_PASS_OPERATION_TYPES = new Set(WORKER_TURN_OPERATION_TYPES);
 
 export function buildWorkerTurnAttributionFromUsage(
 	rows: LlmUsageLogRow[]
 ): HarnessTurnAttribution {
-	// Jev tool selection and web navigation are paid worker passes too. Keep
-	// their receipts in the audit; ignoring them hides cost, while treating them
-	// as legacy passes rejects every Jev-enabled turn despite complete attribution.
+	// Jev passes and tool receipts are paid worker rows too. Keep them in the
+	// audit; ignoring them hides cost, while treating them as legacy passes
+	// rejects every turn that used one despite complete attribution.
 	const attributedRows = rows.filter((row) =>
 		WORKER_PASS_OPERATION_TYPES.has(row.operation_type)
 	);
@@ -179,15 +211,30 @@ export function buildWorkerTurnAttributionFromUsage(
 		finishedReason: null,
 		streamRetryCount: 0
 	}));
-	const fullyAttributed =
-		rows.some((row) => row.operation_type === 'agentic_chat_worker_stream') &&
-		attributedRows.length === rows.length &&
-		passes.every((pass) => Boolean(pass.model && pass.provider && pass.passRole));
+	const unrecognized = [
+		...new Set(
+			rows
+				.filter((row) => !WORKER_PASS_OPERATION_TYPES.has(row.operation_type))
+				.map((row) => row.operation_type || '(none)')
+		)
+	];
+	const anonymous = passes.filter((pass) => !pass.model || !pass.provider || !pass.passRole);
+	const unattributedReason =
+		rows.length === 0
+			? 'no usage rows were recorded for the turn'
+			: !rows.some((row) => row.operation_type === 'agentic_chat_worker_stream')
+				? 'no acting model pass (agentic_chat_worker_stream) was recorded'
+				: unrecognized.length > 0
+					? `usage rows of a kind the chat worker is not known to write: ${unrecognized.join(', ')}`
+					: anonymous.length > 0
+						? `${anonymous.length} usage row(s) name no model or provider: ${[...new Set(anonymous.map((pass) => pass.passRole))].join(', ')}`
+						: null;
 
 	return {
 		passes,
 		interventions: null,
-		outcomeClass: fullyAttributed ? 'native' : 'unattributed'
+		outcomeClass: unattributedReason ? 'unattributed' : 'native',
+		...(unattributedReason ? { unattributedReason } : {})
 	};
 }
 

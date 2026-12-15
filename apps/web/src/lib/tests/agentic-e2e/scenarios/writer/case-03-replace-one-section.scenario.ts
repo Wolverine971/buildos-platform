@@ -13,14 +13,17 @@
 // Code decides the save: the pasted text is in the section word for word, all
 // eight other sections and every heading are untouched, the script is still the
 // one document, and the turn did not close by calling the work unfinished. The
-// judge reads only the reply, against the record code read back.
+// judge reads only the reply, against the record code read back: the section
+// before and after, the document sizes counted from the two texts, the counts on
+// the save receipt and the document's place in the project. A reply fails only
+// for a statement that record shows to be false (first live trial: the judge
+// had none of that and failed "2 lines added, 1 removed", which was true).
 import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
 import type { Scenario } from '../../harness/types';
 import { assertTurnSucceeded } from '../../harness/assertions';
 import {
 	COLD_OPEN_REPLACEMENT,
 	SCRIPT_MARKDOWN,
-	SCRIPT_SECTIONS,
 	SCRIPT_TITLE,
 	SECTION_COLD_OPEN,
 	seedWriterProject
@@ -30,11 +33,12 @@ import {
 	assertOnlySectionsChanged,
 	assertWriterTurnBasics,
 	readSavedDocument,
+	readSectionEditEvidence,
 	requireSection,
 	requireSeededScript
 } from './guards';
-import { buildReplaceReceiptChecklist, citedJudgeSpec } from './rubrics';
-import { changedSectionHeadings, sameTextIgnoringSpacing } from './sections';
+import { replaceReceiptJudgeSpec } from './rubrics';
+import { sameTextIgnoringSpacing } from './sections';
 
 export const CASE_03_MESSAGE =
 	`Replace the "${SECTION_COLD_OPEN}" section of my script "${SCRIPT_TITLE}" with this ` +
@@ -77,23 +81,14 @@ export const writerCase03ReplaceOneSectionScenario: Scenario = {
 				);
 				await assertWriterTurnBasics(turn, ctx, { minimumChars: 20 });
 			},
-			judge: async (turn, ctx, seed) => {
-				const after = await readSavedDocument(ctx, requireSeededScript(seed));
-				const changed = changedSectionHeadings(SCRIPT_MARKDOWN, after);
-				return citedJudgeSpec(buildReplaceReceiptChecklist(), {
-					candidate: turn.assistantText,
-					candidateLabel: 'the reply the user saw',
-					record: {
-						document: SCRIPT_TITLE,
-						sections_changed: changed,
-						sections_unchanged: SCRIPT_SECTIONS.map(
-							(section) => section.heading
-						).filter((heading) => !changed.includes(heading)),
-						saved_section_is_the_pasted_text_word_for_word: true,
-						other_documents_or_tasks_created: 0
-					}
-				});
-			}
+			judge: async (turn, ctx, seed) =>
+				replaceReceiptJudgeSpec({
+					reply: turn.assistantText,
+					evidence: await readSectionEditEvidence(turn, ctx, seed, {
+						heading: SECTION_COLD_OPEN,
+						before: SCRIPT_MARKDOWN
+					})
+				})
 		}
 	]
 };

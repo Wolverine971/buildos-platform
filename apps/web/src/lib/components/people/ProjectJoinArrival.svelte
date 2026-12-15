@@ -12,13 +12,16 @@
 		projectId,
 		projectName,
 		isAuthenticated,
-		inCard = false
+		inCard = false,
+		onJoined
 	}: {
 		projectId: string;
 		projectName: string;
 		isAuthenticated: boolean;
 		/** Shown in the project's card on home, where the address is `/?…`. */
 		inCard?: boolean;
+		/** They just arrived from an invite: the project can show a newcomer around. */
+		onJoined?: () => void;
 	} = $props();
 
 	// No push-notification offer here: on a first look at the project it stacked with the
@@ -56,6 +59,7 @@
 			url.searchParams.delete('agentSetup');
 			replaceState(url, page.state);
 		}
+		onJoined?.();
 		if (intent === 'read' || intent === 'write') {
 			const setupPath = projectAgentSetupPath(projectId, intent);
 			toastService.success(projectArrivalMessage(projectName), {

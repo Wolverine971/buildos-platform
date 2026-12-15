@@ -81,6 +81,7 @@
 	--z-hovercard: 60;
 	--z-sheet: 200;
 	--z-drag: 300;
+	--z-coach: 400; /* "Show me around": over the page and its sheets, under Modal */
 	--z-menu: 10000; /* ui/Menu: above everything, Modal included */
 
 	/* Bench & sheet: the app frame is a darker bench; each page is a lighter sheet lying

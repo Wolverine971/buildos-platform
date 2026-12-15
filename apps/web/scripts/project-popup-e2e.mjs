@@ -36,7 +36,29 @@ const PREFIX = 'PPE · ';
 const startedAt = new Date().toISOString();
 const owner = await signInTestAccount({ which: 'main', base, env, admin });
 
+/** The account's "Show me around" state: a clean start, and nothing left behind. */
+async function resetTour() {
+	const { data } = await admin
+		.from('users')
+		.select('preferences')
+		.eq('id', owner.userId)
+		.maybeSingle();
+	const preferences = data?.preferences;
+	if (!preferences || typeof preferences !== 'object' || !('project_tour' in preferences)) return;
+	const { project_tour: _tour, ...rest } = preferences;
+	await admin.from('users').update({ preferences: rest }).eq('id', owner.userId);
+}
+async function savedTour() {
+	const { data } = await admin
+		.from('users')
+		.select('preferences')
+		.eq('id', owner.userId)
+		.maybeSingle();
+	return data?.preferences?.project_tour ?? null;
+}
+
 async function cleanup() {
+	await resetTour();
 	const { data: projects } = await admin
 		.from('onto_projects')
 		.select('id')
@@ -176,7 +198,10 @@ async function freshPage() {
 	page = await context.newPage();
 	// The dev server's live-reload socket drops under headless runs; that isn't the app.
 	page.on('pageerror', (error) => {
-		if (!/WebSocket closed without opened/.test(error.message)) errors.push(error.message);
+		if (/WebSocket closed without opened/.test(error.message)) return;
+		// Where it was thrown, so a failure names its file.
+		const where = (error.stack ?? '').split('\n').slice(1, 4).join(' < ').trim();
+		errors.push(where ? `${error.message} @ ${where}` : error.message);
 	});
 	page.on('load', () => {
 		page.getByRole('button', { name: 'Necessary only' })
@@ -247,6 +272,22 @@ try {
 		const refolded = await width();
 		check('the strip folds when the pointer leaves', refolded <= 60, `${refolded}px`);
 	}
+	// The open project is the whole page: Home's date row (New project) waits on Home.
+	check(
+		'no date row above the project',
+		(await page.getByRole('button', { name: 'New project' }).count()) === 0
+	);
+	// Every header button says what it is: the chat bolt carries its word on wide screens,
+	// and the bare activity squiggle is gone (its list opens from the ⋯ menu when there is one).
+	const chatWord = card.getByRole('button', { name: /^Chat about/ }).locator('.dk-action-word');
+	check(
+		phone ? 'the chat button is the picture alone on phones' : 'the chat button says Chat',
+		(await chatWord.isVisible()) === !phone
+	);
+	check(
+		'no unlabeled activity button in the header',
+		(await card.getByRole('button', { name: 'Live activity in this project' }).count()) === 0
+	);
 	const title = card.getByRole('heading', { level: 1 });
 	const clipped = await title
 		.evaluate(
@@ -258,6 +299,24 @@ try {
 		'project ⋯ menu',
 		(await card.getByRole('button', { name: /Project options/ }).count()) > 0
 	);
+	// While nothing is running, the "right now" list opens from the ⋯ menu (when the project
+	// has anything to list: a shared project, the last hour, or a job coming up).
+	await card.getByRole('button', { name: /Project options/ }).click();
+	const whosHere = page.getByRole('menuitem', { name: "Who's here now" });
+	if (await whosHere.isVisible().catch(() => false)) {
+		await whosHere.click();
+		const rightNow = page.getByRole('dialog', { name: 'Happening in this project right now' });
+		await rightNow.waitFor({ timeout: 5000 }).catch(() => {});
+		check('the ⋯ menu opens "Who\'s here now"', await rightNow.isVisible());
+		await shot('1c-whos-here');
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(300);
+		check('…and Escape closes it, not the project', await card.isVisible());
+	} else {
+		console.log('note: nothing recent on this project, so no "Who\'s here now" item');
+		await page.keyboard.press('Escape');
+	}
+	await page.waitForTimeout(300);
 	check('status pill', (await card.locator('text=/Active|Planning/').count()) > 0);
 	for (const name of [
 		'Overview',
@@ -534,6 +593,18 @@ try {
 	const welcome = page.getByText('You joined PPE · Spring Launch').first();
 	await welcome.waitFor({ timeout: 60000 }).catch(() => {});
 	check('the invite welcome shows in the card', await welcome.isVisible());
+	// A newcomer arriving from an invite is shown around on their own, once. Leaving before
+	// the last stop keeps a "Show me around" line on Overview (for two days).
+	const firstStop = page.getByRole('dialog', { name: 'All the work' });
+	await firstStop.waitFor({ timeout: 30000 }).catch(() => {});
+	check('arriving from an invite starts the tour on its own', await firstStop.isVisible());
+	await page.getByRole('button', { name: 'Skip', exact: true }).click();
+	await page.waitForTimeout(500);
+	// A function: each address opens in a fresh tab, so `card` changes under it.
+	const tourLine = () => card.getByRole('note').getByRole('button', { name: 'Show me around' });
+	check('leaving early keeps a "Show me around" line on Overview', await tourLine().isVisible());
+	await shot('4b-tour-line');
+	check('…and it is saved on the account', Boolean((await savedTour())?.started_at));
 
 	// Planned Organize moves are asked about before a tab, Back or Collapse drops them.
 	const { data: pricing } = await admin
@@ -605,6 +676,83 @@ try {
 	await page.waitForTimeout(400);
 	await shot('6-docs');
 	check('Docs shows the doc', await card.getByText('Launch plan').first().isVisible());
+
+	// A second invite arrival does not start the tour again; the line is still there, because
+	// the state came back with the page.
+	await freshPage();
+	await page.goto(`${base}/?open=project:${launch}&joined=1`, { waitUntil: 'domcontentloaded' });
+	await page.getByText('You joined PPE · Spring Launch').first().waitFor({ timeout: 60000 });
+	await tourLine()
+		.waitFor({ timeout: 30000 })
+		.catch(() => {});
+	check('the line is still there on the next visit', await tourLine().isVisible());
+	await page.waitForTimeout(2500);
+	check(
+		'a second invite does not start the tour again',
+		(await page.locator('.tour').count()) === 0
+	);
+
+	// "Show me around": a link with tour=1 starts pointers over the open project. This sample
+	// project is solo, so the Team stop is left out and the count says 3.
+	await freshPage();
+	await page.goto(`${base}/?open=project:${launch}&tour=1`, { waitUntil: 'domcontentloaded' });
+	const tour = page.getByRole('dialog', { name: 'All the work' });
+	await tour.waitFor({ timeout: 60000 });
+	await page.waitForTimeout(600);
+	await shot('7-tour-1');
+	check('the tour link opens the first pointer', await tour.isVisible());
+	check('…counting only the stops on this page', await tour.getByText('1 of 3').isVisible());
+	check('…and the flag leaves the address', !page.url().includes('tour='), page.url());
+	const lit = () =>
+		page.locator('.tour .light').evaluate((el) => {
+			const box = el.getBoundingClientRect();
+			return [box.left + box.width / 2, box.top + box.height / 2];
+		});
+	const inside = async (locator) => {
+		const [x, y] = await lit();
+		const box = await locator.boundingBox();
+		return box && x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+	};
+	check(
+		'…lighting the Structure tab',
+		await inside(card.getByRole('tab', { name: /Structure/ }))
+	);
+	await page.getByRole('button', { name: 'Next', exact: true }).click();
+	await page.waitForTimeout(600);
+	check(
+		'Next moves to the Knowledge base tab',
+		(await page.getByRole('dialog', { name: 'What is written down' }).isVisible()) &&
+			(await inside(card.getByRole('tab', { name: /Knowledge base/ })))
+	);
+	await page.keyboard.press('ArrowRight');
+	await page.waitForTimeout(600);
+	await shot('7-tour-3');
+	check(
+		'the last stop is the Chat button, with Done',
+		(await page.getByRole('dialog', { name: 'Chat about anything in BuildOS' }).isVisible()) &&
+			(await inside(card.getByRole('button', { name: /^Chat about/ }))) &&
+			(await page.getByRole('button', { name: 'Done', exact: true }).isVisible())
+	);
+	await page.keyboard.press('Escape');
+	await page.waitForTimeout(400);
+	check('Escape ends the tour', (await page.locator('.tour').count()) === 0);
+	check('…and the project stays open', await card.isVisible());
+
+	// The ⋯ menu always has the tour. Going all the way to Done ends the offer for good.
+	check('the line is still offered after leaving early again', await tourLine().isVisible());
+	await card.getByRole('button', { name: /Project options/ }).click();
+	await page.getByRole('menuitem', { name: 'Show me around' }).click();
+	await tour.waitFor({ timeout: 15000 }).catch(() => {});
+	check('the ⋯ menu starts the tour', await tour.isVisible());
+	await page.getByRole('button', { name: 'Next', exact: true }).click();
+	await page.waitForTimeout(500);
+	await page.getByRole('button', { name: 'Next', exact: true }).click();
+	await page.waitForTimeout(500);
+	await page.getByRole('button', { name: 'Done', exact: true }).click();
+	await page.waitForTimeout(600);
+	check('Done ends the tour', (await page.locator('.tour').count()) === 0);
+	check('…and the line is gone', (await tourLine().count()) === 0);
+	check('…and finishing is saved on the account', Boolean((await savedTour())?.finished_at));
 
 	await page
 		.locator('body')

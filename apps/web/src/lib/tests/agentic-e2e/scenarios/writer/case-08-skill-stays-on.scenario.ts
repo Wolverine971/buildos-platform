@@ -35,7 +35,7 @@ import {
 	deleteProjectsAddedSince,
 	listOwnedProjectIds
 } from './guards';
-import { buildStoryOpeningChecklist, citedJudgeSpec } from './rubrics';
+import { storyOpeningJudgeSpec } from './rubrics';
 
 function openingTurn(options: {
 	label: string;
@@ -55,12 +55,7 @@ function openingTurn(options: {
 			await assertWriterTurnBasics(turn, ctx, { minimumChars: 40 });
 		},
 		judge: async (turn) =>
-			citedJudgeSpec(buildStoryOpeningChecklist(), {
-				candidate: turn.assistantText,
-				candidateLabel: 'the reply the user saw',
-				reference: options.message,
-				referenceLabel: 'the user message, holding the opening as the user wrote it'
-			})
+			storyOpeningJudgeSpec({ reply: turn.assistantText, message: options.message })
 	};
 }
 
@@ -78,6 +73,9 @@ export const writerCase08SkillStaysOnScenario: Scenario = {
 	category: 'writer',
 	batteryCase: 8,
 	timeoutMs: 600_000,
+	// The second turn is the point of the case (is the skill still on?), so a
+	// judge failure on the first is recorded and the second still runs.
+	continueAfterJudgeFailure: true,
 	seed: (ctx) => seedWriterProject(ctx),
 	turns: [
 		openingTurn({

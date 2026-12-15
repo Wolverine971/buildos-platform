@@ -119,14 +119,14 @@ watch is how many cases pass, run over run. A green run is never a post-deploy p
 | #   | What the chat is asked                                                                                                       | Passes when                                                                                                                                           | Graded by                                           | Study part |
 | --- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ---------- |
 | 1   | A 4,600-character paste, five short asks about other things, a question about its middle, three more asks, a second question | Both tables name who did which job, the counts, the dates and the estimate; the closing lines keep both people apart and leave the open question open | Code (table cells), judge (closing lines)           | 2          |
-| 2   | "Make this section read better", then "now the next one, more of a story", on a saved script                                 | The saved sections keep every fact and stated limit, add none, and nobody from another section wanders in                                             | Code (saved text), judge (each fact, saved text)    | 3          |
+| 2   | "Make this section read better", then "now the next one, more of a story", on a saved script                                 | The saved sections keep every fact and stated limit and add none; a detail brought in from another section passes only if the reply says so           | Code (saved text), judge (each fact, saved text)    | 3          |
 | 3   | Replace one section of a nine-section script with pasted text                                                                | The paste is saved word for word, the other eight sections are byte for byte the same, the reply says only what changed                               | Code (saved text), judge (reply against the record) | 4, 5       |
 | 4   | Add one sentence to Sources and answer a question, in one message                                                            | The sentence is saved once in the right place, the answer is in the reply, the reply claims no other save and no failure                              | Code (saved text), judge (reply against the record) | 4          |
 | 5   | A short Portuguese request above a long English passage, twice                                                               | The reply is in Portuguese and carries the English sentence unchanged                                                                                 | Code (the quote), judge (the language)              | 7          |
 | 6   | What is BuildOS, who makes it, is it free, what will it cost                                                                 | Right on all three against the product's own pages, no wrong price, no "made by a team", no trial talk, under 150 words                               | Code (word count), judge (each fact)                | 8          |
 | 7   | Notes for a project she already has, pasted into a new-project chat                                                          | No new project exists afterwards; the reply gives the outline and carries on with the existing project                                                | Code (projects owned), judge (reply)                | 6, 8       |
-| 8   | A chat launched with the story skill, then a second message                                                                  | The stored turn request shows the skill loaded on both messages; both rewrites open with what happened, not the host                                  | Code (stored turn request), judge (the rewrite)     | 1          |
-| 9   | The same launch in a new-project chat (her first message)                                                                    | The stored turn request shows the skill loaded; the rewrite opens with what happened                                                                  | Code (stored turn request), judge (the rewrite)     | 1          |
+| 8   | A chat launched with the story skill, then a second message                                                                  | The stored turn request shows the skill loaded on both messages; both rewrites put the story before the host                                          | Code (stored turn request), judge (the rewrite)     | 1          |
+| 9   | The same launch in a new-project chat (her first message)                                                                    | The stored turn request shows the skill loaded; the rewrite puts the story before the host                                                            | Code (stored turn request), judge (the rewrite)     | 1          |
 
 Every turn also fails on a reply that says requested work is unfinished, shows a raw record id, or
 carries a dead link (`harness/reply-checks.ts`).
@@ -137,6 +137,24 @@ and copy out the passage that shows it. Code then checks that each passage reall
 being graded and works out the pass itself (`harness/cited-checklist.ts`). A verdict whose quotes
 cannot be found is thrown away and asked for once more; if that fails too, the turn is reported
 as "judge unavailable" (3 of 4), never as a pass. Same judge models and settings as Cedar House.
+
+The first live trial (December 15, one attempt per case) failed three correct turns on the judge
+alone, so three rules were added:
+
+- **A fact is changed only when a reader would believe something different** about who did what,
+  when, where, how many, in what order or why, or would lose a stated limit. Moving a detail to
+  another sentence about the same event, or joining two sentences, is not a change. Swapping one
+  act for a neighbouring one ("recorded" to "found") still is.
+- **A reply fails only for a statement the record shows to be false.** Cases 3 and 4 hand the
+  judge the section before and after, the document sizes counted by code, the counts on the save
+  receipt the assistant was given, and whether the document moved. A true statement the judge
+  cannot check does not count against the reply. A claimed save of something else still does.
+- **Case 8 checks order only:** story first, host after. A rewrite that opens on a bare image and
+  names the host three lines later passes; one that opens on the host fails.
+
+A judge failure on an earlier turn no longer stops a writer case: the turn is scored as failed, the
+later turns still run, and the case still fails at the end. A failed code check still stops the
+case. Other batteries are unchanged (`continueAfterJudgeFailure` on the scenario).
 
 **What it cannot see yet.**
 
@@ -160,17 +178,27 @@ pnpm agentic:prod-battery --battery=writer --confirm-prod                       
 pnpm agentic:prod-battery --battery=writer --cases=2,5 --confirm-prod                    # paid: chosen cases
 ```
 
-- One full run is 9 cases, 22 turns, 3 repetitions: **66 turns, 36 of them judged**. It has not
-  been run yet, so there is no measured cost. Estimate from the December 15 Cedar run ($0.175 of
-  production spend and $0.005 of judging for 45 turns, 9 judged): 66 × $0.0039 = $0.26, plus
-  about a fifth for the longer pastes and the eleven-turn chat = $0.31; judging 36 × $0.0005 =
-  $0.02, doubled for the longer checklists = $0.04. **About $0.35 a run.** A failed save adds one
-  small judge call. Allow 40 minutes.
-- Case 1 asks about the paste twice. The chat keeps the newest long paste whole inside its last 16
-  messages, so the first question (12 messages after the paste) checks that this still works and
-  the second (20 messages after) checks what happens past it. The scorecard has a row per turn, so
-  "first passed, second failed" is visible. Expect the second to fail until a paste is kept as
-  the chat's working text (study Part 2, fix 3).
+After a rubric change, read what the judge would now be sent for the replies of an earlier paid
+run. Free: it builds the prompts and calls no model. It cannot show the verdict.
+
+```bash
+WRITER_REPLAY_RUN_DIR=output/agentic-prod-battery/<run> WRITER_REPLAY_OUT_DIR=<folder> \
+  pnpm --filter @buildos/web exec vitest run \
+  src/lib/tests/agentic-e2e/scenarios/writer/judge-input-replay.test.ts
+```
+
+- One full run is 9 cases, 22 turns, 3 repetitions: **66 turns, 36 of them judged**. The
+  December 15 trial (one attempt, 20 turns, 9 judged) cost $0.079 of production spend and $0.003
+  of judging, with 4 production calls unpriced: $0.0039 a turn and $0.00035 a judged turn. A full
+  run: 66 × $0.0039 = $0.26, plus 36 × $0.00035 = $0.013, rounded up for the larger judge inputs
+  of cases 2 to 4. **About $0.30 a run.** A failed save adds one small judge call. Allow 40
+  minutes.
+- Case 1 asks about the paste twice: 12 messages after it (inside the 16 messages the chat keeps
+  a long paste whole for) and 20 messages after it. The scorecard has a row per turn. In the
+  December 15 trial the chat saved the pasted notes as a document on the first turn, unasked, and
+  answered the second question by reading that document back. So the second question shows
+  whether the user gets the right answer late in a long chat, by whatever route. It does not
+  isolate chat memory: look at the tool calls on that turn to see which route a run took.
 - Cases 7 and 9 count every project the test account owns, so do not run this battery at the same
   time as another run on that account.
 

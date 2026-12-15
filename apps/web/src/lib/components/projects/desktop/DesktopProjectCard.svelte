@@ -430,13 +430,14 @@
 			<div class="head-actions flex shrink-0 flex-wrap justify-end gap-2">
 				<button
 					type="button"
-					class="dk-action dk-action-icon"
+					class="dk-action dk-action-chat"
 					onclick={() => panes?.openChat('project')}
 					aria-pressed={chatOpen && chatScope === 'project' && !chatSession}
 					title={workspace ? 'Workspace chat' : 'Chat about this project'}
 					aria-label={workspace ? 'Open Workspace chat' : `Chat about ${project.name}`}
 				>
 					<img src="/brain-bolt.webp" alt="" class="h-6 w-6 rounded object-cover" />
+					<span class="dk-action-word">Chat</span>
 				</button>
 			</div>
 		</div>

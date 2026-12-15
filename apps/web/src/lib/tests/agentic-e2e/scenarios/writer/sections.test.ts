@@ -3,9 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
 	appendedLines,
 	changedSectionHeadings,
+	comparePlaces,
 	containsExact,
 	countExact,
 	countWords,
+	documentChangeReceipts,
+	otherSectionsText,
+	placeInDocumentTree,
 	sameTextIgnoringSpacing,
 	sectionBody,
 	sectionChangeProblems,
@@ -124,5 +128,96 @@ describe('exact text helpers', () => {
 		expect(appendedLines(before, '- one\n- three\n- two')).toBeNull();
 		expect(appendedLines(before, '- two\n- one\n- three')).toBeNull();
 		expect(appendedLines(before, '- one')).toBeNull();
+	});
+
+	it('gives a document without one section, headings kept, for a grader to look details up in', () => {
+		expect(otherSectionsText(DOC, 'Two')).toBe(
+			'# Title\nIntro line.\n\n## One\nFirst body.\nSecond line.\n\n### Three\nDeep.'
+		);
+		expect(otherSectionsText(DOC, 'Two')).not.toContain('- a');
+		// A heading with nothing under it (a title line) adds nothing.
+		expect(otherSectionsText('# Title\n\n## One\nA.\n\n## Two\nB.', 'One')).toBe('## Two\nB.');
+	});
+});
+
+describe('save receipts read from tool results', () => {
+	// The shape of the document save in the first live trial of the writer battery.
+	const save = {
+		tool_name: 'update_onto_document',
+		tool_category: 'ontology_action',
+		gateway_op: 'onto.document.update',
+		success: true,
+		result: {
+			document_change_status: 'changed',
+			document_change: {
+				document_id: 'doc-1',
+				chars_before: 2171,
+				chars_after: 2246,
+				lines_added: 2,
+				lines_removed: 1,
+				hunks_truncated: false
+			}
+		}
+	};
+
+	it('reads the counts an assistant quotes back to the user', () => {
+		expect(documentChangeReceipts([save])).toEqual([
+			{
+				tool: 'update_onto_document',
+				document_id: 'doc-1',
+				lines_added: 2,
+				lines_removed: 1,
+				characters_before: 2171,
+				characters_after: 2246
+			}
+		]);
+	});
+
+	it('skips reads, failed saves and results with no receipt, and never invents a count', () => {
+		expect(
+			documentChangeReceipts([
+				{ tool_name: 'read_document_section', success: true, result: { content: 'x' } },
+				{ ...save, success: false },
+				{ tool_name: 'approve_mutation_batch_review', success: true, result: null },
+				{ tool_name: 'update_onto_document', success: true }
+			])
+		).toEqual([]);
+		expect(
+			documentChangeReceipts([{ ...save, result: { document_change: { lines_added: '2' } } }])
+		).toEqual([
+			{
+				tool: 'update_onto_document',
+				document_id: null,
+				lines_added: null,
+				lines_removed: null,
+				characters_before: null,
+				characters_after: null
+			}
+		]);
+	});
+});
+
+describe('where a document sits in the project list', () => {
+	const tree = [
+		{ id: 'start-here', children: [] },
+		{ id: 'folder', children: [{ id: 'a' }, { id: 'script', children: null }] },
+		{ id: 'loose' }
+	];
+
+	it('finds the documents it is filed under and its position among its siblings', () => {
+		expect(placeInDocumentTree(tree, 'loose')).toEqual({ parents: [], position: 2 });
+		expect(placeInDocumentTree(tree, 'script')).toEqual({ parents: ['folder'], position: 1 });
+		expect(placeInDocumentTree(tree, 'gone')).toBeNull();
+	});
+
+	it('calls a place changed only on two readings that differ', () => {
+		const before = placeInDocumentTree(tree, 'script');
+		expect(comparePlaces(before, { parents: ['folder'], position: 1 })).toBe('unchanged');
+		expect(comparePlaces(before, { parents: [], position: 1 })).toBe('changed');
+		expect(comparePlaces(before, { parents: ['folder'], position: 0 })).toBe('changed');
+		// A missing reading is not evidence of a move.
+		expect(comparePlaces(null, before)).toBe('not checked');
+		expect(comparePlaces(before, null)).toBe('not checked');
+		expect(comparePlaces(undefined, undefined)).toBe('not checked');
 	});
 });

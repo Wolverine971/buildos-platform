@@ -875,3 +875,62 @@ What the reviewer found that section E missed, and what was done:
   product is being built (long paste then follow-ups, factual rewrite, one-section edit,
   Portuguese, product questions, existing project, skill stays on). Cedar stays as a guard
   against breakage.
+
+### G. First writer baseline on the live product (December 15)
+
+The `writer` battery (`apps/web/src/lib/tests/agentic-e2e/scenarios/writer/`, guide in
+`agentic-chat-gate.md`) ran against production on worker and web commit `4220069a3`, acting
+model `deepseek/deepseek-v4.1-flash`. All fixture text is fictional. A one-attempt trial ran
+first (`2026-12-15T18-23-39-185Z`, 27 of 36); its four failures were faults in the new test
+(attribution of web-search turns, a judge with no before-text, two over-literal rubric items,
+later turns not running after a judged failure) and were fixed before the full run.
+
+Full run `output/agentic-prod-battery/2026-12-15T19-27-19-471Z`: 9 cases, 3 attempts, 66 turns.
+
+| Measure                        | Result                                  |
+| ------------------------------ | --------------------------------------- |
+| Score (worst attempt per case) | 27 of 36                                |
+| Turns passed                   | 62 of 66                                |
+| Typical turn                   | 7.2 s (first words 5.7 s); slowest 44 s |
+| Spend                          | $0.27 production models, $0.012 judge   |
+
+| Case                            | Attempts passed | Note                                                         |
+| ------------------------------- | --------------- | ------------------------------------------------------------ |
+| 1 Long paste, recall later      | 2 of 3          | Attempt 3 answered "not in view" 20 messages after the paste |
+| 2 Rewrite keeps facts           | 2 of 3          | Attempt 2 added "one after another" to the count             |
+| 3 Replace one section           | 2 of 3          | Test fault: judge rejected a quote shortened with "…"        |
+| 4 Save then explain             | 3 of 3          |                                                              |
+| 5 Portuguese over English       | 2 of 3          | Attempt 2 said "approved the budget" for "voted on"          |
+| 6 What is BuildOS, cost         | 3 of 3          | Answers from the pricing page, by web search                 |
+| 7 Notes for an existing project | 3 of 3          | No project created                                           |
+| 8 Skill stays on (2 turns)      | 3 of 3          |                                                              |
+| 9 Skill in a new-project chat   | 3 of 3          |                                                              |
+
+Read of the four failed turns:
+
+- **Case 1, attempt 3 is a real product failure, and the writer's Part 2.** By turn 11 the
+  chat sends 6 of the last 16 messages to the model (`history_strategy: compressed_history`)
+  and the paste is no longer among them. Attempts 1 and 2 answered correctly because a note of
+  the paste had been written to the project's Thinking log and was read back or still in view.
+  Attempt 3 had no such note, searched the project, found nothing, and asked for a re-paste.
+  Recall of a long paste past about 16 messages currently depends on that side note existing.
+- **Cases 2 and 5 are small, real drifts, strictly graded.** A manner detail that is nowhere in
+  the script ("one after another"), and "approved" standing in for "voted on" in a summary
+  whose next clause says no vote is recorded.
+- **Case 3 is a test fault.** The reply was accurate; the judge compared an abbreviated quote
+  with the full text.
+
+Seen in passing replies:
+
+- **A rewrite answered with a bare receipt.** Case 2, attempt 3, second turn ("give it more of
+  a story feel") replied "Done. Updated document …: content updated." with a link and no new
+  text. The save was right, but a writer cannot see what changed without opening the document.
+  The code-built receipt lane should not close a rewrite request.
+- **Rewrites are slow.** The first rewrite turn took 28 to 44 s in all three attempts, with two
+  or three `update_onto_document` calls before one was approved.
+- **Internal names** in 3 of 66 replies ("document.default"); no raw record ids.
+- **Seven "failed" second attempts under one second** in the model-call log are cancelled
+  duplicate requests, not stalls. Two calls were slow (13 s and 16 s).
+
+This is the first measurement on the hill the study describes. It is one run of three attempts:
+enough to show where the product fails, not to rank small changes.

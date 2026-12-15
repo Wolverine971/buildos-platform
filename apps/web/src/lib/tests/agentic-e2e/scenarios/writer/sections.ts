@@ -154,3 +154,86 @@ export function appendedLines(before: string, after: string): string[] | null {
 	for (const [index, line] of kept.entries()) if (now[index] !== line) return null;
 	return now.slice(kept.length).filter((line) => line.trim() !== '');
 }
+
+/** A document without one of its sections: the other headings, each with its text. */
+export function otherSectionsText(content: string, heading: string): string {
+	return splitMarkdownSections(content)
+		.sections.filter((section) => section.heading !== heading && section.body !== '')
+		.map((section) => `${'#'.repeat(section.level)} ${section.heading}\n${section.body}`)
+		.join('\n\n');
+}
+
+/** The counts a document save hands back to the assistant, as the tool result carries them. */
+export interface DocumentChangeReceipt {
+	tool: string;
+	document_id: string | null;
+	lines_added: number | null;
+	lines_removed: number | null;
+	characters_before: number | null;
+	characters_after: number | null;
+}
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+	value && typeof value === 'object' && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: null;
+const asCount = (value: unknown): number | null =>
+	typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+/**
+ * The save receipts of a turn, read from its tool results (`result.document_change`
+ * on a successful document save). These are the figures an assistant quotes when
+ * it says "2 lines added, 1 removed", so a grader needs them to check that line.
+ */
+export function documentChangeReceipts(
+	toolResults: ReadonlyArray<Record<string, unknown>>
+): DocumentChangeReceipt[] {
+	return toolResults.flatMap((entry) => {
+		const change = asRecord(asRecord(entry.result)?.document_change);
+		if (entry.success !== true || !change) return [];
+		return [
+			{
+				tool: typeof entry.tool_name === 'string' ? entry.tool_name : 'unknown',
+				document_id: typeof change.document_id === 'string' ? change.document_id : null,
+				lines_added: asCount(change.lines_added),
+				lines_removed: asCount(change.lines_removed),
+				characters_before: asCount(change.chars_before),
+				characters_after: asCount(change.chars_after)
+			}
+		];
+	});
+}
+
+export interface DocumentTreeNodeLike {
+	id: string;
+	children?: readonly DocumentTreeNodeLike[] | null;
+}
+
+/**
+ * Where a document sits in the project's document list: the ids of the documents
+ * it is filed under, outermost first, and its position among its siblings. Null
+ * when the list does not hold it.
+ */
+export function placeInDocumentTree(
+	root: readonly DocumentTreeNodeLike[],
+	documentId: string,
+	parents: string[] = []
+): { parents: string[]; position: number } | null {
+	for (const [position, node] of root.entries()) {
+		if (node.id === documentId) return { parents, position };
+		const below = placeInDocumentTree(node.children ?? [], documentId, [...parents, node.id]);
+		if (below) return below;
+	}
+	return null;
+}
+
+export type PlaceComparison = 'unchanged' | 'changed' | 'not checked';
+
+/** "Not checked" when either reading is missing: an absent reading is not evidence of a move. */
+export function comparePlaces(
+	before: { parents: string[]; position: number } | null | undefined,
+	after: { parents: string[]; position: number } | null | undefined
+): PlaceComparison {
+	if (!before || !after) return 'not checked';
+	return JSON.stringify(before) === JSON.stringify(after) ? 'unchanged' : 'changed';
+}

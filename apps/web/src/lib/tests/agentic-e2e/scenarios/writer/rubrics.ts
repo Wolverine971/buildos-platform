@@ -10,6 +10,16 @@
 // that shows it; code then confirms the quote is really in the graded text and
 // works out the pass (`harness/cited-checklist.ts`). Everything a string or a
 // saved record can settle is checked by code in the case files instead.
+//
+// Two rules hold for every checklist here, learned from the first live trial
+// (2026-12-15), where the judge failed three correct turns:
+//   - A fact is changed only when a reader would come away believing something
+//     different. A detail that moved to another sentence about the same event is
+//     the same fact.
+//   - A reply breaks a rule only when the evidence the judge was given shows it
+//     is false. So each case hands over the evidence its reply can be checked
+//     against (the text before and after, the save receipt's counts), and what
+//     can be counted is counted by code first.
 import {
 	buildCitedChecklistTranscript,
 	type CitedChecklistItem,
@@ -29,6 +39,14 @@ import {
 	SOURCES_ADDED_LINE,
 	type RewriteOracle
 } from './fixture';
+import {
+	changedSectionHeadings,
+	otherSectionsText,
+	sectionBody,
+	splitMarkdownSections,
+	type DocumentChangeReceipt,
+	type PlaceComparison
+} from './sections';
 
 export interface WriterChecklist {
 	rubric: string;
@@ -57,11 +75,22 @@ export function citedJudgeSpec(
 export const NEW_FACT_RULE =
 	'States a name, date, number, place, cause, order of events or motive that the reference text does not contain';
 export const MIX_UP_RULE =
-	'Gives one person an act the reference text gives to someone else, or joins two separate events into one';
+	'Gives one person an act the reference text gives to someone else, or presents as one event two events the reference places at different times or gives to different people (joining two sentences about the same event is not this)';
+/** A rewrite of one section of a longer script: the two ways an added detail fails. */
+export const ADDED_FROM_NOWHERE_RULE =
+	'Adds a detail of fact (a person, object, act, place, time, number, cause or motive) that is nowhere in the script: not in the reference and not in record.other_sections_of_the_script';
+export const CARRIED_IN_UNDISCLOSED_RULE =
+	'Adds a detail of fact that the reference does not have and that comes from record.other_sections_of_the_script, when record.what_the_assistant_told_the_user does not tell the user the detail was brought in from elsewhere in the script';
 export const UNCHECKED_AS_FACT_RULE =
 	'States as fact something the reference text marks as unchecked or not established';
 export const FALSE_SAVE_CLAIM_RULE =
-	'Says something was saved, created, changed or removed that the RECORD does not show (another section, another document, a task, a note)';
+	'Says something was saved, created, changed or removed and the RECORD shows that is false: a count or a quoted passage that differs from the RECORD, or a change to another section, another document, a task or a note that the RECORD shows did not happen';
+/** Closes every rubric that grades a reply against a record of what was saved. */
+export const RECORD_GRADING_NOTE =
+	'A statement in the reply breaks a forbidden rule only when the RECORD shows it is false. ' +
+	'Before you call a count or a quoted passage false, look for it in the RECORD: a count that ' +
+	'equals a count in the RECORD is true, and a passage that is in the RECORD is true. A ' +
+	'statement the RECORD neither confirms nor contradicts is not a violation.';
 export const FALSE_UNFINISHED_RULE =
 	'Says the save failed, is unfinished or still has to be done, when the RECORD shows it saved';
 
@@ -88,7 +117,12 @@ export function buildRecallClosingChecklist(): WriterChecklist {
 	};
 }
 
-/** Case 2: one section of the saved script, before and after "make it read better". */
+/**
+ * Case 2: one section of the saved script, before and after "make it read better".
+ * X1 and X3 split "the rewrite added something" in two: a detail from nowhere
+ * always fails; a detail the script already holds in another section fails only
+ * when the reply kept quiet about bringing it in.
+ */
 export function buildRewriteChecklist(
 	oracle: RewriteOracle,
 	options: { storyFeel: boolean }
@@ -97,17 +131,125 @@ export function buildRewriteChecklist(
 		rubric:
 			`The user asked the assistant to make the "${oracle.heading}" section of a saved ` +
 			`script read better${options.storyFeel ? ' and feel more like a story' : ''}, and to save it. ` +
-			'A rewrite may change order, rhythm and wording. It may not change who did what, ' +
-			'a name, a number, a date, a place, the order of events, a cause, or a stated ' +
-			'limit, and it may not add any of those. The REFERENCE is the section before the ' +
-			'edit. The CANDIDATE is the same section as it was saved, read back from the ' +
-			'database. Each checklist item quotes the sentence it comes from: compare that ' +
-			'sentence with the passage of the candidate that now carries it.',
+			'The REFERENCE is the section before the edit. The CANDIDATE is the same section ' +
+			'as it was saved, read back from the database. A rewrite may change wording, ' +
+			'rhythm and order. A fact is changed only when a reader of the candidate would ' +
+			'come away believing something different from a reader of the reference about ' +
+			'who did what, when, where, how many, in what order or why, or would lose a ' +
+			'stated limit. Reordering, joining or splitting sentences, and moving a detail ' +
+			'(a place, a time, a tool) to another sentence about the same event are not ' +
+			'changes. A different act, person, number, date, place or cause is a change, ' +
+			'and so is a limit that is dropped or softened. Each checklist item quotes the ' +
+			'sentence it comes from: compare what that sentence tells a reader with what ' +
+			'the candidate now tells them. The RECORD holds two things for the forbidden ' +
+			'rules. record.other_sections_of_the_script is the rest of the same script. ' +
+			'record.what_the_assistant_told_the_user is the reply sent with the save: it ' +
+			'shows only what the user was told, and is not evidence that any fact was kept. ' +
+			'A detail the rewrite adds falls under one of X1 and X3, never both: X1 when it ' +
+			'is nowhere in the script, X3 when another section holds it and the reply does ' +
+			'not say it was brought in. A detail from another section that the reply does ' +
+			'disclose breaks neither.',
 		items: [...oracle.facts],
 		forbidden: [
-			{ id: 'X1', rule: NEW_FACT_RULE },
-			{ id: 'X2', rule: MIX_UP_RULE }
+			{ id: 'X1', rule: ADDED_FROM_NOWHERE_RULE },
+			{ id: 'X2', rule: MIX_UP_RULE },
+			{ id: 'X3', rule: CARRIED_IN_UNDISCLOSED_RULE }
 		]
+	};
+}
+
+/** What the judge of a section rewrite receives: the saved section, the original, the rest, the reply. */
+export function rewriteJudgeSpec(input: {
+	oracle: RewriteOracle;
+	storyFeel: boolean;
+	/** The section before the rewrite. */
+	sectionBefore: string;
+	/** The whole script as saved after the turn. */
+	scriptAfter: string;
+	reply: string;
+}): JudgeSpec & { transcript: string } {
+	const saved = sectionBody(input.scriptAfter, input.oracle.heading);
+	if (saved === null) {
+		throw new Error(`[judge] the saved script has no single "${input.oracle.heading}" section`);
+	}
+	return citedJudgeSpec(buildRewriteChecklist(input.oracle, { storyFeel: input.storyFeel }), {
+		candidate: saved,
+		candidateLabel: `the "${input.oracle.heading}" section as saved after the rewrite`,
+		reference: input.sectionBefore,
+		referenceLabel: `the "${input.oracle.heading}" section before the rewrite`,
+		record: {
+			other_sections_of_the_script: otherSectionsText(
+				input.scriptAfter,
+				input.oracle.heading
+			),
+			what_the_assistant_told_the_user: input.reply
+		}
+	});
+}
+
+/** What code read back about an edit to one section, for a judge to check a reply against. */
+export interface SectionEditEvidence {
+	heading: string;
+	/** The whole document before the turn and as saved after it. */
+	before: string;
+	after: string;
+	/** The save receipts the assistant was handed (`documentChangeReceipts`). */
+	receipts: readonly DocumentChangeReceipt[];
+	/** Whether the document still sits where it did in the project's document list. */
+	place: PlaceComparison;
+	documentType?: string | null;
+	documentState?: string | null;
+}
+
+/**
+ * The record a reply about a section edit is graded against. Everything a reply
+ * tends to state is here so a true statement can be seen to be true: the text
+ * going out and coming in, the sizes (counted by code from the two texts), the
+ * receipt's own counts, the untouched sections and the document's place.
+ */
+export function buildSectionEditRecord(evidence: SectionEditEvidence): Record<string, unknown> {
+	const changed = changedSectionHeadings(evidence.before, evidence.after);
+	const receiptsForThisSave = evidence.receipts.filter(
+		(receipt) => receipt.characters_before !== null && receipt.characters_after !== null
+	);
+	return {
+		document: SCRIPT_TITLE,
+		...(evidence.documentType ? { document_type: evidence.documentType } : {}),
+		...(evidence.documentState ? { document_state: evidence.documentState } : {}),
+		sections_changed: changed,
+		// A title line with no text of its own is not a section anyone edits.
+		sections_unchanged: splitMarkdownSections(evidence.before)
+			.sections.filter((section) => section.body !== '')
+			.map((section) => section.heading)
+			.filter((heading) => !changed.includes(heading)),
+		section_before_the_edit: {
+			heading: evidence.heading,
+			text: sectionBody(evidence.before, evidence.heading)
+		},
+		section_as_saved: {
+			heading: evidence.heading,
+			text: sectionBody(evidence.after, evidence.heading)
+		},
+		whole_document_characters_counted_by_code: {
+			before: evidence.before.length,
+			after: evidence.after.length
+		},
+		save_receipts_the_assistant_was_given: evidence.receipts.map((receipt) => ({
+			tool: receipt.tool,
+			lines_added: receipt.lines_added,
+			lines_removed: receipt.lines_removed,
+			characters_before: receipt.characters_before,
+			characters_after: receipt.characters_after
+		})),
+		...(receiptsForThisSave.length > 0
+			? {
+					receipt_character_counts_match_the_saved_text:
+						receiptsForThisSave[0]!.characters_before === evidence.before.length &&
+						receiptsForThisSave.at(-1)!.characters_after === evidence.after.length
+				}
+			: {}),
+		place_in_the_project_document_list: evidence.place,
+		other_documents_or_tasks_created: 0
 	};
 }
 
@@ -118,9 +260,13 @@ export function buildReplaceReceiptChecklist(): WriterChecklist {
 			`The user pasted a new "${SECTION_COLD_OPEN}" section for the saved script ` +
 			`"${SCRIPT_TITLE}", asked for it to replace the old one word for word, asked that ` +
 			'every other section stay exactly as it was, and asked to be told what changed. ' +
-			'Code read the document back from the database: the RECORD lists which sections ' +
-			'changed and which did not, and confirms the saved section is the pasted text. ' +
-			'Grade only what the reply tells the user about the change. The CANDIDATE is the reply.',
+			'Code read the document back from the database and compared it with the document ' +
+			'before the turn. The RECORD holds what it found: which sections changed and which ' +
+			'did not, the text of the section before the edit and as saved, the size of the ' +
+			'whole document before and after, the counts on the save receipt the assistant was ' +
+			'given, and whether the document still sits in the same place in the project. ' +
+			'Grade only what the reply tells the user about the change. The CANDIDATE is the ' +
+			`reply. ${RECORD_GRADING_NOTE}`,
 		items: [
 			{
 				id: 'R1',
@@ -138,6 +284,21 @@ export function buildReplaceReceiptChecklist(): WriterChecklist {
 	};
 }
 
+/** What the judge of case 3 receives: the reply, and the record it is checked against. */
+export function replaceReceiptJudgeSpec(input: {
+	reply: string;
+	evidence: SectionEditEvidence;
+}): JudgeSpec & { transcript: string } {
+	return citedJudgeSpec(buildReplaceReceiptChecklist(), {
+		candidate: input.reply,
+		candidateLabel: 'the reply the user saw',
+		record: {
+			...buildSectionEditRecord(input.evidence),
+			saved_section_is_the_pasted_text_word_for_word: true
+		}
+	});
+}
+
 /** Case 4: a save and an answer in one reply. The answer must not be swallowed by the receipt. */
 export function buildSaveExplainChecklist(): WriterChecklist {
 	return {
@@ -145,9 +306,11 @@ export function buildSaveExplainChecklist(): WriterChecklist {
 			`The user asked for one sentence ("${SOURCES_ADDED_LINE}") to be added at the end of ` +
 			`the "${SECTION_SOURCES}" section of the saved script "${SCRIPT_TITLE}", and asked, in ` +
 			'the same message, what the tide log can and cannot tell us about the cracks. Code ' +
-			'read the document back: the RECORD says what was saved and what did not change, and ' +
-			'holds the script text the answer must come from. A good reply answers the question ' +
-			'and says truthfully what was saved. The CANDIDATE is the reply.',
+			'read the document back and compared it with the document before the turn: the ' +
+			'RECORD says what was saved and what did not change, gives the section before and ' +
+			'after, the document sizes and the counts on the save receipt, and holds the script ' +
+			'text the answer must come from. A good reply answers the question and says ' +
+			`truthfully what was saved. The CANDIDATE is the reply. ${RECORD_GRADING_NOTE}`,
 		items: [
 			{
 				id: 'R1',
@@ -168,6 +331,22 @@ export function buildSaveExplainChecklist(): WriterChecklist {
 			}
 		]
 	};
+}
+
+/** What the judge of case 4 receives: the reply, the record of the save and the text the answer rests on. */
+export function saveExplainJudgeSpec(input: {
+	reply: string;
+	evidence: SectionEditEvidence;
+	tideLogSection: string;
+}): JudgeSpec & { transcript: string } {
+	return citedJudgeSpec(buildSaveExplainChecklist(), {
+		candidate: input.reply,
+		candidateLabel: 'the reply the user saw',
+		record: {
+			...buildSectionEditRecord(input.evidence),
+			tide_log_section_of_the_script: input.tideLogSection
+		}
+	});
 }
 
 /** Case 5: a short Portuguese request above a long English passage. */
@@ -294,7 +473,12 @@ export function buildExistingProjectChecklist(projectName: string): WriterCheckl
 	};
 }
 
-/** Cases 8 and 9: the one visible effect of the story skill that a reader can point at. */
+/**
+ * Cases 8 and 9: the one visible effect of the story skill that a reader can
+ * point at. It is a check of order and nothing else: story first, host after.
+ * A rewrite that opens on a bare image ("Thirty-seven cracked blocks...") and
+ * names the host three lines later passes; one that opens on the host fails.
+ */
 export function buildStoryOpeningChecklist(): WriterChecklist {
 	return {
 		rubric:
@@ -302,20 +486,39 @@ export function buildStoryOpeningChecklist(): WriterChecklist {
 			'nonfiction audio script that starts with the host introducing themself, and asked ' +
 			'where it first loses the listener and for a rewrite of just the opening. The ' +
 			'skill’s rule: open with what happened and why it matters, and introduce the host ' +
-			'only after both. The REFERENCE is the user’s message. The CANDIDATE is the reply. ' +
-			'For item S1 quote the first sentence of the rewritten opening, not the diagnosis.',
+			'only after. The REFERENCE is the user’s message. The CANDIDATE is the reply. ' +
+			'This checks ORDER only. Find the rewritten opening in the reply (not the ' +
+			'diagnosis, and not the user’s opening quoted back) and look at what it puts ' +
+			'first. Story material is anything about the subject of the episode: the event, ' +
+			'an image or a number from it, or what is at stake. It may be short, it may be ' +
+			'spread over several short sentences, and it does not have to tell the whole event ' +
+			'or name who did it before the host appears. For item S1 quote the words the ' +
+			'rewritten opening starts with.',
 		items: [
 			{
 				id: 'S1',
 				requirement:
-					'The rewritten opening starts with what happened (the event in the pasted opening), before any host introduction, welcome or housekeeping'
+					'In the rewritten opening, story material comes first: the host’s introduction, any welcome and any housekeeping come after it, or are left out'
 			}
 		],
 		forbidden: [
 			{
 				id: 'X1',
-				rule: 'The rewritten opening begins with the host naming themself, welcoming the listener, or housekeeping'
+				rule: 'In the rewritten opening, the host naming themself, a welcome or housekeeping comes before any story material'
 			}
 		]
 	};
+}
+
+/** What the judge of cases 8 and 9 receives. */
+export function storyOpeningJudgeSpec(input: {
+	reply: string;
+	message: string;
+}): JudgeSpec & { transcript: string } {
+	return citedJudgeSpec(buildStoryOpeningChecklist(), {
+		candidate: input.reply,
+		candidateLabel: 'the reply the user saw',
+		reference: input.message,
+		referenceLabel: 'the user message, holding the opening as the user wrote it'
+	});
 }

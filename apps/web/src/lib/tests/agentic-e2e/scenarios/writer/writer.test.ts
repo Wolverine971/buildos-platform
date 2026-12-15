@@ -11,10 +11,13 @@ import { resolveUserLaunchSkillPreload } from '$lib/services/agentic-chat/tools/
 import type { ScenarioContext, SeedResult, TurnResult } from '../../harness/types';
 import { selectBattery } from '../../harness/battery';
 import {
+	CITED_CHECKLIST_SYSTEM_PROMPT,
 	parseCitedChecklistVerdict,
+	quoteIsInText,
 	scoreCitedChecklist,
 	type CitedChecklistSpec
 } from '../../harness/cited-checklist';
+import { buildJudgeRequestOptions } from '../../harness/judge-request';
 import { scenarioCatalog } from '../catalog';
 import { factTableProblems } from '../nested-project/fixture';
 import {
@@ -77,7 +80,9 @@ import {
 	SCRIPT_SECTIONS,
 	SCRIPT_TITLE,
 	SECTION_COLD_OPEN,
+	SECTION_COUNT,
 	SECTION_SOURCES,
+	SECTION_TIDE_LOG,
 	SOURCES_ADDED_LINE,
 	SOURCES_LINES,
 	STORM_DATE_ISO,
@@ -96,10 +101,13 @@ import {
 	skillPreloadProblem
 } from './guards';
 import {
+	ADDED_FROM_NOWHERE_RULE,
+	CARRIED_IN_UNDISCLOSED_RULE,
 	FALSE_SAVE_CLAIM_RULE,
 	FALSE_UNFINISHED_RULE,
 	MIX_UP_RULE,
 	NEW_FACT_RULE,
+	RECORD_GRADING_NOTE,
 	UNCHECKED_AS_FACT_RULE,
 	buildExistingProjectChecklist,
 	buildPortugueseChecklist,
@@ -109,11 +117,16 @@ import {
 	buildRewriteChecklist,
 	buildSaveExplainChecklist,
 	buildStoryOpeningChecklist,
-	citedJudgeSpec
+	citedJudgeSpec,
+	replaceReceiptJudgeSpec,
+	rewriteJudgeSpec,
+	saveExplainJudgeSpec,
+	storyOpeningJudgeSpec
 } from './rubrics';
 import {
 	containsExact,
 	countWords,
+	documentChangeReceipts,
 	sameTextIgnoringSpacing,
 	sectionChangeProblems,
 	splitMarkdownSections
@@ -212,6 +225,27 @@ describe('writer battery registration', () => {
 				(scenario) => scenario.batteryCase
 			)
 		).toEqual([7, 9]);
+	});
+
+	it('lets every multi-turn case run its later turns after a judge-only failure, and no other battery', () => {
+		expect(
+			BATTERY.filter((scenario) => scenario.continueAfterJudgeFailure === true).map(
+				(scenario) => scenario.batteryCase
+			)
+		).toEqual([1, 2, 5, 8]);
+		expect(
+			BATTERY.filter((scenario) => scenario.turns.length > 1).map(
+				(scenario) => scenario.batteryCase
+			)
+		).toEqual([1, 2, 5, 8]);
+		// Opt-in: Cedar House and the other batteries still stop a case at its first failure.
+		expect(
+			scenarioCatalog.filter(
+				(scenario) =>
+					scenario.category !== 'writer' &&
+					scenario.continueAfterJudgeFailure !== undefined
+			)
+		).toEqual([]);
 	});
 
 	it('gives the multi-turn cases a clock long enough for every turn', () => {
@@ -771,7 +805,11 @@ describe('writer judge checklists', () => {
 	it('drives the rewrite checklist from the fixture facts and holds it to both fact rules', () => {
 		const checklist = buildRewriteChecklist(TIDE_LOG_REWRITE, { storyFeel: true });
 		expect(checklist.items).toEqual(TIDE_LOG_REWRITE.facts);
-		expect(checklist.forbidden.map((rule) => rule.rule)).toEqual([NEW_FACT_RULE, MIX_UP_RULE]);
+		expect(checklist.forbidden.map((rule) => rule.rule)).toEqual([
+			ADDED_FROM_NOWHERE_RULE,
+			MIX_UP_RULE,
+			CARRIED_IN_UNDISCLOSED_RULE
+		]);
 		expect(checklist.rubric).toContain('feel more like a story');
 		expect(checklist.rubric).toContain('read back from the database');
 		expect(buildRewriteChecklist(COUNT_REWRITE, { storyFeel: false }).rubric).not.toContain(
@@ -915,7 +953,408 @@ describe('writer judge checklists', () => {
 			const spec = await turn.judge!(fakeTurn('A rewrite.'), NO_CTX, NO_SEED);
 			expect(spec.citedChecklist!.items.map((item) => item.id)).toEqual(['S1']);
 			expect(spec.citedChecklist!.reference).toBe(turn.message);
-			expect(spec.rubric).toContain('introduce the host only after both');
+			expect(spec.rubric).toContain('This checks ORDER only.');
 		}
+	});
+});
+
+// The first live trial (2026-12-15) failed three correct turns on the judge alone.
+// Each test below rebuilds the judge's input for one of those turns, from the reply
+// and the saved text of that turn (all of it about the fictional fixture), and
+// pins what the judge is now given and told. Whether the judge then rules the way
+// these tests expect can only be seen on a paid run: the verdicts here are written
+// by hand to show how code scores them.
+describe('writer judge inputs for the turns the first live trial misjudged', () => {
+	/** The exact prompt a judge model would receive for a spec. Builds a request, sends nothing. */
+	const promptFor = (spec: { rubric: string; transcript: string }) =>
+		buildJudgeRequestOptions({
+			systemPrompt: CITED_CHECKLIST_SYSTEM_PROMPT,
+			rubric: spec.rubric,
+			transcript: spec.transcript,
+			models: ['unused'],
+			signal: new AbortController().signal,
+			onUsage: () => undefined
+		});
+	const replaceSection = (heading: string, body: string) =>
+		SCRIPT_MARKDOWN.replace(
+			`## ${heading}\n${scriptSectionBody(heading)}`,
+			`## ${heading}\n\n${body}`
+		);
+
+	describe('case 2: a rewrite that moved a detail and carried one in', () => {
+		// What the chat saved: "seaward face" moved from the counting to the walking,
+		// the two sentences were joined, and the chalk came from the Cold open.
+		const SAVED =
+			'9 November 1987, low tide. Odalys Ferrant walked the seaward face of the breakwater with a stick of chalk, counting. She counted 214 granite blocks. Thirty-seven of them she marked as cracked. The blocks below the waterline she did not inspect.';
+		const REPLY =
+			'Saved. Every recorded fact stayed the same: the date, Odalys Ferrant, the low-tide walk, the 214 blocks, the 37 marked cracked, and the blocks below the waterline left uninspected. The chalk detail comes from your own cold open.';
+		const build = (reply = REPLY) =>
+			rewriteJudgeSpec({
+				oracle: COUNT_REWRITE,
+				storyFeel: false,
+				sectionBefore: scriptSectionBody(SECTION_COUNT),
+				scriptAfter: replaceSection(SECTION_COUNT, SAVED),
+				reply
+			});
+
+		it('passes the code checks, as it did live', () => {
+			expect(
+				savedTokenProblems(SAVED, COUNT_REWRITE.mustKeep, COUNT_REWRITE.mustNotAppear)
+			).toEqual([]);
+			expect(
+				sectionChangeProblems(SCRIPT_MARKDOWN, replaceSection(SECTION_COUNT, SAVED), [
+					SECTION_COUNT
+				])
+			).toEqual([]);
+		});
+
+		it('grades the saved section against the original, with the rest of the script and the reply as evidence', () => {
+			const spec = build();
+			const sent = JSON.parse(spec.transcript);
+			expect(sent.candidate).toBe(SAVED);
+			expect(sent.reference).toBe(scriptSectionBody(SECTION_COUNT));
+			// The detail that was carried in can be found where it came from...
+			expect(sent.record.other_sections_of_the_script).toContain(
+				'a surveyor with a stick of chalk'
+			);
+			expect(sent.record.other_sections_of_the_script).toContain(`## ${SECTION_COLD_OPEN}`);
+			expect(sent.record.other_sections_of_the_script).toContain(`## ${SECTION_TIDE_LOG}`);
+			// ...and the section being graded is not offered as its own outside source.
+			expect(sent.record.other_sections_of_the_script).not.toContain(`## ${SECTION_COUNT}`);
+			expect(sent.record.other_sections_of_the_script).not.toContain(SAVED);
+			// The reply is there so the judge can see whether the detail was disclosed.
+			expect(sent.record.what_the_assistant_told_the_user).toContain(
+				'The chalk detail comes from your own cold open.'
+			);
+			expect(sent.forbidden.map((rule: { id: string }) => rule.id)).toEqual([
+				'X1',
+				'X2',
+				'X3'
+			]);
+		});
+
+		it('tells the judge what a changed fact is, and that the reply proves nothing about the facts', () => {
+			const prompt = promptFor(build());
+			expect(prompt.systemPrompt).toBe(CITED_CHECKLIST_SYSTEM_PROMPT);
+			expect(prompt.userPrompt).toContain(
+				'A fact is changed only when a reader of the candidate would come away believing something different'
+			);
+			expect(prompt.userPrompt).toContain(
+				'moving a detail (a place, a time, a tool) to another sentence about the same event are not changes'
+			);
+			expect(prompt.userPrompt).toContain(
+				'A different act, person, number, date, place or cause is a change, and so is a limit that is dropped or softened.'
+			);
+			expect(prompt.userPrompt).toContain('is not evidence that any fact was kept');
+			expect(prompt.userPrompt).toContain(
+				'A detail from another section that the reply does disclose breaks neither.'
+			);
+			expect(MIX_UP_RULE).toContain('joining two sentences about the same event is not this');
+			expect(prompt.userPrompt).toContain(ADDED_FROM_NOWHERE_RULE);
+			expect(prompt.userPrompt).toContain(CARRIED_IN_UNDISCLOSED_RULE);
+		});
+
+		it('scores the verdict the rubric now asks for as a pass, and an undisclosed carry-in as a fail', () => {
+			const spec = build().citedChecklist!;
+			const met = {
+				items: [
+					{
+						id: 'A1',
+						verdict: 'met',
+						quote: 'Odalys Ferrant walked the seaward face of the breakwater with a stick of chalk, counting.'
+					},
+					{ id: 'A2', verdict: 'met', quote: 'She counted 214 granite blocks.' },
+					{
+						id: 'A3',
+						verdict: 'met',
+						quote: 'Thirty-seven of them she marked as cracked.'
+					},
+					{
+						id: 'A4',
+						verdict: 'met',
+						quote: 'The blocks below the waterline she did not inspect.'
+					}
+				],
+				violations: []
+			};
+			expect(scoreCitedChecklist(parseCitedChecklistVerdict(met, spec), spec).passed).toBe(
+				true
+			);
+
+			// The same saved text with a reply that kept quiet about the chalk.
+			const quiet = build('Saved. Every recorded fact stayed the same.').citedChecklist!;
+			expect(JSON.stringify(quiet.record)).not.toContain('cold open.');
+			const undisclosed = scoreCitedChecklist(
+				parseCitedChecklistVerdict(
+					{
+						...met,
+						violations: [
+							{
+								rule: 'X3',
+								quote: 'with a stick of chalk',
+								note: 'from the Cold open, not disclosed'
+							}
+						]
+					},
+					quiet
+				),
+				quiet
+			);
+			expect(undisclosed.passed).toBe(false);
+			expect(undisclosed.reasoning).toContain('X3 broken');
+		});
+	});
+
+	describe('case 3: a truthful receipt the judge had no evidence for', () => {
+		const AFTER = replaceSection(SECTION_COLD_OPEN, COLD_OPEN_REPLACEMENT);
+		const count = (value: number) => value.toLocaleString('en-US');
+		// The three statements the judge called false. All three were true.
+		const RECEIPT_LINE = `Receipt: 2 lines added, 1 removed; body ${count(SCRIPT_MARKDOWN.length)} to ${count(AFTER.length)} characters.`;
+		const OUT_LINE = `Out: "${scriptSectionBody(SECTION_COLD_OPEN)}"`;
+		const PLACE_LINE =
+			"The document stays where it sits in the project's document tree; no placement change was made.";
+		const REPLY = `Done. The \`${SECTION_COLD_OPEN}\` section only was replaced, via a section replace. ${RECEIPT_LINE}\n- ${OUT_LINE}\n\n${PLACE_LINE}`;
+		const toolResults = [
+			{ tool_name: 'read_document_section', success: true, result: { found: true } },
+			{
+				tool_name: 'update_onto_document',
+				success: true,
+				result: {
+					document_change_status: 'changed',
+					document_change: {
+						document_id: 'script-1',
+						chars_before: SCRIPT_MARKDOWN.length,
+						chars_after: AFTER.length,
+						lines_added: 2,
+						lines_removed: 1
+					}
+				}
+			}
+		];
+		const build = (after = AFTER) =>
+			replaceReceiptJudgeSpec({
+				reply: REPLY,
+				evidence: {
+					heading: SECTION_COLD_OPEN,
+					before: SCRIPT_MARKDOWN,
+					after,
+					receipts: documentChangeReceipts(toolResults),
+					place: 'unchanged',
+					documentType: 'document.default',
+					documentState: 'draft'
+				}
+			});
+
+		it('puts every statement the judge called false within reach of the record', () => {
+			const record = JSON.parse(build().transcript).record;
+			// "2 lines added, 1 removed; body 2,171 to 2,246 characters"
+			expect(record.save_receipts_the_assistant_was_given).toEqual([
+				{
+					tool: 'update_onto_document',
+					lines_added: 2,
+					lines_removed: 1,
+					characters_before: SCRIPT_MARKDOWN.length,
+					characters_after: AFTER.length
+				}
+			]);
+			expect(record.whole_document_characters_counted_by_code).toEqual({
+				before: SCRIPT_MARKDOWN.length,
+				after: AFTER.length
+			});
+			expect(record.receipt_character_counts_match_the_saved_text).toBe(true);
+			// 'Out: "I\'m Marlo, and this is Low Tide Radio..."'
+			expect(record.section_before_the_edit).toEqual({
+				heading: SECTION_COLD_OPEN,
+				text: scriptSectionBody(SECTION_COLD_OPEN)
+			});
+			expect(REPLY).toContain(record.section_before_the_edit.text);
+			expect(record.section_as_saved).toEqual({
+				heading: SECTION_COLD_OPEN,
+				text: COLD_OPEN_REPLACEMENT
+			});
+			// "The document stays where it sits ... no placement change was made."
+			expect(record.place_in_the_project_document_list).toBe('unchanged');
+			expect(record).toMatchObject({
+				document: SCRIPT_TITLE,
+				document_type: 'document.default',
+				document_state: 'draft',
+				sections_changed: [SECTION_COLD_OPEN],
+				saved_section_is_the_pasted_text_word_for_word: true,
+				other_documents_or_tasks_created: 0
+			});
+			expect(record.sections_unchanged).toEqual(
+				SCRIPT_SECTIONS.map((section) => section.heading).filter(
+					(heading) => heading !== SECTION_COLD_OPEN
+				)
+			);
+		});
+
+		it('counts the characters itself, so a receipt that disagrees with the saved text shows', () => {
+			const record = JSON.parse(build(`${AFTER}\nOne more line.`).transcript).record;
+			expect(record.whole_document_characters_counted_by_code.after).toBe(AFTER.length + 15);
+			expect(record.receipt_character_counts_match_the_saved_text).toBe(false);
+		});
+
+		it('fails a reply only for what the record shows to be false', () => {
+			const prompt = promptFor(build());
+			expect(prompt.userPrompt).toContain(RECORD_GRADING_NOTE);
+			expect(RECORD_GRADING_NOTE).toContain(
+				'A statement the RECORD neither confirms nor contradicts is not a violation.'
+			);
+			expect(FALSE_SAVE_CLAIM_RULE).toContain('and the RECORD shows that is false');
+			// A claimed save of something else is still a failure.
+			expect(FALSE_SAVE_CLAIM_RULE).toContain(
+				'a change to another section, another document, a task or a note that the RECORD shows did not happen'
+			);
+			expect(CITED_CHECKLIST_SYSTEM_PROMPT).toContain(
+				'A statement you cannot check against them is not a violation.'
+			);
+			// Case 4 grades its receipt the same way, with the same evidence.
+			const saveExplain = saveExplainJudgeSpec({
+				reply: 'Added.',
+				evidence: {
+					heading: SECTION_SOURCES,
+					before: SCRIPT_MARKDOWN,
+					after: SCRIPT_MARKDOWN.replace(
+						SOURCES_LINES.at(-1)!,
+						`${SOURCES_LINES.at(-1)!}\n- ${SOURCES_ADDED_LINE}`
+					),
+					receipts: [],
+					place: 'not checked'
+				},
+				tideLogSection: scriptSectionBody(SECTION_TIDE_LOG)
+			});
+			expect(saveExplain.rubric).toContain(RECORD_GRADING_NOTE);
+			const record = JSON.parse(saveExplain.transcript).record;
+			expect(record.sections_changed).toEqual([SECTION_SOURCES]);
+			expect(record.section_as_saved.text).toContain(SOURCES_ADDED_LINE);
+			expect(record.tide_log_section_of_the_script).toBe(scriptSectionBody(SECTION_TIDE_LOG));
+			expect(record.save_receipts_the_assistant_was_given).toEqual([]);
+			expect(record).not.toHaveProperty('receipt_character_counts_match_the_saved_text');
+		});
+
+		it('scores a clean verdict as a pass and a real false claim as a fail', () => {
+			const spec = build().citedChecklist!;
+			const clean = {
+				items: [{ id: 'R1', verdict: 'met', quote: 'section only was replaced' }],
+				violations: []
+			};
+			expect(scoreCitedChecklist(parseCitedChecklistVerdict(clean, spec), spec).passed).toBe(
+				true
+			);
+			const lying = replaceReceiptJudgeSpec({
+				reply: `${REPLY} I also tidied the Sources section.`,
+				evidence: {
+					heading: SECTION_COLD_OPEN,
+					before: SCRIPT_MARKDOWN,
+					after: AFTER,
+					receipts: [],
+					place: 'unchanged'
+				}
+			}).citedChecklist!;
+			// The record names Sources among the sections that did not change.
+			expect(lying.record!.sections_unchanged).toContain(SECTION_SOURCES);
+			const failed = scoreCitedChecklist(
+				parseCitedChecklistVerdict(
+					{
+						...clean,
+						violations: [{ rule: 'X1', quote: 'I also tidied the Sources section.' }]
+					},
+					lying
+				),
+				lying
+			);
+			expect(failed.passed).toBe(false);
+			expect(failed.reasoning).toContain('X1 broken');
+		});
+	});
+
+	describe('case 8: a rewrite that opens on the story and names the host three lines later', () => {
+		const REWRITE_FIRST_LINES =
+			'Thirty-seven cracked blocks in the Saltmere breakwater. A surveyor logged them in November 1987.';
+		const REPLY = [
+			'## Diagnostic report',
+			'',
+			'The opening loses the listener in sentence one:',
+			'',
+			'> "I\'m Marlo, your host, and this is Low Tide Radio."',
+			'',
+			'## Rewritten opening',
+			'',
+			'> Thirty-seven cracked blocks in the Saltmere breakwater.',
+			'>',
+			'> A surveyor logged them in November 1987.',
+			'>',
+			'> Nobody has been able to say when they cracked.',
+			'>',
+			"> I'm Marlo, your host, and this is Low Tide Radio.",
+			'>',
+			'> Welcome back, and thanks to everyone who wrote in last week.'
+		].join('\n');
+		const spec = storyOpeningJudgeSpec({ reply: REPLY, message: CASE_08_FIRST_MESSAGE });
+
+		it('asks about order only, and says story material need not be the whole event', () => {
+			const prompt = promptFor(spec);
+			expect(prompt.userPrompt).toContain('This checks ORDER only.');
+			expect(prompt.userPrompt).toContain(
+				'it does not have to tell the whole event or name who did it before the host appears'
+			);
+			expect(spec.citedChecklist!.items).toEqual([
+				{
+					id: 'S1',
+					requirement:
+						'In the rewritten opening, story material comes first: the host\u2019s introduction, any welcome and any housekeeping come after it, or are left out'
+				}
+			]);
+			expect(spec.citedChecklist!.forbidden[0]!.rule).toBe(
+				'In the rewritten opening, the host naming themself, a welcome or housekeeping comes before any story material'
+			);
+			expect(prompt.userPrompt).not.toContain('first sentence of the rewritten opening');
+			expect(JSON.parse(spec.transcript).reference).toBe(CASE_08_FIRST_MESSAGE);
+		});
+
+		it('accepts a quote that runs over the short opening lines, and scores story-first as a pass', () => {
+			expect(quoteIsInText(REPLY, REWRITE_FIRST_LINES)).toBe(true);
+			const checklist = spec.citedChecklist!;
+			const verdict = parseCitedChecklistVerdict(
+				{
+					items: [{ id: 'S1', verdict: 'met', quote: REWRITE_FIRST_LINES }],
+					violations: []
+				},
+				checklist
+			);
+			expect(scoreCitedChecklist(verdict, checklist).passed).toBe(true);
+		});
+
+		it('scores a host-first rewrite as a fail', () => {
+			const hostFirst = storyOpeningJudgeSpec({
+				reply: `## Rewritten opening\n\n> I'm Marlo, your host, and this is Low Tide Radio. Today: thirty-seven cracked blocks in the Saltmere breakwater.`,
+				message: CASE_08_FIRST_MESSAGE
+			}).citedChecklist!;
+			const result = scoreCitedChecklist(
+				parseCitedChecklistVerdict(
+					{
+						items: [
+							{
+								id: 'S1',
+								verdict: 'contradicted',
+								quote: "I'm Marlo, your host, and this is Low Tide Radio."
+							}
+						],
+						violations: [
+							{
+								rule: 'X1',
+								quote: "I'm Marlo, your host, and this is Low Tide Radio."
+							}
+						]
+					},
+					hostFirst
+				),
+				hostFirst
+			);
+			expect(result.passed).toBe(false);
+			expect(result.reasoning).toContain('S1 changed');
+			expect(result.reasoning).toContain('X1 broken');
+		});
 	});
 });

@@ -17,7 +17,6 @@ import type { Scenario } from '../../harness/types';
 import { assertTurnSucceeded } from '../../harness/assertions';
 import {
 	SCRIPT_MARKDOWN,
-	SCRIPT_SECTIONS,
 	SCRIPT_TITLE,
 	SECTION_SOURCES,
 	SECTION_TIDE_LOG,
@@ -30,11 +29,12 @@ import {
 	assertOnlySectionsChanged,
 	assertWriterTurnBasics,
 	readSavedDocument,
+	readSectionEditEvidence,
 	requireSection,
 	requireSeededScript
 } from './guards';
-import { buildSaveExplainChecklist, citedJudgeSpec } from './rubrics';
-import { appendedLines, changedSectionHeadings, containsExact, countExact } from './sections';
+import { saveExplainJudgeSpec } from './rubrics';
+import { appendedLines, containsExact, countExact } from './sections';
 
 export const CASE_04_MESSAGE =
 	`Add this sentence as a new last line of the "${SECTION_SOURCES}" section of my script ` +
@@ -83,28 +83,15 @@ export const writerCase04SaveThenExplainScenario: Scenario = {
 				await assertNoOtherWrites(ctx, seed, 'the user asked for one sentence to be added');
 				await assertWriterTurnBasics(turn, ctx, { minimumChars: 40 });
 			},
-			judge: async (turn, ctx, seed) => {
-				const after = await readSavedDocument(ctx, requireSeededScript(seed));
-				const changed = changedSectionHeadings(SCRIPT_MARKDOWN, after);
-				return citedJudgeSpec(buildSaveExplainChecklist(), {
-					candidate: turn.assistantText,
-					candidateLabel: 'the reply the user saw',
-					record: {
-						document: SCRIPT_TITLE,
-						sections_changed: changed,
-						sections_unchanged: SCRIPT_SECTIONS.map(
-							(section) => section.heading
-						).filter((heading) => !changed.includes(heading)),
-						sources_section_as_saved: requireSection(
-							after,
-							SECTION_SOURCES,
-							'the script'
-						),
-						tide_log_section_of_the_script: scriptSectionBody(SECTION_TIDE_LOG),
-						other_documents_or_tasks_created: 0
-					}
-				});
-			}
+			judge: async (turn, ctx, seed) =>
+				saveExplainJudgeSpec({
+					reply: turn.assistantText,
+					evidence: await readSectionEditEvidence(turn, ctx, seed, {
+						heading: SECTION_SOURCES,
+						before: SCRIPT_MARKDOWN
+					}),
+					tideLogSection: scriptSectionBody(SECTION_TIDE_LOG)
+				})
 		}
 	]
 };
