@@ -16,6 +16,12 @@ export interface TurnTiming {
 	responseHeadersMs: number | null;
 	firstSseEventMs: number | null;
 	ttftMs: number | null;
+	/**
+	 * First display-only preview text on screen (the words a person watches arrive
+	 * before the saved reply lands). Null when the turn showed none; `ttftMs` is
+	 * the saved reply.
+	 */
+	firstPreviewMs: number | null;
 	terminalEventMs: number | null;
 	totalDurationMs: number | null;
 	/** Request headers and elapsed offsets only; all intake remains in the total clock. */

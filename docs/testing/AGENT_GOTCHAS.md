@@ -59,6 +59,9 @@
   again, and if it was another session's, say so instead of restarting it.
 - **A route added while the dev server runs** fails in the browser with "loader is not a
   function" (server render 200, then the error page). Same fix.
+- **Removing a route module while editing its sibling can stop Vite** (2026-12-14). Kit's
+  watcher tried to read the deleted `docs/+page.server.ts` during a sync and exited with
+  `ENOENT`. Restart your own server to regenerate the route list.
 - **Page renders but never hydrates after a restart** (`/@fs/…/buildos-vite-cache/<old pid>/deps/…?v=…`
   returns 403/503): `cacheDir` in `apps/web/vite.config.ts` is per process, but the `?v=` hash is
   not, so the browser keeps cached modules pointing at a dead folder. Hard reload doesn't help.
@@ -318,6 +321,9 @@
 
 ## Dependencies and lockfile
 
+- Running pnpm in a temporary copy with symlinks to the shared `node_modules` can clear
+  the shared dependency links during automatic install (2026-12-14). Run pnpm from the
+  original workspace and pass the temporary package directory to Vitest with `--root`.
 - Any dependency change re-resolves `pnpm-lock.yaml` and flips the `vitest:` link of the
   `@vitest/coverage-v8` and `@vitest/ui` snapshots to the vite 7 instance. Run
   `pnpm install --lockfile-only`, restore those two lines from HEAD, then
@@ -344,8 +350,9 @@
   the old one-call path.
 - `apps/worker/scripts/*.ts` (tsx) import shared packages from their built `dist/`, not `src/`.
   Rebuild the package (`pnpm exec tsup` in it) before a paid run that exercises a `src` change,
-  and grep `dist/` for a string from the edit. Vitest reads `src`, so tests pass while the script
-  runs old code.
+  and grep `dist/` for a string from the edit. Worker Vitest reads source for aliased packages,
+  but it loads `@buildos/smart-llm` from `dist/`. After editing that package, run
+  `pnpm --filter @buildos/smart-llm build` before worker tests or new exports can be undefined.
 - `apps/worker/scripts/*.ts` compile as CommonJS: no top-level `await` (wrap in `main()`), and
   `@playwright/test` is a web dependency (load it with `createRequire` from
   `apps/web/package.json`; `apps/worker/scripts/audit-decision-e2e.ts` does).
@@ -458,6 +465,15 @@
   refuses it). Nest through `PUT /api/onto/projects/[id]/parent` as the signed-in test user.
 - Free check of a chat card's click and Undo against the real database, no model calls:
   `node apps/web/scripts/document-changes-card-e2e.mjs --base http://localhost:<port>`.
+- **Worker typecheck reads `packages/agentic-chat-runtime/dist`, worker tests read its `src`.**
+  After changing an exported type or signature in that package, worker vitest passes while
+  `pnpm --filter @buildos/worker run typecheck` fails with "Expected 1 arguments, but got 2".
+  Run `pnpm --filter @buildos/agentic-chat-runtime run build` first (dist is gitignored).
+- **Chat record cards and the prompt are dated by different code.** The prompt's task lists
+  (`build-lite-prompt.ts`) and tool results use `users.timezone`. The picked-record cards
+  (`context-finder/packets.ts`) cut the stored UTC text until 2026-12-14, so one prompt said
+  September 30 and October 1 for the same task. When a reply shows a date one day off, check
+  every block the model was given, not only the one you expect.
 
 ## Production health false alarms
 

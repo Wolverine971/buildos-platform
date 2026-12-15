@@ -10,6 +10,9 @@ import { ONTO_TASK_PRIORITY_DEFAULT, ONTO_TASK_PRIORITY_DESCRIPTION } from '@bui
 import type { ChatToolDefinition } from '@buildos/shared-types';
 import { BUILD_REQUEST_FLAG_DESCRIPTION } from '../../loop/project-create-args';
 
+export const DOCUMENT_BODY_EDIT_GUIDE =
+	'For partial changes use edits or section_edits, combining both in one call if needed. Append under a heading with section_edits. Never mix these with top-level content or update_strategy (whole-body replace or end append).';
+
 export const ONTOLOGY_WRITE_TOOLS = [
 	// ============================================
 	// CREATE TOOLS
@@ -1360,7 +1363,7 @@ Use for edits to plan names, detailed plan body, dates, status, or metadata.`,
 			description: [
 				'Update an existing ontology document: title, state, body markdown, or metadata.',
 				'On a parent’s shared document from a child chat, nothing is saved: the user gets a card with your exact change and chooses Update shared doc, Copy here, or Cancel. Say what you would change and ask them to choose in the card; never ask them to type yes, never claim it is done, and never repeat the edit. Open the parent project to archive a shared document.',
-				'Change part of the body with edits or section_edits; never resend the whole body to change a few lines. content is only for a whole-body rewrite (replace) or adding at the end (append).',
+				DOCUMENT_BODY_EDIT_GUIDE,
 				'Edit example: update_onto_document({ document_id, edits: [{ old_text: "- Launch: May 3", new_text: "- Launch: May 10" }] })'
 			].join(' '),
 			parameters: {
@@ -1403,7 +1406,7 @@ Use for edits to plan names, detailed plan body, dates, status, or metadata.`,
 					edits: {
 						type: 'array',
 						description:
-							'Change a line or two. old_text: the smallest exact unique span, usually one line, never a whole block; one edit per changed line. Empty new_text deletes. All or none apply. To remove or replace a whole section, use section_edits: never quote a block to delete it.',
+							'One edit per line. Use the shortest exact unique old_text. Empty new_text deletes. All or none apply. Use section_edits to remove or replace whole sections without quoting blocks.',
 						items: {
 							type: 'object',
 							additionalProperties: false,
@@ -1418,7 +1421,7 @@ Use for edits to plan names, detailed plan body, dates, status, or metadata.`,
 					section_edits: {
 						type: 'array',
 						description:
-							'Edit by heading anchor, with no need to quote the old text: the way to cut or replace a whole section. replace/append: section text before subsections; delete/move: with subsections; move needs after_section or before_section.',
+							'Exact headings, e.g. [{section:"Scope",action:"replace",content:"New scope"},{section:"Log",action:"append",content:"Entry"}]. Only delete/move include subsections. Move needs after_section or before_section.',
 						items: {
 							type: 'object',
 							additionalProperties: false,

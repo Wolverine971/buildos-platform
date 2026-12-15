@@ -3,7 +3,7 @@ import { redirectToLogin } from '$lib/server/auth-redirects';
 import { redirect, fail, type Actions, type ServerLoadEvent } from '@sveltejs/kit';
 import { CalendarService } from '$lib/services/calendar-service';
 import { ActivityLogger } from '$lib/utils/activityLogger';
-import { StripeService } from '$lib/services/stripe-service';
+import { isStripeEnabled } from '$lib/server/stripe-config';
 import { CalendarWebhookService } from '$lib/services/calendar-webhook-service';
 import { CalendarDisconnectService } from '$lib/services/calendar-disconnect-service';
 import { createAdminSupabaseClient } from '$lib/supabase/admin';
@@ -14,13 +14,21 @@ import { resolveProfileTab } from '$lib/components/profile/profile-tabs';
 
 // Type for subscription details
 type SubscriptionDetails = {
-	subscription: Database['public']['Tables']['customer_subscriptions']['Row'] & {
+	subscription: Pick<
+		Database['public']['Tables']['customer_subscriptions']['Row'],
+		'id' | 'created_at' | 'current_period_end' | 'status'
+	> & {
 		subscription_plans: Pick<
 			Database['public']['Tables']['subscription_plans']['Row'],
 			'name' | 'price_cents' | 'billing_interval'
 		> | null;
 	};
-	invoices: Database['public']['Tables']['invoices']['Row'][];
+	invoices:
+		| Pick<
+				Database['public']['Tables']['invoices']['Row'],
+				'id' | 'created_at' | 'amount_paid' | 'status' | 'stripe_invoice_id' | 'invoice_pdf'
+		  >[]
+		| null;
 };
 
 // Type for page load return
@@ -65,7 +73,7 @@ export const load = async (event: ServerLoadEvent): Promise<PageLoadReturn> => {
 		redirectToLogin(url);
 	}
 
-	const stripeEnabled = StripeService.isEnabled();
+	const stripeEnabled = isStripeEnabled();
 
 	// Load core profile data (not calendar data - that's loaded lazily).
 	// Progress is computed inline from userContext below, so we don't need to
@@ -114,7 +122,7 @@ export const load = async (event: ServerLoadEvent): Promise<PageLoadReturn> => {
 			? supabase
 					.from('customer_subscriptions')
 					.select(
-						'*, subscription_plans!customer_subscriptions_plan_id_fkey(name, price_cents, billing_interval)'
+						'id, created_at, current_period_end, status, subscription_plans!customer_subscriptions_plan_id_fkey(name, price_cents, billing_interval)'
 					)
 					.eq('user_id', user.id)
 					.order('created_at', { ascending: false })
@@ -147,16 +155,17 @@ export const load = async (event: ServerLoadEvent): Promise<PageLoadReturn> => {
 	const subscription = subscriptionResult?.data;
 	let subscriptionDetails: SubscriptionDetails | null = null;
 	if (subscription) {
-		const { data: invoices } = await supabase
+		const { data: invoices, error } = await supabase
 			.from('invoices')
-			.select('*')
+			.select('id, created_at, amount_paid, status, stripe_invoice_id, invoice_pdf')
+			.eq('user_id', user.id)
 			.eq('subscription_id', subscription.id)
 			.order('created_at', { ascending: false })
 			.limit(10);
 
 		subscriptionDetails = {
 			subscription,
-			invoices: (invoices || []) as SubscriptionDetails['invoices']
+			invoices: error ? null : invoices
 		};
 	}
 

@@ -316,6 +316,7 @@ export function streamDumpSort(input: {
 							pieces,
 							today: todayLabel,
 							userId: input.userId,
+							timeZone: timezone,
 							decider,
 							llm,
 							replay: replay ? REPLAY_THREADS[project.id] : undefined,

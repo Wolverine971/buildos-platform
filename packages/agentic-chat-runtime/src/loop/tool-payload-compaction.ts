@@ -1,6 +1,7 @@
 // packages/agentic-chat-runtime/src/loop/tool-payload-compaction.ts
 import type { ChatToolCall, ChatToolResult } from '@buildos/shared-types';
 import { inferMaterializedToolsFromEntityResults } from './entity-result-materialization';
+import { plainDuration, plainTaskPriority, plainTaskState } from './plain-labels';
 import { collectRecordReferences } from './record-references';
 import {
 	LIST_ITEMS_TOOL_NAME,
@@ -415,6 +416,9 @@ function compactDirectToolPayload(toolName: string, payload: unknown): unknown {
 		normalizedToolName === 'update_onto_document'
 	) {
 		return compactDocumentMutationReceipt(payload);
+	}
+	if (normalizedToolName === 'create_onto_task' || normalizedToolName === 'update_onto_task') {
+		return compactTaskMutationReceipt(payload);
 	}
 	if (normalizedToolName === 'get_document_tree') {
 		return compactDocumentTreePayload(payload);
@@ -2143,7 +2147,9 @@ const CALENDAR_EVENT_FIELDS = [
 ] as const;
 const calendarRowsGuide = (timezone: string) =>
 	`Rows follow event_fields. Times are local to ${timezone}; a same-day end is HH:MM. ` +
-	'All-day: date-only start, end = last day or null. BuildOS events use onto_event_id; ' +
+	'All-day rows use a date-only start and an inclusive end or null for one day. ' +
+	'busy=false means free even for all-day events. Never infer free time from partial coverage or unseen rows. ' +
+	'BuildOS events use onto_event_id. ' +
 	'Google events use external_event_id with calendars[calendar].calendar_source_id.';
 // The tool's offset schema stops at 299; past it the continuation pages by time.
 const CALENDAR_MAX_LIST_OFFSET = 299;
@@ -2277,6 +2283,8 @@ function compactCalendarEventDetails(
 	const details: Record<string, unknown> = {};
 	const isOntology = item.source === 'ontology';
 	if (allDay) details.all_day = true;
+	// An all-day reminder can be marked free. Retain that signal at every row budget.
+	if (item.source === 'google' && raw.transparency === 'transparent') details.busy = false;
 	const status = calendarString(raw.status);
 	if (!isOntology && status && status !== 'confirmed') details.status = status;
 
@@ -2492,6 +2500,7 @@ function compactCalendarEventListPayload(payload: unknown): unknown {
 			queried_range: compactCalendarQueriedRange(record.queried_range),
 			// The coverage verdict is small and load-bearing: never reshaped.
 			google_read: record.google_read,
+			...(record.slot_suggestions ? { slot_suggestions: record.slot_suggestions } : {}),
 			warnings:
 				Array.isArray(record.warnings) && record.warnings.length > 0
 					? record.warnings
@@ -2629,6 +2638,73 @@ function compactTableMutationReceipt(payload: unknown): unknown {
 // A document write receipt proves the write; the body the model just sent
 // (or the whole existing body on a metadata edit) is not evidence it needs
 // back.
+/** Row bookkeeping a reply never needs. Ids, dates and state stay: later calls use them. */
+const TASK_RECEIPT_NOISE_KEYS = new Set(['created_by', 'idempotency_key', 'created_at']);
+
+/** A calendar outcome that changed nothing, in words a reply can repeat. */
+const TASK_RECEIPT_CALENDAR_WORDS: Readonly<Record<string, string>> = {
+	skipped: 'No calendar event was created or changed.',
+	unchanged: 'The calendar was not changed.'
+};
+
+/**
+ * The saved task after a create or update. The stored values stay, because the
+ * next call is written in them. Beside them go the words the app shows for
+ * status, priority and estimate, and empty bookkeeping goes, so the model has
+ * something better to quote than a column name.
+ */
+function compactTaskMutationReceipt(payload: unknown): unknown {
+	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+		return payload;
+	}
+	const record = payload as Record<string, any>;
+	const envelope =
+		record.result && typeof record.result === 'object' && !Array.isArray(record.result)
+			? (record.result as Record<string, any>)
+			: null;
+	const holder = envelope ?? record;
+	const task =
+		holder.task && typeof holder.task === 'object' && !Array.isArray(holder.task)
+			? (holder.task as Record<string, any>)
+			: null;
+	if (!task) {
+		return applyToolPayloadSizeGuard(payload, TOOL_COMPACT_TARGET_CHARS);
+	}
+	const compactTask: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(task)) {
+		if (TASK_RECEIPT_NOISE_KEYS.has(key)) continue;
+		if (value === null || (Array.isArray(value) && value.length === 0)) continue;
+		compactTask[key] = value;
+	}
+	if (task.props && typeof task.props === 'object' && !Array.isArray(task.props)) {
+		// `props.description` is a copy of the description above it.
+		const { description: _copy, ...props } = task.props as Record<string, unknown>;
+		if (Object.keys(props).length > 0) compactTask.props = props;
+		else delete compactTask.props;
+	}
+	const labels = {
+		state_label: plainTaskState(task.state_key),
+		priority_label: plainTaskPriority(task.priority),
+		estimate_label: plainDuration(task.props?.duration_minutes)
+	};
+	for (const [key, label] of Object.entries(labels)) {
+		if (label) compactTask[key] = label;
+	}
+	const compactHolder: Record<string, unknown> = { ...holder, task: compactTask };
+	const calendarWords =
+		typeof holder.calendar_sync === 'string'
+			? TASK_RECEIPT_CALENDAR_WORDS[holder.calendar_sync]
+			: undefined;
+	if (calendarWords) {
+		delete compactHolder.calendar_sync;
+		compactHolder.calendar = calendarWords;
+	}
+	return applyToolPayloadSizeGuard(
+		envelope ? { ...record, result: compactHolder } : compactHolder,
+		TOOL_COMPACT_TARGET_CHARS
+	);
+}
+
 function compactDocumentMutationReceipt(payload: unknown): unknown {
 	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
 		return payload;

@@ -68,7 +68,7 @@
 					aria-current={isActive ? 'page' : undefined}
 				>
 					<SectionIcon class="h-4 w-4 shrink-0" aria-hidden="true" />
-					<span class="truncate">{section.title}</span>
+					<span class="min-w-0 text-pretty">{section.title}</span>
 				</a>
 			</li>
 		{/each}

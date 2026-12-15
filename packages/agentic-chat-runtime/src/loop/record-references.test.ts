@@ -1,6 +1,6 @@
 // packages/agentic-chat-runtime/src/loop/record-references.test.ts
 import { describe, expect, it } from 'vitest';
-import { collectRecordReferences } from './record-references';
+import { collectRecordLinkEvidence, collectRecordReferences } from './record-references';
 import { buildToolPayloadForModel } from './tool-payload-compaction';
 
 const projectId = '170ad75c-cef6-4a4d-b927-6e4f81775408';
@@ -8,6 +8,37 @@ const taskId = 'cf2f0470-78c1-4a93-b29a-e3d727f2b0e7';
 const documentId = '01000000-0000-4000-8000-000000000001';
 
 describe('canonical record references', () => {
+	it('keeps full titles and later rows for validation without widening the prompt', () => {
+		const tasks = Array.from({ length: 21 }, (_, index) => ({
+			id: 'cf2f0470-78c1-4a93-b29a-' + String(index).padStart(12, '0'),
+			title: 'A'.repeat(160) + index,
+			project_id: projectId
+		}));
+		const prompt = collectRecordReferences({ tasks }, 'list_onto_tasks');
+		const evidence = collectRecordLinkEvidence({ tasks }, 'list_onto_tasks');
+		expect(prompt).toHaveLength(20);
+		expect(prompt[0]?.title).toHaveLength(160);
+		expect(evidence).toHaveLength(21);
+		expect(evidence.at(-1)?.title).toBe(tasks[20]?.title);
+	});
+
+	it('keeps ownership conflicts visible and skips failures inside successful envelopes', () => {
+		const other = '02000000-0000-4000-8000-000000000002';
+		const task = { id: taskId, title: 'Cabinets' };
+		const refs = collectRecordLinkEvidence({
+			results: [
+				{ project_id: projectId, task },
+				{ project_id: other, task },
+				{ success: false, project: { id: other } },
+				{ ok: false, project: { id: projectId } }
+			]
+		});
+		expect(refs.map((ref) => ref.url)).toEqual([
+			`/projects/${projectId}/tasks/${taskId}`,
+			`/projects/${other}/tasks/${taskId}`
+		]);
+	});
+
 	it('links saved records using known project ownership', () => {
 		const refs = collectRecordReferences(
 			{

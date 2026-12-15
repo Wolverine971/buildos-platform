@@ -77,6 +77,8 @@ export const WORKSPACE_FINDER_CONTEXT_TYPES: ReadonlySet<string> = new Set([
 	...DOOR_CONTEXT_TYPES
 ]);
 const MAX_CHIPS = 30;
+/** The zone is one row read beside the project cards; past this the turn goes on without it. */
+const WORKSPACE_TIMEZONE_WAIT_MS = 300;
 
 export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 	constructor(
@@ -89,6 +91,8 @@ export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 			 * loaded. Absent or empty carries for nobody, and the turn reads nothing extra.
 			 */
 			carry?: ChatCarryOption;
+			/** The user's IANA zone (`users.timezone`), so a record's day is their local day. */
+			loadTimezone?: (userId: string) => Promise<string | null>;
 			deadlineMs?: number;
 			now?: () => number;
 		}
@@ -102,7 +106,8 @@ export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 	private async loadCarry(
 		stored: Promise<unknown>,
 		request: AgenticChatTurnProviderRequestV1,
-		signal: AbortSignal
+		signal: AbortSignal,
+		timeZone: Promise<string | null> | null
 	): Promise<ReturnType<typeof renderCarriedSet> | null> {
 		try {
 			const set = readStoredCarry(await stored);
@@ -114,7 +119,8 @@ export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 				client: this.options.client,
 				projectAccess: this.options.carry?.projectAccess,
 				signal,
-				limitMs: this.options.carry?.elsewhereMs
+				limitMs: this.options.carry?.elsewhereMs,
+				timeZone
 			});
 			return renderCarriedSet(
 				planCarriedSet({ set, homeProjectId: null, homeEntities: [], elsewhere }),
@@ -156,10 +162,18 @@ export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 			async (signal) => {
 				// Beside the ranking, never before it: the carry and the ranking do not depend
 				// on each other in a chat without a project.
-				const carryWork = priorSet ? this.loadCarry(priorSet, request, signal) : null;
-				const [projects, lastFocus] = await Promise.all([
+				// One row, read beside the project cards. A failed or slow read shows stored
+				// (UTC) days, as before 2026-12-14.
+				const timeZone = this.options.loadTimezone
+					? withinMs(this.options.loadTimezone(request.userId), WORKSPACE_TIMEZONE_WAIT_MS)
+					: null;
+				const carryWork = priorSet
+					? this.loadCarry(priorSet, request, signal, timeZone)
+					: null;
+				const [projects, lastFocus, userTimeZone] = await Promise.all([
 					loadWorkspaceFinderProjects(client, request.userId, signal),
-					loadPreviousFocus(client, request.sessionId, signal)
+					loadPreviousFocus(client, request.sessionId, signal),
+					timeZone
 				]);
 				// The door's projects ride the same hint as the previous turn's: ids the
 				// access-checked cards do not hold are dropped by the finder itself.
@@ -170,6 +184,7 @@ export class ChatWorkspaceFinder implements AgenticChatContextFinderPort {
 					loadProject: (projectId, hopSignal) =>
 						loadProjectWithDoorRecords(client, projectId, hopSignal ?? signal, anchors),
 					decider: this.options.decider,
+					timeZone: userTimeZone,
 					message: turn.message,
 					recentConversation: turn.recent,
 					previousFocus,

@@ -193,7 +193,11 @@ describe('pass-through storage traces', () => {
 					title: 'Mom birthday',
 					start_at: '2026-09-27',
 					end_at: '2026-09-28',
-					event: { summary: 'Mom birthday', start: { date: '2026-09-27' } }
+					event: {
+						summary: 'Mom birthday',
+						start: { date: '2026-09-27' },
+						transparency: 'transparent'
+					}
 				}
 			],
 			google_event_count: 2,
@@ -246,7 +250,7 @@ describe('pass-through storage traces', () => {
 			end_at: '2026-09-26T15:00:00-04:00',
 			all_day: false
 		});
-		expect(stored.events[2].all_day).toBe(true);
+		expect(stored.events[2]).toMatchObject({ all_day: true, busy: false });
 		expect(stored).toMatchObject({
 			google_event_count: 2,
 			ontology_event_count: 1,
@@ -256,7 +260,7 @@ describe('pass-through storage traces', () => {
 		});
 	});
 
-	it('keeps only ids and times for a Google event and everything for a BuildOS event', () => {
+	it('keeps only ids, times and free status for a Google event and everything for a BuildOS event', () => {
 		const google = {
 			source: 'google',
 			calendar_source_id: 'cs-1',
@@ -265,6 +269,7 @@ describe('pass-through storage traces', () => {
 			external_event_id: 'g-1',
 			event: {
 				summary: 'Lawyer call',
+				transparency: 'transparent',
 				description: 'Custody',
 				conferenceData: { entryPoints: [{ uri: 'https://meet.example/x' }] },
 				start: { dateTime: '2026-09-26T14:00:00Z' },
@@ -282,6 +287,7 @@ describe('pass-through storage traces', () => {
 			provider_calendar_id: 'primary',
 			external_event_id: 'g-1',
 			event_found: true,
+			busy: false,
 			start_at: '2026-09-26T14:00:00Z',
 			end_at: '2026-09-26T15:00:00Z',
 			all_day: false,

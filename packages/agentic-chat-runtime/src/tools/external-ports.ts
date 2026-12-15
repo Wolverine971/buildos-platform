@@ -65,6 +65,8 @@ export interface AgenticChatCalendarEventV1 {
 	htmlLink?: string | null;
 	start?: AgenticChatCalendarEventTimeV1 | null;
 	end?: AgenticChatCalendarEventTimeV1 | null;
+	/** False for provider events explicitly marked as free. Omission is conservative. */
+	busy?: boolean;
 	/** Same event seen on more than one connected source; drives dedupe on the read side. */
 	contributingSourceEvents?: AgenticChatCalendarSourceEventIdentityV1[];
 	/**

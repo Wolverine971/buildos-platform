@@ -28,6 +28,7 @@ export function createTurnTiming(requestStartedAt = new Date().toISOString()): T
 		responseHeadersMs: null,
 		firstSseEventMs: null,
 		ttftMs: null,
+		firstPreviewMs: null,
 		terminalEventMs: null,
 		totalDurationMs: null
 	};
@@ -47,6 +48,15 @@ export function recordTurnEventTiming(
 	if (eventType === 'done' && timing.terminalEventMs === null) {
 		timing.terminalEventMs = observedMs;
 	}
+}
+
+/** The first non-empty live preview; a later preview or its removal changes nothing. */
+export function recordTurnPreviewTiming(
+	timing: TurnTiming,
+	text: string | null,
+	elapsedMs: number
+): void {
+	if (text) timing.firstPreviewMs ??= Math.max(0, elapsedMs);
 }
 
 /** Build a payload-free event observation for the retained Phase 0 timing artifact. */

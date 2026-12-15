@@ -87,6 +87,97 @@ describe('semantic turn contracts', () => {
 		).toBe(false);
 	});
 
+	it('counts a new document once and checks the exact task link separately', () => {
+		const doc = execution(
+			'create_onto_document',
+			{ title: 'Script' },
+			{ result: { document: { id: 'doc-1', title: 'Script' } } }
+		);
+		const link = (id: string) =>
+			execution('create_task_document', { task_id: id, document_id: 'doc-1' });
+		const contract = parseDeclaredTurnContract({
+			outcomes: [
+				{ action: 'create', entity_kind: 'document', minimum_successful_effects: 1 },
+				{
+					action: 'link',
+					entity_kind: 'relationship',
+					minimum_successful_effects: 1,
+					changes: [
+						{ field: 'src_id', value: 'task-1' },
+						{ field: 'dst_id', value: 'doc-1' },
+						{ field: 'rel', value: 'task_has_document' }
+					]
+				}
+			]
+		});
+		expect(contract).not.toBeNull();
+		const fulfilled = (toolExecutions: FastToolExecution[]) =>
+			resolveTurnContractOutcome({ contract, toolExecutions }).fulfilled;
+		expect(buildWriteLedger([doc, link('task-1')]).map((e) => e.action)).toEqual([
+			'create',
+			'link'
+		]);
+		expect(fulfilled([doc, link('task-1')])).toBe(true);
+		expect(fulfilled([doc, link('task-2')])).toBe(false);
+		expect(fulfilled([link('task-1')])).toBe(false);
+	});
+
+	it('proves state aliases from state_key and ignores routing-only paste fields', () => {
+		const contract = parseDeclaredTurnContract({
+			outcomes: [
+				{
+					action: 'update',
+					entity_kind: 'document',
+					target_ids: ['doc-1'],
+					required_fields: ['content', 'state'],
+					changes: [{ field: 'state', value: 'ready' }]
+				}
+			]
+		});
+		expect(contract?.outcomes[0]?.requiredFields).toContain('state_key');
+		const saved = (state_key: string) =>
+			execution('update_onto_document', {
+				document_id: 'doc-1',
+				state_key,
+				content: 'A',
+				content_source: 'user_verbatim'
+			});
+		expect(buildWriteLedger([saved('ready')])[0]?.changedFields).toEqual(
+			expect.arrayContaining(['state_key', 'content'])
+		);
+		expect(buildWriteLedger([saved('ready')])[0]?.changedFields).not.toContain(
+			'content_source'
+		);
+		expect(
+			resolveTurnContractOutcome({ contract, toolExecutions: [saved('ready')] }).fulfilled
+		).toBe(true);
+		expect(
+			resolveTurnContractOutcome({ contract, toolExecutions: [saved('draft')] }).fulfilled
+		).toBe(false);
+	});
+
+	it('requires a successful knowledge save, never a failed call or an unrelated document', () => {
+		const contract = parseDeclaredTurnContract({
+			outcomes: [{ action: 'set', entity_kind: 'knowledge', minimum_successful_effects: 1 }]
+		});
+		expect(contract).not.toBeNull();
+		const saved = execution(
+			'record_knowledge',
+			{ facts: [{ value: 'Blue' }] },
+			{ result: { knowledge: { entities: [], facts: { added: 1 } } } }
+		);
+		expect(resolveTurnContractOutcome({ contract, toolExecutions: [saved] }).fulfilled).toBe(
+			true
+		);
+		const failed = execution('record_knowledge', {}, { success: false, error: 'No write' });
+		expect(
+			resolveTurnContractOutcome({
+				contract,
+				toolExecutions: [failed, execution('create_onto_document', {})]
+			}).fulfilled
+		).toBe(false);
+	});
+
 	it('does not invent create identities from any argument, including an entity id', () => {
 		const writes = [
 			execution('create_onto_task', {

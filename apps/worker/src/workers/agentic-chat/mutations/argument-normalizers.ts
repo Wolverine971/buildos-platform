@@ -35,6 +35,16 @@ const ALLOWED_PING_ENTITY_TYPES = new Set(['task', 'goal', 'document']);
 // Argument normalizers
 // ---------------------------------------------------------------------------
 
+// Preview and execution receive separate copies. Keep routing metadata on
+// the original signed call for review and hashing.
+export function dropRoutingOnlyContentSource(args: Record<string, unknown>): void {
+	delete args.content_source;
+}
+
+export function dropEmptyProps(args: Record<string, unknown>): void {
+	if (isRecord(args.props) && Object.keys(args.props).length === 0) delete args.props;
+}
+
 export const AGENTIC_CHAT_MUTATION_ARGUMENT_NORMALIZERS_V1: Readonly<
 	Record<AgenticChatMutationArgumentNormalizerIdV1, AgenticChatMutationArgumentNormalizerV1>
 > = Object.freeze({
@@ -49,9 +59,7 @@ export const AGENTIC_CHAT_MUTATION_ARGUMENT_NORMALIZERS_V1: Readonly<
 	},
 
 	/** An empty props patch is a no-op the canonical op rejects. */
-	drop_empty_props: ({ args }) => {
-		if (isRecord(args.props) && Object.keys(args.props).length === 0) delete args.props;
-	},
+	drop_empty_props: ({ args }) => dropEmptyProps(args),
 
 	require_trimmed_description: ({ toolName, args }) => {
 		const description = typeof args.description === 'string' ? args.description.trim() : '';
@@ -98,9 +106,7 @@ export const AGENTIC_CHAT_MUTATION_ARGUMENT_NORMALIZERS_V1: Readonly<
 	 * gateway has no such field and rejected every verbatim save with
 	 * "Unsupported parameter: content_source" (Workspace battery, 2026-10-25).
 	 */
-	drop_routing_only_content_source: ({ args }) => {
-		delete args.content_source;
-	},
+	drop_routing_only_content_source: ({ args }) => dropRoutingOnlyContentSource(args),
 
 	/**
 	 * `project_id` is not a field on the canonical gateway operation. By the

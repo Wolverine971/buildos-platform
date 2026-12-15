@@ -50,7 +50,18 @@ function createContext(
 			const call: TableCall = { table, filters: [] };
 			calls.push(call);
 			const query: Record<string, any> = {};
-			for (const method of ['select', 'eq', 'is', 'in', 'order', 'limit', 'gte', 'lte']) {
+			for (const method of [
+				'select',
+				'eq',
+				'is',
+				'in',
+				'order',
+				'limit',
+				'gte',
+				'lte',
+				'lt',
+				'or'
+			]) {
 				query[method] = vi.fn((...args: unknown[]) => {
 					call.filters.push([method, ...args]);
 					return query;
@@ -1299,5 +1310,172 @@ describe('shared get_project_calendar', () => {
 		await expect(getProjectCalendar(context, { project_id: 'not-a-uuid' })).rejects.toThrow(
 			'Invalid project_id: expected UUID'
 		);
+	});
+});
+
+describe('overlapping calendar events', () => {
+	it.each(['user', 'project'] as const)(
+		'keeps %s access filters and reads events already in progress',
+		async (scope) => {
+			const { context, calls } = createContext();
+			await listCalendarEvents(context, {
+				...RANGE,
+				calendar_scope: scope,
+				...(scope === 'project' ? { project_id: PROJECT_ID } : {})
+			});
+			const filters = calls.find((call) => call.table === 'onto_events')!.filters;
+			expect(filters).toContainEqual(
+				scope === 'project'
+					? ['eq', 'project_id', PROJECT_ID]
+					: ['eq', 'created_by', ACTOR_ID]
+			);
+			expect(filters).toContainEqual(['is', 'deleted_at', null]);
+			expect(filters).toContainEqual(['lt', 'start_at', '2026-09-03T18:00:00.000Z']);
+			expect(filters).toContainEqual([
+				'or',
+				expect.stringContaining(
+					'start_at.gte.2026-09-03T10:00:00.000Z,end_at.gt.2026-09-03T10:00:00.000Z'
+				)
+			]);
+			expect(filters).not.toContainEqual(['gte', 'start_at', expect.anything()]);
+		}
+	);
+});
+
+describe('bounded calendar slot suggestions', () => {
+	const options = { ...RANGE, slot_minutes: 30, buffer_minutes: 15 };
+	it.each([
+		{ offset: 1 },
+		{ query: 'work' },
+		{ calendar_id: 'primary' },
+		{ calendar_scope: 'project' as const, project_id: PROJECT_ID },
+		{ time_min: undefined, time_max: undefined },
+		{ slot_minutes: 0 },
+		{ buffer_minutes: -1 }
+	])('never claims availability for an incomplete or invalid request %o', async (overrides) => {
+		const { context } = createContext({ calendar: { listEvents: async () => listResult() } });
+		const result = await listCalendarEvents(context, { ...options, ...overrides });
+		expect(result.slot_suggestions.status).toBe('unverified');
+		expect(result.slot_suggestions.slots).toBeUndefined();
+	});
+
+	it.each([
+		{ sourceCount: 0 },
+		{ sourceCount: 2, successfulSourceCount: 1 },
+		{ truncated: true },
+		{ partial: true },
+		{ sourceFailures: [sourceStatus(1, 'error')] }
+	])('requires complete source evidence %o', async (overrides) => {
+		const { context } = createContext({
+			calendar: { listEvents: async () => listResult(overrides) }
+		});
+		const result = await listCalendarEvents(context, options);
+		expect(result.slot_suggestions.status).toBe('unverified');
+	});
+
+	it('withholds suggestions when the BuildOS list exceeds the requested page', async () => {
+		const { context } = createContext({
+			calendar: { listEvents: async () => listResult() },
+			responses: {
+				onto_events: [
+					{
+						error: null,
+						data: ['a', 'b'].map((id) => ({
+							id,
+							start_at: RANGE.time_min,
+							end_at: RANGE.time_max
+						}))
+					}
+				]
+			}
+		});
+		const result = await listCalendarEvents(context, { ...options, limit: 1 });
+		expect(result.slot_suggestions.status).toBe('unverified');
+		expect(result.pagination.has_more).toBe(true);
+	});
+	it('does not send suggestions on an ordinary event list', async () => {
+		const { context } = createContext({ calendar: { listEvents: async () => listResult() } });
+		expect(await listCalendarEvents(context, RANGE)).not.toHaveProperty('slot_suggestions');
+	});
+	it('blocks a stored all-day event through the end of a 25-hour day and excludes the previous day', async () => {
+		const { context } = createContext({
+			calendar: { listEvents: async () => listResult() },
+			responses: {
+				onto_events: [
+					{
+						error: null,
+						data: [
+							{
+								id: 'yesterday',
+								start_at: '2026-10-31T04:00:00Z',
+								all_day: true,
+								end_at: null,
+								timezone: 'America/New_York'
+							},
+							{
+								id: 'today',
+								start_at: '2026-11-01T04:00:00Z',
+								all_day: true,
+								end_at: null,
+								timezone: 'America/New_York'
+							}
+						]
+					}
+				]
+			}
+		});
+		const result = await listCalendarEvents(context, {
+			slot_minutes: 30,
+			time_min: '2026-11-01T04:00:00Z',
+			time_max: '2026-11-02T06:00:00Z',
+			timezone: 'America/New_York'
+		});
+		expect(
+			result.events.map((event: { onto_event_id: string }) => event.onto_event_id)
+		).toEqual(['today']);
+		expect(result.slot_suggestions.slots).toHaveLength(2);
+		expect(result.slot_suggestions.slots[0].start).toBe('2026-11-02T00:00:00-05:00');
+	});
+	it('withholds slots when a timed meeting has no reliable end', async () => {
+		const { context } = createContext({
+			calendar: { listEvents: async () => listResult() },
+			responses: {
+				onto_events: [
+					{
+						error: null,
+						data: [{ id: 'missing', start_at: RANGE.time_min, end_at: null }]
+					}
+				]
+			}
+		});
+		const result = await listCalendarEvents(context, options);
+		expect(result.slot_suggestions.status).toBe('unverified');
+	});
+	it('merges overlapping busy intervals and rounds up sub-minute boundaries', async () => {
+		const { context } = createContext({
+			calendar: { listEvents: async () => listResult() },
+			responses: {
+				onto_events: [
+					{
+						error: null,
+						data: [
+							{
+								id: 'a',
+								start_at: '2026-09-03T08:00:00Z',
+								end_at: '2026-09-03T11:00:00Z'
+							},
+							{
+								id: 'b',
+								start_at: '2026-09-03T10:30:00Z',
+								end_at: '2026-09-03T11:15:01Z'
+							}
+						]
+					}
+				]
+			}
+		});
+		const result = await listCalendarEvents(context, { ...options, timezone: 'UTC' });
+		expect(result.slot_suggestions.slots[0].start).toBe('2026-09-03T11:31:00+00:00');
+		expect(result.slot_suggestions.slots.length).toBeLessThanOrEqual(8);
 	});
 });

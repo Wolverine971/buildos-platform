@@ -17,16 +17,35 @@ const COLLECTIONS: Record<string, RecordKind> = {
 export function collectRecordReferences(payload: unknown, toolName: string): RecordReference[] {
 	// open_ is the reach read `open_item` (2026-12-05); no other tool name starts with it.
 	if (!/^(?:get|list|search|read|explore|create|update|open)_/.test(toolName)) return [];
+	return readRecords(payload, toolName, false);
+}
+
+/** Host-only. Preserve conflicting owners and exact labels beyond the model's 20-row preview. */
+export function collectRecordLinkEvidence(payload: unknown, toolName?: string): RecordReference[] {
+	return readRecords(payload, toolName, true);
+}
+
+function readRecords(
+	payload: unknown,
+	toolName: string | undefined,
+	forLinks: boolean
+): RecordReference[] {
 	const references = new Map<string, RecordReference>();
+	const limit = forLinks ? 1000 : 20;
 	function visit(value: unknown, kind?: RecordKind, projectId?: string, depth = 0): void {
-		if (depth > 5 || references.size >= 20) return;
+		if (depth > 5 || references.size >= limit) return;
 		if (Array.isArray(value)) {
 			for (const child of value) visit(child, kind, projectId, depth + 1);
 			return;
 		}
 		if (!value || typeof value !== 'object') return;
 		const record = value as Record<string, unknown>;
-		if (record.found === false || record.error) return;
+		if (
+			record.found === false ||
+			record.error ||
+			(forLinks && (record.ok === false || record.success === false))
+		)
+			return;
 		const explicitKind = record.entity_type ?? record.type ?? record.kind;
 		const ownKind =
 			explicitKind === 'project' || explicitKind === 'task' || explicitKind === 'document'
@@ -42,15 +61,15 @@ export function collectRecordReferences(payload: unknown, toolName: string): Rec
 			ownKind &&
 			typeof id === 'string' &&
 			UUID.test(id) &&
-			typeof title === 'string' &&
-			title.trim()
+			(forLinks || (typeof title === 'string' && title.trim()))
 		) {
 			const url = buildRecordHref(ownKind, id, ownProject);
+			const label = typeof title === 'string' ? title : '';
 			if (url)
-				references.set(`${ownKind}:${id}`, {
+				references.set(forLinks ? url : `${ownKind}:${id}`, {
 					kind: ownKind,
 					id,
-					title: title.slice(0, 160),
+					title: forLinks ? label : label.slice(0, 160),
 					url
 				});
 		}
@@ -66,11 +85,11 @@ export function collectRecordReferences(payload: unknown, toolName: string): Rec
 				visit(child, undefined, parentProject, depth + 1);
 		}
 	}
-	const kind = toolName.includes('document')
+	const kind = toolName?.includes('document')
 		? 'document'
-		: toolName.includes('task')
+		: toolName?.includes('task')
 			? 'task'
-			: toolName.includes('project')
+			: toolName?.includes('project')
 				? 'project'
 				: undefined;
 	visit(payload, kind);

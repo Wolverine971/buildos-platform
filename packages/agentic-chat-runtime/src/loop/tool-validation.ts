@@ -6,6 +6,7 @@ import type {
 	ToolJsonSchema,
 	ToolJsonValue
 } from '@buildos/shared-types';
+import { hasDocumentEdits } from '@buildos/shared-agent-ops/ontology/document-edits';
 import { normalizeGatewayOpName } from '@buildos/shared-agent-ops/ops/gateway-op-aliases';
 import { getAgenticChatLoopToolCatalog, type AgenticChatLoopToolCatalogV1 } from './tool-catalog';
 import { normalizeProjectCreateArgs, validateProjectCreateArgs } from './project-create-args';
@@ -485,12 +486,21 @@ function validateUpdateToolArgs(
 		);
 	}
 
-	if (
-		toolName === 'update_onto_document' &&
-		isAppendOrMergeUpdateStrategy(args.update_strategy) &&
-		!getDocumentUpdateContentCandidate(args)
-	) {
-		errors.push(`update_onto_document ${args.update_strategy} requires non-empty content.`);
+	if (toolName === 'update_onto_document') {
+		const append = isAppendOrMergeUpdateStrategy(args.update_strategy);
+		// Reject incompatible body modes before preview, even when the preview port
+		// is unavailable. Let the actor supply the heading rather than guessing it.
+		if (
+			hasDocumentEdits(args) &&
+			(args.content !== undefined || args.body_markdown !== undefined || append)
+		) {
+			errors.push(
+				'Keep the requested edits together in one update_onto_document. Remove top-level content and update_strategy when using edits or section_edits. ' +
+					'To add text under a heading, include { action: "append", section: "<exact heading>", content: "<text to add>" } in section_edits alongside the other edits. For a separate whole-document append use content with update_strategy "append" alone.'
+			);
+		} else if (append && !getDocumentUpdateContentCandidate(args)) {
+			errors.push(`update_onto_document ${args.update_strategy} requires non-empty content.`);
+		}
 	}
 }
 

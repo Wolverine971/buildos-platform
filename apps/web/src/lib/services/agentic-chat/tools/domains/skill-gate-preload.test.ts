@@ -116,6 +116,12 @@ describe('resolveSkillGatePreload', () => {
 		expect(resolveSkillGatePreload({ ...candidate, query: message })).toBeNull();
 	});
 
+	it('does not authorize a craft playbook from sensed prose on the worker', () => {
+		const sensing = senseColdEmailTurn();
+		expect(resolveSkillGatePreload(sensing)).not.toBeNull();
+		expect(resolveSkillGatePreload(sensing, { productivityOnly: true })).toBeNull();
+	});
+
 	it('preloads the top gate candidate in short format when the gate is active', () => {
 		const sensing = senseColdEmailTurn();
 		expect(sensing?.skill_load_required).toBe(true);

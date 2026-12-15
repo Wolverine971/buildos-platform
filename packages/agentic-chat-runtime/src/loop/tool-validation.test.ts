@@ -5,6 +5,7 @@ import { REQUEST_TURN_CLARIFICATION_TOOL_DEFINITION } from '../catalog/definitio
 import { provideAgenticChatLoopToolCatalog } from './tool-catalog';
 import { executeAgenticChatStandardControlToolV1 } from './turn-contract';
 import { validateToolCalls } from './tool-validation';
+import { ONTOLOGY_WRITE_TOOLS } from '../catalog/definitions/ontology-write';
 import { REACH_TOOL_DEFINITIONS } from '../catalog/definitions/reach';
 import { LIST_ITEMS_UNDER_ERROR, OPEN_ITEM_ID_ERROR } from './reach-tools';
 
@@ -362,5 +363,44 @@ describe('reach read arguments', () => {
 				[openItem, listItems]
 			)
 		).toEqual([]);
+	});
+});
+
+describe('in-place document edit strategy', () => {
+	const document_id = 'd3000000-0000-4000-8000-000000000001';
+	const edits = [{ old_text: 'Original', new_text: 'Revised' }];
+	const section_edits = [{ action: 'append', section: 'History', content: 'Updated.' }];
+	function issues(args: Record<string, unknown>) {
+		return validateToolCalls(
+			[
+				{
+					id: 'brief',
+					type: 'function',
+					function: {
+						name: 'update_onto_document',
+						arguments: JSON.stringify({ document_id, ...args })
+					}
+				}
+			],
+			ONTOLOGY_WRITE_TOOLS
+		);
+	}
+
+	it.each([
+		{ edits, content: 'Updated.', update_strategy: 'append' },
+		{ section_edits, content: 'Replacement' },
+		{ edits, content: '' },
+		{ edits, update_strategy: 'append' }
+	])(
+		'explains how to keep the requested changes together before any write or review: %o',
+		(args) => {
+			expect(issues(args)[0]?.errors.join(' ')).toContain('section_edits');
+			expect(issues(args)[0]?.errors.join(' ')).toContain('action: "append"');
+		}
+	);
+
+	it('allows mixed line and heading edits or a standalone whole-document append', () => {
+		expect(issues({ edits, section_edits })).toEqual([]);
+		expect(issues({ content: 'Updated.', update_strategy: 'append' })).toEqual([]);
 	});
 });

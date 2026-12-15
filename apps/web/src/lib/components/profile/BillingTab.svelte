@@ -42,17 +42,18 @@
 
 	async function downloadInvoice(invoiceId: string) {
 		try {
-			const response = await fetch(`/api/stripe/invoice/${invoiceId}/download`);
+			const response = await fetch(
+				`/api/stripe/invoice/${encodeURIComponent(invoiceId)}/download`
+			);
 			const { url } = await requireApiData<{ url?: string }>(
 				response,
 				'Failed to get invoice'
 			);
-			if (url) {
-				window.open(url, '_blank');
-			}
-		} catch (err) {
-			console.error('Error downloading invoice:', err);
-			toastService.error('Failed to download invoice');
+			if (!url) throw new Error('Missing PDF URL');
+			// A new window after awaiting the request can be blocked as a popup.
+			window.location.assign(url);
+		} catch {
+			toastService.error('Invoice PDF unavailable. Please try again later.');
 		}
 	}
 </script>
@@ -71,7 +72,7 @@
 	{:else if subscriptionDetails?.subscription}
 		<!-- Active Subscription -->
 		<SettingsCard
-			title={subscriptionDetails.subscription.subscription_plans?.name || 'Pro plan'}
+			title={subscriptionDetails.subscription.subscription_plans?.name || 'Subscription'}
 			description="Subscription details"
 			icon={CircleCheck}
 			labelledById="active-subscription-heading"
@@ -150,7 +151,11 @@
 		</SettingsCard>
 
 		<!-- Payment History -->
-		{#if subscriptionDetails.invoices.length > 0}
+		{#if subscriptionDetails.invoices === null}
+			<p role="alert" class="text-sm text-destructive">
+				Payment history is unavailable. You can still open the billing portal.
+			</p>
+		{:else if subscriptionDetails.invoices.length > 0}
 			<SettingsCard
 				title="Payment history"
 				description="Recent invoices on this account."
@@ -183,13 +188,13 @@
 									>
 										Download PDF
 									</a>
-								{:else if invoice.stripe_invoice_id}
+								{:else if invoice.status !== 'draft' && invoice.stripe_invoice_id}
 									<button
 										type="button"
 										onclick={() => downloadInvoice(invoice.stripe_invoice_id)}
 										class="inline-flex items-center rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset min-h-[44px]"
 									>
-										Generate PDF
+										Download PDF
 									</button>
 								{/if}
 							</div>

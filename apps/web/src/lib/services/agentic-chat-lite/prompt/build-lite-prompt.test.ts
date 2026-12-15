@@ -43,6 +43,21 @@ describe('buildLitePromptEnvelope', () => {
 		);
 	});
 
+	it('refreshes product availability without changing the prepared system prompt', () => {
+		const base = buildLitePromptEnvelope({ contextType: 'project_create' });
+		const updated = applyActiveDomainSignalsOverlay(base, {
+			turnRulesPlacement: 'after_user_message',
+			productSetup: { billingLive: true, emailAvailable: true }
+		});
+		expect(updated.systemPrompt).toBe(base.systemPrompt);
+		expect(updated.systemPrompt).toContain('invitation to continue in that project by name');
+		const setup = updated.sections.at(-1)!;
+		expect(setup.slots).toMatchObject({ placement: 'after_user_message' });
+		expect(setup.content).toContain('/pricing');
+		expect(setup.content).not.toContain('free right now');
+		expect(setup.content).toContain('Email connected');
+	});
+
 	it('names the signed-in user on the identity line when the loader supplies a display name', () => {
 		const named = buildLitePromptEnvelope({
 			contextType: 'project',
@@ -364,8 +379,12 @@ describe('buildLitePromptEnvelope', () => {
 		const contract = envelope.sections.find(
 			(section) => section.id === 'final_response_contract'
 		);
+		// Language and factual rewrite rules apply even without a mounted write tool.
 		expect(contract?.content.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(
-			7
+			9
+		);
+		expect(contract?.content).toContain(
+			'copy action verbs and statements of uncertainty verbatim'
 		);
 		expect(contract?.content).toContain('- Report only what tool results confirm');
 		expect(contract?.content).toContain('Calendar results belong only to their query_scope');
@@ -1406,7 +1425,7 @@ describe('buildLitePromptEnvelope', () => {
 		expect(envelope.systemPrompt).not.toContain('domain_search');
 		expect(envelope.systemPrompt).not.toContain('Root skill catalog');
 		expect(envelope.systemPrompt).toContain(
-			'The user is trying to create a new BuildOS project right now.'
+			'The user can start a new project here or simply ask for help.'
 		);
 		// 2026-07-02 fix: with the Timeline section skipped, project_create had no
 		// "current time" anywhere, so relative deadlines ("end of July") resolved
@@ -1416,7 +1435,7 @@ describe('buildLitePromptEnvelope', () => {
 		);
 		expect(envelope.systemPrompt).toContain('never resolve them into the past');
 		expect(envelope.systemPrompt).toContain(
-			'Project creation scope:\n- This chat is in project_create mode before a project exists.'
+			'Project creation scope:\n- No project is open in this chat.'
 		);
 		expect(envelope.systemPrompt).not.toContain('## Project Creation Boundaries');
 		expect(envelope.systemPrompt).toContain('Project creation workflow:');
@@ -2356,7 +2375,7 @@ describe('audit 2026-09-02 context rendering', () => {
 			expect(focus).toContain('save them in this turn before anything else');
 			expect(focus).toContain('Do not ask where a small item goes');
 			expect(focus).toContain(
-				'Look things up on the web, in email, or on the calendar only when asked'
+				'Only look things up when asked. Email and calendar require connected accounts and access.'
 			);
 			// Thinking out loud still gets a reply, not a write.
 			expect(focus).toContain('Open-ended musing is different');

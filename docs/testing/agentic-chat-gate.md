@@ -23,15 +23,18 @@ limit applies to the update, not the added prepared-readback probe. Missing data
 missing repetitions, skipped cases, uncertain verification and stale services fail.
 A failed gate is evidence to investigate; it must not be described as a passing run.
 
+For synthetic prompt and tool-selection checks, see the [writer replay](writer-replay.md). Its offline captures use no production services. Its optional Codex comparisons require separate approval for every run.
+
 ## Comparing baselines across grader revisions
 
-### September Flash versus Flash 1017
+### September Flash versus Flash 1214
 
 Run `pnpm agentic:compare-flash --preflight-only` from the repo root. This free check reads the
 production Railway worker’s `AGENTIC_CHAT_OPENROUTER_MODEL` and OpenRouter’s public ZDR catalog.
-It verifies the September and October snapshots on the same DeepInfra FP8 endpoint and prints
-its current input/output rates. The benchmark uses the production baseline even when the local
-worker env selects V4 Flash.
+It verifies the September production baseline and the December candidate on the same Relace
+endpoint and prints its current input/output rates. (Crusoe FP8 was the shared endpoint until
+December 14, when it refused 10 of 17 requests for the December snapshot.) The benchmark checks the deployed
+baseline independently of the local worker setting.
 
 After explicit paid-run approval, `pnpm agentic:compare-flash --run-paid` runs the preflight
 again and compares both actors on five synthetic project-chat cases, twice per model. One case
@@ -44,12 +47,14 @@ the deployed Cedar battery also covers reviewers, retries and database writes.
 The runner prints the path to a paired Markdown report with final answers, exact-edit
 pass counts, case latency, costs and cost per passed case. The JSON records receipts as the
 run progresses. A missing cost stays unknown. Read the answers for factual accuracy and
-clarification quality, especially the deliberately ambiguous edit, before deciding on a switch.
-As of December 6 the production baseline averaged about $0.0037 per logged worker pass
-($3.21 across 860 passes in the November 5–December 4 ledger). There is no measured BuildOS
-run cost for 1017 yet. Obtain approval for each comparison.
+clarification quality, especially the deliberately ambiguous edit.
+The September snapshot averaged about $0.0037 per logged worker pass
+($3.21 across 860 passes in the November 5–December 4 ledger). As of December 14 there is no
+measured BuildOS run cost for 1214. Obtain approval for each comparison.
 
 ### Cedar House
+
+For a local comparison using the same case catalog, see [Cedar House on Codex](cedar-luna.md). The simulator uses fixed Jev decisions and synthetic records. Its score cannot clear the production gate.
 
 Cedar 13 starts a fresh global chat with a similarly named project in the workspace. Its score covers seven saved values and links to the seeded project, cabinet task and brief. The `project-cold-retrieval-control` scenario runs the same prompt and grader from a fresh chat focused on the correct project. It can be selected independently from the full scenario catalog. Older Cedar scores used a different prompt, scope and rubric. Compare candidates using the same grader revision. [Cold retrieval regressions](../../apps/web/src/lib/tests/agentic-e2e/scenarios/cedar-house/cold-retrieval-answer.test.ts)
 

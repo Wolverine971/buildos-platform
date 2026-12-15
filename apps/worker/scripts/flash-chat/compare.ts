@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
 	DEEPSEEK_V41_FLASH_MODEL,
-	DEEPSEEK_V41_FLASH_1017_MODEL,
-	DEEPSEEK_V41_FLASH_1017_CANONICAL
+	DEEPSEEK_V41_FLASH_CANONICAL,
+	DEEPSEEK_V41_FLASH_1214_MODEL,
+	DEEPSEEK_V41_FLASH_1214_CANONICAL
 } from '@buildos/smart-llm';
 import { AgenticChatPendingEffectsRegistry } from '../../src/workers/agentic-chat/effects/pending-effects';
 import { AgenticChatOpenRouterClient } from '../../src/workers/agentic-chat/provider/openrouter-client';
@@ -19,10 +20,12 @@ import {
 import { newFixture, project, system, tools, type Scenario } from './fixture';
 
 export const arms = [
-	{ model: DEEPSEEK_V41_FLASH_MODEL, canonical: 'deepseek/deepseek-v4.1-flash-20260910' },
-	{ model: DEEPSEEK_V41_FLASH_1017_MODEL, canonical: DEEPSEEK_V41_FLASH_1017_CANONICAL }
+	{ model: DEEPSEEK_V41_FLASH_MODEL, canonical: DEEPSEEK_V41_FLASH_CANONICAL },
+	{ model: DEEPSEEK_V41_FLASH_1214_MODEL, canonical: DEEPSEEK_V41_FLASH_1214_CANONICAL }
 ] as const;
-export const provider = 'deepinfra/fp8';
+// Both snapshots have a ZDR tool endpoint on Relace. Crusoe refused 10 of 17 requests for
+// the 1214 snapshot on 2026-12-14 (HTTP 429), so no case could finish there.
+export const provider = 'relace/prime';
 export const repeats = 2;
 export const maxRounds = 4;
 export const priceCeiling = { prompt: 0.3, completion: 1.2, request: 0 };
@@ -171,7 +174,7 @@ export async function runCase(
 		!requests ||
 		receipts.length !== requests ||
 		hosts.length !== requests ||
-		hosts.some((host) => host?.toLowerCase() !== 'deepinfra') ||
+		hosts.some((host) => host?.toLowerCase() !== provider.split('/')[0]) ||
 		receipts.some(
 			(r) => r.usage?.modelUsed !== arm.model && r.usage?.modelUsed !== arm.canonical
 		)

@@ -23,6 +23,11 @@
 // `context.access.assertProjectAccess`; user-scoped reads filter on
 // `context.userId` (the turn's trusted claim) or the access port's actor id.
 
+import { calendarSlotSuggestions } from './calendar-availability';
+import {
+	civilDateBoundaryInstant,
+	instantToZonedIso
+} from '@buildos/shared-agent-ops/dates/civil-date';
 import { isValidUUID } from '@buildos/shared-agent-ops/utils/validation-utils';
 import {
 	ONTO_EVENT_WITH_SYNC_SELECT,
@@ -158,6 +163,8 @@ export function describeCalendarCoverage(read: {
 export type SharedCalendarScopeV1 = 'user' | 'project' | 'calendar_id';
 
 export interface SharedListCalendarEventsArgs {
+	slot_minutes?: number;
+	buffer_minutes?: number;
 	timeMin?: string;
 	time_min?: string;
 	timeMax?: string;
@@ -548,6 +555,18 @@ function normalizeTitle(value?: string | null): string {
 
 type OntoEventRecord = Record<string, any>;
 
+/** A single-day BuildOS row can omit its end. Compute the next local
+ * midnight, since a civil day can be shorter or longer than 24 hours. */
+function calendarEnd(row: OntoEventRecord, timezone: string): string | null {
+	if (!row.all_day || row.end_at) return row.end_at ?? null;
+	const zone = row.timezone && isValidIanaTimezone(row.timezone) ? row.timezone : timezone;
+	const local = instantToZonedIso(row.start_at, zone);
+	if (!local) return null;
+	const next = new Date(local.slice(0, 10) + 'T00:00:00Z');
+	next.setUTCDate(next.getUTCDate() + 1);
+	return civilDateBoundaryInstant(next.toISOString().slice(0, 10), 'start', zone);
+}
+
 /**
  * Loads the ontology events for a list request. Project scope is gated by the
  * access port; user scope is gated by the acting actor id, and both scope the
@@ -561,42 +580,32 @@ async function loadOntologyEventsForList(
 		timeMin: string;
 		timeMax: string;
 		fetchLimit: number;
+		timezone: string;
 	}
 ): Promise<OntoEventRecord[]> {
 	const client = context.client as any;
 
-	if (input.scope === 'project' && input.projectId) {
-		// Access already asserted by the caller; scope the query to that project.
-		let query = client
-			.from('onto_events')
-			.select(ONTO_EVENT_WITH_SYNC_SELECT)
-			.eq('project_id', input.projectId)
-			.is('deleted_at', null)
-			.order('start_at', { ascending: true })
-			.limit(input.fetchLimit);
-		query = query.gte('start_at', input.timeMin).lte('start_at', input.timeMax);
-		const { data, error } = await query;
-		if (error) throw new Error(error.message);
-		return ((data ?? []) as OntoEventRecord[]).map((event) => ({
-			...event,
-			onto_event_sync: scopeOntoEventSyncRows(event.onto_event_sync, context.userId)
-		}));
-	}
-
-	// User scope: the actor's own events. The worker has no RLS, so `created_by`
-	// is the authorization fence here, exactly as auth.uid() was on web.
-	const actorId = await context.access.getActorId();
+	// Input bounds are normalized ISO instants. Include a meeting or all-day
+	// event already in progress. A missing end on an all-day row means one day.
+	const priorDay = new Date(Date.parse(input.timeMin) - 26 * 60 * 60_000).toISOString();
+	const overlaps =
+		`start_at.gte.${input.timeMin},end_at.gt.${input.timeMin},` +
+		`and(all_day.eq.true,end_at.is.null,start_at.gte.${priorDay})`;
 	let query = client
 		.from('onto_events')
 		.select(ONTO_EVENT_WITH_SYNC_SELECT)
-		.eq('created_by', actorId)
-		.is('deleted_at', null)
+		.is('deleted_at', null);
+	// Only project scope has already passed assertProjectAccess. User and
+	// calendar-id scope always require the actor fence, even with a project filter.
+	if (input.scope !== 'project' || !input.projectId) {
+		query = query.eq('created_by', await context.access.getActorId());
+	}
+	if (input.projectId) query = query.eq('project_id', input.projectId);
+	query = query
+		.lt('start_at', input.timeMax)
+		.or(overlaps)
 		.order('start_at', { ascending: true })
 		.limit(input.fetchLimit);
-
-	if (input.projectId) query = query.eq('project_id', input.projectId);
-	query = query.gte('start_at', input.timeMin).lte('start_at', input.timeMax);
-
 	const { data, error } = await query;
 	if (error) throw new Error(error.message);
 	return ((data ?? []) as OntoEventRecord[]).map((event) => ({
@@ -653,8 +662,22 @@ async function loadOntologyReadForList(
 	context: AgenticChatSharedReadContextV1,
 	input: Parameters<typeof loadOntologyEventsForList>[1],
 	textQuery: string | undefined
-): Promise<{ ontoEvents: OntoEventRecord[]; taskTitleById: Map<string, string> }> {
-	let ontoEvents = await loadOntologyEventsForList(context, input);
+): Promise<{
+	ontoEvents: OntoEventRecord[];
+	taskTitleById: Map<string, string>;
+	truncated: boolean;
+}> {
+	// One extra row distinguishes a full page from a silently truncated one.
+	const rows = await loadOntologyEventsForList(context, {
+		...input,
+		fetchLimit: input.fetchLimit + 1
+	});
+	const truncated = rows.length > input.fetchLimit;
+	let ontoEvents = rows.slice(0, input.fetchLimit).filter((row) => {
+		if (!row.all_day || row.end_at) return true;
+		const end = calendarEnd(row, input.timezone);
+		return !end || Date.parse(end) > Date.parse(input.timeMin);
+	});
 
 	if (textQuery) {
 		const normalizedQuery = textQuery.toLowerCase();
@@ -671,7 +694,7 @@ async function loadOntologyReadForList(
 	}
 
 	const taskTitleById = await loadTaskTitles(context, ontoEvents);
-	return { ontoEvents, taskTitleById };
+	return { ontoEvents, taskTitleById, truncated };
 }
 
 // ============================================
@@ -736,7 +759,7 @@ export async function listCalendarEvents(
 	// await is still pending; the `await` below still throws it.
 	const ontologyRead = loadOntologyReadForList(
 		context,
-		{ scope, projectId, timeMin, timeMax, fetchLimit },
+		{ scope, projectId, timeMin, timeMax, fetchLimit, timezone },
 		textQuery
 	);
 	ontologyRead.catch(() => undefined);
@@ -808,10 +831,10 @@ export async function listCalendarEvents(
 		}
 	}
 
-	const { ontoEvents, taskTitleById } = await ontologyRead;
+	const { ontoEvents, taskTitleById, truncated: ontologyTruncated } = await ontologyRead;
 
 	const googleEventKey = (event: AgenticChatCalendarEventV1): string =>
-		`${event.calendarSourceId ?? 'legacy'} ${event.providerEventId ?? event.id}`;
+		`${event.calendarSourceId ?? 'legacy'}\u0000${event.providerEventId ?? event.id}`;
 	const googlePrimaryById = new Map<string, AgenticChatCalendarEventV1>();
 	const googleByQualifiedIdentity = new Map<string, AgenticChatCalendarEventV1>();
 	const googleByProviderEventId = new Map<string, Set<AgenticChatCalendarEventV1>>();
@@ -829,7 +852,7 @@ export async function listCalendarEvents(
 		for (const identity of identities) {
 			if (!identity.calendarSourceId || !identity.providerEventId) continue;
 			googleByQualifiedIdentity.set(
-				`${identity.calendarSourceId} ${identity.providerEventId}`,
+				`${identity.calendarSourceId}\u0000${identity.providerEventId}`,
 				event
 			);
 			const providerBucket =
@@ -856,7 +879,7 @@ export async function listCalendarEvents(
 
 		if (externalId) {
 			matchedGoogle = calendarSourceId
-				? googleByQualifiedIdentity.get(`${calendarSourceId} ${externalId}`)
+				? googleByQualifiedIdentity.get(`${calendarSourceId}\u0000${externalId}`)
 				: Array.from(googleByProviderEventId.get(externalId) ?? []).filter((candidate) =>
 							googlePrimaryById.has(googleEventKey(candidate))
 					  ).length === 1
@@ -951,7 +974,43 @@ export async function listCalendarEvents(
 
 	const totalAvailable = merged.length;
 	const pagedEvents = merged.slice(offset, offset + limit);
-	const hasMore = Boolean(googleRead.truncated) || offset + limit < totalAvailable;
+	const hasMore =
+		ontologyTruncated || Boolean(googleRead.truncated) || offset + limit < totalAvailable;
+	// Use both raw sets, before any display-only title match could hide a busy interval.
+	const slotSuggestions =
+		args.slot_minutes === undefined
+			? undefined
+			: calendarSlotSuggestions({
+					duration: args.slot_minutes,
+					buffer: args.buffer_minutes ?? 0,
+					timeMin,
+					timeMax,
+					timezone,
+					read: googleRead,
+					fullWindow:
+						scope === 'user' &&
+						!projectId &&
+						!requestedCalendarId &&
+						!textQuery &&
+						!defaultsApplied.timeMin &&
+						!defaultsApplied.timeMax &&
+						!hasMore &&
+						offset === 0,
+					busy: [
+						...googleEvents
+							.filter((event) => event.busy !== false && event.status !== 'cancelled')
+							.map((event) => ({
+								start: event.start?.dateTime ?? event.start?.date,
+								end: event.end?.dateTime ?? event.end?.date
+							})),
+						...ontoEvents
+							.filter((event) => event.state_key !== 'cancelled')
+							.map((event) => ({
+								start: event.start_at,
+								end: calendarEnd(event, timezone)
+							}))
+					]
+				});
 	const warnings: string[] = [];
 	if (googleError) warnings.push(googleError);
 	if (defaultsApplied.timeMin || defaultsApplied.timeMax) {
@@ -993,6 +1052,7 @@ export async function listCalendarEvents(
 			default_time_max_applied: defaultsApplied.timeMax
 		},
 		google_read: googleRead,
+		...(slotSuggestions ? { slot_suggestions: slotSuggestions } : {}),
 		warnings
 	};
 }

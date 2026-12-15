@@ -5,7 +5,11 @@
 import type { ProjectFollowUp } from '@buildos/agentic-chat-runtime/context';
 import { ONTOLOGY_WRITE_TOOLS } from '@buildos/agentic-chat-runtime/catalog';
 import type { FastToolExecution, WriteLedgerEntry } from '@buildos/agentic-chat-runtime/loop';
-import { buildMutationBatch, mutationBatchSha256 } from '@buildos/agentic-chat-runtime/loop';
+import {
+	buildMutationBatch,
+	buildWriteLedger,
+	mutationBatchSha256
+} from '@buildos/agentic-chat-runtime/loop';
 import { recentSubprojectsFromTurn } from '../src/workers/agentic-chat/shared/project-create-destination';
 import { canonicalizeAgenticChatJson, RECENT_SUBPROJECTS } from '@buildos/shared-types';
 import type {
@@ -28,6 +32,7 @@ import type {
 	AgenticChatTurnProviderClientPortV1
 } from '../src/workers/agentic-chat/provider/contracts';
 import { AgenticChatProviderCapacity } from '../src/workers/agentic-chat/provider/provider-capacity';
+import { groundAssistantRecordLinks } from '../src/workers/agentic-chat/provider/record-links';
 import { renderDirectWriteReceipt } from '../src/workers/agentic-chat/provider/repair-policy';
 import { AgenticChatTurnProviderAdapter } from '../src/workers/agentic-chat/provider/turn-provider';
 import type { AgenticChatWorkerExecutionInputV1 } from '../src/workers/agentic-chat/turn/execution-input';
@@ -1176,7 +1181,7 @@ describe('a project the user asked BuildOS to build', () => {
 			'first three pilot sites'
 		);
 		expect(text).toBe(
-			'Done — created project “DehdashtOS”.\n\nWho will use the first release?'
+			'Done. Created project “DehdashtOS”.\n\nWho will use the first release?'
 		);
 		expect(closing.at(-1)).toMatchObject({
 			projectFollowUp: {
@@ -1191,7 +1196,7 @@ describe('a project the user asked BuildOS to build', () => {
 			await runReviewedProjectCreate(true);
 		expect(client.stream).toHaveBeenCalledTimes(3);
 		expect(text).toContain('I cannot build DehdashtOS itself');
-		expect(text).not.toContain('Done — created project');
+		expect(text).not.toContain('Created project');
 		// Tool-free: the reply cannot re-propose the project or add unreviewed writes.
 		expect(lastRequest.toolChoice).toBe('none');
 		expect(lastRequest.tools).toEqual([]);
@@ -1726,7 +1731,7 @@ describe('direct write receipt text', () => {
 				}
 			}
 		];
-		const text = 'Done — created task “Draft Q3 plan”.';
+		const text = 'Done. Created task “Draft Q3 plan”.';
 
 		expect(
 			enforceAgenticChatTerminalTextIntegrityV1({
@@ -1741,6 +1746,80 @@ describe('direct write receipt text', () => {
 			correctionDelta: null,
 			finalizationGuard: null
 		});
+	});
+
+	it('builds the whole receipt for a narrow update from what the save returned', () => {
+		// The saved call and result of production battery 2026-12-14, case 4, with
+		// the ids replaced. The user asked for a new due date and estimate only.
+		const taskId = 'a0000000-0000-4000-8000-000000000001';
+		const projectId = 'b0000000-0000-4000-8000-000000000001';
+		const title = 'QA — Order kitchen cabinets';
+		const description = 'Allow 120 minutes. Depends on QA — Confirm permit requirements.';
+		const toolExecutions: FastToolExecution[] = [
+			{
+				toolCall: {
+					id: 'update-1',
+					type: 'function',
+					function: {
+						name: 'update_onto_task',
+						arguments: JSON.stringify({
+							due_at: '2026-09-22',
+							props: { duration_minutes: 120 },
+							task_id: taskId
+						})
+					}
+				},
+				result: {
+					tool_call_id: 'update-1',
+					success: true,
+					result: {
+						calendar_sync: 'skipped',
+						field_changes: [
+							{
+								field: 'due_at',
+								before: '2026-09-19T03:59:59+00:00',
+								after: '2026-09-23T03:59:59+00:00'
+							},
+							{
+								field: 'description',
+								before: description.replace('120', '90'),
+								after: description
+							}
+						],
+						message: 'Task updated successfully.',
+						requires_user_action: false,
+						task: {
+							id: taskId,
+							project_id: projectId,
+							title,
+							description,
+							due_at: '2026-09-23T03:59:59+00:00',
+							due_date: '2026-09-22',
+							priority: 2,
+							props: { description, duration_minutes: 120 },
+							state_key: 'todo',
+							type_key: 'task.default'
+						}
+					}
+				}
+			}
+		];
+		const text = renderDirectWriteReceipt(buildWriteLedger(toolExecutions))!;
+		expect(text).toBe(
+			`Done. Updated task “${title}”: due date set to September 22, 2026; ` +
+				'estimate set to 2 hr; description updated. Nothing else was changed. ' +
+				`[Open task](/projects/${projectId}/tasks/${taskId})`
+		);
+		// The link is one the save itself proves, and the closing checks leave the text alone.
+		expect(groundAssistantRecordLinks(text, { executions: toolExecutions })).toBe(text);
+		expect(
+			enforceAgenticChatTerminalTextIntegrityV1({
+				assistantText: text,
+				finishedReason: 'stop',
+				contextType: 'project',
+				toolExecutions
+			})
+		).toMatchObject({ assistantText: text, correctionDelta: null, finalizationGuard: null });
 	});
 
 	it('uses the created ID in a second write only after review of that exact change', async () => {
@@ -2162,30 +2241,178 @@ describe('renderDirectWriteReceipt', () => {
 		).toBe(
 			[
 				'Done:',
-				'- Created task “Book the health inspection” in Harbor Bakery Launch',
-				'- Created task “Call Delta for a refund” in your Workspace',
-				'- Updated task “Deck oven order”',
-				'- Created task “Loose end”'
+				'- Created task “Book the health inspection” in Harbor Bakery Launch.',
+				'- Created task “Call Delta for a refund” in your Workspace.',
+				'- Updated task “Deck oven order”.',
+				'- Created task “Loose end”.'
 			].join('\n')
 		);
 		// A project chat passes no homes: nothing changes.
 		expect(
 			renderDirectWriteReceipt([entry({ title: 'Draft Q3 plan', projectId: 'p-bakery' })])
-		).toBe('Done — created task “Draft Q3 plan”.');
+		).toBe('Done. Created task “Draft Q3 plan”.');
 	});
 
 	it('renders one receipt as a sentence', () => {
 		expect(renderDirectWriteReceipt([entry({ title: 'Draft Q3 plan' })])).toBe(
-			'Done — created task “Draft Q3 plan”.'
+			'Done. Created task “Draft Q3 plan”.'
+		);
+	});
+
+	const PROJECT = 'b0000000-0000-4000-8000-000000000001';
+	const CABINETS = 'a0000000-0000-4000-8000-000000000001';
+	const PERMIT = 'a0000000-0000-4000-8000-000000000002';
+
+	it('lists what an update set, in the app’s own words, and links the record', () => {
+		// Production 2026-12-14: "Change only the cabinets task: due September 22,
+		// estimate 120 minutes" was answered "Done — updated task “…”" and nothing more.
+		expect(
+			renderDirectWriteReceipt([
+				entry({
+					toolName: 'update_onto_task',
+					action: 'update',
+					title: 'QA — Order kitchen cabinets',
+					entityId: CABINETS,
+					projectId: PROJECT,
+					changedFields: ['due_at', 'props', 'props.duration_minutes'],
+					changedValues: { due_at: '2026-09-22', 'props.duration_minutes': '120' },
+					// The server keeps the written estimate in the description in step.
+					savedFieldChanges: ['due_at', 'description'],
+					// The saved instant is the next UTC day; the user's day is the 22nd.
+					dueDate: '2026-09-22'
+				})
+			])
+		).toBe(
+			'Done. Updated task “QA — Order kitchen cabinets”: due date set to September 22, 2026; ' +
+				'estimate set to 2 hr; description updated. Nothing else was changed. ' +
+				`[Open task](/projects/${PROJECT}/tasks/${CABINETS})`
+		);
+	});
+
+	it('never shows a field name, and never hides a change it cannot name', () => {
+		const text = renderDirectWriteReceipt([
+			entry({
+				toolName: 'update_onto_task',
+				action: 'update',
+				title: 'Permit',
+				changedFields: ['calendar_sync', 'priority', 'state_key', 'supporting_milestone_id'],
+				changedValues: { calendar_sync: 'none', priority: '2', state_key: 'in_progress' }
+			})
+		])!;
+		expect(text).toBe(
+			'Done. Updated task “Permit”: priority set to High; status set to In progress; ' +
+				'other details updated. Nothing else was changed.'
+		);
+		expect(text).not.toMatch(/calendar_sync|state_key|props\.|priority 2/);
+	});
+
+	it('does not claim nothing else changed when it cannot list the changes', () => {
+		expect(
+			renderDirectWriteReceipt([
+				entry({ toolName: 'update_onto_task', action: 'update', title: 'Permit' })
+			])
+		).toBe('Done. Updated task “Permit”.');
+		// A create beside the update is itself something else.
+		expect(
+			renderDirectWriteReceipt([
+				entry({
+					toolName: 'update_onto_task',
+					action: 'update',
+					title: 'Permit',
+					changedFields: ['priority'],
+					changedValues: { priority: '1' }
+				}),
+				entry({ title: 'Inspection' })
+			])
+		).toBe(
+			[
+				'Done:',
+				'- Updated task “Permit”: priority set to Critical.',
+				'- Created task “Inspection”.'
+			].join('\n')
+		);
+	});
+
+	it('names the values of each new task and both ends of a dependency', () => {
+		expect(
+			renderDirectWriteReceipt([
+				entry({
+					title: 'QA — Confirm permit requirements',
+					entityId: PERMIT,
+					projectId: PROJECT,
+					changedFields: ['due_at', 'priority', 'props', 'props.duration_minutes', 'title'],
+					changedValues: { due_at: '2026-09-15', priority: '2', 'props.duration_minutes': '60' },
+					dueDate: '2026-09-15'
+				}),
+				entry({
+					title: 'QA — Order kitchen cabinets',
+					entityId: CABINETS,
+					projectId: PROJECT,
+					changedFields: ['due_at', 'props.duration_minutes', 'title'],
+					changedValues: {
+						// An instant with no saved day: the receipt cannot place it on a calendar.
+						due_at: '2026-09-19T03:59:59+00:00',
+						'props.duration_minutes': '90'
+					}
+				}),
+				entry({
+					toolName: 'link_onto_entities',
+					action: 'link',
+					entityKind: 'relationship',
+					entityId: 'e0000000-0000-4000-8000-000000000001',
+					changedValues: { src_id: CABINETS, dst_id: PERMIT, rel: 'depends_on' }
+				})
+			])
+		).toBe(
+			[
+				'Done:',
+				'- Created task “QA — Confirm permit requirements” (due September 15, 2026, High priority, 1 hr estimate). ' +
+					`[Open task](/projects/${PROJECT}/tasks/${PERMIT})`,
+				'- Created task “QA — Order kitchen cabinets” (1 hr 30 min estimate). ' +
+					`[Open task](/projects/${PROJECT}/tasks/${CABINETS})`,
+				'- “QA — Order kitchen cabinets” now depends on “QA — Confirm permit requirements”.'
+			].join('\n')
+		);
+	});
+
+	it('links only a record whose address the save returned', () => {
+		// A move returns no record envelope, so its link could not be checked and
+		// would be cut down to a bare label.
+		expect(
+			renderDirectWriteReceipt([
+				entry({
+					toolName: 'move_document_in_tree',
+					action: 'move',
+					entityKind: 'document',
+					title: 'Notes',
+					entityId: CABINETS,
+					projectId: PROJECT,
+					parentTitle: 'Archive'
+				})
+			])
+		).toBe('Done. Moved document “Notes” into “Archive”.');
+		expect(
+			renderDirectWriteReceipt([
+				entry({
+					toolName: 'create_onto_document',
+					entityKind: 'document',
+					title: 'QA — Contractor Note',
+					entityId: CABINETS,
+					projectId: PROJECT,
+					changedFields: ['content', 'title']
+				})
+			])
+		).toBe(
+			`Done. Created document “QA — Contractor Note”. [Open document](/projects/${PROJECT}/documents/${CABINETS})`
 		);
 	});
 
 	it('falls back to the entity kind when the ledger has no title', () => {
 		expect(renderDirectWriteReceipt([entry({ action: 'update' })])).toBe(
-			'Done — updated the task.'
+			'Done. Updated the task.'
 		);
 		expect(renderDirectWriteReceipt([entry({ entityKind: 'goal' })])).toBe(
-			'Done — created a new goal.'
+			'Done. Created a new goal.'
 		);
 		expect(
 			renderDirectWriteReceipt([
@@ -2195,12 +2422,12 @@ describe('renderDirectWriteReceipt', () => {
 					entityKind: 'relationship'
 				})
 			])
-		).toBe('Done — linked the items.');
+		).toBe('Done. Linked the items.');
 		expect(
 			renderDirectWriteReceipt([
 				entry({ toolName: 'create_calendar_event', entityKind: 'event', title: 'Standup' })
 			])
-		).toBe('Done — created calendar event “Standup”.');
+		).toBe('Done. Created calendar event “Standup”.');
 	});
 
 	it('names the destination of a move', () => {
@@ -2214,15 +2441,35 @@ describe('renderDirectWriteReceipt', () => {
 					parentTitle: 'Archive'
 				})
 			])
-		).toBe('Done — moved document “Notes” into “Archive”.');
+		).toBe('Done. Moved document “Notes” into “Archive”.');
 	});
 
 	it('sanitizes titles the same way as the last-resort receipt', () => {
 		expect(renderDirectWriteReceipt([entry({ title: 'Fix `bug`\n*now* <b>' })])).toBe(
-			'Done — created task “Fix bug now b”.'
+			'Done. Created task “Fix bug now b”.'
 		);
 		expect(renderDirectWriteReceipt([entry({ title: '**' })])).toBe(
-			'Done — created a new task.'
+			'Done. Created a new task.'
+		);
+	});
+
+	it('keeps the square brackets in a name unless they would form markup', () => {
+		// Production 2026-12-14: "[QA BATTERY] Cedar House Renovation" came back
+		// as "QA BATTERY Cedar House Renovation".
+		expect(
+			renderDirectWriteReceipt([
+				entry({
+					toolName: 'create_onto_project',
+					entityKind: 'project',
+					title: '[QA BATTERY] Cedar House Renovation'
+				})
+			])
+		).toBe('Done. Created project “[QA BATTERY] Cedar House Renovation”.');
+		expect(renderDirectWriteReceipt([entry({ title: '[click](https://example.com)' })])).toBe(
+			'Done. Created task “click(https://example.com)”.'
+		);
+		expect(renderDirectWriteReceipt([entry({ title: '[x] already done' })])).toBe(
+			'Done. Created task “x already done”.'
 		);
 	});
 

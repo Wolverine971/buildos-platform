@@ -32,24 +32,6 @@ function isDocModule(module: unknown): module is DocModule & { metadata: Record<
 	return typeof module === 'object' && module !== null && 'metadata' in module;
 }
 
-function estimateReadingTime(module: DocModule): number {
-	const metaReading =
-		module.metadata && typeof module.metadata.readingTime === 'number'
-			? (module.metadata.readingTime as number)
-			: null;
-	if (metaReading) return metaReading;
-
-	if (module.default && typeof module.default === 'object') {
-		try {
-			const wordCount = JSON.stringify(module.default).split(/\s+/).length;
-			return Math.max(1, Math.ceil(wordCount / 400));
-		} catch {
-			return 3;
-		}
-	}
-	return 3;
-}
-
 function readMetadataString(metadata: Record<string, unknown>, key: string): string | undefined {
 	const value = metadata[key];
 	return typeof value === 'string' && value.trim() ? value : undefined;
@@ -103,7 +85,7 @@ export async function loadDocPage(slug: string) {
 	const doc: DocPage = {
 		...section,
 		lastUpdated,
-		readingTime: estimateReadingTime(module),
+		readingTime: typeof metadata.readingTime === 'number' ? metadata.readingTime : 3,
 		seoTitle: readMetadataString(metadata, 'seoTitle'),
 		seoDescription: readMetadataString(metadata, 'seoDescription'),
 		seoKeywords: readMetadataKeywords(metadata)

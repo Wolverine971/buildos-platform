@@ -32,7 +32,7 @@ function scriptedFetch(reportedModel: string, state = 'done', cost: number | und
 		const frame = {
 			id: 'gen-fixture',
 			model: reportedModel,
-			provider: 'DeepInfra',
+			provider: 'Relace',
 			choices: [
 				{
 					index: 0,

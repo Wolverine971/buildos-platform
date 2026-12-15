@@ -75,6 +75,7 @@ const WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([
 	'change_chat_context',
 	'create_calendar_event',
 	'create_task_document',
+	'record_knowledge',
 	'delete_calendar_event',
 	'link_onto_entities',
 	'move_document_in_tree',
@@ -89,6 +90,7 @@ const WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([
 const WRITE_LEDGER_TOOL_NAMES: ReadonlySet<string> = new Set([
 	'create_calendar_event',
 	'create_task_document',
+	'record_knowledge',
 	'delete_calendar_event',
 	'link_onto_entities',
 	'move_document_in_tree',

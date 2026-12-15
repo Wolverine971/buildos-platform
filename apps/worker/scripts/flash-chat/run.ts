@@ -84,7 +84,7 @@ function pairedReport(rows: Result[]) {
 	const lines = [
 		'# DeepSeek Flash chat comparison',
 		'',
-		'Both arms used DeepInfra FP8. The automatic score covers the required reads, saved edits, completed reply and serving-model receipt. Review answer quality against each case below.',
+		`Both arms used ${provider}. The automatic score covers the required reads, saved edits, completed reply and serving-model receipt. Review answer quality against each case below.`,
 		'',
 		'| Model | Cases passed | Requests | Median case | P95 case | Total USD | USD per passed case |',
 		'| --- | ---: | ---: | ---: | ---: | ---: | ---: |'

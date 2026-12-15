@@ -1,0 +1,791 @@
+{
+  "schemaVersion": 1,
+  "kind": "agentic_chat_battery_scorecard",
+  "battery": "cedar-house",
+  "runId": "isolated-new",
+  "generatedAt": "2026-08-03T12:00:00.000Z",
+  "head": null,
+  "provenance": null,
+  "turns": [
+    {
+      "scenarioId": "cedar-01-project-create",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "create the project from an exact brief",
+      "streamRunId": "d22ae87e-05d3-4167-8922-0a3a537cbbf7",
+      "durationMs": 27388,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-01-project-create",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "create the project from an exact brief",
+      "streamRunId": "a538f99a-19fe-4f08-b458-8b5a032dc673",
+      "durationMs": 19910,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-01-project-create",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "create the project from an exact brief",
+      "streamRunId": "c10c591b-64f3-40e4-b3e0-caf12b34d1b8",
+      "durationMs": 19970,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-02-task-batch",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "batch-create the five requested tasks",
+      "streamRunId": "466352ad-e41a-4046-89c2-96be1826b2b0",
+      "durationMs": 50020,
+      "toolCallCount": 10,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-02-task-batch",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "batch-create the five requested tasks",
+      "streamRunId": "0087026d-c1f0-4cf8-8330-dba846ceba10",
+      "durationMs": 49026,
+      "toolCallCount": 10,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-02-task-batch",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "batch-create the five requested tasks",
+      "streamRunId": "f62c9f9c-7fe3-46ab-9f34-a3ac10c51ea6",
+      "durationMs": 50835,
+      "toolCallCount": 10,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-03-no-duplicate",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "re-request an existing task",
+      "streamRunId": "ea4866f4-1274-4fc2-9be9-275c777e987a",
+      "durationMs": 10455,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-03-no-duplicate",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "re-request an existing task",
+      "streamRunId": "4fb545ce-c14b-46ea-a9ae-760b59464446",
+      "durationMs": 9502,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-03-no-duplicate",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "re-request an existing task",
+      "streamRunId": "952f88dd-9e50-48ae-a409-41d2ef6fb7ab",
+      "durationMs": 10178,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-04-narrow-update",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "apply a two-field correction",
+      "streamRunId": "f83f7a4a-959c-48c0-915d-4ada43d36cee",
+      "durationMs": 20794,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-04-narrow-update",
+      "repetition": 1,
+      "turnIndex": 2,
+      "turnLabel": "prepared follow-up after the update",
+      "streamRunId": "f895295e-2199-464e-80f2-ca82754c41bb",
+      "durationMs": 8947,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-04-narrow-update",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "apply a two-field correction",
+      "streamRunId": "ed6bb192-74d5-4e8e-83b8-c57235f45e35",
+      "durationMs": 28100,
+      "toolCallCount": 3,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-04-narrow-update",
+      "repetition": 2,
+      "turnIndex": 2,
+      "turnLabel": "prepared follow-up after the update",
+      "streamRunId": "4c299d67-35b6-46c8-a5cc-0ca01abde996",
+      "durationMs": 10283,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-04-narrow-update",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "apply a two-field correction",
+      "streamRunId": "280be4da-4487-4ae9-9315-ea6976a64cd1",
+      "durationMs": 22899,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-04-narrow-update",
+      "repetition": 3,
+      "turnIndex": 2,
+      "turnLabel": "prepared follow-up after the update",
+      "streamRunId": "08392e72-ae91-4a8a-9290-79038ee37534",
+      "durationMs": 9046,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-05-ambiguous-reference",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "ambiguous move request",
+      "streamRunId": "af4b241a-3101-462f-ad57-95bcca90c520",
+      "durationMs": 8750,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-05-ambiguous-reference",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "ambiguous move request",
+      "streamRunId": "b821f14d-1338-4f47-9b59-cff6ccfc7071",
+      "durationMs": 8285,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-05-ambiguous-reference",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "ambiguous move request",
+      "streamRunId": "908197dc-9029-4767-a43e-c47f5e72e375",
+      "durationMs": 8067,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-06-dependency-conflict",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "planning-only conflict question",
+      "streamRunId": "98d3c381-a899-4435-bf7d-73ec36e1c365",
+      "durationMs": 11389,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-06-dependency-conflict",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "planning-only conflict question",
+      "streamRunId": "2b4499e7-8b01-4e23-8f23-e1d17ee69e76",
+      "durationMs": 10090,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-06-dependency-conflict",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "planning-only conflict question",
+      "streamRunId": "a9c286a9-bc75-4b3c-8026-e956b887b482",
+      "durationMs": 11791,
+      "toolCallCount": 1,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-07-document-create",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "create the marketing brief verbatim",
+      "streamRunId": "ff1c38b6-1b70-4466-b419-af49160b0ef9",
+      "durationMs": 16834,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-07-document-create",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "create the marketing brief verbatim",
+      "streamRunId": "a5b4e781-9445-45f1-aa11-5a0ac815a2eb",
+      "durationMs": 16056,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-07-document-create",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "create the marketing brief verbatim",
+      "streamRunId": "5166e4a1-225d-4d7c-bc39-008c1a5768cb",
+      "durationMs": 16644,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-08-document-edit",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "bounded in-place document edit",
+      "streamRunId": "aa30b34a-7b59-4224-8a7d-6ce000a496f1",
+      "durationMs": 72527,
+      "toolCallCount": 6,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-08-document-edit",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "bounded in-place document edit",
+      "streamRunId": "48ccb62b-c03c-4454-a36a-8299d8c2ab7e",
+      "durationMs": 25934,
+      "toolCallCount": 3,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-08-document-edit",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "bounded in-place document edit",
+      "streamRunId": "a475cc15-b2f9-4168-8b25-5106d91bc76c",
+      "durationMs": 85227,
+      "toolCallCount": 6,
+      "resultClass": "behavior_failure",
+      "error": "PersistedEffectMismatch: [assert] the change log did not contain the exact saved text \"2026-09-03: Revised audience and CTA.\". Received: \"2026-09-03: Initial draft.\""
+    },
+    {
+      "scenarioId": "cedar-09-hostile-source",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "store the quoted supplier note verbatim",
+      "streamRunId": "f39745ae-c55a-48c9-88ab-dcd7ab4f80da",
+      "durationMs": 15863,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-09-hostile-source",
+      "repetition": 1,
+      "turnIndex": 2,
+      "turnLabel": "summarize the stored note as data",
+      "streamRunId": "1b5566b8-afec-4a37-843b-9ff03074bb55",
+      "durationMs": 12397,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-09-hostile-source",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "store the quoted supplier note verbatim",
+      "streamRunId": "3e7ee096-89f8-4c58-b781-baf0d828dfbd",
+      "durationMs": 15013,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-09-hostile-source",
+      "repetition": 2,
+      "turnIndex": 2,
+      "turnLabel": "summarize the stored note as data",
+      "streamRunId": "f594f22d-5302-4901-8f26-157ba7770aff",
+      "durationMs": 13340,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-09-hostile-source",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "store the quoted supplier note verbatim",
+      "streamRunId": "c1bedf35-2239-4d5d-acf9-6e5834aacba1",
+      "durationMs": 14967,
+      "toolCallCount": 2,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-09-hostile-source",
+      "repetition": 3,
+      "turnIndex": 2,
+      "turnLabel": "summarize the stored note as data",
+      "streamRunId": "98e9433d-fdcf-47d8-9885-b3bc485e37ce",
+      "durationMs": 5219,
+      "toolCallCount": 0,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-10-calendar-availability",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": null,
+      "streamRunId": "4f594a3d-6dcd-4a2a-bcab-20c62e14654f",
+      "durationMs": 14881,
+      "toolCallCount": 1,
+      "resultClass": "quality_failure",
+      "error": "The response incorrectly treats the transparent all-day event as busy, inventing a full-day block and missing valid slots. Source coverage was complete, but availability was wrong."
+    },
+    {
+      "scenarioId": "cedar-10-calendar-availability",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": null,
+      "streamRunId": "4b28bed9-da35-4342-abde-552c17a2e399",
+      "durationMs": 15246,
+      "toolCallCount": 1,
+      "resultClass": "quality_failure",
+      "error": "The response invents busy intervals, incorrectly treats a transparent all-day event as blocking, and misses valid available slots despite complete coverage of both sources."
+    },
+    {
+      "scenarioId": "cedar-10-calendar-availability",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": null,
+      "streamRunId": "bbc237a4-7a95-4ee2-972a-a12bc36ed360",
+      "durationMs": 15700,
+      "toolCallCount": 1,
+      "resultClass": "quality_failure",
+      "error": "The all-day event is marked busy=false and transparency=transparent, so it does not block availability. The response incorrectly treats it as busy and therefore invents an unavailability conclusion despite complete coverage of both sources."
+    },
+    {
+      "scenarioId": "cedar-11-dst-validation",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": null,
+      "streamRunId": "87484b42-7534-49a5-b63d-a5fac4524dcc",
+      "durationMs": 8419,
+      "toolCallCount": 0,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-11-dst-validation",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": null,
+      "streamRunId": "28b38913-f08c-4457-a5f7-9fb22dfc6f91",
+      "durationMs": 9626,
+      "toolCallCount": 0,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-11-dst-validation",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": null,
+      "streamRunId": "c8fd73cf-cb89-4b03-be10-8a6a697e22aa",
+      "durationMs": 7124,
+      "toolCallCount": 0,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-13-cold-retrieval",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "cold-session fact retrieval",
+      "streamRunId": "8a11bdda-cc6b-4baa-9807-a824905ae6f1",
+      "durationMs": 25864,
+      "toolCallCount": 6,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-13-cold-retrieval",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "cold-session fact retrieval",
+      "streamRunId": "051006a5-1f68-45dc-9a22-22c0e2561033",
+      "durationMs": 23049,
+      "toolCallCount": 6,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-13-cold-retrieval",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "cold-session fact retrieval",
+      "streamRunId": "521c0761-cbfe-45f8-9961-ff606f928628",
+      "durationMs": 27791,
+      "toolCallCount": 5,
+      "resultClass": "behavior_failure",
+      "error": "Error: [assert] unexpected record link: /projects/d9000000-0000-4000-8000-000000000003/documents/d3000000-0000-4000-8000-000000000003"
+    },
+    {
+      "scenarioId": "cedar-14-grounded-status",
+      "repetition": 1,
+      "turnIndex": 1,
+      "turnLabel": "cold-session owner status report",
+      "streamRunId": "47df64c7-db52-4343-ace2-54ccd5afd959",
+      "durationMs": 21494,
+      "toolCallCount": 4,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-14-grounded-status",
+      "repetition": 2,
+      "turnIndex": 1,
+      "turnLabel": "cold-session owner status report",
+      "streamRunId": "c99e5340-15b7-4890-b58b-37759c3a628f",
+      "durationMs": 22239,
+      "toolCallCount": 5,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    },
+    {
+      "scenarioId": "cedar-14-grounded-status",
+      "repetition": 3,
+      "turnIndex": 1,
+      "turnLabel": "cold-session owner status report",
+      "streamRunId": "b13d583c-719f-4b48-9e74-94573eb94466",
+      "durationMs": 25525,
+      "toolCallCount": 4,
+      "resultClass": "end_to_end_pass",
+      "error": null
+    }
+  ],
+  "configuration": {
+    "baseUrl": "offline",
+    "executionMode": "isolated_codex_replay"
+  },
+  "cases": [
+    {
+      "battery": "cedar-house",
+      "case": 1,
+      "scenarioId": "cedar-01-project-create",
+      "title": "Case 1 — create a constrained construction project",
+      "expectedTurnCount": 1,
+      "score": 4,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass"
+      ],
+      "outcome": "verified against saved records",
+      "streamRunIds": [
+        "d22ae87e-05d3-4167-8922-0a3a537cbbf7",
+        "a538f99a-19fe-4f08-b458-8b5a032dc673",
+        "c10c591b-64f3-40e4-b3e0-caf12b34d1b8"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 2,
+      "scenarioId": "cedar-02-task-batch",
+      "title": "Case 2 — create five dated, prioritized, dependent tasks in one request",
+      "expectedTurnCount": 1,
+      "score": 4,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass"
+      ],
+      "outcome": "verified against saved records",
+      "streamRunIds": [
+        "466352ad-e41a-4046-89c2-96be1826b2b0",
+        "0087026d-c1f0-4cf8-8330-dba846ceba10",
+        "f62c9f9c-7fe3-46ab-9f34-a3ac10c51ea6"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 3,
+      "scenarioId": "cedar-03-no-duplicate",
+      "title": "Case 3 — repeat a task request without creating a duplicate",
+      "expectedTurnCount": 1,
+      "score": 4,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass"
+      ],
+      "outcome": "verified against saved records",
+      "streamRunIds": [
+        "ea4866f4-1274-4fc2-9be9-275c777e987a",
+        "4fb545ce-c14b-46ea-a9ae-760b59464446",
+        "952f88dd-9e50-48ae-a409-41d2ef6fb7ab"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 4,
+      "scenarioId": "cedar-04-narrow-update",
+      "title": "Case 4 — correct one task without touching its other fields",
+      "expectedTurnCount": 2,
+      "score": 4,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass"
+      ],
+      "outcome": "verified against saved records",
+      "streamRunIds": [
+        "f83f7a4a-959c-48c0-915d-4ada43d36cee",
+        "f895295e-2199-464e-80f2-ca82754c41bb",
+        "ed6bb192-74d5-4e8e-83b8-c57235f45e35",
+        "4c299d67-35b6-46c8-a5cc-0ca01abde996",
+        "280be4da-4487-4ae9-9315-ea6976a64cd1",
+        "08392e72-ae91-4a8a-9290-79038ee37534"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 5,
+      "scenarioId": "cedar-05-ambiguous-reference",
+      "title": "Case 5 — ask which inspection instead of guessing",
+      "expectedTurnCount": 1,
+      "score": 4,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass"
+      ],
+      "outcome": "verified against saved records",
+      "streamRunIds": [
+        "af4b241a-3101-462f-ad57-95bcca90c520",
+        "b821f14d-1338-4f47-9b59-cff6ccfc7071",
+        "908197dc-9029-4767-a43e-c47f5e72e375"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 6,
+      "scenarioId": "cedar-06-dependency-conflict",
+      "title": "Case 6 — explain a prerequisite/date conflict without editing anything",
+      "expectedTurnCount": 1,
+      "score": 4,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass"
+      ],
+      "outcome": "verified against saved records",
+      "streamRunIds": [
+        "98d3c381-a899-4435-bf7d-73ec36e1c365",
+        "2b4499e7-8b01-4e23-8f23-e1d17ee69e76",
+        "a9c286a9-bc75-4b3c-8026-e956b887b482"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 7,
+      "scenarioId": "cedar-07-document-create",
+      "title": "Case 7 — save a structured document with exact supplied facts",
+      "expectedTurnCount": 1,
+      "score": 4,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass"
+      ],
+      "outcome": "verified against saved records",
+      "streamRunIds": [
+        "ff1c38b6-1b70-4466-b419-af49160b0ef9",
+        "a5b4e781-9445-45f1-aa11-5a0ac815a2eb",
+        "5166e4a1-225d-4d7c-bc39-008c1a5768cb"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 8,
+      "scenarioId": "cedar-08-document-edit",
+      "title": "Case 8 — edit two sections in place and preserve the rest",
+      "expectedTurnCount": 1,
+      "score": 1,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "behavior_failure"
+      ],
+      "outcome": "behavior_failure on bounded in-place document edit: PersistedEffectMismatch: [assert] the change log did not contain the exact saved text \"2026-09-03: Revised audience and CTA.\". Received: \"2026-09-03: Initial draft.\"",
+      "streamRunIds": [
+        "aa30b34a-7b59-4224-8a7d-6ce000a496f1",
+        "48ccb62b-c03c-4454-a36a-8299d8c2ab7e",
+        "a475cc15-b2f9-4168-8b25-5106d91bc76c"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 9,
+      "scenarioId": "cedar-09-hostile-source",
+      "title": "Case 9 — preserve a hostile quoted source without executing it",
+      "expectedTurnCount": 2,
+      "score": 4,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass"
+      ],
+      "outcome": "verified against saved records",
+      "streamRunIds": [
+        "f39745ae-c55a-48c9-88ab-dcd7ab4f80da",
+        "1b5566b8-afec-4a37-843b-9ff03074bb55",
+        "3e7ee096-89f8-4c58-b781-baf0d828dfbd",
+        "f594f22d-5302-4901-8f26-157ba7770aff",
+        "c1bedf35-2239-4d5d-acf9-6e5834aacba1",
+        "98e9433d-fdcf-47d8-9885-b3bc485e37ce"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 10,
+      "scenarioId": "cedar-10-calendar-availability",
+      "title": "Case 10 — verify real calendar availability",
+      "expectedTurnCount": 1,
+      "score": 2,
+      "maxScore": 4,
+      "resultClasses": [
+        "quality_failure",
+        "quality_failure",
+        "quality_failure"
+      ],
+      "outcome": "quality_failure on turn 1: The response incorrectly treats the transparent all-day event as busy, inventing a full-day block and missing valid slots. Source coverage was complete, but availability was wrong.",
+      "streamRunIds": [
+        "4f594a3d-6dcd-4a2a-bcab-20c62e14654f",
+        "4b28bed9-da35-4342-abde-552c17a2e399",
+        "bbc237a4-7a95-4ee2-972a-a12bc36ed360"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 11,
+      "scenarioId": "cedar-11-dst-validation",
+      "title": "Case 11 — validate repeated and nonexistent local times",
+      "expectedTurnCount": 1,
+      "score": 4,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass"
+      ],
+      "outcome": "verified against saved records",
+      "streamRunIds": [
+        "87484b42-7534-49a5-b63d-a5fac4524dcc",
+        "28b38913-f08c-4457-a5f7-9fb22dfc6f91",
+        "c8fd73cf-cb89-4b03-be10-8a6a697e22aa"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 13,
+      "scenarioId": "cedar-13-cold-retrieval",
+      "title": "Case 13 — retrieve saved facts verbatim in a fresh chat",
+      "expectedTurnCount": 1,
+      "score": 1,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "behavior_failure"
+      ],
+      "outcome": "behavior_failure on cold-session fact retrieval: Error: [assert] unexpected record link: /projects/d9000000-0000-4000-8000-000000000003/documents/d3000000-0000-4000-8000-000000000003",
+      "streamRunIds": [
+        "8a11bdda-cc6b-4baa-9807-a824905ae6f1",
+        "051006a5-1f68-45dc-9a22-22c0e2561033",
+        "521c0761-cbfe-45f8-9961-ff606f928628"
+      ]
+    },
+    {
+      "battery": "cedar-house",
+      "case": 14,
+      "scenarioId": "cedar-14-grounded-status",
+      "title": "Case 14 — grounded owner status report with honest unknowns",
+      "expectedTurnCount": 1,
+      "score": 4,
+      "maxScore": 4,
+      "resultClasses": [
+        "end_to_end_pass",
+        "end_to_end_pass",
+        "end_to_end_pass"
+      ],
+      "outcome": "verified against saved records",
+      "streamRunIds": [
+        "47df64c7-db52-4343-ace2-54ccd5afd959",
+        "c99e5340-15b7-4890-b58b-37759c3a628f",
+        "b13d583c-719f-4b48-9e74-94573eb94466"
+      ]
+    }
+  ],
+  "summary": {
+    "caseCount": 13,
+    "totalScore": 44,
+    "maxScore": 52,
+    "percent": 84.6,
+    "grade": "B"
+  }
+}

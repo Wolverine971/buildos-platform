@@ -20,7 +20,8 @@ export const DEFAULT_SOCIAL_IMAGE_OBJECT = {
 	height: DEFAULT_SOCIAL_IMAGE_HEIGHT
 } as const;
 
-export const DEFAULT_APP_ICON_URL = `${SITE_URL}/brain-bolt-80.png`;
+// UI images should come from the current deployment, including previews and local builds.
+export const DEFAULT_APP_ICON_URL = '/brain-bolt-80.png';
 export const DEFAULT_ORGANIZATION_LOGO_URL = `${SITE_URL}/android-chrome-512x512.png`;
 export const DEFAULT_ORGANIZATION_LOGO_WIDTH = 512;
 export const DEFAULT_ORGANIZATION_LOGO_HEIGHT = 512;

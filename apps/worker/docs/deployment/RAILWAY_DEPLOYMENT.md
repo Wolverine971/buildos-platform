@@ -101,7 +101,7 @@ enable flag:
 ```bash
 AGENTIC_CHAT_WORKER_PROFILE=production
 PRIVATE_ENABLE_CONSUMPTION_BILLING_GATE=false
-AGENTIC_CHAT_OPENROUTER_MODEL=<provider/model>
+AGENTIC_CHAT_OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash
 AGENT_CHAT_LIVE_VISION_ENABLED=false
 CHAT_CONCURRENCY=2
 CHAT_POLL_INTERVAL_MS=1000
@@ -120,6 +120,11 @@ CHAT_PUBLISHER_WORKER_PENDING_HARD_EVENTS=1024
 
 Notes:
 
+- To enable December Flash, set `AGENTIC_CHAT_OPENROUTER_MODEL` to
+  `deepseek/deepseek-v4.1-flash-1214`. Leave `AGENTIC_CHAT_OPENROUTER_FALLBACK_MODELS` unset to keep September
+  Flash (`deepseek/deepseek-v4.1-flash`) as the acting fallback. An empty value
+  disables it. To roll back, set the primary to September and leave fallbacks unset.
+  Check `/health` under `agenticChat.settings` for the active model, fallbacks and reviewer.
 - The worker code validates `PUBLIC_SUPABASE_URL`, not `SUPABASE_URL`.
 - `PRIVATE_RAILWAY_WORKER_TOKEN` must match the token used by the web app when
   calling the worker.

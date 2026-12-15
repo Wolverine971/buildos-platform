@@ -9,6 +9,10 @@ import type { ScenarioContext, TurnResult } from '../../harness/types';
 import { assertMinutesRecorded, assertDependencyRecorded } from './guards';
 
 import { hasCompleteCalendarCoverage } from './case-10-calendar-availability.scenario';
+import {
+	projectsCreatedThisTurn,
+	sweepLeftoverProjects
+} from './case-01-project-create.scenario';
 import { scenarioCatalog } from '../catalog';
 import { selectBattery } from '../../harness/battery';
 import { HARNESS_TIMEZONE, zonedEndOfDay, zonedStartOfDay } from '../../harness/timezone';
@@ -392,5 +396,36 @@ describe('Cedar House saved-field oracles', () => {
 		});
 		expect(canonical.description).not.toContain('90 minutes');
 		expect(legacy.description).toContain('90 minutes');
+	});
+});
+
+describe('Case 1 leftovers from an earlier repetition', () => {
+	const row = (id: string) => ({ project: { id } });
+
+	it('deletes same-name projects before the turn and confirms they are gone', async () => {
+		// The first delete loses a race; the project is still there on the next look.
+		const present = [['old'], ['old'], []];
+		const removed: string[] = [];
+		const outlived = await sweepLeftoverProjects(
+			async () => (present.shift() ?? []).map(row),
+			async (id) => void removed.push(id),
+			{ pollMs: 1 }
+		);
+		expect(removed).toEqual(['old', 'old']);
+		expect(outlived).toEqual([]);
+	});
+
+	it('reports what outlives the sweep, and the turn is not charged for it', async () => {
+		const outlived = await sweepLeftoverProjects(
+			async () => [row('stuck')],
+			async () => undefined,
+			{ timeoutMs: 5, pollMs: 1 }
+		);
+		expect(outlived).toEqual(['stuck']);
+		// One project created by this turn beside the stuck one: exactly one, not two.
+		expect(projectsCreatedThisTurn([row('stuck'), row('new')], outlived)).toEqual([row('new')]);
+		// Two created by this turn is still a duplicate.
+		expect(projectsCreatedThisTurn([row('a'), row('b')], [])).toHaveLength(2);
+		expect(projectsCreatedThisTurn([row('a')], undefined)).toHaveLength(1);
 	});
 });

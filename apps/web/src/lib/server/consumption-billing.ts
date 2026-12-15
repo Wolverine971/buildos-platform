@@ -1,6 +1,7 @@
 // apps/web/src/lib/server/consumption-billing.ts
 
-export { CONSUMPTION_BILLING_LIMITS } from '@buildos/shared-types';
+import { CONSUMPTION_BILLING_LIMITS } from '@buildos/shared-types';
+export { CONSUMPTION_BILLING_LIMITS };
 
 // Feature flag for staged rollout. Keep disabled until migration + QA are complete.
 export const CONSUMPTION_BILLING_GUARD_ENABLED =
@@ -9,6 +10,12 @@ export const CONSUMPTION_BILLING_GUARD_ENABLED =
 // Post-mutation auto-escalation (Pro -> Power) is independently controlled.
 export const CONSUMPTION_AUTO_POWER_UPGRADE_ENABLED =
 	(process.env.PRIVATE_ENABLE_CONSUMPTION_AUTO_POWER_UPGRADE ?? 'false') === 'true';
+
+// Keep both checkout entry points in sync with the upgrade gate in hooks.server.
+export const PRO_AUTO_UPGRADE_NOTICE =
+	CONSUMPTION_BILLING_GUARD_ENABLED && CONSUMPTION_AUTO_POWER_UPGRADE_ENABLED
+		? `Using more than ${CONSUMPTION_BILLING_LIMITS.PRO_INCLUDED_CREDITS.toLocaleString('en-US')} credits in one billing cycle automatically upgrades Pro to Power. The prorated difference is charged immediately.`
+		: null;
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 

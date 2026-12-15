@@ -397,7 +397,9 @@ function durableReadFeedbackFor(
 		result = {
 			...result,
 			request_expectation: argumentsValue.request_expectation,
-			...(argumentsValue.receipt_only === true ? { receipt_only: true } : {})
+			...(typeof argumentsValue.receipt_only === 'boolean'
+				? { receipt_only: argumentsValue.receipt_only }
+				: {})
 		};
 	}
 	return {
@@ -534,6 +536,60 @@ function providerReadRound(
 }
 
 describe('AgenticChatTurnProviderAdapter', () => {
+	it('grounds the final record link against the successful read before emitting any answer text', async () => {
+		const projectId = 'd9000000-0000-4000-8000-000000000001';
+		const wrong = 'd9000000-0000-4000-8000-000000000003';
+		const documentId = 'd3000000-0000-4000-8000-000000000003';
+		const client = clientWithRounds([
+			providerReadRound('read-brief', { project_id: projectId }),
+			[
+				{ type: 'text', content: '[Marketing brief](/projects/' + wrong },
+				{ type: 'text', content: '/documents/' + documentId + ')' },
+				{ type: 'done', finishedReason: 'stop' }
+			]
+		]);
+		const invocation = await new AgenticChatTurnProviderAdapter({
+			client,
+			capacity: new AgenticChatProviderCapacity({ configured: true, concurrency: 1 })
+		}).prepare({
+			executionInput: executionInputWithReadSurface(),
+			processingToken: PROCESSING_TOKEN,
+			signal: new AbortController().signal
+		});
+		try {
+			await collect(invocation.stream());
+			const steps = await collect(
+				invocation.continueWithToolResults!({
+					round: 2,
+					results: [
+						durableReadFeedback(
+							'read-brief',
+							{ project_id: projectId },
+							{
+								documents: [
+									{
+										id: documentId,
+										title: 'Cedar House Marketing Brief',
+										project_id: projectId
+									}
+								]
+							}
+						)
+					]
+				})
+			);
+			expect(
+				steps.filter((step) => step.type === 'text_delta').map((step) => step.text)
+			).toEqual([
+				'[Marketing brief](/projects/' + projectId + '/documents/' + documentId + ')'
+			]);
+			expect(steps.at(-1)).toMatchObject({ type: 'finish', finishedReason: 'stop' });
+			expect(client.stream).toHaveBeenCalledTimes(2);
+		} finally {
+			invocation.release();
+		}
+	});
+
 	it('aborts the opening request when the consumer abandons the context-selection step', async () => {
 		const parent = new AbortController();
 		const closed = vi.fn();
@@ -7450,7 +7506,7 @@ describe('SHA-bound mutation batch approval', () => {
 	function reviewerApproval(
 		sha: string,
 		expectation = requestChecklist(),
-		receiptOnly = false
+		receiptOnly?: boolean
 	): AgenticChatTurnProviderClientEventV1[] {
 		return [
 			{
@@ -7466,7 +7522,7 @@ describe('SHA-bound mutation batch approval', () => {
 								reason: 'The user asked for exactly these four tasks.',
 								batch_sha256: sha,
 								reference_candidates: [],
-								...(receiptOnly ? { receipt_only: true } : {}),
+								...(receiptOnly !== undefined ? { receipt_only: receiptOnly } : {}),
 								request_expectation: expectation
 							})
 						}
@@ -9008,7 +9064,7 @@ describe('SHA-bound mutation batch approval', () => {
 	function approvingReviewer(
 		mismatchOnCall?: number,
 		expectation = requestChecklist(),
-		receiptOnly = false
+		receiptOnly?: boolean
 	) {
 		let count = 0;
 		return {
@@ -9019,7 +9075,7 @@ describe('SHA-bound mutation batch approval', () => {
 				const events = reviewerApproval(
 					reviewCall === mismatchOnCall ? 'f'.repeat(64) : sha,
 					expectation,
-					reviewCall === 1 && receiptOnly
+					reviewCall === 1 ? receiptOnly : undefined
 				);
 				(events[0] as { toolCall: Array<{ id: string }> }).toolCall[0]!.id =
 					`stage-review-${reviewCall}`;
@@ -9720,6 +9776,51 @@ describe('SHA-bound mutation batch approval', () => {
 			expect(final.at(-1)).toMatchObject({ type: 'finish', finishedReason: 'stop' });
 			expect(reviewer.stream).toHaveBeenCalledTimes(2);
 			expect(capacity.getSnapshot()).toMatchObject({ activeRequests: 0 });
+		}
+	);
+	it.each([true, false])(
+		'keeps the answer above the confirmed writes on an incomplete mixed save (prior read %s)',
+		async (priorRead) => {
+			const answer =
+				'The register counts loans. It cannot tell us how many distinct readers borrowed the book.';
+			const prose: AgenticChatTurnProviderClientEventV1[] = [
+				{ type: 'text', content: answer },
+				{ type: 'done', finishedReason: 'stop' }
+			];
+			const client = clientWithRounds([
+				...(priorRead ? [firstRead()] : []),
+				proposedBatchRound(),
+				prose,
+				prose
+			]);
+			const invocation = await batchProvider(
+				client,
+				approvingReviewer(undefined, requestChecklist(true), priorRead ? undefined : false)
+			);
+			const review = priorRead
+				? await readThenReview(invocation)
+				: await collect(invocation.stream());
+			const creates = await collect(
+				invocation.continueWithToolResults!({
+					round: priorRead ? 3 : 2,
+					results: [approvalFeedback(review)]
+				})
+			);
+			const final = await collect(
+				invocation.continueWithToolResults!({
+					round: priorRead ? 4 : 3,
+					results: successfulWrites(creates)
+				})
+			);
+			const text = final
+				.filter((step) => step.type === 'text_delta')
+				.map((step) => step.text)
+				.join('');
+			expect(text.startsWith(answer + '\n\n')).toBe(true);
+			expect(text.split(answer)).toHaveLength(2);
+			expect(text).toContain('Created task');
+			expect(text).not.toContain('Some requested work is still unfinished');
+			expect(final.at(-1)).toMatchObject({ finishedReason: 'mutation_unfulfilled' });
 		}
 	);
 	it('names an omitted dependency after one unsuccessful completion repair', async () => {

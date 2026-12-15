@@ -23,6 +23,7 @@ it('searches the complete guide index and FAQ answers, then restores the startin
 	expect(screen.getByRole('status')).toHaveTextContent('No results');
 	await fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
 	expect(field).toHaveValue('');
+	expect(field).toHaveFocus();
 	expect(screen.getByRole('link', { name: /Getting Started/ })).toHaveAttribute(
 		'href',
 		'/docs/getting-started'

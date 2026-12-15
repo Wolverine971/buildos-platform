@@ -347,16 +347,19 @@ describe('checkout and automatic tier changes', () => {
 		successUrl: 'https://build-os.com/today',
 		cancelUrl: 'https://build-os.com/pricing'
 	};
-	it('rejects checkout when the user already has an active subscription', async () => {
-		const db = database();
-		db.tables.customer_subscriptions![0]!.status = 'active';
-		await expect(new StripeService(db.client).createCheckoutSession(checkout)).rejects.toThrow(
-			'active subscription'
-		);
-		expect(mocks.checkout.sessions.create).not.toHaveBeenCalled();
-	});
+	it.each(['active', 'trialing', 'past_due'])(
+		'rejects a second checkout for a %s subscription',
+		async (status) => {
+			const db = database();
+			db.tables.customer_subscriptions![0]!.status = status;
+			await expect(
+				new StripeService(db.client).createCheckoutSession(checkout)
+			).rejects.toThrow(status === 'past_due' ? 'payment method' : 'active subscription');
+			expect(mocks.checkout.sessions.create).not.toHaveBeenCalled();
+		}
+	);
 	it('keeps the checkout owner authoritative over optional metadata', async () => {
-		const db = database();
+		const db = database({ customer_subscriptions: [] });
 		await new StripeService(db.client).createCheckoutSession({
 			...checkout,
 			metadata: { user_id: 'other-user' }

@@ -1794,6 +1794,33 @@ describe('list_calendar_events model rows', () => {
 		expect(payload.pagination.continuation).toContain('time_min=');
 	});
 
+	it('keeps Google events marked free distinct from blocking all-day and timed events', () => {
+		const day = googleItem({
+			id: 'free-day',
+			title: 'Reminder',
+			start: { date: '2026-09-14' },
+			end: { date: '2026-09-15' }
+		});
+		const timed = googleItem({
+			id: 'free-hour',
+			title: 'Optional',
+			start: { dateTime: '2026-09-14T14:00:00-04:00' },
+			end: { dateTime: '2026-09-14T15:00:00-04:00' }
+		});
+		const rows = modelPayload(
+			listResult([
+				{ ...day, event: { ...day.event, transparency: 'transparent' } },
+				{ ...timed, event: { ...timed.event, transparency: 'transparent' } },
+				{ ...day, event: { ...day.event, transparency: 'opaque' } },
+				timed
+			])
+		).events;
+		expect(rows[0][6]).toMatchObject({ all_day: true, busy: false });
+		expect(rows[1][6]).toMatchObject({ busy: false });
+		expect(rows[2][6]).not.toHaveProperty('busy');
+		expect(rows[3][6]).not.toHaveProperty('busy');
+	});
+
 	it('renders local times, all-day spans, addressable ids and the calendar legend', () => {
 		const merged = [
 			googleItem({

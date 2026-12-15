@@ -96,8 +96,8 @@ Given a thesis, target reader, and content type:
 1. **Source the inquiry first.** If the founder hasn't done the upstream work, extract the lived material, contradiction, or hard-won opinion this piece will explore. → `nonfiction-writing-from-lived-conviction`
 2. **Generate 5+ lenses.** Stratify by tier. Default to Tier 3 or Tier 4. Reject Tier 1 unless a non-obvious proof is attached.
 3. **Write the last line.** "The last dab" — so memorable a stranger would text it to a friend. For looping content, write the first line at the same time and test continuity.
-4. **Outline beats.** Discrete beats, not paragraphs. Between every two beats, insert `but` or `therefore`. Reject `and then`. Map the intensity curve: open at ~70/100, hit ~90 within the first 1–2 minutes (or first 200 words), release to ~30, re-peak every 2–5 minutes (or every 400–600 words).
-5. **Restack the W's.** What + why first. Who + how second. Where + when last.
+4. **Outline beats.** Discrete beats, not paragraphs. Use `but` for supported contrasts and `therefore` only for documented causes. Leave independent events unlinked. Map the intensity curve: open at ~70/100, hit ~90 within the first 1–2 minutes (or first 200 words), release to ~30, re-peak every 2–5 minutes (or every 400–600 words).
+5. **Restack the W's.** What + why first. Introduce the host only after both. Who + how second. Where + when last.
 6. **Stack rebuys.** For each peak-and-release, open a new loop within 30 seconds (video) or one paragraph (blog). Aim for 3–4 closed-loop cycles across the piece.
 7. **Name the one reader.** The founder writes to that one person, by name, in their head. Reread as if texting them.
 8. **Run the ladder check.** State the question implanted at the 5-second mark (or first paragraph). State what the viewer is anticipating mid-piece. Verify the validation is non-obvious.
@@ -138,7 +138,7 @@ Return a structured piece bundle:
 - **Lens** — chosen tier, why category-of-one for this founder, 3–4 alternates considered
 - **Last line** — written first, memorability test passed
 - **First line** — paired with the visual / image / scene / number / quote
-- **Beat outline** — discrete beats, every transition tagged `but` or `therefore`
+- **Beat outline** — discrete beats, tag supported contrasts and causes with `but` or `therefore`
 - **Intensity curve** — opening ≥70/100; first peak within 1–2 min or 200 words; re-peaks every 2–5 min or 400–600 words
 - **W-stack** — what + why → who + how → where + when sequence in opening
 - **Rebuy map** — each closed loop paired with the next loop opening
@@ -155,6 +155,9 @@ Return a structured piece bundle:
 For audit-mode runs, replace the first set with a **diagnostic report**: the first failed rung, the corresponding craft-move fix, and the rewrite plan.
 
 ## Policy
+
+- **For a draft, name the first broken step.** Map the beats. Open with what changed and why it matters. Introduce the host only after both.
+- **Keep factual stories separate.** Never merge people, events or actions. Ask before linking stories. Preserve stated limits. Never invent motives, causes, chronology, names, dates, numbers or wider impacts for tension. A beat needs evidence too. End on the last supported detail or a question.
 
 - **No `and then` connectors between beats.** Reject any outline where every transition is additive.
 - **No bell-curve intros.** Pieces opening below ~70/100 intensity (scene-setting, throat-clearing, "for years I've wondered…") fail by default.
@@ -197,7 +200,7 @@ Curiosity dopamine fires on **the question**, not the answer. Anticipation dopam
 
 Run these as ordered passes when constructing or rewriting a piece.
 
-1. **Dance — alternate context and conflict using "but / therefore," never "and then."** Outline the piece as discrete beats. Between every two beats, force the insertion of `but` or `therefore` as a connector. Reject `and then`. Aim for 3–4 conflict loops in the first 30 seconds of short-form, 2–3 in the lede of a blog post. (Stone & Parker via Kallaway.)
+1. **Dance — alternate context and conflict using "but / therefore," never "and then."** Outline the piece as discrete beats. Use these connectors only for contrasts or causes the source establishes. Reject `and then`. Aim for 3–4 conflict loops in the first 30 seconds of short-form, 2–3 in the lede of a blog post. (Stone & Parker via Kallaway.)
 2. **Rhythm — vary sentence length so the script sings.** Render the draft one sentence per line. Inspect the right-hand edge: a straight edge is dead rhythm. A jagged edge confirms varied rhythm. Mix short, medium, and one long crescendo sentence per major section. Read aloud (TTS) to surface monotony. (Gary Provost via Kallaway.)
 3. **Tone — write to one named close friend, not "to camera."** Ask the founder to name the one person they're writing to. Persist the named reader across drafts. Reject broadcast phrasings (`In this article we will explore…`) and rewrite as direct address (`You probably know the feeling…`). (Steve Jobs / Casey Neistat / Emma Chamberlain via Kallaway.)
 4. **Direction — write the last line first.** Force the ending before the body. Evaluate it against a memorability bar: would a stranger text this to a friend? For looping content, test whether the last line + first line read as a continuous loop. Treat last-line-first as a hard gate, not a polish step. (Christopher Nolan via Kallaway.)

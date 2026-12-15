@@ -12,6 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { previewGatewayDocumentUpdate } from '@buildos/shared-agent-ops/gateway/op-execution-gateway';
 import { hasDocumentEdits } from '@buildos/shared-agent-ops/ontology/document-edits';
 import type { MutationBatch, ToolValidationIssue } from '@buildos/agentic-chat-runtime/loop';
+import { dropEmptyProps, dropRoutingOnlyContentSource } from '../mutations/argument-normalizers';
 import { completedProviderCallToChatToolCall } from './feedback';
 import type { CompletedProviderToolCall } from './stream-tool-calls';
 import {
@@ -273,7 +274,10 @@ export async function previewDocumentEditCalls(
 	const targets = calls.flatMap((call) => {
 		if (call.name !== 'update_onto_document') return [];
 		const args = domainArguments(call);
-		return args && changesDocumentBody(args) ? [{ call, args }] : [];
+		if (!args || !changesDocumentBody(args)) return [];
+		dropRoutingOnlyContentSource(args);
+		dropEmptyProps(args);
+		return [{ call, args }];
 	});
 	const chains = new Map<string, typeof targets>();
 	for (const target of targets) {

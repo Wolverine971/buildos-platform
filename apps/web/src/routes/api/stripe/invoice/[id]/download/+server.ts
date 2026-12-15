@@ -33,38 +33,12 @@ export const GET: RequestHandler = async ({ params, locals: { safeGetSession, su
 			return ApiResponse.success({ url: invoice.invoice_pdf });
 		}
 
-		// Otherwise, fetch from Stripe
-		const stripe = StripeService.getClient();
-
-		const stripeInvoice = await stripe.invoices.retrieve(invoiceId);
-
-		if (!stripeInvoice.invoice_pdf) {
-			// Finalize the invoice if it's still a draft
-			if (stripeInvoice.status === 'draft') {
-				await stripe.invoices.finalizeInvoice(invoiceId);
-				const finalizedInvoice = await stripe.invoices.retrieve(invoiceId);
-
-				// Update our database with the PDF URL
-				if (finalizedInvoice.invoice_pdf) {
-					await supabase
-						.from('invoices')
-						.update({ invoice_pdf: finalizedInvoice.invoice_pdf })
-						.eq('stripe_invoice_id', invoiceId);
-				}
-
-				return ApiResponse.success({ url: finalizedInvoice.invoice_pdf });
-			}
-
-			return ApiResponse.badRequest('PDF not available for this invoice');
+		// Downloading a PDF must never finalize a draft or otherwise change the invoice.
+		const { invoice_pdf } = await StripeService.getClient().invoices.retrieve(invoiceId);
+		if (!invoice_pdf) {
+			return ApiResponse.badRequest('The PDF is not available for this invoice yet.');
 		}
-
-		// Update our database with the PDF URL
-		await supabase
-			.from('invoices')
-			.update({ invoice_pdf: stripeInvoice.invoice_pdf })
-			.eq('stripe_invoice_id', invoiceId);
-
-		return ApiResponse.success({ url: stripeInvoice.invoice_pdf });
+		return ApiResponse.success({ url: invoice_pdf });
 	} catch (error) {
 		console.error('Error retrieving invoice:', error);
 		return ApiResponse.internalError(error, 'Failed to retrieve invoice');

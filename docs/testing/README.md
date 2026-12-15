@@ -2,7 +2,7 @@
 
 # BuildOS testing
 
-- **Last updated:** 2026-11-25
+- **Last updated:** 2026-12-14
 - **Status:** Active
 - **Scope:** Free local/CI gates, separately approved live validation, and test selection
 
@@ -14,6 +14,10 @@ For concrete keep/remove/rewrite decisions, see
 [the November test value audit](../archive/docs/testing/TEST_VALUE_AUDIT_2026-11-17.md). The
 [chat failure scenario index](./AGENTIC_CHAT_FAILURE_SCENARIOS.md) maps failure cases to their
 owning tests without treating test names as executable coverage.
+
+For the December writer investigation and paired Cedar House evaluations, start with the
+[agentic chat review handoff](chat-review-2026-12-14/README.md). It includes saved synthetic
+replies, scorecards, independent checks and a read-only verifier.
 
 A test that needs a signed-in user signs in as the one test account; see
 [test accounts](./TEST_ACCOUNTS.md).

@@ -223,16 +223,20 @@ export class StripeService {
 	async createCheckoutSession(options: CreateCheckoutSessionOptions): Promise<string> {
 		const stripe = StripeService.getClient();
 
-		// Check for existing active subscription
+		// Past-due subscriptions are recovered through the portal, not a second purchase.
 		const { data: existingSub, error: existingSubError } = await this.supabase
 			.from('customer_subscriptions')
 			.select('id, status')
 			.eq('user_id', options.userId)
-			.in('status', ['active', 'trialing'])
+			.in('status', ['active', 'trialing', 'past_due'])
+			.limit(1)
 			.maybeSingle();
 		throwOnWriteError(existingSubError, 'Failed to check existing subscription');
 
 		if (existingSub) {
+			if (existingSub.status === 'past_due') {
+				throw new Error('Update your payment method in Billing settings.');
+			}
 			throw new Error('You already have an active subscription');
 		}
 

@@ -71,8 +71,6 @@
 	 */
 	let seenIds = new Set<string>(seed.entries.map((entry) => entry.id));
 
-	let sentinel = $state<HTMLElement | null>(null);
-
 	const LANE_STYLES: Record<ActivityLane, { dot: string; chip: string; icon: string }> = {
 		ping: {
 			dot: 'bg-accent',
@@ -280,15 +278,25 @@
 			if (!response.ok || !json?.success)
 				throw new Error(json?.error ?? 'Failed to load activity');
 			const page: ActivityTimelinePage = json.data;
-			const fresh = page.entries.filter((entry) => !seenIds.has(entry.id));
-			for (const entry of fresh) seenIds.add(entry.id);
+			const fresh = page.entries.filter((entry) => {
+				if (seenIds.has(entry.id)) return false;
+				seenIds.add(entry.id);
+				return true;
+			});
 			entries = [...entries, ...fresh];
-			degraded = page.degraded;
+			// An older page can't fill a gap left by a source that failed earlier.
+			degraded = [...new Set([...degraded, ...page.degraded])];
 
 			// Stop an inclusive cursor that no longer advances the list.
-			const stalled = fresh.length === 0 && page.nextCursor === before;
+			if (
+				page.hasMore &&
+				(!page.nextCursor || (fresh.length === 0 && page.nextCursor === before))
+			) {
+				loadError = 'Could not load more activity.';
+				return;
+			}
 			cursor = page.nextCursor;
-			hasMore = page.hasMore && !!cursor && !stalled;
+			hasMore = page.hasMore;
 		} catch (error) {
 			if (request.signal.aborted) return;
 			console.error('[Activity] Failed to load activity', error);
@@ -308,6 +316,10 @@
 	function selectLane(lane: LaneFilter) {
 		if (lane === activeLane) return;
 		activeLane = lane;
+		refreshLane();
+	}
+
+	function refreshLane() {
 		entries = [];
 		seenIds = new Set();
 		cursor = null;
@@ -317,9 +329,15 @@
 		void requestPage(null);
 	}
 
-	$effect(() => {
-		const target = sentinel;
-		if (!target || loading || loadError || !hasMore || !cursor) return;
+	function observeMore(target: HTMLElement) {
+		if (
+			loading ||
+			loadError ||
+			!hasMore ||
+			!cursor ||
+			typeof IntersectionObserver === 'undefined'
+		)
+			return;
 
 		const observer = new IntersectionObserver(
 			(observed) => {
@@ -330,7 +348,7 @@
 		);
 		observer.observe(target);
 		return () => observer.disconnect();
-	});
+	}
 </script>
 
 <svelte:head>
@@ -398,14 +416,20 @@
 
 		{#if degraded.length > 0}
 			<div
-				class="mt-4 rounded-lg border border-warning/30 bg-warning/10 px-4 py-2.5 text-xs text-foreground"
+				class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning/10 px-4 py-2 text-sm text-foreground"
 			>
-				Some activity could not be loaded ({degraded.join(', ')}). The rest of the timeline
-				is complete.
+				<p role="status">Some activity could not be loaded ({degraded.join(', ')}).</p>
+				<button
+					type="button"
+					onclick={refreshLane}
+					disabled={loading}
+					class="min-h-11 rounded-md px-2 font-medium underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+					>Refresh activity</button
+				>
 			</div>
 		{/if}
 
-		{#if entries.length === 0 && !loading && !loadError}
+		{#if entries.length === 0 && !loading && !loadError && !hasMore && !degraded.length}
 			<div
 				class="mt-6 flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-14 text-center shadow-ink"
 			>
@@ -635,7 +659,7 @@
 		{/each}
 
 		<!-- Infinite-scroll sentinel + terminal states -->
-		<div bind:this={sentinel} class="py-8 text-center">
+		<div {@attach observeMore} class="py-8 text-center">
 			{#if loading}
 				<span
 					class="inline-flex items-center gap-2 text-sm text-muted-foreground"
@@ -667,7 +691,7 @@
 				>
 					Load more
 				</button>
-			{:else if entries.length > 0}
+			{:else if entries.length > 0 && !degraded.length}
 				<span class="text-xs text-muted-foreground">That's the whole timeline.</span>
 			{/if}
 		</div>

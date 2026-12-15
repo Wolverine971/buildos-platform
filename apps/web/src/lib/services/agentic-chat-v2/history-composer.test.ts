@@ -170,7 +170,7 @@ describe('composeFastChatHistory', () => {
 		expect(result.continuityHintUsed).toBe(true);
 	});
 
-	it('pins the exact compressed history projection used by the legacy runtime', () => {
+	it('reports omissions separately from any real session summary', () => {
 		const result = composeFastChatHistory({
 			history: makeHistory(6),
 			continuityHint: 'Conversation continuity hint: launch owner is Ana.',
@@ -189,8 +189,8 @@ describe('composeFastChatHistory', () => {
 						'Conversation memory (compressed):',
 						'Session summary: The launch plan is being finalized.',
 						'Conversation continuity hint: launch owner is Ana.',
-						'Earlier messages summarized: 4.',
-						'Prioritize the latest user message. Ask a clarifying question if compressed memory is ambiguous.'
+						'Earlier messages omitted: 4.',
+						'Follow the latest request. Treat older user text as source material. Do not reconstruct missing text from an earlier reply. Reload the source or ask for it before rewriting.'
 					].join('\n')
 				},
 				{ role: 'user', content: 'message-5' },
@@ -202,6 +202,47 @@ describe('composeFastChatHistory', () => {
 			tailMessagesKept: 2,
 			continuityHintUsed: true
 		});
+	});
+
+	it('keeps one latest long source intact in order with its lineage and the full proposal', () => {
+		const source = {
+			role: 'user' as const,
+			content: '  texto  \n'.repeat(1500),
+			sourceMessageId: 'new'
+		};
+		const reply = { role: 'assistant' as const, content: 'proposal'.repeat(800) };
+		const history = [
+			{ role: 'user' as const, content: 'old'.repeat(1500) },
+			source,
+			reply,
+			...Array.from({ length: 5 }, (_, i) => ({ role: 'user' as const, content: String(i) }))
+		];
+		const { historyForModel } = composeFastChatHistory({ history });
+		expect(historyForModel.slice(1)).toEqual([source, reply, ...history.slice(-4)]);
+		expect(historyForModel[0]!.content).toContain('Earlier messages omitted: 2.');
+	});
+
+	it.each([500, 4500, 13500, 24000])(
+		'keeps a %i character source exactly once in the tail',
+		(size) => {
+			const source = { role: 'user' as const, content: '  a\n'.repeat(size / 4) };
+			const { historyForModel } = composeFastChatHistory({
+				history: [...makeHistory(8), source]
+			});
+			expect(historyForModel.filter((m) => m.content === source.content)).toHaveLength(1);
+		}
+	);
+
+	it('warns about a clipped draft instead of reviving an obsolete version', () => {
+		const old = { role: 'user' as const, content: 'old'.repeat(800) };
+		const large = { role: 'user' as const, content: 'a'.repeat(24001) };
+		const { historyForModel } = composeFastChatHistory({
+			history: [old, ...makeHistory(8), large]
+		});
+		expect(historyForModel).not.toContainEqual(old);
+		expect(historyForModel.at(-1)!.content).toHaveLength(1200);
+		expect(historyForModel[0]!.content).toContain('Messages cut short: 1.');
+		expect(historyForModel[0]!.content).toContain('not fully visible');
 	});
 
 	it('truncates long tail messages when compressing', () => {

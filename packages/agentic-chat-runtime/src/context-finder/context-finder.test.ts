@@ -123,6 +123,36 @@ describe('packets', () => {
 		expect(String(project().documents[0]!.content).slice(funding.start)).toMatch(/^## Funding/);
 	});
 
+	it("shows a record's day in the user's zone, and the stored day without one", () => {
+		// Due 23:59 on September 30 in New York: stored as October 1 in UTC.
+		const late: ContextFinderProjectV1 = {
+			...project(),
+			tasks: [
+				{
+					id: TASK,
+					title: 'Kitchen inspection',
+					state_key: 'todo',
+					due_at: '2026-10-01T03:59:59+00:00'
+				}
+			],
+			milestones: [{ id: DONE, title: 'Walkthrough', due_at: '2026-10-01' }]
+		};
+		const days = (timeZone?: string | null) => {
+			const entities = buildContextFinderEntities(late, { timeZone });
+			const task = entities.find((entity) => entity.kind === 'task')!;
+			return {
+				due: task.packet.due,
+				ranked: task.fullText,
+				milestone: entities.find((entity) => entity.kind === 'milestone')!.packet.date
+			};
+		};
+		expect(days('America/New_York')).toMatchObject({ due: '2026-09-30', milestone: '2026-10-01' });
+		expect(days('America/New_York').ranked).toContain('2026-09-30');
+		expect(days('Asia/Tokyo').due).toBe('2026-10-01');
+		for (const zone of [undefined, null, 'Mars/Olympus_Mons'])
+			expect(days(zone).due).toBe('2026-10-01');
+	});
+
 	it('builds eval-compatible refs and drops an H1 that repeats the title', () => {
 		const entities = buildContextFinderEntities(project());
 		expect(entities.map((e) => e.ref)).toEqual(['d0', 'd1', 'd2', 't0', 't1']);

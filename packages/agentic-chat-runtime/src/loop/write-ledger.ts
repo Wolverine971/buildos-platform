@@ -38,6 +38,10 @@ export type WriteLedgerEntry = {
 	/** Destination name attested by a scoped create receipt. */
 	createdInProject?: string;
 	dueDateDisplay?: string;
+	/** The saved task's due day on the user's calendar (`YYYY-MM-DD`), as the server returned it. */
+	dueDate?: string;
+	/** Fields the server reports it changed on an update, including ones it kept in step itself. */
+	savedFieldChanges?: string[];
 	stateKey?: string;
 	typeKey?: string;
 	parentId?: string;
@@ -83,9 +87,9 @@ export const TABLE_WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([
 function resolveEntityKind(toolName: string): string | null {
 	if (TABLE_WRITE_TOOL_NAMES.has(toolName)) return 'document';
 	if (toolName === 'move_onto_task') return 'task';
-	if (toolName === 'move_document_in_tree' || toolName === 'create_task_document') {
-		return 'document';
-	}
+	if (toolName === 'move_document_in_tree') return 'document';
+	if (toolName === 'create_task_document') return 'relationship';
+	if (toolName === 'record_knowledge') return 'knowledge';
 	if (toolName.includes('calendar_event')) return 'event';
 	if (toolName === 'set_project_calendar') return 'calendar';
 	if (toolName === 'link_onto_entities' || toolName === 'unlink_onto_edge') {
@@ -103,6 +107,8 @@ function resolveEntityKind(toolName: string): string | null {
 }
 
 function resolveAction(toolName: string): string | null {
+	if (toolName === 'create_task_document') return 'link';
+	if (toolName === 'record_knowledge') return 'set';
 	for (const action of [
 		'create',
 		'update',
@@ -146,6 +152,7 @@ const NON_EFFECT_ARGUMENTS = new Set([
 	'_archive_review',
 	'archive_mode',
 	'update_strategy',
+	'content_source',
 	'merge_instructions',
 	'allow_large_deletion',
 	'confirm',
@@ -476,6 +483,19 @@ function extractParentIdFromMove(args: ParsedArgs, result: ParsedArgs | null): s
 	return readString(args.new_parent_id) ?? readString(args.parent_id);
 }
 
+const CIVIL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Field names from an update receipt's `field_changes` (`[{ field, before, after }]`). */
+function readSavedFieldChanges(result: ParsedArgs | null): string[] {
+	if (!Array.isArray(result?.field_changes)) return [];
+	const fields: string[] = [];
+	for (const change of result.field_changes.slice(0, 40)) {
+		const field = readString(extractResultObject(change)?.field);
+		if (field && !fields.includes(field)) fields.push(field);
+	}
+	return fields;
+}
+
 function buildEntryFromExecution(execution: FastToolExecution): WriteLedgerEntry | null {
 	const toolName = execution.toolCall.function?.name?.trim() ?? '';
 	if (!isWriteLedgerToolExecution(execution)) return null;
@@ -509,9 +529,22 @@ function buildEntryFromExecution(execution: FastToolExecution): WriteLedgerEntry
 	if (action) entry.action = action;
 	if (entityKind) entry.entityKind = entityKind;
 	if (execution.toolCall.id) entry.effectId = execution.toolCall.id;
-	const changedFields = getWriteLedgerChangedFields(toolName, args);
+	// The task adapter attaches an existing document. Use both endpoints
+	// and the actual relation, so a link to a different task cannot pay this one.
+	const effectArgs =
+		toolName === 'create_task_document'
+			? {
+					...args,
+					src_kind: 'task',
+					src_id: args.task_id,
+					dst_kind: 'document',
+					dst_id: args.document_id,
+					rel: 'task_has_document'
+				}
+			: args;
+	const changedFields = getWriteLedgerChangedFields(toolName, effectArgs);
 	if (changedFields.length > 0) entry.changedFields = changedFields;
-	const changedValues = extractChangedValues(toolName, args, succeeded ? result : null);
+	const changedValues = extractChangedValues(toolName, effectArgs, succeeded ? result : null);
 	if (Object.keys(changedValues).length > 0) entry.changedValues = changedValues;
 	// A create has no durable target until the result supplies it; argument IDs
 	// name its project/parent (or an untrusted proposed ID), never the saved entity.
@@ -534,15 +567,22 @@ function buildEntryFromExecution(execution: FastToolExecution): WriteLedgerEntry
 			readString(args.name) ??
 			readString(project?.name);
 		if (title) entry.title = title;
-		// Where it landed, so a receipt can say "in <project>" (a project is its own home).
-		const saved =
-			action === 'create' && (entityKind === 'task' || entityKind === 'document')
+		// The saved record names its project on every write, not only a create, so a
+		// receipt can link an updated record the call addressed by id alone.
+		const record =
+			entityKind === 'task' || entityKind === 'document'
 				? extractResultObject(result?.[entityKind])
 				: null;
+		// Where it landed, so a receipt can say "in <project>" (a project is its own home).
+		const saved = action === 'create' ? record : null;
 		const projectId =
 			entityKind === 'project'
 				? undefined
-				: (readString(saved?.project_id) ?? readString(args.project_id));
+				: (readString(record?.project_id) ?? readString(args.project_id));
+		const dueDate = entityKind === 'task' ? readString(record?.due_date) : undefined;
+		if (dueDate && CIVIL_DATE.test(dueDate)) entry.dueDate = dueDate;
+		const savedFieldChanges = readSavedFieldChanges(result);
+		if (savedFieldChanges.length > 0) entry.savedFieldChanges = savedFieldChanges;
 		if (saved && readString(saved.project_id) && readString(saved.project_name)) {
 			entry.createdInProject = readString(saved.project_name);
 			if (readString(saved.due_date_display))

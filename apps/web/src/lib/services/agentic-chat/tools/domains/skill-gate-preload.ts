@@ -153,6 +153,8 @@ const WORKER_PRELOAD_JUDGMENT_MAX_CHARS = 1_800;
 const WORKER_PRELOAD_TRUNCATION_MARKER = '[Playbook truncated for prompt budget.]';
 
 type SkillPreloadOptions = {
+	/** The worker admits craft playbooks from a structured launch only. */
+	productivityOnly?: boolean;
 	alreadyLoadedSkillIds?: string[];
 	/** Keep false for runtimes that can consume a preload but cannot execute skill_load. */
 	allowFollowupSkillLoad?: boolean;
@@ -195,6 +197,11 @@ export function resolveSkillGatePreloadDecision(
 	const topCandidate = candidates[0]?.trim();
 	if (!topCandidate) {
 		return { preload: null };
+	}
+	if (options.productivityOnly) {
+		return resolveSkillPreload(topCandidate, [], 'domain_sensing', options, {
+			explicitAsk: false
+		});
 	}
 	// Generic email capture/newsletter language is not an outreach commission.
 	return resolveSkillPreload(topCandidate, candidates.slice(1), 'domain_sensing', options, {

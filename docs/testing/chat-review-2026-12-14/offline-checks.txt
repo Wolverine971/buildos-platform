@@ -1,0 +1,220 @@
+Saved offline check excerpts
+
+Reported by the original local runs. Selections overlap. Only test names, counts,
+prompt measurements, diagnostics totals and preflight summaries are retained.
+The failures below include reproductions taken BEFORE fixes. See verification.md.
+
+## Writer pass · December 12
+
+[webcheck]
+✓ src/lib/services/agentic-chat-lite/prompt/build-lite-prompt.test.ts (82 tests) 83ms
+PROMPT BUDGET system_prompt=12780 payload=107776 payload_tokens=26944 tool_tokens=23735 largest=926
+✓ src/lib/services/agentic-chat-lite/prompt/prompt-size-budget.test.ts (2 tests) 12ms
+✓ src/lib/services/agentic-chat/tools/domains/skill-gate-preload.test.ts (56 tests) 34ms
+✓ src/routes/api/agent/v2/prewarm/server.test.ts (11 tests) 39ms
+✓ src/lib/services/agentic-chat-v2/history-composer.test.ts (17 tests) 5ms
+✓ src/lib/services/agentic-chat/tools/skills/skill-load.test.ts (22 tests) 17ms
+✓ src/lib/services/agentic-chat-v2/prepared-prompt-cache.test.ts (12 tests) 21ms
+✓ src/lib/services/agentic-chat-v2/prepared-prompt-history.test.ts (11 tests) 3ms
+✓ src/lib/services/agentic-chat-v2/shared-document-edit-card-history.test.ts (8 tests) 4ms
+✓ src/lib/services/agentic-chat-v2/worker-turn-preparation.test.ts (75 tests) 461ms
+Test Files  10 passed (10)
+Tests  296 passed (296)
+
+[rtcheck]
+Test Files  5 passed (5)
+Tests  168 passed (168)
+
+[finalWorker]
+Test Files  7 passed (7)
+Tests  272 passed (272)
+
+[adjruntime]
+Test Files  3 passed (3)
+Tests  55 passed (55)
+
+[adjworker]
+Test Files  2 passed (2)
+Tests  72 passed (72)
+
+[end-types]
+apps/worker 12 files 0 diagnostics
+apps/web 12 files 0 diagnostics
+
+[reproduce]
+✓ src/lib/services/agentic-chat-v2/worker-turn-preparation.test.ts (75 tests | 74 skipped) 136ms
+Test Files  1 passed (1)
+Tests  1 passed | 74 skipped (75)
+Test Files  1 passed (1)
+Tests  1 passed | 45 skipped (46)
+│ (index) │ id         │ selection  │ available │ kept │ chars │ source    │
+│ 0       │ 'launch'   │ 'skipped'  │ 4         │ 4    │ 17154 │ undefined │
+│ 1       │ 'memory'   │ 'selected' │ 71        │ 1    │ 22533 │ true      │
+│ 2       │ 'facts'    │ 'selected' │ 83        │ 1    │ 15037 │ undefined │
+│ 3       │ 'save'     │ 'selected' │ 83        │ 10   │ 21881 │ undefined │
+│ 4       │ 'language' │ 'selected' │ 71        │ 1    │ 19403 │ undefined │
+│ 5       │ 'product'  │ 'selected' │ 71        │ 1    │ 17461 │ undefined │
+│ 6       │ 'scope'    │ 'skipped'  │ 4         │ 4    │ 10564 │ undefined │
+
+## Calendar payload · December 12
+
+[calendar-before]
+× keeps Google events marked free distinct from blocking all-day and timed events 6ms
+× strips Google event content from list_calendar_events and keeps BuildOS rows 3ms
+Test Files  2 failed (2)
+Tests  2 failed | 81 passed (83)
+
+[calendar-final]
+Test Files  2 passed (2)
+Tests  83 passed (83)
+
+## Record links · December 12
+
+[before]
+× grounds the final record link against the successful read before emitting any answer text 14ms
+Test Files  1 failed (1)
+Tests  1 failed | 165 skipped (166)
+
+[runtime]
+Test Files  2 passed (2)
+Tests  74 passed (74)
+
+[worker-last]
+Test Files  5 passed (5)
+Tests  248 passed (248)
+
+[world]
+✔ an estimate update reconciles legacy text, keeps the prerequisite and omits routing fields (233.033459ms)
+✔ append preview matches execution and preserves a prior edit (8.421209ms)
+✔ the reduced provider message carries local times, both calendar sources and the free status (96.93175ms)
+✔ unsupported tools never fall through to a remote service (0.213916ms)
+ℹ tests 4
+ℹ pass 4
+ℹ fail 0
+
+[check-built]
+apps/worker 5 files 0 diagnostics
+
+[preflight-final]
+Matched paired inputs 4501a870fa2e6c06e70a871a69dbe4a2e99605323313050d76fd03e195fbb635 gpt-5.6-luna low, 90 turns, up to 450 calls with grading
+Offline preflight complete { old: 0, new: 0 }
+
+## Document and availability · December 13
+
+[r-before]
+× keeps user access filters and reads events already in progress 4ms
+× keeps project access filters and reads events already in progress 1ms
+× explains how to keep the requested changes together before any write or review: { edits: [ { old_text: 'Original', new_text: 'Revised' } ], content: 'Updated.', update_strategy: 'append' } 2ms
+× explains how to keep the requested changes together before any write or review: { section_edits: [ { action: 'append', section: 'History', content: 'Updated.' } ], content: 'Replacement' } 0ms
+× explains how to keep the requested changes together before any write or review: { edits: [ { old_text: 'Original', new_text: 'Revised' } ], content: '' } 0ms
+× explains how to keep the requested changes together before any write or review: { edits: [ { old_text: 'Original', new_text: 'Revised' } ], update_strategy: 'append' } 1ms
+Test Files  2 failed (2)
+Tests  6 failed | 63 passed (69)
+
+[w-before]
+× asks Google only for the event fields the chat list reads 8ms
+Test Files  1 failed (1)
+Tests  1 failed | 31 skipped (32)
+
+[doc-before]
+× shows a new line without a phantom deletion and undoes to the exact ending "" 3ms
+× keeps genuine edits visible alongside a log append 1ms
+× previews appending after an unterminated line as an addition without deleting that line 4ms
+Test Files  2 failed (2)
+Tests  3 failed | 54 passed (57)
+
+[node]
+✔ an estimate update reconciles legacy text, keeps the prerequisite and omits routing fields (278.758208ms)
+✖ append preview matches execution and preserves a prior edit (1.423291ms)
+✔ the reduced provider message carries local times, both calendar sources and the free status (86.57375ms)
+✔ unsupported tools never fall through to a remote service (0.226625ms)
+✔ link audit checks spaced destinations and optional titles against exact synthetic ownership (6.438417ms)
+✔ the calendar fixture uses production slot math and respects both buffers (7.801208ms)
+ℹ tests 6
+ℹ pass 5
+ℹ fail 1
+✖ failing tests:
+✖ append preview matches execution and preserves a prior edit (1.423291ms)
+
+[r-second]
+× never claims availability for an incomplete or invalid request { time_min: undefined } 3ms
+Test Files  1 failed | 3 passed (4)
+Tests  1 failed | 166 passed (167)
+
+[size-first]
+WORKER global: opening tools=71 bytes=79477 (all passes 71/79477)
+WORKER project: opening tools=83 bytes=101516 (all passes 83/101516)
+WORKER project_create: opening tools=4 bytes=9259 (all passes 4/9259)
+× keeps the production opening-pass surfaces under budget 9ms
+Test Files  1 failed | 3 passed (4)
+Tests  1 failed | 68 passed (69)
+
+[r-verified]
+Test Files  4 passed (4)
+Tests  169 passed (169)
+
+[w-verified]
+Test Files  4 passed (4)
+Tests  214 passed (214)
+
+[doc-after]
+Test Files  2 passed (2)
+Tests  57 passed (57)
+
+[size-verified]
+WORKER global: opening tools=71 bytes=79001 (all passes 71/79001)
+WORKER project: opening tools=83 bytes=100326 (all passes 83/100326)
+WORKER project_create: opening tools=4 bytes=9259 (all passes 4/9259)
+Test Files  4 passed (4)
+Tests  69 passed (69)
+
+[cat-verified]
+Test Files  2 passed (2)
+Tests  15 passed (15)
+
+[verified/web]
+PROMPT BUDGET system_prompt=12780 payload=107826 payload_tokens=26957 tool_tokens=23748 largest=926
+✓ src/lib/services/agentic-chat-lite/prompt/prompt-size-budget.test.ts (2 tests) 12ms
+✓ src/lib/services/agentic-chat-v2/worker-turn-preparation.test.ts (76 tests | 75 skipped) 868ms
+✓ captures the isolated Cedar House catalog  866ms
+Test Files  2 passed (2)
+Tests  3 passed | 75 skipped (78)
+
+[verified/world]
+✔ an estimate update reconciles legacy text, keeps the prerequisite and omits routing fields (178.866291ms)
+✔ append preview matches execution and preserves a prior edit (9.722875ms)
+✔ the reduced provider message carries local times, both calendar sources and the free status (12.292208ms)
+✔ unsupported tools never fall through to a remote service (0.205ms)
+✔ link audit checks spaced destinations and optional titles against exact synthetic ownership (0.921333ms)
+✔ the calendar fixture uses production slot math and respects both buffers (2.224ms)
+ℹ tests 6
+ℹ pass 6
+ℹ fail 0
+
+[verified/preflight-final]
+Matched paired inputs 4501a870fa2e6c06e70a871a69dbe4a2e99605323313050d76fd03e195fbb635 gpt-5.6-luna low, 90 turns, up to 450 calls with grading
+Offline preflight complete { old: 0, new: 0 }
+
+[verified/preflight-focus]
+Matched paired inputs 4501a870fa2e6c06e70a871a69dbe4a2e99605323313050d76fd03e195fbb635 gpt-5.6-luna low, 6 revised turns, up to 45 calls with grading
+Offline preflight complete { old: 0, new: 0 }
+
+## Fresh paired replay · December 13
+
+[recheck]
+Matched paired inputs 4501a870fa2e6c06e70a871a69dbe4a2e99605323313050d76fd03e195fbb635 gpt-5.6-luna low, 90 turns, up to 450 calls with grading
+Offline preflight complete { old: 0, new: 0 }
+
+[date-test]
+Test Files  1 passed (1)
+Tests  8 passed (8)
+
+[scoring]
+✓ src/lib/services/agentic-chat-v2/worker-turn-preparation.test.ts (76 tests | 75 skipped) 316ms
+✓ captures the isolated Cedar House catalog  315ms
+Test Files  1 passed (1)
+Tests  1 passed | 75 skipped (76)
+
+[after]
+Matched paired inputs 4501a870fa2e6c06e70a871a69dbe4a2e99605323313050d76fd03e195fbb635 gpt-5.6-luna low, 90 turns, up to 450 calls with grading
+Offline preflight complete { old: 0, new: 0 }

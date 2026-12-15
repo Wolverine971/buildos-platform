@@ -5,11 +5,13 @@ const mocks = vi.hoisted(() => ({
 	checkout: vi.fn(),
 	portal: vi.fn(),
 	admin: vi.fn(),
+	invoices: { retrieve: vi.fn(), finalizeInvoice: vi.fn() },
 	enabled: true
 }));
 vi.mock('$lib/services/stripe-service', () => ({
 	StripeService: class {
 		static isEnabled = () => mocks.enabled;
+		static getClient = () => ({ invoices: mocks.invoices });
 		createCheckoutSession = mocks.checkout;
 		createPortalSession = mocks.portal;
 	}
@@ -19,6 +21,7 @@ vi.mock('$env/static/private', () => ({ STRIPE_PRICE_ID: 'price_pro' }));
 vi.mock('$env/static/public', () => ({ PUBLIC_APP_URL: 'https://app.example.test' }));
 import { POST as checkout } from './checkout/+server';
 import { POST as portal } from './portal/+server';
+import { GET as download } from './invoice/[id]/download/+server';
 function createFixture<RouteId extends '/api/stripe/checkout' | '/api/stripe/portal'>(
 	routeId: RouteId,
 	handler: RequestHandler<Record<string, never>, RouteId>
@@ -59,6 +62,31 @@ beforeEach(() => {
 	mocks.portal.mockResolvedValue('https://billing.stripe.test/session');
 });
 describe('billing route ownership and redirect boundaries', () => {
+	it.each([
+		['draft', null, 400],
+		['paid', 'https://billing.stripe.test/invoice.pdf', 200]
+	] as const)('reads a %s invoice without finalizing it', async (status, pdf, expectedStatus) => {
+		const query = {
+			select: vi.fn().mockReturnThis(),
+			eq: vi.fn().mockReturnThis(),
+			single: vi
+				.fn()
+				.mockResolvedValue({ data: { stripe_invoice_id: 'inv', invoice_pdf: null } })
+		};
+		mocks.invoices.retrieve.mockResolvedValueOnce({ status, invoice_pdf: pdf });
+		const response = await download({
+			params: { id: 'inv' },
+			locals: {
+				safeGetSession: async () => ({ user: { id: 'owner' } }),
+				supabase: { from: () => query }
+			}
+		} as never);
+		expect(query.eq).toHaveBeenCalledWith('user_id', 'owner');
+		expect(query.eq).toHaveBeenCalledWith('stripe_invoice_id', 'inv');
+		expect(mocks.invoices.finalizeInvoice).not.toHaveBeenCalled();
+		expect(response.status).toBe(expectedStatus);
+		if (pdf) expect(await response.json()).toMatchObject({ data: { url: pdf } });
+	});
 	it.each([checkoutFixture, portalFixture])(
 		'requires a verified session before loading billing data',
 		async (fixture) => {

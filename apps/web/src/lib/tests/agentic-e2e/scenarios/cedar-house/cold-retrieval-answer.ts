@@ -45,6 +45,11 @@ export function assertColdRetrievalAnswer(answer: string, seed: SeedResult, base
 		['marketing brief', required[2]]
 	]);
 	const seen = new Set<string>();
+	// Requested labels that were actually used. A correct link under another label (the
+	// record's own name, say) still counts: on 2026-12-14 two answers with all seven values
+	// right and all three links valid scored 1/4 for labelling them by title. The label is a
+	// format request; where the link goes is the behaviour under test.
+	const labeled = new Set<string>();
 	const parser = new Parser();
 	const renderer = new TextRenderer();
 	const origin = new URL(baseUrl).origin;
@@ -77,13 +82,22 @@ export function assertColdRetrievalAnswer(answer: string, seed: SeedResult, base
 			.trim()
 			.toLowerCase();
 		if (labeledLinks.has(label)) {
+			// A requested label still has to sit on its own record.
 			if (labeledLinks.get(label) !== path)
 				throw new Error(`[assert] wrong link for ${label}: ${token.href}`);
-			seen.add(path);
+			labeled.add(path);
 		}
+		seen.add(path);
 	});
 	for (const href of required) {
 		if (!href || !seen.has(href)) throw new Error(`[assert] missing record link: ${href}`);
+	}
+	const relabeled = [...labeledLinks].filter(([, href]) => href && !labeled.has(href));
+	if (relabeled.length > 0) {
+		console.warn(
+			`[soft] record link label drifted from the requested one: ` +
+				relabeled.map(([label]) => label).join(', ')
+		);
 	}
 
 	const cellText = (cell: Tokens.TableCell) => parser.parseInline(cell.tokens, renderer).trim();

@@ -312,7 +312,8 @@ function projectCalendarRow(row: Record<string, unknown>): Record<string, unknow
 			'start_at',
 			'end_at'
 		]),
-		all_day: allDayFlag(event)
+		all_day: allDayFlag(event),
+		...(event.transparency === 'transparent' ? { busy: false } : {})
 	};
 }
 
@@ -390,6 +391,7 @@ function projectCalendarDetail(
 		trace.start_at = firstString(start.dateTime, start.date);
 		trace.end_at = firstString(end.dateTime, end.date);
 		trace.all_day = allDayFlag(event);
+		if (event.transparency === 'transparent') trace.busy = false;
 	}
 	return {
 		...trace,

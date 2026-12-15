@@ -10,6 +10,21 @@ export interface SubscriptionStatus {
 	isTrialing: boolean;
 }
 
+// A past-due account still has a subscription. It needs the portal, even though
+// the subscription RPC reports that it no longer has active access.
+export function getCheckoutAction(
+	subscription: SubscriptionStatus | null,
+	trial: { has_active_subscription: boolean } | null
+): 'manage' | 'subscribe' | 'unavailable' {
+	if (
+		subscription?.hasActiveSubscription ||
+		subscription?.subscriptionStatus === 'past_due' ||
+		trial?.has_active_subscription
+	)
+		return 'manage';
+	return subscription?.subscriptionStatus === 'free' ? 'subscribe' : 'unavailable';
+}
+
 interface UserSubscriptionRpcResponse {
 	has_subscription: boolean;
 	subscription_status: string;

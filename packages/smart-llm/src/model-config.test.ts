@@ -4,6 +4,7 @@ import {
 	ACTIVE_RUNTIME_MODEL_IDS,
 	DEEPSEEK_V41_FLASH_MODEL,
 	DEEPSEEK_V41_FLASH_1017_MODEL,
+	DEEPSEEK_V41_FLASH_1214_MODEL,
 	DEEPSEEK_V4_FLASH_MODEL,
 	DEEPSEEK_V4_FLASH_ZDR_PROVIDER_IGNORE,
 	DEEPSEEK_V4_FLASH_ZDR_PROVIDER_ORDER,
@@ -135,6 +136,23 @@ describe('resolveModelPricingProfile', () => {
 			const result = resolveModelPricingProfile(id);
 			expect(result?.modelId).toBe(DEEPSEEK_V41_FLASH_1017_MODEL);
 			expect(result?.profile.outputCost).toBe(0.6);
+		}
+	});
+
+	it('prices December Flash separately for both request and receipt IDs', () => {
+		for (const id of [
+			'deepseek/deepseek-v4.1-flash-1214',
+			'deepseek/deepseek-v4.1-flash-20261214'
+		]) {
+			expect(resolveModelPricingProfile(id)).toMatchObject({
+				modelId: DEEPSEEK_V41_FLASH_1214_MODEL,
+				profile: {
+					id: DEEPSEEK_V41_FLASH_1214_MODEL,
+					cost: 0.29,
+					outputCost: 1.2,
+					capabilities: { tools: true, structuredOutputs: true, reasoning: true }
+				}
+			});
 		}
 	});
 

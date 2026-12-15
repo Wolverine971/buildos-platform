@@ -82,6 +82,7 @@ import {
 	validateToolFeedback
 } from './feedback';
 import { providerError } from './protocol';
+import { groundAssistantRecordLinks } from './record-links';
 import type { DocumentEditPreviewV1 } from './document-edit-preview';
 import type { TableEditPreviewV1 } from './table-edit-preview';
 import { TurnCreateReplayGuard, createReplayRepairInstruction } from './create-replay';
@@ -93,6 +94,7 @@ import {
 	buildBuildRequestClosingInstruction,
 	cleanReceiptText,
 	renderDirectWriteReceipt,
+	renderConfirmedChanges,
 	renderOutputBudgetFailure,
 	renderWriteReceiptFallback
 } from './repair-policy';
@@ -231,7 +233,7 @@ export type ToolRoundStreamState = {
 	takeUnsavedCommissionNotice(request: ClientRequest): string | null;
 	getRequestExpectation(): TurnContract | null;
 	takeRequestCompletionContinuation(request: ClientRequest): ClientRequest | null;
-	getRequestCompletionFallback(): string | null;
+	getRequestCompletionFallback(answer?: string): string | null;
 	projectFollowUpForReply(): {
 		progress: ProjectFollowUp;
 		createdFacts?: Record<string, string>;
@@ -369,6 +371,7 @@ export class ProviderTurnState implements ToolRoundStreamState {
 	private rejectedMutationBatch: MutationBatch | null = null;
 	private reviewedBatchExecuted = false;
 	private reviewedReceiptOnly = false;
+	private reviewedAnswerRequired = false;
 	// Mixed proposals drop their non-mutations before review. Their missing
 	// results cannot appear in the ledger, but the actor may still owe them.
 	private withheldNonMutationCalls = false;
@@ -546,6 +549,14 @@ export class ProviderTurnState implements ToolRoundStreamState {
 
 	getTableEditPreviews(): ReadonlyMap<string, TableEditPreviewV1> {
 		return this.tableEditPreviews;
+	}
+
+	groundRecordLinks(text: string): string {
+		return groundAssistantRecordLinks(text, {
+			contextPayload: this.executionInput.artifact.prepared.contextPayload,
+			recordIndexes: this.currentRequest.recordIndexes,
+			executions: this.turnToolExecutions
+		});
 	}
 
 	textDelta(
@@ -859,24 +870,49 @@ export class ProviderTurnState implements ToolRoundStreamState {
 				`Cleanup status (saved and verified no-ops are different): ${JSON.stringify(buildCleanupManifest({ contract: expectation, toolExecutions: this.turnToolExecutions }))}`,
 				`Still unfulfilled: ${JSON.stringify(remaining)}.`,
 				'Use the successful execution receipts and returned IDs already in the conversation. Complete only missing work; never repeat saved creates or retry uncertain writes. Any new mutation must pass the normal independent batch review. Do not change the checklist to match what happened.',
-				'If you cannot complete the missing work safely, say what remains undone. Do not claim the entire request is complete.'
+				'Answer any substantive question even if you cannot confirm a save. If you cannot complete the missing work safely, say what remains undone. Do not claim the entire request is complete.'
 			].join('\n')
 		);
 	}
 
-	getRequestCompletionFallback(): string | null {
+	getRequestCompletionFallback(answer?: string): string | null {
 		if (this.awaitingUserCard()) return null;
 		if (!this.reviewedBatchExecuted) return null;
 		const expectation = this.requestExpectation;
 		const remaining = this.unfinishedContractOutcomeDescriptions();
 		if (expectation && remaining.length === 0) return null;
+		// A mixed research/edit request still owes the research answer. Only
+		// release completed prose-only passes, never a tool lead-in or a
+		// receipt-only completion claim. Older reviews may omit receipt_only.
+		const candidate = answer?.trim();
+		const includeAnswer =
+			candidate &&
+			!this.reviewedReceiptOnly &&
+			(this.reviewedAnswerRequired ||
+				this.turnToolExecutions.some(
+					({ toolCall, result }) =>
+						result.success &&
+						!isControlToolName(toolCall.function.name) &&
+						!reviewedAgenticChatMutationSpecV1(toolCall.function.name)
+				));
+		// Leave the one detailed pending disclosure to terminal-text-integrity
+		// only when it has the same durable checklist and confirmed writes.
+		const confirmed =
+			includeAnswer &&
+			remaining.length &&
+			extractReviewedRequestExpectation(this.turnToolExecutions)
+				? renderConfirmedChanges(buildWriteLedger(this.turnToolExecutions), this.writeHomes)
+				: null;
 		const introduction = expectation
 			? 'Some requested work is still unfinished. These changes were saved:'
 			: 'I can confirm the saved changes below, but could not verify that the entire request is complete:';
 		const summary =
+			confirmed ??
 			this.renderWriteReceiptFallback(introduction) ??
 			`No saved changes are confirmed. ${remaining.length ? `Still pending: ${remaining.join('; ')}.` : 'The entire request could not be verified.'}`;
-		return [summary, ...this.childCreateFailures].join('\n\n');
+		return [includeAnswer ? candidate : null, summary, ...this.childCreateFailures]
+			.filter(Boolean)
+			.join('\n\n');
 	}
 
 	validateApprovedMutations(calls: readonly CompletedProviderToolCall[]): ToolValidationIssue[] {
@@ -1148,6 +1184,9 @@ export class ProviderTurnState implements ToolRoundStreamState {
 				throw providerError('provider_request_expectation_identity_mismatch', 'permanent');
 			}
 			if (proposedExpectation && !this.reviewedBatchExecuted) {
+				this.reviewedAnswerRequired =
+					batchReviewApproval.arguments.receipt_only === false &&
+					approvalResult.receipt_only === false;
 				this.reviewedReceiptOnly =
 					batchReviewApproval.arguments.receipt_only === true &&
 					approvalResult.receipt_only === true;

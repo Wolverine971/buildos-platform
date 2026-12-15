@@ -1,18 +1,19 @@
 // apps/web/src/routes/pricing/+page.server.ts
 import type { PageServerLoad } from './$types';
-import { StripeService } from '$lib/services/stripe-service';
-import { checkUserSubscription } from '$lib/utils/subscription';
+import { PRO_AUTO_UPGRADE_NOTICE } from '$lib/server/consumption-billing';
+import { isStripeEnabled } from '$lib/server/stripe-config';
+import { checkUserSubscription, getCheckoutAction } from '$lib/utils/subscription';
 
 export const load: PageServerLoad = async ({ locals: { supabase, safeGetSession } }) => {
 	const { user } = await safeGetSession();
-	const stripeEnabled = StripeService.isEnabled();
+	const stripeEnabled = isStripeEnabled();
 	if (!user || !stripeEnabled) {
 		return {
 			user,
 			stripeEnabled,
-			hasActiveSubscription: false,
-			trialStatus: null,
-			billingUnavailable: false
+			autoUpgradeNotice: stripeEnabled ? PRO_AUTO_UPGRADE_NOTICE : null,
+			checkoutAction: null,
+			trialStatus: null
 		};
 	}
 
@@ -24,8 +25,8 @@ export const load: PageServerLoad = async ({ locals: { supabase, safeGetSession 
 	return {
 		user,
 		stripeEnabled,
-		hasActiveSubscription: subscription.hasActiveSubscription,
-		trialStatus: trial.data,
-		billingUnavailable: subscription.subscriptionStatus === 'error'
+		autoUpgradeNotice: PRO_AUTO_UPGRADE_NOTICE,
+		checkoutAction: getCheckoutAction(subscription, trial.data),
+		trialStatus: trial.data
 	};
 };

@@ -258,9 +258,9 @@ function buildPreparedPromptHarnessSha(params: {
 
 	return sha256Text(
 		stableStringify({
-			// Version 4 replaces recalled shared-document previews with confirm-card
-			// state notes. Reject older history even when the system prompt is equal.
-			historyProjectionVersion: 4,
+			// Version 5 keeps the latest long user source in compressed history.
+			// Reject prewarmed rows that silently dropped it.
+			historyProjectionVersion: 5,
 			systemPrompt: canonicalEnvelope.systemPrompt,
 			tools: params.tools
 		})

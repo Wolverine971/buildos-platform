@@ -3018,6 +3018,40 @@ describe('truncated tool-call attempts and turn budgets', () => {
 		}
 	);
 
+	it.each([
+		['20260910', 'deepseek/deepseek-v4.1-flash'],
+		['20261214', 'deepseek/deepseek-v4.1-flash-1214']
+	])(
+		'keeps a Flash %s response on the matching configured ID for the next pass',
+		async (date, expected) => {
+			const requests: Record<string, unknown>[] = [];
+			const reported = `deepseek/deepseek-v4.1-flash-${date}`;
+			const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => {
+				requests.push(JSON.parse(String(init?.body)));
+				return sseResponse([
+					JSON.stringify({
+						model: reported,
+						provider: 'Relace',
+						choices: [{ delta: { content: 'Answer.' }, finish_reason: 'stop' }]
+					}),
+					'[DONE]'
+				]);
+			});
+			const test = harness(fetchImpl, [
+				route({
+					model: 'deepseek/deepseek-v4.1-flash-1214',
+					fallbackModels: ['deepseek/deepseek-v4.1-flash'],
+					providerRouting: { sort: 'throughput' }
+				})
+			]);
+			await collect(test.client.stream(input()));
+			await collect(test.client.stream({ ...input(), logicalProviderRound: 2 }));
+			expect(requests[1]?.model).toBe(expected);
+			expect(requests[1]).not.toHaveProperty('models');
+			expect(test.observations[0]?.modelUsed).toBe(reported);
+		}
+	);
+
 	it('pins the configured model when the provider reports a weight snapshot id', async () => {
 		const requests: Array<Record<string, unknown>> = [];
 		const fetchImpl = vi.fn(async (_url: string | URL | Request, request?: RequestInit) => {

@@ -659,6 +659,7 @@ function createDefaultComposition(
 			// Service client; the loader scopes to the user's accessible projects.
 			client: input.client as unknown as WorkspaceFinderReadClient,
 			decider: contextFinderJev,
+			loadTimezone: (userId) => resolveUserCivilTimezone(input.client, userId),
 			// The same carry in an Everything chat: the set belongs to the chat.
 			carry
 		})

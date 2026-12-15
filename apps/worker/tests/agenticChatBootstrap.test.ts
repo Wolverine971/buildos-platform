@@ -624,6 +624,23 @@ describe('Agentic Chat operational bootstrap', () => {
 });
 
 describe('summarizeAgenticChatEffectiveSettingsV1', () => {
+	it('changes only the actor and its fallback when moving production chat to December Flash', () => {
+		const settings = (model: string) =>
+			summarizeAgenticChatEffectiveSettingsV1(
+				loadAgenticChatConfig({
+					PRIVATE_OPENROUTER_API_KEY: 'provider-secret',
+					AGENTIC_CHAT_OPENROUTER_MODEL: model
+				})
+			);
+		const september = 'deepseek/deepseek-v4.1-flash';
+		const december = 'deepseek/deepseek-v4.1-flash-1214';
+		expect(settings(december)).toEqual({
+			...settings(september),
+			actingModel: december,
+			actingFallbackModels: [september]
+		});
+	});
+
 	it('reports the models and switches the worker runs with, never secrets or user ids', () => {
 		const config = loadAgenticChatConfig({
 			...environment(),

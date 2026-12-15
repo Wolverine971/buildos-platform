@@ -98,41 +98,63 @@ describe('Agentic Chat acting provider routing defaults', () => {
 		expect(routing?.order).not.toContain('deepseek');
 		expect(routing?.order).not.toContain('cloudflare');
 	});
-	it.each(['deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v4.1-flash-1017'])(
-		'preserves V4.1 routing and explicit overrides for %s',
-		(model) => {
-			const environment = {
+	it('defaults only December chat to September and respects explicit fallback settings', () => {
+		const december = 'deepseek/deepseek-v4.1-flash-1214';
+		const september = 'deepseek/deepseek-v4.1-flash';
+		const fallbacks = (model: string, override?: string) =>
+			loadAgenticChatConfig({
 				...DEDICATED_PROVIDER_ENV,
-				AGENTIC_CHAT_OPENROUTER_MODEL: model
-			};
-			expect(loadAgenticChatConfig(environment).provider.routes[0]?.providerRouting).toEqual({
-				allow_fallbacks: true,
-				ignore: ['azure', 'morph', 'modal'],
-				sort: 'throughput'
-			});
-			expect(loadAgenticChatConfig(environment).provider.routes[0]?.providerRouting).toEqual(
-				loadAgenticChatConfig({
-					...environment,
-					AGENTIC_CHAT_OPENROUTER_PROVIDER_SORT: 'throughput'
-				}).provider.routes[0]?.providerRouting
-			);
+				AGENTIC_CHAT_OPENROUTER_MODEL: model,
+				AGENTIC_CHAT_OPENROUTER_FALLBACK_MODELS: override
+			}).provider.routes[0]!.fallbackModels;
+		expect(fallbacks(december)).toEqual([september]);
+		expect(fallbacks(december, '')).toEqual([]);
+		expect(fallbacks(december, 'provider/alternate')).toEqual(['provider/alternate']);
+		expect(fallbacks(september)).toEqual([]);
+		expect(fallbacks('deepseek/deepseek-v4.1-flash-1017')).toEqual([]);
+	});
+
+	it.each([
+		'deepseek/deepseek-v4.1-flash',
+		'deepseek/deepseek-v4.1-flash-1017',
+		'deepseek/deepseek-v4.1-flash-1214'
+	])('preserves V4.1 routing and explicit overrides for %s', (model) => {
+		const environment = {
+			...DEDICATED_PROVIDER_ENV,
+			AGENTIC_CHAT_OPENROUTER_MODEL: model
+		};
+		// Parasail sat at the 5s header cutoff on the September snapshot (Dec 14 battery).
+		const ignore =
+			model === 'deepseek/deepseek-v4.1-flash'
+				? ['azure', 'morph', 'modal', 'parasail']
+				: ['azure', 'morph', 'modal'];
+		expect(loadAgenticChatConfig(environment).provider.routes[0]?.providerRouting).toEqual({
+			allow_fallbacks: true,
+			ignore,
+			sort: 'throughput'
+		});
+		expect(loadAgenticChatConfig(environment).provider.routes[0]?.providerRouting).toEqual(
+			loadAgenticChatConfig({
+				...environment,
+				AGENTIC_CHAT_OPENROUTER_PROVIDER_SORT: 'throughput'
+			}).provider.routes[0]?.providerRouting
+		);
+		expect(
+			loadAgenticChatConfig({
+				...environment,
+				AGENTIC_CHAT_OPENROUTER_PROVIDER_ORDER: 'deepinfra,gmicloud'
+			}).provider.routes[0]?.providerRouting?.order
+		).toEqual(['deepinfra', 'gmicloud']);
+		for (const override of [
+			{ AGENTIC_CHAT_OPENROUTER_PROVIDER_ORDER: 'novita,venice' },
+			{ AGENTIC_CHAT_OPENROUTER_PROVIDER_SORT: 'latency' }
+		]) {
 			expect(
-				loadAgenticChatConfig({
-					...environment,
-					AGENTIC_CHAT_OPENROUTER_PROVIDER_ORDER: 'deepinfra,gmicloud'
-				}).provider.routes[0]?.providerRouting?.order
-			).toEqual(['deepinfra', 'gmicloud']);
-			for (const override of [
-				{ AGENTIC_CHAT_OPENROUTER_PROVIDER_ORDER: 'novita,venice' },
-				{ AGENTIC_CHAT_OPENROUTER_PROVIDER_SORT: 'latency' }
-			]) {
-				expect(
-					loadAgenticChatConfig({ ...environment, ...override }).provider.routes[0]
-						?.providerRouting
-				).toMatchObject({ allow_fallbacks: true, ignore: ['azure', 'morph', 'modal'] });
-			}
+				loadAgenticChatConfig({ ...environment, ...override }).provider.routes[0]
+					?.providerRouting
+			).toMatchObject({ allow_fallbacks: true, ignore });
 		}
-	);
+	});
 });
 
 it('supports explicit measured provider experiments without changing the default route', () => {

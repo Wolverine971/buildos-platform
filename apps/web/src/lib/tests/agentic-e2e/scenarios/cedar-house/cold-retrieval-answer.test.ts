@@ -88,6 +88,28 @@ describe('Cedar cold retrieval', () => {
 		);
 	});
 
+	it('credits a correct link whatever it is labelled, and still binds a requested label', () => {
+		// The two 2026-12-14 answers: every value right, every link valid, labelled by title.
+		// The seeded project name carries brackets, which is how the label came out clipped.
+		const byTitle =
+			`[AE2E · run=x · [QA BATTERY] Cedar House Renovation · cbb8ec33](${project}) ` +
+			`[QA — Order kitchen cabinets](${project}/tasks/cabinet-id) ` +
+			`[QA — Cedar House Marketing Brief](${project}/documents/brief-id)`;
+		expect(() => assertColdRetrievalAnswer(`${facts}\n\n${byTitle}`)).not.toThrow();
+		// A valid link under some other label does not excuse a missing record.
+		expect(() =>
+			assertColdRetrievalAnswer(
+				`${facts}\n\n[Open it](${project}) [Brief](${project}/documents/brief-id)`
+			)
+		).toThrow('missing record link');
+		// A requested label on the wrong record is still wrong, whatever else is linked.
+		expect(() =>
+			assertColdRetrievalAnswer(
+				`${facts}\n\n${byTitle} [Cabinet task](${project}/documents/brief-id)`
+			)
+		).toThrow('wrong link for cabinet task');
+	});
+
 	it('requires an actual clickable link to every requested record', () => {
 		expect(() =>
 			assertColdRetrievalAnswer(

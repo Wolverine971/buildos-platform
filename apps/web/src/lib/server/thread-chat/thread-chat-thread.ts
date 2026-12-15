@@ -213,6 +213,8 @@ export type ThreadInput = {
 	pieces: DumpItem[];
 	today: string;
 	userId: string;
+	/** The user's zone, so a record's dates are the days they see on their calendar. */
+	timeZone?: string | null;
 	history: string;
 	nextQuestion: () => number;
 	decider: ContextFinderDecider | null;
@@ -369,7 +371,7 @@ async function attemptThread(
 		const { project, stats: indexStats } = await input.load;
 		indexLoaded = true;
 		projectName = project.project.name;
-		const entities = buildContextFinderEntities(project);
+		const entities = buildContextFinderEntities(project, { timeZone: input.timeZone });
 		const byId = new Map(entities.map((entity) => [entity.id, entity]));
 		const byRef = new Map(entities.map((entity) => [entity.ref, entity]));
 		const counts = Object.entries(indexStats.counts)
@@ -470,6 +472,7 @@ async function attemptThread(
 					decider: input.decider,
 					signal,
 					timeoutMs: FINDER_TIMEOUT_MS,
+					timeZone: input.timeZone,
 					usage: {
 						operationType: CHAT_FINDER_OPERATION,
 						userId: input.userId,

@@ -75,6 +75,13 @@ export function enforceAgenticChatTerminalTextIntegrityV1(input: {
 	if (
 		input.finishedReason === 'mutation_unfulfilled' &&
 		mutationRequested &&
+		// A detailed disclosure already names the unconfirmed outcomes. Reserve
+		// the generic notice for turns with no such host-rendered disclosure.
+		!(
+			unfulfilledOutcomes.length &&
+			integrityText !== input.assistantText &&
+			guardedAssistantText === integrityText
+		) &&
 		!guardedAssistantText.includes(UNFULFILLED_TURN_NOTICE)
 	) {
 		guardedAssistantText = [guardedAssistantText.trim(), UNFULFILLED_TURN_NOTICE]

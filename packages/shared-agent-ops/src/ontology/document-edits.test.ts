@@ -414,6 +414,44 @@ describe('findInDocument', () => {
 describe('summarizeDocumentChange + revert patch', () => {
 	const after = CONTRACT.replace(`${EXCLUSIONS_LINE}\n\n`, '');
 
+	it.each(['', '\n'])(
+		'shows a new line without a phantom deletion and undoes to the exact ending %j',
+		(ending) => {
+			const before = '## Log\nOriginal entry.' + ending;
+			const after = before + '\n\nNew entry.';
+			const summary = summarizeDocumentChange({ ...IDS, before, after });
+			expect(summary?.lines_removed).toBe(0);
+			expect(
+				summary?.hunks
+					.flatMap((h) => h.lines)
+					.filter((l) => l.kind !== 'context')
+					.map((l) => l.text)
+			).not.toContain('Original entry.');
+			expect(resolveDocumentPatch(summary!.revert_patch!, after)).toMatchObject({
+				status: 'resolved',
+				next_content: before
+			});
+		}
+	);
+	it('keeps genuine edits visible alongside a log append', () => {
+		const before = '## Scope\nOld.\n## Log\nInitial.';
+		const after = '## Scope\nNew.\n## Log\nInitial.\nAnother entry.';
+		const summary = summarizeDocumentChange({ ...IDS, before, after });
+		expect(summary).toMatchObject({ lines_removed: 1, lines_added: 2 });
+		expect(resolveDocumentPatch(summary!.revert_patch!, after)).toMatchObject({
+			status: 'resolved',
+			next_content: before
+		});
+	});
+	it('still reports an edit whose only change is a trailing newline', () => {
+		const summary = summarizeDocumentChange({
+			...IDS,
+			before: 'Original.',
+			after: 'Original.\n'
+		});
+		expect(summary?.hunks.length).toBeGreaterThan(0);
+	});
+
 	it('reports GitHub-style stats and bounded hunks', () => {
 		const summary = summarizeDocumentChange({
 			...IDS,

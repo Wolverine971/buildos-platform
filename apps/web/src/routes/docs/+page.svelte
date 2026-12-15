@@ -2,9 +2,9 @@
 <script lang="ts">
 	import SEOHead from '$lib/components/SEOHead.svelte';
 	import DocsIndex from '$lib/components/docs/DocsIndex.svelte';
-	import type { PageData } from './$types';
+	import { listDocSections } from '$lib/utils/docs';
 
-	let { data }: { data: PageData } = $props();
+	const sections = listDocSections();
 </script>
 
 <SEOHead
@@ -14,4 +14,4 @@
 	keywords="BuildOS documentation, agentic chat, ontology, project memory, daily briefs, calendar integration, Claude Code integration, OpenClaw"
 />
 
-<DocsIndex sections={data.sections} />
+<DocsIndex {sections} />

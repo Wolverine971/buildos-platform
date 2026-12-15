@@ -88,6 +88,9 @@ export type ChatTurnCarry = {
 	projects?: ReadonlyMap<string, string>;
 };
 
+/** The zone read starts before any project load, so this wait is rarely used at all. */
+const CARRY_TIMEZONE_WAIT_MS = 300;
+
 /** The value, or null after `ms`. Never rejects. */
 export function withinMs<T>(work: Promise<T>, ms: number): Promise<T | null> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -130,6 +133,8 @@ export async function loadCarryElsewhere(input: {
 	projectAccess?: ChatCarryProjectAccess;
 	signal: AbortSignal;
 	limitMs?: number;
+	/** The user's IANA zone (already loading), so a carried record's day is their local day. */
+	timeZone?: Promise<string | null> | null;
 }): Promise<CarryElsewhere> {
 	const out = NOTHING_ELSEWHERE();
 	if (!input.set) return out;
@@ -169,7 +174,11 @@ export async function loadCarryElsewhere(input: {
 						if (!project) return 'closed' as const;
 						return {
 							name: project.project.name,
-							entities: buildContextFinderEntities(project)
+							entities: buildContextFinderEntities(project, {
+								timeZone: input.timeZone
+									? await withinMs(input.timeZone, CARRY_TIMEZONE_WAIT_MS)
+									: null
+							})
 						};
 					})(),
 					limitMs

@@ -4,7 +4,7 @@ import {
 	type BuildosAgentAllowedOp,
 	type JsonObject
 } from '@buildos/shared-types';
-import { TOOL_METADATA } from '@buildos/agentic-chat-runtime/catalog';
+import { DOCUMENT_BODY_EDIT_GUIDE, TOOL_METADATA } from '@buildos/agentic-chat-runtime/catalog';
 import { BUILD_REQUEST_FLAG_DESCRIPTION } from '@buildos/agentic-chat-runtime/loop';
 
 export type AgenticChatMutationCapabilityNameV1 =
@@ -300,7 +300,9 @@ export const AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 = {
 		// Opening-pass override: the contract tool is not mounted on that pass
 		// and the worker chooses the route (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 F02).
 		descriptionOverride:
-			'Update one existing document by its exact document_id from a read or the focused context: title, type, state, description, or body. On a parent’s shared document from a child chat nothing is saved: the user gets a card with your exact change and chooses Update shared doc, Copy here, or Cancel. Say what you would change and ask them to choose in the card; never ask them to type yes, never claim it is done, and never repeat the edit. Open the parent project to archive a shared document. Archive with state_key archived and explicit archive_mode archive_children or promote_children, in a separate call from other edits. The worker previews and independently reviews child and publication effects; archiving never unpublishes a public page. Change a line with edits and a whole section with section_edits; content only rewrites the whole body (replace) or adds at the end (append). To change the text of 2 or more documents in one ask, use propose_document_changes instead. Call it directly when the target id is the focused entity, was given by the user, or is the only document a read returned this turn; the worker routes a target it did not resolve this turn to review.',
+			'Update one existing document. Call directly with the exact document_id from focus, the user or a unique read this turn. Unresolved targets go to review. In a child chat, editing a shared parent document only opens a card. Nothing is saved. Explain the change and ask the user to choose Update shared doc, Copy here, or Cancel in the card. Never ask them to type yes, claim it was saved or repeat that edit. To archive a shared document open the parent. Archive separately with state_key archived and archive_mode. Public pages stay live. ' +
+			DOCUMENT_BODY_EDIT_GUIDE +
+			' For text changes across multiple documents use propose_document_changes.',
 		requiredNames: ['document_id'],
 		// merge_instructions is dropped: the worker never runs a model-authored
 		// merge, so it had no consumer here (F30).

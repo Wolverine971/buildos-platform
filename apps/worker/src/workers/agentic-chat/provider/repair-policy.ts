@@ -5,7 +5,12 @@ import {
 	AGENTIC_CHAT_REVIEWER_CONTROL_TOOL_NAMES,
 	REQUEST_TURN_CLARIFICATION_TOOL_NAME
 } from '@buildos/agentic-chat-runtime/catalog';
-import type { WriteLedgerEntry } from '@buildos/agentic-chat-runtime/loop';
+import {
+	plainDuration,
+	plainTaskPriority,
+	plainTaskState,
+	type WriteLedgerEntry
+} from '@buildos/agentic-chat-runtime/loop';
 import { AGENTIC_CHAT_REVIEWED_MUTATION_SPECS_V1 } from '../mutations/tool-catalog';
 import { isAgenticChatProductionReadToolNameV1 } from '../tools/execution-adapter';
 import type { AgenticChatTurnProviderRequestV1, AgenticChatTurnProviderToolV1 } from './contracts';
@@ -271,11 +276,17 @@ function describeWriteReceipt(entry: WriteLedgerEntry): string {
 	].join(': ');
 }
 
-/** Ledger text shown to the user: one line, no markdown or markup, bounded. */
+/**
+ * Ledger text shown to the user: one line, no markdown or markup, bounded.
+ * Square brackets are part of people's own names ("[QA] Cedar House") and only
+ * become markup as a link (`](`) or a leading checkbox, so they go in those two
+ * cases alone.
+ */
 export function cleanReceiptText(text: string): string {
-	return text
-		.replace(/[\r\n]+/g, ' ')
-		.replace(/[\\`*_<>[\]]/g, '')
+	const line = text.replace(/[\r\n]+/g, ' ').trim();
+	const bracketsAreMarkup = line.includes('](') || /^\[[ xX]\]/.test(line);
+	return line
+		.replace(bracketsAreMarkup ? /[\\`*_<>[\]]/g : /[\\`*_<>]/g, '')
 		.trim()
 		.slice(0, 240);
 }
@@ -311,32 +322,181 @@ const DIRECT_WRITE_RECEIPT_KINDS: Readonly<Record<string, string>> = {
  */
 export type DirectWriteHomeNames = ReadonlyMap<string, string>;
 
-function describeDirectWrite(entry: WriteLedgerEntry, homes?: DirectWriteHomeNames): string {
-	const line = describeDirectWriteChange(entry);
-	if (
-		entry.createdInProject &&
-		entry.entityId &&
-		entry.projectId &&
-		(entry.entityKind === 'task' || entry.entityKind === 'document') &&
-		isValidUUID(entry.projectId) &&
-		isValidUUID(entry.entityId)
-	) {
-		const path = `/projects/${entry.projectId}/${entry.entityKind}s/${entry.entityId}`;
-		const due = entry.dueDateDisplay ? ` (due ${cleanReceiptText(entry.dueDateDisplay)})` : '';
-		return `${line} in ${cleanReceiptText(entry.createdInProject)}${due}. [Open ${entry.entityKind}](${path})`;
+/** Kinds whose saved values a receipt spells out. Calendar times need a zone and stay out. */
+const RECEIPT_DETAIL_KINDS = new Set(['task', 'document', 'goal', 'plan', 'milestone', 'risk']);
+
+/** Tools whose result is the saved record itself, which is what makes a link to it checkable. */
+const RECEIPT_LINK_TOOLS = new Set([
+	'create_onto_task',
+	'update_onto_task',
+	'create_onto_document',
+	'update_onto_document'
+]);
+
+/** Arguments that steer a save without being a change the user would name. */
+const RECEIPT_SILENT_FIELDS = new Set(['props', 'calendar_sync', 'type_key']);
+
+const RECEIPT_DAY = new Intl.DateTimeFormat('en-US', {
+	year: 'numeric',
+	month: 'long',
+	day: 'numeric',
+	timeZone: 'UTC'
+});
+
+/** "September 22, 2026" for a `YYYY-MM-DD` day. An instant needs a zone, so it gives null. */
+function receiptDay(value: string | undefined): string | null {
+	const match = value ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+	if (!match) return null;
+	const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+	return Number.isFinite(date.valueOf()) ? RECEIPT_DAY.format(date) : null;
+}
+
+/**
+ * The values a save set, in the words the app uses for them. Reads only structured
+ * ledger fields: what the call asked for, and what the server says it changed.
+ */
+function describeSavedValues(entry: WriteLedgerEntry): string[] {
+	if (!RECEIPT_DETAIL_KINDS.has(entry.entityKind ?? '')) return [];
+	const isUpdate = entry.action === 'update';
+	if (!isUpdate && entry.action !== 'create') return [];
+	const values = entry.changedValues ?? {};
+	const changed = new Set([...(entry.changedFields ?? []), ...(entry.savedFieldChanges ?? [])]);
+	const details: string[] = [];
+	const told = new Set<string>(RECEIPT_SILENT_FIELDS);
+	const tell = (field: string, created: string | null, updated: string | null) => {
+		told.add(field);
+		if (!changed.has(field)) return;
+		const text = isUpdate ? updated : created;
+		if (text) details.push(text);
+	};
+
+	const dueDay =
+		(entry.dueDateDisplay ? cleanReceiptText(entry.dueDateDisplay) : null) ??
+		receiptDay(entry.dueDate) ??
+		receiptDay(values.due_at);
+	const dueCleared = values.due_at === 'null';
+	tell(
+		'due_at',
+		dueDay && !dueCleared ? `due ${dueDay}` : null,
+		dueCleared
+			? 'due date cleared'
+			: dueDay
+				? `due date set to ${dueDay}`
+				: 'due date updated'
+	);
+	const startDay = receiptDay(values.start_at);
+	tell(
+		'start_at',
+		startDay ? `starts ${startDay}` : null,
+		values.start_at === 'null'
+			? 'start date cleared'
+			: startDay
+				? `start date set to ${startDay}`
+				: 'start date updated'
+	);
+	const priority = plainTaskPriority(values.priority);
+	tell(
+		'priority',
+		priority ? `${priority} priority` : null,
+		priority ? `priority set to ${priority}` : 'priority updated'
+	);
+	const state = cleanReceiptText(plainTaskState(values.state_key) ?? '');
+	tell('state_key', null, state ? `status set to ${state}` : 'status updated');
+	const estimate = plainDuration(values['props.duration_minutes']);
+	tell(
+		'props.duration_minutes',
+		estimate ? `${estimate} estimate` : null,
+		estimate ? `estimate set to ${estimate}` : 'estimate updated'
+	);
+	tell('title', null, 'title updated');
+	tell('name', null, 'name updated');
+	tell('description', null, 'description updated');
+	tell('content', null, 'content updated');
+	const assignees = ['assignee_actor_ids', 'assignee_handles'].some((field) => changed.has(field));
+	told.add('assignee_actor_ids').add('assignee_handles');
+	if (assignees) details.push(isUpdate ? 'assignees updated' : 'assigned');
+	// An update never hides a change it cannot name.
+	if (isUpdate && [...changed].some((field) => !told.has(field))) {
+		details.push('other details updated');
 	}
+	return details;
+}
+
+function receiptRecordLink(entry: WriteLedgerEntry): string | null {
+	if (
+		!entry.entityId ||
+		!entry.projectId ||
+		(entry.entityKind !== 'task' && entry.entityKind !== 'document') ||
+		!(entry.createdInProject || RECEIPT_LINK_TOOLS.has(entry.toolName)) ||
+		entry.stateKey === 'archived' ||
+		!isValidUUID(entry.projectId) ||
+		!isValidUUID(entry.entityId)
+	) {
+		return null;
+	}
+	return `[Open ${entry.entityKind}](/projects/${entry.projectId}/${entry.entityKind}s/${entry.entityId})`;
+}
+
+/** Titles of the records this turn saved, by id, so a link can name both of its ends. */
+type DirectWriteTitles = ReadonlyMap<string, string>;
+
+function directWriteTitles(ledger: readonly WriteLedgerEntry[]): DirectWriteTitles {
+	const titles = new Map<string, string>();
+	for (const entry of ledger) {
+		const title = entry.title ? cleanReceiptText(entry.title) : '';
+		if (entry.status === 'success' && entry.entityId && title) {
+			titles.set(entry.entityId, title);
+		}
+	}
+	return titles;
+}
+
+type DirectWriteParts = { change: string; link: string | null };
+
+function describeDirectWriteParts(
+	entry: WriteLedgerEntry,
+	homes?: DirectWriteHomeNames,
+	titles?: DirectWriteTitles
+): DirectWriteParts {
+	const line = describeDirectWriteChange(entry, titles);
 	// A new record says where it went (2026-11-13: a brain dump filed four things into
 	// three homes and the reply named none of them). Updates stay where they already were.
 	const home =
-		entry.action === 'create' && entry.projectId ? homes?.get(entry.projectId) : undefined;
-	const name = home ? cleanReceiptText(home) : '';
-	return name ? `${line} in ${name}` : line;
+		entry.createdInProject ??
+		(entry.action === 'create' && entry.projectId ? homes?.get(entry.projectId) : undefined);
+	const where = home && cleanReceiptText(home) ? ` in ${cleanReceiptText(home)}` : '';
+	const details = describeSavedValues(entry);
+	const change =
+		entry.action === 'update'
+			? `${line}${details.length ? `: ${details.join('; ')}` : ''}`
+			: `${line}${where}${details.length ? ` (${details.join(', ')})` : ''}`;
+	return { change, link: receiptRecordLink(entry) };
 }
 
-function describeDirectWriteChange(entry: WriteLedgerEntry): string {
+function directWriteSentence({ change, link }: DirectWriteParts): string {
+	return `${change.charAt(0).toUpperCase()}${change.slice(1)}.${link ? ` ${link}` : ''}`;
+}
+
+function describeDirectWrite(entry: WriteLedgerEntry, homes?: DirectWriteHomeNames): string {
+	const { change, link } = describeDirectWriteParts(entry, homes);
+	return link ? `${change}. ${link}` : change;
+}
+
+function describeDirectWriteChange(entry: WriteLedgerEntry, titles?: DirectWriteTitles): string {
+	if (entry.toolName === 'record_knowledge') return 'saved the knowledge entry';
+	if (entry.toolName === 'create_task_document') return 'linked the document to the task';
 	const verb = DIRECT_WRITE_RECEIPT_VERBS[entry.action ?? ''] ?? 'saved';
 	const rawKind = entry.entityKind ?? 'item';
-	if (rawKind === 'relationship') return `${verb} the items`;
+	if (rawKind === 'relationship') {
+		const from = titles?.get(entry.changedValues?.src_id ?? '');
+		const to = titles?.get(entry.changedValues?.dst_id ?? '');
+		if (entry.action === 'link' && from && to) {
+			return entry.changedValues?.rel === 'depends_on'
+				? `“${from}” now depends on “${to}”`
+				: `linked “${from}” to “${to}”`;
+		}
+		return `${verb} the items`;
+	}
 	const kind = DIRECT_WRITE_RECEIPT_KINDS[rawKind] ?? rawKind.replace(/_/g, ' ');
 	const title = entry.title ? cleanReceiptText(entry.title) : '';
 	const target = title
@@ -349,23 +509,39 @@ function describeDirectWriteChange(entry: WriteLedgerEntry): string {
 
 /**
  * The closing answer for a simple direct write whose every call landed,
- * rendered instead of a tool-free model pass: `Done — created task “Draft Q3
- * plan”.` for one receipt, a short list for two or three. Built only from the
- * durable ledger (action, entity kind, title) with the same sanitizing as the
- * last-resort receipt, so it never names tools, contracts, or review. Null
- * unless every entry succeeded.
+ * rendered instead of a tool-free model pass: `Done. Created task “Draft Q3
+ * plan” (due September 15, 2026). [Open task](…)` for one receipt, a list for
+ * more. Built only from the durable ledger (action, kind, title, the values
+ * set, the saved record's address) with the same sanitizing as the last-resort
+ * receipt, so it never names tools, fields, contracts, or review. Null unless
+ * every entry succeeded.
  */
 export function renderDirectWriteReceipt(
 	ledger: readonly WriteLedgerEntry[],
 	homes?: DirectWriteHomeNames
 ): string | null {
 	if (ledger.length === 0 || ledger.some((entry) => entry.status !== 'success')) return null;
-	const lines = ledger.map((entry) => describeDirectWrite(entry, homes));
-	if (lines.length === 1) return `Done — ${lines[0]}.`;
-	return [
-		'Done:',
-		...lines.map((line) => `- ${line.charAt(0).toUpperCase()}${line.slice(1)}`)
-	].join('\n');
+	const titles = directWriteTitles(ledger);
+	const parts = ledger.map((entry) => describeDirectWriteParts(entry, homes, titles));
+	// "Nothing else" is a claim about the whole turn: only updates whose changes are
+	// all listed above can make it.
+	const nothingElse = ledger.every(
+		(entry) => entry.action === 'update' && describeSavedValues(entry).length > 0
+	)
+		? 'Nothing else was changed.'
+		: null;
+	if (parts.length === 1) {
+		const { change, link } = parts[0]!;
+		return [
+			`Done. ${directWriteSentence({ change, link: null })}`,
+			nothingElse,
+			link
+		]
+			.filter(Boolean)
+			.join(' ');
+	}
+	const list = ['Done:', ...parts.map((part) => `- ${directWriteSentence(part)}`)].join('\n');
+	return nothingElse ? `${list}\n\n${nothingElse}` : list;
 }
 
 /**
@@ -403,6 +579,18 @@ export function renderOutputBudgetFailure(
 	return `${savedStatus} The generation limit prevented this request from finishing. No further work is running.`;
 }
 
+/** Only the confirmed portion of a mixed answer. The terminal guard appends
+ * the missing outcomes from the reviewed checklist after this line. */
+export function renderConfirmedChanges(
+	ledger: readonly WriteLedgerEntry[],
+	homes?: DirectWriteHomeNames
+): string | null {
+	if (!ledger.length || ledger.some((entry) => entry.status !== 'success')) return null;
+	return ledger
+		.map((entry) => directWriteSentence(describeDirectWriteParts(entry, homes)))
+		.join(' ');
+}
+
 /** Last-resort user receipt, rendered only from this turn's durable ledger. */
 export function renderWriteReceiptFallback(
 	ledger: readonly WriteLedgerEntry[],
@@ -425,6 +613,11 @@ export function renderWriteReceiptFallback(
 	};
 	const receipt = (entry: WriteLedgerEntry) => {
 		if (entry.createdInProject) return describeDirectWrite(entry);
+		if (entry.toolName === 'record_knowledge') return 'Saved to knowledge';
+		if (entry.toolName === 'create_task_document')
+			return entry.title
+				? `Linked document “${clean(entry.title)}” to the task`
+				: 'Linked the document to the task';
 		const target = clean(entry.title ?? entry.entityId ?? entry.entityKind ?? 'item');
 		return `${verbs[entry.action ?? ''] ?? 'Saved'} ${entry.entityKind ?? 'item'}: ${target}`;
 	};

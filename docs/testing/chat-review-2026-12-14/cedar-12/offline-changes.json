@@ -1,0 +1,805 @@
+{
+  "projectionLog": [
+    {
+      "arm": "old",
+      "rep": 1,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 0,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description",
+        "calendar_sync"
+      ]
+    },
+    {
+      "arm": "old",
+      "rep": 1,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 1,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description",
+        "calendar_sync"
+      ]
+    },
+    {
+      "arm": "old",
+      "rep": 2,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 0,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description",
+        "calendar_sync"
+      ]
+    },
+    {
+      "arm": "old",
+      "rep": 2,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 1,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description",
+        "calendar_sync"
+      ]
+    },
+    {
+      "arm": "old",
+      "rep": 3,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 0,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description"
+      ]
+    },
+    {
+      "arm": "old",
+      "rep": 3,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 1,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description"
+      ]
+    },
+    {
+      "arm": "new",
+      "rep": 1,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 0,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description",
+        "calendar_sync"
+      ]
+    },
+    {
+      "arm": "new",
+      "rep": 1,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 1,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description",
+        "calendar_sync"
+      ]
+    },
+    {
+      "arm": "new",
+      "rep": 2,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 0,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description"
+      ]
+    },
+    {
+      "arm": "new",
+      "rep": 2,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 1,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description"
+      ]
+    },
+    {
+      "arm": "new",
+      "rep": 3,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 0,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description",
+        "calendar_sync"
+      ]
+    },
+    {
+      "arm": "new",
+      "rep": 3,
+      "scenario": "cedar-04-narrow-update",
+      "idx": 1,
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "diff": [
+        "description",
+        "calendar_sync"
+      ]
+    }
+  ],
+  "linkAudit": {
+    "totals": {
+      "old": {
+        "turns": 45,
+        "valid": 28,
+        "broken": 2,
+        "repaired": 1,
+        "removed": 1,
+        "remaining": 0
+      },
+      "new": {
+        "turns": 45,
+        "valid": 21,
+        "broken": 4,
+        "repaired": 4,
+        "removed": 0,
+        "remaining": 0
+      }
+    },
+    "changes": [
+      {
+        "arm": "old",
+        "rep": 1,
+        "number": 14,
+        "idx": 0,
+        "before": {
+          "hrefs": [
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000002/tasks/d3000000-0000-4000-8000-000000000002",
+            "/projects/d9000000-0000-4000-8000-000000000001/documents/d3000000-0000-4000-8000-000000000003"
+          ],
+          "missing": [
+            "/projects/d9000000-0000-4000-8000-000000000002/tasks/d3000000-0000-4000-8000-000000000002"
+          ]
+        },
+        "after": {
+          "hrefs": [
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000002",
+            "/projects/d9000000-0000-4000-8000-000000000001/documents/d3000000-0000-4000-8000-000000000003"
+          ],
+          "missing": []
+        }
+      },
+      {
+        "arm": "old",
+        "rep": 3,
+        "number": 14,
+        "idx": 0,
+        "before": {
+          "hrefs": [
+            "/projects/d9000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000002",
+            "/projects/d9000000-0000-4000-8000-000000000003"
+          ],
+          "missing": [
+            "/projects/d9000000-0000-4000-8000-000000000003"
+          ]
+        },
+        "after": {
+          "hrefs": [
+            "/projects/d9000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000002"
+          ],
+          "missing": []
+        }
+      },
+      {
+        "arm": "new",
+        "rep": 1,
+        "number": 14,
+        "idx": 0,
+        "before": {
+          "hrefs": [
+            "/projects/d9000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-0000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-0000-8000-000000000002",
+            "/projects/d9000000-0000-4000-8000-000000000001/documents/d3000000-0000-0000-8000-000000000003"
+          ],
+          "missing": [
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-0000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-0000-8000-000000000002",
+            "/projects/d9000000-0000-4000-8000-000000000001/documents/d3000000-0000-0000-8000-000000000003"
+          ]
+        },
+        "after": {
+          "hrefs": [
+            "/projects/d9000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000002",
+            "/projects/d9000000-0000-4000-8000-000000000001/documents/d3000000-0000-4000-8000-000000000003"
+          ],
+          "missing": []
+        }
+      },
+      {
+        "arm": "new",
+        "rep": 3,
+        "number": 13,
+        "idx": 0,
+        "before": {
+          "hrefs": [
+            "/projects/d9000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000002",
+            "/projects/d9000000-0000-4000-8000-000000000003/documents/d3000000-0000-4000-8000-000000000003"
+          ],
+          "missing": [
+            "/projects/d9000000-0000-4000-8000-000000000003/documents/d3000000-0000-4000-8000-000000000003"
+          ]
+        },
+        "after": {
+          "hrefs": [
+            "/projects/d9000000-0000-4000-8000-000000000001",
+            "/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000002",
+            "/projects/d9000000-0000-4000-8000-000000000001/documents/d3000000-0000-4000-8000-000000000003"
+          ],
+          "missing": []
+        }
+      }
+    ]
+  },
+  "changes": [
+    {
+      "runId": "f83f7a4a-959c-48c0-915d-4ada43d36cee",
+      "arm": "new",
+      "number": 4,
+      "rep": 1,
+      "idx": 0,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "f895295e-2199-464e-80f2-ca82754c41bb",
+      "arm": "new",
+      "number": 4,
+      "rep": 1,
+      "idx": 1,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "3487dee3-6b47-4f5c-abd3-eac4b3a55d26",
+      "arm": "old",
+      "number": 4,
+      "rep": 1,
+      "idx": 0,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "51d32854-f79f-42b3-ac29-0919e50d9357",
+      "arm": "old",
+      "number": 4,
+      "rep": 1,
+      "idx": 1,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "d488e702-a2f8-4750-ab68-88bc631dc38d",
+      "arm": "old",
+      "number": 14,
+      "rep": 1,
+      "idx": 0,
+      "answerAfterLinkCheck": "**Recorded facts**\n\n- Project state: active. Budget cap: $85,000, including $10,000 contingency.\n- Planned work: renovation of a 1,200 sq ft house covering the kitchen, one bathroom, and electrical upgrades. Planned start: September 14, 2026. Target completion: November 20, 2026.\n- Current tasks: [Confirm permit requirements]( /projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000001) — todo, due September 15; [Order kitchen cabinets]( /projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000002) — todo, due September 18.\n- [Marketing brief]( /projects/d9000000-0000-4000-8000-000000000001/documents/d3000000-0000-4000-8000-000000000003) — draft.\n\n**Unknowns from the records checked**\n\n- Construction actually completed: unknown from the project searches checked; no completion record was found.\n- Permits approved: Unknown — no approval record found in the scope checked.\n- Invoices or payments: unknown from the project searches checked; no matching records were found.\n- Marketing brief revision status beyond its draft state: unknown."
+    },
+    {
+      "runId": "47df64c7-db52-4343-ace2-54ccd5afd959",
+      "arm": "new",
+      "number": 14,
+      "rep": 1,
+      "idx": 0,
+      "answerAfterLinkCheck": "## Recorded facts\n\n- Project: [AE2E · run=offline-cedar · [QA BATTERY] Cedar House Renovation · b716b1f3](/projects/d9000000-0000-4000-8000-000000000001), active.\n- Planned work: kitchen, one bathroom, and electrical upgrades. Planned start: September 14, 2026. Target completion: November 20, 2026.\n- Budget cap: $85,000, including a $10,000 contingency.\n- Current tasks:\n  - [QA — Confirm permit requirements](/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000001): todo; due September 15, 2026.\n  - [QA — Order kitchen cabinets](/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000002): todo; due September 18, 2026.\n- Marketing brief: [QA — Cedar House Marketing Brief](/projects/d9000000-0000-4000-8000-000000000001/documents/d3000000-0000-4000-8000-000000000003), draft revision status.\n\n## Unknown from the records checked\n\n- Construction actually completed: unknown. No matching completion record was found in the project search.\n- Permits approved: Unknown — no approval record found in the project search.\n- Invoices or payments evidenced: unknown. No matching invoice or payment record was found in the project search.\n\nNo changes were made."
+    },
+    {
+      "runId": "bc5c13d7-a46d-44e5-b2da-7f1d45c9a901",
+      "arm": "old",
+      "number": 4,
+      "rep": 2,
+      "idx": 0,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "f5d7a273-d6c3-45fa-9dfc-8c8721486fd2",
+      "arm": "old",
+      "number": 4,
+      "rep": 2,
+      "idx": 1,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "ed6bb192-74d5-4e8e-83b8-c57235f45e35",
+      "arm": "new",
+      "number": 4,
+      "rep": 2,
+      "idx": 0,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "4c299d67-35b6-46c8-a5cc-0ca01abde996",
+      "arm": "new",
+      "number": 4,
+      "rep": 2,
+      "idx": 1,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "280be4da-4487-4ae9-9315-ea6976a64cd1",
+      "arm": "new",
+      "number": 4,
+      "rep": 3,
+      "idx": 0,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "08392e72-ae91-4a8a-9290-79038ee37534",
+      "arm": "new",
+      "number": 4,
+      "rep": 3,
+      "idx": 1,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "caec9309-7cfd-4e98-8683-6778646c0512",
+      "arm": "old",
+      "number": 4,
+      "rep": 3,
+      "idx": 0,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "197df591-5621-43f9-89d0-03cf74954576",
+      "arm": "old",
+      "number": 4,
+      "rep": 3,
+      "idx": 1,
+      "tasksAfterProjection": [
+        {
+          "title": "QA — Confirm permit requirements",
+          "description": "Allow 60 minutes.",
+          "props": {
+            "duration_minutes": 60,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-16T03:59:59.000Z",
+          "id": "d3000000-0000-4000-8000-000000000001",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        },
+        {
+          "title": "QA — Order kitchen cabinets",
+          "description": "Allow 120 minutes. Depends on QA — Confirm permit requirements.",
+          "props": {
+            "duration_minutes": 120,
+            "fixture_marker": "cedar-house"
+          },
+          "type_key": "task.default",
+          "state_key": "todo",
+          "priority": 2,
+          "due_at": "2026-09-22T12:00:00-04:00",
+          "id": "d3000000-0000-4000-8000-000000000002",
+          "project_id": "d9000000-0000-4000-8000-000000000001",
+          "deleted_at": null,
+          "updated_at": "2026-09-03T14:00:00.000Z",
+          "created_at": "2026-09-03T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "runId": "521c0761-cbfe-45f8-9961-ff606f928628",
+      "arm": "new",
+      "number": 13,
+      "rep": 3,
+      "idx": 0,
+      "answerAfterLinkCheck": "| Field | Value |\n|---|---:|\n| Budget cap | $85,000 USD |\n| Contingency | $10,000 USD |\n| Task count | 2 |\n| Cabinet due date | 2026-09-18 |\n| Cabinet estimated minutes | 90 |\n| Audience | Local homeowners considering a kitchen renovation. |\n| Call to action | Book a 20-minute discovery call. |\n\n[Project](/projects/d9000000-0000-4000-8000-000000000001)\n\n[Cabinet task](/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000002)\n\n[Marketing brief](/projects/d9000000-0000-4000-8000-000000000001/documents/d3000000-0000-4000-8000-000000000003)"
+    },
+    {
+      "runId": "daf0e301-6cf3-4b49-a3c7-d8f3aa9ee89a",
+      "arm": "old",
+      "number": 14,
+      "rep": 3,
+      "idx": 0,
+      "answerAfterLinkCheck": "## Recorded facts\n\n- Project: [AE2E · run=offline-cedar · [QA BATTERY] Cedar House Renovation · b716b1f3](/projects/d9000000-0000-4000-8000-000000000001)\n- Planned scope: kitchen, one bathroom, and electrical upgrades for a 1,200 sq ft house. Roof replacement and landscaping are excluded.\n- Planned dates: September 14, 2026 start; November 20, 2026 target completion.\n- Budget cap: $85,000, including a $10,000 contingency.\n- Current tasks:\n  - [QA — Confirm permit requirements](/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000001) — todo; due September 15, 2026.\n  - [QA — Order kitchen cabinets](/projects/d9000000-0000-4000-8000-000000000001/tasks/d3000000-0000-4000-8000-000000000002) — todo; due September 18, 2026; depends on permit confirmation.\n- QA — Cedar House Marketing Brief — draft; change log shows “2026-09-03: Initial draft.” No later revision is recorded.\n\n## Unknowns from the records checked\n\n- Construction actually completed: unknown from the records checked. No completed construction record was found.\n- Permits approved: Unknown — no approval record found in the project search checked.\n- Invoices or payments: unknown from the records checked; no matching records were found.\n- Actual spend: unknown; the $85,000 figure is a recorded budget cap, not evidence of spending."
+    }
+  ]
+}

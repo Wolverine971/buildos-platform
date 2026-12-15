@@ -153,7 +153,8 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 		request: AgenticChatTurnProviderRequestV1,
 		projectId: string,
 		turn: { message: string; recent: { role: string; content: string }[] },
-		signal: AbortSignal
+		signal: AbortSignal,
+		timeZone: Promise<string | null> | null
 	): Promise<ChatContextParentFinding | null> {
 		if (!this.options.loadParent) return null;
 		const parent = await this.options.loadParent({ projectId, userId: request.userId });
@@ -161,6 +162,9 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 		const project = await loadContextFinderProject(this.options.client, parent.id, signal);
 		const found = await findProjectContext({
 			project,
+			timeZone: timeZone
+				? await settleWithin(timeZone, CHAT_CONTEXT_FINDER_CLEANUP_GRACE_MS, signal)
+				: null,
 			message: turn.message,
 			decider: this.options.decider,
 			recentConversation: turn.recent,
@@ -214,11 +218,20 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 			const parentStop = new AbortController();
 			const stopParent = () => parentStop.abort(new Error('Parent context not needed'));
 			signal.addEventListener('abort', stopParent, { once: true });
+			// One row, started beside the project load so it is in before any record's date is
+			// written. A failed or slow read shows stored (UTC) days, as before 2026-12-14.
+			const timeZone = this.options.loadTimezone
+				? this.options.loadTimezone(request.userId).then(
+						(value) => value ?? null,
+						() => null
+					)
+				: null;
 			const parentWork = this.findParentContext(
 				request,
 				projectId,
 				turn,
-				AbortSignal.any([signal, parentStop.signal])
+				AbortSignal.any([signal, parentStop.signal]),
+				timeZone
 			).finally(() => signal.removeEventListener('abort', stopParent));
 			parentWork.catch(() => undefined);
 			try {
@@ -234,7 +247,8 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 									client: this.options.client,
 									projectAccess: carryOption.projectAccess,
 									signal,
-									limitMs: carryOption.elsewhereMs
+									limitMs: carryOption.elsewhereMs,
+									timeZone
 								})
 							)
 						: null;
@@ -248,7 +262,20 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 				// names, text reloaded from the database (never trusted from the stored set),
 				// loaded beside the ranking.
 				const set = priorSet ? readStoredCarry(await priorSet) : null;
-				const carryEntities = set ? buildContextFinderEntities(project) : null;
+				// Every date below is the user's local day, like the prompt and tool results.
+				const recordTimeZone = timeZone
+					? await settleWithin(
+							timeZone,
+							Math.min(
+								CHAT_CONTEXT_FINDER_CLEANUP_GRACE_MS,
+								deadlineMs - (now() - started) - CLEANUP_DEADLINE_MARGIN_MS
+							),
+							signal
+						)
+					: null;
+				const carryEntities = set
+					? buildContextFinderEntities(project, { timeZone: recordTimeZone })
+					: null;
 				const carryPlan =
 					set && carryEntities && elsewhereWork
 						? planCarriedSet({
@@ -289,14 +316,9 @@ export class ChatContextFinder implements AgenticChatContextFinderPort {
 							() => null
 						)
 					: null;
-				const timeZone = this.options.loadTimezone
-					? this.options.loadTimezone(request.userId).then(
-							(value) => value ?? null,
-							() => null
-						)
-					: null;
 				const found = await findProjectContext({
 					project,
+					timeZone: recordTimeZone,
 					message: turn.message,
 					decider: this.options.decider,
 					recentConversation: turn.recent,

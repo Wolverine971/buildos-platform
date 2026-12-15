@@ -1265,6 +1265,38 @@ describe('ChatContextFinder broad-request off-ramp', () => {
 		expect(late.injection).not.toContain('Open cleanup set');
 	});
 
+	it("dates a picked record in the user's timezone", async () => {
+		// Due 23:59 on September 30 in New York: stored as October 1 in UTC. The card used to
+		// say October 1 while the prompt and every tool result said September 30.
+		const tasks = TABLES.onto_tasks;
+		TABLES.onto_tasks = [
+			{
+				id: TASK,
+				title: 'Kitchen inspection',
+				state_key: 'todo',
+				due_at: '2026-10-01T03:59:59+00:00'
+			}
+		];
+		try {
+			const pickTask = (key: string) =>
+				key === BROAD_REQUEST_KEY ? 0.1 : key.startsWith('e_t') ? 0.95 : 0.2;
+			const local = finder(pickTask, undefined, {
+				loadTimezone: vi.fn(async () => 'America/New_York')
+			});
+			const found = (await local.finder.find(ask('Move the inspection to October 5.')))!;
+			expect(found.injection).toContain('Kitchen inspection');
+			expect(found.injection).toContain('2026-09-30');
+			expect(found.injection).not.toContain('2026-10-01');
+			// No zone on file: the stored day, as before.
+			const stored = (await finder(pickTask).finder.find(
+				ask('Move the inspection to October 5.')
+			))!;
+			expect(stored.injection).toContain('2026-10-01');
+		} finally {
+			TABLES.onto_tasks = tasks;
+		}
+	});
+
 	it("dates the snapshot in the user's timezone", async () => {
 		const loadTimezone = vi.fn(async () => 'America/New_York');
 		const { finder: f } = finder(broad(), undefined, { loadTimezone });

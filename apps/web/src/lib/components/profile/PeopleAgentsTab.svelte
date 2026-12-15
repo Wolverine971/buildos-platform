@@ -48,11 +48,19 @@
 	let shareProjectId = $state<string | null>(null);
 
 	const incomingCount = $derived(hub?.requests.incoming.length ?? 0);
+	let currentLoad: AbortController | undefined;
 
 	async function load() {
+		currentLoad?.abort();
+		const request = new AbortController();
+		currentLoad = request;
 		try {
-			const res = await fetch('/api/people/hub', { credentials: 'same-origin' });
+			const res = await fetch('/api/people/hub', {
+				credentials: 'same-origin',
+				signal: request.signal
+			});
 			const payload = await res.json().catch(() => null);
+			if (request.signal.aborted) return;
 			if (!res.ok || !payload?.data) {
 				loadFailed = true;
 				return;
@@ -60,9 +68,9 @@
 			hub = payload.data as PeopleHubData;
 			loadFailed = false;
 		} catch {
-			loadFailed = true;
+			if (!request.signal.aborted) loadFailed = true;
 		} finally {
-			loading = false;
+			if (!request.signal.aborted) loading = false;
 		}
 	}
 
@@ -77,17 +85,29 @@
 		target?.scrollIntoView({ block: 'start', behavior: 'instant' });
 	}
 
-	onMount(async () => {
-		await load();
-		await tick();
-		const target = window.location.hash.replace(/^#/, '') || initialSection;
-		scrollToSection(target);
-		// Sections above (your handle, the request cards) finish loading a beat later and
-		// push the target down; land on it again once they have, unless you scrolled.
-		const landedAt = window.scrollY;
-		setTimeout(() => {
-			if (Math.abs(window.scrollY - landedAt) < 4) scrollToSection(target);
-		}, 600);
+	onMount(() => {
+		let disposed = false;
+		let reposition: ReturnType<typeof setTimeout>;
+		async function initialize() {
+			await load();
+			await tick();
+			if (disposed) return;
+			const target = window.location.hash.slice(1) || initialSection;
+			if (!target) return;
+			scrollToSection(target);
+			// Cards above the target can finish loading later. Keep the deep link
+			// in view unless the reader scrolled or left the tab.
+			const landedAt = window.scrollY;
+			reposition = setTimeout(() => {
+				if (Math.abs(window.scrollY - landedAt) < 4) scrollToSection(target);
+			}, 600);
+		}
+		void initialize();
+		return () => {
+			disposed = true;
+			currentLoad?.abort();
+			clearTimeout(reposition);
+		};
 	});
 
 	function openShare() {

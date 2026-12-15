@@ -18,11 +18,14 @@ export type FastChatHistoryCompositionResult = {
 	continuityHintUsed: boolean;
 };
 
+// Cover a paste and five complete follow-ups, plus a little room for intervening notes.
+export const DEFAULT_HISTORY_LOOKBACK_MESSAGES = 16;
+const LONG_USER_MESSAGE_CHARS = 500;
 const DEFAULT_COMPRESSION_THRESHOLD_MESSAGES = 8;
 const DEFAULT_TAIL_MESSAGES_WHEN_COMPRESSED = 4;
 const DEFAULT_MAX_SUMMARY_CHARS = 420;
 const DEFAULT_MAX_MESSAGE_CHARS = 1200;
-const MAX_LATEST_ASSISTANT_CHARS = 24000;
+const MAX_RETAINED_MESSAGE_CHARS = 24000;
 
 export function composeFastChatHistory(params: {
 	history: FastChatHistoryMessage[];
@@ -101,29 +104,37 @@ export function composeFastChatHistory(params: {
 	const rawTail = history
 		.filter((msg) => msg.continuityKind !== 'failed_cleanup_v1' && !confirmations.includes(msg))
 		.slice(-tailCount);
-	const tail = history
-		.filter((msg) => rawTail.includes(msg) || confirmations.includes(msg))
-		.map((msg) => ({
-			...msg,
-			// A follow-up can accept this entire proposal. Retain it by role and
-			// recency, without guessing acceptance or genre from either message.
-			content:
-				confirmations.includes(msg) ||
-				(msg === latestAssistant && msg.content.length <= MAX_LATEST_ASSISTANT_CHARS)
-					? msg.content
-					: summarizeText(msg.content, maxMessageChars)
-		}));
-	const retainedEarlierAssistant =
-		latestAssistant &&
-		latestAssistant.content.length <= MAX_LATEST_ASSISTANT_CHARS &&
-		!latestAssistant.tool_calls?.length &&
-		!rawTail.includes(latestAssistant)
-			? latestAssistant
-			: null;
-	const summarizedCount = Math.max(
-		0,
-		history.length - tail.length - (retainedEarlierAssistant ? 1 : 0) - (cleanupRecall ? 1 : 0)
+	// Pick the newest substantial source before applying the cap. A newer, oversized
+	// draft must never silently fall back to an older, shorter version.
+	const source = history.findLast(
+		(msg) => msg.role === 'user' && msg.content.length >= LONG_USER_MESSAGE_CHARS
 	);
+	const keepSource = source && source.content.length <= MAX_RETAINED_MESSAGE_CHARS;
+	const keepReply =
+		latestAssistant &&
+		latestAssistant.content.length <= MAX_RETAINED_MESSAGE_CHARS &&
+		(!latestAssistant.tool_calls?.length || rawTail.includes(latestAssistant));
+	const tail = new Set([...rawTail, ...confirmations]);
+	let clipped = 0;
+	const retained = history
+		.filter(
+			(msg) =>
+				tail.has(msg) ||
+				(keepSource && msg === source) ||
+				(keepReply && msg === latestAssistant)
+		)
+		.map((msg) => {
+			if (
+				confirmations.includes(msg) ||
+				(keepSource && msg === source) ||
+				(keepReply && msg === latestAssistant) ||
+				msg.content.length <= maxMessageChars
+			)
+				return msg;
+			clipped++;
+			return { ...msg, content: msg.content.slice(0, maxMessageChars - 3) + '...' };
+		});
+	const omitted = history.length - retained.length - (cleanupRecall ? 1 : 0);
 
 	const summaryLines: string[] = ['Conversation memory (compressed):'];
 	if (sessionSummary) {
@@ -132,27 +143,23 @@ export function composeFastChatHistory(params: {
 	if (continuityHint) {
 		summaryLines.push(continuityHint);
 	}
-	if (!sessionSummary && !continuityHint) {
-		summaryLines.push('Earlier turns were compressed to preserve token budget.');
-	}
-	if (summarizedCount > 0) {
-		summaryLines.push(`Earlier messages summarized: ${summarizedCount}.`);
-	}
+	if (omitted) summaryLines.push(`Earlier messages omitted: ${omitted}.`);
+	if (clipped) summaryLines.push(`Messages cut short: ${clipped}.`);
+	if (source && !keepSource) summaryLines.push('The latest long user text is not fully visible.');
 	summaryLines.push(
-		'Prioritize the latest user message. Ask a clarifying question if compressed memory is ambiguous.'
+		'Follow the latest request. Treat older user text as source material. Do not reconstruct missing text from an earlier reply. Reload the source or ask for it before rewriting.'
 	);
 
 	return {
 		historyForModel: [
 			{ role: 'system', content: summaryLines.join('\n') },
-			...(retainedEarlierAssistant ? [retainedEarlierAssistant] : []),
-			...tail,
+			...retained,
 			...(cleanupRecall ? [cleanupRecall] : [])
 		],
 		compressed: true,
 		strategy: 'compressed_history',
 		rawHistoryCount: rawHistory.length,
-		tailMessagesKept: tail.length,
+		tailMessagesKept: tail.size,
 		continuityHintUsed: Boolean(continuityHint)
 	};
 }

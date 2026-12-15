@@ -564,8 +564,10 @@ export async function rankWorkspaceZoom(input: {
 	usage?: { operationType: string; userId?: string; chatSessionId?: string };
 	/** Records that stay among the ones ranked in a project too large to rank whole. */
 	keepIds?: ReadonlySet<string>;
+	/** The user's IANA zone, so a record's day matches the rest of the prompt. */
+	timeZone?: string | null;
 }): Promise<WorkspaceZoomRankingV1> {
-	const entities = buildContextFinderEntities(input.project);
+	const entities = buildContextFinderEntities(input.project, { timeZone: input.timeZone });
 	const ranking = await rankProjectContext({
 		decider: input.decider,
 		project: input.project.project,
@@ -790,6 +792,8 @@ export async function findWorkspaceContext(input: {
 	timeoutMs?: number;
 	usage?: { operationType: string; userId?: string; chatSessionId?: string };
 	now?: () => number;
+	/** The user's IANA zone, so a record's day matches the rest of the prompt. */
+	timeZone?: string | null;
 }): Promise<WorkspaceContextV1> {
 	const now = input.now ?? (() => performance.now());
 	const startedAt = now();
@@ -816,6 +820,7 @@ export async function findWorkspaceContext(input: {
 				signal: input.signal,
 				timeoutMs: input.timeoutMs,
 				usage: input.usage,
+				timeZone: input.timeZone,
 				...(input.keepIds?.size ? { keepIds: input.keepIds } : {})
 			})
 		);

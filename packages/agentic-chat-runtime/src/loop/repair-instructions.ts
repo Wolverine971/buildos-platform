@@ -136,6 +136,15 @@ export function formatUnfulfilledMutationOutcomeDisclosure(
 		};
 		const participle = OUTCOME_ACTION_PARTICIPLES[outcome.action] ?? 'done';
 		const remaining = describeMissingOutcomeTargets(outcome);
+		if (
+			total === 1 &&
+			done === 0 &&
+			!outcome.missingTargets.length &&
+			outcome.description?.trim()
+		) {
+			sentences.push(`I couldn't confirm this change — ${remaining}`);
+			continue;
+		}
 		sentences.push(
 			`Done: ${done} of ${total} ${total === 1 ? nouns.singular : nouns.plural}.` +
 				(remaining ? ` Not yet ${participle}: ${remaining}.` : '')

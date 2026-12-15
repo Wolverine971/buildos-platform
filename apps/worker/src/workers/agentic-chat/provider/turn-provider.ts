@@ -256,11 +256,30 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 		};
 	}
 
+	/** Acting passes buffer model chunks. Check the final Markdown after any follow-up edit. */
+	private async *finishProviderReply(
+		stream: AsyncGenerator<AgenticChatProviderStepV1>,
+		identity: ClientRequest,
+		state: ProviderTurnState,
+		verifiedReceipt?: string
+	): AsyncGenerator<AgenticChatProviderStepV1> {
+		for await (const step of this.composeProviderReply(
+			stream,
+			identity,
+			state,
+			verifiedReceipt
+		)) {
+			yield step.type === 'text_delta'
+				? { ...step, text: state.groundRecordLinks(step.text) }
+				: step;
+		}
+	}
+
 	/**
 	 * Hold an eligible project reply until its answer and optional question can be published together.
 	 * The executor drains the write-commission observation before finalizing.
 	 */
-	private async *finishProviderReply(
+	private async *composeProviderReply(
 		stream: AsyncGenerator<AgenticChatProviderStepV1>,
 		identity: ClientRequest,
 		state: ToolRoundStreamState,
@@ -815,7 +834,7 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 					);
 					return;
 				}
-				const requestFallback = state.getRequestCompletionFallback();
+				const requestFallback = state.getRequestCompletionFallback(assistantCandidate);
 				if (requestFallback) {
 					yield textDelta(requestFallback);
 					this.ports.capacity.markAvailable(request.turnRunId);

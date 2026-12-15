@@ -1,4 +1,7 @@
 // apps/web/src/lib/services/agentic-chat-v2/worker-turn-preparation.test.ts
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { writerCases } from './writer-replay.fixture';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	AGENTIC_CHAT_INPUT_ARTIFACT_VERSION,
@@ -105,6 +108,7 @@ const mocks = vi.hoisted(() => ({
 	runAfterResponse: vi.fn()
 }));
 
+vi.mock('$lib/server/stripe-config', () => ({ isStripeEnabled: () => false }));
 vi.mock('./access-checks', () => ({
 	checkDailyBriefAccess: mocks.checkDailyBriefAccess,
 	checkProjectAccess: mocks.checkProjectAccess
@@ -189,6 +193,10 @@ function serviceClientWithTables(tables: Record<string, Array<Record<string, any
 
 		select() {
 			return this;
+		}
+
+		is(column: string, value: unknown) {
+			return this.eq(column, value);
 		}
 
 		eq(column: string, value: unknown) {
@@ -1281,7 +1289,7 @@ describe('Agentic Chat worker turn preparation', () => {
 		await expect(validateTurnInputArtifactV1(artifact)).resolves.toMatchObject({ ok: true });
 	});
 
-	it('preloads a sensed skill without exposing dynamic skill calls to the worker prompt', async () => {
+	it('keeps a sensed craft candidate out of the worker prompt without a structured launch', async () => {
 		const sensing = senseDomains({
 			currentUserMessage: 'Write a cold email to a newsletter creator about BuildOS.',
 			limit: 3
@@ -1318,10 +1326,8 @@ describe('Agentic Chat worker turn preparation', () => {
 		expect(mocks.applyActiveDomainSignalsOverlay).toHaveBeenCalledWith(
 			expect.anything(),
 			expect.objectContaining({
-				domainSensingResult: sensing,
-				skillGatePreload: expect.objectContaining({
-					promptContent: expect.not.stringContaining('skill_load')
-				}),
+				domainSensingResult: null,
+				skillGatePreload: null,
 				scaffold: expect.objectContaining({ dynamicSkillTools: false })
 			})
 		);
@@ -1647,6 +1653,16 @@ describe('Agentic Chat worker turn preparation', () => {
 			);
 			expect(result.args.p_user_message_metadata).not.toMatchObject({
 				skill_preload_source: 'user_launch'
+			});
+		});
+
+		it('keeps the launch on the next project turn without another request id', async () => {
+			const result = await admitFollowUp(
+				{ launch_skill_id: 'story_driven_content_craft' },
+				null
+			);
+			expect(result.args.p_request_payload).toMatchObject({
+				skillPreload: { skillId: 'story_driven_content_craft', source: 'user_launch' }
 			});
 		});
 
@@ -3381,19 +3397,216 @@ describe('Agentic Chat worker turn preparation', () => {
 			expect(names).not.toContain('declare_read_only_turn');
 		});
 
-		it('never preloads a write playbook on the project-create surface', async () => {
-			const result = await admit({
-				context: { type: 'project_create', entityId: null, projectId: null },
-				message:
-					'Start a project for the Cedar House renovation and add a task to get three quotes.'
+		const cedarDir = process.env.BUILDOS_CEDAR_REPLAY_DIR;
+		if (cedarDir)
+			it('captures the isolated Cedar House catalog', async ({ onTestFinished }) => {
+				vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+				onTestFinished(() => {
+					vi.useRealTimers();
+				});
+				const { cedarReplay } = await import('./cedar-replay.fixture');
+				const prompt = await vi.importActual<
+					typeof import('$lib/services/agentic-chat-lite/prompt')
+				>('$lib/services/agentic-chat-lite/prompt');
+				await cedarReplay(
+					cedarDir,
+					serviceClientWithTables,
+					async (type, message, projectId, data) => {
+						mocks.buildLitePromptEnvelope.mockImplementationOnce(
+							prompt.buildLitePromptEnvelope
+						);
+						mocks.applyActiveDomainSignalsOverlay.mockImplementationOnce(
+							prompt.applyActiveDomainSignalsOverlay
+						);
+						mocks.loadFastChatPromptContext.mockResolvedValueOnce({
+							contextType: type,
+							projectId,
+							entityId: projectId,
+							now: new Date(NOW).toISOString(),
+							timezone: 'America/New_York',
+							data
+						});
+						const { args } = await admit(
+							{
+								sessionId: null,
+								context: { type, entityId: projectId, projectId },
+								message,
+								requestedSkillId: null
+							},
+							{ hasActiveEmailConnection: async () => false }
+						);
+						const artifact = {
+							artifactVersion: AGENTIC_CHAT_INPUT_ARTIFACT_VERSION,
+							historySource: args.p_history_source,
+							history: args.p_artifact_history,
+							prepared: args.p_artifact_prepared,
+							createdAt: new Date(NOW).toISOString(),
+							retainUntil: new Date(NOW + 7 * 86400000).toISOString(),
+							contentHash: args.p_artifact_content_hash
+						} as TurnInputArtifactV1;
+						await expect(validateTurnInputArtifactV1(artifact)).resolves.toMatchObject({
+							ok: true
+						});
+						return { requestPayload: args.p_request_payload, artifact };
+					}
+				);
 			});
 
-			expect(result.args.p_artifact_prepared).toMatchObject({
-				surfaceProfile: 'project_create'
+		// Keep all I/O in memory, but exercise the real resolver, prompt, overlay,
+		// history window and artifact validation together. The offline runner
+		// optionally passes these synthetic artifacts to the worker test.
+		it('assembles the seven synthetic writer replays', async ({ onTestFinished }) => {
+			// The time overlay reads the clock separately from the context loader.
+			vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+			onTestFinished(() => {
+				vi.useRealTimers();
 			});
-			expect(result.args.p_user_message_metadata).not.toHaveProperty('skill_preloaded_id');
-			expect(result.args.p_request_payload).toMatchObject({ skillPreload: null });
+			const prompt = await vi.importActual<
+				typeof import('$lib/services/agentic-chat-lite/prompt')
+			>('$lib/services/agentic-chat-lite/prompt');
+			const artifacts = [];
+			for (const fixture of writerCases) {
+				const type = fixture.context;
+				const projectId = type === 'project' ? PROJECT_ID : null;
+				const messages = 'history' in fixture ? fixture.history : [];
+				const client = serviceClientWithTables({
+					chat_sessions: [
+						{
+							id: SESSION_ID,
+							user_id: USER_ID,
+							context_type: type,
+							entity_id: projectId,
+							summary: null,
+							agent_metadata: {}
+						}
+					],
+					chat_messages: messages.map((m, index) => ({
+						...m,
+						id: `e1000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+						user_id: USER_ID,
+						session_id: SESSION_ID,
+						metadata: null,
+						created_at: new Date(NOW - (messages.length - index) * 1000).toISOString()
+					}))
+				});
+				mocks.buildLitePromptEnvelope.mockImplementationOnce(
+					prompt.buildLitePromptEnvelope
+				);
+				mocks.applyActiveDomainSignalsOverlay.mockImplementationOnce(
+					prompt.applyActiveDomainSignalsOverlay
+				);
+				mocks.loadFastChatPromptContext.mockResolvedValueOnce({
+					contextType: type,
+					projectId,
+					entityId: projectId,
+					now: new Date(NOW).toISOString(),
+					timezone: 'UTC',
+					data: projectId
+						? { project: { id: PROJECT_ID, name: 'Night Ferry', state_key: 'active' } }
+						: null
+				});
+				await realTurnPreparationOnce();
+				const { args } = await prepareAgenticChatWorkerAdmission({
+					userClient: {} as never,
+					serviceClient: client as never,
+					userId: USER_ID,
+					command: command({
+						sessionId: messages.length ? SESSION_ID : null,
+						context: { type, entityId: projectId, projectId },
+						message: fixture.message,
+						requestedSkillId: 'skill' in fixture ? fixture.skill : null
+					}) as never,
+					lease: {
+						decisionId: DECISION_ID,
+						mode: 'worker_realtime',
+						contractVersion: 'agentic_chat_worker_v1'
+					},
+					dependencies: { ...dependencies(), hasActiveEmailConnection: async () => false }
+				});
+				expect(args.p_artifact_prepared).toMatchObject({ surfaceProfile: type });
+				const prepared = args.p_artifact_prepared as {
+					systemPrompt: string;
+					promptSections: Array<{ id: string; content: string; slots?: unknown }>;
+				};
+				const rules = prepared.promptSections.find(
+					(section) => section.id === 'situational_rules'
+				);
+				expect(prepared.systemPrompt).toContain(
+					"language of the user's latest instructions"
+				);
+				expect(prepared.systemPrompt).toContain('Preserve qualifications');
+				expect(prepared.systemPrompt).toContain(
+					'copy action verbs and statements of uncertainty verbatim'
+				);
+				expect(rules?.content).toContain('DJ Wayne');
+				expect(rules?.content).toContain('free right now');
+				expect(rules?.content).toContain('Email unavailable here.');
+				expect(rules?.content).toContain('Do not assume calendar access');
+				if (fixture.id === 'launch') {
+					expect(args.p_session_agent_metadata).toMatchObject({
+						launch_skill_id: fixture.skill
+					});
+					expect(args.p_request_payload).toMatchObject({
+						skillPreload: { skillId: fixture.skill, source: 'user_launch' }
+					});
+					expect(rules?.slots).toMatchObject({
+						placement: 'after_user_message',
+						preloadedSkillId: fixture.skill
+					});
+					expect(rules?.content).toContain('Introduce the host only after both');
+					expect(rules?.content).toContain('Never merge people');
+					expect(rules?.content).not.toContain('skill_load');
+					expect(playbookCandidates({ args })).toHaveLength(0);
+				}
+				if (fixture.id === 'memory') {
+					expect(args.p_artifact_history).toContainEqual(
+						expect.objectContaining({
+							role: 'user',
+							content: fixture.evidence,
+							sourceMessageId: 'e1000000-0000-4000-8000-000000000000'
+						})
+					);
+				}
+				const artifact = {
+					artifactVersion: AGENTIC_CHAT_INPUT_ARTIFACT_VERSION,
+					historySource: args.p_history_source,
+					history: args.p_artifact_history,
+					prepared: args.p_artifact_prepared,
+					createdAt: new Date(NOW).toISOString(),
+					retainUntil: new Date(NOW + 7 * 24 * 60 * 60 * 1000).toISOString(),
+					contentHash: args.p_artifact_content_hash
+				} as TurnInputArtifactV1;
+				await expect(validateTurnInputArtifactV1(artifact)).resolves.toMatchObject({
+					ok: true
+				});
+				artifacts.push({ fixture, requestPayload: args.p_request_payload, artifact });
+			}
+			const directory = process.env.BUILDOS_WRITER_REPLAY_DIR;
+			if (directory)
+				writeFileSync(join(directory, 'admitted.json'), JSON.stringify(artifacts), {
+					flag: 'wx'
+				});
 		});
+
+		it.each([null, 'task_management', 'not_a_skill'])(
+			'keeps operational and unknown launches off the creation surface (%s)',
+			async (requestedSkillId) => {
+				const result = await admit({
+					requestedSkillId,
+					context: { type: 'project_create', entityId: null, projectId: null },
+					message:
+						'Start a project for the Cedar House renovation and add a task to get three quotes.'
+				});
+
+				expect(result.args.p_artifact_prepared).toMatchObject({
+					surfaceProfile: 'project_create'
+				});
+				expect(result.args.p_user_message_metadata).not.toHaveProperty(
+					'skill_preloaded_id'
+				);
+				expect(result.args.p_request_payload).toMatchObject({ skillPreload: null });
+			}
+		);
 
 		it('gives a project-create turn the shell, its child creates, and the controls', async () => {
 			const result = await admit({

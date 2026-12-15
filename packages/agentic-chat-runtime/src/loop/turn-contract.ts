@@ -79,6 +79,7 @@ export const TURN_CONTRACT_ENTITY_KINDS = [
 	'risk',
 	'relationship',
 	'calendar',
+	'knowledge',
 	'entity'
 ] as const;
 
@@ -301,16 +302,21 @@ function normalizeFieldName(value: string): string {
 const OUTCOME_FIELD_ALIASES: Readonly<
 	Partial<Record<TurnContractEntityKind, Readonly<Record<string, string>>>>
 > = Object.freeze({
-	task: Object.freeze({ duration_minutes: 'props.duration_minutes' }),
+	document: Object.freeze({ state: 'state_key' }),
+	plan: Object.freeze({ state: 'state_key' }),
+	milestone: Object.freeze({ state: 'state_key' }),
+	risk: Object.freeze({ state: 'state_key' }),
+	task: Object.freeze({ state: 'state_key', duration_minutes: 'props.duration_minutes' }),
 	// Goal persistence and its provider tools use name/target_date. Models often
 	// borrow title/due_at from task creates when one project-create contract
 	// contains both entity kinds; these aliases are unambiguous for goals.
-	goal: Object.freeze({ title: 'name', due_at: 'target_date' }),
+	goal: Object.freeze({ state: 'state_key', title: 'name', due_at: 'target_date' }),
 	// A project's standard facets live in props.facets (the only place
 	// create_onto_project and update_onto_project write them). Reviewers name
 	// them bare (2026-09-24 Project Setup checklist); the write ledger records
 	// them by path.
 	project: Object.freeze({
+		state: 'state_key',
 		context: 'props.facets.context',
 		scale: 'props.facets.scale',
 		stage: 'props.facets.stage',

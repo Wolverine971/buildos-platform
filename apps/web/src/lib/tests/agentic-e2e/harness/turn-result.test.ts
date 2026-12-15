@@ -5,7 +5,8 @@ import {
 	createTurnEventTiming,
 	createTurnTiming,
 	readServerTiming,
-	recordTurnEventTiming
+	recordTurnEventTiming,
+	recordTurnPreviewTiming
 } from './turn-result';
 
 describe('agentic E2E turn-result timing', () => {
@@ -23,9 +24,23 @@ describe('agentic E2E turn-result timing', () => {
 			responseHeadersMs: null,
 			firstSseEventMs: 12.5,
 			ttftMs: 84.25,
+			firstPreviewMs: null,
 			terminalEventMs: 140,
 			totalDurationMs: null
 		});
+	});
+
+	it('times the first preview text on screen, apart from the saved reply', () => {
+		const timing = createTurnTiming();
+		// Clearing a preview that was never shown is not text on screen.
+		recordTurnPreviewTiming(timing, null, 900);
+		recordTurnPreviewTiming(timing, 'Looking at', 2400);
+		recordTurnPreviewTiming(timing, 'Looking at the permit task', 2650);
+		recordTurnPreviewTiming(timing, null, 7000);
+		recordTurnEventTiming(timing, 'text_delta', 7100);
+
+		expect(timing.firstPreviewMs).toBe(2400);
+		expect(timing.ttftMs).toBe(7100);
 	});
 
 	it('never records negative elapsed time', () => {

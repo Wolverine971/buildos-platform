@@ -6,6 +6,7 @@ import {
 	ACTIVE_RUNTIME_MODEL_SET,
 	DEEPSEEK_V41_FLASH_MODEL,
 	DEEPSEEK_V41_FLASH_1017_MODEL,
+	DEEPSEEK_V41_FLASH_1214_MODEL,
 	DEEPSEEK_V4_FLASH_MODEL,
 	DEEPSEEK_V4_PRO_MODEL,
 	GEMINI_31_FLASH_LITE_MODEL,
@@ -79,30 +80,31 @@ describe('ensureToolCompatibleModels', () => {
 			);
 		}
 	});
-	it.each([DEEPSEEK_V41_FLASH_MODEL, DEEPSEEK_V41_FLASH_1017_MODEL])(
-		'keeps %s available for explicit selection only',
-		(model) => {
-			expect(ACTIVE_RUNTIME_MODEL_SET.has(model)).toBe(true);
-			expect(ensureToolCompatibleModels([model, DEEPSEEK_V4_FLASH_MODEL])).toEqual([
-				model,
-				DEEPSEEK_V4_FLASH_MODEL
-			]);
-			expect(supportsJsonMode(model)).toBe(true);
-			for (const route of [
-				OPENROUTER_V2_TEXT_MODELS,
-				OPENROUTER_V2_JSON_MODELS,
-				OPENROUTER_V2_TOOL_MODELS,
-				OPENROUTER_V2_MULTIMODAL_MODELS,
-				TEXT_PROFILE_MODELS.speed
-			]) {
-				expect(route).not.toContain(model);
-			}
-			// Price/quality requirements must not bypass the explicit-selection gate.
-			expect(
-				selectModelsByRequirements({ [model]: MODEL_CATALOG[model]! }, {}, 'json')
-			).toEqual([]);
+	it.each([
+		DEEPSEEK_V41_FLASH_MODEL,
+		DEEPSEEK_V41_FLASH_1017_MODEL,
+		DEEPSEEK_V41_FLASH_1214_MODEL
+	])('keeps %s available for explicit selection only', (model) => {
+		expect(ACTIVE_RUNTIME_MODEL_SET.has(model)).toBe(true);
+		expect(ensureToolCompatibleModels([model, DEEPSEEK_V4_FLASH_MODEL])).toEqual([
+			model,
+			DEEPSEEK_V4_FLASH_MODEL
+		]);
+		expect(supportsJsonMode(model)).toBe(true);
+		for (const route of [
+			OPENROUTER_V2_TEXT_MODELS,
+			OPENROUTER_V2_JSON_MODELS,
+			OPENROUTER_V2_TOOL_MODELS,
+			OPENROUTER_V2_MULTIMODAL_MODELS,
+			TEXT_PROFILE_MODELS.speed
+		]) {
+			expect(route).not.toContain(model);
 		}
-	);
+		// Price/quality requirements must not bypass the explicit-selection gate.
+		expect(selectModelsByRequirements({ [model]: MODEL_CATALOG[model]! }, {}, 'json')).toEqual(
+			[]
+		);
+	});
 
 	it('allows explicit Pareto selection without promoting it into production or JSON routes', () => {
 		expect(ACTIVE_RUNTIME_MODEL_SET.has(PARETO_MODEL)).toBe(true);

@@ -17,8 +17,7 @@ function showPricing(options: Partial<PageData>) {
 				user: { id: 'test' },
 				stripeEnabled: false,
 				trialStatus: null,
-				hasActiveSubscription: false,
-				billingUnavailable: false,
+				checkoutAction: null,
 				...options
 			} as PageData
 		}
@@ -39,7 +38,7 @@ it('offers registration to signed-out readers', () => {
 });
 
 it('links subscribers to their settings and never offers registration', () => {
-	showPricing({ stripeEnabled: true, hasActiveSubscription: true });
+	showPricing({ stripeEnabled: true, checkoutAction: 'manage' });
 	expect(screen.getByRole('link', { name: 'Manage subscription' })).toHaveAttribute(
 		'href',
 		'/profile?tab=billing'
@@ -48,7 +47,7 @@ it('links subscribers to their settings and never offers registration', () => {
 });
 
 it('does not offer checkout if subscription status is unknown', () => {
-	showPricing({ stripeEnabled: true, billingUnavailable: true });
+	showPricing({ stripeEnabled: true, checkoutAction: 'unavailable' });
 	expect(screen.getByRole('alert')).toHaveTextContent('Could not verify');
 	expect(screen.queryByRole('button', { name: /subscribe/i })).toBeNull();
 });
@@ -58,7 +57,7 @@ it('labels the paid action and lets someone retry if checkout has no URL', async
 		'fetch',
 		vi.fn(async () => Response.json({ success: true, data: {} }))
 	);
-	showPricing({ stripeEnabled: true });
+	showPricing({ stripeEnabled: true, checkoutAction: 'subscribe' });
 	const subscribe = screen.getByRole('button', { name: 'Subscribe to Pro' });
 	await fireEvent.click(subscribe);
 	expect(await screen.findByRole('alert')).toHaveTextContent('Could not open checkout');

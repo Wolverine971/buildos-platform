@@ -1024,9 +1024,24 @@ export function summarizeDocumentChange(input: {
 	const after = input.after ?? '';
 	if (before === after) return null;
 
-	const patch = structuredPatch('before', 'after', before, after, '', '', {
-		context: input.context_lines ?? 2
-	});
+	// A previously unterminated last line becomes a complete line on append.
+	// Compare displayed lines with consistent terminators so review doesn't see
+	// that unchanged line as deleted. Keep newline-only edits visible and use
+	// the original bytes for hashes, persistence and Undo.
+	const oldLines = before && !before.endsWith('\n') ? before + '\n' : before;
+	const newLines = after && !after.endsWith('\n') ? after + '\n' : after;
+	const newlineOnly = oldLines === newLines;
+	const patch = structuredPatch(
+		'before',
+		'after',
+		newlineOnly ? before : oldLines,
+		newlineOnly ? after : newLines,
+		'',
+		'',
+		{
+			context: input.context_lines ?? 2
+		}
+	);
 	let linesAdded = 0;
 	let linesRemoved = 0;
 	// Text the Undo patch would have to carry (a lower bound on its size).

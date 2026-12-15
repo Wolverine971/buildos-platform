@@ -48,6 +48,7 @@ function fakePort(stored: Record<string, string>) {
 			const documentId = String(args.document_id);
 			const before = baseContent ?? stored[documentId] ?? '';
 			let after = typeof args.content === 'string' ? args.content : before;
+			if (args.update_strategy === 'append' && before) after = before + '\n\n' + after;
 			if (hasDocumentEdits(args)) {
 				const resolution = resolveDocumentEdits({
 					project_id: 'project-1',
@@ -96,6 +97,90 @@ function fakePort(stored: Record<string, string>) {
 const PLAN = '# Plan\n\n## Scope\n\nShip the beta.\n\n## Notes\n\nNone yet.\n';
 
 describe('previewDocumentEditCalls', () => {
+	it('shows a whole-body append as an addition after a previous edit, with zero removals', async () => {
+		const port = fakePort({ [PLAN_ID]: PLAN });
+		const result = await previewDocumentEditCalls(
+			port,
+			[
+				updateCall('revise', {
+					document_id: PLAN_ID,
+					edits: [{ old_text: 'Ship the beta.', new_text: 'Launch.' }]
+				}),
+				updateCall('log', {
+					document_id: PLAN_ID,
+					update_strategy: 'append',
+					content: 'Revision recorded.'
+				})
+			],
+			REQUEST
+		);
+		expect(result.issues).toEqual([]);
+		expect(result.previews.get('log')).toMatchObject({
+			lines_removed: 0,
+			changed_lines: expect.arrayContaining(['+ Revision recorded.'])
+		});
+		expect(port.preview.mock.calls[1]![0].baseContent).toContain('Launch.');
+	});
+	it('previews two replacements and a log append atomically, keeping later sections intact', async () => {
+		const brief =
+			'# Brief\n\n## Audience\n\nLocal owners.\n\n## Promise\n\nKeep this.\n\n## Action\n\nBook.\n\n## Log\n\nOriginal.\n\n## Guardrails\n\nPRESERVE-EXACTLY';
+		const port = fakePort({ [PLAN_ID]: brief });
+		const section_edits = [
+			{ section: 'Audience', action: 'replace', content: 'New owners.' },
+			{ section: 'Action', action: 'replace', content: 'Request a checklist.' },
+			{ section: 'Log', action: 'append', content: 'Revised.' }
+		];
+		const result = await previewDocumentEditCalls(
+			port,
+			[updateCall('brief', { document_id: PLAN_ID, section_edits })],
+			REQUEST
+		);
+		expect(result.issues).toEqual([]);
+		expect(port.preview).toHaveBeenCalledTimes(1);
+		const outcome = await port.preview.mock.results[0]!.value;
+		expect(outcome.next_content).toBe(
+			brief
+				.replace('Local owners.', 'New owners.')
+				.replace('Book.', 'Request a checklist.')
+				.replace('Original.', 'Original.\n\nRevised.')
+		);
+		const rejected = await previewDocumentEditCalls(
+			port,
+			[
+				updateCall('brief', {
+					document_id: PLAN_ID,
+					section_edits: [
+						...section_edits,
+						{ section: 'Missing', action: 'append', content: 'Extra' }
+					]
+				})
+			],
+			REQUEST
+		);
+		expect(rejected.issues).toHaveLength(1);
+		expect(rejected.previews.size).toBe(0);
+	});
+
+	it('previews a verbatim paste without sending routing metadata or changing the signed call', async () => {
+		const port = fakePort({ [PLAN_ID]: PLAN });
+		const args = {
+			document_id: PLAN_ID,
+			content: 'New text.\n\nNext line.',
+			content_source: 'user_verbatim',
+			props: {}
+		};
+		const call = updateCall('paste', args);
+		const result = await previewDocumentEditCalls(port, [call], REQUEST);
+		expect(result.issues).toEqual([]);
+		expect(result.previews.has('paste')).toBe(true);
+		expect(port.preview.mock.calls[0]![0].args).toEqual({
+			document_id: PLAN_ID,
+			content: args.content
+		});
+		expect(call.arguments.content_source).toBe('user_verbatim');
+		expect(JSON.parse(call.canonicalArguments)).toEqual(args);
+	});
+
 	it('accepts a later edit whose old_text only exists after an earlier call in the batch', async () => {
 		const port = fakePort({ [PLAN_ID]: PLAN });
 		const calls = [

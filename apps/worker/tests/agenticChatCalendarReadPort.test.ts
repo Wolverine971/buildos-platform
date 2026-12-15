@@ -14,6 +14,7 @@ import {
 	type AgenticChatSharedReadContextV1,
 	type AgenticChatToolAccessPortV1
 } from '@buildos/agentic-chat-runtime/tools';
+import { buildToolPayloadForModel } from '@buildos/agentic-chat-runtime/loop';
 import { assertCalendarProbe, probeBatteryCalendar } from '../scripts/battery-calendar-probe';
 import { LegacyCalendarReadError } from '@buildos/shared-agent-ops/calendar/agent-run-calendar-port';
 import { createWorkerAgenticChatCalendarReadPort } from '../src/workers/agentic-chat/tools/calendar-read-port';
@@ -35,7 +36,18 @@ function createSupabaseStub(responses: Record<string, QueryResponse[]> = {}) {
 			positions.set(table, index + 1);
 			const response = responses[table]?.[index] ?? { data: [], error: null };
 			const query: Record<string, any> = {};
-			for (const method of ['select', 'eq', 'is', 'in', 'order', 'limit', 'gte', 'lte']) {
+			for (const method of [
+				'select',
+				'eq',
+				'is',
+				'in',
+				'order',
+				'limit',
+				'gte',
+				'lte',
+				'lt',
+				'or'
+			]) {
 				query[method] = vi.fn(() => query);
 			}
 			query.then = (resolve: (value: unknown) => unknown) =>
@@ -819,6 +831,7 @@ describe('worker calendar list field mask', () => {
 				'description',
 				'location',
 				'status',
+				'transparency',
 				'start',
 				'end',
 				'attendees(self,responseStatus)',
@@ -826,4 +839,75 @@ describe('worker calendar list field mask', () => {
 			])
 		);
 	});
+});
+
+describe('calendar evidence through the shared worker dispatcher', () => {
+	const args = {
+		calendar_scope: 'user',
+		time_min: '2026-09-14T09:00:00-04:00',
+		time_max: '2026-09-14T17:00:00-04:00',
+		timezone: 'America/New_York',
+		slot_minutes: 30,
+		buffer_minutes: 15
+	};
+	it.each(['transparent', 'opaque'])(
+		'respects a %s all-day event through field selection, merge and compacted model rows',
+		async (transparency) => {
+			const services = fakeServices();
+			services.read.listEvents.mockImplementation(async ({ eventFields }) => ({
+				events: [
+					{
+						id: 'day',
+						calendarSourceId: 'source-1',
+						calendarSummary: 'Personal',
+						start: { date: '2026-09-14' },
+						end: { date: '2026-09-15' },
+						...(eventFields.includes('transparency') ? { transparency } : {})
+					},
+					{
+						id: 'morning',
+						calendarSourceId: 'source-1',
+						start: { dateTime: '2026-09-14T09:30:00-04:00' },
+						end: { dateTime: '2026-09-14T10:30:00-04:00' }
+					},
+					{
+						id: 'noon',
+						calendarSourceId: 'source-2',
+						calendarSummary: 'Work',
+						start: { dateTime: '2026-09-14T12:00:00-04:00' },
+						end: { dateTime: '2026-09-14T13:30:00-04:00' }
+					}
+				],
+				sourceStatuses: [sourceStatus(1, 'success'), sourceStatus(2, 'success')],
+				partial: false,
+				warnings: []
+			}));
+			const { context } = createContext({ services: () => services });
+			const result = await listCalendarEvents(context, args);
+			const model = buildToolPayloadForModel(
+				{
+					id: 'read',
+					type: 'function',
+					function: { name: 'list_calendar_events', arguments: JSON.stringify(args) }
+				},
+				{ tool_call_id: 'read', success: true, result },
+				() => ({ args })
+			) as Record<string, any>;
+			expect(model.google_read).toMatchObject({ source_count: 2, coverage: 'complete' });
+			expect(model.events[0][6].busy).toBe(
+				transparency === 'transparent' ? false : undefined
+			);
+			expect(model.slot_suggestions.status).toBe('calculated');
+			const slots = model.slot_suggestions.slots;
+			if (transparency === 'transparent') {
+				expect(slots.slice(0, 3)).toEqual([
+					{ start: '2026-09-14T10:45:00-04:00', end: '2026-09-14T11:15:00-04:00' },
+					{ start: '2026-09-14T11:15:00-04:00', end: '2026-09-14T11:45:00-04:00' },
+					{ start: '2026-09-14T13:45:00-04:00', end: '2026-09-14T14:15:00-04:00' }
+				]);
+			} else expect(slots).toEqual([]);
+			expect(services.read.listEvents).toHaveBeenCalledTimes(1);
+			expect(services.write.getEvent).not.toHaveBeenCalled();
+		}
+	);
 });

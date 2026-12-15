@@ -273,7 +273,7 @@ describe('/notifications activity timeline', () => {
 		expect(screen.getAllByText('Project audit — BuildOS')).toHaveLength(1);
 	});
 
-	it('stops paging when the feed stops advancing', async () => {
+	it('stops automatic paging without reporting an incomplete timeline as complete', async () => {
 		const stuckCursor = '2026-07-20T00:00:00.000Z';
 		vi.stubGlobal(
 			'fetch',
@@ -293,9 +293,8 @@ describe('/notifications activity timeline', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
 
-		await waitFor(() =>
-			expect(screen.getByText("That's the whole timeline.")).toBeInTheDocument()
-		);
+		expect(await screen.findByRole('alert')).toHaveTextContent('Could not load more activity');
+		expect(screen.queryByText("That's the whole timeline.")).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
 	});
 
@@ -372,4 +371,92 @@ it('retries the failed cursor without claiming the timeline ended or dropping en
 	expect(request.mock.calls[0]![0]).toBe(request.mock.calls[1]![0]);
 	expect(screen.getByText('Project audit — BuildOS')).toBeInTheDocument();
 	expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps partial results marked across pages and refreshes the current lane', async () => {
+	const request = vi.fn();
+	vi.stubGlobal('fetch', request);
+	const respond = (data: ActivityTimelinePage) =>
+		request.mockResolvedValueOnce(Response.json({ success: true, data }));
+	respond(
+		page({
+			entries: [],
+			degraded: ['audits'],
+			nextCursor: '2026-12-01T00:00:00Z',
+			hasMore: true
+		})
+	);
+	respond(page());
+	respond(page({ entries: [entry({ title: 'Recovered audit' })] }));
+	render(NotificationsPage, { props: { data: { page: page(), error: null } } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Agent work' }));
+	await screen.findByText(/could not be loaded \(audits\)/);
+	expect(screen.queryByText('Nothing here yet')).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+	await screen.findByText('Project audit — BuildOS');
+	expect(screen.queryByText("That's the whole timeline.")).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Refresh activity' }));
+	await screen.findByText('Recovered audit');
+	expect(request.mock.calls[2]![0]).toBe(request.mock.calls[0]![0]);
+	expect(screen.queryByText(/could not be loaded/)).toBeNull();
+	expect(screen.getByText("That's the whole timeline.")).toBeInTheDocument();
+});
+
+it('keeps looking when a filtered page is empty and older entries are available', () => {
+	render(NotificationsPage, {
+		props: {
+			data: {
+				page: page({ entries: [], hasMore: true, nextCursor: '2026-12-01T00:00:00Z' }),
+				error: null
+			}
+		}
+	});
+	expect(screen.queryByText('Nothing here yet')).toBeNull();
+	expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
+});
+
+it('resumes auto-pagination when a sparse response leaves the sentinel visible', async () => {
+	const observers: Array<() => void> = [];
+	vi.stubGlobal(
+		'IntersectionObserver',
+		class {
+			constructor(callback: (records: { isIntersecting: boolean }[]) => void) {
+				observers.push(() => callback([{ isIntersecting: true }]));
+			}
+			observe() {}
+			disconnect() {}
+		}
+	);
+	const request = vi
+		.fn()
+		.mockResolvedValueOnce(
+			Response.json({
+				success: true,
+				data: page({
+					entries: [],
+					nextCursor: '2026-11-01T00:00:00Z',
+					hasMore: true
+				})
+			})
+		)
+		.mockResolvedValueOnce(Response.json({ success: true, data: page() }));
+	vi.stubGlobal('fetch', request);
+	render(NotificationsPage, {
+		props: {
+			data: {
+				page: page({
+					entries: [],
+					nextCursor: '2026-12-01T00:00:00Z',
+					hasMore: true
+				}),
+				error: null
+			}
+		}
+	});
+	observers[0]!();
+	await waitFor(() => expect(observers).toHaveLength(2));
+	observers[1]!();
+	await screen.findByText('Project audit — BuildOS');
+	expect(request).toHaveBeenCalledTimes(2);
+	expect(observers).toHaveLength(2);
 });

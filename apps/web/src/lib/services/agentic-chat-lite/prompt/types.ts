@@ -222,6 +222,8 @@ export type LitePromptInput = MasterPromptContext & {
 	skillGatePreload?: SkillGatePreload | null;
 	turnSituation?: LitePromptTurnSituation | null;
 	turnRulesPlacement?: LiteTurnRulesPlacement;
+	/** Server-owned, refreshed at admission even when the base prompt was prewarmed. */
+	productSetup?: { billingLive: boolean; emailAvailable: boolean };
 	retrievalMap?: LitePromptRetrievalMapInput | null;
 	tools?: ChatToolDefinition[] | null;
 	scaffold?: LitePromptScaffoldOptions | null;

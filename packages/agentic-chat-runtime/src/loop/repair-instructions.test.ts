@@ -71,7 +71,7 @@ describe('unfulfilled mutation outcome disclosure', () => {
 					missingTargets: []
 				}
 			])
-		).toBe('Done: 0 of 1 creation. Not yet created: Create the handoff document.');
+		).toBe("I couldn't confirm this change — Create the handoff document");
 	});
 
 	it('caps a long missing-target list', () => {
@@ -177,10 +177,7 @@ describe('ledger receipts never depend on answer wording', () => {
 			false,
 			'Document title already exists'
 		);
-		for (const text of [
-			'Created both documents.',
-			'The second document failed to save.'
-		]) {
+		for (const text of ['Created both documents.', 'The second document failed to save.']) {
 			expect(
 				enforceMutationOutcomeIntegrity(text, {
 					toolExecutions: [createRootDocument(), failed]
@@ -201,7 +198,9 @@ describe('ledger receipts never depend on answer wording', () => {
 		);
 		expect(
 			enforceMutationOutcomeIntegrity('Done — moved the task.', { toolExecutions: [failed] })
-		).toBe('Done — moved the task.\n\nNo changes were saved: task move failed (Task not found).');
+		).toBe(
+			'Done — moved the task.\n\nNo changes were saved: task move failed (Task not found).'
+		);
 	});
 });
 

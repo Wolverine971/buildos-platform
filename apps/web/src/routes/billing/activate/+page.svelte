@@ -3,7 +3,7 @@
 	import { APP_HOME_PATH, appHomeHref } from '$lib/config/app-home';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { AlertCircle, CheckCircle2, LoaderCircle, Lock } from 'lucide-svelte';
+	import { AlertCircle, LoaderCircle, Lock } from '$lib/icons/lucide';
 	import type { PageData } from './$types';
 	import { requireApiData } from '$lib/utils/api-client-helpers';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -14,16 +14,16 @@
 	let isCheckoutLoading = $state(false);
 	let isPolling = $state(false);
 	let error = $state('');
-	let statusMessage = $state('');
-	let pollAttempts = $state(0);
+	const returning = $derived(data.paymentState === 'success');
+	const canSubscribe = $derived(!returning && data.checkoutAction === 'subscribe');
 
-	const MAX_POLL_ATTEMPTS = 15;
 	const POLL_INTERVAL_MS = 2000;
+	const POLL_TIMEOUT_MS = 30000;
 
 	async function handleActivatePro() {
+		if (isCheckoutLoading || !canSubscribe) return;
 		isCheckoutLoading = true;
 		error = '';
-		statusMessage = '';
 
 		try {
 			const response = await fetch('/api/stripe/checkout', {
@@ -55,64 +55,48 @@
 		}
 	}
 
-	async function pollForUnfreeze(): Promise<boolean> {
-		try {
-			const response = await fetch('/api/billing/context');
-			const context = await requireApiData<any>(response, 'Failed to load billing context');
-			const stillFrozen = Boolean(context?.consumptionGate?.is_frozen);
-
-			if (!stillFrozen) {
-				await goto(appHomeHref('billing=activated'), { replaceState: true });
-				return true;
-			}
-		} catch (pollError) {
-			console.error('Billing activation poll failed:', pollError);
-		}
-
-		return false;
-	}
-
 	onMount(() => {
-		if (data.paymentState === 'cancelled') {
-			statusMessage =
-				'Checkout was cancelled. Your workspace remains read-only until activated.';
-		}
-
-		if (data.paymentState !== 'success') return;
+		if (!returning) return;
 
 		isPolling = true;
-		statusMessage = 'Finalizing your subscription...';
-
-		let cancelled = false;
-		let intervalId: ReturnType<typeof setInterval> | null = null;
+		const controller = new AbortController();
+		const { signal } = controller;
+		let timer: ReturnType<typeof setTimeout>;
+		// Bound the wait even when a single request hangs.
+		const deadline = setTimeout(() => {
+			controller.abort();
+			clearTimeout(timer);
+			isPolling = false;
+		}, POLL_TIMEOUT_MS);
 
 		const attemptPoll = async () => {
-			if (cancelled) return;
-			pollAttempts += 1;
-
-			const completed = await pollForUnfreeze();
-			if (completed || cancelled) {
-				if (intervalId) clearInterval(intervalId);
-				isPolling = false;
-				return;
+			try {
+				const response = await fetch('/api/billing/context', { signal });
+				const context = await requireApiData<PageData['billingContext']>(
+					response,
+					'Failed to load billing context'
+				);
+				if (signal.aborted) return;
+				if (
+					context.subscription?.hasActiveSubscription &&
+					context.consumptionGate?.is_frozen === false
+				) {
+					await goto(appHomeHref('billing=activated'), { replaceState: true });
+					clearTimeout(deadline);
+					return;
+				}
+			} catch (pollError) {
+				if (signal.aborted) return;
+				console.error('Billing activation poll failed:', pollError);
 			}
-
-			if (pollAttempts >= MAX_POLL_ATTEMPTS) {
-				if (intervalId) clearInterval(intervalId);
-				isPolling = false;
-				statusMessage =
-					'Subscription is processing. You can continue in read-only mode and refresh in a moment.';
-			}
+			timer = setTimeout(attemptPoll, POLL_INTERVAL_MS);
 		};
 
 		void attemptPoll();
-		intervalId = setInterval(() => {
-			void attemptPoll();
-		}, POLL_INTERVAL_MS);
-
 		return () => {
-			cancelled = true;
-			if (intervalId) clearInterval(intervalId);
+			controller.abort();
+			clearTimeout(deadline);
+			clearTimeout(timer);
 		};
 	});
 </script>
@@ -121,6 +105,7 @@
 	title="Activate Billing - BuildOS"
 	description="Activate billing to restore editing and AI generation."
 	canonical="https://build-os.com/billing/activate"
+	noindex
 />
 
 <div class="min-h-[70vh] flex items-center justify-center px-4 py-10">
@@ -133,40 +118,48 @@
 				<Lock class="h-5 w-5 text-warning-foreground" />
 			</div>
 			<h1 id="billing-activation-heading" class="text-2xl font-semibold text-foreground">
-				Activate Pro to Continue Editing
+				{canSubscribe ? 'Activate BuildOS Pro' : 'BuildOS billing'}
 			</h1>
 		</div>
 
-		<p class="text-muted-foreground mb-6">
-			Your workspace is safe and fully readable. Billing activation re-enables project edits
-			and AI generation immediately.
-		</p>
-
-		<div class="rounded-md border border-border bg-muted/40 px-4 py-3 mb-6">
-			<p class="text-sm text-muted-foreground">
-				Plan: <span class="font-semibold text-foreground">$20/month Pro</span>
-			</p>
-			<p class="text-sm text-muted-foreground">
-				Upgrades to higher tiers happen automatically with immediate proration when usage
-				requires it.
-			</p>
-		</div>
-
-		{#if statusMessage}
-			<div class="mb-4 rounded-md border border-accent/30 bg-accent/10 px-4 py-3">
-				<div class="flex items-start gap-2">
-					{#if isPolling}
-						<LoaderCircle class="h-4 w-4 mt-0.5 animate-spin text-accent" />
-					{:else}
-						<CheckCircle2 class="h-4 w-4 mt-0.5 text-accent" />
-					{/if}
-					<p class="text-sm text-foreground">{statusMessage}</p>
-				</div>
+		{#if canSubscribe}
+			<div class="rounded-md border border-border bg-muted/40 px-4 py-3 mb-6">
+				<p class="text-sm text-muted-foreground">
+					<span class="font-semibold text-foreground">$20/month</span> for project editing
+					and AI generation.
+				</p>
+				{#if data.autoUpgradeNotice}
+					<p class="mt-2 text-sm text-foreground">{data.autoUpgradeNotice}</p>
+				{/if}
 			</div>
 		{/if}
 
+		{#if returning}
+			<p role="status" class="mb-4 flex items-center gap-2 text-sm text-foreground">
+				{#if isPolling}
+					<LoaderCircle class="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
+					Checking your subscription…
+				{:else}
+					Activation is still pending. Check Billing settings again in a moment.
+				{/if}
+			</p>
+		{:else if data.checkoutAction === 'unavailable'}
+			<p role="alert" class="mb-4 text-sm text-destructive">
+				Could not verify your subscription. Please reload to try again.
+			</p>
+		{:else if data.checkoutAction === 'manage'}
+			<p class="mb-4 text-sm text-muted-foreground">
+				Review your existing subscription and payment method in Billing settings.
+			</p>
+		{:else if data.paymentState === 'cancelled'}
+			<p role="status" class="mb-4 text-sm text-foreground">Checkout was cancelled.</p>
+		{/if}
+
 		{#if error}
-			<div class="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3">
+			<div
+				role="alert"
+				class="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3"
+			>
 				<div class="flex items-start gap-2">
 					<AlertCircle class="h-4 w-4 mt-0.5 text-destructive" />
 					<p class="text-sm text-destructive">{error}</p>
@@ -175,7 +168,7 @@
 		{/if}
 
 		<div class="flex flex-col gap-3 sm:flex-row">
-			{#if data.isConsumptionFrozen || !data.hasActiveSubscription}
+			{#if canSubscribe}
 				<Button
 					onclick={handleActivatePro}
 					disabled={isCheckoutLoading || isPolling}
@@ -185,12 +178,12 @@
 				>
 					Activate Pro
 				</Button>
-			{:else}
+			{:else if data.checkoutAction === 'manage' || returning}
 				<a
-					href={appHomeHref('billing=activated')}
+					href="/profile?tab=billing"
 					class="inline-flex items-center justify-center rounded-md border border-accent bg-accent px-4 py-2.5 font-semibold text-accent-foreground shadow-ink hover:opacity-95"
 				>
-					Continue to Workspace
+					Billing settings
 				</a>
 			{/if}
 
@@ -198,7 +191,7 @@
 				href={APP_HOME_PATH}
 				class="inline-flex items-center justify-center rounded-md border border-border bg-card px-4 py-2.5 font-semibold text-foreground shadow-ink hover:bg-muted"
 			>
-				View Workspace (Read-only)
+				{data.billingContext.isReadOnly ? 'View workspace (read-only)' : 'Open workspace'}
 			</a>
 		</div>
 	</section>

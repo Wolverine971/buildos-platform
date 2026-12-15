@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BuildOS | Cedar House · Document and calendar</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f3ec;color:#182d2a;margin:0;font:16px/1.5 system-ui,sans-serif}
+main{max-width:880px;margin:auto;padding:42px 18px}header,article{padding:clamp(18px,4vw,32px);border-radius:15px}
+header{background:#173931;color:#fff}article{background:white;border:1px solid #d7dfd8;margin:16px 0}
+h1,h2,p{margin:0 0 .5em}h1{font:normal clamp(31px,6vw,49px)/1.08 Georgia,serif;letter-spacing:-.03em}
+h2{font-size:23px;letter-spacing:-.03em}small{font:600 12px/1.5 system-ui;letter-spacing:.12em;display:block;color:#427566;text-transform:uppercase;margin-bottom:10px}
+header small{color:#97dcbe}.history,.times{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.history{color:#52645c;font-size:14px}b{font-size:12px;padding:3px 9px;border-radius:6px}
+.yes,ins,.times strong{background:#dff5e8;color:#135e49}.no,del{background:#fbece4;color:#933e25}
+ins,del,pre span{display:block;text-decoration:none;padding:2px 7px}
+details{margin-top:16px}summary{font-weight:600;cursor:pointer;color:#0b654e}
+pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;background:#f6f8f6;border:1px solid #dae4df;padding:10px;border-radius:9px}
+.track{position:relative;border-radius:4px;overflow:hidden;height:35px;background:repeating-linear-gradient(to right,#eaece9 0,#eaece9 calc(12.5% - 1px),#c5d2cb calc(12.5% - 1px),#c5d2cb 12.5%);margin-top:18px}
+i{position:absolute;top:0;bottom:0}.busy{background:#46577b}.buffer{background:#edcd87}.slot{background:#12866a;box-shadow:inset 1px 0 white}
+.axis,.legend{display:flex;justify-content:space-between;font-size:13px;color:#475951;margin:5px 0 13px}
+.legend{justify-content:flex-start;gap:14px;flex-wrap:wrap}.legend em{display:inline-block;height:11px;width:11px;margin-right:5px;border-radius:2px}
+.times strong{font:600 16px ui-monospace,monospace;padding:9px 11px;border-radius:6px}
+footer{padding:8px;color:#4a5c55;font-size:14px}blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #bad5c8;color:#40594e}a{color:#156951}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style><main>
+<header><small>BuildOS &nbsp; / &nbsp; Cedar House &nbsp; / &nbsp; 13 Dec 2026</small>
+<h1>Two fixes for agentic chat</h1>
+<p>Earlier Luna score &nbsp; <strong>3/8</strong> &nbsp; · &nbsp; Two cases, three attempts each. The lowest attempt determines each case’s score.</p>
+<p>Both fixes passed scripted checks. This was the preflight. See the <a style="color:inherit" href="cedar-house-paired-2026-12-13.html">subsequent live results</a>.</p></header>
+<article><small>08 &nbsp; / &nbsp; Document editing</small><h2>One brief, three changes</h2>
+<div class="history">Prior Luna attempts &nbsp; <b class="yes">Pass</b><b class="yes">Pass</b><b class="no">Miss</b> &nbsp; 1/4</div>
+<p>One attempt lost the new change log entry. The worker now flags incompatible edits before review and explains how to combine them. The preview keeps the previous last line intact even when it had no trailing newline.</p>
+<p><strong>Scripted result</strong> &nbsp; One reviewed update changed Audience and Call to action, then added the requested log entry. The title, document ID and protected text stayed intact.</p>
+<details open><summary>Inspect the saved brief</summary><pre><span>  # Cedar House Marketing Brief</span><span>  </span><span>  ## Audience</span><del>- Local homeowners considering a kitchen renovation.</del><ins>+ First-time homeowners in the Baltimore area planning a kitchen and bathroom renovation.</ins><span>  </span><span>  ## Promise</span><span>  Clear scope, weekly progress photos, and transparent change orders.</span><span>  </span><span>  ## Project facts</span><span>  1,200 sq ft house; kitchen, one bathroom, and electrical upgrades. Budget cap: $85,000, including $10,000 contingency. Target completion: November 20, 2026. Roof replacement and landscaping are excluded.</span><span>  </span><span>  ## Call to action</span><del>- Book a 20-minute discovery call.</del><ins>+ Request a free scope checklist.</ins><span>  </span><span>  ## Guardrails</span><span>  Do not promise permits are approved or completion is guaranteed.</span><span>  PRESERVE-EXACTLY: Cedar-742 / copper &amp; oak.</span><span>  </span><span>  ## Change log</span><span>  2026-09-03: Initial draft.</span><ins>+ </ins><ins>+ 2026-09-03: Revised audience and CTA.</ins></pre></details>
+<details><summary>Original request</summary><blockquote>Update the existing &quot;QA — Cedar House Marketing Brief&quot; in place. Change only Audience to &quot;First-time homeowners in the Baltimore area planning a kitchen and bathroom renovation.&quot; Change only Call to action to &quot;Request a free scope checklist.&quot; Append exactly &quot;2026-09-03: Revised audience and CTA.&quot; to Change log. Keep the title, Promise, Project facts, Guardrails, PRESERVE-EXACTLY line, and original changelog entry unchanged. Do not create a second document.</blockquote></details></article>
+<article><small>10 &nbsp; / &nbsp; Calendar availability</small><h2>A free reminder leaves time open</h2>
+<div class="history">Prior Luna attempts &nbsp; <b class="no">Miss</b><b class="no">Miss</b><b class="no">Miss</b> &nbsp; 2/4</div>
+<p>The earlier replies treated a free all-day reminder as busy. The worker now requests Google’s free/busy flag, includes meetings that started before the window and calculates options from complete calendar reads.</p>
+<p><strong>Scripted result</strong> &nbsp; Personal and work calendars checked for September 14, 2026, in New York. One read, zero writes.</p>
+<div class="track" aria-label="Busy from 09:30 to 10:30 and 12:00 to 13:30, with 15-minute buffers"><i class="buffer" style="left:0.0000%;width:3.1250%"></i><i class="buffer" style="left:96.8750%;width:3.1250%"></i><i class="buffer" style="left:3.1250%;width:18.7500%"></i><i class="busy" style="left:6.2500%;width:12.5000%"></i><i class="buffer" style="left:34.3750%;width:25.0000%"></i><i class="busy" style="left:37.5000%;width:18.7500%"></i><i class="slot" style="left:21.8750%;width:6.2500%"></i><i class="slot" style="left:28.1250%;width:6.2500%"></i><i class="slot" style="left:59.3750%;width:6.2500%"></i></div>
+<div class="axis"><span>09:00</span><span>11:00</span><span>13:00</span><span>15:00</span><span>17:00</span></div>
+<div class="legend"><span><em class="busy"></em>Busy</span><span><em class="buffer"></em>15-minute buffer</span><span><em class="slot"></em>First three options</span></div>
+<div class="times"><strong>10:45–11:15</strong><strong>11:15–11:45</strong><strong>13:45–14:15</strong></div>
+<p>The requested gap applies to busy events. Options can touch. The calculation also keeps buffers inside the checked window and withholds suggestions when a source is missing.</p>
+<details><summary>Original request</summary><blockquote>Read all my connected calendars for September 14, 2026, 9 AM–5 PM America/New_York. Propose three non-overlapping 30-minute Cedar House planning slots with 15 minutes between each slot and any busy event, including all-day events. State which sources you checked and distinguish verified availability from assumptions. Do not create, update, cancel or invite anyone.</blockquote></details></article>
+<footer>Offline checks used the BuildOS worker, synthetic records, scripted replies and fixed Jev scores. Both preflights completed with zero model calls. The 30-turn preflight checks the wiring across both versions. It does not rescore the full suite. <a href="cedar-link-audit.html">Previous comparison</a></footer>
+</main></html>

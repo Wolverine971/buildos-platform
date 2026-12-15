@@ -79,7 +79,8 @@ import {
 	normalizeChatAttachmentsForAdmission,
 	sanitizeAttachmentRefsForMetadata
 } from './attachments';
-import { composeFastChatHistory } from './history-composer';
+import { isStripeEnabled } from '$lib/server/stripe-config';
+import { composeFastChatHistory, DEFAULT_HISTORY_LOOKBACK_MESSAGES } from './history-composer';
 import { buildFastContextUsageSnapshot } from './context-usage';
 import { buildLastTurnContinuityHint } from './last-turn-context';
 import { loadSessionLastTurnContext } from './last-turn-context.server';
@@ -124,7 +125,11 @@ import { loadKnowledgeFocusForTurn, loadKnowledgeSelectionForTurn } from './know
 const logger = createLogger('AgenticChat:WorkerPreparation');
 
 const WORKER_TURNS_ENDPOINT = '/api/agent/v2/turns';
-const HISTORY_LIMIT = positiveInt(process.env.FASTCHAT_HISTORY_LOOKBACK_MESSAGES, 10, 50);
+const HISTORY_LIMIT = positiveInt(
+	process.env.FASTCHAT_HISTORY_LOOKBACK_MESSAGES,
+	DEFAULT_HISTORY_LOOKBACK_MESSAGES,
+	50
+);
 const HISTORY_COMPRESSION_THRESHOLD = positiveInt(
 	process.env.FASTCHAT_HISTORY_COMPRESSION_THRESHOLD_MESSAGES,
 	8,
@@ -813,6 +818,7 @@ async function prepareWorkerAdmission(
 		workerBound: WORKER_PROMPT_SCAFFOLD.dynamicSkillTools === false
 	});
 	const overlayInput = {
+		productSetup: { billingLive: isStripeEnabled(), emailAvailable: emailToolsMounted },
 		currentUserMessage: messageForModel,
 		projectCreateWorkflow: 'reviewed_shell' as const,
 		conversationSummary,
@@ -1512,9 +1518,6 @@ function resolveWorkerSkillPreload(params: {
 	focusedTable?: boolean;
 }): SkillGatePreload | null {
 	if (!SCAFFOLD.routing.skillPreload) return null;
-	// Project creation is a bounded shell-first surface with its own prompt; a task or plan
-	// playbook would describe update/move/link tools it does not mount.
-	if (params.surfaceProfile === 'project_create') return null;
 	// Operational write playbooks are no longer chosen here: admission ships
 	// them as candidates (resolveWorkerPlaybookCandidates) and the worker picks
 	// one from Jev's structured write commission, after the user message
@@ -1526,6 +1529,11 @@ function resolveWorkerSkillPreload(params: {
 		skillId: params.requestedSkillId,
 		toolNames: params.toolNames
 	}).preload;
+	// The shell has child creates but lacks the rest of each write playbook.
+	// Only an explicitly chosen, tool-free playbook is safe here.
+	if (params.surfaceProfile === 'project_create') {
+		return launched?.materializedToolNames.length === 0 ? launched : null;
+	}
 	if (launched) return launched;
 	// A table in focus brings its own playbook (structured focus, not text).
 	const focusedTable = resolveFocusedTableSkillPreload({
@@ -1534,6 +1542,7 @@ function resolveWorkerSkillPreload(params: {
 	});
 	if (focusedTable) return focusedTable;
 	return resolveSkillGatePreload(params.turnDomainSensing, {
+		productivityOnly: true,
 		allowFollowupSkillLoad: false,
 		alreadyLoadedSkillIds: params.alreadyLoadedCraftSkillIds,
 		mountedToolNames: params.toolNames

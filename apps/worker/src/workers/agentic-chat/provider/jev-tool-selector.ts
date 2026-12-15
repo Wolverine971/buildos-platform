@@ -164,7 +164,9 @@ const SUPPORTING_TOOLS: Readonly<Record<string, readonly string[]>> = {
 		'list_onto_projects',
 		'get_onto_project_details'
 	],
-	create_task_document: [...TASK_READS, 'list_task_documents'],
+	// Attaching an existing document requires both ids. A task read alone
+	// cannot find an as-yet unlinked document.
+	create_task_document: [...TASK_READS, ...DOCUMENT_READS, 'list_task_documents'],
 	link_onto_entities: [...TASK_READS, ...DOCUMENT_READS],
 	unlink_onto_edge: ['get_onto_project_graph', ...TASK_READS, ...DOCUMENT_READS],
 	tag_onto_entity: [...TASK_READS, ...DOCUMENT_READS],

@@ -90,7 +90,7 @@ function harness(
 	 * which stay as the backstop under hedging; the hedge itself (a backup request
 	 * 2 s into a stall) is covered in agenticChatProviderHedge.test.ts.
 	 */
-	options: { holdUsage?: boolean; model?: string; timeoutMs?: number } = {}
+	options: { holdUsage?: boolean; model?: string; fallback?: string; timeoutMs?: number } = {}
 ) {
 	const requests: Array<{ body: Record<string, any>; signal: AbortSignal }> = [];
 	const usage: AgenticChatProviderUsageObservationV1[] = [];
@@ -131,7 +131,7 @@ function harness(
 					baseUrl: 'https://provider.invalid/api/v1',
 					apiKey: 'fake',
 					model: options.model ?? V41,
-					fallbackModels: [V4],
+					fallbackModels: [options.fallback ?? V4],
 					providerRouting: { sort: 'throughput', ignore: ['modal'] }
 				}
 			],
@@ -171,6 +171,33 @@ async function collect(stream: AsyncIterable<AgenticChatTurnProviderClientEventV
 }
 
 describe('buffered slow-provider recovery', () => {
+	it('recovers a stalled December Flash stream on September with privacy enforced', async () => {
+		vi.useFakeTimers();
+		const december = 'deepseek/deepseek-v4.1-flash-1214';
+		const slow = controllableResponse('Relace', december);
+		const fast = controllableResponse('DeepInfra', V41);
+		fast.text('Recovered.');
+		fast.finish();
+		const test = harness([slow.response, fast.response], { model: december, fallback: V41 });
+		const collecting = collect(test.stream());
+		await vi.advanceTimersByTimeAsync(0);
+		slow.text('x');
+		await vi.advanceTimersByTimeAsync(4_001);
+		expect(test.requests).toHaveLength(2);
+		expect(test.requests[0]!.signal.aborted).toBe(true);
+		expect(test.requests[0]!.body).toMatchObject({
+			model: december,
+			models: [V41],
+			reasoning: { exclude: false },
+			provider: { zdr: true, data_collection: 'deny', sort: 'throughput' }
+		});
+		expect(test.requests[1]!.body).toMatchObject({
+			model: V41,
+			provider: { zdr: true, data_collection: 'deny' }
+		});
+		expect(await collecting).toContainEqual({ type: 'text', content: 'Recovered.' });
+	});
+
 	it('lets the final retry open after five seconds without changing the first progress cutoff', async () => {
 		vi.useFakeTimers();
 		const slow = controllableResponse();

@@ -274,7 +274,42 @@ export function withContextFinderText(
 	};
 }
 
-const day = (value: unknown) => (typeof value === 'string' ? value.slice(0, 10) : undefined);
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const dayFormatters = new Map<string, Intl.DateTimeFormat | null>();
+
+function dayFormatter(timeZone: string): Intl.DateTimeFormat | null {
+	if (dayFormatters.has(timeZone)) return dayFormatters.get(timeZone) ?? null;
+	let formatter: Intl.DateTimeFormat | null = null;
+	try {
+		// en-CA renders YYYY-MM-DD.
+		formatter = new Intl.DateTimeFormat('en-CA', {
+			timeZone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit'
+		});
+	} catch {
+		// An unknown zone keeps the stored day below.
+	}
+	dayFormatters.set(timeZone, formatter);
+	return formatter;
+}
+
+/**
+ * The calendar day a stored value falls on. An instant is shown in `timeZone` when one is
+ * given: the rest of the prompt and every tool result use the user's zone, and a task due
+ * 23:59 New York is stored as the next day in UTC (a card said "due 2026-10-01" for a task
+ * due September 30; Dec 14 production battery, case 5). A date-only value, an unknown zone,
+ * or no zone keeps the stored day.
+ */
+export function contextFinderDay(value: unknown, timeZone?: string | null): string | undefined {
+	if (typeof value !== 'string') return undefined;
+	const stored = value.slice(0, 10);
+	if (!timeZone || DATE_ONLY.test(value.trim())) return stored;
+	const at = Date.parse(value);
+	if (Number.isNaN(at)) return stored;
+	return dayFormatter(timeZone)?.format(at) ?? stored;
+}
 const text = (value: unknown) => (value === null || value === undefined ? '' : String(value));
 
 function pickPacketHeadings(title: string, sections: ContextFinderSection[]) {
@@ -349,7 +384,12 @@ function documentSummary(doc: Record<string, unknown>): string | null {
 	);
 }
 
-export function buildContextFinderEntities(project: ContextFinderProjectV1): ContextFinderEntity[] {
+export function buildContextFinderEntities(
+	project: ContextFinderProjectV1,
+	/** `timeZone`: the user's IANA zone; record days are UTC without it. */
+	options: { timeZone?: string | null } = {}
+): ContextFinderEntity[] {
+	const day = (value: unknown) => contextFinderDay(value, options.timeZone);
 	const limits = CONTEXT_FINDER_PACKET_LIMITS;
 	const out: ContextFinderEntity[] = [];
 	project.documents.forEach((doc, i) => {

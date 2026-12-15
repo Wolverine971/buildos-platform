@@ -13,21 +13,33 @@ export const CALENDAR_TOOL_DEFINITIONS: ChatToolDefinition[] = [
 		function: {
 			name: 'list_calendar_events',
 			description:
-				'List merged, deduplicated Google and ontology events. Pass explicit time_min/time_max for an exact window. A source failure with reason_code agent_access_required means the user has not approved BuildOS agents for that Google account yet: tell them to turn on Agent access in Profile → Calendar (a one-time Google approval), not to reconnect.',
+				'List merged Google and BuildOS events. For availability use calendar_scope=user, exact time_min/time_max, timezone, slot_minutes and requested buffer_minutes. Never claim availability on partial coverage. For agent_access_required direct the user to enable Agent access in Profile → Calendar without reconnecting.',
 			parameters: {
 				type: 'object',
 				properties: {
+					slot_minutes: {
+						type: 'integer',
+						minimum: 1,
+						maximum: 1440,
+						description: 'Duration for up to 8 non-overlapping slot_suggestions.'
+					},
+					buffer_minutes: {
+						type: 'integer',
+						minimum: 0,
+						maximum: 1440,
+						description: 'Minutes around busy events for slots. Default 0.'
+					},
 					time_min: {
 						type: 'string',
-						description: 'Window start (ISO 8601 datetime or date).'
+						description: 'ISO 8601 start.'
 					},
 					time_max: {
 						type: 'string',
-						description: 'Window end (ISO 8601 datetime or date).'
+						description: 'ISO 8601 end.'
 					},
 					timezone: {
 						type: 'string',
-						description: 'IANA timezone for dates/naive times, e.g. America/New_York.'
+						description: 'IANA zone for dates and local times.'
 					},
 					query: {
 						type: 'string',
@@ -46,12 +58,12 @@ export const CALENDAR_TOOL_DEFINITIONS: ChatToolDefinition[] = [
 						default: 0,
 						minimum: 0,
 						maximum: 299,
-						description: 'Zero-based offset in the bounded result window (0-299).'
+						description: 'Zero-based page offset.'
 					},
 					calendar_scope: {
 						type: 'string',
 						enum: ['user', 'project', 'calendar_id'],
-						description: 'User calendars, project calendar, or explicit calendar id.'
+						description: 'Use user for all connected calendars.'
 					},
 					project_id: {
 						type: 'string',

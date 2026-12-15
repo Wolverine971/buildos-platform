@@ -3,8 +3,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { load } from './+page.server';
 
 const mocks = vi.hoisted(() => ({ enabled: vi.fn(), subscription: vi.fn() }));
-vi.mock('$lib/services/stripe-service', () => ({ StripeService: { isEnabled: mocks.enabled } }));
-vi.mock('$lib/utils/subscription', () => ({ checkUserSubscription: mocks.subscription }));
+vi.mock('$lib/server/stripe-config', () => ({ isStripeEnabled: mocks.enabled }));
+vi.mock('$lib/utils/subscription', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/utils/subscription')>()),
+	checkUserSubscription: mocks.subscription
+}));
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -27,17 +30,23 @@ it.each([
 ])('skips billing reads with Stripe %s and signed-in %s', async (enabled, signedIn) => {
 	mocks.enabled.mockReturnValue(enabled);
 	const { rpc, result } = pricingRequest(signedIn);
-	expect(await result).toMatchObject({ stripeEnabled: enabled, hasActiveSubscription: false });
+	expect(await result).toMatchObject({ stripeEnabled: enabled, checkoutAction: null });
 	expect(rpc).not.toHaveBeenCalled();
 	expect(mocks.subscription).not.toHaveBeenCalled();
 });
 
-it('distinguishes an unavailable subscription check from an account eligible for checkout', async () => {
+it.each([
+	['error', 'unavailable'],
+	['past_due', 'manage'],
+	['trialing', 'manage'],
+	['active', 'manage'],
+	['free', 'subscribe']
+])('chooses the correct billing action for %s', async (subscriptionStatus, checkoutAction) => {
 	mocks.enabled.mockReturnValue(true);
 	mocks.subscription.mockResolvedValueOnce({
-		hasActiveSubscription: false,
-		subscriptionStatus: 'error'
+		hasActiveSubscription: ['active', 'trialing'].includes(subscriptionStatus),
+		subscriptionStatus
 	});
 	const { result } = pricingRequest(true);
-	expect(await result).toMatchObject({ billingUnavailable: true });
+	expect(await result).toMatchObject({ checkoutAction });
 });

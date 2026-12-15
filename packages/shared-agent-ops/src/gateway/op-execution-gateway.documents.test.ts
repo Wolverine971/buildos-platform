@@ -413,6 +413,17 @@ describe('agent gateway document update preview', () => {
 		vi.clearAllMocks();
 	});
 
+	it('previews appending after an unterminated line as an addition without deleting that line', async () => {
+		const preview = await previewDocumentUpdate(buildContext(createAdmin([doc])), {
+			document_id: doc.id,
+			update_strategy: 'append',
+			content: 'New entry.'
+		});
+		expect(preview.next_content).toBe(doc.content + '\n\nNew entry.');
+		expect(preview.document_change).toMatchObject({ lines_added: 2, lines_removed: 0 });
+		expect(writeDocumentHeadAndVersionMock).not.toHaveBeenCalled();
+	});
+
 	it('returns the exact diff an edit would make without writing', async () => {
 		const preview = await previewDocumentUpdate(buildContext(createAdmin([doc])), {
 			document_id: doc.id,

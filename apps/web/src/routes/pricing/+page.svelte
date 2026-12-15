@@ -41,13 +41,7 @@
 	] as const;
 
 	async function handleSubscribe() {
-		if (
-			isLoading ||
-			!data.user ||
-			!billingIsLive ||
-			data.hasActiveSubscription ||
-			data.billingUnavailable
-		)
+		if (isLoading || !data.user || !billingIsLive || data.checkoutAction !== 'subscribe')
 			return;
 
 		isLoading = true;
@@ -140,8 +134,10 @@
 				>
 					{#if !billingIsLive}
 						BuildOS is free to use while billing is inactive.
-					{:else if data.user}
+					{:else if data.checkoutAction === 'manage'}
 						Manage your plan and billing details in Settings.
+					{:else if data.user}
+						Review the plan and monthly price before you subscribe.
 					{:else}
 						Start with a 14-day free trial. No credit card required.
 					{/if}
@@ -177,15 +173,19 @@
 								Billing not live yet
 							</span>
 						</div>
-					{:else if data.trialStatus?.is_in_trial}
+					{:else if data.checkoutAction === 'subscribe' && data.trialStatus?.is_in_trial}
 						<!-- Trial Badge -->
 						<div class="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap">
 							<span
 								class="bg-accent text-accent-foreground px-3 py-1 rounded-full text-sm font-semibold shadow-ink"
 							>
-								{data.trialStatus.days_until_trial_end}
-								{data.trialStatus.days_until_trial_end === 1 ? 'day' : 'days'} left in
-								trial
+								{#if data.trialStatus.days_until_trial_end < 1}
+									Less than a day left in trial
+								{:else}
+									{data.trialStatus.days_until_trial_end}
+									{data.trialStatus.days_until_trial_end === 1 ? 'day' : 'days'} left
+									in trial
+								{/if}
 							</span>
 						</div>
 					{/if}
@@ -202,9 +202,13 @@
 							<span class="text-lg font-normal text-muted-foreground">/month</span>
 						</div>
 						<p class="text-sm text-muted-foreground">
-							{billingIsLive
-								? 'Billed monthly • 14-day free trial'
-								: 'Planned price • no billing or automatic charges today'}
+							{#if !billingIsLive}
+								Planned price • no billing or automatic charges today
+							{:else if data.user}
+								Billed monthly
+							{:else}
+								Billed monthly • 14-day free trial
+							{/if}
 						</p>
 					</div>
 
@@ -224,7 +228,10 @@
 						</p>
 					</div>
 
-					{#if !data.user || !billingIsLive || data.hasActiveSubscription}
+					{#if data.autoUpgradeNotice}
+						<p class="mb-4 text-sm text-foreground">{data.autoUpgradeNotice}</p>
+					{/if}
+					{#if !data.user || !billingIsLive || data.checkoutAction === 'manage'}
 						<a
 							href={!data.user
 								? '/auth/register'
@@ -239,7 +246,7 @@
 								{billingIsLive ? 'Manage subscription' : 'Open workspace'}
 							{/if}
 						</a>
-					{:else if data.billingUnavailable}
+					{:else if data.checkoutAction !== 'subscribe'}
 						<p role="alert" class="text-sm text-destructive">
 							Could not verify your subscription. Please reload to try again.
 						</p>

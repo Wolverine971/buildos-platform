@@ -113,6 +113,7 @@ export const TURN_CONTRACT_TOOL_DEFINITION: ChatToolDefinition = {
 									'risk',
 									'relationship',
 									'calendar',
+									'knowledge',
 									'entity'
 								]
 							},

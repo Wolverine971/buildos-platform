@@ -43,3 +43,23 @@ it('opens the URL from the portal API, and recovers from a failed request', asyn
 	await waitFor(() => expect(window.location.hash).toBe('#portal-session'));
 	window.history.replaceState(null, '', window.location.pathname);
 });
+
+it('keeps the portal accessible if payment history cannot be retrieved', () => {
+	render(BillingTab, {
+		props: {
+			subscriptionDetails: {
+				subscription: {
+					id: 'sub',
+					created_at: null,
+					current_period_end: null,
+					status: 'past_due',
+					subscription_plans: null
+				},
+				invoices: null
+			}
+		}
+	});
+	expect(screen.getByRole('alert')).toHaveTextContent('Payment history is unavailable');
+	expect(screen.getByText('Past due')).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Manage subscription' })).toBeEnabled();
+});

@@ -35,6 +35,7 @@ import {
 	createTurnEventTiming,
 	createTurnTiming,
 	recordTurnEventTiming,
+	recordTurnPreviewTiming,
 	type RunTurnParams
 } from './turn-result';
 
@@ -268,6 +269,15 @@ export class AgenticE2EWorkerClient {
 						},
 						applySemanticEvent: (event) => {
 							this.#applyEvent(result, event, requestStartedMs);
+						},
+						// Production shows this text while the reply is still being written.
+						// Without the port the test saw nothing until the saved reply.
+						setAssistantPreview: ({ text }) => {
+							recordTurnPreviewTiming(
+								result.timing,
+								text,
+								performance.now() - requestStartedMs
+							);
 						},
 						updateTurnState: () => undefined,
 						finishTurn: ({ status, failureCode }) => {

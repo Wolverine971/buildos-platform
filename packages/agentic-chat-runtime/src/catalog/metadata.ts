@@ -437,8 +437,10 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 	// ============================================
 
 	list_calendar_events: {
-		summary: 'List calendar events across Google Calendar and ontology events.',
+		summary:
+			'Read Google and BuildOS calendars to list events or find available meeting times.',
 		capabilities: [
+			'Checks availability with slot_minutes and optional buffer_minutes',
 			'Supports explicit time ranges with time_min/time_max',
 			'Merges Google + ontology events',
 			'Supports pagination with limit/offset'
@@ -732,11 +734,12 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 		category: 'write'
 	},
 	update_onto_document: {
-		summary: 'Modify document title/type/state/body/metadata.',
+		summary:
+			'Edit an existing document in place, including specific lines, sections or metadata.',
 		capabilities: [
 			'Supports partial updates',
 			'Validates ownership',
-			'Append or LLM-merge body content safely'
+			'Replace or append under multiple headings in one section_edits array'
 		],
 		contexts: ['project'],
 		category: 'write',

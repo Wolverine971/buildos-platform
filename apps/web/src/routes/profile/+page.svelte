@@ -95,8 +95,9 @@
 		// URL state remains shareable and gets a real history entry so browser
 		// back/forward navigation restores the visible Settings destination.
 		const url = new URL(page.url);
-		// The account deletion deep link belongs to that visit, not to other tabs.
+		// Section deep links (including People anchors) belong to the current tab.
 		url.searchParams.delete('section');
+		url.hash = '';
 		if (nextTab === 'account') {
 			url.searchParams.delete('tab');
 		} else {

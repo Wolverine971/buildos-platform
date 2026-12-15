@@ -103,6 +103,8 @@ export async function runProjectThread(input: {
 	pieces: DumpItem[];
 	today: string;
 	userId: string;
+	/** The user's zone, so a record's dates are the days they see on their calendar. */
+	timeZone?: string | null;
 	decider: ContextFinderDecider | null;
 	llm: SmartLLMService | null;
 	replay?: ThreadReplay;
@@ -130,7 +132,7 @@ export async function runProjectThread(input: {
 
 		// Jev picks the records these pieces are about.
 		send({ type: 'thread_status', alias, t: t(), stage: 'searching' });
-		const entities = buildContextFinderEntities(project);
+		const entities = buildContextFinderEntities(project, { timeZone: input.timeZone });
 		const byId = new Map(entities.map((entity) => [entity.id, entity]));
 		let chosen: { id: string; p: number | null }[] | null = null;
 		let source: 'jev' | 'recent' = 'recent';
@@ -148,6 +150,7 @@ export async function runProjectThread(input: {
 				decider: input.decider,
 				signal,
 				timeoutMs: FINDER_TIMEOUT_MS,
+				timeZone: input.timeZone,
 				usage: {
 					operationType: DUMP_FINDER_OPERATION,
 					userId: input.userId,

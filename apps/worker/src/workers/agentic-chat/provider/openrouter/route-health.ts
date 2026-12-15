@@ -2,6 +2,7 @@
 // Per-turn routing memory: which models/endpoints failed, which warm endpoint
 // is pinned, and how that reshapes the next request's model list and
 // `provider` preferences.
+import { deepSeekV41FlashRequestId } from '@buildos/smart-llm';
 import type { AgenticChatOpenAiCompatibleRouteV1, ClientInput } from './types';
 
 const TURN_ROUTE_HEALTH_TTL_MS = 10 * 60_000;
@@ -145,9 +146,10 @@ export class TurnRouteHealthTracker {
 	 * (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 F77).
 	 */
 	routingModel(reportedModel: string | null, route: AgenticChatOpenAiCompatibleRouteV1): string {
-		return reportedModel && this.configuredModels.has(reportedModel)
-			? reportedModel
-			: route.model;
+		if (!reportedModel) return route.model;
+		if (this.configuredModels.has(reportedModel)) return reportedModel;
+		const alias = deepSeekV41FlashRequestId(reportedModel);
+		return alias && route.fallbackModels?.includes(alias) ? alias : route.model;
 	}
 
 	observeFailure(

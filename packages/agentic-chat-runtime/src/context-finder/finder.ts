@@ -86,6 +86,8 @@ export async function findProjectContext(input: {
 	usage?: { operationType: string; userId?: string; projectId?: string; chatSessionId?: string };
 	/** Also ask Jev whether the request is about the project as a whole (rank.ts). */
 	askBroad?: boolean;
+	/** The user's IANA zone, so a record's day matches the rest of the prompt. */
+	timeZone?: string | null;
 }): Promise<ContextFinderResultV1> {
 	const documents = input.documents ?? 'card';
 	// Cards cost little, so chat fits every pick; hosts that load section text keep B's budget.
@@ -94,7 +96,7 @@ export async function findProjectContext(input: {
 			? CONTEXT_FINDER_POLICY.agentCardBudgetChars
 			: CONTEXT_FINDER_POLICY.agentBudgetChars;
 	const budgetChars = Math.min(input.budgetChars ?? ceiling, ceiling);
-	const outlined = buildContextFinderEntities(input.project);
+	const outlined = buildContextFinderEntities(input.project, { timeZone: input.timeZone });
 	if (input.plan) {
 		const entities = await loadContextFinderPlanText({
 			project: input.project,

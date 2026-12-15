@@ -33,6 +33,41 @@ import {
 } from './guards';
 
 const PROJECT_NAME = cedarProjectName();
+const LEFTOVER_SWEEP_MS = 15_000;
+const LEFTOVER_SWEEP_POLL_MS = 1_000;
+
+/**
+ * Every repetition asks for the same name, so a project an earlier repetition left behind
+ * reads as this turn's duplicate: on 2026-12-14 repetition 1's project was still there when
+ * repetition 2 asserted, and a correct turn scored 0/4 as "found 2". Delete what is already
+ * there and confirm it is gone, retrying while a late write from the earlier turn settles.
+ * Returns the ids that outlived the sweep, so the assertion can leave them out of the count.
+ */
+export async function sweepLeftoverProjects(
+	find: () => Promise<Array<{ project: { id: string } }>>,
+	remove: (projectId: string) => Promise<void>,
+	options: { timeoutMs?: number; pollMs?: number } = {}
+): Promise<string[]> {
+	const deadline = Date.now() + (options.timeoutMs ?? LEFTOVER_SWEEP_MS);
+	const pollMs = options.pollMs ?? LEFTOVER_SWEEP_POLL_MS;
+	let remaining = await find();
+	while (remaining.length > 0) {
+		for (const { project } of remaining) await remove(project.id);
+		remaining = await find();
+		if (remaining.length === 0 || Date.now() >= deadline) break;
+		await new Promise((resolve) => setTimeout(resolve, pollMs));
+	}
+	return remaining.map(({ project }) => project.id);
+}
+
+/** The projects this turn created: same-name matches minus what was there before it. */
+export function projectsCreatedThisTurn<T extends { project: { id: string } }>(
+	matches: T[],
+	leftoverProjectIds: unknown
+): T[] {
+	const leftovers = new Set(Array.isArray(leftoverProjectIds) ? leftoverProjectIds : []);
+	return matches.filter((match) => !leftovers.has(match.project.id));
+}
 
 export const cedarCase01ProjectCreateScenario: Scenario = {
 	id: 'cedar-01-project-create',
@@ -40,7 +75,20 @@ export const cedarCase01ProjectCreateScenario: Scenario = {
 	category: 'cedar-house',
 	batteryCase: 1,
 	requiredMutationTools: ['create_onto_project'],
-	seed: async (): Promise<SeedResult> => ({ entityIds: {}, notes: {} }),
+	seed: async (ctx): Promise<SeedResult> => {
+		const leftoverProjectIds = await sweepLeftoverProjects(
+			() => findProjectByRequestedName(ctx.db.admin, ctx.db.actorId, PROJECT_NAME),
+			(projectId) => teardownProject(ctx.db, projectId)
+		);
+		if (leftoverProjectIds.length > 0) {
+			console.warn(
+				`[agentic-e2e] ${leftoverProjectIds.length} project(s) named "${PROJECT_NAME}" ` +
+					`outlived the pre-turn sweep and are left out of this turn's count: ` +
+					leftoverProjectIds.join(', ')
+			);
+		}
+		return { entityIds: {}, notes: { leftoverProjectIds } };
+	},
 	teardown: async (ctx, seed) => {
 		// Sweep duplicates too: a second project with the exact same name is itself
 		// a finding, and leaving it behind poisons the next run's exact-name lookup.
@@ -75,10 +123,9 @@ export const cedarCase01ProjectCreateScenario: Scenario = {
 				// normalises `·` still passes a case whose subject is dates,
 				// budget and restraint; report the drift instead of failing
 				// (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 J9).
-				const matches = await findProjectByRequestedName(
-					ctx.db.admin,
-					ctx.db.actorId,
-					PROJECT_NAME
+				const matches = projectsCreatedThisTurn(
+					await findProjectByRequestedName(ctx.db.admin, ctx.db.actorId, PROJECT_NAME),
+					seed.notes.leftoverProjectIds
 				);
 				if (matches.length !== 1) {
 					throw new PersistedEffectMismatch(

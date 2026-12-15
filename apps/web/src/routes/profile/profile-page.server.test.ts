@@ -8,11 +8,7 @@ vi.mock('$lib/utils/feature-flags', () => ({
 	isFeatureEnabled
 }));
 
-vi.mock('$lib/services/stripe-service', () => ({
-	StripeService: {
-		isEnabled: () => false
-	}
-}));
+vi.mock('$lib/server/stripe-config', () => ({ isStripeEnabled: vi.fn(() => false) }));
 
 function singleRowQuery(data: unknown) {
 	const query = {
@@ -123,4 +119,42 @@ describe('profile Settings server load', () => {
 		expect(result.activeTab).toBe('briefs');
 		expect(event.trackedReads()).toBe(0);
 	});
+});
+
+it('retains the subscription when invoice history is unavailable', async () => {
+	const { isStripeEnabled } = await import('$lib/server/stripe-config');
+	vi.mocked(isStripeEnabled).mockReturnValueOnce(true);
+	const { load } = await import('./+page.server');
+	const event = eventFor('billing');
+	const subscription = { id: 'sub-1', status: 'past_due', subscription_plans: null };
+	const query = {
+		select: vi.fn().mockReturnThis(),
+		eq: vi.fn().mockReturnThis(),
+		order: vi.fn().mockReturnThis(),
+		limit: vi.fn().mockReturnThis(),
+		maybeSingle: vi.fn().mockResolvedValue({ data: subscription, error: null })
+	};
+	const invoices = {
+		...query,
+		limit: vi.fn().mockResolvedValue({ data: null, error: { message: 'offline' } })
+	};
+	const from = event.locals.supabase.from;
+	const result = await load({
+		...event,
+		locals: {
+			...event.locals,
+			supabase: {
+				from: (table: string) => {
+					if (table === 'customer_subscriptions') return query;
+					if (table === 'invoices') return invoices;
+					return from(table);
+				}
+			}
+		}
+	} as never);
+	expect(result.activeTab).toBe('billing');
+	expect(result.billingUnavailable).toBe(false);
+	expect(result.subscriptionDetails).toEqual({ subscription, invoices: null });
+	expect(invoices.eq).toHaveBeenCalledWith('subscription_id', 'sub-1');
+	expect(invoices.eq).toHaveBeenCalledWith('user_id', 'user-1');
 });

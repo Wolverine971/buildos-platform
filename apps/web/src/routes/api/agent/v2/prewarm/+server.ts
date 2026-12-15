@@ -8,6 +8,7 @@ export const config = {
 	split: true
 };
 
+import { DEFAULT_HISTORY_LOOKBACK_MESSAGES } from '$lib/services/agentic-chat-v2/history-composer';
 import type { RequestHandler } from './$types';
 import type {
 	ChatContextType,
@@ -116,7 +117,7 @@ const fastAgentPrewarmRequestSchema = z
 
 const FASTCHAT_HISTORY_LOOKBACK_MESSAGES = parsePositiveInt(
 	process.env.FASTCHAT_HISTORY_LOOKBACK_MESSAGES,
-	10
+	DEFAULT_HISTORY_LOOKBACK_MESSAGES
 );
 const FASTCHAT_HISTORY_COMPRESSION_THRESHOLD_MESSAGES = parsePositiveInt(
 	process.env.FASTCHAT_HISTORY_COMPRESSION_THRESHOLD_MESSAGES,

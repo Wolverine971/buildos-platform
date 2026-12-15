@@ -82,6 +82,7 @@ describe('restraint assertion helpers', () => {
 				responseHeadersMs: null,
 				firstSseEventMs: null,
 				ttftMs: null,
+				firstPreviewMs: null,
 				terminalEventMs: null,
 				totalDurationMs: null
 			},

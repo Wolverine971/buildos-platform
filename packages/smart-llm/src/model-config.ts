@@ -14,12 +14,28 @@ export const GPT_56_LUNA_MODEL = 'openai/gpt-5.6-luna' as const;
 export const GROK_47_MODEL = 'x-ai/grok-4.7' as const;
 export const DEEPSEEK_V4_FLASH_MODEL = 'deepseek/deepseek-v4-flash' as const;
 export const DEEPSEEK_V41_FLASH_MODEL = 'deepseek/deepseek-v4.1-flash' as const;
+export const DEEPSEEK_V41_FLASH_CANONICAL = 'deepseek/deepseek-v4.1-flash-20260910' as const;
 export const DEEPSEEK_V41_FLASH_1017_MODEL = 'deepseek/deepseek-v4.1-flash-1017' as const;
 export const DEEPSEEK_V41_FLASH_1017_CANONICAL = 'deepseek/deepseek-v4.1-flash-20261017' as const;
+export const DEEPSEEK_V41_FLASH_1214_MODEL = 'deepseek/deepseek-v4.1-flash-1214' as const;
+export const DEEPSEEK_V41_FLASH_1214_CANONICAL = 'deepseek/deepseek-v4.1-flash-20261214' as const;
+
+// A full snapshot on a receipt may be a different model from the request's primary.
+// Only map known releases. Never infer a routing destination by stripping the date.
+const flashRequestIds = new Map<string, string>([
+	[DEEPSEEK_V41_FLASH_CANONICAL, DEEPSEEK_V41_FLASH_MODEL],
+	[DEEPSEEK_V41_FLASH_1017_CANONICAL, DEEPSEEK_V41_FLASH_1017_MODEL],
+	[DEEPSEEK_V41_FLASH_1214_CANONICAL, DEEPSEEK_V41_FLASH_1214_MODEL]
+]);
+
+export function deepSeekV41FlashRequestId(snapshot: string): string | undefined {
+	return flashRequestIds.get(snapshot);
+}
 
 export function isDeepSeekV41FlashModel(model: string): boolean {
 	return (
 		model === DEEPSEEK_V41_FLASH_1017_MODEL ||
+		model === DEEPSEEK_V41_FLASH_1214_MODEL ||
 		/^deepseek\/deepseek-v4\.1-flash(?:-\d{8})?$/.test(model)
 	);
 }
@@ -176,6 +192,14 @@ export const MODEL_CATALOG: Record<string, ModelProfile> = {
 		// Undiscounted DeepInfra FP8 rates; actual provider receipts take precedence.
 		cost: 0.2,
 		outputCost: 0.6
+	},
+	[DEEPSEEK_V41_FLASH_1214_MODEL]: {
+		...deepSeekV41FlashProfile,
+		id: DEEPSEEK_V41_FLASH_1214_MODEL,
+		name: 'DeepSeek V4.1 Flash 1214',
+		// Undiscounted Crusoe FP8 ZDR rates (2026-12-14). Provider receipts take precedence.
+		cost: 0.29,
+		outputCost: 1.2
 	},
 	[GLM_53_FLASH_MODEL]: {
 		id: GLM_53_FLASH_MODEL,
@@ -964,6 +988,7 @@ export const ACTIVE_RUNTIME_MODEL_IDS = Array.from(
 		// Keep automatic lanes and the old Flash fallback independent of this ID.
 		DEEPSEEK_V41_FLASH_MODEL,
 		DEEPSEEK_V41_FLASH_1017_MODEL,
+		DEEPSEEK_V41_FLASH_1214_MODEL,
 		...OPENROUTER_TEXT_ROUTE,
 		...OPENROUTER_JSON_ROUTE,
 		...OPENROUTER_TOOL_ROUTE,
@@ -991,7 +1016,8 @@ const PROVIDER_VERSION_SUFFIX_PATTERNS = [/-\d{8}$/, /-\d{4}-\d{2}-\d{2}$/, /-\d
 
 export function normalizeProviderModelIdForPricing(modelId: string): string {
 	let normalized = modelId.trim();
-	if (normalized === DEEPSEEK_V41_FLASH_1017_CANONICAL) return DEEPSEEK_V41_FLASH_1017_MODEL;
+	const flashRequestId = deepSeekV41FlashRequestId(normalized);
+	if (flashRequestId) return flashRequestId;
 	for (const pattern of PROVIDER_VERSION_SUFFIX_PATTERNS) {
 		normalized = normalized.replace(pattern, '');
 	}

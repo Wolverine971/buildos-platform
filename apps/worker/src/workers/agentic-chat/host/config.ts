@@ -7,6 +7,8 @@ import {
 	DEEPSEEK_V4_FLASH_MODEL,
 	DEEPSEEK_V4_FLASH_ZDR_PROVIDER_IGNORE,
 	DEEPSEEK_V4_FLASH_ZDR_PROVIDER_ORDER,
+	DEEPSEEK_V41_FLASH_MODEL,
+	DEEPSEEK_V41_FLASH_1214_MODEL,
 	GLM_53_MODEL,
 	isDeepSeekV41FlashModel,
 	PARETO_MODEL,
@@ -100,8 +102,16 @@ function resolveProviderRouting(
 	// Sep 13: Modal opened promptly but took 58.1s to generate 1,253 tokens.
 	// A header timeout cannot catch that outlier. Keep other fallbacks available.
 	const isV4Flash = environment.AGENTIC_CHAT_OPENROUTER_MODEL?.trim() === DEEPSEEK_V4_FLASH_MODEL;
+	// Dec 14 production battery (September snapshot, throughput sort): Parasail never
+	// answered in under 4.3s (15 passes, median 5.5s; CoreWeave's median was 1.9s), and
+	// 9 of 96 actor requests hit the 5s header cutoff with no host attached. Five of the
+	// seven retries that then succeeded were Parasail answering at 4.5-6.5s. One turn lost
+	// both attempts and saved nothing. The evidence is for this snapshot only: December
+	// has five tool hosts and Parasail is one of them.
+	const isSeptemberV41 =
+		environment.AGENTIC_CHAT_OPENROUTER_MODEL?.trim() === DEEPSEEK_V41_FLASH_MODEL;
 	const ignoredProviders = isV41
-		? ['azure', 'morph', 'modal']
+		? ['azure', 'morph', 'modal', ...(isSeptemberV41 ? ['parasail'] : [])]
 		: isV4Flash
 			? DEEPSEEK_V4_FLASH_PROVIDER_IGNORE
 			: DEFAULT_OPENROUTER_PROVIDER_IGNORE;
@@ -540,8 +550,11 @@ function loadProviderConfig(environment: NodeJS.ProcessEnv): AgenticChatProvider
 		'AGENTIC_CHAT_OPENROUTER_MODEL',
 		256
 	);
+	// The December launch has fewer ZDR tool hosts. Keep September available
+	// for chat only. An explicit list replaces it and an empty list disables it.
 	const fallbackModels = parseFallbackModels(
-		environment.AGENTIC_CHAT_OPENROUTER_FALLBACK_MODELS,
+		environment.AGENTIC_CHAT_OPENROUTER_FALLBACK_MODELS ??
+			(model === DEEPSEEK_V41_FLASH_1214_MODEL ? DEEPSEEK_V41_FLASH_MODEL : undefined),
 		model
 	);
 	const baseUrl = cleanHttpsBaseUrl(

@@ -1,4 +1,12 @@
 // apps/worker/tests/agenticChatJevToolSelector.test.ts
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ALL_AGENTIC_CHAT_MUTATION_CAPABILITIES_V1 } from '../src/workers/agentic-chat/mutations/tool-catalog';
+import {
+	buildBaseProviderRequest,
+	buildContinuationRequest
+} from '../src/workers/agentic-chat/provider/request-builders';
+import { appendTurnRules } from '../src/workers/agentic-chat/provider/turn-rules';
 import type {
 	AgenticChatTurnClaimResultV1,
 	ChatToolDefinition,
@@ -137,6 +145,27 @@ function selector(
 }
 
 describe('selectJevToolDefinitions', () => {
+	it('can resolve both ends of an attachment without adding document writes', () => {
+		const tools = [
+			'search_onto_tasks',
+			'search_onto_documents',
+			'list_task_documents',
+			'create_task_document',
+			'create_onto_document',
+			'update_onto_document'
+		].map(tool);
+		expect(
+			selectJevToolDefinitions(tools, { create_task_document: 0.3 }).map(
+				(t) => t.function.name
+			)
+		).toEqual([
+			'search_onto_tasks',
+			'search_onto_documents',
+			'list_task_documents',
+			'create_task_document'
+		]);
+		expect(selectJevToolDefinitions(tools, { create_task_document: 0.29 })).toEqual([]);
+	});
 	it('keeps controls, adds deterministic supporting reads, and preserves canonical order', () => {
 		const tools = [
 			'request_turn_clarification',
@@ -890,6 +919,119 @@ describe('Jev selection inside a turn', () => {
 			artifact
 		};
 	}
+
+	// Optional second stage of scripts/writer-replay.mjs. No transport, real users,
+	// credentials, queue or tool execution. Exercise the selector with fixed scores.
+	const directory = process.env.BUILDOS_WRITER_REPLAY_DIR;
+	if (directory)
+		it('renders seven synthetic writer requests', async () => {
+			const admitted: Array<{
+				fixture: { id: string; message: string };
+				requestPayload: AgenticChatWorkerExecutionInputV1['requestPayload'];
+				artifact: TurnInputArtifactV1;
+			}> = JSON.parse(readFileSync(join(directory, 'admitted.json'), 'utf8'));
+			expect(admitted).toHaveLength(7);
+			const requests = [];
+			for (const { fixture, requestPayload, artifact } of admitted) {
+				const turn = { ...executionInput(), requestPayload, artifact };
+				const { request } = buildBaseProviderRequest(
+					turn,
+					PROCESSING_TOKEN,
+					new AbortController().signal,
+					ALL_AGENTIC_CHAT_MUTATION_CAPABILITIES_V1,
+					false,
+					true
+				);
+				const save = fixture.id === 'save';
+				const { instance, receipts } = selector(async (_, init) => {
+					const { questions } = JSON.parse(String(init?.body));
+					return jevResponse(
+						Object.fromEntries(
+							Object.keys(questions).map((name) => [
+								name,
+								save &&
+								['current_turn_write_commission', 'update_onto_document'].includes(
+									name
+								)
+									? 0.95
+									: 0.01
+							])
+						)
+					);
+				});
+				const selected = await instance.select(request);
+				expect(receipts[0]?.status).toBe(
+					request.contextType === 'project_create' ? 'skipped' : 'selected'
+				);
+				let { request: actor } = appendTurnRules(selected, turn);
+				if (save) {
+					expect(actor.tools.map((t) => t.function.name)).toEqual(
+						expect.arrayContaining([
+							'get_onto_document_details',
+							'read_document_section',
+							'update_onto_document'
+						])
+					);
+					const args = {
+						document_id: '33333333-3333-4333-8333-333333333333',
+						content_source: 'user_verbatim',
+						content: fixture.message.split('\n\n').at(-1)!
+					};
+					const call = {
+						id: 'save-1',
+						name: 'update_onto_document',
+						arguments: args,
+						canonicalArguments: JSON.stringify(args),
+						canonicalProviderArguments: JSON.stringify(args),
+						kind: 'mutation' as const,
+						logicalOperationId: 'edit',
+						operationName: 'onto.document.update',
+						downstreamIdempotencySupported: true
+					};
+					actor = buildContinuationRequest(
+						actor,
+						[call],
+						[
+							{
+								providerToolCallId: call.id,
+								toolName: call.name,
+								arguments: args,
+								execution: {
+									result: {
+										message: 'Script updated.',
+										document_id: args.document_id,
+										title: 'Script'
+									},
+									executionTimeMs: null,
+									tokensConsumed: null,
+									affectedEntities: [],
+									toolCategory: 'ontology_action',
+									resultCount: null,
+									zeroResult: null,
+									requiresUserAction: false
+								},
+								mutation: {
+									effectId: '44444444-4444-4444-8444-444444444444',
+									logicalOperationId: 'edit',
+									operationName: call.operationName,
+									replayed: false
+								}
+							}
+						]
+					);
+				}
+				requests.push({
+					fixture,
+					messages: actor.messages,
+					tools: actor.tools,
+					available: request.tools.length,
+					selection: receipts[0]?.status
+				});
+			}
+			writeFileSync(join(directory, 'requests.json'), JSON.stringify(requests), {
+				flag: 'wx'
+			});
+		});
 
 	function clientWithRounds(rounds: AgenticChatTurnProviderClientEventV1[][]) {
 		return {

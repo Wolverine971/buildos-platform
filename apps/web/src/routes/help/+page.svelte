@@ -1,5 +1,6 @@
 <!-- apps/web/src/routes/help/+page.svelte -->
 <script lang="ts">
+	import type { Snapshot } from '@sveltejs/kit';
 	import { ArrowRight, BookOpen, ChevronDown, Search } from '$lib/icons/lucide';
 	import TextInput from '$lib/components/ui/TextInput.svelte';
 	import SEOHead from '$lib/components/SEOHead.svelte';
@@ -56,6 +57,17 @@
 	};
 
 	let query = $state('');
+	// Back from a guide should bring the reader back to their results.
+	export const snapshot: Snapshot<string> = {
+		capture: () => query,
+		restore: (value) => (query = value)
+	};
+
+	function clearSearch() {
+		query = '';
+		document.getElementById('help-search')?.focus();
+	}
+
 	const terms = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean));
 	function matches(text: string) {
 		const searchable = text.toLowerCase();
@@ -92,6 +104,7 @@
 				</h1>
 				<div class="mt-5 text-left">
 					<TextInput
+						id="help-search"
 						type="search"
 						aria-label="Search guides and questions"
 						placeholder="Search guides and questions"
@@ -100,18 +113,28 @@
 						bind:value={query}
 					/>
 				</div>
-				<p role="status" class="mt-3 text-sm text-muted-foreground">
+				<div
+					class="mt-3 flex min-h-11 items-center justify-center gap-2 text-sm text-muted-foreground"
+				>
+					<p role="status">
+						{#if terms.length}
+							{count === 0
+								? 'No results'
+								: count === 1
+									? '1 result'
+									: `${count} results`}
+						{:else}
+							Try “calendar”, “voice notes”, or “daily brief”.
+						{/if}
+					</p>
 					{#if terms.length}
-						{count === 0 ? 'No results' : count === 1 ? '1 result' : `${count} results`}
 						<button
 							type="button"
-							class="ml-2 rounded px-1 py-2 font-medium text-accent underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring"
-							onclick={() => (query = '')}>Clear search</button
+							class="min-h-11 rounded px-1 py-2 font-medium text-accent underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring"
+							onclick={clearSearch}>Clear search</button
 						>
-					{:else}
-						Try “calendar”, “voice notes”, or “daily brief”.
 					{/if}
-				</p>
+				</div>
 			</div>
 		</header>
 
