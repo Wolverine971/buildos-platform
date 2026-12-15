@@ -502,6 +502,17 @@ function declaresLabelField(record: UnknownRecord, ...names: string[]): boolean 
 	});
 }
 
+/**
+ * A relationship has two writes: link and unlink. A checklist that calls making
+ * one "create" or "set" (seen live 2026-12-15: three `set` dependency outcomes
+ * on a turn that saved all three links, which then closed as unfinished) means
+ * link, and one that calls removing it "delete" means unlink. Exact enum values
+ * on a structured field; no free text is interpreted.
+ */
+const RELATIONSHIP_ACTION_ALIASES: Readonly<
+	Partial<Record<TurnContractAction, TurnContractAction>>
+> = Object.freeze({ create: 'link', set: 'link', delete: 'unlink' });
+
 /** Project membership is execution scope, never a changed field (see normalizeOutcome). */
 const SCOPE_FIELD = 'project_id';
 
@@ -515,8 +526,19 @@ function normalizeOutcome(
 	if (!record) {
 		return rejectOutcome(issues, index, 'must be a JSON object.');
 	}
-	const action = normalizeAction(record.action);
+	const declaredAction = normalizeAction(record.action);
 	const entityKind = normalizeEntityKind(record.entity_kind ?? record.entityKind);
+	const action =
+		entityKind === 'relationship' && declaredAction
+			? (RELATIONSHIP_ACTION_ALIASES[declaredAction] ?? declaredAction)
+			: declaredAction;
+	if (action !== declaredAction) {
+		noteOutcome(
+			notes,
+			index,
+			`action ${declaredAction} on a relationship was read as ${action}: a relationship is only ever linked or unlinked.`
+		);
+	}
 	if (!action) {
 		return rejectOutcome(
 			issues,

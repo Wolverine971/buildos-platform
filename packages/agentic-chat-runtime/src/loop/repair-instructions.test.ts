@@ -71,7 +71,7 @@ describe('unfulfilled mutation outcome disclosure', () => {
 					missingTargets: []
 				}
 			])
-		).toBe("I couldn't confirm this change — Create the handoff document");
+		).toBe("I couldn't confirm this change: Create the handoff document");
 	});
 
 	it('caps a long missing-target list', () => {

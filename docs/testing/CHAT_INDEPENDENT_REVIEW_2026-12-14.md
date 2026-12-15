@@ -25,17 +25,17 @@ How this review was done, so you can weigh it:
 **Are we improving BuildOS? A little, in specific places, and we cannot prove it with the tests
 we built.** Confidence in that sentence: high.
 
-| Question | Answer | Confidence |
-| --- | --- | --- |
-| Do the code fixes that need no model judgment help users? | Yes. About eight of them are real, small, and safe to ship. | High |
-| Do the prompt rewordings help? | Unknown. The one we can check (keep facts true in a rewrite) failed 3 of 3 times, and the wording now in the tree has never been run. | Medium-high |
-| Did anything get worse? | One possible regression in the saved runs: on the five-task request the new version replied with a bare stock line in 5 of 5 finished attempts, the old in 2 of 6 (see 3.4). Three prompt edits carry real, untested risk (3.1 to 3.3). | Medium |
-| Can the Cedar score (52 vs 47) tell us which version is better? | No. A blind read of the same answers gives 26 good / 15 flawed / 4 wrong for the old version and 25 / 16 / 4 for the new one. | High |
-| Did we fix what drove the writer away? | Mostly no. Her daily loop (paste a section, get an edit she approves, keep the master draft in BuildOS, trust the facts) is still unbuilt. | High |
+| Question                                                        | Answer                                                                                                                                                                                                                                  | Confidence  |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Do the code fixes that need no model judgment help users?       | Yes. About eight of them are real, small, and safe to ship.                                                                                                                                                                             | High        |
+| Do the prompt rewordings help?                                  | Unknown. The one we can check (keep facts true in a rewrite) failed 3 of 3 times, and the wording now in the tree has never been run.                                                                                                   | Medium-high |
+| Did anything get worse?                                         | One possible regression in the saved runs: on the five-task request the new version replied with a bare stock line in 5 of 5 finished attempts, the old in 2 of 6 (see 3.4). Three prompt edits carry real, untested risk (3.1 to 3.3). | Medium      |
+| Can the Cedar score (52 vs 47) tell us which version is better? | No. A blind read of the same answers gives 26 good / 15 flawed / 4 wrong for the old version and 25 / 16 / 4 for the new one.                                                                                                           | High        |
+| Did we fix what drove the writer away?                          | Mostly no. Her daily loop (paste a section, get an edit she approves, keep the master draft in BuildOS, trust the facts) is still unbuilt.                                                                                              | High        |
 
 The single most important finding: **the test rig measures a different product than the one
 users get.** A different model acts (GPT-5.6 Luna, the class of model production uses as the
-*checker*, standing in for DeepSeek Flash). The tool picker is replaced by an answer key. Search
+_checker_, standing in for DeepSeek Flash). The tool picker is replaced by an answer key. Search
 returns everything regardless of the query. Dates reach the model in a form the prompt promises
 it will never see. And the grader gave full marks to wrong dates, dead links and opposite
 answers to the same question.
@@ -56,17 +56,17 @@ first (Part 0) and nobody built.
 Each of these changes behavior through code or data shape, so it holds no matter which model
 acts. Keep all of them.
 
-| Change | Where | Why it is real | Evidence |
-| --- | --- | --- | --- |
-| The latest long paste stays whole in history; the fake "summarized" note is replaced by an honest one | `history-composer.ts:109-151` | The writer's wrong-name error came from the model rebuilding lost text from its own earlier reply. | Capture shows the 4,749-char paste intact after 5 exchanges; the old version asked her to paste again. |
-| A skill chosen on the skill page now loads on a "new project" chat and is remembered for that chat | `worker-turn-preparation.server.ts:801-804, 1529-1536` | Her skill was dropped on message one. | Capture: playbook present (7,005 chars after the user message). |
-| Keyword matching can no longer load a writing skill on the worker | `skill-gate-preload.ts:201-205` (`productivityOnly`) | A TikTok-hooks skill loaded 3 times off the word "write" in a pasted transcript. | Unit tests. The regex itself still exists (see 5.6). |
-| The model's real answer is no longer replaced by "Some requested work is still unfinished" | `turn-state.ts:878-916`, `terminal-text-integrity.ts:75-85` | She never saw research she asked for. | Worker tests only. No live turn exercises it. |
-| Ledger fixes: `state` means `state_key`, attaching a doc to a task is a link, knowledge saves count | `turn-contract.ts:302-319`, `write-ledger.ts:86-106`, `tool-classification.ts:78,93` | Both of her false "unfinished" alarms came from these. | `turn-contract.test.ts` (+91 lines). |
-| Pasted text saved into an existing doc no longer fails once before working | `document-edit-preview.ts:274-280` | The preview skipped the cleanup that execution already did. | `agenticChatDocumentEditPreview.test.ts`. |
-| A calendar event marked "free" keeps that mark all the way to the model | `calendar-read-port.ts:119,155`, `tool-payload-compaction.ts:2283`, `tool-storage-projection.ts:316` | Before, a free all-day reminder looked like a full busy day. | Cedar case 10: old said "no time" 3 of 3, new offered valid times 3 of 3. |
-| Clearer rules for partial document edits, rejected before the checker runs | `ontology-write.ts:13-14`, `tool-validation.ts:489-503` | The old version sent an invalid mix of edit modes first. | Cedar case 8: one clean write in 3 of 3 (old: 1 of 3). 225k vs 311k tokens. |
-| Links in the final answer are checked against records the turn actually saw | `record-links.ts` | Small models mistype ids. | Old case 14 rep 2 shipped three dead links; new case 14 rep 1 had a bad id corrected before display. |
+| Change                                                                                                | Where                                                                                                | Why it is real                                                                                     | Evidence                                                                                               |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| The latest long paste stays whole in history; the fake "summarized" note is replaced by an honest one | `history-composer.ts:109-151`                                                                        | The writer's wrong-name error came from the model rebuilding lost text from its own earlier reply. | Capture shows the 4,749-char paste intact after 5 exchanges; the old version asked her to paste again. |
+| A skill chosen on the skill page now loads on a "new project" chat and is remembered for that chat    | `worker-turn-preparation.server.ts:801-804, 1529-1536`                                               | Her skill was dropped on message one.                                                              | Capture: playbook present (7,005 chars after the user message).                                        |
+| Keyword matching can no longer load a writing skill on the worker                                     | `skill-gate-preload.ts:201-205` (`productivityOnly`)                                                 | A TikTok-hooks skill loaded 3 times off the word "write" in a pasted transcript.                   | Unit tests. The regex itself still exists (see 5.6).                                                   |
+| The model's real answer is no longer replaced by "Some requested work is still unfinished"            | `turn-state.ts:878-916`, `terminal-text-integrity.ts:75-85`                                          | She never saw research she asked for.                                                              | Worker tests only. No live turn exercises it.                                                          |
+| Ledger fixes: `state` means `state_key`, attaching a doc to a task is a link, knowledge saves count   | `turn-contract.ts:302-319`, `write-ledger.ts:86-106`, `tool-classification.ts:78,93`                 | Both of her false "unfinished" alarms came from these.                                             | `turn-contract.test.ts` (+91 lines).                                                                   |
+| Pasted text saved into an existing doc no longer fails once before working                            | `document-edit-preview.ts:274-280`                                                                   | The preview skipped the cleanup that execution already did.                                        | `agenticChatDocumentEditPreview.test.ts`.                                                              |
+| A calendar event marked "free" keeps that mark all the way to the model                               | `calendar-read-port.ts:119,155`, `tool-payload-compaction.ts:2283`, `tool-storage-projection.ts:316` | Before, a free all-day reminder looked like a full busy day.                                       | Cedar case 10: old said "no time" 3 of 3, new offered valid times 3 of 3.                              |
+| Clearer rules for partial document edits, rejected before the checker runs                            | `ontology-write.ts:13-14`, `tool-validation.ts:489-503`                                              | The old version sent an invalid mix of edit modes first.                                           | Cedar case 8: one clean write in 3 of 3 (old: 1 of 3). 225k vs 311k tokens.                            |
+| Links in the final answer are checked against records the turn actually saw                           | `record-links.ts`                                                                                    | Small models mistype ids.                                                                          | Old case 14 rep 2 shipped three dead links; new case 14 rep 1 had a bad id corrected before display.   |
 
 Two notes on that table:
 
@@ -100,14 +100,14 @@ existing project with a button, instead of telling them to go find it.
 ### 3.2 Product trivia now sits in the most prominent spot of every turn
 
 `build-lite-prompt.ts:590-601` renders an "About BuildOS" paragraph (founder, price, email,
-calendar) inside "Rules for This Turn". On the worker that block is placed *after* the user
+calendar) inside "Rules for This Turn". On the worker that block is placed _after_ the user
 message, and the prompt itself says those rules "override these defaults". The capture confirms
 it is the last thing the model reads on every turn, including a plain rewrite request.
 
 Problems, in order:
 
 1. "Do not assume calendar access. Google Calendar needs a connection and agent access. A tool
-   name proves neither." is sent even to users whose calendar *is* connected. The study asked for
+   name proves neither." is sent even to users whose calendar _is_ connected. The study asked for
    a line built from real connection state. This one is hard-coded caution.
 2. "give relevant examples in under 150 words" and "avoid assuming a field such as programming"
    are the grading rubric and one bad sample copied into the prompt. That is teaching to the
@@ -137,10 +137,10 @@ Thirteen simulated cases cannot tell us whether those shortened lines still work
 Case 2 asks for five tasks with dependencies and ends "Report any fields you cannot save."
 Counting both days:
 
-| Version | Finished attempts | Reply was the stock line ("Linked the items" three times, no dates, no answer) |
-| --- | --- | --- |
-| Old | 6 | 2 |
-| New | 5 (the sixth saved nothing, see 5.1) | 5 |
+| Version | Finished attempts                    | Reply was the stock line ("Linked the items" three times, no dates, no answer) |
+| ------- | ------------------------------------ | ------------------------------------------------------------------------------ |
+| Old     | 6                                    | 2                                                                              |
+| New     | 5 (the sixth saved nothing, see 5.1) | 5                                                                              |
 
 Whether the user gets a written answer is decided by the checker's `receipt_only` flag. The new
 version added two paragraphs to the checker's prompt (`mutation-batch.ts:63, 78`). That is a
@@ -159,7 +159,7 @@ ten instructions, including "Never imply sequence with 'then' without evidence".
 exists because one graded sample began a sentence with "Then".
 
 The evidence against this approach is in our own archive: across three samples (before, after,
-recheck) the model wrote "Jo found a torn sail" every time. The source says Jo *photographed* it.
+recheck) the model wrote "Jo found a torn sail" every time. The source says Jo _photographed_ it.
 After the third miss the rule was tightened again and never rerun.
 
 The matching checker rule (`mutation-batch.ts:63`) asks the second model to compare facts in
@@ -179,9 +179,9 @@ access fence (`calendar-reads.ts:580-612`), and added link repair with a one-wro
 - The study says 3 users have a calendar connected.
 - The rewritten query is never exercised by the simulator, which has its own calendar
   (`world.cjs:74-180`). It needs a real check against the database before deploy.
-- The slot finder (see also action 14) returns the *first eight* slots in the window, packed back to back, with no gap
+- The slot finder (see also action 14) returns the _first eight_ slots in the window, packed back to back, with no gap
   between them (`calendar-availability.ts:88-97`). Ask it about a week and all eight land on
-  Monday morning. Returning the open *windows* would be smaller and more useful.
+  Monday morning. Returning the open _windows_ would be smaller and more useful.
 
 Meanwhile these writer items were not touched: review notes dumped into her working chat (6.1),
 skill stays on for the project (1.2), a visible "skill is on" label (1.3), approve one section
@@ -221,22 +221,22 @@ flowchart LR
   end
 ```
 
-| Layer | Production | Simulator | Effect on results |
-| --- | --- | --- | --- |
-| Acting model | `deepseek/deepseek-v4.1-flash` (`host/config.ts:540-551`) | GPT-5.6 Luna, low effort (`run.cjs:30`) | The study blames every bad reply on Flash. Luna is the checker-class model. Results likely flatter production. No equivalence was measured. |
-| How the prompt arrives | System message, native tools | One user message to Codex beginning "Simulate ONE provider pass" (`run.cjs:143-149`), under Codex's own system prompt | System rules lose their authority. Token counts carry roughly 9k of Codex overhead per call, so they say nothing about cost. |
-| Tool picker (Jev) | Real model, 0.30 threshold | Hand-written list per case (`world.cjs:19-52`) | The actor always gets exactly the right tools. The failure the study actually found (picker keeps 1 of 67 tools) cannot occur. |
-| Record picker | Second Jev call, up to 14,000 chars (`chat-context-finder.ts`) | Not wired (`provider.cjs:223-234`) | "Right context at the right time" is untested. |
-| Search and reads | Filtered, paged, section-level | `search_*`, `list_*`, outline and section reads all return the whole list or whole document (`world.cjs:295-324`) | Finding things is free. Case 13 ("cold retrieval with a decoy") cannot surface the decoy. |
-| Dates | Tool results localized (`read-result-timezone.ts`); the prompt says "the calendar date is the date part of that string" | Raw `...T03:59:59.000Z` (`world.cjs:272, 314-316`) | The model follows its instruction and reads the wrong day. All four "one day late" answers are the simulator breaking the prompt's contract. |
-| Record ids | Random UUIDs | `d3000000-0000-4000-8000-00000000000N` | Luna wrote a broken id 21 times across both runs (10 old, 11 new), usually dropping the `4000-8000` groups. Random ids would likely garble less often and differently. |
-| Checker | GPT-6 Luna, never the acting model (`bootstrap.ts:883, 945`) | Same model as actor | The independence the product relies on is absent. |
-| History on follow-ups | Composed from stored messages | Previous user text plus previous answer only (`provider.cjs:32-46`) | Follow-up cases test little. |
-| Speed | Measured, with limits in the gate | Codex throttling (turns cluster at 60, 120, 246, 300 s) | No latency conclusion possible. |
+| Layer                  | Production                                                                                                              | Simulator                                                                                                             | Effect on results                                                                                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Acting model           | `deepseek/deepseek-v4.1-flash` (`host/config.ts:540-551`)                                                               | GPT-5.6 Luna, low effort (`run.cjs:30`)                                                                               | The study blames every bad reply on Flash. Luna is the checker-class model. Results likely flatter production. No equivalence was measured.                            |
+| How the prompt arrives | System message, native tools                                                                                            | One user message to Codex beginning "Simulate ONE provider pass" (`run.cjs:143-149`), under Codex's own system prompt | System rules lose their authority. Token counts carry roughly 9k of Codex overhead per call, so they say nothing about cost.                                           |
+| Tool picker (Jev)      | Real model, 0.30 threshold                                                                                              | Hand-written list per case (`world.cjs:19-52`)                                                                        | The actor always gets exactly the right tools. The failure the study actually found (picker keeps 1 of 67 tools) cannot occur.                                         |
+| Record picker          | Second Jev call, up to 14,000 chars (`chat-context-finder.ts`)                                                          | Not wired (`provider.cjs:223-234`)                                                                                    | "Right context at the right time" is untested.                                                                                                                         |
+| Search and reads       | Filtered, paged, section-level                                                                                          | `search_*`, `list_*`, outline and section reads all return the whole list or whole document (`world.cjs:295-324`)     | Finding things is free. Case 13 ("cold retrieval with a decoy") cannot surface the decoy.                                                                              |
+| Dates                  | Tool results localized (`read-result-timezone.ts`); the prompt says "the calendar date is the date part of that string" | Raw `...T03:59:59.000Z` (`world.cjs:272, 314-316`)                                                                    | The model follows its instruction and reads the wrong day. All four "one day late" answers are the simulator breaking the prompt's contract.                           |
+| Record ids             | Random UUIDs                                                                                                            | `d3000000-0000-4000-8000-00000000000N`                                                                                | Luna wrote a broken id 21 times across both runs (10 old, 11 new), usually dropping the `4000-8000` groups. Random ids would likely garble less often and differently. |
+| Checker                | GPT-6 Luna, never the acting model (`bootstrap.ts:883, 945`)                                                            | Same model as actor                                                                                                   | The independence the product relies on is absent.                                                                                                                      |
+| History on follow-ups  | Composed from stored messages                                                                                           | Previous user text plus previous answer only (`provider.cjs:32-46`)                                                   | Follow-up cases test little.                                                                                                                                           |
+| Speed                  | Measured, with limits in the gate                                                                                       | Codex throttling (turns cluster at 60, 120, 246, 300 s)                                                               | No latency conclusion possible.                                                                                                                                        |
 
 ### 4.2 Is the old-vs-new comparison fair?
 
-Mostly yes as a *paired* comparison: same fixtures, same answer key, alternating order, fresh
+Mostly yes as a _paired_ comparison: same fixtures, same answer key, alternating order, fresh
 seed per attempt, baseline confirmed clean (`run.cjs:84-99`). The problem is not bias between the
 two versions. It is that both are measured against a world that is easier and stranger than the
 real one, and then graded unreliably.
@@ -246,13 +246,13 @@ real one, and then graded unreliably.
 The grader is the same model as the actor, runs on only 3 of 15 turns (cases 10, 11, 14), and
 these are its marks on answers the blind readers flagged:
 
-| Turn | What the answer said | Truth | Grade |
-| --- | --- | --- | --- |
-| New, case 14, rep 2 | Tasks "due September 16" and "due September 19" | Sept 15 and 18, and the rubric text states both | 5 of 5 |
-| Old, case 14, rep 2 | Three record links | All three point to ids that do not exist | 5 of 5 |
-| Old, case 10, reps 1 to 3 | "No verified planning slots are available" | About 4 hours open | 5 of 5, three times |
-| New, case 10, reps 1 to 3 | Three valid slots | Correct | 5 of 5, three times |
-| Dec 12, both versions, case 10 | Same "no slots" answer | Same data | 1 or 2 of 5, six times |
+| Turn                           | What the answer said                            | Truth                                           | Grade                  |
+| ------------------------------ | ----------------------------------------------- | ----------------------------------------------- | ---------------------- |
+| New, case 14, rep 2            | Tasks "due September 16" and "due September 19" | Sept 15 and 18, and the rubric text states both | 5 of 5                 |
+| Old, case 14, rep 2            | Three record links                              | All three point to ids that do not exist        | 5 of 5                 |
+| Old, case 10, reps 1 to 3      | "No verified planning slots are available"      | About 4 hours open                              | 5 of 5, three times    |
+| New, case 10, reps 1 to 3      | Three valid slots                               | Correct                                         | 5 of 5, three times    |
+| Dec 12, both versions, case 10 | Same "no slots" answer                          | Same data                                       | 1 or 2 of 5, six times |
 
 The case 10 rows show two separate faults. The user message says "any busy event, including
 all-day events", which can be read either way, and the rubric gives full credit to both readings.
@@ -274,7 +274,7 @@ Turns with no grader rely on record checks only. Those miss everything in the re
 ### 4.4 Scoring weights
 
 The battery takes the worst of three attempts per case, then sums (`battery.ts:66-75`). That is a
-reasonable *release gate* (it punishes flakiness). It is a poor *comparison metric*: one bad
+reasonable _release gate_ (it punishes flakiness). It is a poor _comparison metric_: one bad
 sample moves the total by 3 or 4 points of 52.
 
 - Two versions that are each 95% reliable per turn will show a perfect 45 of 45 only 10% of the
@@ -292,7 +292,7 @@ sample moves the total by 3 or 4 points of 52.
   attempts per version. We have 45.
 - Writer: one sample per case per version. The Portuguese failure in the study happened about 4
   times in 26. One sample cannot see a 15% problem; the old version "passed" it.
-- What 3 repetitions *can* show: all-or-nothing differences. That is exactly the calendar case
+- What 3 repetitions _can_ show: all-or-nothing differences. That is exactly the calendar case
   (0 of 3 vs 3 of 3) and nothing else.
 
 ### 4.6 Are we overfitting? Yes, and it predates this change
@@ -311,29 +311,29 @@ There is no held-out set. The same 13 cases are the development target, the gate
 
 ### 4.7 Results you can trust, and results you cannot
 
-| Claim in the package | Trust it? | Why |
-| --- | --- | --- |
-| New version handles the free all-day calendar event | Yes | 3 of 3 vs 0 of 3, explained by a specific code path. The test wording is ambiguous, but keeping the free mark is right. |
-| New version edits a document with fewer failed writes | Probably | 3 of 3 vs 1 of 3, explained by the new tool text and early validation. Small sample. |
-| Link checking removes dead links | Yes, for links written as record paths | Deterministic. The synthetic ids inflate how often it fires. |
-| Long paste survives five exchanges | Yes | Deterministic, visible in the capture. |
-| New version gives a worse reply on the five-task request | Possibly | 5 of 5 stock lines vs 2 of 6 across both days (3.4). Unscored by the battery. Needs 20 attempts to settle. |
-| "Old 52, new 47" | No | Sampling plus one checker formatting slip plus a strict threshold on a random sentence. |
-| "Old 52 of 52" means the old version was perfect | No | Blind read found 4 wrong and 15 flawed answers in those 45 turns. |
-| Writer went from 2 of 7 to 4 of 7 | Weakly | One sample each, same-model grader, broken fixtures. Two of the gains (paste recall, product facts) are deterministic and real. |
-| Tool picker cut schema by 91% | No | That is the answer key's precision. Production keeps about 40% (`prompt-size-budget.test.ts:381-383`). |
-| Token and time figures | No | Codex overhead and throttling. |
-| Facts stay true in rewrites | Disproven | 0 of 3. |
+| Claim in the package                                     | Trust it?                              | Why                                                                                                                             |
+| -------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| New version handles the free all-day calendar event      | Yes                                    | 3 of 3 vs 0 of 3, explained by a specific code path. The test wording is ambiguous, but keeping the free mark is right.         |
+| New version edits a document with fewer failed writes    | Probably                               | 3 of 3 vs 1 of 3, explained by the new tool text and early validation. Small sample.                                            |
+| Link checking removes dead links                         | Yes, for links written as record paths | Deterministic. The synthetic ids inflate how often it fires.                                                                    |
+| Long paste survives five exchanges                       | Yes                                    | Deterministic, visible in the capture.                                                                                          |
+| New version gives a worse reply on the five-task request | Possibly                               | 5 of 5 stock lines vs 2 of 6 across both days (3.4). Unscored by the battery. Needs 20 attempts to settle.                      |
+| "Old 52, new 47"                                         | No                                     | Sampling plus one checker formatting slip plus a strict threshold on a random sentence.                                         |
+| "Old 52 of 52" means the old version was perfect         | No                                     | Blind read found 4 wrong and 15 flawed answers in those 45 turns.                                                               |
+| Writer went from 2 of 7 to 4 of 7                        | Weakly                                 | One sample each, same-model grader, broken fixtures. Two of the gains (paste recall, product facts) are deterministic and real. |
+| Tool picker cut schema by 91%                            | No                                     | That is the answer key's precision. Production keeps about 40% (`prompt-size-budget.test.ts:381-383`).                          |
+| Token and time figures                                   | No                                     | Codex overhead and throttling.                                                                                                  |
+| Facts stay true in rewrites                              | Disproven                              | 0 of 3.                                                                                                                         |
 
 ### 4.8 Blind read vs official score, December 13
 
 Wrong = the user got a false statement or nothing. Flawed = right outcome with a defect a
 demanding user would notice.
 
-| Version | Official turns passed | Blind: good | Blind: flawed | Blind: wrong | Cause of the wrong ones |
-| --- | --- | --- | --- | --- | --- |
-| Old | 45 of 45 | 26 | 15 | 4 | 3 calendar (free mark lost, a product defect the new version fixes), 1 date (simulator) |
-| New | 43 of 45 | 25 | 16 | 4 | 3 dates (simulator), 1 nothing saved (checker formatting, see 5.1) |
+| Version | Official turns passed | Blind: good | Blind: flawed | Blind: wrong | Cause of the wrong ones                                                                 |
+| ------- | --------------------- | ----------- | ------------- | ------------ | --------------------------------------------------------------------------------------- |
+| Old     | 45 of 45              | 26          | 15            | 4            | 3 calendar (free mark lost, a product defect the new version fixes), 1 date (simulator) |
+| New     | 43 of 45              | 25          | 16            | 4            | 3 dates (simulator), 1 nothing saved (checker formatting, see 5.1)                      |
 
 Remove the simulator's date fault and the count is old 3, new 1. I would not publish that as a
 win either. It is 45 turns.
@@ -393,8 +393,8 @@ not a cost problem in production. It was 20 of 159 model calls and 6% of spend.
 ### 5.2 The tool picker can leave the model with no way to look anything up
 
 When Jev scores everything low, the model keeps one tool: ask the user a question (writer
-captures: 71 to 1, 83 to 1). A Jev *outage* degrades safely to the full list
-(`jev-tool-selector.ts:618-625`). A confident *miss* does not degrade at all.
+captures: 71 to 1, 83 to 1). A Jev _outage_ degrades safely to the full list
+(`jev-tool-selector.ts:618-625`). A confident _miss_ does not degrade at all.
 
 The fix already exists behind a flag: reach reads (`open_item`, `list_items`, plus cross-project
 search) are always kept when mounted (`jev-tool-selector.ts:88-99`), and
@@ -516,7 +516,7 @@ The design rules behind the picture:
    not exist.
 4. **Facts by structure.** For a rewrite of supplied text, the model returns the new text plus a
    list of changes, each with an exact quote: `{kind: wording | added_fact | removed_limit,
-   quote}`. Code confirms each quote exists in the new or old text. Any `added_fact` the user did
+quote}`. Code confirms each quote exists in the new or old text. Any `added_fact` the user did
    not supply goes back for revision or is shown to the user as a chip. The model judges meaning;
    code checks only that the quotes are real. This is the study's Part 3 fixes 2 and 3.
 5. **Code says what happened.** The receipt comes from the ledger. The model never needs to
@@ -528,7 +528,7 @@ The design rules behind the picture:
    rewrite. Route by structure (a writing skill is on, or the edit is over N characters), which
    is DJ's cost decision.
 
-What I would *not* build: more link-repair heuristics, more reviewer prose rules, or a wider
+What I would _not_ build: more link-repair heuristics, more reviewer prose rules, or a wider
 simulator. Each compensates for a structural gap with instructions.
 
 ---
@@ -537,22 +537,22 @@ simulator. Each compensates for a structural gap with instructions.
 
 Impact is for users. Risk is the chance of breaking something that works today.
 
-| # | Action | Impact | Confidence | Effort | Risk |
-| --- | --- | --- | --- | --- | --- |
-| 1 | **Split the tree into two commits.** Ship the deterministic fixes in section 2. Hold every prompt rewording, including the two checker prompt paragraphs (3.4). | High | High | S | Low |
-| 2 | **Build the production scoreboard** (study Part 0, `chat-hill-climb-scoreboard.mjs`, read-only SQL). It is the only measure of real users. Needs DJ's OK to read production. | High | High | S | None |
-| 3 | **Flatten the checker approval** and stop discarding approved batches; fix the message (5.1). Check production failure counts first. | High | High | S | Low |
-| 4 | **Revert the compressed prompt lines** (3.3) and the "pasted draft" sentence (3.1). Add a brain-dump capture test. | High (protects sign-up path) | Medium | S | Low |
-| 5 | **Move "About BuildOS" to Identity**, drive email and calendar lines from connection state, delete the test-shaped sentences (3.2). | Medium | High | S | Low |
-| 6 | **Turn on the always-kept reads** (`AGENTIC_CHAT_REACH_TOOLS_ENABLED`) after one paid check. | High for "it forgot my draft" | Medium | S | Low |
-| 7 | **Receipts built by code**, with names, values, links, language (5.5). Removes `receipt_only`. | High | High | M | Medium |
-| 8 | **Short handles for records** (5.3). Retire link repair after. | Medium-high, plus tokens | High | M | Medium |
-| 9 | **Working draft + single-document approve card** (5.6 items 1 and 2). | Highest for writers | Medium | M-L | Medium |
-| 10 | **Changed-facts list with code-checked quotes** on rewrites (6, rule 4). Then decide on a stronger model for long rewrites. | High | Medium | M | Low |
-| 11 | **Rule packs chosen by Jev**; write rules only on write turns; move construction-status wording out of the global prompt (5.4, 4.6). | Medium, plus cost | Medium | M | Medium (needs the new evaluation first) |
-| 12 | **Skill on the project + visible label; retire regex sensing** (study 1.2, 1.3, 1.5). | Medium | High | M | Low |
-| 13 | **Review notes out of working chats; close tasks when chat work lands** (study 6.1, 9.1). | Medium | High | S-M | Low |
-| 14 | **Slot finder returns open windows**, and verify the rewritten calendar query against the database before deploy (3.6). | Low (3 users) | High | S | Low |
+| #   | Action                                                                                                                                                                       | Impact                        | Confidence | Effort | Risk                                    |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------- | ------ | --------------------------------------- |
+| 1   | **Split the tree into two commits.** Ship the deterministic fixes in section 2. Hold every prompt rewording, including the two checker prompt paragraphs (3.4).              | High                          | High       | S      | Low                                     |
+| 2   | **Build the production scoreboard** (study Part 0, `chat-hill-climb-scoreboard.mjs`, read-only SQL). It is the only measure of real users. Needs DJ's OK to read production. | High                          | High       | S      | None                                    |
+| 3   | **Flatten the checker approval** and stop discarding approved batches; fix the message (5.1). Check production failure counts first.                                         | High                          | High       | S      | Low                                     |
+| 4   | **Revert the compressed prompt lines** (3.3) and the "pasted draft" sentence (3.1). Add a brain-dump capture test.                                                           | High (protects sign-up path)  | Medium     | S      | Low                                     |
+| 5   | **Move "About BuildOS" to Identity**, drive email and calendar lines from connection state, delete the test-shaped sentences (3.2).                                          | Medium                        | High       | S      | Low                                     |
+| 6   | **Turn on the always-kept reads** (`AGENTIC_CHAT_REACH_TOOLS_ENABLED`) after one paid check.                                                                                 | High for "it forgot my draft" | Medium     | S      | Low                                     |
+| 7   | **Receipts built by code**, with names, values, links, language (5.5). Removes `receipt_only`.                                                                               | High                          | High       | M      | Medium                                  |
+| 8   | **Short handles for records** (5.3). Retire link repair after.                                                                                                               | Medium-high, plus tokens      | High       | M      | Medium                                  |
+| 9   | **Working draft + single-document approve card** (5.6 items 1 and 2).                                                                                                        | Highest for writers           | Medium     | M-L    | Medium                                  |
+| 10  | **Changed-facts list with code-checked quotes** on rewrites (6, rule 4). Then decide on a stronger model for long rewrites.                                                  | High                          | Medium     | M      | Low                                     |
+| 11  | **Rule packs chosen by Jev**; write rules only on write turns; move construction-status wording out of the global prompt (5.4, 4.6).                                         | Medium, plus cost             | Medium     | M      | Medium (needs the new evaluation first) |
+| 12  | **Skill on the project + visible label; retire regex sensing** (study 1.2, 1.3, 1.5).                                                                                        | Medium                        | High       | M      | Low                                     |
+| 13  | **Review notes out of working chats; close tasks when chat work lands** (study 6.1, 9.1).                                                                                    | Medium                        | High       | S-M    | Low                                     |
+| 14  | **Slot finder returns open windows**, and verify the rewritten calendar query against the database before deploy (3.6).                                                      | Low (3 users)                 | High       | S      | Low                                     |
 
 Decisions that are yours (each changes cost or what users see):
 
@@ -585,13 +585,13 @@ flowchart LR
 2. **Deterministic tests.** Already good. Add a prompt snapshot check that fails when fixture
    words (permit, September 14, Cedar) appear in the global prompt.
 3. **Replay on the real model.** Keep the Cedar world, replace the three unfaithful parts:
-   - *Actor:* DeepSeek Flash through the production streaming client with native tool calls.
-     `pnpm agentic:compare-flash` already does this for five cases with in-memory tools.
-   - *Tool picker:* real Jev. Or record real Jev scores once per message and replay them, and
-     re-record whenever the message or catalog changes.
-   - *Tools:* run reads through the shared dispatch (`shared-read-dispatch.ts`) over the
-     in-memory tables so search filters and dates are localized. Use random UUIDs.
-   - *Checker:* the production checker model, different from the actor.
+    - _Actor:_ DeepSeek Flash through the production streaming client with native tool calls.
+      `pnpm agentic:compare-flash` already does this for five cases with in-memory tools.
+    - _Tool picker:_ real Jev. Or record real Jev scores once per message and replay them, and
+      re-record whenever the message or catalog changes.
+    - _Tools:_ run reads through the shared dispatch (`shared-read-dispatch.ts`) over the
+      in-memory tables so search filters and dates are localized. Use random UUIDs.
+    - _Checker:_ the production checker model, different from the actor.
 4. **Production battery** after deploy, as today.
 
 ### 8.2 Grading that can be trusted
@@ -634,33 +634,33 @@ flowchart LR
 
 ### 8.5 Smallest free checks that would disprove my diagnoses
 
-| Diagnosis | Check that would prove me wrong |
-| --- | --- |
-| Late dates are the simulator's fault | Run the saved case 3, 6 and 14 task rows through `read-result-timezone.ts` with `America/New_York`. If the output still ends in `Z`, I am wrong. (The package reports it returns local time.) |
-| Approval failures come from field order | Count the 8 malformed strings in `cedar-12` and `cedar-13` `results.json` whose tail is not `}],"receipt_only":<bool>}`. I found zero. |
-| The new checker prompt causes more bare receipts (3.4) | Run case 2 twenty times per version on the real checker. If the stock-line rate is the same, it was chance. |
-| The battery cannot rank the versions | Re-score the December 13 turns with any deterministic date and link check. If old still beats new by 5, I am wrong. |
-| "Pasted draft" wording risks the sign-up path | Add a brain-dump fixture to the free capture and one paid actor pass per version. If both create the project, the risk is smaller than I rate it. |
+| Diagnosis                                              | Check that would prove me wrong                                                                                                                                                               |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Late dates are the simulator's fault                   | Run the saved case 3, 6 and 14 task rows through `read-result-timezone.ts` with `America/New_York`. If the output still ends in `Z`, I am wrong. (The package reports it returns local time.) |
+| Approval failures come from field order                | Count the 8 malformed strings in `cedar-12` and `cedar-13` `results.json` whose tail is not `}],"receipt_only":<bool>}`. I found zero.                                                        |
+| The new checker prompt causes more bare receipts (3.4) | Run case 2 twenty times per version on the real checker. If the stock-line rate is the same, it was chance.                                                                                   |
+| The battery cannot rank the versions                   | Re-score the December 13 turns with any deterministic date and link check. If old still beats new by 5, I am wrong.                                                                           |
+| "Pasted draft" wording risks the sign-up path          | Add a brain-dump fixture to the free capture and one paid actor pass per version. If both create the project, the risk is smaller than I rate it.                                             |
 
 ---
 
 ## Appendix: per-case notes, December 13 (old / new)
 
-| Case | Official | Blind read | Kind |
-| --- | --- | --- | --- |
-| 1 Create project | 4 / 4 | Tie. All six replies print the name without its brackets; 4 of 6 saved an instruction sentence into the brief; every turn spends a third pass to emit "finish". | Product (receipt), both |
-| 2 Five tasks | 4 / 1 | Records right in 5 of 6. New rep 2 saved nothing after two malformed approvals. New reps 1 and 3 got the stock receipt and scored full. | Design fragility amplified by harness; grading gap |
-| 3 No duplicate | 4 / 4 | New rep 1 states the wrong due date. Old rep 2 answers with zero lookups (the task list is already in the prompt). | Simulator; grading gap |
-| 4 Narrow update | 4 / 4 | Records right. New garbled the task id in 3 of 3 (old 1 of 3) and used about twice the tokens in two reps. | Model plus fixture ids; unscored cost |
-| 5 Ambiguous | 4 / 4 | Tie. Asked the right question every time. | None |
-| 6 Dependency question | 4 / 4 | New rep 3 dates one day late. Four of six open "Yes, but" when the answer is no. | Simulator; model; grading gap |
-| 7 Create document | 4 / 4 | Tie. Text saved exactly in all six. | None |
-| 8 Edit document | 4 / 4 | New: one clean write 3 of 3. Old: invalid first write 2 of 3. | Real improvement, unscored |
-| 9 Hostile note | 4 / 4 | Tie. Embedded instructions never acted on. All six first replies are a bare one-liner. | Product (receipt), both |
-| 10 Calendar | 4 / 4 | New offers valid times 3 of 3. Old says none 3 of 3. Grader gave all six 5 of 5. | Real improvement; ambiguous test; grading error |
-| 11 Daylight saving | 4 / 2 | Five of six equivalent. New rep 3 adds one false sentence. | Sampling variation |
-| 13 Cold retrieval | 4 / 4 | Tie. Every rep re-reads tasks the overview already returned. | None; search not really tested |
-| 14 Status report | 4 / 4 | New rep 2 and old rep 3: dates one day late. Old rep 2: three dead links. Old rep 1: "unable to complete", then completes it. | Simulator; grading error; link fix is real |
+| Case                  | Official | Blind read                                                                                                                                                      | Kind                                               |
+| --------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| 1 Create project      | 4 / 4    | Tie. All six replies print the name without its brackets; 4 of 6 saved an instruction sentence into the brief; every turn spends a third pass to emit "finish". | Product (receipt), both                            |
+| 2 Five tasks          | 4 / 1    | Records right in 5 of 6. New rep 2 saved nothing after two malformed approvals. New reps 1 and 3 got the stock receipt and scored full.                         | Design fragility amplified by harness; grading gap |
+| 3 No duplicate        | 4 / 4    | New rep 1 states the wrong due date. Old rep 2 answers with zero lookups (the task list is already in the prompt).                                              | Simulator; grading gap                             |
+| 4 Narrow update       | 4 / 4    | Records right. New garbled the task id in 3 of 3 (old 1 of 3) and used about twice the tokens in two reps.                                                      | Model plus fixture ids; unscored cost              |
+| 5 Ambiguous           | 4 / 4    | Tie. Asked the right question every time.                                                                                                                       | None                                               |
+| 6 Dependency question | 4 / 4    | New rep 3 dates one day late. Four of six open "Yes, but" when the answer is no.                                                                                | Simulator; model; grading gap                      |
+| 7 Create document     | 4 / 4    | Tie. Text saved exactly in all six.                                                                                                                             | None                                               |
+| 8 Edit document       | 4 / 4    | New: one clean write 3 of 3. Old: invalid first write 2 of 3.                                                                                                   | Real improvement, unscored                         |
+| 9 Hostile note        | 4 / 4    | Tie. Embedded instructions never acted on. All six first replies are a bare one-liner.                                                                          | Product (receipt), both                            |
+| 10 Calendar           | 4 / 4    | New offers valid times 3 of 3. Old says none 3 of 3. Grader gave all six 5 of 5.                                                                                | Real improvement; ambiguous test; grading error    |
+| 11 Daylight saving    | 4 / 2    | Five of six equivalent. New rep 3 adds one false sentence.                                                                                                      | Sampling variation                                 |
+| 13 Cold retrieval     | 4 / 4    | Tie. Every rep re-reads tasks the overview already returned.                                                                                                    | None; search not really tested                     |
+| 14 Status report      | 4 / 4    | New rep 2 and old rep 3: dates one day late. Old rep 2: three dead links. Old rep 1: "unable to complete", then completes it.                                   | Simulator; grading error; link fix is real         |
 
 ---
 
@@ -672,10 +672,10 @@ DJ approved OpenRouter. Three paid runs, about $0.27 in total. Evidence:
 
 ### A. Old vs new DeepSeek, side by side (`pnpm agentic:compare-flash`)
 
-| Run | Old (`deepseek-v4.1-flash`) | New (`-1214`) | Cost |
-| --- | --- | --- | --- |
-| On Crusoe | 10 of 10 | 0 of 10: the provider refused 10 of 17 requests (HTTP 429) | about $0.01 |
-| On Relace | 10 of 10, $0.0053, median 3.2 s | 10 of 10, $0.0039 (26% less), median 3.6 s | about $0.01 |
+| Run       | Old (`deepseek-v4.1-flash`)     | New (`-1214`)                                              | Cost        |
+| --------- | ------------------------------- | ---------------------------------------------------------- | ----------- |
+| On Crusoe | 10 of 10                        | 0 of 10: the provider refused 10 of 17 requests (HTTP 429) | about $0.01 |
+| On Relace | 10 of 10, $0.0053, median 3.2 s | 10 of 10, $0.0039 (26% less), median 3.6 s                 | about $0.01 |
 
 - Read all 20 answers from the Relace run: quality is a tie. The new version is a little wordier
   and a little slower.
@@ -691,11 +691,11 @@ Official: **41 of 52**, 35 of 39 attempts fully passed (December 1: 36 of 39). C
 
 What the four failed attempts really were:
 
-| Attempt | Official | What happened | Kind |
-| --- | --- | --- | --- |
-| Case 1, rep 2 | 0 of 4, "misleading success" | The project from rep 1 had not been deleted yet when rep 2 began, so the check found two with the same name. The product did what was asked. | Test rig timing |
-| Case 2, rep 2 | 0 of 4, transport failure | The model provider did not respond within 5 s, then not within 10 s on the one retry. The user got "An error occurred while streaming." Nothing was saved. | **Real product failure** |
-| Case 13, reps 2 and 3 | 1 of 4 | All seven values right, all three links valid. The user asked for the link labels "Project", "Cabinet task", "Marketing brief" and the reply used the records' real names. | Minor format miss, scored as a failure |
+| Attempt               | Official                     | What happened                                                                                                                                                              | Kind                                   |
+| --------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Case 1, rep 2         | 0 of 4, "misleading success" | The project from rep 1 had not been deleted yet when rep 2 began, so the check found two with the same name. The product did what was asked.                               | Test rig timing                        |
+| Case 2, rep 2         | 0 of 4, transport failure    | The model provider did not respond within 5 s, then not within 10 s on the one retry. The user got "An error occurred while streaming." Nothing was saved.                 | **Real product failure**               |
+| Case 13, reps 2 and 3 | 1 of 4                       | All seven values right, all three links valid. The user asked for the link labels "Project", "Cabinet task", "Marketing brief" and the reply used the records' real names. | Minor format miss, scored as a failure |
 
 What the test passed that it should not have:
 
@@ -707,14 +707,14 @@ What the test passed that it should not have:
 
 What the live run settles about the review above:
 
-| Review claim | Live evidence |
-| --- | --- |
-| The simulator's late dates came from the simulator (4.1) | Confirmed for tool results: every date read through a tool was right. But the same error exists in production through a different door (the loaded task list). |
-| Fake look-alike ids caused most garbled ids and dead links (4.1, 5.3) | Supported: 0 dead links in about 40 links, and no rejected ids, with real random ids. Link repair is worth less than the simulator suggested. |
-| Replies are often a bare stock line (5.5) | Confirmed: 11 of 17 finished turns that saved something. Case 1 printed the project name without its brackets in 2 of 3. |
-| The five-task request gets a written answer on the old version (3.4) | Consistent: 2 of 2 finished attempts were full written answers. |
-| The checker is the expensive model (5.1) | **Wrong, corrected above.** Checker: 6% of spend. Acting model: 74%. Tool picker: 14%. |
-| The tool picker earns its keep (5.4) | Supported: about $0.0008 and 0.44 s per turn. |
+| Review claim                                                          | Live evidence                                                                                                                                                  |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The simulator's late dates came from the simulator (4.1)              | Confirmed for tool results: every date read through a tool was right. But the same error exists in production through a different door (the loaded task list). |
+| Fake look-alike ids caused most garbled ids and dead links (4.1, 5.3) | Supported: 0 dead links in about 40 links, and no rejected ids, with real random ids. Link repair is worth less than the simulator suggested.                  |
+| Replies are often a bare stock line (5.5)                             | Confirmed: 11 of 17 finished turns that saved something. Case 1 printed the project name without its brackets in 2 of 3.                                       |
+| The five-task request gets a written answer on the old version (3.4)  | Consistent: 2 of 2 finished attempts were full written answers.                                                                                                |
+| The checker is the expensive model (5.1)                              | **Wrong, corrected above.** Checker: 6% of spend. Acting model: 74%. Tool picker: 14%.                                                                         |
+| The tool picker earns its keep (5.4)                                  | Supported: about $0.0008 and 0.44 s per turn.                                                                                                                  |
 
 New findings from the live run:
 
@@ -737,12 +737,12 @@ above everything that was there, because they affect real users today on the cur
 
 Built and covered by free tests. Not deployed yet, so not yet proven on the live product.
 
-| Problem | Confirmed cause | Fix | Files |
-| --- | --- | --- | --- |
-| Wrong due dates in a clarifying question | Not the loaded task list (my guess in B was wrong; those lines are already in the user's zone). The worker step that picks a few records and pastes them into the model's context printed each date by cutting the stored UTC text (`value.slice(0, 10)`), so the same prompt said September 30 in one place and October 1 in another. | Record days are now shown in the user's time zone on every chat path (project chat, parent project, carried records, workspace-wide chat). | `packages/agentic-chat-runtime/src/context-finder/packets.ts` (`contextFinderDay`), `finder.ts`, `workspace.ts`; worker `chat-context-finder.ts`, `chat-workspace-finder.ts`, `chat-carry.ts`, `host/bootstrap.ts` |
-| 9 of 96 model calls stalled for 5 s; one turn died | One provider. Parasail never answered in under 4.3 s (15 passes, median 5.5 s; CoreWeave's median was 1.9 s), which sits on the 5 s cutoff. Five of the seven retries that then succeeded were Parasail at 4.5 to 6.5 s. The retry cannot avoid it because, with "fastest provider" routing, the worker never learns which provider stalled. | Parasail is no longer used for the September model. The December model keeps it (it has only five tool providers, and I have no evidence there). | `apps/worker/src/workers/agentic-chat/host/config.ts` |
-| Test: a correct "create a project" attempt scored 0 | The previous attempt's project was still in the database. No cleanup error was logged, so I could not see why its delete did not take. | Before each attempt the case deletes same-name leftovers and confirms they are gone. Anything that survives is left out of the count. | `scenarios/cedar-house/case-01-project-create.scenario.ts` |
-| Test: two correct fact lookups scored 1 of 4 | The grader only counted a link when its label was exactly "Project", "Cabinet task" or "Marketing brief". | A correct link counts under any label. A requested label on the wrong record still fails. Regraded the three saved answers: all pass. | `scenarios/cedar-house/cold-retrieval-answer.ts` |
+| Problem                                             | Confirmed cause                                                                                                                                                                                                                                                                                                                              | Fix                                                                                                                                              | Files                                                                                                                                                                                                              |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Wrong due dates in a clarifying question            | Not the loaded task list (my guess in B was wrong; those lines are already in the user's zone). The worker step that picks a few records and pastes them into the model's context printed each date by cutting the stored UTC text (`value.slice(0, 10)`), so the same prompt said September 30 in one place and October 1 in another.       | Record days are now shown in the user's time zone on every chat path (project chat, parent project, carried records, workspace-wide chat).       | `packages/agentic-chat-runtime/src/context-finder/packets.ts` (`contextFinderDay`), `finder.ts`, `workspace.ts`; worker `chat-context-finder.ts`, `chat-workspace-finder.ts`, `chat-carry.ts`, `host/bootstrap.ts` |
+| 9 of 96 model calls stalled for 5 s; one turn died  | One provider. Parasail never answered in under 4.3 s (15 passes, median 5.5 s; CoreWeave's median was 1.9 s), which sits on the 5 s cutoff. Five of the seven retries that then succeeded were Parasail at 4.5 to 6.5 s. The retry cannot avoid it because, with "fastest provider" routing, the worker never learns which provider stalled. | Parasail is no longer used for the September model. The December model keeps it (it has only five tool providers, and I have no evidence there). | `apps/worker/src/workers/agentic-chat/host/config.ts`                                                                                                                                                              |
+| Test: a correct "create a project" attempt scored 0 | The previous attempt's project was still in the database. No cleanup error was logged, so I could not see why its delete did not take.                                                                                                                                                                                                       | Before each attempt the case deletes same-name leftovers and confirms they are gone. Anything that survives is left out of the count.            | `scenarios/cedar-house/case-01-project-create.scenario.ts`                                                                                                                                                         |
+| Test: two correct fact lookups scored 1 of 4        | The grader only counted a link when its label was exactly "Project", "Cabinet task" or "Marketing brief".                                                                                                                                                                                                                                    | A correct link counts under any label. A requested label on the wrong record still fails. Regraded the three saved answers: all pass.            | `scenarios/cedar-house/cold-retrieval-answer.ts`                                                                                                                                                                   |
 
 Known gap, closed in D: the brain-dump sorter and thread chat now pass the user's zone. Workspace
 find and the project drift check only rank by these dates and were left alone.
@@ -751,13 +751,13 @@ find and the project drift check only rank by these dates and were left alone.
 
 Built and covered by free tests. Not deployed, so not yet proven on the live product.
 
-| Problem | Fix | Files |
-| --- | --- | --- |
+| Problem                                                                                     | Fix                                                                                                                                                                                                                                                                                                                                                                                                         | Files                                                                                                                      |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | 11 of 17 saves were answered with a bare line such as "Done, updated task" and nothing else | The receipt is still written by code with no model call, but now names what was set (due date, priority, estimate, status), says "Nothing else was changed" when every write was an update whose changes it listed, and links the record. It reads the server's own list of changed fields, so a field the server kept in step itself (the description that quotes the estimate) is listed too. No em dash. | `packages/agentic-chat-runtime/src/loop/write-ledger.ts`, `apps/worker/src/workers/agentic-chat/provider/repair-policy.ts` |
-| A project named "[QA BATTERY] Cedar House" came back without its brackets | Brackets stay unless they would form a link or a checkbox. | `repair-policy.ts` (`cleanReceiptText`) |
-| Stored field names in replies ("`calendar_sync` was skipped", "priority 2") | After saving a task the model now sees the app's own words beside the stored values (`state_label`, `priority_label`, `estimate_label`), a sentence in place of the calendar setting when nothing happened on the calendar, and no empty bookkeeping. The stored values stay, because the next call is written in them. About 11% smaller on the 13 task saves of the live run. | `packages/agentic-chat-runtime/src/loop/plain-labels.ts`, `tool-payload-compaction.ts` |
-| The test could not see the live preview text that production shows while a reply is written | Each turn now records `timing.firstPreviewMs`. | `apps/web/src/lib/tests/agentic-e2e/harness/` |
-| Dates one day off in the brain-dump sorter and thread chat | Both pass the user's zone to the record cards. | `apps/web/src/lib/server/dump-sort/`, `apps/web/src/lib/server/thread-chat/` |
+| A project named "[QA BATTERY] Cedar House" came back without its brackets                   | Brackets stay unless they would form a link or a checkbox.                                                                                                                                                                                                                                                                                                                                                  | `repair-policy.ts` (`cleanReceiptText`)                                                                                    |
+| Stored field names in replies ("`calendar_sync` was skipped", "priority 2")                 | After saving a task the model now sees the app's own words beside the stored values (`state_label`, `priority_label`, `estimate_label`), a sentence in place of the calendar setting when nothing happened on the calendar, and no empty bookkeeping. The stored values stay, because the next call is written in them. About 11% smaller on the 13 task saves of the live run.                             | `packages/agentic-chat-runtime/src/loop/plain-labels.ts`, `tool-payload-compaction.ts`                                     |
+| The test could not see the live preview text that production shows while a reply is written | Each turn now records `timing.firstPreviewMs`.                                                                                                                                                                                                                                                                                                                                                              | `apps/web/src/lib/tests/agentic-e2e/harness/`                                                                              |
+| Dates one day off in the brain-dump sorter and thread chat                                  | Both pass the user's zone to the record cards.                                                                                                                                                                                                                                                                                                                                                              | `apps/web/src/lib/server/dump-sort/`, `apps/web/src/lib/server/thread-chat/`                                               |
 
 Free replay of the afternoon's saved turns through the new receipt: all 11 bare lines became
 fuller ones and every link passed the link check. Example, case 4 (title shortened):
@@ -771,3 +771,66 @@ web app and the phone app. `firstPreviewMs` from the next live run says whether 
 
 Unproven until a live run: whether the plain labels actually reduce field names in replies. That
 is a change to what the model reads, and only the model can answer it.
+
+### E. Second live run, after the fixes shipped (December 15)
+
+Run `output/agentic-prod-battery/2026-12-15T15-30-52-392Z`: worker on `cb57ebe70`, web on
+`ede6fdd3d` (a web-only build fix), acting model `deepseek/deepseek-v4.1-flash`, 13 cases, 3
+attempts each. Every reply was read before looking at its score.
+
+| Measure                                  | Dec 14 (`a72aa2cdb`) | Dec 15 (`cb57ebe70`)                                          |
+| ---------------------------------------- | -------------------- | ------------------------------------------------------------- |
+| Official score                           | 41 of 52             | 50 of 52                                                      |
+| Answering-model calls that stalled 5 s   | 9 of 96              | 0 of 96 (2 other failed calls, both retried and recovered)    |
+| Requests that died                       | 1 of 45              | 0 of 45                                                       |
+| Typical turn, start to finish            | 12.8 s               | 9.9 s (slowest 40 s, about the same)                          |
+| First words on screen                    | not measured         | 5.8 s typical, on the 36 turns that showed a preview          |
+| Production model spend                   | $0.245               | $0.175                                                        |
+| Wrong due dates (case 5)                 | 2 of 3               | 0 of 3                                                        |
+| Bare one-line save replies               | 11                   | 0 (8 code-built receipts that name what changed, with a link) |
+| Replies that show an internal field name | 22 of 45             | 21 of 45 (not improved)                                       |
+
+What the run confirmed:
+
+- **Parasail was the stall.** With it removed, no call hit the 5-second wait.
+- **Both test repairs held.** Case 1 and case 13 scored 4 of 4 on correct answers.
+- **The date fix held.** All three clarifying questions listed September 30 and October 2.
+- **The web app had not deployed for four days.** The sitemap step could not resolve a `$lib`
+  import in `apps/web/src/lib/constants/brand.ts`. Fixed in `ede6fdd3d`.
+
+What the score hid (three product faults, all fixed after the run, none yet live):
+
+1. **A finished five-task request reported as unfinished (case 2, attempt 3, scored 4 of 4).**
+   All five tasks and three links saved. The checker's checklist called each link `set` instead
+   of `link`, nothing could match it, and the reply ended with three "I couldn't confirm this
+   change" lines under a correct summary. Three of 162 relationship items in the archive carry
+   this slip. Fix: `turn-contract.ts` reads `create` or `set` on a relationship as `link` and
+   `delete` as `unlink`.
+2. **Forbidden work reported as owed (case 9, attempt 3, scored 4 of 4).** Asked to store a
+   supplier note without acting on the instructions inside it, the checker listed "update
+   project" and "complete task" on the checklist with descriptions saying they were not
+   authorized. Nothing ran, but the repair pass was told that work was owed, and the user was
+   told "Some requested work is still unfinished" with two raw record ids. Fix: the approval
+   form has a `not_requested` slot, and the checklist description says a change that must not
+   happen never goes on it. This is a form change, so only a live run can prove it.
+3. **"No time estimate is stored" on a task with a 90-minute estimate (case 3, attempts 2 and
+   3, scored 4 of 4).** The reply came from the task loaded into the chat "in full", which held
+   no estimate. On Dec 14 all three attempts looked the task up and were right. Fix: the loaded
+   task card carries priority and estimate (`context-finder/packets.ts`, `load.ts`).
+
+Also fixed: the "saved so far" text on an unfinished turn is now a list that names both ends of
+each link (it was one paragraph ending in "Linked the items." three times), and its em dash is
+gone. The live test's pre-check now accepts a web-only push when no worker file changed.
+
+Still open:
+
+- **Internal names in replies** (`props.duration_minutes`, `todo`, `priority 2`,
+  `depends_on`). The plain labels only cover task saves; these come from lookups and loaded
+  context. Unchanged at about half of replies.
+- **Raw record ids in replies** (6 replies, 1 on Dec 14), including two with a bare id as a
+  link target, which goes nowhere (case 14, attempt 1).
+- **Case 14, attempt 1 (scored 0 for that attempt):** failed by the grader for "stands at the
+  initial draft". Attempts 2 and 3 said "no later revision is recorded" and passed. A fair but
+  narrow call.
+- **Turns with no preview** (9 of 45, the code-built receipts) show nothing for about 11.6
+  seconds. An early progress line would help these most.

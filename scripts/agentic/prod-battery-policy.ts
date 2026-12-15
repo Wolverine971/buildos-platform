@@ -80,13 +80,31 @@ export function parseVercelProductionDeployment(value: unknown): VercelDeploymen
 }
 
 /**
+ * The folders and files that make Railway rebuild the chat worker, read from the
+ * `watchPatterns` list in `railway.chat.toml` as git pathspecs (`apps/worker/**`
+ * becomes `apps/worker`). Empty when the list is missing, which callers treat
+ * as "cannot tell".
+ */
+export function railwayWatchPaths(toml: string): string[] {
+	const list = /^watchPatterns\s*=\s*\[([^\]]*)\]/m.exec(toml)?.[1] ?? '';
+	return [...list.matchAll(/"([^"]+)"/g)].map(([, pattern]) => pattern!.replace(/\/\*\*$/, ''));
+}
+
+/**
  * Both services must run the same commit, and the worker must report a clean
  * tree (Railway builds the exact deployment SHA). The result is what every
  * turn's executing worker receipt is compared against.
+ *
+ * A push that touches only web files rebuilds the web app and leaves the worker
+ * on the commit before it, so the two never match again until the next worker
+ * change. `workerIsCurrent` answers whether the worker's commit is the web's
+ * commit as far as the worker's own build inputs go; when it says yes, the pair
+ * is accepted and turns are still checked against the worker's real commit.
  */
 export function deployedProvenance(
 	workerHealth: unknown,
-	web: VercelDeployment
+	web: VercelDeployment,
+	workerIsCurrent: (workerSha: string, webSha: string) => boolean = () => false
 ): { expected: SourceProvenance; web: SourceProvenance } {
 	const worker = (workerHealth as { provenance?: Partial<SourceProvenance> } | null)?.provenance;
 	if (
@@ -97,7 +115,7 @@ export function deployedProvenance(
 		throw new Error('Deployed worker health carries no source provenance');
 	if (worker.dirtyTreeSha256 !== CLEAN_TREE_SHA256)
 		throw new Error('Deployed worker was not built from a clean commit');
-	if (worker.gitSha !== web.sha)
+	if (worker.gitSha !== web.sha && !workerIsCurrent(worker.gitSha, web.sha))
 		throw new Error(
 			`Web and worker run different commits (web ${web.sha.slice(0, 9)}, worker ${worker.gitSha.slice(0, 9)}); wait for both deploys to finish`
 		);

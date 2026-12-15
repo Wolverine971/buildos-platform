@@ -142,7 +142,7 @@ export function formatUnfulfilledMutationOutcomeDisclosure(
 			!outcome.missingTargets.length &&
 			outcome.description?.trim()
 		) {
-			sentences.push(`I couldn't confirm this change — ${remaining}`);
+			sentences.push(`I couldn't confirm this change: ${remaining}`);
 			continue;
 		}
 		sentences.push(

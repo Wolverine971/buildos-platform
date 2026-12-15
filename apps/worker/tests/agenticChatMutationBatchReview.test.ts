@@ -289,9 +289,13 @@ describe('work-type classification policy reaches the reviewer', () => {
 			const approval = reviewRequest.tools.find(
 				(tool) => tool.function.name === 'approve_mutation_batch_review'
 			)!;
-			if (!frozen)
+			if (!frozen) {
 				expect(approval.function.parameters.required).toContain('request_expectation');
-			else {
+				// Prohibitions have their own optional slot, so they are never filed as owed work.
+				expect(approval.function.parameters.properties).toHaveProperty('not_requested');
+				expect(approval.function.parameters.required).not.toContain('not_requested');
+			} else {
+				expect(approval.function.parameters.properties).not.toHaveProperty('not_requested');
 				// A later approval is not offered the checklist, so the reviewer
 				// cannot spend its output re-copying the frozen one (tasker 101).
 				expect(approval.function.parameters.properties).not.toHaveProperty(

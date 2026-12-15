@@ -12,6 +12,7 @@ import {
 	type DocOutlineNode
 } from '@buildos/shared-agent-ops/utils/document-outline';
 import { flattenOutlineNodes } from '../loop/document-read-budget';
+import { plainDuration, plainTaskPriority } from '../loop/plain-labels';
 import {
 	freshDigestSummary,
 	plainOutlineHeading
@@ -446,6 +447,19 @@ export function buildContextFinderEntities(
 	});
 	project.tasks.forEach((task, i) => {
 		const title = text(task.title);
+		// A task loaded "in full" is read as the saved record, so what it leaves out reads
+		// as not saved (live 2026-12-15, case 3: two replies said "no time estimate is
+		// stored" on a task with a 90-minute estimate, without looking it up).
+		const facts = [
+			plainTaskPriority(task.priority)
+				? `${plainTaskPriority(task.priority)} priority`
+				: null,
+			plainDuration(task.duration_minutes)
+				? `${plainDuration(task.duration_minutes)} estimate`
+				: null
+		]
+			.filter(Boolean)
+			.join(', ');
 		out.push({
 			ref: `t${i}`,
 			id: text(task.id),
@@ -461,7 +475,7 @@ export function buildContextFinderEntities(
 				description: clipContextText(task.description, limits.textChars) || undefined
 			},
 			...loadedRecordText(
-				`${title}\n${text(task.state_key)} ${day(task.due_at) ?? ''}\n${text(task.description)}`
+				`${title}\n${text(task.state_key)} ${day(task.due_at) ?? ''}${facts ? `\n${facts}` : ''}\n${text(task.description)}`
 			),
 			sections: [],
 			packetHeadings: []

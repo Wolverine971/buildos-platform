@@ -314,6 +314,78 @@ describe('semantic turn contracts', () => {
 			}
 		}
 	);
+	it('reads a relationship the checklist calls "set" or "create" as a link', () => {
+		// The live checklist from 2026-12-15: every link saved, the turn closed as unfinished.
+		const creates = ['cabinets', 'permit'].map((label) => ({
+			action: 'create',
+			entity_kind: 'task',
+			label,
+			changes: [{ field: 'title', value: label }],
+			minimum_successful_effects: 1
+		}));
+		for (const action of ['set', 'create']) {
+			const notes: string[] = [];
+			const contract = parseDeclaredTurnContract(
+				{
+					outcomes: [
+						...creates,
+						{
+							action,
+							entity_kind: 'relationship',
+							src_label: 'cabinets',
+							dst_label: 'permit',
+							changes: [{ field: 'rel', value: 'depends_on' }],
+							description: 'Record cabinets depending on permit requirements.',
+							minimum_successful_effects: 1
+						}
+					]
+				},
+				undefined,
+				notes
+			);
+			expect(contract?.outcomes[2]).toMatchObject({
+				action: 'link',
+				srcLabel: 'cabinets',
+				dstLabel: 'permit'
+			});
+			expect(notes.join(' ')).toContain('was read as link');
+			const writes = [
+				...['cabinets', 'permit'].map((title) =>
+					execution(
+						'create_onto_task',
+						{ title },
+						{ result: { task: { id: `id-${title}`, title } } }
+					)
+				),
+				execution(
+					'link_onto_entities',
+					{
+						src_kind: 'task',
+						src_id: 'id-cabinets',
+						dst_kind: 'task',
+						dst_id: 'id-permit',
+						rel: 'depends_on'
+					},
+					{ result: { edge_id: 'edge-1' } }
+				)
+			];
+			expect(resolveTurnContractOutcome({ contract, toolExecutions: writes }).fulfilled).toBe(
+				true
+			);
+			expect(
+				resolveTurnContractOutcome({ contract, toolExecutions: writes.slice(0, 2) })
+					.fulfilled
+			).toBe(false);
+		}
+		// Other kinds keep their own meaning of "set".
+		expect(
+			parseDeclaredTurnContract({
+				outcomes: [
+					{ action: 'set', entity_kind: 'calendar', minimum_successful_effects: 1 }
+				]
+			})?.outcomes[0]?.action
+		).toBe('set');
+	});
 	it('requires all five creates and the three exact directed dependencies, including on retry', () => {
 		const titles = [
 			'Permits',

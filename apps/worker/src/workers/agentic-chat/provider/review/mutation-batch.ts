@@ -335,6 +335,7 @@ function withRequestExpectationSlot(
 	const {
 		request_expectation: _frozen,
 		receipt_only: _receiptOnly,
+		not_requested: _notRequested,
 		...properties
 	} = (parameters.properties ?? {}) as JsonObject;
 	return {

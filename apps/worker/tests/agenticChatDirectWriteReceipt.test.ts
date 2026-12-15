@@ -33,7 +33,10 @@ import type {
 } from '../src/workers/agentic-chat/provider/contracts';
 import { AgenticChatProviderCapacity } from '../src/workers/agentic-chat/provider/provider-capacity';
 import { groundAssistantRecordLinks } from '../src/workers/agentic-chat/provider/record-links';
-import { renderDirectWriteReceipt } from '../src/workers/agentic-chat/provider/repair-policy';
+import {
+	renderConfirmedChanges,
+	renderDirectWriteReceipt
+} from '../src/workers/agentic-chat/provider/repair-policy';
 import { AgenticChatTurnProviderAdapter } from '../src/workers/agentic-chat/provider/turn-provider';
 import type { AgenticChatWorkerExecutionInputV1 } from '../src/workers/agentic-chat/turn/execution-input';
 import { enforceAgenticChatTerminalTextIntegrityV1 } from '../src/workers/agentic-chat/turn/terminal-text-integrity';
@@ -1180,9 +1183,7 @@ describe('a project the user asked BuildOS to build', () => {
 		expect(client.stream.mock.calls[1]![0].messages.at(-1)?.content).toContain(
 			'first three pilot sites'
 		);
-		expect(text).toBe(
-			'Done. Created project “DehdashtOS”.\n\nWho will use the first release?'
-		);
+		expect(text).toBe('Done. Created project “DehdashtOS”.\n\nWho will use the first release?');
 		expect(closing.at(-1)).toMatchObject({
 			projectFollowUp: {
 				projectId: 'b0000000-0000-4000-8000-000000000001',
@@ -2295,7 +2296,12 @@ describe('renderDirectWriteReceipt', () => {
 				toolName: 'update_onto_task',
 				action: 'update',
 				title: 'Permit',
-				changedFields: ['calendar_sync', 'priority', 'state_key', 'supporting_milestone_id'],
+				changedFields: [
+					'calendar_sync',
+					'priority',
+					'state_key',
+					'supporting_milestone_id'
+				],
 				changedValues: { calendar_sync: 'none', priority: '2', state_key: 'in_progress' }
 			})
 		])!;
@@ -2340,8 +2346,18 @@ describe('renderDirectWriteReceipt', () => {
 					title: 'QA — Confirm permit requirements',
 					entityId: PERMIT,
 					projectId: PROJECT,
-					changedFields: ['due_at', 'priority', 'props', 'props.duration_minutes', 'title'],
-					changedValues: { due_at: '2026-09-15', priority: '2', 'props.duration_minutes': '60' },
+					changedFields: [
+						'due_at',
+						'priority',
+						'props',
+						'props.duration_minutes',
+						'title'
+					],
+					changedValues: {
+						due_at: '2026-09-15',
+						priority: '2',
+						'props.duration_minutes': '60'
+					},
 					dueDate: '2026-09-15'
 				}),
 				entry({
@@ -2372,6 +2388,31 @@ describe('renderDirectWriteReceipt', () => {
 					`[Open task](/projects/${PROJECT}/tasks/${CABINETS})`,
 				'- “QA — Order kitchen cabinets” now depends on “QA — Confirm permit requirements”.'
 			].join('\n')
+		);
+	});
+
+	it('lists what was saved so far, naming both ends of a link', () => {
+		const saved = [
+			entry({ title: 'Permit', entityId: PERMIT, projectId: PROJECT }),
+			entry({ title: 'Cabinets', entityId: CABINETS, projectId: PROJECT }),
+			entry({
+				toolName: 'link_onto_entities',
+				action: 'link',
+				entityKind: 'relationship',
+				entityId: 'e0000000-0000-4000-8000-000000000001',
+				changedValues: { src_id: CABINETS, dst_id: PERMIT, rel: 'depends_on' }
+			})
+		];
+		expect(renderConfirmedChanges(saved)).toBe(
+			[
+				'Saved:',
+				`- Created task “Permit”. [Open task](/projects/${PROJECT}/tasks/${PERMIT})`,
+				`- Created task “Cabinets”. [Open task](/projects/${PROJECT}/tasks/${CABINETS})`,
+				'- “Cabinets” now depends on “Permit”.'
+			].join('\n')
+		);
+		expect(renderConfirmedChanges(saved.slice(0, 1))).toBe(
+			`Created task “Permit”. [Open task](/projects/${PROJECT}/tasks/${PERMIT})`
 		);
 	});
 

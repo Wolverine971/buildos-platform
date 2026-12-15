@@ -378,11 +378,7 @@ function describeSavedValues(entry: WriteLedgerEntry): string[] {
 	tell(
 		'due_at',
 		dueDay && !dueCleared ? `due ${dueDay}` : null,
-		dueCleared
-			? 'due date cleared'
-			: dueDay
-				? `due date set to ${dueDay}`
-				: 'due date updated'
+		dueCleared ? 'due date cleared' : dueDay ? `due date set to ${dueDay}` : 'due date updated'
 	);
 	const startDay = receiptDay(values.start_at);
 	tell(
@@ -412,7 +408,9 @@ function describeSavedValues(entry: WriteLedgerEntry): string[] {
 	tell('name', null, 'name updated');
 	tell('description', null, 'description updated');
 	tell('content', null, 'content updated');
-	const assignees = ['assignee_actor_ids', 'assignee_handles'].some((field) => changed.has(field));
+	const assignees = ['assignee_actor_ids', 'assignee_handles'].some((field) =>
+		changed.has(field)
+	);
 	told.add('assignee_actor_ids').add('assignee_handles');
 	if (assignees) details.push(isUpdate ? 'assignees updated' : 'assigned');
 	// An update never hides a change it cannot name.
@@ -532,11 +530,7 @@ export function renderDirectWriteReceipt(
 		: null;
 	if (parts.length === 1) {
 		const { change, link } = parts[0]!;
-		return [
-			`Done. ${directWriteSentence({ change, link: null })}`,
-			nothingElse,
-			link
-		]
+		return [`Done. ${directWriteSentence({ change, link: null })}`, nothingElse, link]
 			.filter(Boolean)
 			.join(' ');
 	}
@@ -586,9 +580,16 @@ export function renderConfirmedChanges(
 	homes?: DirectWriteHomeNames
 ): string | null {
 	if (!ledger.length || ledger.some((entry) => entry.status !== 'success')) return null;
-	return ledger
-		.map((entry) => directWriteSentence(describeDirectWriteParts(entry, homes)))
-		.join(' ');
+	// Links are named by the titles of the records this turn saved, and several
+	// changes read as a list (live 2026-12-15: eight changes ran together as one
+	// paragraph ending in "Linked the items. Linked the items. Linked the items.").
+	const titles = directWriteTitles(ledger);
+	const sentences = ledger.map((entry) =>
+		directWriteSentence(describeDirectWriteParts(entry, homes, titles))
+	);
+	return sentences.length === 1
+		? sentences[0]!
+		: ['Saved:', ...sentences.map((sentence) => `- ${sentence}`)].join('\n');
 }
 
 /** Last-resort user receipt, rendered only from this turn's durable ledger. */

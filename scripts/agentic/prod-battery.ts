@@ -45,7 +45,8 @@ import {
 	failedTurnStreamRunIds,
 	parseBatterySelection,
 	parseCaseSelection,
-	parseVercelProductionDeployment
+	parseVercelProductionDeployment,
+	railwayWatchPaths
 } from './prod-battery-policy';
 import type { BatteryName } from './gate-policy';
 
@@ -110,10 +111,34 @@ async function readWebDeployment() {
 	);
 }
 
+/**
+ * True when the worker's commit is an ancestor of the web's commit and nothing
+ * Railway rebuilds the chat worker for changed in between (a web-only push).
+ * Any doubt (unknown commit, unreadable config) is a no.
+ */
+function workerIsCurrentFor(workerSha: string, webSha: string): boolean {
+	try {
+		const paths = railwayWatchPaths(readFileSync(resolve(root, 'railway.chat.toml'), 'utf8'));
+		if (paths.length === 0) return false;
+		execFileSync('git', ['merge-base', '--is-ancestor', workerSha, webSha], {
+			cwd: root,
+			stdio: 'ignore'
+		});
+		const changed = execFileSync(
+			'git',
+			['diff', '--name-only', workerSha, webSha, '--', ...paths],
+			{ cwd: root, encoding: 'utf8' }
+		);
+		return changed.trim() === '';
+	} catch {
+		return false;
+	}
+}
+
 async function readDeployed() {
 	const [health, web] = await Promise.all([getJson(`${workerUrl}/health`), readWebDeployment()]);
 	// `web` from deployedProvenance is the web provenance; the raw Vercel record is `vercel`.
-	return { ...deployedProvenance(health, web), health, vercel: web };
+	return { ...deployedProvenance(health, web, workerIsCurrentFor), health, vercel: web };
 }
 
 function serviceRest(app: Record<string, string>) {
@@ -383,10 +408,14 @@ async function main() {
 		evidence.deployed = {
 			provenance: before.expected,
 			vercelDeploymentId: before.vercel.deploymentId,
+			webCommit: before.vercel.sha,
 			workerRelease: before.health.release ?? null
 		};
 		console.info(
-			`[agentic:prod-battery] deployed commit ${before.expected.gitSha.slice(0, 9)}`
+			`[agentic:prod-battery] deployed commit ${before.expected.gitSha.slice(0, 9)}` +
+				(before.vercel.sha === before.expected.gitSha
+					? ''
+					: ` (web is on ${before.vercel.sha.slice(0, 9)}, a later push that changed no worker files)`)
 		);
 		try {
 			evidence.localHead = execFileSync('git', ['rev-parse', 'HEAD'], {

@@ -14,7 +14,8 @@ import {
 	failedTurnStreamRunIds,
 	parseBatterySelection,
 	parseCaseSelection,
-	parseVercelProductionDeployment
+	parseVercelProductionDeployment,
+	railwayWatchPaths
 } from './prod-battery-policy';
 import { BATTERY_CASES } from './gate-policy';
 
@@ -87,6 +88,37 @@ test('requires one clean commit on web and worker', () => {
 	);
 	assert.throws(() => deployedProvenance(health, { ...web, sha: OTHER }), /different commits/);
 	assert.throws(() => deployedProvenance({}, web), /no source provenance/);
+});
+
+test('accepts a web-only push that left the worker on the commit before it', () => {
+	const web = { sha: OTHER, deploymentId: 'dpl_2', url: null };
+	const health = { provenance: { version: 1, gitSha: SHA, dirtyTreeSha256: CLEAN_TREE_SHA256 } };
+	const asked: string[][] = [];
+	const { expected } = deployedProvenance(health, web, (workerSha, webSha) => {
+		asked.push([workerSha, webSha]);
+		return true;
+	});
+	// Turns are still checked against the commit the worker really runs.
+	assert.equal(expected.gitSha, SHA);
+	assert.deepEqual(asked, [[SHA, OTHER]]);
+	assert.throws(() => deployedProvenance(health, web, () => false), /different commits/);
+});
+
+test('reads the worker build inputs from the Railway config as git paths', () => {
+	const toml = [
+		'[build]',
+		'builder = "RAILPACK"',
+		'watchPatterns = [',
+		'  "apps/worker/**",',
+		'  "packages/**",',
+		'  "pnpm-lock.yaml"',
+		']',
+		'',
+		'[deploy]',
+		'startCommand = "node apps/worker/dist/chat-worker.js"'
+	].join('\n');
+	assert.deepEqual(railwayWatchPaths(toml), ['apps/worker', 'packages', 'pnpm-lock.yaml']);
+	assert.deepEqual(railwayWatchPaths('[build]\nbuilder = "RAILPACK"'), []);
 });
 
 test('fails a run whose deployment changed underneath it', () => {

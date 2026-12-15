@@ -146,11 +146,36 @@ describe('packets', () => {
 				milestone: entities.find((entity) => entity.kind === 'milestone')!.packet.date
 			};
 		};
-		expect(days('America/New_York')).toMatchObject({ due: '2026-09-30', milestone: '2026-10-01' });
+		expect(days('America/New_York')).toMatchObject({
+			due: '2026-09-30',
+			milestone: '2026-10-01'
+		});
 		expect(days('America/New_York').ranked).toContain('2026-09-30');
 		expect(days('Asia/Tokyo').due).toBe('2026-10-01');
 		for (const zone of [undefined, null, 'Mars/Olympus_Mons'])
 			expect(days(zone).due).toBe('2026-10-01');
+	});
+
+	it("carries a task's priority and estimate in the text loaded as the full record", () => {
+		const loaded = (task: Record<string, unknown>) =>
+			buildContextFinderEntities({
+				...project(),
+				tasks: [{ id: TASK, title: 'Order kitchen cabinets', state_key: 'todo', ...task }]
+			}).find((entity) => entity.kind === 'task')!.fullText;
+		expect(
+			loaded({
+				priority: 2,
+				duration_minutes: 90,
+				due_at: '2026-09-18',
+				description: 'Depends on permits.'
+			})
+		).toBe(
+			'Order kitchen cabinets\ntodo 2026-09-18\nHigh priority, 1 hr 30 min estimate\nDepends on permits.'
+		);
+		// Nothing saved, nothing claimed.
+		expect(loaded({ description: 'Depends on permits.' })).toBe(
+			'Order kitchen cabinets\ntodo \nDepends on permits.'
+		);
 	});
 
 	it('builds eval-compatible refs and drops an H1 that repeats the title', () => {

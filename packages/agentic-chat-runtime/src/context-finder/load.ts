@@ -53,7 +53,12 @@ const FAMILIES = [
 		// digest: the AI summary for documents without a description (tasker 152).
 		'id,title,description,type_key,state_key,outline,content_hash,digest,updated_at,created_at,table:props->table'
 	],
-	['tasks', 'onto_tasks', 'id,title,state_key,priority,due_at,description,updated_at,created_at'],
+	[
+		'tasks',
+		'onto_tasks',
+		// duration_minutes: the estimate, so a task loaded in full does not read as having none.
+		'id,title,state_key,priority,due_at,description,updated_at,created_at,duration_minutes:props->duration_minutes'
+	],
 	['goals', 'onto_goals', 'id,name,state_key,target_date,description,updated_at,created_at'],
 	['plans', 'onto_plans', 'id,name,state_key,description,updated_at,created_at'],
 	[
