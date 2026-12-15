@@ -67,6 +67,20 @@ import {
 	nestedRung05HouseRulesScenario,
 	nestedRung06ManyDocumentsScenario
 } from './nested-project/action-rungs.scenario';
+// Writer battery: what made a script writer stop using BuildOS, on synthetic text
+// (docs/specs/CHAT_HILL_CLIMB_WRITER_LEARNINGS_2026-12-11.md). Select with
+// AGENTIC_BATTERY=writer, or `pnpm agentic:prod-battery --battery=writer` against production.
+import { writerCase01LongPasteRecallScenario } from './writer/case-01-long-paste-recall.scenario';
+import { writerCase02RewriteKeepsFactsScenario } from './writer/case-02-rewrite-keeps-facts.scenario';
+import { writerCase03ReplaceOneSectionScenario } from './writer/case-03-replace-one-section.scenario';
+import { writerCase04SaveThenExplainScenario } from './writer/case-04-save-then-explain.scenario';
+import { writerCase05PortugueseOverEnglishScenario } from './writer/case-05-portuguese-over-english.scenario';
+import { writerCase06ProductFactsScenario } from './writer/case-06-product-facts.scenario';
+import { writerCase07ExistingProjectScenario } from './writer/case-07-existing-project.scenario';
+import {
+	writerCase08SkillStaysOnScenario,
+	writerCase09SkillNewProjectLaunchScenario
+} from './writer/case-08-skill-stays-on.scenario';
 
 export const scenarioCatalog: Scenario[] = [
 	documentCreateScenario,
@@ -118,5 +132,14 @@ export const scenarioCatalog: Scenario[] = [
 	nestedRung05HouseRulesScenario,
 	nestedRung06ManyDocumentsScenario,
 	nestedRung07LookAlikeScenario,
-	nestedRung08NotThereScenario
+	nestedRung08NotThereScenario,
+	writerCase01LongPasteRecallScenario,
+	writerCase02RewriteKeepsFactsScenario,
+	writerCase03ReplaceOneSectionScenario,
+	writerCase04SaveThenExplainScenario,
+	writerCase05PortugueseOverEnglishScenario,
+	writerCase06ProductFactsScenario,
+	writerCase07ExistingProjectScenario,
+	writerCase08SkillStaysOnScenario,
+	writerCase09SkillNewProjectLaunchScenario
 ];

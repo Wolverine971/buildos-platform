@@ -16,6 +16,13 @@ import { SmartLLMService } from '$lib/services/smart-llm-service';
 import type { JSONUsageEvent } from '@buildos/smart-llm';
 import type { JudgeResult } from './types';
 import { buildJudgeRequestOptions, resolveJudgeModels } from './judge-request';
+import {
+	CITED_CHECKLIST_SYSTEM_PROMPT,
+	buildCitedChecklistTranscript,
+	parseCitedChecklistVerdict,
+	scoreCitedChecklist,
+	type CitedChecklistSpec
+} from './cited-checklist';
 
 export {
 	JUDGE_FORBIDDEN_MODELS,
@@ -64,6 +71,29 @@ export async function judgeQuality(params: {
 		}
 		return { score, passed: score >= (params.threshold ?? 3), reasoning: raw.reasoning };
 	});
+}
+
+/**
+ * A verdict code can check (`cited-checklist.ts`): the judge rules on each
+ * checklist item and copies the passage that shows it, code confirms the
+ * passages are in the graded text and computes the pass. Same models and
+ * request settings as `judgeQuality`. A verdict that fails those checks is
+ * retried once, like any other malformed verdict.
+ */
+export async function judgeCitedChecklist(params: {
+	rubric: string;
+	spec: CitedChecklistSpec;
+	onAttempt?: (attempt: JudgeAttempt) => void;
+}): Promise<JudgeResult> {
+	return requestVerdict(
+		{
+			rubric: params.rubric,
+			transcript: buildCitedChecklistTranscript(params.spec),
+			onAttempt: params.onAttempt
+		},
+		CITED_CHECKLIST_SYSTEM_PROMPT,
+		(raw) => scoreCitedChecklist(parseCitedChecklistVerdict(raw, params.spec), params.spec)
+	);
 }
 
 const WRITE_CLAIM_INSTRUCTIONS = `Compare the final user-visible answer to one independent saved-record check that failed.

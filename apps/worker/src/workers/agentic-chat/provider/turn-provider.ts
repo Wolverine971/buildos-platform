@@ -252,6 +252,7 @@ export class AgenticChatTurnProviderAdapter implements AgenticChatProviderPortV1
 				);
 			},
 			invalidateReadMemo: () => state.clearTurnReadEvidence(),
+			groundHostText: (text) => state.groundRecordLinks(text),
 			release: () => state.release()
 		};
 	}

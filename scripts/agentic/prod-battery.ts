@@ -11,6 +11,8 @@
 //   pnpm agentic:prod-battery --confirm-prod --cases=1,2,14   # paid: selected cases only
 //   pnpm agentic:prod-battery --battery=workspace-chat --preflight-only   # free
 //   pnpm agentic:prod-battery --battery=workspace-chat --confirm-prod     # paid: Workspace chat slice
+//   pnpm agentic:prod-battery --battery=writer --preflight-only           # free
+//   pnpm agentic:prod-battery --battery=writer --confirm-prod             # paid: writer battery
 //
 // Paid: it spends production model budget. Run it only with the user's explicit
 // approval for that run (AGENTS.md).

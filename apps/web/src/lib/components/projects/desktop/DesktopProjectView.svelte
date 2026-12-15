@@ -3,8 +3,8 @@
 	A project opened on the /projects desktop: the whole project view (Overview, Tasks as a
 	board or list, Docs, Activity, Mentioned, and the header's status, emoji, live work,
 	calendar, Share and ⋯ menu), inside the card's frame. The card adds where the project
-	lives (Workspace / Parent), the chat button, Collapse, and its sub-projects as the last
-	tab, where they can still be dragged out to the dock.
+	lives (Home / Parent, which is also the way back), the chat button, and its
+	sub-projects as the last tab, where they can still be dragged out to the dock.
 
 	The view's reader follows the desktop's (`?open=kind:id`, Back closes it), and the
 	desktop asks `handleKey` first for Escape and the reader's keys.
@@ -22,7 +22,7 @@
 		takeProjectWorkspaceData,
 		type ProjectWorkspaceData
 	} from '$lib/components/project/workspace/workspace-data';
-	import { Eye, EyeOff, GripVertical, Minimize2, RefreshCw } from '$lib/icons/lucide';
+	import { ArrowLeft, Eye, EyeOff, GripVertical, RefreshCw } from '$lib/icons/lucide';
 	import LockedProjectRow from '$lib/components/project/LockedProjectRow.svelte';
 	import { setNestedProjectHidden } from '$lib/components/project/nested-join';
 	import { toastService } from '$lib/stores/toast.store';
@@ -236,7 +236,9 @@
 		class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
 		aria-label="Where this project lives"
 	>
-		<button type="button" class="dk-crumb" onclick={onCollapse}>Home</button>
+		<button type="button" class="dk-crumb dk-crumb-back" onclick={onCollapse}>
+			<ArrowLeft class="h-3.5 w-3.5" aria-hidden="true" />Home
+		</button>
 		{#if parent}
 			<span aria-hidden="true">/</span>
 			<button type="button" class="dk-crumb" onclick={() => onOpenProject(parent.id)}>
@@ -248,8 +250,8 @@
 
 {#snippet headerActions()}
 	<!-- The chat bolt is how you chat about this project (the top bar has no chat button).
-	     Phones keep the name's room: the bolt stays as a plain icon, Collapse goes (the
-	     Workspace crumb takes you back). -->
+	     Going back is the Home crumb above the name (or Escape), so the header carries
+	     no button for it. -->
 	<span class="card-actions">
 		{#if load.status === 'ready'}
 			<button
@@ -262,15 +264,6 @@
 				<img src="/brain-bolt.webp" alt="" class="h-6 w-6 rounded object-cover" />
 			</button>
 		{/if}
-		<button
-			type="button"
-			class="dk-action card-collapse"
-			onclick={onCollapse}
-			aria-label="Collapse and go back home"
-		>
-			<Minimize2 class="h-4 w-4" />
-			<span class="hidden sm:inline">Collapse</span>
-		</button>
 	</span>
 {/snippet}
 
@@ -383,9 +376,6 @@
 	}
 	/* Kept on the 639px line of the project view's own header (ProjectWorkspace). */
 	@media (max-width: 639px) {
-		.card-collapse {
-			display: none;
-		}
 		/* A plain icon like the header's other phone buttons, not a raised key. */
 		.card-chat {
 			border-color: transparent;

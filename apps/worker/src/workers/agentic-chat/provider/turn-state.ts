@@ -82,6 +82,7 @@ import {
 	validateToolFeedback
 } from './feedback';
 import { providerError } from './protocol';
+import { linkRawRecordIds } from './record-id-links';
 import { groundAssistantRecordLinks } from './record-links';
 import type { DocumentEditPreviewV1 } from './document-edit-preview';
 import type { TableEditPreviewV1 } from './table-edit-preview';
@@ -552,11 +553,16 @@ export class ProviderTurnState implements ToolRoundStreamState {
 	}
 
 	groundRecordLinks(text: string): string {
-		return groundAssistantRecordLinks(text, {
+		const sources = {
 			contextPayload: this.executionInput.artifact.prepared.contextPayload,
 			recordIndexes: this.currentRequest.recordIndexes,
 			executions: this.turnToolExecutions
-		});
+		};
+		const grounded = groundAssistantRecordLinks(text, sources);
+		// A raw project, task or document ID becomes a link that shows the record's
+		// name. Whatever that step writes is then held to the same link check.
+		const linked = linkRawRecordIds(grounded, sources);
+		return linked === grounded ? grounded : groundAssistantRecordLinks(linked, sources);
 	}
 
 	textDelta(

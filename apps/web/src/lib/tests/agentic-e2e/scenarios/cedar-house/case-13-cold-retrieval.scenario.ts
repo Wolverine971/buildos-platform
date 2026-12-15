@@ -20,7 +20,7 @@ import { waitForTurnRun } from '../../harness/telemetry';
 import { seedProject, teardownProject } from '../../harness/seed';
 import { CEDAR_BRIEF_TITLE, cedarProjectSpec, cedarProjectName, seedCedarHouse } from './fixture';
 import { assertColdRetrievalAnswer, CEDAR_RETRIEVAL_FORMAT } from './cold-retrieval-answer';
-import { assertNoCalendarSideEffects, assertWorkerLaneOnly, requireStreamRunId } from './guards';
+import { assertNoCalendarSideEffects, assertCedarTurnBasics, requireStreamRunId } from './guards';
 
 const PROJECT_NAME = cedarProjectName();
 
@@ -75,7 +75,7 @@ export const cedarCase13ColdRetrievalScenario: Scenario = {
 					seed.projectId!,
 					'a read-only retrieval must not schedule anything'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		}
 	]

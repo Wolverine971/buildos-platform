@@ -834,3 +834,44 @@ Still open:
   narrow call.
 - **Turns with no preview** (9 of 45, the code-built receipts) show nothing for about 11.6
   seconds. An early progress line would help these most.
+
+### F. Second opinion, and the test repaired to grade replies (December 15)
+
+A separate read-only reviewer rechecked sections B to E. Its main finding stands: **the gain
+from 41 to 50 was mostly the test being repaired, not the product.** Under one set of rules the
+two runs are close, and the second told users more wrong things.
+
+| Rules applied to both runs                                | Dec 14 (`a72aa2cdb`) | Dec 15 (`cb57ebe70`) |
+| --------------------------------------------------------- | -------------------- | -------------------- |
+| As reported                                               | 41 of 52             | 50 of 52             |
+| With the Dec 14 test repairs (cleanup, link label)        | 48 of 52             | 50 of 52             |
+| Plus reply checks (false "unfinished", raw id, dead link) | about 42 of 52       | 37 of 52             |
+| Turns passing under the reply checks                      | 41 of 45             | 37 of 45             |
+
+The Dec 14 figures in the last two rows combine `scripts/agentic/rescore-replies.ts` with the
+two repaired cases, since that run's scorecard predates the repairs. The Dec 15 figures are the
+script's output unchanged. Neither row sees a wrong fact stated in plain prose (case 3's "no
+estimate stored").
+
+What the reviewer found that section E missed, and what was done:
+
+- **The assistant looks things up less.** On "check first" and "read it back" requests (cases
+  3 and 4), lookups fell from 6 of 6 to 3 of 6. A prompt rewording in `cb57ebe70` had cut "use
+  a tool whenever the answer or action needs current data" to "Fetch current data when needed".
+  The original sentence is restored in `build-lite-prompt.ts` (unproven until a live run).
+- **"Nothing else was changed" could overclaim.** It now appears only for non-document updates
+  whose save left the calendar alone (`repair-policy.ts`, `write-ledger.ts`).
+- **Speed and cost were mostly provider mix.** 92% of answering-model calls went to one fast,
+  cheap provider on Dec 15 against 38% the day before. Save turns were slower on Dec 15.
+- **The Parasail cause is likely, not proven.** All 9 stalls fell in the six minutes it was in
+  rotation; stalled calls record no provider.
+- **The test graded saves, not replies.** Every Cedar turn now runs
+  `harness/reply-checks.ts`, and the scorecard reports turns passed beside the worst-of score.
+- **Raw ids and dead links.** A code step (`provider/record-id-links.ts`) now turns a raw
+  project, task or document id in a finished reply into a link showing the record's name, from
+  what the turn already knows, with no model call. Replayed over the seven Dec 15 replies with
+  raw ids, all seven come out clean. Not yet live.
+- **The construction test cannot see the writer's problems.** A `writer` battery for the live
+  product is being built (long paste then follow-ups, factual rewrite, one-section edit,
+  Portuguese, product questions, existing project, skill stays on). Cedar stays as a guard
+  against breakage.

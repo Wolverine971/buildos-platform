@@ -345,6 +345,59 @@ describe('enforceAgenticChatTerminalTextIntegrityV1', () => {
 		expect(result.finalizationGuard).toBeNull();
 	});
 
+	it('runs the appended disclosure, and only it, through the record-link pass', () => {
+		const emittedText = 'Moved Draft outline and Interview notes into Backlog.';
+		const input = {
+			assistantText: emittedText,
+			finishedReason: 'stop',
+			contextType: 'project',
+			toolExecutions: [
+				declaredMoveContract(SIX_TASK_IDS),
+				taskListing(SIX_TASK_IDS),
+				movedTask(SIX_TASK_IDS[0]!, 'Draft outline'),
+				movedTask(SIX_TASK_IDS[1]!, 'Interview notes')
+			]
+		};
+		const plain = enforceAgenticChatTerminalTextIntegrityV1(input);
+		const seen: string[] = [];
+		const linked = enforceAgenticChatTerminalTextIntegrityV1({
+			...input,
+			groundCorrection: (text) => {
+				seen.push(text);
+				return text.replace('Task C', '[Task C](/projects/p/tasks/c)');
+			}
+		});
+		expect(seen).toEqual([plain.correctionDelta]);
+		expect(linked.correctionDelta).toBe(
+			'\n\nDone: 2 of 6 moves. Not yet moved: [Task C](/projects/p/tasks/c), Task D, Task E, Task F.'
+		);
+		// The saved text is exactly what was streamed plus what is appended.
+		expect(linked.assistantText).toBe(`${emittedText}${linked.correctionDelta}`);
+		expect(linked.finishedReason).toBe(plain.finishedReason);
+
+		// A failing or empty link pass costs nothing: the disclosure goes out as built.
+		for (const groundCorrection of [
+			() => {
+				throw new Error('link pass failed');
+			},
+			() => '  '
+		]) {
+			expect(
+				enforceAgenticChatTerminalTextIntegrityV1({ ...input, groundCorrection })
+			).toEqual(plain);
+		}
+		// Nothing to append: the pass never runs.
+		const untouched = enforceAgenticChatTerminalTextIntegrityV1({
+			assistantText: 'Nothing changed.',
+			finishedReason: 'stop',
+			contextType: 'project',
+			toolExecutions: [],
+			groundCorrection: () => 'never used'
+		});
+		expect(untouched.correctionDelta).toBeNull();
+		expect(untouched.assistantText).toBe('Nothing changed.');
+	});
+
 	it('leaves a fully fulfilled contract answer untouched', () => {
 		const targets = SIX_TASK_IDS.slice(0, 2);
 		const result = enforceAgenticChatTerminalTextIntegrityV1({

@@ -590,6 +590,61 @@ describe('AgenticChatTurnProviderAdapter', () => {
 		}
 	});
 
+	it('turns a raw record ID in the answer, and in host text added after it, into a named link', async () => {
+		const projectId = 'd9000000-0000-4000-8000-000000000001';
+		const taskId = 'd3000000-0000-4000-8000-000000000003';
+		const stranger = 'd3000000-0000-4000-8000-00000000ffff';
+		const taskLink = `[Order cabinets](/projects/${projectId}/tasks/${taskId})`;
+		const client = clientWithRounds([
+			providerReadRound('read-tasks', { project_id: projectId }),
+			[
+				{
+					type: 'text',
+					content: `**Order cabinets** (task \`${taskId}\`) is due Friday. Unknown: ${stranger}.`
+				},
+				{ type: 'done', finishedReason: 'stop' }
+			]
+		]);
+		const invocation = await new AgenticChatTurnProviderAdapter({
+			client,
+			capacity: new AgenticChatProviderCapacity({ configured: true, concurrency: 1 })
+		}).prepare({
+			executionInput: executionInputWithReadSurface(),
+			processingToken: PROCESSING_TOKEN,
+			signal: new AbortController().signal
+		});
+		try {
+			await collect(invocation.stream());
+			const steps = await collect(
+				invocation.continueWithToolResults!({
+					round: 2,
+					results: [
+						durableReadFeedback(
+							'read-tasks',
+							{ project_id: projectId },
+							{
+								tasks: [
+									{ id: taskId, title: 'Order cabinets', project_id: projectId }
+								]
+							}
+						)
+					]
+				})
+			);
+			expect(
+				steps.filter((step) => step.type === 'text_delta').map((step) => step.text)
+			).toEqual([`**${taskLink}** is due Friday. Unknown: ${stranger}.`]);
+			// No extra model call was spent on it.
+			expect(client.stream).toHaveBeenCalledTimes(2);
+			// The executor's appended disclosure gets the same pass from the same evidence.
+			expect(invocation.groundHostText!(`\n\nNot yet completed: ${taskId}.`)).toBe(
+				`\n\nNot yet completed: ${taskLink}.`
+			);
+		} finally {
+			invocation.release();
+		}
+	});
+
 	it('aborts the opening request when the consumer abandons the context-selection step', async () => {
 		const parent = new AbortController();
 		const closed = vi.fn();

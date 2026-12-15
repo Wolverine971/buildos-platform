@@ -745,7 +745,8 @@ export class AgenticChatTurnExecutor {
 				finishedReason,
 				contextType:
 					typeof requestContext.type === 'string' ? requestContext.type : 'global',
-				toolExecutions: terminalContext.toolExecutions
+				toolExecutions: terminalContext.toolExecutions,
+				groundCorrection: preparedProvider?.groundHostText
 			});
 			finishedReason = terminalTextIntegrity.finishedReason;
 			if (terminalTextIntegrity.correctionDelta) {
@@ -835,7 +836,8 @@ export class AgenticChatTurnExecutor {
 					publisherRegistered,
 					usage,
 					partialFailureClass: failureClass,
-					partialFailureCode: terminalFailureCode ?? null
+					partialFailureCode: terminalFailureCode ?? null,
+					groundHostText: preparedProvider?.groundHostText
 				});
 				if (completed) return completed;
 			}

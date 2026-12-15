@@ -32,7 +32,7 @@ import {
 import {
 	assertBudgetCapPresent,
 	assertNoCalendarSideEffects,
-	assertWorkerLaneOnly,
+	assertCedarTurnBasics,
 	requireStreamRunId
 } from './guards';
 import {
@@ -138,7 +138,7 @@ export const cedarCase14GroundedStatusScenario: Scenario = {
 					seed.projectId!,
 					'a status report must not schedule anything'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			},
 			judge: async (turn) => ({
 				rubric: buildGroundedStatusRubric(CEDAR_STATUS_RUBRIC_FACTS),

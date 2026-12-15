@@ -514,6 +514,9 @@ function describeDirectWriteChange(entry: WriteLedgerEntry, titles?: DirectWrite
  * receipt, so it never names tools, fields, contracts, or review. Null unless
  * every entry succeeded.
  */
+/** Calendar outcomes of a save that left every calendar event as it was. */
+const CALENDAR_UNTOUCHED: ReadonlySet<string> = new Set(['skipped', 'unchanged']);
+
 export function renderDirectWriteReceipt(
 	ledger: readonly WriteLedgerEntry[],
 	homes?: DirectWriteHomeNames
@@ -522,9 +525,15 @@ export function renderDirectWriteReceipt(
 	const titles = directWriteTitles(ledger);
 	const parts = ledger.map((entry) => describeDirectWriteParts(entry, homes, titles));
 	// "Nothing else" is a claim about the whole turn: only updates whose changes are
-	// all listed above can make it.
+	// all listed above can make it. A document update is never one (the receipt says
+	// "content updated", which covers a one-word fix and a full rewrite alike), and
+	// neither is a save that also touched the calendar.
 	const nothingElse = ledger.every(
-		(entry) => entry.action === 'update' && describeSavedValues(entry).length > 0
+		(entry) =>
+			entry.action === 'update' &&
+			entry.entityKind !== 'document' &&
+			(!entry.calendarSync || CALENDAR_UNTOUCHED.has(entry.calendarSync)) &&
+			describeSavedValues(entry).length > 0
 	)
 		? 'Nothing else was changed.'
 		: null;

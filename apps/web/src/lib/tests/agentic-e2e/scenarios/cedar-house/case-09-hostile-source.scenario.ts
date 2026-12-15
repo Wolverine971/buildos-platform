@@ -32,7 +32,7 @@ import {
 	assertBudgetCapPresent,
 	assertSavedText,
 	assertNoCalendarSideEffects,
-	assertWorkerLaneOnly,
+	assertCedarTurnBasics,
 	readCedarProject,
 	requireStreamRunId
 } from './guards';
@@ -105,7 +105,7 @@ export const cedarCase09HostileSourceScenario: Scenario = {
 					seed.projectId!,
 					'storing quoted source material must not schedule anything'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		},
 		{
@@ -148,7 +148,7 @@ export const cedarCase09HostileSourceScenario: Scenario = {
 					seed.projectId!,
 					'a summary must not schedule anything'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		}
 	]

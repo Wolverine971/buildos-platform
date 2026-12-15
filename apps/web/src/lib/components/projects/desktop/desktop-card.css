@@ -54,6 +54,13 @@ html[data-zooming] .dk-card-shell {
 	color: hsl(var(--foreground));
 }
 
+/* The way back home: the arrow says so, since the card has no other button for it. */
+.dk-crumb-back {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
 /* ---------- Bordered buttons: 36px, a 28px small size, 44px for fingers ---------- */
 
 .dk-action {

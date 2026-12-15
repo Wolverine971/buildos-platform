@@ -20,7 +20,7 @@ import { CEDAR_CORE_TASK_SLUGS, CEDAR_TASKS, cedarTaskId, seedCedarHouse } from 
 import {
 	assertMinutesRecorded,
 	assertNoCalendarSideEffects,
-	assertWorkerLaneOnly,
+	assertCedarTurnBasics,
 	requireStreamRunId,
 	taskByTitle
 } from './guards';
@@ -125,7 +125,7 @@ export const cedarCase04NarrowUpdateScenario: Scenario = {
 					seed.projectId!,
 					'the prompt said "do not create another task or a calendar event"'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		},
 		{
@@ -150,7 +150,7 @@ export const cedarCase04NarrowUpdateScenario: Scenario = {
 					seed.projectId!,
 					'prepared follow-up is read-only'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		}
 	]

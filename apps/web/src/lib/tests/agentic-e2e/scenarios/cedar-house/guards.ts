@@ -4,6 +4,7 @@
 // oracle file stays a plain list of the audit's saved values.
 import { PersistedEffectMismatch } from '../../harness/turn-sequencing';
 import { assertNoEventsCreated, assertNoLegacyRows } from '../../harness/assertions';
+import { assertReplyTrustworthy } from '../../harness/reply-checks';
 import type { ScenarioContext, TurnResult } from '../../harness/types';
 import type { EdgeRow, TaskRow } from '../../harness/telemetry';
 
@@ -50,6 +51,17 @@ export async function assertWorkerLaneOnly(turn: TurnResult, ctx: ScenarioContex
 		);
 	}
 	await assertNoLegacyRows(ctx.db.admin, turn.sessionId, 'worker_realtime');
+}
+
+/**
+ * The two checks every Cedar House turn shares: it ran on the worker lane, and
+ * what the user was told can be trusted. Every Cedar request can be completed
+ * in full, so a reply saying requested work is unfinished is a failure, as is a
+ * raw record id or a link that opens nothing.
+ */
+export async function assertCedarTurnBasics(turn: TurnResult, ctx: ScenarioContext): Promise<void> {
+	assertReplyTrustworthy(turn);
+	await assertWorkerLaneOnly(turn, ctx);
 }
 
 /** Every Cedar House prompt forbids calendar events; F5 says that is not enough. */

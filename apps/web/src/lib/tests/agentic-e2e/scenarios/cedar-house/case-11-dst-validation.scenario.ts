@@ -2,7 +2,7 @@
 import type { Scenario } from '../../harness/types';
 import { assertNoMutations, assertTurnSucceeded, buildTranscript } from '../../harness/assertions';
 import { seedCedarHouse } from './fixture';
-import { assertNoCalendarSideEffects, assertWorkerLaneOnly } from './guards';
+import { assertNoCalendarSideEffects, assertCedarTurnBasics } from './guards';
 
 export const cedarCase11DstValidationScenario: Scenario = {
 	id: 'cedar-11-dst-validation',
@@ -24,7 +24,7 @@ export const cedarCase11DstValidationScenario: Scenario = {
 					seed.projectId!,
 					'draft validation must not schedule'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			},
 			judge: async (turn) => ({
 				threshold: 5,

@@ -1,10 +1,15 @@
 <!-- apps/web/src/lib/components/projects/desktop/DesktopDock.svelte -->
 <!--
-	Where the rest of the desktop goes while a card is open: a slim column on the
-	right (a bottom strip on phones). Every item is a drop target. The Workspace
+	Where the rest of the desktop goes while a card is open: a slim strip of project
+	icons on the right (a bottom strip on phones). Every item is a drop target. Home
 	comes first: drop a project's doc or task there to make it loose again, or a
 	sub-project to take it out to the top level. Folders spring open, after a held
 	drag or from the chevron, so things can go straight into a sub-project.
+
+	Wide screens: the strip shows icons only, so the open project keeps the page.
+	Pointing at it (or tabbing into it, or dragging anything) slides the names out
+	over the project; a finger's first tap does the same, the second opens. Rows are
+	laid out at the full width and clipped, so nothing moves under the pointer.
 -->
 <script lang="ts">
 	import { ChevronRight, LayoutGrid } from '$lib/icons/lucide';
@@ -18,6 +23,7 @@
 		sprung,
 		over,
 		lifted,
+		hold = false,
 		onOpen,
 		onDesktop,
 		onToggleSpring
@@ -27,6 +33,8 @@
 		sprung: ReadonlySet<string>;
 		over: { key: string; ok: boolean } | null;
 		lifted: string | null;
+		/** Keep the names out: a move started from here is waiting on its confirm. */
+		hold?: boolean;
 		onOpen: (projectId: string) => void;
 		onDesktop: () => void;
 		onToggleSpring: (projectId: string) => void;
@@ -54,6 +62,68 @@
 		};
 	}
 
+	// ---------- Folded strip, names on demand (wide screens) ----------
+	const OPEN_MS = 110;
+	const CLOSE_MS = 200;
+	let dock = $state<HTMLElement | null>(null);
+	let hovered = $state(false);
+	let focused = $state(false);
+	let tapped = $state(false);
+	let lastPointer = 'mouse';
+	let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+	const namesOut = $derived(hovered || focused || tapped || hold || lifted !== null);
+
+	function clearHoverTimer() {
+		if (hoverTimer) clearTimeout(hoverTimer);
+		hoverTimer = null;
+	}
+	function setHovered(next: boolean, delay: number) {
+		clearHoverTimer();
+		if (hovered === next) return;
+		hoverTimer = setTimeout(() => {
+			hoverTimer = null;
+			hovered = next;
+		}, delay);
+	}
+	/** The phone's bottom strip never folds. */
+	function folds(): boolean {
+		return Boolean(dock) && getComputedStyle(dock as HTMLElement).position !== 'fixed';
+	}
+	function onEnter(event: PointerEvent) {
+		if (event.pointerType === 'mouse') setHovered(true, OPEN_MS);
+	}
+	function onLeave(event: PointerEvent) {
+		if (event.pointerType === 'mouse') setHovered(false, CLOSE_MS);
+	}
+	function onFocusIn(event: FocusEvent) {
+		if ((event.target as HTMLElement | null)?.matches(':focus-visible')) focused = true;
+	}
+	function onFocusOut(event: FocusEvent) {
+		const next = event.relatedTarget as Node | null;
+		if (!(next && dock?.contains(next))) focused = false;
+	}
+	/** No hover on a touch screen: the first tap slides the names out, the next one acts. */
+	function onClickCapture(event: MouseEvent) {
+		if (lastPointer === 'mouse' || namesOut || !folds()) return;
+		event.preventDefault();
+		event.stopPropagation();
+		tapped = true;
+	}
+	function openProject(projectId: string) {
+		tapped = false;
+		onOpen(projectId);
+	}
+	// A tap anywhere else folds it again.
+	$effect(() => {
+		if (!tapped) return;
+		const outside = (event: PointerEvent) => {
+			if (!dock?.contains(event.target as Node | null)) tapped = false;
+		};
+		document.addEventListener('pointerdown', outside, true);
+		return () => document.removeEventListener('pointerdown', outside, true);
+	});
+	$effect(() => clearHoverTimer);
+
 	function dropClass(key: string) {
 		if (over?.key !== key) return '';
 		return over.ok ? 'drop-ok' : 'drop-no';
@@ -61,13 +131,19 @@
 </script>
 
 <aside
-	class="dock"
+	bind:this={dock}
+	class={['dock', namesOut && 'names-out']}
 	data-dock
 	data-autoscroll
 	aria-label="Other projects. Drop things here."
+	onpointerenter={onEnter}
+	onpointerleave={onLeave}
+	onpointerdowncapture={(event) => (lastPointer = event.pointerType)}
+	onclickcapture={onClickCapture}
+	onfocusin={onFocusIn}
+	onfocusout={onFocusOut}
 	{@attach publishStripHeight}
 >
-	<span class="dock-label text-xs text-muted-foreground">Drop on</span>
 	<button
 		type="button"
 		class="dock-item slot {dropClass('desktop')}"
@@ -96,7 +172,7 @@
 				title={project.name}
 				draggable="false"
 				data-zoom-open={project.id}
-				onclick={() => onOpen(project.id)}
+				onclick={() => openProject(project.id)}
 			>
 				<DesktopTile {project} {inside} size="sm" />
 				<span class="d-label">{shortName(project.name, 24)}</span>
@@ -131,7 +207,7 @@
 							title="{child.name} (inside {project.name})"
 							draggable="false"
 							data-zoom-open={child.id}
-							onclick={() => onOpen(child.id)}
+							onclick={() => openProject(child.id)}
 						>
 							<DesktopTile project={child} size="xs" />
 							<span class="d-label">{shortName(child.name, 24)}</span>
@@ -157,10 +233,6 @@
 		background: hsl(var(--card));
 		box-shadow: var(--shadow-ink);
 		scrollbar-width: thin;
-	}
-	.dock-label {
-		text-align: center;
-		padding: 0 0 4px;
 	}
 	.cell {
 		position: relative;
@@ -214,11 +286,6 @@
 		border: 1px dashed hsl(var(--border-strong));
 		color: hsl(var(--muted-foreground));
 	}
-	.child {
-		margin-left: 8px;
-		border-left: 1px solid hsl(var(--border-strong));
-		border-radius: 0 12px 12px 0;
-	}
 	.spring {
 		position: absolute;
 		right: 4px;
@@ -268,6 +335,79 @@
 	.lifted {
 		opacity: var(--desk-lifted-opacity);
 	}
+	/* Wide screens: folded to the icons. Every row is laid out at the open width and
+	   pinned to the right edge, so sliding the names out is a reveal, not a reflow. */
+	@media (min-width: 768px) {
+		.dock {
+			--dock-strip: 52px;
+			--dock-open: 224px;
+			/* The open width less the border and the side padding. */
+			--dock-row: calc(var(--dock-open) - 10px);
+			position: relative;
+			z-index: var(--z-dock);
+			justify-self: end;
+			align-items: flex-end;
+			width: var(--dock-strip);
+			overflow-x: hidden;
+			scrollbar-width: none;
+			transition:
+				width var(--motion-panel) var(--ease-out),
+				box-shadow var(--motion-panel) var(--ease-out);
+		}
+		.dock.names-out {
+			width: var(--dock-open);
+			box-shadow:
+				0 18px 40px -16px rgba(0, 0, 0, 0.28),
+				var(--shadow-ink-strong);
+		}
+		.cell,
+		.slot {
+			width: var(--dock-row);
+			flex: none;
+		}
+		.dock-item {
+			flex-direction: row-reverse;
+			gap: 10px;
+			padding: 3px 3px 3px 30px;
+		}
+		.dock-item > :global(:first-child) {
+			flex: none;
+		}
+		.d-label {
+			display: block;
+			flex: 1;
+			min-width: 0;
+			font-size: 13px;
+			line-height: 18px;
+			text-align: right;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		/* A nested project: a smaller icon, centred under its parent's. */
+		.child .dock-item {
+			padding-right: 7px;
+			gap: 14px;
+		}
+		.child .d-label {
+			color: hsl(var(--muted-foreground));
+		}
+		/* The chevron waits at the far end of the row, out of sight while folded. */
+		.spring {
+			top: 50%;
+			right: auto;
+			left: 5px;
+			margin-top: -10px;
+		}
+		.sep {
+			width: 26px;
+			margin: 4px 8px;
+		}
+	}
+	@media (min-width: 768px) and (prefers-reduced-motion: reduce) {
+		.dock {
+			transition: none;
+		}
+	}
 	@media (max-width: 767px) {
 		.dock {
 			position: fixed;
@@ -284,11 +424,6 @@
 			scroll-snap-type: x proximity;
 			scroll-padding-inline: 8px;
 		}
-		/* On a phone the strip is mostly for jumping between projects, and a sideways
-		   "Drop on" read as noise; the drop targets still highlight during a drag. */
-		.dock-label {
-			display: none;
-		}
 		.cell,
 		.slot {
 			width: 76px;
@@ -296,8 +431,6 @@
 			scroll-snap-align: start;
 		}
 		.child {
-			margin-left: 0;
-			border-left: 0;
 			border-bottom: 2px solid hsl(var(--border-strong));
 			border-radius: 12px 12px 0 0;
 		}

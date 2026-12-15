@@ -3,6 +3,7 @@
 // Shared types for the agentic-chat end-to-end stress harness.
 import type { AgentTimingSummary, ChatToolCall, LastTurnContext } from '@buildos/shared-types';
 import type { TypedSupabaseClient } from '@buildos/supabase-client';
+import type { CitedChecklistSpec } from './cited-checklist';
 
 /** A chat context mode accepted by the agentic chat turn contract. */
 export type HarnessContextType = 'global' | 'project' | 'project_create' | 'daily_brief';
@@ -112,6 +113,12 @@ export interface JudgeSpec {
 	rubric: string;
 	/** Minimum score (1-5) to pass. Default 3. */
 	threshold?: number;
+	/**
+	 * Grade with a verdict code can check instead of a 1-5 score: the judge rules on each
+	 * item and quotes the graded text, and code confirms the quotes and computes the pass
+	 * (`cited-checklist.ts`). The rubric is still sent; the threshold is not used.
+	 */
+	citedChecklist?: CitedChecklistSpec;
 }
 
 /**
@@ -159,6 +166,11 @@ export interface TurnSpec {
 	/** Resolve the project/entity id to scope this turn to, from the seed result. */
 	entityIdFromSeed?: (seed: SeedResult) => string | undefined;
 	/**
+	 * The skill a "Try in BuildOS" launch names, sent the way the product sends it: as a
+	 * field on the chat's first turn only, never as words in the message.
+	 */
+	requestedSkillId?: string;
+	/**
 	 * Start this turn in a brand-new chat session, dropping the threaded session id and
 	 * continuity context. Use for anything that must be proven to survive OUTSIDE the
 	 * conversation — durable project state rather than recall from history. Without this,
@@ -186,7 +198,8 @@ export interface Scenario {
 	 * Grouping label. Doubles as the battery name selected by `AGENTIC_BATTERY`:
 	 * `cedar-house` is the replay of the 2026-09-03 adversarial browser audit;
 	 * `workspace-chat` covers Workspace chat (tasker/146); `nested-project` is the
-	 * parent and sub-project ladder (chat in a sub-project that needs its parent).
+	 * parent and sub-project ladder (chat in a sub-project that needs its parent);
+	 * `writer` replays what made a script writer stop using BuildOS, on synthetic text.
 	 */
 	category:
 		| 'project'
@@ -198,7 +211,8 @@ export interface Scenario {
 		| 'creative'
 		| 'cedar-house'
 		| 'workspace-chat'
-		| 'nested-project';
+		| 'nested-project'
+		| 'writer';
 	/**
 	 * Case number inside the battery, so a scorecard row lines up with the
 	 * original audit's numbered table. Required for scenarios in a battery.

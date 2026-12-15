@@ -43,6 +43,11 @@ export function repairAssistantAppLinkHref(
 	return { kind: 'rewrite', href: `${url.pathname}${url.search}${url.hash}` };
 }
 
+/** A relative BuildOS record path: `/projects/<id>` and anything under it. */
+export function isAssistantRecordPath(href: string | null | undefined): boolean {
+	return APP_RECORD_PATH.test((href ?? '').trim());
+}
+
 /**
  * Same repair over Markdown source, for assistant text the model will read
  * again (conversation history), so one bad link is not copied into every later

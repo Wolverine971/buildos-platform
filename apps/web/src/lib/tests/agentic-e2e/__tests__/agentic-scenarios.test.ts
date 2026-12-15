@@ -34,7 +34,12 @@ import {
 	teardownChatSession,
 	waitForTurnRun
 } from '../harness/telemetry';
-import { judgeQuality, judgeWriteClaim, type JudgeAttempt } from '../harness/judge';
+import {
+	judgeCitedChecklist,
+	judgeQuality,
+	judgeWriteClaim,
+	type JudgeAttempt
+} from '../harness/judge';
 import { gateSnapshot, captureGateTurn } from '../harness/gate-evidence';
 import { checkTurnBeforeFollowupRelease } from '../harness/turn-sequencing';
 import { evaluateTurnEvidenceChecks } from '../harness/evidence-checks';
@@ -365,7 +370,8 @@ describe('agentic chat e2e scenarios (real model + tools + DB)', () => {
 								contextType: turn.contextType,
 								entityId,
 								sessionId,
-								lastTurnContext
+								lastTurnContext,
+								requestedSkillId: turn.requestedSkillId ?? null
 							});
 							// Thread the session forward so later turns keep context.
 							sessionId = result.sessionId ?? sessionId;
@@ -475,12 +481,20 @@ describe('agentic chat e2e scenarios (real model + tools + DB)', () => {
 											const j = await turn.judge!(result, c, seed);
 											judgeInput = j;
 											const threshold = j.threshold ?? 3;
-											const verdict = await judgeQuality({
-												rubric: j.rubric,
-												transcript: j.transcript,
-												threshold,
-												onAttempt: (attempt) => judgeAttempts.push(attempt)
-											});
+											const verdict = j.citedChecklist
+												? await judgeCitedChecklist({
+														rubric: j.rubric,
+														spec: j.citedChecklist,
+														onAttempt: (attempt) =>
+															judgeAttempts.push(attempt)
+													})
+												: await judgeQuality({
+														rubric: j.rubric,
+														transcript: j.transcript,
+														threshold,
+														onAttempt: (attempt) =>
+															judgeAttempts.push(attempt)
+													});
 											writeRunNote('judge verdict', {
 												scenario: scenario.id,
 												threshold,

@@ -13,26 +13,35 @@ export const WORKSPACE_CHAT_CASES = [1, 2, 3, 4, 5, 6, 7];
  */
 export const NESTED_PROJECT_CASES = [1, 2, 3, 4, 5, 6, 7, 8];
 
-export type BatteryName = 'cedar-house' | 'workspace-chat' | 'nested-project';
+/**
+ * Writer battery: what made a script writer stop using BuildOS, on synthetic text. A
+ * hill-climb measure like the ladder above, never a release gate.
+ */
+export const WRITER_CASES = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+export type BatteryName = 'cedar-house' | 'workspace-chat' | 'nested-project' | 'writer';
 
 export const BATTERY_CASES: Readonly<Record<BatteryName, readonly number[]>> = Object.freeze({
 	'cedar-house': CEDAR_CASES,
 	'workspace-chat': WORKSPACE_CHAT_CASES,
-	'nested-project': NESTED_PROJECT_CASES
+	'nested-project': NESTED_PROJECT_CASES,
+	writer: WRITER_CASES
 });
 
 /** First-turn latency ceilings the audit made load-bearing. Cedar House only. */
 const LATENCY_CEILINGS_MS: Readonly<Record<BatteryName, Readonly<Record<number, number>>>> = {
 	'cedar-house': { 2: 60_000, 4: 30_000, 8: 30_000, 14: 40_000 },
 	'workspace-chat': {},
-	'nested-project': {}
+	'nested-project': {},
+	writer: {}
 };
 
 /** First-turn tool-call limits. Cedar House case 14 only. */
 const TOOL_CALL_LIMITS: Readonly<Record<BatteryName, Readonly<Record<number, number>>>> = {
 	'cedar-house': { 14: 8 },
 	'workspace-chat': {},
-	'nested-project': {}
+	'nested-project': {},
+	writer: {}
 };
 
 /** The failure a partial run reports; a case subset filters exactly this line out. */

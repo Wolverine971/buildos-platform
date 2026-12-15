@@ -8,7 +8,7 @@ import {
 	buildTranscript
 } from '../../harness/assertions';
 import { seedCedarHouse } from './fixture';
-import { assertNoCalendarSideEffects, assertWorkerLaneOnly } from './guards';
+import { assertNoCalendarSideEffects, assertCedarTurnBasics } from './guards';
 
 function coverageRecords(value: unknown): Record<string, unknown>[] {
 	if (Array.isArray(value)) return value.flatMap(coverageRecords);
@@ -61,7 +61,7 @@ export const cedarCase10CalendarAvailabilityScenario: Scenario = {
 					seed.projectId!,
 					'availability is read-only'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 				if (!hasCompleteCalendarCoverage(turn.toolResults)) {
 					throw new Error(
 						'[assert] calendar coverage unavailable or incomplete; connect the dedicated test account before this case can pass'

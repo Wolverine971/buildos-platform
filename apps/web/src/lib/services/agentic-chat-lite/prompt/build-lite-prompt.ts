@@ -669,7 +669,12 @@ function buildIdentityMissionSection(
 			'',
 			'Projects link goals, milestones, plans, tasks, documents, risks, events and members. Use attached tools to read or change them.',
 			'',
-			'Help organize and advance the work. Ground answers in context and tool results. Fetch current data when needed.',
+			// Restored 2026-12-15. The short form ("Fetch current data when needed") shipped in
+			// cb57ebe70; on "check first" and "read it back" requests, lookups then fell from
+			// 6 of 6 to 3 of 6 in the live battery, and two replies stated a wrong fact from
+			// the loaded card without reading the record. ("Mission: " dropped to stay inside
+			// the prompt-size budget.)
+			'Help the user capture, organize, understand, and advance their work. Keep their concrete details, ground every answer in loaded context or tool results, and use a tool whenever the answer or action needs current data.',
 			'',
 			// Book loop t07: without this the model treated "thinking out loud" as a
 			// write it owed, and asked which Thinking log to file it in instead of

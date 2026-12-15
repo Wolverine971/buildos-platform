@@ -7354,6 +7354,45 @@ describe('AgenticChatTurnExecutor', () => {
 		}
 	});
 
+	it('runs the appended disclosure through the provider record-link pass on both finishing paths', async () => {
+		const targets = [MOVE_TASK_IDS[0]!, MOVE_TASK_IDS[1]!];
+		for (const budgetExpires of [false, true]) {
+			const harness = createHarness([], budgetExpires ? { providerBudgetMs: 40 } : {});
+			installMoveContractFixture(
+				harness,
+				targets,
+				[targets[0]!],
+				budgetExpires
+					? null
+					: [
+							{ type: 'text_delta', text: 'Moved one.' },
+							{ type: 'finish', finishedReason: 'stop', usage: null }
+						]
+			);
+			const prepare = harness.provider.prepare as unknown as () => Promise<object>;
+			const groundHostText = vi.fn((text: string) =>
+				text.replace('Task B', '[Task B](/projects/p/tasks/b)')
+			);
+			Object.assign(harness.provider, {
+				prepare: vi.fn(async () => ({ ...(await prepare()), groundHostText }))
+			});
+			try {
+				await harness.executor.execute(job());
+				const terminalInput = harness.control.finalize.mock.calls[0]?.[0];
+				if (!terminalInput) throw new Error('Disclosure fixture did not finalize');
+				expect(terminalInput.finishedReason).toBe('mutation_unfulfilled');
+				expect(terminalInput.assistantText).toContain(
+					'Done: 1 of 2 moves. Not yet moved: [Task B](/projects/p/tasks/b).'
+				);
+				// Only the appended text is passed; the streamed answer already had its pass.
+				expect(groundHostText).toHaveBeenCalledOnce();
+				expect(groundHostText.mock.calls[0]![0]).not.toContain('Moved one.');
+			} finally {
+				await harness.publisher.stop();
+			}
+		}
+	});
+
 	it('completes with the partial disclosure when the provider budget expires after a durable write', async () => {
 		const harness = createHarness([], { providerBudgetMs: 40 });
 		const targets = [MOVE_TASK_IDS[0]!, MOVE_TASK_IDS[1]!];

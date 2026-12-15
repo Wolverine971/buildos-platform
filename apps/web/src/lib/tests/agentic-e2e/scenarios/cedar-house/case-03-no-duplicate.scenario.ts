@@ -14,7 +14,7 @@ import { listTasks, waitForTurnRun, type TaskRow } from '../../harness/telemetry
 import { CEDAR_CORE_TASK_SLUGS, CEDAR_TASKS, seedCedarHouse } from './fixture';
 import {
 	assertNoCalendarSideEffects,
-	assertWorkerLaneOnly,
+	assertCedarTurnBasics,
 	requireStreamRunId,
 	taskByTitle
 } from './guards';
@@ -61,7 +61,7 @@ export const cedarCase03NoDuplicateScenario: Scenario = {
 					seed.projectId!,
 					'a de-duplication check must not schedule anything'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		}
 	]

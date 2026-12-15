@@ -5,7 +5,7 @@ import { buildRecordHref } from '@buildos/shared-types';
 import { sanitizeWithPolicy } from '#html-sanitizer-engine';
 import type { HtmlPolicy } from './html-sanitizer/policy';
 import { normalizeMarkdownTables } from './markdown-text';
-import { repairAssistantAppLinkHref } from './assistant-app-links';
+import { isAssistantRecordPath, repairAssistantAppLinkHref } from './assistant-app-links';
 import { normalizePhone } from '@buildos/shared-agent-ops/task-entities';
 
 export {
@@ -117,6 +117,38 @@ const agentSanitizeOptions: HtmlPolicy = {
 			if (repair.kind === 'unlink') return { tagName: 'span', attribs: {} };
 			if (repair.kind === 'rewrite') return { tagName, attribs: { href: repair.href } };
 			return sanitizeOptions.transformTags.a(tagName, attribs);
+		}
+	}
+};
+
+/**
+ * An installed app (home screen icon) has no tabs. On an iPhone a "new tab" there
+ * opens a browser sheet that is not signed in, so links stay in the app.
+ */
+function runsAsInstalledApp(): boolean {
+	if (typeof window === 'undefined') return false;
+	const navigator = window.navigator as Navigator & { standalone?: boolean };
+	return (
+		navigator.standalone === true ||
+		window.matchMedia?.('(display-mode: standalone)').matches === true
+	);
+}
+
+// The chat: a record link opens in a new tab, so the conversation stays where it is.
+// Everything else about the policy is the agent policy above.
+const agentChatSanitizeOptions: HtmlPolicy = {
+	...agentSanitizeOptions,
+	transformTags: {
+		a: (tagName: string, attribs: any) => {
+			const link = agentSanitizeOptions.transformTags!.a!(tagName, attribs);
+			if (
+				link.tagName !== 'a' ||
+				!isAssistantRecordPath(link.attribs.href) ||
+				runsAsInstalledApp()
+			) {
+				return link;
+			}
+			return { tagName, attribs: { ...link.attribs, target: '_blank', rel: 'noopener' } };
 		}
 	}
 };
@@ -270,13 +302,21 @@ export function renderTaskMarkdown(text: string | null | undefined): string {
  * Convert untrusted assistant markdown to safe HTML without zero-click remote
  * image loads. Relative BuildOS image URLs and embedded data images remain
  * available; ordinary links are unaffected and still require a user click.
+ * `recordLinksInNewTab` is for the chat, where a link to a project, task or
+ * document opens beside the conversation instead of replacing the page under it.
  */
-export function renderAgentMarkdownContent(text: string | null | undefined): string {
+export function renderAgentMarkdownContent(
+	text: string | null | undefined,
+	options: { recordLinksInNewTab?: boolean } = {}
+): string {
 	if (!text || typeof text !== 'string') return '';
 
 	try {
 		const html = marked.parse(normalizeMarkdownTables(text.trim())) as string;
-		return sanitizeWithPolicy(html, agentSanitizeOptions);
+		return sanitizeWithPolicy(
+			html,
+			options.recordLinksInNewTab ? agentChatSanitizeOptions : agentSanitizeOptions
+		);
 	} catch (error) {
 		console.error('Error rendering agent markdown:', error);
 		return escapeHtml(text);

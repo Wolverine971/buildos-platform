@@ -180,17 +180,32 @@ export const NESTED_PROJECT_SCENARIO_IDS: Readonly<Record<number, string>> = Obj
 	8: 'nested-08-not-there'
 });
 
+/** Writer battery case number → scenario id (apps/web …/scenarios/writer). */
+export const WRITER_SCENARIO_IDS: Readonly<Record<number, string>> = Object.freeze({
+	1: 'writer-01-long-paste-recall',
+	2: 'writer-02-rewrite-keeps-facts',
+	3: 'writer-03-replace-one-section',
+	4: 'writer-04-save-then-explain',
+	5: 'writer-05-portuguese-over-english',
+	6: 'writer-06-product-facts',
+	7: 'writer-07-existing-project',
+	8: 'writer-08-skill-stays-on',
+	9: 'writer-09-skill-new-project-launch'
+});
+
 export const BATTERY_SCENARIO_IDS: Readonly<Record<BatteryName, Readonly<Record<number, string>>>> =
 	Object.freeze({
 		'cedar-house': CEDAR_SCENARIO_IDS,
 		'workspace-chat': WORKSPACE_CHAT_SCENARIO_IDS,
-		'nested-project': NESTED_PROJECT_SCENARIO_IDS
+		'nested-project': NESTED_PROJECT_SCENARIO_IDS,
+		writer: WRITER_SCENARIO_IDS
 	});
 
 const BATTERY_LABELS: Readonly<Record<BatteryName, string>> = {
 	'cedar-house': 'Cedar House',
 	'workspace-chat': 'Workspace chat',
-	'nested-project': 'parent and sub-project ladder'
+	'nested-project': 'parent and sub-project ladder',
+	writer: 'writer'
 };
 
 /** `--battery=workspace-chat` → that battery; absent means the Cedar House gate. */

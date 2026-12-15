@@ -574,6 +574,11 @@ export type AgenticChatPreparedProviderInvocationV1 = {
 	): AsyncIterable<AgenticChatProviderStepV1>;
 	/** Clear provider-owned pure-read memoization before any write can execute. */
 	invalidateReadMemo?(): void;
+	/**
+	 * The reply's record-link pass, for text the host appends after the provider
+	 * finished (the terminal disclosure). Pure and synchronous: this turn's evidence only.
+	 */
+	groundHostText?(text: string): string;
 	/** Idempotently release any pre-start capacity reservation. */
 	release(): void;
 };

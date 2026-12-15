@@ -765,10 +765,11 @@ describe('ProjectDesktop', () => {
 			desktopDepth: 1
 		});
 		await screen.findByRole('heading', { name: 'Wayne Strategies' });
-		// The card's crumb and Collapse frame the view; its sub-projects stay draggable.
+		// The Home crumb is the one way back in the header (no Collapse button beside the
+		// project's own); its sub-projects stay draggable.
 		const card = within(screen.getByRole('article', { name: 'Wayne Strategies' }));
 		expect(card.getByRole('button', { name: 'Home' })).toBeTruthy();
-		expect(card.getByRole('button', { name: 'Collapse and go back home' })).toBeTruthy();
+		expect(card.queryByRole('button', { name: /Collapse/ })).toBeNull();
 		const nested = screen.getByRole('region', { name: 'Nested projects' });
 		const row = within(nested).getByRole('button', { name: /Redline/ });
 		expect(row.closest('[data-drag-kind="project"]')?.getAttribute('data-drag-id')).toBe(

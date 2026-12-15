@@ -42,6 +42,8 @@ export type WriteLedgerEntry = {
 	dueDate?: string;
 	/** Fields the server reports it changed on an update, including ones it kept in step itself. */
 	savedFieldChanges?: string[];
+	/** The save's calendar outcome as the server returned it (`skipped`, `unchanged`, `updated`, ...). */
+	calendarSync?: string;
 	stateKey?: string;
 	typeKey?: string;
 	parentId?: string;
@@ -583,6 +585,8 @@ function buildEntryFromExecution(execution: FastToolExecution): WriteLedgerEntry
 		if (dueDate && CIVIL_DATE.test(dueDate)) entry.dueDate = dueDate;
 		const savedFieldChanges = readSavedFieldChanges(result);
 		if (savedFieldChanges.length > 0) entry.savedFieldChanges = savedFieldChanges;
+		const calendarSync = readString(result?.calendar_sync);
+		if (calendarSync) entry.calendarSync = calendarSync;
 		if (saved && readString(saved.project_id) && readString(saved.project_name)) {
 			entry.createdInProject = readString(saved.project_name);
 			if (readString(saved.due_date_display))

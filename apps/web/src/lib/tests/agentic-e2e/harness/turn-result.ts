@@ -20,6 +20,8 @@ export interface RunTurnParams {
 	lastTurnContext?: LastTurnContext | null;
 	/** Explicit durable review admission; a /workflow prefix only tests the older prototype. */
 	reviewIntent?: 'project_review' | 'document_organization';
+	/** Skill named by a chat launch; the product sends it on that launch's first turn only. */
+	requestedSkillId?: string | null;
 }
 
 export function createTurnTiming(requestStartedAt = new Date().toISOString()): TurnTiming {

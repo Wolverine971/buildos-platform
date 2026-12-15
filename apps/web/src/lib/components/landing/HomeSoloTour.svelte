@@ -31,7 +31,7 @@
 	const TARGETS: Record<'desktop' | 'phone', Partial<Record<FrameName, Box>>> = {
 		desktop: {
 			workspace: { x: 0.0906, y: 0.3283, w: 0.0822, h: 0.1325 },
-			project: { x: 0.7504, y: 0.2342, w: 0.0281, h: 0.045 },
+			project: { x: 0.8708, y: 0.2342, w: 0.0281, h: 0.045 },
 			ask: { x: 0.2, y: 0.8517, w: 0.6, h: 0.1167 },
 			changed: { x: 0.0583, y: 0.57, w: 0.1964, h: 0.0761 }
 		},

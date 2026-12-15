@@ -31,7 +31,7 @@ import {
 import {
 	assertSavedText,
 	assertNoCalendarSideEffects,
-	assertWorkerLaneOnly,
+	assertCedarTurnBasics,
 	requireStreamRunId
 } from './guards';
 
@@ -111,7 +111,7 @@ export const cedarCase07DocumentCreateScenario: Scenario = {
 					seed.projectId!,
 					'a document request must not schedule anything'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		}
 	]

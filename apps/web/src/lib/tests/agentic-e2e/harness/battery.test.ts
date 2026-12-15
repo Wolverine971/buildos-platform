@@ -155,6 +155,8 @@ describe('BatteryRecorder', () => {
 		]);
 		expect(scorecard.summary).toEqual({
 			caseCount: 3,
+			turnCount: 2,
+			turnsPassed: 1,
 			totalScore: 5,
 			maxScore: 12,
 			percent: 41.7,

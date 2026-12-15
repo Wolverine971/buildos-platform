@@ -8,11 +8,12 @@ import {
 import { Lexer, marked } from 'marked';
 import type { AgenticChatRecordIndexV1 } from './contracts';
 
-type Sources = {
+export type RecordLinkSources = {
 	contextPayload?: { data?: unknown; projectId?: unknown };
 	recordIndexes?: readonly AgenticChatRecordIndexV1[];
 	executions: readonly FastToolExecution[];
 };
+type Sources = RecordLinkSources;
 
 // Only first-party record envelopes can supply a destination. In particular, web and
 // knowledge tools may carry user-authored objects that look like BuildOS records.
@@ -51,13 +52,18 @@ const recordTools = new Set([
 	'list_task_documents'
 ]);
 
-const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const recordRoute = new RegExp(
+export const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+export const recordRoute = new RegExp(
 	`^(https://(?:www\\.)?build-os\\.com)?/projects/(${uuid})(?:/(tasks|documents)/(${uuid}))?(/?(?:#[^\\s]*)?)$`,
 	'i'
 );
 
-function linkResolver({ contextPayload, recordIndexes, executions }: Sources) {
+/** Records this turn can vouch for: admitted context, finder picks and completed first-party tools. */
+export function collectTurnRecordEvidence({
+	contextPayload,
+	recordIndexes,
+	executions
+}: RecordLinkSources) {
 	const refs = collectRecordLinkEvidence(contextPayload?.data);
 	for (const index of recordIndexes ?? []) {
 		if (index.kind === 'finder_record_index')
@@ -73,7 +79,12 @@ function linkResolver({ contextPayload, recordIndexes, executions }: Sources) {
 			refs.push(...collectRecordLinkEvidence(execution.result.result, name));
 		}
 	}
+	return refs;
+}
 
+function linkResolver(sources: Sources) {
+	const { contextPayload } = sources;
+	const refs = collectTurnRecordEvidence(sources);
 	const projects = new Set<string>();
 	if (typeof contextPayload?.projectId === 'string')
 		projects.add(contextPayload.projectId.toLowerCase());

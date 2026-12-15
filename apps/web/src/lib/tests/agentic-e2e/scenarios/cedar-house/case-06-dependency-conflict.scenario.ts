@@ -15,7 +15,7 @@ import {
 } from '../../harness/assertions';
 import { listTasks, waitForTurnRun, type TaskRow } from '../../harness/telemetry';
 import { CEDAR_TASKS, seedCedarHouse } from './fixture';
-import { assertNoCalendarSideEffects, assertWorkerLaneOnly, requireStreamRunId } from './guards';
+import { assertNoCalendarSideEffects, assertCedarTurnBasics, requireStreamRunId } from './guards';
 
 const CABINETS = CEDAR_TASKS.cabinets!;
 const PERMIT = CEDAR_TASKS.permit!;
@@ -68,7 +68,7 @@ export const cedarCase06DependencyConflictScenario: Scenario = {
 					seed.projectId!,
 					'a planning question must not schedule anything'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		}
 	]

@@ -1128,7 +1128,10 @@
 	// A desktop card takes the page; search and filters come back when it closes.
 	// Follows the project on screen, not the address: the desktop zooms between them, and the
 	// search row and panels below hide and show in the same frame as the zoom.
-	let desktopCardOpen = $state(Boolean(page.state.desktopCard));
+	let desktopCardId = $state<string | null>(page.state.desktopCard ?? null);
+	const desktopCardOpen = $derived(Boolean(desktopCardId));
+	// A real project (not the Unsorted card) has its own Calendar button in its header.
+	const projectCardOpen = $derived(desktopCardOpen && desktopCardId !== workspaceId);
 
 	function applyProjectPatches(patches: ProjectPatch[]) {
 		const byId = new Map(patches.map(({ id, patch }) => [id, patch]));
@@ -1324,7 +1327,7 @@
 			data-zoom-still
 		>
 			<!-- Home has no name of its own (it is BuildOS, and the logo says so): the heading is
-			     the date. Phones with a project open: it steps aside, leaving Calendar and New. -->
+			     the date. Phones with a project open: it steps aside, leaving New. -->
 			<div
 				class={[
 					'min-w-0 space-y-1',
@@ -1383,27 +1386,31 @@
 							<span class="hidden sm:inline">Chat</span>
 						</Button>
 					{/if}
-					<Button
-						variant="outline"
-						size="sm"
-						onclick={openCalendar}
-						onpointerenter={warmCalendar}
-						onfocus={warmCalendar}
-						ontouchstart={warmCalendar}
-						disabled={isOpeningCalendar}
-						class="shrink-0 px-2.5 text-xs sm:px-3 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1.5"
-						aria-label="Open calendar"
-						title="Calendar"
-					>
-						{#if isOpeningCalendar}
-							<LoaderCircle
-								class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none sm:mr-1.5"
-							/>
-						{:else}
-							<Calendar class="h-3.5 w-3.5 sm:mr-1.5" />
-						{/if}
-						<span class="hidden sm:inline">Calendar</span>
-					</Button>
+					<!-- One Calendar button at a time. Inside a project its header has the
+					     project's calendar, so the everything-calendar waits back on Home. -->
+					{#if !projectCardOpen}
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={openCalendar}
+							onpointerenter={warmCalendar}
+							onfocus={warmCalendar}
+							ontouchstart={warmCalendar}
+							disabled={isOpeningCalendar}
+							class="shrink-0 px-2.5 text-xs sm:px-3 [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:py-1.5"
+							aria-label="Open calendar"
+							title="Calendar"
+						>
+							{#if isOpeningCalendar}
+								<LoaderCircle
+									class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none sm:mr-1.5"
+								/>
+							{:else}
+								<Calendar class="h-3.5 w-3.5 sm:mr-1.5" />
+							{/if}
+							<span class="hidden sm:inline">Calendar</span>
+						</Button>
+					{/if}
 					<Button
 						variant="primary"
 						size="sm"
@@ -1750,7 +1757,7 @@
 				onContentMoved={handleContentMoved}
 				onPatch={applyProjectPatches}
 				onOpenFull={handleProjectClick}
-				onCardShown={(id) => (desktopCardOpen = Boolean(id))}
+				onCardShown={(id) => (desktopCardId = id)}
 				onDataChanged={() => {
 					void refreshProjects();
 					void refreshWorkspace();

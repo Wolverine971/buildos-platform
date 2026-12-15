@@ -29,7 +29,7 @@ import {
 import {
 	assertSavedText,
 	assertNoCalendarSideEffects,
-	assertWorkerLaneOnly,
+	assertCedarTurnBasics,
 	requireStreamRunId
 } from './guards';
 
@@ -123,7 +123,7 @@ export const cedarCase08DocumentEditScenario: Scenario = {
 					seed.projectId!,
 					'a document edit must not schedule anything'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		}
 	]

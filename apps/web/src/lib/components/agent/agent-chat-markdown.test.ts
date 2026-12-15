@@ -8,6 +8,7 @@ import {
 	renderAgentMarkdown,
 	renderAgentMessageBlocks
 } from './agent-chat-markdown';
+import { renderAgentMarkdownContent } from '$lib/utils/markdown';
 
 describe('agent chat markdown tables', () => {
 	it('blocks zero-click remote images while preserving first-party relative images', () => {
@@ -37,6 +38,40 @@ describe('agent chat markdown tables', () => {
 		expect(html).toContain('<span>the task</span>');
 		expect(html).toMatch(/<a [^>]*href="https:\/\/example\.com"[^>]*>docs<\/a> and after\./);
 		expect(html).not.toContain('docs</span>');
+	});
+
+	it('opens a record link in a new tab, except inside the installed app', () => {
+		const project = '11111111-1111-4111-8111-111111111111';
+		const task = '22222222-2222-4222-8222-222222222222';
+		const reply =
+			`[Order cabinets](/projects/${project}/tasks/${task}) in ` +
+			`[Cedar House](https://buildos.com/projects/${project}), see [help](/help) ` +
+			`and [docs](https://example.com).`;
+		const html = renderAgentMarkdown(reply);
+		expect(html).toContain(
+			`<a href="/projects/${project}/tasks/${task}" target="_blank" rel="noopener">Order cabinets</a>`
+		);
+		expect(html).toContain(
+			`<a href="/projects/${project}" target="_blank" rel="noopener">Cedar House</a>`
+		);
+		// Other app pages keep opening in place; outside links keep their own new tab.
+		expect(html).toContain('<a href="/help">help</a>');
+		expect(html).toMatch(/<a [^>]*href="https:\/\/example\.com"[^>]*target="_blank"/);
+		// Briefs and other agent text are unchanged: the same link opens in place there.
+		expect(renderAgentMarkdownContent(reply)).toContain(
+			`<a href="/projects/${project}/tasks/${task}">Order cabinets</a>`
+		);
+
+		// An installed app has no tabs, so the link stays in the app.
+		const navigator = window.navigator as Navigator & { standalone?: boolean };
+		navigator.standalone = true;
+		try {
+			expect(renderAgentMarkdown(reply)).toContain(
+				`<a href="/projects/${project}/tasks/${task}">Order cabinets</a>`
+			);
+		} finally {
+			delete navigator.standalone;
+		}
 	});
 
 	it('wraps sanitized tables in a dedicated scroll region with a visual cue', () => {

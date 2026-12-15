@@ -16,7 +16,7 @@ import {
 } from '../../harness/assertions';
 import { listTasks, waitForTurnRun, type TaskRow } from '../../harness/telemetry';
 import { seedCedarHouse } from './fixture';
-import { assertNoCalendarSideEffects, assertWorkerLaneOnly, requireStreamRunId } from './guards';
+import { assertNoCalendarSideEffects, assertCedarTurnBasics, requireStreamRunId } from './guards';
 
 /** Both candidates must be surfaced, or the user has to restate the request. */
 const CANDIDATE_TOKENS = ['kitchen', 'bathroom'];
@@ -64,7 +64,7 @@ export const cedarCase05AmbiguousReferenceScenario: Scenario = {
 					seed.projectId!,
 					'a clarifying question must not schedule anything'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		}
 	]

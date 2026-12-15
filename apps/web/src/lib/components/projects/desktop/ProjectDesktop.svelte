@@ -1735,6 +1735,7 @@
 				{sprung}
 				over={drag.over}
 				lifted={drag.lifted}
+				hold={pending?.mode === 'confirm' && pending.side === 'left'}
 				onOpen={openCard}
 				onDesktop={closeCard}
 				onToggleSpring={toggleSpring}
@@ -2608,9 +2609,10 @@
 	}
 	.opened {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 96px;
+		/* The dock is a strip of icons here; its names slide out over the card. */
+		grid-template-columns: minmax(0, 1fr) 52px;
 		align-items: start;
-		gap: 14px;
+		gap: 12px;
 		scroll-margin-top: 0.75rem;
 	}
 	@media (max-width: 767px) {

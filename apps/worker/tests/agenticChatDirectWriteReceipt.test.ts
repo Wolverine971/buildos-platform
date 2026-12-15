@@ -2391,6 +2391,36 @@ describe('renderDirectWriteReceipt', () => {
 		);
 	});
 
+	it('says "Nothing else was changed" only when that is provable', () => {
+		const update = (extra: Record<string, unknown>) =>
+			renderDirectWriteReceipt([
+				entry({
+					toolName: 'update_onto_task',
+					action: 'update',
+					title: 'Permit',
+					changedFields: ['priority'],
+					changedValues: { priority: '1' },
+					...extra
+				})
+			])!;
+		expect(update({})).toContain('Nothing else was changed.');
+		expect(update({ calendarSync: 'skipped' })).toContain('Nothing else was changed.');
+		// The save moved a calendar event: something else did change.
+		expect(update({ calendarSync: 'updated' })).not.toContain('Nothing else');
+		// A document update can be a full rewrite; the receipt cannot vouch for the rest.
+		expect(
+			renderDirectWriteReceipt([
+				entry({
+					toolName: 'update_onto_document',
+					action: 'update',
+					entityKind: 'document',
+					title: 'Brief',
+					changedFields: ['content']
+				})
+			])
+		).not.toContain('Nothing else');
+	});
+
 	it('lists what was saved so far, naming both ends of a link', () => {
 		const saved = [
 			entry({ title: 'Permit', entityId: PERMIT, projectId: PROJECT }),

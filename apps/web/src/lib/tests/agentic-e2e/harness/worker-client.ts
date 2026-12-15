@@ -228,7 +228,8 @@ export class AgenticE2EWorkerClient {
 				voiceNoteGroupId: null,
 				preparedPromptKey,
 				reviewIntent: params.reviewIntent ?? null,
-				publishedSpecialist: null
+				publishedSpecialist: null,
+				requestedSkillId: params.requestedSkillId ?? null
 			}
 		});
 		result.timing.responseHeadersMs = performance.now() - requestStartedMs;

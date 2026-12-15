@@ -232,6 +232,8 @@ export class AgenticChatTurnFinalizer {
 		usage: AgenticChatTurnUsageV1 | null;
 		partialFailureClass: AgenticChatRecoveryFailureClassV1;
 		partialFailureCode: string | null;
+		/** The provider's record-link pass for the appended disclosure, when a provider was prepared. */
+		groundHostText?: (text: string) => string;
 	}): Promise<AgenticChatTurnExecutionResultV1 | null> {
 		const { claim, executionInput, terminalContext, runtimeTiming } = params;
 		try {
@@ -248,7 +250,8 @@ export class AgenticChatTurnFinalizer {
 				finishedReason: 'mutation_unfulfilled',
 				contextType:
 					typeof requestContext.type === 'string' ? requestContext.type : 'global',
-				toolExecutions: terminalContext.toolExecutions
+				toolExecutions: terminalContext.toolExecutions,
+				groundCorrection: params.groundHostText
 			});
 			if (terminalTextIntegrity.correctionDelta) {
 				await this.deadline.awaitOverhead(

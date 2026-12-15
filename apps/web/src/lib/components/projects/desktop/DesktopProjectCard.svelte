@@ -20,6 +20,7 @@
 	import { taskDateForDisplay } from '$lib/utils/date-only-semantics';
 	import { staggerIn } from '$lib/attachments/stagger-in';
 	import {
+		ArrowLeft,
 		ChevronRight,
 		Circle,
 		CircleCheck,
@@ -29,7 +30,6 @@
 		FolderOpen,
 		Lock,
 		MessageSquare,
-		Minimize2,
 		RefreshCw,
 		Table2 as Table
 	} from '$lib/icons/lucide';
@@ -391,7 +391,9 @@
 			class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
 			aria-label="Where this project lives"
 		>
-			<button type="button" class="dk-crumb" onclick={onCollapse}>Home</button>
+			<button type="button" class="dk-crumb dk-crumb-back" onclick={onCollapse}>
+				<ArrowLeft class="h-3.5 w-3.5" aria-hidden="true" />Home
+			</button>
 			<span class="crumb-here min-w-0 gap-2"
 				><span aria-hidden="true">/</span><span class="truncate"
 					>{workspace ? 'Unsorted' : shortName(project.name)}</span
@@ -435,15 +437,6 @@
 					aria-label={workspace ? 'Open Workspace chat' : `Chat about ${project.name}`}
 				>
 					<img src="/brain-bolt.webp" alt="" class="h-6 w-6 rounded object-cover" />
-				</button>
-				<button
-					type="button"
-					class="dk-action dk-action-quiet collapse-wide"
-					onclick={onCollapse}
-					aria-label="Collapse and go back home"
-				>
-					<Minimize2 class="h-4 w-4" />
-					<span class="hidden sm:inline">Collapse</span>
 				</button>
 			</div>
 		</div>
@@ -909,8 +902,7 @@
 			font-size: 1.125rem;
 			line-height: 1.4rem;
 		}
-		.crumb-here,
-		.collapse-wide {
+		.crumb-here {
 			display: none;
 		}
 	}

@@ -41,6 +41,12 @@ export function enforceAgenticChatTerminalTextIntegrityV1(input: {
 	 */
 	contextType: string;
 	toolExecutions: FastToolExecution[];
+	/**
+	 * The provider's record-link pass. The text appended here is built by code and
+	 * names a target by ID when no tool result carried its title; this turns such an
+	 * ID into the same named link the reply itself gets.
+	 */
+	groundCorrection?: (text: string) => string;
 }): AgenticChatTerminalTextIntegrityResultV1 {
 	const turnContract =
 		extractReviewedRequestExpectation(input.toolExecutions) ??
@@ -99,7 +105,10 @@ export function enforceAgenticChatTerminalTextIntegrityV1(input: {
 		guard.finishedReason && input.finishedReason === 'stop'
 			? guard.finishedReason
 			: input.finishedReason;
-	const correctionDelta = buildCorrectionDelta(input.assistantText, guardedAssistantText);
+	const correctionDelta = groundCorrectionDelta(
+		buildCorrectionDelta(input.assistantText, guardedAssistantText),
+		input.groundCorrection
+	);
 	// Stream text is append-only. When a terminal guard replaces an already-emitted
 	// answer, the correction is appended rather than substituted, so finalization
 	// must persist the exact resulting stream prefix as well.
@@ -112,6 +121,20 @@ export function enforceAgenticChatTerminalTextIntegrityV1(input: {
 		correctionDelta,
 		finalizationGuard: guard.applied ? guard : null
 	};
+}
+
+/** Link polish only: a failure or an empty result keeps the disclosure exactly as built. */
+function groundCorrectionDelta(
+	delta: string | null,
+	ground: ((text: string) => string) | undefined
+): string | null {
+	if (delta === null || !ground) return delta;
+	try {
+		const grounded = ground(delta);
+		return grounded.trim() ? grounded : delta;
+	} catch {
+		return delta;
+	}
 }
 
 function buildCorrectionDelta(emittedText: string, finalText: string): string | null {

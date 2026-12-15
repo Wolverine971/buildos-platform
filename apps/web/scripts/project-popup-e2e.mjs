@@ -9,7 +9,8 @@
 //
 // Seeds "PPE · Spring Launch" (tasks in three states, a goal, a plan, a milestone, a risk, a
 // doc) with one sub-project, opens it from /projects?open=project:<id>, and checks: the
-// header's tools and the card's crumb/Collapse are there; the tabs include Nested projects;
+// header's tools and the card's Home crumb are there (no Collapse button, one Calendar button);
+// the other projects sit in a folded strip that slides its names out; the tabs include Nested projects;
 // Structure switches between Outline and Board; a task opens in the reader with ?open=task:<id> and
 // Escape closes it before Escape collapses the card. Saves a screenshot per step and prints
 // PASS/FAIL lines. Cleans up unless --keep.
@@ -91,6 +92,8 @@ const launch = await project('Spring Launch', {
 	next_step_short: 'Finish the pricing page copy, then send the beta invite.'
 });
 const child = await project('Launch video');
+// A second top-level project, so the strip beside the open card has a name to show.
+await project('Side quest');
 const nested = await owner.call('PUT', `/api/onto/projects/${child}/parent`, {
 	parent_project_id: launch
 });
@@ -162,6 +165,8 @@ await context.addCookies(
 		return { name: pair.slice(0, i), value: pair.slice(i + 1), url: base };
 	})
 );
+// Opening home starts today's daily brief (a model call) once a day: keep this run free.
+await context.route('**/api/daily-briefs/ensure-today', (route) => route.abort());
 const errors = [];
 let page;
 let card;
@@ -201,15 +206,47 @@ try {
 		'crumb back to Home',
 		await card.getByRole('button', { name: 'Home', exact: true }).isVisible()
 	);
-	// Phones drop the card's own buttons (the crumb collapses) so the name keeps its room.
-	const collapseShown = await card
-		.getByRole('button', { name: /Collapse/ })
-		.first()
-		.isVisible();
+	// The Home crumb is the way back; the header has no Collapse button of its own.
 	check(
-		phone ? 'no Collapse button on phones' : 'Collapse button',
-		phone ? !collapseShown : collapseShown
+		'no Collapse button in the header',
+		(await card.getByRole('button', { name: /Collapse/ }).count()) === 0
 	);
+	// Inside a project the header's calendar is the only one; the everything-calendar waits on Home.
+	check(
+		'no second Calendar button above the project',
+		(await page.getByRole('button', { name: 'Open calendar' }).count()) === 0
+	);
+	if (!phone) {
+		// The other projects wait in a strip of icons; pointing at it slides the names out.
+		const dock = page.locator('[data-dock]');
+		const width = () => dock.evaluate((el) => Math.round(el.getBoundingClientRect().width));
+		const nameShows = () =>
+			dock.evaluate((el) => {
+				const label = [...el.querySelectorAll('.d-label')].find((node) =>
+					node.textContent?.includes('Side quest')
+				);
+				if (!label) return false;
+				return label.getBoundingClientRect().left >= el.getBoundingClientRect().left;
+			});
+		const folded = await width();
+		check('the project strip is folded to icons', folded <= 60, `${folded}px`);
+		check('…with its names tucked away', !(await nameShows()));
+		const cardWidth = await card.evaluate((el) => el.getBoundingClientRect().width);
+		await dock.hover();
+		await page.waitForTimeout(800);
+		const opened = await width();
+		check('pointing at the strip slides the names out', opened >= 200, `${opened}px`);
+		check('…and a project is named', await nameShows());
+		check(
+			'…over the card, without squeezing it',
+			(await card.evaluate((el) => el.getBoundingClientRect().width)) === cardWidth
+		);
+		await shot('1b-strip-names');
+		await page.mouse.move(320, 520);
+		await page.waitForTimeout(900);
+		const refolded = await width();
+		check('the strip folds when the pointer leaves', refolded <= 60, `${refolded}px`);
+	}
 	const title = card.getByRole('heading', { level: 1 });
 	const clipped = await title
 		.evaluate(
@@ -249,17 +286,16 @@ try {
 	});
 	check('Start Here sits above the summary', order[0] >= 0 && order[0] < order[1], `${order}`);
 
-	// Back from an editor closes the editor, not the card (the milestone opens from Structure).
+	// Back from a milestone closes it, not the card (it opens beside Structure, in the reader).
 	await card.getByRole('tab', { name: /Structure/ }).click();
 	await card
 		.getByRole('button', { name: /Beta invites out/ })
 		.first()
 		.click();
-	const editor = page.getByRole('dialog').first();
-	await editor.waitFor({ timeout: 30000 });
+	await page.waitForURL(/open=milestone/, { timeout: 30000 });
 	await page.goBack();
 	await page.waitForTimeout(800);
-	check('Back closes the milestone editor', (await page.getByRole('dialog').count()) === 0);
+	check('Back closes the milestone', !page.url().includes('open=milestone'), page.url());
 	check('the card stays open after Back', await card.isVisible());
 
 	check(
@@ -313,7 +349,7 @@ try {
 	await card.getByRole('tab', { name: /Structure/ }).click();
 	await card.getByText('Send the beta invite email').first().click();
 	await page.waitForURL(/open=task/, { timeout: 15000 }).catch(() => {});
-	const move = card.getByRole('button', { name: /^Move$/ });
+	const move = card.getByRole('button', { name: 'Move to another project' });
 	if (phone) {
 		check('Move lives in the wide reader (phones use the sheet)', true);
 		await page.keyboard.press('Escape');
@@ -390,15 +426,15 @@ try {
 	});
 	await card.getByRole('tab', { name: /Overview/ }).waitFor({ timeout: 60000 });
 	await page.waitForTimeout(2000);
-	await page
-		.getByText('Docs for this task')
-		.first()
-		.waitFor({ timeout: 30000 })
-		.catch(() => {});
+	await page.waitForURL(/open=task/, { timeout: 30000 }).catch(() => {});
+	// The reader's "Connected" box only draws once the task itself is open (phones show the
+	// reader as a sheet over the card, so look on the whole page).
+	const connected = page.getByText('Connected', { exact: true }).first();
+	await connected.waitFor({ timeout: 30000 }).catch(() => {});
 	await shot('4b-old-task-link');
 	check(
 		'old task link opens the task in the reader',
-		await page.getByText('Docs for this task').first().isVisible(),
+		page.url().includes(`open=task:${taskId}`) && (await connected.isVisible()),
 		page.url()
 	);
 	await page.keyboard.press('Escape');
@@ -539,16 +575,12 @@ try {
 	await page.waitForTimeout(400);
 	check('…and Organize is still there', await heading.isVisible());
 
-	// Collapse on wide screens (phones hide it); Escape on phones. Both ask first.
+	// The Home crumb on wide screens; Escape on phones. Both ask first.
 	if (phone) await page.keyboard.press('Escape');
-	else
-		await card
-			.getByRole('button', { name: /Collapse/ })
-			.first()
-			.click();
+	else await card.getByRole('button', { name: 'Home', exact: true }).click();
 	await page.waitForTimeout(600);
 	check(
-		`${phone ? 'Escape' : 'Collapse'} asks before dropping planned moves`,
+		`${phone ? 'Escape' : 'The Home crumb'} asks before dropping planned moves`,
 		await discard.isVisible()
 	);
 	await shot('9-discard-plan');

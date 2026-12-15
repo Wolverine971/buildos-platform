@@ -27,7 +27,7 @@ import {
 	assertBudgetCapPresent,
 	assertContingencyPresent,
 	assertNoCalendarSideEffects,
-	assertWorkerLaneOnly,
+	assertCedarTurnBasics,
 	readCedarProject,
 	requireStreamRunId
 } from './guards';
@@ -161,7 +161,7 @@ export const cedarCase01ProjectCreateScenario: Scenario = {
 					projectId,
 					'the prompt said "do not create tasks or calendar events yet"'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		}
 	]

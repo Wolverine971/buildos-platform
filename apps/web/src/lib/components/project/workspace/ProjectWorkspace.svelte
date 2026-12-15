@@ -222,7 +222,7 @@
 		embedded?: EmbeddedHost | null;
 		/** Replaces the parent breadcrumb (the card's "Workspace › Parent"). */
 		crumb?: Snippet;
-		/** Extra buttons after the ⋯ menu (the card's Collapse). */
+		/** Extra buttons after the ⋯ menu (the card's chat button). */
 		headerActions?: Snippet;
 		/** Sub-projects as their own tab at the end of the row, in place of the Overview list. */
 		nested?: Snippet;
@@ -630,7 +630,7 @@
 		if (params.get('share') === '1') pendingShareOpen = true;
 	}
 
-	// Collapse, another project, a tab: Organize's planned moves are asked about first.
+	// Going home, another project, a tab: Organize's planned moves are asked about first.
 	$effect(() => {
 		if (!embedded || !tool) return;
 		return setCardLeaveGuard(() => toolPanel?.blocksLeave() ?? false);

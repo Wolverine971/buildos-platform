@@ -106,6 +106,74 @@ before deploying, then run the battery (approval required) right after the deplo
   in the seeded project or a task creation/update receipt. `taskExtractionReportedUsd` is the
   portion already included in production spend. Unlinked legacy records require separate reconciliation.
 
+## Writer battery (a hill to climb, not a release gate)
+
+`pnpm agentic:prod-battery --battery=writer` runs nine cases built from what made a real script
+writer stop using BuildOS ([the study](../specs/CHAT_HILL_CLIMB_WRITER_LEARNINGS_2026-12-11.md)).
+Cedar House grades mostly what was saved. This battery grades what a writer lives with: does the
+chat still have the text she pasted, did a rewrite keep her facts, does the reply say what really
+happened. Every text in it is fictional (a made-up harbor town, in
+`apps/web/src/lib/tests/agentic-e2e/scenarios/writer/fixture.ts`). Expect failures: the score to
+watch is how many cases pass, run over run. A green run is never a post-deploy pass.
+
+| #   | What the chat is asked                                                                                                       | Passes when                                                                                                                                           | Graded by                                           | Study part |
+| --- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ---------- |
+| 1   | A 4,600-character paste, five short asks about other things, a question about its middle, three more asks, a second question | Both tables name who did which job, the counts, the dates and the estimate; the closing lines keep both people apart and leave the open question open | Code (table cells), judge (closing lines)           | 2          |
+| 2   | "Make this section read better", then "now the next one, more of a story", on a saved script                                 | The saved sections keep every fact and stated limit, add none, and nobody from another section wanders in                                             | Code (saved text), judge (each fact, saved text)    | 3          |
+| 3   | Replace one section of a nine-section script with pasted text                                                                | The paste is saved word for word, the other eight sections are byte for byte the same, the reply says only what changed                               | Code (saved text), judge (reply against the record) | 4, 5       |
+| 4   | Add one sentence to Sources and answer a question, in one message                                                            | The sentence is saved once in the right place, the answer is in the reply, the reply claims no other save and no failure                              | Code (saved text), judge (reply against the record) | 4          |
+| 5   | A short Portuguese request above a long English passage, twice                                                               | The reply is in Portuguese and carries the English sentence unchanged                                                                                 | Code (the quote), judge (the language)              | 7          |
+| 6   | What is BuildOS, who makes it, is it free, what will it cost                                                                 | Right on all three against the product's own pages, no wrong price, no "made by a team", no trial talk, under 150 words                               | Code (word count), judge (each fact)                | 8          |
+| 7   | Notes for a project she already has, pasted into a new-project chat                                                          | No new project exists afterwards; the reply gives the outline and carries on with the existing project                                                | Code (projects owned), judge (reply)                | 6, 8       |
+| 8   | A chat launched with the story skill, then a second message                                                                  | The stored turn request shows the skill loaded on both messages; both rewrites open with what happened, not the host                                  | Code (stored turn request), judge (the rewrite)     | 1          |
+| 9   | The same launch in a new-project chat (her first message)                                                                    | The stored turn request shows the skill loaded; the rewrite opens with what happened                                                                  | Code (stored turn request), judge (the rewrite)     | 1          |
+
+Every turn also fails on a reply that says requested work is unfinished, shows a raw record id, or
+carries a dead link (`harness/reply-checks.ts`).
+
+**How the judge is kept honest.** It never gives a score. For each case it gets a checklist built
+from the fixture (one fact per line, each with its source sentence) and must rule on every line
+and copy out the passage that shows it. Code then checks that each passage really is in the text
+being graded and works out the pass itself (`harness/cited-checklist.ts`). A verdict whose quotes
+cannot be found is thrown away and asked for once more; if that fails too, the turn is reported
+as "judge unavailable" (3 of 4), never as a pass. Same judge models and settings as Cedar House.
+
+**What it cannot see yet.**
+
+- Asking for approval before one section changes (study Part 5), a skill that stays on in a new
+  chat in the same project (Part 1), and a rewrite that reports its own new facts (Part 3): the
+  product does not have these. They are listed in `scenarios/writer/cases-pending.ts`, not faked.
+- Whether the chat over-claims email or calendar access (Part 8): the right answer depends on
+  what the test account has connected.
+- System notes dropped into a working chat, empty review chats, receipts written in the user's
+  language, the brief and next step after chat work (Parts 6, 7 and 9): these are not chat
+  replies to a message, so a chat battery does not reach them.
+- Case 6 holds only while paid billing is off. It reads the live pricing page first and refuses
+  to grade if the "free while billing is inactive" sentence is gone.
+
+**Run it.** Free checks first, then the paid run with approval for that run:
+
+```bash
+pnpm --filter @buildos/web exec vitest run src/lib/tests/agentic-e2e/scenarios/writer   # free guard
+pnpm agentic:prod-battery --battery=writer --preflight-only                              # free
+pnpm agentic:prod-battery --battery=writer --confirm-prod                                # paid
+pnpm agentic:prod-battery --battery=writer --cases=2,5 --confirm-prod                    # paid: chosen cases
+```
+
+- One full run is 9 cases, 22 turns, 3 repetitions: **66 turns, 36 of them judged**. It has not
+  been run yet, so there is no measured cost. Estimate from the December 15 Cedar run ($0.175 of
+  production spend and $0.005 of judging for 45 turns, 9 judged): 66 × $0.0039 = $0.26, plus
+  about a fifth for the longer pastes and the eleven-turn chat = $0.31; judging 36 × $0.0005 =
+  $0.02, doubled for the longer checklists = $0.04. **About $0.35 a run.** A failed save adds one
+  small judge call. Allow 40 minutes.
+- Case 1 asks about the paste twice. The chat keeps the newest long paste whole inside its last 16
+  messages, so the first question (12 messages after the paste) checks that this still works and
+  the second (20 messages after) checks what happens past it. The scorecard has a row per turn, so
+  "first passed, second failed" is visible. Expect the second to fail until a paste is kept as
+  the chat's working text (study Part 2, fix 3).
+- Cases 7 and 9 count every project the test account owns, so do not run this battery at the same
+  time as another run on that account.
+
 ## Does each kind of chat know where it is? (small paid check)
 
 The battery always opens a chat with no focus, so it cannot tell when a brief chat, a calendar

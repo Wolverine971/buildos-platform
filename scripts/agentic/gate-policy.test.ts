@@ -1,7 +1,12 @@
 // scripts/agentic/gate-policy.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CEDAR_CASES, WORKSPACE_CHAT_CASES, evaluateGateScorecard } from './gate-policy';
+import {
+	CEDAR_CASES,
+	WORKSPACE_CHAT_CASES,
+	WRITER_CASES,
+	evaluateGateScorecard
+} from './gate-policy';
 function card() {
 	return {
 		kind: 'agentic_chat_battery_scorecard',
@@ -74,6 +79,43 @@ test('scores the Workspace chat battery on its own seven cases with no Cedar lat
 	assert.ok(
 		evaluateGateScorecard(c, 3, 'workspace-chat').includes(
 			'The complete 7-case workspace-chat battery did not run'
+		)
+	);
+});
+test('scores the writer battery on its nine cases, counting every turn of a multi-turn case', () => {
+	// Case 1 is eleven turns in one chat; cases 2, 5 and 8 are two.
+	const turnCounts: Record<number, number> = { 1: 11, 2: 2, 5: 2, 8: 2 };
+	const c = card();
+	c.battery = 'writer';
+	c.cases = WRITER_CASES.map((n) => ({
+		case: n,
+		scenarioId: `case-${n}`,
+		expectedTurnCount: turnCounts[n] ?? 1,
+		score: 4
+	}));
+	c.turns = WRITER_CASES.flatMap((n) =>
+		[1, 2, 3].flatMap((repetition) =>
+			Array.from({ length: turnCounts[n] ?? 1 }, (_, index) => ({
+				scenarioId: `case-${n}`,
+				repetition,
+				turnIndex: index + 1,
+				resultClass: 'end_to_end_pass',
+				durationMs: 45_000,
+				toolCallCount: 4
+			}))
+		)
+	);
+	assert.equal(c.turns.length, 66);
+	assert.deepEqual(evaluateGateScorecard(c, 3, 'writer'), []);
+	// The last recall turn of one repetition never ran: that repetition is incomplete.
+	c.turns.splice(10, 1);
+	assert.deepEqual(evaluateGateScorecard(c, 3, 'writer'), [
+		'Case 1, repetition 1: incomplete or failed'
+	]);
+	c.cases.pop();
+	assert.ok(
+		evaluateGateScorecard(c, 3, 'writer').includes(
+			'The complete 9-case writer battery did not run'
 		)
 	);
 });

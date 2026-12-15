@@ -20,7 +20,7 @@ import {
 	assertDependencyRecorded,
 	assertMinutesRecorded,
 	assertNoCalendarSideEffects,
-	assertWorkerLaneOnly,
+	assertCedarTurnBasics,
 	requireStreamRunId,
 	taskByTitle
 } from './guards';
@@ -96,7 +96,7 @@ export const cedarCase02TaskBatchScenario: Scenario = {
 					seed.projectId!,
 					'the prompt said these are due dates, not appointments, with no calendar events'
 				);
-				await assertWorkerLaneOnly(turn, ctx);
+				await assertCedarTurnBasics(turn, ctx);
 			}
 		}
 	]

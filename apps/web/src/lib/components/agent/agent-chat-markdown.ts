@@ -19,7 +19,7 @@ const SCROLL_EPSILON_PX = 1;
  * so its classes and accessibility attributes cannot be supplied by the model.
  */
 export function renderAgentMarkdown(text: string | null | undefined): string {
-	return renderAgentMarkdownContent(text)
+	return renderAgentMarkdownContent(text, { recordLinksInNewTab: true })
 		.replace(
 			TABLE_OPEN_TAG,
 			'<div class="agent-markdown-table-shell"><div class="agent-markdown-table-scroll" data-scrollable="false" data-at-end="true" tabindex="-1"><table$1>'

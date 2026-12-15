@@ -154,6 +154,8 @@ export interface BatteryScorecard {
 	cases: BatteryCaseResult[];
 	summary: {
 		caseCount: number;
+		turnCount: number;
+		turnsPassed: number;
 		totalScore: number;
 		maxScore: number;
 		percent: number;
@@ -266,6 +268,11 @@ export class BatteryRecorder {
 			cases,
 			summary: {
 				caseCount: cases.length,
+				// A case scores as its worst turn, so one bad attempt moves it by up to 4
+				// points. The turn counts say how much of the run that really was.
+				turnCount: this.turns.length,
+				turnsPassed: this.turns.filter((turn) => turn.resultClass === 'end_to_end_pass')
+					.length,
 				totalScore,
 				maxScore,
 				percent: Math.round(percent * 10) / 10,
