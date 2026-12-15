@@ -1,5 +1,5 @@
 // apps/web/src/lib/constants/brand.ts
-import { APP_HOME_PATH } from '$lib/config/app-home';
+import { APP_HOME_PATH } from '../config/app-home';
 
 // Public positioning and the prompts that teach the core project workflow.
 export const BRAND_TAGLINE = 'A project workspace you can talk to.';
