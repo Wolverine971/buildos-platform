@@ -24,8 +24,7 @@
 // Expected to fail until the saved-text build is deployed to production.
 import { marked, type Tokens } from 'marked';
 import type { Scenario, TurnSpec } from '../../harness/types';
-import { assertTurnSucceeded, toolRouteProblems } from '../../harness/assertions';
-import { READ_SAVED_TEXT } from './case-14-long-paste-recall-nothing-saved.scenario';
+import { assertTurnSucceeded } from '../../harness/assertions';
 import {
 	CASE_15_FIRST_SCENE_ASK,
 	CASE_15_FIRST_SCENE_MESSAGE,

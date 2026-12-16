@@ -37,7 +37,9 @@ export async function loadSavedTextContents(params: {
 }): Promise<Map<string, string>> {
 	const contents = new Map<string, string>();
 	const candidates = [...params.savedTexts]
-		.filter((text) => text.char_count > 0 && text.char_count <= SAVED_TEXT_SHOWN_WHOLE_MAX_CHARS)
+		.filter(
+			(text) => text.char_count > 0 && text.char_count <= SAVED_TEXT_SHOWN_WHOLE_MAX_CHARS
+		)
 		.sort((left, right) => right.ordinal - left.ordinal)
 		.slice(0, SAVED_TEXT_PRELOAD_CANDIDATES);
 	if (candidates.length === 0) return contents;

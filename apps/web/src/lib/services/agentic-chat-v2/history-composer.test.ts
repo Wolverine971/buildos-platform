@@ -2,7 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { composeFastChatHistory } from './history-composer';
 import type { FastChatHistoryMessage } from './types';
-import type { ChatSavedTextCardInput } from './saved-texts/saved-text-cards';
+import {
+	SAVED_TEXT_SHOWN_WHOLE_HEADER,
+	SAVED_TEXT_SHOWN_WHOLE_MAX_CHARS,
+	savedTextShownWholeOpening,
+	type ChatSavedTextCardInput
+} from './saved-texts/saved-text-cards';
 import { cutSavedTextParts } from './saved-texts/part-cutter';
 
 function makeHistory(count: number): FastChatHistoryMessage[] {
@@ -569,5 +574,152 @@ describe('composeFastChatHistory with saved texts', () => {
 				).toEqual(today);
 			}
 		}
+	});
+});
+
+describe('composeFastChatHistory, the no-wait step (small saved texts ride whole)', () => {
+	const PASTE_ID = 'c1000000-0000-4000-8000-000000000001';
+	const RULES_ID = 'c1000000-0000-4000-8000-000000000002';
+	const FILE_ID = 'c1000000-0000-4000-8000-000000000003';
+	const pasteBody =
+		`Field notes for episode 3. ${'The Quillmere log names the crew and the count. '.repeat(100)}`.slice(
+			0,
+			4_700
+		);
+	const rulesBody = `House rules. ${'Every scene opens with a place line. '.repeat(60)}`.slice(
+		0,
+		1_200
+	);
+	const fileBody = `Attached ledger. ${'row, date, item, keeper; '.repeat(900)}`.slice(0, 20_000);
+
+	function row(
+		messageId: string,
+		ordinal: number,
+		content: string,
+		overrides: Partial<ChatSavedTextCardInput> = {}
+	): ChatSavedTextCardInput {
+		return {
+			message_id: messageId,
+			ordinal,
+			source_kind: 'pasted_text',
+			file_names: [],
+			asset_id: null,
+			char_count: content.length,
+			parts: [{ n: 1, start: 0, end: content.length, title: content.slice(0, 30) }],
+			label: `Label ${ordinal}`,
+			contains: null,
+			...overrides
+		};
+	}
+
+	/** Twelve short messages: every saved text is out of the last four and out of this window. */
+	const laterChat = (): FastChatHistoryMessage[] =>
+		Array.from({ length: 12 }, (_, i) => ({
+			role: i % 2 === 0 ? ('user' as const) : ('assistant' as const),
+			content: `message ${i + 1}`,
+			sourceMessageId: `later-${i + 1}`
+		}));
+
+	it('shows a small paste whole, with no card and no read line, once it leaves view', () => {
+		const result = composeFastChatHistory({
+			history: laterChat(),
+			savedTexts: [row(PASTE_ID, 1, pasteBody)],
+			savedTextContents: new Map([[PASTE_ID, pasteBody]])
+		});
+		const note = result.historyForModel[0]!.content;
+		expect(result.savedTextsShownWhole).toBe(1);
+		expect(note).toContain(SAVED_TEXT_SHOWN_WHOLE_HEADER);
+		expect(note).toContain(`${savedTextShownWholeOpening(1)}\n${pasteBody}\n</saved_text>`);
+		expect(note).toContain('S1 | pasted text | 4,700 characters | "Label 1"');
+		expect(note).not.toContain('Read: read_saved_text');
+		expect(note).not.toContain('The full text is not shown here.');
+		expect(result.historyForModel[0]!.role).toBe('system');
+		expect(result.historyForModel[0]!.sourceMessageId).toBeUndefined();
+		expect(note.indexOf(SAVED_TEXT_SHOWN_WHOLE_HEADER)).toBeLessThan(
+			note.indexOf('Follow the latest request.')
+		);
+	});
+
+	it('keeps the card for a text too large to ride whole, and shows the small one', () => {
+		const result = composeFastChatHistory({
+			history: laterChat(),
+			savedTexts: [row(PASTE_ID, 1, pasteBody), row(FILE_ID, 2, fileBody)],
+			savedTextContents: new Map([[PASTE_ID, pasteBody]])
+		});
+		const note = result.historyForModel[0]!.content;
+		expect(result.savedTextsShownWhole).toBe(1);
+		expect(note).toContain(savedTextShownWholeOpening(1));
+		expect(note).not.toContain(savedTextShownWholeOpening(2));
+		expect(note).toContain('S2 | pasted text | 20,000 characters');
+		expect(note).toContain('Read: read_saved_text {"ref":"S2"');
+	});
+
+	it('fills the 6,000 character budget newest first and cards the rest', () => {
+		const both = composeFastChatHistory({
+			history: laterChat(),
+			savedTexts: [row(PASTE_ID, 1, pasteBody), row(RULES_ID, 2, rulesBody)],
+			savedTextContents: new Map([
+				[PASTE_ID, pasteBody],
+				[RULES_ID, rulesBody]
+			])
+		});
+		// 1,200 + 4,700 fits 6,000 together, so both ride whole.
+		expect(both.savedTextsShownWhole).toBe(2);
+
+		const tooMuch = `${pasteBody}${'x'.repeat(200)}`;
+		const squeezed = composeFastChatHistory({
+			history: laterChat(),
+			savedTexts: [row(PASTE_ID, 1, tooMuch), row(RULES_ID, 2, rulesBody)],
+			savedTextContents: new Map([
+				[PASTE_ID, tooMuch],
+				[RULES_ID, rulesBody]
+			])
+		});
+		// 1,200 + 4,900 is over: the newest (S2) rides whole, the older one keeps its card.
+		const note = squeezed.historyForModel[0]!.content;
+		expect(squeezed.savedTextsShownWhole).toBe(1);
+		expect(note).toContain(savedTextShownWholeOpening(2));
+		expect(note).not.toContain(savedTextShownWholeOpening(1));
+		expect(note).toContain('Read: read_saved_text {"ref":"S1"} returns all of it.');
+		expect(note.length).toBeLessThan(SAVED_TEXT_SHOWN_WHOLE_MAX_CHARS + 2_500);
+	});
+
+	it('does not repeat a paste that is still whole in the last four messages', () => {
+		const history: FastChatHistoryMessage[] = [
+			...laterChat().slice(0, 8),
+			{ role: 'user', content: pasteBody, sourceMessageId: PASTE_ID },
+			{ role: 'assistant', content: 'Got it.', sourceMessageId: 'reply' }
+		];
+		const result = composeFastChatHistory({
+			history,
+			savedTexts: [row(PASTE_ID, 1, pasteBody)],
+			savedTextContents: new Map([[PASTE_ID, pasteBody]])
+		});
+		expect(result.savedTextsShownWhole).toBe(0);
+		const sent = JSON.stringify(result.historyForModel);
+		expect(sent.split(pasteBody.slice(0, 120)).length - 1).toBe(1);
+	});
+
+	it('without loaded text, gives exactly the card history it gave before', () => {
+		const savedTexts = [row(PASTE_ID, 1, pasteBody)];
+		const before = composeFastChatHistory({ history: laterChat(), savedTexts });
+		for (const savedTextContents of [undefined, null, new Map<string, string>()]) {
+			expect(
+				composeFastChatHistory({ history: laterChat(), savedTexts, savedTextContents })
+			).toEqual(before);
+		}
+		expect(before.savedTextsShownWhole).toBe(0);
+	});
+
+	it('uses nothing from the loaded text while history is short and uncompressed', () => {
+		const short = laterChat().slice(0, 4);
+		const result = composeFastChatHistory({
+			history: short,
+			savedTexts: [row(PASTE_ID, 1, pasteBody)],
+			savedTextContents: new Map([[PASTE_ID, pasteBody]])
+		});
+		expect(result.compressed).toBe(false);
+		expect(result.historyForModel).toEqual(short);
+		expect(result.savedTextsShownWhole).toBe(0);
 	});
 });

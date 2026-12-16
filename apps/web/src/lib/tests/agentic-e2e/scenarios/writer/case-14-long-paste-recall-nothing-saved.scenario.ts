@@ -231,7 +231,12 @@ function chatTurn(
 			if (check) {
 				// Route problems wait for the last turn, so every recall table is still measured.
 				const route = toolRouteProblems(turn, { denied: CASE_14_DENIED_READS });
-				const reached = await savedTextReachedModelProblem(ctx, turn, 1, 'the pasted notes');
+				const reached = await savedTextReachedModelProblem(
+					ctx,
+					turn,
+					1,
+					'the pasted notes'
+				);
 				if (reached) route.push(reached);
 				recordRouteProblems(seed, turnNumber, label, route);
 				const problems = [

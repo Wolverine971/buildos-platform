@@ -83,6 +83,11 @@ history, tools and prompt it got before.
   how to read it), whether or not the message is among the loaded ones
   (`saved-texts/saved-text-cards.ts`). Prewarm builds the same card: admission adopts a
   ready-made prompt's history without comparing content.
+- **The no-wait step.** A saved text out of view whose text fits 6,000 characters (newest
+  first, together) rides the memory note whole instead of as a card, so the AI answers without
+  a look-up (`saved-texts/saved-text-preload.server.ts`, `SAVED_TEXT_SHOWN_WHOLE_MAX_CHARS`).
+  Chosen by size only. Measured 2026-12-16: average turn 5.4 s to 4.2 s, no look-ups, cost
+  about the same.
 - **Reading it back.** `read_saved_text` (`packages/agentic-chat-runtime/src/tools/saved-text-reads.ts`)
   takes `S1`, `S2` only, filters every query on the chat and the user, never goes through
   project access, and stores a trace with no text. The web mounts it only for chats that have a

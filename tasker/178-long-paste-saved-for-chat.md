@@ -2,7 +2,7 @@
 
 # 178: A long paste stays readable for the whole chat
 
-**Status:** LIVE in production since 2026-12-16 (commit `dd3f0805a`), always on, no switch. First paid check run: recall right 6 of 6, one judge miss (below). Open: the other paid cases, the no-wait step, DJ's own try. · **Opened:** 2026-12-15 · **Pri:** P1 · **From:** the first writer baseline on the live product ([review, section G](../docs/testing/CHAT_INDEPENDENT_REVIEW_2026-12-14.md)) and the writer study ([Part 2](../docs/specs/CHAT_HILL_CLIMB_WRITER_LEARNINGS_2026-12-11.md))
+**Status:** LIVE in production since 2026-12-16, always on, no switch, with the no-wait step (`89b6f6841`). Paid checks: case 1 (lean, then no-wait) and case 16. Open: cases 14 and 15 never run, and DJ's own try. · **Opened:** 2026-12-15 · **Pri:** P1 · **From:** the first writer baseline on the live product ([review, section G](../docs/testing/CHAT_INDEPENDENT_REVIEW_2026-12-14.md)) and the writer study ([Part 2](../docs/specs/CHAT_HILL_CLIMB_WRITER_LEARNINGS_2026-12-11.md))
 
 **DJ (2026-12-15):** "When people paste in a bunch of text (that's not just a big outline of instructions), or they attach a document or a PDF, that needs to be treated as something specific. That context needs to be there. If they paste in a document, maybe that gets saved as a specific thing. I would like it to be a dynamic tool call where, if someone pastes something in, they can properly label it, like 'these are instructions for X'. Then: 'let's save this.' For the next turn, if the model needs to reference this again, you can read this chunk that we saved. They may not need to read that long paste from before. If we properly label it and say what it contains, then that is something that could be read further down in the chat."
 
@@ -31,26 +31,28 @@
 
 **Done in production (2026-12-15):** `20261215210000_label_chat_saved_text_queue_type.sql` and `20261215210100_chat_saved_texts.sql` applied and recorded. A fresh rehearsal snapshot could not be taken (no IPv6 route), so the proof is the rehearsal on the 12-02 snapshot plus a clean production dry run. Regenerated types matched the hand-added ones with no diff.
 
-**First paid check, 2026-12-16** (`output/agentic-prod-battery/2026-12-16T05-53-15-438Z`, writer case 1, three attempts, `deepseek/deepseek-v4.1-flash`, web and worker both on `dd3f0805a`):
+**Paid checks, 2026-12-16** (writer case 1, three attempts each, `deepseek/deepseek-v4.1-flash`). "Lean" is `dd3f0805a` (card plus look-up, run `2026-12-16T05-53-15-438Z`). "No-wait" is `89b6f6841`: a saved text out of the last four messages rides the next message whole when it fits 6,000 characters (newest first, chosen by size), so the AI never stops to look it up; bigger ones keep the card and the look-up (run `2026-12-16T16-33-31-243Z`).
 
-| What                                     | Before (12-15)                    | Now                                                         |
-| ---------------------------------------- | --------------------------------- | ----------------------------------------------------------- |
-| Recall table right at turn 7 and turn 11 | 5 of 6 (attempt 3 turn 11 failed) | 6 of 6                                                      |
-| Turn 11 reads the saved text             | no such read                      | 3 of 3                                                      |
-| Paste turn, start to finish              | 14 to 16 seconds                  | 2.5, 3.4 and 4.3 seconds                                    |
-| Paste turn, tokens the AI wrote          | 3,700 to 3,900                    | 183 to 460 (it no longer retypes the paste into a document) |
-| Recall turn, start to finish             | not recorded here                 | 4.3 to 6.6 seconds, one at 11.3                             |
-| Label job                                | none                              | ran 3 times, 3 seconds after the paste, $0.0003 in all      |
-| Cost for three attempts                  | $0.076                            | $0.128 plus $0.0015 for the judge                           |
+| What                                   | Before (12-15)     | Lean                | No-wait                |
+| -------------------------------------- | ------------------ | ------------------- | ---------------------- |
+| Recall table right at turns 7 and 11   | 5 of 6             | 6 of 6              | 6 of 6                 |
+| Look-ups of the paste (3 chats)        | could not          | 17                  | 0                      |
+| Average turn                           | 6.5 s              | 5.4 s               | **4.2 s**              |
+| Recall turns (7 and 11)                | 6.7 s avg, 8.9 max | 6.3 s avg, 11.3 max | **4.3 s avg, 5.3 max** |
+| Paste turn                             | 14 to 16 s         | 2.5 to 4.3 s        | 2.6 to 3.2 s           |
+| AI passes (33 turns)                   | 43                 | 50                  | 36                     |
+| Cost for three attempts                | $0.076             | $0.128              | $0.137                 |
+| Closing-line grade (judge), 3 attempts | 3 of 3             | 2 of 3              | 2 of 3                 |
 
-- **The run is marked failed (case 1 scored 2 of 4).** One judge call, attempt 1 turn 7, scored the closing lines 2 of 5: "Odalys Ferrant is named as the person who counted the blocks" was called missing. The reply's table names her under "Who counted the blocks" and the closing line says she "walked the length of the breakwater at low tide ... and marked 37 blocks as cracked". Every code check passed on all 33 turns. Read as a strict judge on the word "counted", not a recall miss, but it is not a pass until a run says so.
-- **It costs more, not less.** The spec expected two reads in this chat. The AI read the saved text on 5 or 6 of the 11 turns (the follow-up turns that write from the notes, 5, 6, 9 and 10, read it too), and each read is a second pass. About $0.043 a chat against $0.025. Build step 8 (load the text before the AI starts) is the fix to measure.
+- **No-wait is the fastest and makes no look-ups. It is not cheaper.** Each later message now carries the paste (about 1,050 tokens) to the AI. Fewer passes did not offset that. The tool picker never sees it, so it is paid once a message, not twice.
+- **Both runs are marked failed on one judge call each, and neither is a recall miss.** Lean: the grader wanted the word "counted" in the closing line. No-wait (attempt 2, turn 7): the closing line says Odalys counted the blocks "while" Corin read the tide gauge, which joins two events from different days. The table was right. The lean run wrote the same "while" sentence and passed. A writing slip of the model, unchanged by this work.
+- **Case 16 (attached ledger plus notes), lean, run `2026-12-16T15-47-37-462Z`, $0.086:** 2 of 3 right. The third read the right row (its own notes say "quantity 18") and put the date in the table: the row label "Lens prisms received" read as either. Renamed to "Number of lens prisms received". The file name reached the saved text as an attached file in all three.
+- On turns 5 and 9 the AI sometimes opened the project's Thinking log for context on the episode. That is the background note job, not the paste.
 
 **Left, in order:**
 
-1. Paid checks, each with DJ's OK: writer cases 14, 15, 16, then the other eight. The writer battery is now 12 cases, 52 turns, 17 judged.
-2. Build step 8 (load the text before the AI starts), measured before and after against the table above. It conflicts with case 14's "must call the read" check, so that check changes with it.
-3. DJ pastes something long into a real chat and asks about it 20 messages later.
+1. Cases 14 and 15 have never run (each with DJ's OK). Their "must look it up" checks now also accept "the paste rode the message whole", read from the turn's frozen input.
+2. DJ pastes something long into a real chat and asks about it 20 messages later.
 
 Plan and test cases on one page: https://claude.ai/artifact/FjF5QoKik7rkDVvW9RyfiY
 

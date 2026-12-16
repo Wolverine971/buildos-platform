@@ -168,7 +168,12 @@ function recallTurn(options: {
 				? toolRouteProblems(turn, { required: [READ_SAVED_TEXT] })
 				: [];
 			if (!options.attachedFileName) {
-				const reached = await savedTextReachedModelProblem(ctx, turn, 1, 'the pasted notes');
+				const reached = await savedTextReachedModelProblem(
+					ctx,
+					turn,
+					1,
+					'the pasted notes'
+				);
 				if (reached) route.push(reached);
 			}
 			if (options.attachedFileName) {
