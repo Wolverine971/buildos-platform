@@ -240,6 +240,44 @@ describe('Agentic Chat worker transport client', () => {
 		expect(workerAdmissionRequestSchema.parse(later).requestedSkillId).toBeNull();
 	});
 
+	it('sends the attached files only when the composer attached some', async () => {
+		const fetchImpl = vi.fn<typeof fetch>(async () =>
+			Response.json({ success: true, data: { outcome: 'newly_admitted' } }, { status: 202 })
+		);
+		const PDF_ID = 'd3000000-0000-4000-8000-000000000001';
+		const command: AgenticChatWorkerCommand = {
+			clientTurnId: request.clientTurnId,
+			streamRunId: request.streamRunId,
+			sessionId: null,
+			context: request.context as AgenticChatWorkerCommand['context'],
+			message: 'Compare the roster with the survey.',
+			attachments: [],
+			projectFocus: null,
+			voiceNoteGroupId: null,
+			preparedPromptKey: null
+		};
+		const files = [
+			{ name: 'crew-roster.csv', kind: 'document' as const },
+			{ name: 'breakwater-survey.pdf', kind: 'pdf' as const, assetId: PDF_ID }
+		];
+		await requestAgenticChatWorkerAdmission({
+			fetchImpl,
+			command: { ...command, attachedFiles: files }
+		});
+		await requestAgenticChatWorkerAdmission({
+			fetchImpl,
+			command: { ...command, attachedFiles: [] }
+		});
+		await requestAgenticChatWorkerAdmission({ fetchImpl, command });
+		const [withFiles, emptyList, without] = fetchImpl.mock.calls.map((call) =>
+			JSON.parse(String(call[1]?.body))
+		);
+		expect(withFiles.attachedFiles).toEqual(files);
+		expect(emptyList).not.toHaveProperty('attachedFiles');
+		expect(without).not.toHaveProperty('attachedFiles');
+		expect(workerAdmissionRequestSchema.parse(withFiles).attachedFiles).toEqual(files);
+	});
+
 	it('returns non-success admission responses without parsing them as authority', async () => {
 		const response = Response.json({ code: 'WORKER_CAPACITY_EXCEEDED' }, { status: 503 });
 		const result = await requestAgenticChatWorkerAdmission({

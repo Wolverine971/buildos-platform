@@ -47,7 +47,10 @@ const DOCUMENT_COMPACT_TARGET_CHARS =
 const DOCUMENT_READ_TOOL_NAMES: ReadonlySet<string> = new Set([
 	'get_onto_document_details',
 	'get_document_outline',
-	'read_document_section'
+	'read_document_section',
+	// A saved text of the chat (tasker 178) returns up to the same 12k per call, cut at line
+	// ends with an exact next_offset, so it gets the same room and the same exact re-cut.
+	'read_saved_text'
 ]);
 // The document tree is the one read that must arrive whole: a model that sees only the first
 // few branches plans a reorganization around a tree that does not exist (two production chats
@@ -393,8 +396,11 @@ function compactDirectToolPayload(toolName: string, payload: unknown): unknown {
 	if (normalizedToolName === 'get_document_outline') {
 		return compactDocumentOutlinePayload(payload);
 	}
-	if (normalizedToolName === 'read_document_section') {
-		return compactDocumentSectionReadPayload(payload);
+	if (
+		normalizedToolName === 'read_document_section' ||
+		normalizedToolName === 'read_saved_text'
+	) {
+		return compactDocumentSectionReadPayload(payload, normalizedToolName);
 	}
 	if (normalizedToolName === 'get_onto_project_details') {
 		return compactOntologyProjectDetailPayload(payload);
@@ -1015,14 +1021,26 @@ function compactDocumentOutlinePayload(payload: unknown): unknown {
  * The generic guard would shorten it with "..." and leave `next_offset`
  * pointing past text the model never saw.
  */
-function compactDocumentSectionReadPayload(payload: unknown): unknown {
+/**
+ * read_document_section and read_saved_text: a text slice with exact offsets. A slice that
+ * does not fit is re-cut at a line end and its next_offset reset, so "call again with offset
+ * N" continues exactly where this copy stopped. Never a trailing "...".
+ */
+function compactDocumentSectionReadPayload(payload: unknown, toolName: string): unknown {
 	if (
 		!payload ||
 		typeof payload !== 'object' ||
 		Array.isArray(payload) ||
 		typeof (payload as Record<string, unknown>).content !== 'string'
 	) {
-		return applyToolPayloadSizeGuard(payload, TOOL_COMPACT_TARGET_CHARS);
+		// A saved-text find result carries up to 5 passages of the user's text instead of
+		// content; it keeps the document room so no passage is cut with "...".
+		return applyToolPayloadSizeGuard(
+			payload,
+			toolName === 'read_saved_text'
+				? DOCUMENT_COMPACT_TARGET_CHARS
+				: TOOL_COMPACT_TARGET_CHARS
+		);
 	}
 	const record = payload as Record<string, unknown>;
 	if ((serializedLength(record) ?? Infinity) <= DOCUMENT_COMPACT_TARGET_CHARS) {
@@ -1060,7 +1078,7 @@ function compactDocumentSectionReadPayload(payload: unknown): unknown {
 	delete fitted.next_offset;
 	if (truncated) {
 		fitted.next_offset = end;
-		fitted.message = `Returned chars ${offset} to ${end} of ${total}. To read on, call read_document_section again with the same arguments and offset ${end}.`;
+		fitted.message = `Returned chars ${offset} to ${end} of ${total}. To read on, call ${toolName} again with the same arguments and offset ${end}.`;
 	}
 	return fitted;
 }

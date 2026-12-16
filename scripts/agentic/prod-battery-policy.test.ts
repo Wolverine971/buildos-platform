@@ -158,9 +158,11 @@ test('selects the Workspace chat battery and its cases; only Cedar case 10 needs
 	assert.equal(batteryNeedsCalendar('nested-project', null), false);
 	assert.equal(parseBatterySelection(['--battery=writer']), 'writer');
 	assert.deepEqual(parseCaseSelection(['--cases=9,2'], 'writer'), [2, 9]);
+	assert.deepEqual(parseCaseSelection(['--cases=16,1,14'], 'writer'), [1, 14, 16]);
+	// Cases 10 to 13 are pending, not runnable.
 	assert.throws(
 		() => parseCaseSelection(['--cases=10'], 'writer'),
-		/writer cases from: 1, 2, 3, 4, 5, 6, 7, 8, 9/
+		/writer cases from: 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16$/
 	);
 	assert.equal(batteryNeedsCalendar('writer', null), false);
 	for (const battery of ['cedar-house', 'workspace-chat', 'nested-project', 'writer'] as const)

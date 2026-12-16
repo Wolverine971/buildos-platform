@@ -259,8 +259,11 @@ function buildPreparedPromptHarnessSha(params: {
 	return sha256Text(
 		stableStringify({
 			// Version 5 keeps the latest long user source in compressed history.
-			// Reject prewarmed rows that silently dropped it.
-			historyProjectionVersion: 5,
+			// Version 6 (tasker 178) adds saved-text cards. A ready-made prompt built by
+			// older code carries no card and is never adopted. A chat with saved texts
+			// also mounts read_saved_text, so its tool list differs from a prompt built
+			// before its first saved text.
+			historyProjectionVersion: 6,
 			systemPrompt: canonicalEnvelope.systemPrompt,
 			tools: params.tools
 		})

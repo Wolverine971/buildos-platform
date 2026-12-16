@@ -336,7 +336,7 @@ function readArtifactToolDefinition(value: unknown): AgenticChatTurnProviderTool
 	}
 }
 
-function workerReadOpForToolName(toolName: string): string {
+export function workerReadOpForToolName(toolName: string): string {
 	const exceptions: Readonly<Record<string, string>> = {
 		search_all_projects: 'x.search.all_projects',
 		search_project: 'x.search.project',
@@ -361,6 +361,8 @@ function workerReadOpForToolName(toolName: string): string {
 		// Reach reads (2026-12-05): the same ops as the catalog's TOOL_OPERATIONS rows.
 		open_item: 'onto.item.get',
 		list_items: 'onto.item.list',
+		// Saved texts (tasker 178): a long paste of this chat; the catalog's op, never x.misc.
+		read_saved_text: 'chat.saved_text.read',
 		// Personal knowledge graph (tasker 160): its own op namespace, not onto.*.
 		search_knowledge: 'knowledge.search',
 		get_knowledge_entity: 'knowledge.get',

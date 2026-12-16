@@ -171,6 +171,11 @@ export interface TurnSpec {
 	 */
 	requestedSkillId?: string;
 	/**
+	 * Files the composer put into this message, sent as the request's `attachedFiles` the way
+	 * the product sends them (tasker 178). Omit for a typed or pasted message.
+	 */
+	attachedFiles?: Array<{ name: string; kind: 'document' | 'pdf'; assetId?: string }>;
+	/**
 	 * Start this turn in a brand-new chat session, dropping the threaded session id and
 	 * continuity context. Use for anything that must be proven to survive OUTSIDE the
 	 * conversation — durable project state rather than recall from history. Without this,

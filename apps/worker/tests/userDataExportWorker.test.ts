@@ -360,6 +360,8 @@ function fakeDb(
 		failUpload?: (path: string) => boolean;
 		afterUpload?: (path: string) => Promise<void>;
 		completionFault?: 'before' | 'after';
+		/** A read error for one table, such as a table the database does not have yet. */
+		tableError?: (table: string) => { code: string } | null;
 	} = {}
 ) {
 	const queried: Array<{ table: string; columns: string }> = [];
@@ -389,6 +391,8 @@ function fakeDb(
 			const orders: string[] = [];
 			const rows = () => tables[table] ?? [];
 			const run = () => {
+				const tableError = options.tableError?.(table);
+				if (tableError) return { data: null, error: tableError };
 				let result = rows().filter((row) => filters.every((filter) => filter(row)));
 				if (update) {
 					for (const row of result) Object.assign(row, update);
@@ -628,6 +632,99 @@ describe('user data export worker', () => {
 			}
 		]);
 		expect(tables.user_data_exports?.[0]?.status).toBe('ready');
+	});
+
+	it('puts the saved-text label and contains lines under the saved message only', async () => {
+		const chatPath = 'chats/2026-09-20-plan-the-baltimore-launch.md';
+		const run = async (savedTexts?: Row[]) => {
+			const tables = seed();
+			if (savedTexts) tables.chat_saved_texts = savedTexts;
+			const { db, uploads } = fakeDb(tables);
+			await processUserDataExportJob(job(), { db });
+			return unzipAll(uploads).get(chatPath) ?? '';
+		};
+
+		// A chat with no saved text is exported exactly as before.
+		const plain = await run();
+		expect(plain).toContain('Plan it.');
+		expect(plain).not.toContain('Saved for this chat');
+		expect(await run([])).toBe(plain);
+
+		const labelled = await run([
+			{
+				id: 'st1',
+				user_id: USER,
+				session_id: 's1',
+				message_id: 'm1',
+				label: 'Venue shortlist for the launch',
+				contains: 'Three halls with prices, capacities and open dates.',
+				created_at: '2026-09-20T10:00:00Z'
+			},
+			{
+				id: 'st2',
+				user_id: OTHER,
+				session_id: 's-other',
+				message_id: 'm3',
+				label: `${SECRET}_other_label`,
+				contains: null,
+				created_at: '2026-09-20T10:00:00Z'
+			}
+		]);
+		expect(labelled).toContain(
+			'Plan it.\n\n> Saved for this chat: Venue shortlist for the launch\n>\n> Contains: Three halls with prices, capacities and open dates.\n'
+		);
+		// The lines sit under the user's message, before the BuildOS reply.
+		expect(labelled.indexOf('Saved for this chat')).toBeLessThan(
+			labelled.indexOf('**BuildOS**')
+		);
+		expect(labelled).not.toContain(SECRET);
+		expect(labelled.replace(/> .*\n>\n> .*\n\n/, '')).toBe(plain);
+
+		const pending = await run([
+			{
+				id: 'st1',
+				user_id: USER,
+				session_id: 's1',
+				message_id: 'm1',
+				label: null,
+				contains: null,
+				created_at: '2026-09-20T10:00:00Z'
+			}
+		]);
+		expect(pending).toContain('Plan it.\n\n> Saved for this chat\n');
+		expect(pending).not.toContain('Contains:');
+	});
+
+	it('exports chats without saved-text lines while the saved-text table does not exist yet', async () => {
+		const chatPath = 'chats/2026-09-20-plan-the-baltimore-launch.md';
+		const plain = unzipAll(
+			await (async () => {
+				const { db, uploads } = fakeDb(seed());
+				await processUserDataExportJob(job(), { db });
+				return uploads;
+			})()
+		).get(chatPath);
+		for (const code of ['42P01', 'PGRST205']) {
+			const tables = seed();
+			const { db, uploads } = fakeDb(tables, {
+				tableError: (table) => (table === 'chat_saved_texts' ? { code } : null)
+			});
+			const result = await processUserDataExportJob(job(), { db });
+			expect(result, code).toMatchObject({ success: true });
+			expect(unzipAll(uploads).get(chatPath), code).toBe(plain);
+			expect(tables.user_data_exports?.[0]?.status, code).toBe('ready');
+		}
+	});
+
+	it('still fails the export on any other saved-text read error', async () => {
+		const tables = seed();
+		const { db, uploads } = fakeDb(tables, {
+			tableError: (table) => (table === 'chat_saved_texts' ? { code: '57014' } : null)
+		});
+		await processUserDataExportJob(job(), { db }).catch(() => undefined);
+		expect(tables.user_data_exports?.[0]?.status).not.toBe('ready');
+		expect(tables.user_data_exports?.[0]?.error_code).toBe('load_chats_failed');
+		expect(uploads.size).toBe(0);
 	});
 
 	it("never copies a Storage object a voice note row points at outside the user's folder", async () => {

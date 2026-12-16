@@ -478,10 +478,31 @@ const FENCE_LANGUAGE: Record<ChatDocumentKind, string> = {
 	json: 'json'
 };
 
+/**
+ * How every attached-file label line starts (spreadsheets, Word, text, and PDFs). The chat
+ * reads it back to cut a long message into parts at file boundaries (tasker 178), so it is
+ * defined once here.
+ */
+export const CHAT_ATTACHED_FILE_LABEL_PREFIX = 'Attached file: ';
+
+/** The line that starts each PDF page's text inside an attached PDF block. */
+export function formatChatPdfPageMark(pageNumber: number): string {
+	return `[Page ${pageNumber}]`;
+}
+
+/**
+ * Reads back a whole line written by `formatChatPdfPageMark`. A format BuildOS writes
+ * itself, never free text. Returns the page number, or null.
+ */
+export function parseChatPdfPageMark(line: string): number | null {
+	const match = /^\[Page (\d{1,5})\]$/.exec(line);
+	return match ? Number(match[1]) : null;
+}
+
 /** The block that goes into the message: a one-line label, then the content, fenced. */
 export function formatChatDocumentBlock(document: ChatDocument): string {
 	// A longer fence when the content itself contains one.
 	const fence = document.text.includes('```') ? '~~~~' : '```';
-	const label = `Attached file: ${document.fileName} (${document.summary}${document.truncated ? ', shortened to fit' : ''})`;
+	const label = `${CHAT_ATTACHED_FILE_LABEL_PREFIX}${document.fileName} (${document.summary}${document.truncated ? ', shortened to fit' : ''})`;
 	return `${label}\n${fence}${FENCE_LANGUAGE[document.kind]}\n${document.text}\n${fence}`;
 }

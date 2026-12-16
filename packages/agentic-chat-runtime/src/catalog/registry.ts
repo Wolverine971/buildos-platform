@@ -106,6 +106,9 @@ export const TOOL_OPERATIONS: Readonly<Record<string, ToolOperation>> = Object.f
 	// ops are not on the outside connector's allowlist and have no external op handler.
 	open_item: { op: 'onto.item.get', kind: 'read' },
 	list_items: { op: 'onto.item.list', kind: 'read' },
+	// Saved texts (2026-12-15, tasker 178): read back a long paste of this chat. Chat only:
+	// not on the outside connector's allowlist, no external op handler.
+	read_saved_text: { op: 'chat.saved_text.read', kind: 'read' },
 	// --- Ontology writes ---
 	create_onto_task: { op: 'onto.task.create', kind: 'write' },
 	create_onto_goal: { op: 'onto.goal.create', kind: 'write' },

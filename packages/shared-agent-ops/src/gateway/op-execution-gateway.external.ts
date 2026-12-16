@@ -275,7 +275,10 @@ const EXTERNAL_DESCRIPTION_REWRITES: Array<[string, string]> = [
 		'A body up to 6000 chars comes back whole in content; use it directly, with no outline or section read. A longer body returns content_preview, next_offset and its sections; read the rest in one read_document_section call with the anchors you need, or that offset.',
 		'The body comes back in content, up to 20000 characters by default; content_truncated is true when it was cut. Pass max_chars (up to 50000) to read a longer document.'
 	],
-	['\nThe initial context shows abbreviated linked entities. Use this tool to get full details.', ''],
+	[
+		'\nThe initial context shows abbreviated linked entities. Use this tool to get full details.',
+		''
+	],
 	[' (images attached in a project chat are already stored)', ''],
 	[
 		' (for 3 or more, or a new folder, use propose_document_tree; to move a document to a DIFFERENT project, use propose_move_to_project)',
@@ -299,7 +302,9 @@ export const CHAT_ONLY_TOOL_NAMES = [
 	'read_document_section',
 	'get_document_outline',
 	'propose_document_tree',
-	'propose_move_to_project'
+	'propose_move_to_project',
+	// Tasker 178: a long paste of one chat, read back inside that chat only.
+	'read_saved_text'
 ] as const;
 
 function forExternalCallers(description: string): string {

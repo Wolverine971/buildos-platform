@@ -1,9 +1,16 @@
 // apps/web/src/lib/components/agent/AgentMessageList.test.ts
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import AgentMessageList from './AgentMessageList.svelte';
 import type { UIMessage } from './agent-chat.types';
+import {
+	findSavedTextForMessage,
+	type ChatSavedTextDestination,
+	type ChatSavedTextEntry,
+	type ChatSavedTextSaveState,
+	type ChatSavedTextsView
+} from './chat-saved-texts';
 
 const at = new Date('2026-09-22T12:00:00Z');
 
@@ -201,6 +208,257 @@ describe('AgentMessageList', () => {
 			]);
 		}
 	);
+
+	describe('Saved for this chat (long messages the chat keeps readable)', () => {
+		// Fictional notes, long enough to be kept.
+		const longNotes = 'Harbor survey notes: tide gauge readings and buoy counts. '.repeat(30);
+		const NOTE =
+			'BuildOS keeps this text so it can look things up later in this chat. It is not in your project, and it goes away when you delete the chat.';
+
+		function entry(overrides: Partial<ChatSavedTextEntry> = {}): ChatSavedTextEntry {
+			return {
+				id: 'st-1',
+				message_id: 'db-long',
+				client_turn_id: null,
+				ordinal: 1,
+				label: null,
+				label_status: 'pending',
+				source_kind: 'pasted_text',
+				file_names: [],
+				saved_document_id: null,
+				...overrides
+			};
+		}
+
+		const HARBOR_PROJECT: ChatSavedTextDestination = {
+			kind: 'project',
+			project_id: 'p-1',
+			name: 'Harbor study',
+			shared: false
+		};
+		const WORKSPACE: ChatSavedTextDestination = {
+			kind: 'workspace',
+			project_id: null,
+			name: 'Workspace',
+			shared: false
+		};
+
+		function view(
+			entries: ChatSavedTextEntry[],
+			options: {
+				destination?: ChatSavedTextDestination | null;
+				state?: ChatSavedTextSaveState;
+				save?: (id: string) => Promise<void>;
+			} = {}
+		): ChatSavedTextsView {
+			return {
+				forMessage: (message) => findSavedTextForMessage(entries, message),
+				destination:
+					'destination' in options ? (options.destination ?? null) : HARBOR_PROJECT,
+				saveState: () => options.state ?? { status: 'idle' },
+				saveToProject: options.save ?? vi.fn(async () => {})
+			};
+		}
+
+		const restoredLong: UIMessage = {
+			id: 'db-long',
+			type: 'user',
+			content: longNotes,
+			timestamp: at
+		};
+		const shortQuestion: UIMessage = {
+			id: 'db-short',
+			type: 'user',
+			content: 'What was the buoy count?',
+			timestamp: at
+		};
+
+		function renderWith(
+			savedTexts: ChatSavedTextsView,
+			messages = [restoredLong, shortQuestion]
+		) {
+			return render(AgentMessageList, { ...baseProps(messages), savedTexts });
+		}
+
+		it('shows the line under a message that has a saved text, and not under one without', () => {
+			renderWith(view([entry()]));
+			const lines = screen.getAllByTestId('saved-text-line');
+			expect(lines).toHaveLength(1);
+			const [longRow, shortRow] = screen
+				.getAllByTestId('agent-chat-user-message')
+				.map((bubble) => bubble.parentElement);
+			expect(longRow?.contains(lines[0]!)).toBe(true);
+			expect(shortRow?.querySelector('[data-testid="saved-text-line"]')).toBeNull();
+			expect(lines[0]!.textContent?.trim()).toBe('Saved for this chat');
+		});
+
+		it('shows the label once it lands', () => {
+			renderWith(view([entry({ label: 'Harbor survey notes', label_status: 'labelled' })]));
+			expect(
+				screen.getByRole('button', { name: 'Saved for this chat: Harbor survey notes' })
+			).toBeInTheDocument();
+		});
+
+		it('shows the file name for an attached file with no label yet', () => {
+			renderWith(view([entry({ source_kind: 'attached_file', file_names: ['tides.csv'] })]));
+			expect(
+				screen.getByRole('button', { name: 'Saved for this chat: tides.csv' })
+			).toBeInTheDocument();
+		});
+
+		it('finds the live bubble by its turn id, and a restored one by its message id', () => {
+			const live: UIMessage = {
+				id: 'client-made-id',
+				type: 'user',
+				content: longNotes,
+				timestamp: at,
+				delivery: 'sent',
+				metadata: { client_turn_id: 'turn-77' }
+			};
+			renderWith(
+				view([
+					entry({ id: 'st-1', message_id: 'db-long', label: 'Restored notes' }),
+					entry({
+						id: 'st-2',
+						ordinal: 2,
+						message_id: 'stored-id-not-on-screen',
+						client_turn_id: 'turn-77',
+						label: 'Live notes'
+					})
+				]),
+				[restoredLong, live]
+			);
+			expect(screen.getByRole('button', { name: /Restored notes/ })).toBeInTheDocument();
+			expect(screen.getByRole('button', { name: /Live notes/ })).toBeInTheDocument();
+		});
+
+		it('opens the note in place with the two sentences and the Save to project button', async () => {
+			renderWith(view([entry({ label: 'Harbor survey notes' })]));
+			const line = screen.getByRole('button', { name: /Saved for this chat/ });
+			expect(line).toHaveAttribute('aria-expanded', 'false');
+			// Points at the note only while the note is there.
+			expect(line).not.toHaveAttribute('aria-controls');
+			expect(screen.queryByText(NOTE)).toBeNull();
+			await fireEvent.click(line);
+			expect(line).toHaveAttribute('aria-expanded', 'true');
+			const noteId = line.getAttribute('aria-controls');
+			expect(noteId && document.getElementById(noteId)?.textContent).toContain(NOTE);
+			expect(screen.getByText(NOTE)).toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Save to project' })).toBeEnabled();
+			expect(screen.queryByText('People on this project will be able to see it.')).toBeNull();
+		});
+
+		it('says teammates will see it when the chat project is shared', async () => {
+			renderWith(
+				view([entry()], {
+					destination: {
+						kind: 'project',
+						project_id: 'p-1',
+						name: 'Harbor study',
+						shared: true
+					}
+				})
+			);
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			expect(
+				screen.getByText('People on this project will be able to see it.')
+			).toBeInTheDocument();
+		});
+
+		it('sends the tap to save, and shows saving, saved and failed states', async () => {
+			const save = vi.fn(async () => {});
+			const { unmount } = renderWith(view([entry()], { save }));
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Save to project' }));
+			expect(save).toHaveBeenCalledWith('st-1');
+			unmount();
+
+			const saving = renderWith(view([entry()], { state: { status: 'saving' } }));
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			expect(screen.getByRole('button', { name: 'Save to project' })).toBeDisabled();
+			saving.unmount();
+
+			const saved = renderWith(
+				view([entry()], { state: { status: 'saved', documentId: 'doc-9' } })
+			);
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			expect(screen.getByText('Saved to Harbor study')).toBeInTheDocument();
+			expect(screen.queryByRole('button', { name: 'Save to project' })).toBeNull();
+			expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute(
+				'href',
+				'/?open=document:doc-9'
+			);
+			saved.unmount();
+
+			renderWith(view([entry()], { state: { status: 'failed' } }));
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			expect(screen.getByRole('alert').textContent).toBe(
+				'It could not be saved, so please try again.'
+			);
+			expect(screen.getByRole('button', { name: 'Save to project' })).toBeEnabled();
+		});
+
+		it('names the Workspace when the copy goes there, before and after the tap', async () => {
+			const before = renderWith(view([entry()], { destination: WORKSPACE }));
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			expect(screen.getByRole('button', { name: 'Save to Workspace' })).toBeEnabled();
+			expect(screen.queryByRole('button', { name: 'Save to project' })).toBeNull();
+			before.unmount();
+
+			renderWith(
+				view([entry()], {
+					destination: WORKSPACE,
+					state: { status: 'saved', documentId: 'doc-5' }
+				})
+			);
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			expect(screen.getByText('Saved to your Workspace')).toBeInTheDocument();
+		});
+
+		it('offers no save button until it knows where the copy would go', async () => {
+			renderWith(view([entry()], { destination: null }));
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			expect(screen.getByText(NOTE)).toBeInTheDocument();
+			expect(screen.queryByRole('button', { name: /^Save to/ })).toBeNull();
+		});
+
+		it('tells the person when the copy has no first version in history', async () => {
+			renderWith(
+				view([entry()], {
+					state: {
+						status: 'saved',
+						documentId: 'doc-6',
+						warning:
+							'The document was created, but its first version could not be recorded in history.'
+					}
+				})
+			);
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			expect(screen.getByRole('status').textContent).toBe(
+				'The document was created, but its first version could not be recorded in history.'
+			);
+		});
+
+		it('shows a copy made earlier as saved, from the row itself', async () => {
+			renderWith(view([entry({ saved_document_id: 'doc-4' })]));
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute(
+				'href',
+				'/?open=document:doc-4'
+			);
+		});
+
+		it('never shows the short name, the tool name, or an id', async () => {
+			const { container } = renderWith(
+				view([entry({ label: 'Harbor survey notes', saved_document_id: null })])
+			);
+			await fireEvent.click(screen.getByRole('button', { name: /Saved for this chat/ }));
+			const text = container.textContent ?? '';
+			expect(text).not.toMatch(/\bS1\b/);
+			expect(text).not.toContain('read_saved_text');
+			expect(text).not.toContain('st-1');
+		});
+	});
 
 	it('exposes scrollToLatest for the modal', () => {
 		const { component } = render(

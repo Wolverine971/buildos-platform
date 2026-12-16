@@ -642,7 +642,12 @@ function formatRestoredToolActivity(
 	const targetParts = target
 		? { target, ...(isQueryTargetTool(source.toolName) ? { quoted: true } : {}) }
 		: {};
-	const targetSuffix = target ? `: "${target}"` : '';
+	// A saved text's label reads as a name, so it is shown without quotes (tasker 178).
+	const targetSuffix = !target
+		? ''
+		: source.toolName === 'read_saved_text'
+			? `: ${target}`
+			: `: "${target}"`;
 	if (
 		source.success &&
 		(source.requiresUserAction === true || toolResultAwaitsUser(resultRecord))

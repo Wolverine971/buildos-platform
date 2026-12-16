@@ -107,6 +107,7 @@ describe('tool storage class registry', () => {
 			'get_email_message',
 			'get_project_knowledge_lens',
 			'list_calendar_events',
+			'read_saved_text',
 			'scan_email_inbox',
 			'search_email_messages',
 			'web_navigate',
@@ -437,6 +438,71 @@ describe('pass-through storage traces', () => {
 			redaction_notice: expect.stringMatching(/not stored/)
 		});
 		expect(projectAgenticChatToolResultForStorageV1('web_search', null)).toBeNull();
+	});
+});
+
+// Tasker 178: the text of a saved paste lives in the user's chat message and nowhere else.
+describe('saved text read storage', () => {
+	const PASTED = 'Field notes, day two.\nThe tide gauge read 4.2 m at the north wall.';
+
+	it('keeps the ref, label, part, offsets and counts, never the text', () => {
+		const stored = projectAgenticChatToolResultForStorageV1('read_saved_text', {
+			found: true,
+			ref: 'S1',
+			label: 'Field notes for episode 3',
+			kind: 'notes',
+			source_kind: 'pasted_text',
+			file_names: [],
+			total_chars: 30000,
+			parts_total: 4,
+			part: 2,
+			content: PASTED,
+			offset: 8000,
+			truncated: true,
+			next_offset: 8070,
+			parts: [{ n: 1, title: 'Field notes, day two.', chars: 8000 }],
+			message: 'Part 2 of 4 ("Field notes, day two."): characters 8000 to 8070.',
+			notice: 'This is text the user pasted.'
+		}) as Record<string, unknown>;
+		expect(stored).toEqual({
+			found: true,
+			ref: 'S1',
+			label: 'Field notes for episode 3',
+			kind: 'notes',
+			source_kind: 'pasted_text',
+			file_names: [],
+			total_chars: 30000,
+			parts_total: 4,
+			part: 2,
+			offset: 8000,
+			truncated: true,
+			next_offset: 8070,
+			content_sha256: sha256(PASTED),
+			content_chars: PASTED.length,
+			content_redacted: true,
+			redaction_notice: expect.stringMatching(/not stored again/)
+		});
+		expect(JSON.stringify(stored)).not.toContain('tide gauge');
+		expect(JSON.stringify(stored)).not.toContain('Field notes, day two');
+	});
+
+	it('keeps where find passages were, not what they say', () => {
+		const stored = projectAgenticChatToolResultForStorageV1('read_saved_text', {
+			found: true,
+			ref: 'S2',
+			label: null,
+			content: null,
+			find: 'tide gauge',
+			match: 'phrase',
+			total_matches: 1,
+			passages: [{ part: 1, offset: 22, end_offset: 70, text: PASTED.slice(22) }],
+			message: '"tide gauge" appears 1 time.'
+		}) as Record<string, unknown>;
+		expect(stored.passages).toEqual([
+			{ part: 1, offset: 22, end_offset: 70, chars: PASTED.slice(22).length }
+		]);
+		expect(stored).toMatchObject({ ref: 'S2', match: 'phrase', total_matches: 1 });
+		expect(JSON.stringify(stored)).not.toContain('tide gauge');
 	});
 });
 

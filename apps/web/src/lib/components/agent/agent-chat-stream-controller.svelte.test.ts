@@ -16,6 +16,10 @@ import {
 	type StreamControllerPrewarmDeps,
 	type StreamControllerVoiceDeps
 } from './agent-chat-stream-controller.svelte';
+import {
+	createComposerAttachedFiles,
+	type ComposerAttachedFiles
+} from '$lib/services/agentic-chat-v2/saved-texts/attached-files';
 
 const TRANSPORT_URL = '/api/agent/v2/transport';
 const TURNS_URL = '/api/agent/v2/turns';
@@ -107,6 +111,7 @@ function createHarness(
 		waitForPreparedPrompt?: StreamControllerPrewarmDeps['waitForPreparedPrompt'];
 		voiceNoteGroupId?: string | null;
 		activeRestoredTurnRunId?: string | null;
+		attachedFiles?: ComposerAttachedFiles;
 	} = {}
 ) {
 	let inputValue = overrides.inputValue ?? 'hello';
@@ -271,7 +276,8 @@ function createHarness(
 		requestWorkerReconciliation,
 		fetchImpl,
 		logError: vi.fn(),
-		logDebug: vi.fn()
+		logDebug: vi.fn(),
+		...(overrides.attachedFiles ? { attachedFiles: overrides.attachedFiles } : {})
 	};
 
 	controller = createAgentChatStreamController(deps);
@@ -996,6 +1002,107 @@ describe('AgentChatStreamController', () => {
 		// UPGRADE_REQUIRED is not a known not-admitted code, so the bubble stays.
 		expect(h.messages).toHaveLength(1);
 		expect(h.inputValue).toBe('');
+	});
+
+	describe('files the composer attached', () => {
+		const SURVEY_ID = 'd8100000-0000-4000-8000-000000000001';
+		const rosterBlock =
+			'Attached file: crew-roster.csv (2 rows)\n```csv\nrow 1,Ada Fenwick\n```';
+		const surveyBlock = `Attached file: breakwater-survey.pdf (PDF, 3 pages, saved to this project's files, file id ${SURVEY_ID}).`;
+
+		function attachBoth() {
+			const files = createComposerAttachedFiles();
+			files.add({ name: 'crew-roster.csv', kind: 'document' }, rosterBlock);
+			files.add(
+				{ name: 'breakwater-survey.pdf', kind: 'pdf', assetId: SURVEY_ID },
+				surveyBlock
+			);
+			return files;
+		}
+
+		it('sends only the files whose block is still in the message, then forgets them', async () => {
+			const files = attachBoth();
+			// The person deleted the roster block before sending.
+			const h = createHarness({
+				inputValue: `Check the survey.\n\n${surveyBlock}\n\n`,
+				attachedFiles: files
+			});
+			await h.controller.sendMessage();
+			expect(parseBody(h.admissionCalls[0]!).attachedFiles).toEqual([
+				{ name: 'breakwater-survey.pdf', kind: 'pdf', assetId: SURVEY_ID }
+			]);
+			expect(h.inputValue).toBe('');
+			expect(files.forMessage(`${rosterBlock}\n${surveyBlock}`)).toEqual([]);
+		});
+
+		it('sends no list when no attached block is left', async () => {
+			const h = createHarness({
+				inputValue: 'Just a question.',
+				attachedFiles: attachBoth()
+			});
+			await h.controller.sendMessage();
+			expect(parseBody(h.admissionCalls[0]!)).not.toHaveProperty('attachedFiles');
+		});
+
+		it('puts the files back with the draft when the turn was never admitted', async () => {
+			const files = attachBoth();
+			const draft = `${rosterBlock}\n\n${surveyBlock}`;
+			const h = createHarness({
+				inputValue: draft,
+				attachedFiles: files,
+				admissionFetchImpl: vi.fn(async () =>
+					Response.json(
+						{ success: false, error: 'invalid', code: 'INVALID_WORKER_COMMAND' },
+						{ status: 422 }
+					)
+				) as unknown as typeof fetch
+			});
+			await h.controller.sendMessage();
+			expect(h.inputValue).toBe(draft);
+			expect(files.forMessage(draft).map((file) => file.name)).toEqual([
+				'crew-roster.csv',
+				'breakwater-survey.pdf'
+			]);
+		});
+
+		it('carries the files of a follow-up queued mid-response', async () => {
+			let resolveAdmission!: (response: Response) => void;
+			let admissions = 0;
+			const files = createComposerAttachedFiles();
+			const h = createHarness({
+				attachedFiles: files,
+				admissionFetchImpl: vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+					admissions += 1;
+					if (admissions > 1)
+						return Promise.resolve(
+							admittedResponse(JSON.parse(String(init?.body)), {
+								turnRunId: 'd4000000-0000-4000-8000-000000000002'
+							})
+						);
+					return new Promise<Response>((resolve) => {
+						resolveAdmission = resolve;
+					});
+				}) as typeof fetch
+			});
+			const send = h.controller.sendMessage();
+			await vi.waitFor(() => expect(h.admissionCalls).toHaveLength(1));
+			files.add({ name: 'crew-roster.csv', kind: 'document' }, rosterBlock);
+			h.inputValue = `Add this too.\n\n${rosterBlock}`;
+			await h.controller.sendMessage();
+			expect(h.inputValue).toBe('');
+			expect(files.forMessage(rosterBlock)).toEqual([]);
+			resolveAdmission(admittedResponse(parseBody(h.admissionCalls[0]!)));
+			await send;
+			expect(parseBody(h.admissionCalls[0]!)).not.toHaveProperty('attachedFiles');
+			const activeHandle = h.controller.activeTurnHandle;
+			if (!activeHandle || activeHandle.executionMode !== 'worker_realtime')
+				throw new Error('Expected an admitted worker turn');
+			h.controller.finishWorkerTurn(activeHandle, 'completed');
+			await h.controller.flushQueuedMessage();
+			expect(parseBody(h.admissionCalls[1]!).attachedFiles).toEqual([
+				{ name: 'crew-roster.csv', kind: 'document' }
+			]);
+		});
 	});
 
 	it('queues a follow-up typed while admission is pending and sends it after the turn', async () => {

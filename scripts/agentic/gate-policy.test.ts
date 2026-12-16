@@ -82,9 +82,9 @@ test('scores the Workspace chat battery on its own seven cases with no Cedar lat
 		)
 	);
 });
-test('scores the writer battery on its nine cases, counting every turn of a multi-turn case', () => {
-	// Case 1 is eleven turns in one chat; cases 2, 5 and 8 are two.
-	const turnCounts: Record<number, number> = { 1: 11, 2: 2, 5: 2, 8: 2 };
+test('scores the writer battery on its twelve cases, counting every turn of a multi-turn case', () => {
+	// Cases 1, 14 and 15 are eleven turns in one chat; 16 is eight; 2, 5 and 8 are two.
+	const turnCounts: Record<number, number> = { 1: 11, 2: 2, 5: 2, 8: 2, 14: 11, 15: 11, 16: 8 };
 	const c = card();
 	c.battery = 'writer';
 	c.cases = WRITER_CASES.map((n) => ({
@@ -105,7 +105,7 @@ test('scores the writer battery on its nine cases, counting every turn of a mult
 			}))
 		)
 	);
-	assert.equal(c.turns.length, 66);
+	assert.equal(c.turns.length, 156);
 	assert.deepEqual(evaluateGateScorecard(c, 3, 'writer'), []);
 	// The last recall turn of one repetition never ran: that repetition is incomplete.
 	c.turns.splice(10, 1);
@@ -115,7 +115,7 @@ test('scores the writer battery on its nine cases, counting every turn of a mult
 	c.cases.pop();
 	assert.ok(
 		evaluateGateScorecard(c, 3, 'writer').includes(
-			'The complete 9-case writer battery did not run'
+			'The complete 12-case writer battery did not run'
 		)
 	);
 });

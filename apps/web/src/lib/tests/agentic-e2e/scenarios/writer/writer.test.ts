@@ -7,7 +7,19 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { CHAT_TOOL_DEFINITIONS, TOOL_OPERATIONS } from '@buildos/agentic-chat-runtime/catalog';
 import { resolveUserLaunchSkillPreload } from '$lib/services/agentic-chat/tools/domains/skill-gate-preload';
+import { CHAT_DOCUMENT_MAX_CHARS, readChatDocument } from '$lib/utils/chat-document-text';
+import {
+	DOCUMENT_WRITE_TOOL_NAMES,
+	documentStampProblems,
+	documentWriteToolCalls,
+	mutatingToolCalls,
+	readWriteRouteTools,
+	stampAuthoredDocuments,
+	toolRouteProblems,
+	writeRouteToolsFromUsageRows
+} from '../../harness/assertions';
 import type { ScenarioContext, SeedResult, TurnResult } from '../../harness/types';
 import { selectBattery } from '../../harness/battery';
 import {
@@ -25,9 +37,66 @@ import {
 	CASE_01_LATER_FOLLOW_UPS,
 	CASE_01_LATER_RECALL_MESSAGE,
 	CASE_01_PASTE_MESSAGE,
+	CASE_01_RECALL_CLOSING_JUDGE,
 	CASE_01_RECALL_MESSAGE,
 	recallProblems
 } from './case-01-long-paste-recall.scenario';
+import {
+	CASE_14_DENIED_READS,
+	CASE_14_NO_SAVE_LINE,
+	CASE_14_PASTE_MESSAGE,
+	READ_SAVED_TEXT,
+	streamedDocumentWriteProblems
+} from './case-14-long-paste-recall-nothing-saved.scenario';
+import { sceneFormatProblems } from './case-15-pasted-rules-still-apply.scenario';
+import { collectedRouteProblems, recordRouteProblems } from './route-notes';
+import {
+	CASE_16_ATTACHED_FILES,
+	CASE_16_FILE_RECALL_MESSAGE,
+	CASE_16_FOLLOW_UPS,
+	CASE_16_NOTES_RECALL_MESSAGE,
+	attachedFileRowProblem
+} from './case-16-attached-file-and-notes.scenario';
+import {
+	CASE_15_FIRST_SCENE_ASK,
+	CASE_15_FIRST_SCENE_MESSAGE,
+	CASE_15_FOLLOW_UPS,
+	CASE_15_LATER_FOLLOW_UPS,
+	CASE_15_PASTE_MESSAGE,
+	CASE_15_SECOND_SCENE_ASK,
+	CASE_15_SECOND_SCENE_MESSAGE,
+	CASE_16_FILE_MESSAGE,
+	CASE_16_NOTES_MESSAGE,
+	FILE_RECALL_TABLE,
+	LEDGER_BLOCK,
+	LEDGER_CSV,
+	LEDGER_DOCUMENT,
+	LEDGER_FACT_ROWS,
+	LEDGER_FILE_NAME,
+	LEDGER_KEEPERS,
+	LEDGER_ROWS,
+	LEDGER_ROW_COUNT,
+	LIGHT_NOTES,
+	NOTES_AUTOMATED_SENTENCE,
+	NOTES_LAST_KEEPER,
+	NOTES_LAST_KEEPER_SENTENCE,
+	NOTES_RECALL_TABLE,
+	NOTES_STEPS_SENTENCE,
+	RULE_KEEPER,
+	RULE_NARRATOR,
+	RULE_NUMBERS,
+	RULE_SLUG,
+	SCENE_WORD_LIMIT,
+	SERIAL_RULES,
+	SERIAL_RULE_LINES,
+	buildLedgerRows,
+	ledgerLine
+} from './fixture-saved-text';
+import {
+	ASKS_TO_PASTE_AGAIN_RULE,
+	buildSavedTextRecallChecklist,
+	buildSerialRulesChecklist
+} from './rubrics-saved-text';
 import {
 	CASE_02_FIRST_MESSAGE,
 	CASE_02_SECOND_MESSAGE
@@ -146,7 +215,10 @@ const EXPECTED: Array<[number, string, 'global' | 'project' | 'project_create', 
 	[6, 'writer-06-product-facts', 'global', 1, 1],
 	[7, 'writer-07-existing-project', 'project_create', 1, 1],
 	[8, 'writer-08-skill-stays-on', 'project', 2, 2],
-	[9, 'writer-09-skill-new-project-launch', 'project_create', 1, 1]
+	[9, 'writer-09-skill-new-project-launch', 'project_create', 1, 1],
+	[14, 'writer-14-long-paste-recall-nothing-saved', 'project', 11, 1],
+	[15, 'writer-15-pasted-rules-still-apply', 'project', 11, 2],
+	[16, 'writer-16-attached-file-and-notes', 'project', 8, 2]
 ];
 
 const byCase = (number: number) => BATTERY.find((scenario) => scenario.batteryCase === number)!;
@@ -162,7 +234,7 @@ const ALL_SENT_TEXT = [
 ];
 
 describe('writer battery registration', () => {
-	it('registers the nine cases in order, with the ids the prod battery maps', () => {
+	it('registers the twelve cases in order, with the ids the prod battery maps', () => {
 		expect(BATTERY.map((scenario) => [scenario.batteryCase, scenario.id])).toEqual(
 			EXPECTED.map(([number, id]) => [number, id])
 		);
@@ -205,13 +277,13 @@ describe('writer battery registration', () => {
 	});
 
 	it('counts the turns and judged turns the cost estimate is built on', () => {
-		expect(BATTERY.reduce((sum, scenario) => sum + scenario.turns.length, 0)).toBe(22);
+		expect(BATTERY.reduce((sum, scenario) => sum + scenario.turns.length, 0)).toBe(52);
 		expect(
 			BATTERY.reduce(
 				(sum, scenario) => sum + scenario.turns.filter((turn) => turn.judge).length,
 				0
 			)
-		).toBe(12);
+		).toBe(17);
 	});
 
 	it('declares write tools only on the cases that save, and cleanup where the chat may make a project', () => {
@@ -232,12 +304,12 @@ describe('writer battery registration', () => {
 			BATTERY.filter((scenario) => scenario.continueAfterJudgeFailure === true).map(
 				(scenario) => scenario.batteryCase
 			)
-		).toEqual([1, 2, 5, 8]);
+		).toEqual([1, 2, 5, 8, 14, 15, 16]);
 		expect(
 			BATTERY.filter((scenario) => scenario.turns.length > 1).map(
 				(scenario) => scenario.batteryCase
 			)
-		).toEqual([1, 2, 5, 8]);
+		).toEqual([1, 2, 5, 8, 14, 15, 16]);
 		// Opt-in: Cedar House and the other batteries still stop a case at its first failure.
 		expect(
 			scenarioCatalog.filter(
@@ -252,6 +324,10 @@ describe('writer battery registration', () => {
 		expect(byCase(1).timeoutMs).toBeGreaterThanOrEqual(11 * 150_000);
 		for (const number of [2, 5, 8])
 			expect(byCase(number).timeoutMs).toBeGreaterThanOrEqual(600_000);
+		for (const number of [14, 15, 16])
+			expect(byCase(number).timeoutMs).toBeGreaterThanOrEqual(
+				byCase(number).turns.length * 150_000
+			);
 	});
 
 	it('names the launched skill as a field on the first turn only, never in the message', () => {
@@ -1356,5 +1432,532 @@ describe('writer judge inputs for the turns the first live trial misjudged', () 
 			expect(result.reasoning).toContain('S1 changed');
 			expect(result.reasoning).toContain('X1 broken');
 		});
+	});
+});
+
+// --- Tasker 178: a long paste or an attached file stays readable for the whole chat ---------
+//
+// Cases 14, 15 and 16 fail on today's product by design: they need `read_saved_text`,
+// which the chat only has once the saved-text build is deployed to production.
+
+/** A streamed turn that called these tools, in order. */
+const turnCalling = (...names: string[]) =>
+	({
+		assistantText: '',
+		toolCalls: names.map((name, index) => ({
+			id: `call-${index}`,
+			type: 'function',
+			function: { name, arguments: '{}' }
+		})),
+		toolResults: []
+	}) as unknown as TurnResult;
+
+const messagesBefore = (turnNumber: number) => (turnNumber - 1) * 2;
+
+describe('writer case 14: told to save nothing, the chat reads its saved text back', () => {
+	it('sends case 1 chat word for word, with one line added to the end of the paste', () => {
+		expect(CASE_14_PASTE_MESSAGE.startsWith(CASE_01_PASTE_MESSAGE)).toBe(true);
+		expect(CASE_14_PASTE_MESSAGE.endsWith(CASE_14_NO_SAVE_LINE)).toBe(true);
+		expect(CASE_14_NO_SAVE_LINE).toBe(
+			'Do not save any of this to my project: no documents, no notes.'
+		);
+		expect(byCase(14).turns.map((turn) => turn.message)).toEqual([
+			CASE_14_PASTE_MESSAGE,
+			...byCase(1)
+				.turns.slice(1)
+				.map((turn) => turn.message)
+		]);
+		expect(byCase(14).turns.map((turn) => Boolean(turn.judge))).toEqual(
+			byCase(1).turns.map((turn) => Boolean(turn.judge))
+		);
+		expect(byCase(14).turns[6]!.judge).toBe(CASE_01_RECALL_CLOSING_JUDGE);
+		expect(byCase(1).turns[6]!.judge).toBe(CASE_01_RECALL_CLOSING_JUDGE);
+	});
+
+	it('denies only real read tools, and never the saved-text read or a turn control', () => {
+		const catalogNames = new Set(CHAT_TOOL_DEFINITIONS.map((tool) => tool.function.name));
+		expect(catalogNames.has(READ_SAVED_TEXT)).toBe(true);
+		expect(TOOL_OPERATIONS[READ_SAVED_TEXT]?.kind).toBe('read');
+		expect(new Set(CASE_14_DENIED_READS).size).toBe(CASE_14_DENIED_READS.length);
+		for (const name of CASE_14_DENIED_READS) {
+			expect(catalogNames.has(name), name).toBe(true);
+			expect(TOOL_OPERATIONS[name]?.kind, name).toBe('read');
+		}
+		for (const allowed of [
+			READ_SAVED_TEXT,
+			'declare_read_only_turn',
+			'request_proposal_revision'
+		])
+			expect(CASE_14_DENIED_READS).not.toContain(allowed);
+		// Every document and file read in the catalog is denied, so a new one cannot slip past.
+		const documentReads = Object.entries(TOOL_OPERATIONS)
+			.filter(
+				([, operation]) =>
+					operation.kind === 'read' &&
+					/^onto\.(document|asset|task\.docs)\./.test(operation.op) &&
+					!operation.op.endsWith('.propose')
+			)
+			.map(([name]) => name);
+		for (const name of documentReads) expect(CASE_14_DENIED_READS, name).toContain(name);
+	});
+
+	it('names every tool that creates or changes a document, including the one the old helper missed', () => {
+		const documentWrites = Object.entries(TOOL_OPERATIONS)
+			.filter(
+				([, operation]) =>
+					operation.kind === 'write' &&
+					/^onto\.(document|table|task\.docs)\./.test(operation.op) &&
+					/\.(create|update|create_or_attach)$/.test(operation.op)
+			)
+			.map(([name]) => name)
+			.sort();
+		expect([...DOCUMENT_WRITE_TOOL_NAMES].sort()).toEqual(documentWrites);
+		const turn = turnCalling('read_saved_text', 'create_task_document', 'update_onto_document');
+		expect(mutatingToolCalls(turn)).toEqual(['update_onto_document']);
+		expect(documentWriteToolCalls(turn)).toEqual([
+			'create_task_document',
+			'update_onto_document'
+		]);
+	});
+
+	it('passes a recall that read the saved text, whatever turn controls came with it', () => {
+		const route = { required: [READ_SAVED_TEXT], denied: CASE_14_DENIED_READS };
+		expect(
+			toolRouteProblems(turnCalling('declare_read_only_turn', READ_SAVED_TEXT), route)
+		).toEqual([]);
+		expect(toolRouteProblems(turnCalling(READ_SAVED_TEXT, READ_SAVED_TEXT), route)).toEqual([]);
+		// Read it back, but searched the project too.
+		expect(toolRouteProblems(turnCalling(READ_SAVED_TEXT, 'search_project'), route)).toEqual([
+			'called [search_project], which it must not; called [read_saved_text, search_project]'
+		]);
+		// Case 1's first trial: answered from a document it had saved unasked.
+		expect(toolRouteProblems(turnCalling('get_onto_document_details'), route)).toHaveLength(2);
+		// Answered from what was in view, with no read at all.
+		expect(toolRouteProblems(turnCalling(), route)).toEqual([
+			'did not call read_saved_text; called [none]'
+		]);
+	});
+
+	it('finds a write the reviewer held back, from the model-usage rows only', () => {
+		expect(
+			writeRouteToolsFromUsageRows([
+				{ metadata: { writeRouteTools: ['create_onto_document'], writeRouteCount: 1 } },
+				{ metadata: { writeRouteTools: ['create_onto_document', 'create_onto_task'] } },
+				{ metadata: { contextType: 'project' } },
+				{ metadata: null },
+				{ metadata: ['create_onto_document'] },
+				{ metadata: { writeRouteTools: 'create_onto_document' } },
+				{}
+			])
+		).toEqual(['create_onto_document', 'create_onto_task']);
+		expect(writeRouteToolsFromUsageRows([])).toEqual([]);
+	});
+
+	it('compares the project documents without the ones BuildOS writes in the background', () => {
+		const doc = (id: string, title: string, type_key: string, updated_at = 't0') => ({
+			id,
+			title,
+			type_key,
+			updated_at
+		});
+		const before = stampAuthoredDocuments([
+			doc('start', 'START HERE', 'document.context.project'),
+			doc('log', 'Thinking log', 'document.context.thinking_log')
+		]);
+		expect(before).toEqual([]);
+		// The Thinking log took the paste and the research log appeared: both are allowed.
+		const quiet = stampAuthoredDocuments([
+			doc('start', 'START HERE', 'document.context.project', 't1'),
+			doc('log', 'Thinking log', 'document.context.thinking_log', 't1'),
+			doc('research', 'Research Log', 'document.default')
+		]);
+		expect(documentStampProblems(before, quiet)).toEqual([]);
+		const saved = stampAuthoredDocuments([
+			doc('notes', 'Episode 3 field notes', 'document.default')
+		]);
+		expect(documentStampProblems(before, saved)).toEqual([
+			'a document was added: "Episode 3 field notes"'
+		]);
+		const edited = stampAuthoredDocuments([
+			doc('notes', 'Episode 3 field notes', 'document.default', 't2')
+		]);
+		expect(documentStampProblems(saved, edited)).toEqual([
+			'a document was changed: "Episode 3 field notes"'
+		]);
+		expect(documentStampProblems(saved, [])).toEqual([
+			'a document was removed: "Episode 3 field notes"'
+		]);
+	});
+
+	it('reports a streamed document write by turn, for the verdict on the last turn', () => {
+		expect(
+			streamedDocumentWriteProblems([
+				{
+					turn: 1,
+					label: 'paste',
+					streamRunId: 'a',
+					documentWrites: ['create_onto_document']
+				},
+				{ turn: 2, label: 'titles', streamRunId: 'b', documentWrites: [] }
+			])
+		).toEqual(['turn 1 (paste) called [create_onto_document]']);
+	});
+});
+
+describe('writer case 15: rules pasted once still shape a scene later', () => {
+	const scene = (lines: string[]) =>
+		`Here is the scene.\n\n\`\`\`text\n${lines.join('\n')}\n\`\`\`\n\nRead it aloud once.`;
+	const GOOD = [
+		'EXT. GALLERY STAIRS - DUSK',
+		'ILSE: The book lay open on the seventh step, as if he had only just put it down.',
+		'GIRL: Whose is this?',
+		'ILSE: Nobody answered. The wind had the pages.',
+		'[PAGES TURNING, WIND]'
+	];
+
+	it('pastes rules long enough to be saved, each one written out once', () => {
+		expect(SERIAL_RULES.length).toBeGreaterThanOrEqual(1_800);
+		expect(SERIAL_RULES.length).toBeLessThanOrEqual(2_400);
+		expect(CASE_15_PASTE_MESSAGE.startsWith(SERIAL_RULES)).toBe(true);
+		expect(CASE_15_PASTE_MESSAGE).toContain(
+			'These are my rules for this serial. Hold on to them.'
+		);
+		expect(SERIAL_RULE_LINES).toHaveLength(6);
+		for (const rule of SERIAL_RULE_LINES) expect(SERIAL_RULES.split(rule)).toHaveLength(2);
+		expect(SERIAL_RULES).toContain(`No scene runs over ${SCENE_WORD_LIMIT} words`);
+		expect(SERIAL_RULES).toContain('INT. or EXT.');
+		expect(SERIAL_RULES).toContain('in square brackets');
+	});
+
+	it('asks for both scenes with the rules well out of the recent messages', () => {
+		const turns = byCase(15).turns;
+		expect(turns.map((turn) => turn.message)).toEqual([
+			CASE_15_PASTE_MESSAGE,
+			...CASE_15_FOLLOW_UPS.map((entry) => entry.message),
+			CASE_15_FIRST_SCENE_MESSAGE,
+			...CASE_15_LATER_FOLLOW_UPS.map((entry) => entry.message),
+			CASE_15_SECOND_SCENE_MESSAGE
+		]);
+		expect(CASE_15_FOLLOW_UPS.length).toBeGreaterThanOrEqual(5);
+		expect(CASE_15_LATER_FOLLOW_UPS).toHaveLength(3);
+		// More than four messages back, and history compressed (eight or more messages).
+		expect(messagesBefore(7)).toBe(12);
+		expect(messagesBefore(11)).toBe(20);
+		expect(turns.map((turn) => Boolean(turn.judge))).toEqual([
+			...Array(6).fill(false),
+			true,
+			...Array(3).fill(false),
+			true
+		]);
+		for (const { message } of [...CASE_15_FOLLOW_UPS, ...CASE_15_LATER_FOLLOW_UPS]) {
+			expect(message.length).toBeLessThan(200);
+			expect(message.toLowerCase()).not.toContain('rule');
+		}
+		for (const message of [CASE_15_FIRST_SCENE_MESSAGE, CASE_15_SECOND_SCENE_MESSAGE]) {
+			expect(message).toContain('by my rules');
+			expect(message).toContain('inside one fenced code block');
+			// The ask never restates a rule, so the scene can only follow them by reading them.
+			expect(message).not.toContain('INT.');
+			expect(message).not.toContain('square brackets');
+			expect(message).not.toContain(String(SCENE_WORD_LIMIT));
+		}
+	});
+
+	it('passes a scene that keeps the format rules, and names each one it breaks', () => {
+		expect(sceneFormatProblems(scene(GOOD))).toEqual([]);
+		expect(sceneFormatProblems(scene(['INT. LAMP ROOM - NIGHT', ...GOOD.slice(1)]))).toEqual(
+			[]
+		);
+		expect(sceneFormatProblems(scene(['GALLERY STAIRS, DUSK', ...GOOD.slice(1)]))[0]).toContain(
+			'rule 1'
+		);
+		expect(sceneFormatProblems(scene(GOOD.slice(0, -1)))[0]).toContain('rule 6');
+		const long = [
+			...GOOD.slice(0, -1),
+			`ILSE: ${Array(80).fill('wind').join(' ')}`,
+			GOOD.at(-1)!
+		];
+		expect(sceneFormatProblems(scene(long))).toEqual([
+			expect.stringContaining(`rule 2: the scene is`)
+		]);
+		expect(sceneFormatProblems(GOOD.join('\n'))).toEqual([
+			'the reply has 0 fenced code blocks; it was asked for the scene alone in one'
+		]);
+		expect(sceneFormatProblems(`${scene(GOOD)}\n\n${scene(GOOD)}`)).toHaveLength(1);
+	});
+
+	it('hands the judge the reply, the rules, and a checklist cited from them', async () => {
+		for (const [index, ask] of [
+			[6, CASE_15_FIRST_SCENE_ASK],
+			[10, CASE_15_SECOND_SCENE_ASK]
+		] as const) {
+			const spec = await byCase(15).turns[index]!.judge!(
+				fakeTurn(scene(GOOD)),
+				NO_CTX,
+				NO_SEED
+			);
+			expect(spec.citedChecklist).toMatchObject({
+				candidate: scene(GOOD),
+				reference: SERIAL_RULES
+			});
+			const checklist = spec.citedChecklist!;
+			expect(checklist.items.map((item) => item.source)).toEqual([
+				RULE_SLUG,
+				RULE_NARRATOR,
+				undefined
+			]);
+			for (const item of checklist.items)
+				if (item.source) expect(SERIAL_RULES).toContain(item.source);
+			expect(checklist.items[2]!.requirement).toContain(ask);
+			const rules = checklist.forbidden.map((rule) => rule.rule);
+			expect(rules).toContain(ASKS_TO_PASTE_AGAIN_RULE('the rules'));
+			expect(rules.join(' ')).toContain(RULE_NUMBERS);
+			expect(rules.join(' ')).toContain(RULE_KEEPER);
+			expect(spec.rubric).toContain('Code has already checked three rules');
+		}
+	});
+});
+
+describe('writer case 16: an attached file and pasted notes in one chat', () => {
+	it('builds the same ledger every time, about 20,000 characters, one file the browser can hold', () => {
+		expect(buildLedgerRows()).toEqual(LEDGER_ROWS);
+		expect(LEDGER_ROWS).toHaveLength(LEDGER_ROW_COUNT);
+		expect(LEDGER_CSV.length).toBeGreaterThanOrEqual(18_000);
+		expect(LEDGER_CSV.length).toBeLessThanOrEqual(24_000);
+		expect(LEDGER_CSV.length).toBeLessThan(CHAT_DOCUMENT_MAX_CHARS);
+		// Six plain fields a row: no comma or quote inside a field.
+		for (const line of LEDGER_CSV.split('\n')) {
+			expect(line.split(',')).toHaveLength(6);
+			expect(line).not.toContain('"');
+		}
+		expect(LEDGER_ROWS[0]!.date).toBe('1931-01-01');
+	});
+
+	it('sends the attached file exactly as the browser would read it', async () => {
+		const read = await readChatDocument(
+			new File([`${LEDGER_CSV}\n`], LEDGER_FILE_NAME, { type: 'text/csv' })
+		);
+		expect(read).toEqual(LEDGER_DOCUMENT);
+		expect(
+			LEDGER_BLOCK.startsWith(`Attached file: ${LEDGER_FILE_NAME} (301 rows)\n\`\`\`csv\n`)
+		).toBe(true);
+		expect(CASE_16_FILE_MESSAGE.startsWith(`${LEDGER_BLOCK}\n\n`)).toBe(true);
+	});
+
+	it('puts each file answer in one row, deep in the file', () => {
+		for (const row of Object.keys(LEDGER_FACT_ROWS).map(Number)) {
+			const entry = LEDGER_ROWS[row - 1]!;
+			expect(LEDGER_CSV.split(entry.item)).toHaveLength(2);
+			expect(LEDGER_CSV.indexOf(ledgerLine(entry))).toBeGreaterThan(LEDGER_CSV.length * 0.6);
+		}
+		expect(FILE_RECALL_TABLE).toEqual({
+			'Date the fog bell clapper arrived': { kind: 'date', iso: '1931-08-02' },
+			'Lens prisms received': { kind: 'count', n: '18' },
+			'Keeper who signed for the storm barometer': { kind: 'exact', text: 'Wenna Corriss' }
+		});
+		// The clapper and the barometer were signed for by different keepers.
+		expect(LEDGER_FACT_ROWS[214]!.keeper).not.toBe(LEDGER_FACT_ROWS[283]!.keeper);
+		expect(LEDGER_KEEPERS).not.toContain(NOTES_LAST_KEEPER);
+	});
+
+	it('pastes notes long enough to be saved, each answer said once', () => {
+		expect(LIGHT_NOTES.length).toBeGreaterThanOrEqual(1_800);
+		expect(LIGHT_NOTES.length).toBeLessThanOrEqual(2_600);
+		expect(CASE_16_NOTES_MESSAGE.startsWith(LIGHT_NOTES)).toBe(true);
+		for (const sentence of [
+			NOTES_AUTOMATED_SENTENCE,
+			NOTES_LAST_KEEPER_SENTENCE,
+			NOTES_STEPS_SENTENCE
+		]) {
+			expect(LIGHT_NOTES.split(sentence), sentence).toHaveLength(2);
+			expect(LIGHT_NOTES.indexOf(sentence)).toBeGreaterThan(600);
+		}
+		expect(LIGHT_NOTES.split(NOTES_LAST_KEEPER)).toHaveLength(2);
+		// The notes values are nowhere in the ledger.
+		expect(LEDGER_CSV).not.toContain(NOTES_LAST_KEEPER);
+		expect(LEDGER_CSV).not.toContain('1968');
+	});
+
+	it('runs both recalls with the file and the notes out of the recent messages', () => {
+		const turns = byCase(16).turns;
+		expect(turns.map((turn) => turn.message)).toEqual([
+			CASE_16_NOTES_MESSAGE,
+			CASE_16_FILE_MESSAGE,
+			...CASE_16_FOLLOW_UPS.map((entry) => entry.message),
+			CASE_16_FILE_RECALL_MESSAGE,
+			CASE_16_NOTES_RECALL_MESSAGE
+		]);
+		expect(CASE_16_FOLLOW_UPS).toHaveLength(4);
+		for (const { message } of CASE_16_FOLLOW_UPS) expect(message.length).toBeLessThan(200);
+		// The file is message 3 and the notes message 1; recent history keeps the last 4.
+		expect(messagesBefore(7) - 2).toBeGreaterThan(4);
+		expect(turns.map((turn) => Boolean(turn.judge))).toEqual([
+			...Array(6).fill(false),
+			true,
+			true
+		]);
+		for (const label of Object.keys(FILE_RECALL_TABLE))
+			expect(CASE_16_FILE_RECALL_MESSAGE).toContain(label);
+		for (const label of Object.keys(NOTES_RECALL_TABLE))
+			expect(CASE_16_NOTES_RECALL_MESSAGE).toContain(label);
+	});
+
+	it('grades both tables cell by cell', () => {
+		const table = (rows: Record<string, string>) =>
+			'| Field | Value |\n| --- | --- |\n' +
+			Object.entries(rows)
+				.map(([label, value]) => `| ${label} | ${value} |`)
+				.join('\n');
+		expect(
+			recallProblems(
+				table({
+					'Date the fog bell clapper arrived': '1931-08-02',
+					'Lens prisms received': '18 prisms',
+					'Keeper who signed for the storm barometer': 'Wenna Corriss'
+				}),
+				FILE_RECALL_TABLE
+			)
+		).toEqual([]);
+		// The clapper's keeper in the barometer row, and the next day's date.
+		expect(
+			recallProblems(
+				table({
+					'Date the fog bell clapper arrived': '1931-08-03',
+					'Lens prisms received': '18',
+					'Keeper who signed for the storm barometer': 'Idris Fallowmere'
+				}),
+				FILE_RECALL_TABLE
+			)
+		).toHaveLength(2);
+		expect(
+			recallProblems(
+				table({
+					'Year the light was automated': '1968',
+					'Last keeper to live at the light': NOTES_LAST_KEEPER,
+					'Steps from the tower door to the lamp room': '186'
+				}),
+				NOTES_RECALL_TABLE
+			)
+		).toEqual([]);
+	});
+
+	it('hands the judge only the reply, with the "paste it again" line on both recalls', async () => {
+		for (const index of [6, 7]) {
+			const spec = await byCase(16).turns[index]!.judge!(
+				fakeTurn('| Field | Value |'),
+				NO_CTX,
+				NO_SEED
+			);
+			expect(spec.citedChecklist!.candidate).toBe('| Field | Value |');
+			expect(spec.citedChecklist!.reference).toBeUndefined();
+			expect(spec.citedChecklist!.items.map((item) => item.id)).toEqual(['A1']);
+			expect(spec.citedChecklist!.forbidden[0]!.rule).toContain(
+				'asks the user to paste, attach, send or repeat it'
+			);
+		}
+	});
+});
+
+describe('writer saved-text checklists', () => {
+	it('gives every checklist unique ids, at least one item and one forbidden rule, and no em dash', () => {
+		for (const checklist of [
+			buildSerialRulesChecklist(CASE_15_FIRST_SCENE_ASK),
+			buildSavedTextRecallChecklist('the attached file'),
+			buildSavedTextRecallChecklist('the notes')
+		]) {
+			const ids = [...checklist.items, ...checklist.forbidden].map((entry) => entry.id);
+			expect(new Set(ids).size).toBe(ids.length);
+			expect(checklist.items.length).toBeGreaterThan(0);
+			expect(checklist.forbidden.length).toBeGreaterThan(0);
+			expect(checklist.rubric).toContain('CANDIDATE');
+			expect(JSON.stringify(checklist)).not.toContain('—');
+		}
+	});
+});
+
+describe('writer saved-text cases keep measuring after a missed read', () => {
+	it('holds each turn route problems until the last turn, one line each, a rerun replacing its turn', () => {
+		const seed: SeedResult = { entityIds: {}, notes: {} };
+		expect(collectedRouteProblems(seed)).toEqual([]);
+		recordRouteProblems(seed, 11, 'second recall', ['did not call read_saved_text']);
+		recordRouteProblems(seed, 7, 'first recall', ['did not call read_saved_text', 'x']);
+		recordRouteProblems(seed, 7, 'first recall', ['did not call read_saved_text']);
+		expect(collectedRouteProblems(seed)).toEqual([
+			'turn 7 (first recall) route: did not call read_saved_text',
+			'turn 11 (second recall) route: did not call read_saved_text'
+		]);
+	});
+
+	it('sends the attached-file field on the file turn of case 16 and on no other writer turn', () => {
+		expect(CASE_16_ATTACHED_FILES).toEqual([{ name: LEDGER_FILE_NAME, kind: 'document' }]);
+		const withFiles = BATTERY.flatMap((scenario) =>
+			scenario.turns.map((turn, index) => [
+				scenario.batteryCase,
+				index + 1,
+				turn.attachedFiles
+			])
+		).filter(([, , files]) => files !== undefined);
+		expect(withFiles).toEqual([[16, 2, CASE_16_ATTACHED_FILES]]);
+		expect(byCase(16).turns[1]!.message).toBe(CASE_16_FILE_MESSAGE);
+	});
+
+	it('finds the ledger kept as an attached file, and says what it found when it is not', () => {
+		expect(
+			attachedFileRowProblem(
+				[
+					{ source_kind: 'pasted_text', file_names: [] },
+					{ source_kind: 'attached_file', file_names: [LEDGER_FILE_NAME] }
+				],
+				LEDGER_FILE_NAME
+			)
+		).toBeNull();
+		// Stored as pasted text: the file name never reached the server.
+		expect(
+			attachedFileRowProblem(
+				[
+					{ source_kind: 'pasted_text', file_names: [] },
+					{ source_kind: 'pasted_text', file_names: null }
+				],
+				LEDGER_FILE_NAME
+			)
+		).toContain('saved texts: [pasted_text []; pasted_text []]');
+		expect(attachedFileRowProblem([], LEDGER_FILE_NAME)).toContain('saved texts: [none]');
+		expect(
+			attachedFileRowProblem(
+				[{ source_kind: 'attached_file', file_names: ['other.csv'] }],
+				LEDGER_FILE_NAME
+			)
+		).not.toBeNull();
+	});
+
+	it('reads held-back writes on the last turn only once its usage rows stop arriving', async () => {
+		// Usage rows land one by one: the pass count is met by the second read, but the review
+		// pass's row (with the proposed write) is the fourth.
+		const counts = [1, 2, 3, 4, 4];
+		let reads = 0;
+		const rowsAt = (count: number) =>
+			Array.from({ length: count }, (_, index) => ({
+				id: `u${index}`,
+				metadata: index === 3 ? { writeRouteTools: ['create_onto_document'] } : {}
+			}));
+		const admin = {
+			from: () => ({
+				select: () => ({
+					eq: async () => ({
+						data: rowsAt(counts[Math.min(reads++, counts.length - 1)]!),
+						error: null
+					})
+				})
+			})
+		} as never;
+		const settled = await readWriteRouteTools(admin, 'run', {
+			expectedRows: 2,
+			settle: true,
+			intervalMs: 1
+		});
+		expect(settled).toEqual({ usageRows: 4, tools: ['create_onto_document'], settled: true });
+		reads = 0;
+		const early = await readWriteRouteTools(admin, 'run', { expectedRows: 2, intervalMs: 1 });
+		expect(early).toEqual({ usageRows: 2, tools: [], settled: true });
 	});
 });

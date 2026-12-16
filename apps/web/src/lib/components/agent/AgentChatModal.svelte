@@ -159,6 +159,10 @@
 		formatChatPdfBlock,
 		type ChatPdfStep
 	} from '$lib/utils/chat-pdf-attach';
+	import {
+		createComposerAttachedFiles,
+		type ChatAttachedFileV1
+	} from '$lib/services/agentic-chat-v2/saved-texts/attached-files';
 	import { haptic } from '$lib/utils/haptic';
 	import { initKeyboardAvoiding } from '$lib/utils/keyboard-avoiding';
 	import { notifyDataMutation } from '$lib/stores/projectDataMutations';
@@ -184,6 +188,7 @@
 		type OntologyEntityKind,
 		type ToolPresenter
 	} from './agent-chat-tool-presenter';
+	import { createChatSavedTexts } from './agent-chat-saved-texts.svelte';
 	import { describeToolOutcome } from './agent-chat-tool-outcome';
 	import {
 		createSSEHandler,
@@ -757,6 +762,9 @@
 		}
 	}
 	let inputValue = $state('');
+	// Tasker 178: the files attached into the draft (name, kind, a PDF's file id), from what
+	// the composer did. A send carries the ones whose inserted block is still in the text.
+	const composerAttachedFiles = createComposerAttachedFiles();
 	let projectReviewAvailable = $state(false);
 	let documentOrganizationAvailable = $state(false);
 	// Whether the two flags above are an answer yet; a launched review waits on it.
@@ -964,6 +972,7 @@
 			scheduleMessageOcrPoll: (messageId, assetId, status) =>
 				attachments.scheduleMessageOcrPoll(messageId, assetId, status)
 		},
+		attachedFiles: composerAttachedFiles,
 		voice,
 		messages: {
 			append: (message) => {
@@ -1492,6 +1501,7 @@
 		currentSession = null;
 		stream.currentActivity = '';
 		inputValue = '';
+		composerAttachedFiles.clear();
 		showExistingImagePicker = false;
 		attachments.cleanup();
 		stream.error = null;
@@ -1578,7 +1588,11 @@
 		if (!isOpen) return;
 		await loadChatSession(left.sessionId);
 		// The message you were typing when you zoomed out comes back with the chat.
-		if (left.draft && !inputValue.trim()) inputValue = left.draft;
+		if (left.draft && !inputValue.trim()) {
+			inputValue = left.draft;
+			// Its attached-file list was not kept, so it sends as typed text.
+			composerAttachedFiles.clear();
+		}
 	}
 
 	/**
@@ -2236,6 +2250,15 @@
 	// Tool Display Presenter (extracted — see agent-chat-tool-presenter.ts)
 	// ========================================================================
 
+	// Tasker 178: long messages this chat keeps readable ("Saved for this chat" line).
+	const savedTexts = createChatSavedTexts();
+	$effect(() => {
+		const sessionId = currentSessionId;
+		const list = messages;
+		untrack(() => savedTexts.sync(sessionId, list));
+	});
+	onDestroy(() => savedTexts.dispose());
+
 	const presenter: ToolPresenter = createToolPresenter({
 		getContextType: () => shellRouter.selectedContextType,
 		getEntityId: () => shellRouter.selectedEntityId,
@@ -2250,6 +2273,7 @@
 			}
 		},
 		onDocumentMutation: (event) => onDocumentMutation?.(event),
+		getSavedText: (ordinal) => savedTexts.byOrdinal(ordinal),
 		isDev: dev
 	});
 
@@ -2823,7 +2847,11 @@
 	// that fits. The agent reads the rest, and any chart or scanned page, from the file.
 	const MESSAGE_ROOM_FOR_FILES = 90_000;
 
-	function addBlockToMessage(block: string, fileName: string): boolean {
+	function addBlockToMessage(
+		block: string,
+		fileName: string,
+		file?: ChatAttachedFileV1
+	): boolean {
 		const existing = inputValue.trimEnd();
 		if (existing.length + block.length > MESSAGE_ROOM_FOR_FILES) {
 			toastService.error(
@@ -2832,6 +2860,8 @@
 			return false;
 		}
 		inputValue = existing ? `${existing}\n\n${block}\n\n` : `${block}\n\n`;
+		// Tasker 178: remember this attach, so the send can name the file it came from.
+		if (file) composerAttachedFiles.add(file, block);
 		return true;
 	}
 
@@ -2853,7 +2883,11 @@
 				0,
 				Math.min(CHAT_DOCUMENT_MAX_CHARS, MESSAGE_ROOM_FOR_FILES - inputValue.length - 600)
 			);
-			addBlockToMessage(formatChatPdfBlock(pdf, room), name);
+			addBlockToMessage(formatChatPdfBlock(pdf, room), name, {
+				name: pdf.name || name,
+				kind: 'pdf',
+				assetId: pdf.assetId
+			});
 			// The file is in the project now: the Files shelf on the project page shows it.
 			notifyProjectImagesChanged(attachmentProjectId);
 		} catch (error) {
@@ -2889,7 +2923,11 @@
 		for (const file of pdfs) void attachPdf(file);
 		for (const file of documents) {
 			try {
-				addBlockToMessage(formatChatDocumentBlock(await readChatDocument(file)), file.name);
+				const read = await readChatDocument(file);
+				addBlockToMessage(formatChatDocumentBlock(read), file.name, {
+					name: read.fileName || file.name,
+					kind: 'document'
+				});
 			} catch (error) {
 				toastService.error(
 					error instanceof Error ? error.message : 'That file could not be read.'
@@ -3729,6 +3767,7 @@
 		onKnowledgeEntityRemoved={forgetKnowledgeEntity}
 		canSendKnowledgeStep={!stream.isStreaming && !stream.isStartingStream}
 		about={!compact && aboutChat ? aboutCard : undefined}
+		{savedTexts}
 	/>
 {/snippet}
 

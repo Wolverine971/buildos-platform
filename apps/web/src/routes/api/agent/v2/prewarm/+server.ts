@@ -73,6 +73,16 @@ import {
 	buildWorkerPromptScaffold,
 	resolveWorkerPromptTools
 } from '$lib/services/agentic-chat-v2/worker-prompt-surface';
+import {
+	applySavedTextSurfaceMount,
+	shouldMountSavedTextTool
+} from '$lib/services/agentic-chat-v2/saved-texts/saved-text-mount';
+import {
+	loadChatSavedTexts,
+	scheduleMissingSavedTexts
+} from '$lib/services/agentic-chat-v2/saved-texts/saved-text-store.server';
+import type { StoredChatMessage } from '$lib/services/agentic-chat-v2/session-service';
+import { runAfterResponse } from '$lib/server/background';
 
 const logger = createLogger('API:AgentPrewarmV2');
 const FASTCHAT_SCAFFOLD = resolveFastChatScaffoldConfigFromEnv(process.env);
@@ -251,15 +261,42 @@ async function buildPreparedPrompt(params: {
 				sessionId: params.session.id
 			})
 		: Promise.resolve(null);
+	// Tasker 178: the same one read admission makes, beside the history read. It gives
+	// the history cards and the read tool mount, so a prepared prompt carries the same
+	// card and tool list a live turn would build. Never throws.
+	const savedTextsRead = params.session?.id
+		? loadChatSavedTexts(params.storeSupabase, params.session.id, params.userId)
+		: Promise.resolve([]);
 	// No loaded-skills ledger rides on the history: the worker prompt dropped it
 	// (AGENTIC_CHAT_HARNESS_AUDIT_2026-09-08 F69), so a prepared hit and a miss
 	// see the same history.
+	let storedMessages: StoredChatMessage[] = [];
+	// Message ids let the composer match saved texts, as admission's window does.
 	const history = params.session?.id
 		? await sessionService.loadRecentMessages(
 				params.session.id,
-				FASTCHAT_HISTORY_LOOKBACK_MESSAGES
+				FASTCHAT_HISTORY_LOOKBACK_MESSAGES,
+				{
+					keepMessageIds: true,
+					onStoredMessages: (messages) => {
+						storedMessages = messages;
+					}
+				}
 			)
 		: [];
+	const savedTexts = await savedTextsRead;
+	// Self-heal, as admission does, on rows already in hand: a turn that adopts this ready-made
+	// prompt loads no window, so prewarm is where a missed save or a stale label is caught.
+	// After the response, never awaited; the session was read with this user's own client.
+	if (params.session?.id) {
+		scheduleMissingSavedTexts({
+			adminClient: params.storeSupabase,
+			userId: params.userId,
+			messages: storedMessages,
+			savedTexts,
+			schedule: runAfterResponse
+		});
+	}
 	const conversationSummary =
 		typeof params.session?.summary === 'string' ? params.session.summary : null;
 	const historyComposition = composeFastChatHistory({
@@ -271,8 +308,15 @@ async function buildPreparedPrompt(params: {
 			tailMessagesWhenCompressed: FASTCHAT_HISTORY_TAIL_MESSAGES,
 			maxSummaryChars: FASTCHAT_HISTORY_MAX_SUMMARY_CHARS,
 			maxMessageChars: FASTCHAT_HISTORY_MAX_MESSAGE_CHARS
-		}
+		},
+		...(savedTexts.length > 0 ? { savedTexts } : {})
 	});
+	// The stored prepared history never carries message ids: admission nulls them on a hit
+	// anyway, and the row keeps the shape it had before saved texts.
+	const historyForModel = historyComposition.historyForModel.map(
+		({ sourceMessageId: _sourceMessageId, ...message }) => message
+	);
+	const savedTextToolMounted = shouldMountSavedTextTool(savedTexts.length);
 
 	const preparedContextPayload = {
 		...compactPreparedPromptContextPayload(params.prewarmedContext.context),
@@ -289,13 +333,17 @@ async function buildPreparedPrompt(params: {
 	const preparedSurfaces: Record<string, PreparedPromptSurface> = {};
 	const workerScaffold = buildWorkerPromptScaffold(FASTCHAT_SCAFFOLD.prompt);
 	for (const surfaceProfile of resolvePreparedSurfaceProfiles(params.contextType)) {
-		const selectedTools = applyEmailSurfaceMount(
-			getGatewaySurfaceForProfile(surfaceProfile, {
-				leanDiscovery: FASTCHAT_SCAFFOLD.routing.leanDiscovery,
-				// The same flag live turns read, so a prepared prompt matches the turn.
-				reachTools: FASTCHAT_SCAFFOLD.routing.reachTools
-			}),
-			params.emailToolsMounted
+		// Same mounts, same order as worker admission, so the tool lists match.
+		const selectedTools = applySavedTextSurfaceMount(
+			applyEmailSurfaceMount(
+				getGatewaySurfaceForProfile(surfaceProfile, {
+					leanDiscovery: FASTCHAT_SCAFFOLD.routing.leanDiscovery,
+					// The same flag live turns read, so a prepared prompt matches the turn.
+					reachTools: FASTCHAT_SCAFFOLD.routing.reachTools
+				}),
+				params.emailToolsMounted
+			),
+			savedTextToolMounted
 		);
 		const workerToolResolution = resolveWorkerPromptTools(selectedTools);
 		if (workerToolResolution.unavailableToolNames.length > 0) {
@@ -351,11 +399,11 @@ async function buildPreparedPrompt(params: {
 			context_cache_version: FASTCHAT_CONTEXT_CACHE_VERSION,
 			context_payload: preparedContextPayload as JsonObject,
 			conversation_summary: conversationSummary,
-			history_for_model: historyComposition.historyForModel as unknown as Json[],
+			history_for_model: historyForModel as unknown as Json[],
 			history_strategy: historyComposition.strategy,
 			history_compressed: historyComposition.compressed,
 			raw_history_count: historyComposition.rawHistoryCount,
-			history_for_model_count: historyComposition.historyForModel.length,
+			history_for_model_count: historyForModel.length,
 			prepared_surfaces: preparedSurfaces as unknown as JsonObject,
 			default_surface_profile: defaultSurfaceProfile,
 			context_payload_sha256: sha256Json(preparedContextPayload),

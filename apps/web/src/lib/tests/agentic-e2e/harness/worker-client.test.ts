@@ -145,6 +145,20 @@ describe('agentic E2E worker client boundaries', () => {
 		]);
 	});
 
+	it('sends attached files the way the composer does, only when a turn names them', async () => {
+		vi.stubEnv('AGENTIC_BATTERY', 'writer');
+		const fetchImpl = vi.fn<typeof fetch>(async () => notAdmitted());
+		await harnessClient(fetchImpl).runTurn({
+			message: 'Attached file: ledger.csv (3 rows)',
+			contextType: 'project',
+			entityId: PROJECT_ID,
+			attachedFiles: [{ name: 'ledger.csv', kind: 'document' }]
+		});
+		const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body));
+		expect(body.attachedFiles).toEqual([{ name: 'ledger.csv', kind: 'document' }]);
+		expect(workerAdmissionRequestSchema.safeParse(body).success).toBe(true);
+	});
+
 	it('skips the prepared prompt for an explicit review follow-up, as the product client does', async () => {
 		vi.stubEnv('AGENTIC_BATTERY', 'cedar-house');
 		const fetchImpl = vi.fn<typeof fetch>(async () => notAdmitted());

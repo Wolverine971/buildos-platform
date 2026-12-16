@@ -222,6 +222,34 @@ describe('ContextGatheringLedger', () => {
 		);
 	});
 
+	// Tasker 178: a long paste is read part by part, and its result carries no entity id.
+	it('counts each new part of a saved text as new evidence, and a repeat as none', () => {
+		const savedRead = (args: Record<string, unknown>) => [
+			readExecution('read_saved_text', args, {
+				found: true,
+				ref: 'S1',
+				content: 'Field notes, part text.'
+			})
+		];
+		const reading = driver();
+		const statuses = [
+			{ ref: 'S1' },
+			{ ref: 'S1', part: 2 },
+			{ ref: 'S1', part: 3 },
+			{ ref: 'S1', part: 3, offset: 12_000 },
+			{ ref: 'S1', find: 'tide gauge' }
+		].map((args) => reading.observe(READ_PATTERN, savedRead(args)).status.status);
+		// Only the read-round count floor moves it; the novelty ladder stays quiet.
+		expect(statuses).toEqual(['open', 'open', 'narrowing', 'narrowing', 'narrowing']);
+
+		const repeating = driver();
+		const same = () => savedRead({ ref: 'S1', part: 2 });
+		expect(repeating.observe(READ_PATTERN, same()).status.status).toBe('open');
+		expect(repeating.observe(READ_PATTERN, same()).status.status).toBe('narrowing');
+		expect(repeating.observe(READ_PATTERN, same()).status.status).toBe('saturated');
+		expect(repeating.observe(READ_PATTERN, same()).status.status).toBe('must_synthesize');
+	});
+
 	it('never steps the status down between write rounds', () => {
 		const turn = driver();
 		turn.observe(READ_PATTERN, freshRead(1));

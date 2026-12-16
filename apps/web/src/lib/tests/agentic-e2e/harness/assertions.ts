@@ -663,6 +663,184 @@ function normalizeHeading(line: string): string | null {
 	return heading ? heading.trim().toLowerCase() : null;
 }
 
+// ---------------------------------------------------------------------------
+// Which route a turn took, and whether a chat wrote a document (tasker 178)
+//
+// Added 2026-12-15 for the saved-text writer cases. Everything here reads tool
+// names, database rows and telemetry fields. Nothing reads what a reply means.
+// ---------------------------------------------------------------------------
+
+/**
+ * Tools that create or change a document. `mutatingToolCalls` matches only
+ * `{create,update,delete}_onto_*`, so it misses `create_task_document`; a table
+ * is a document too.
+ */
+export const DOCUMENT_WRITE_TOOL_NAMES: readonly string[] = [
+	'create_onto_document',
+	'update_onto_document',
+	'create_task_document',
+	'create_onto_table',
+	'update_onto_table',
+	'update_onto_table_rows'
+];
+
+/** Document writes the model called on the stream this turn, in call order. */
+export function documentWriteToolCalls(turn: TurnResult): string[] {
+	return toolNames(turn).filter((name) => DOCUMENT_WRITE_TOOL_NAMES.includes(name));
+}
+
+/**
+ * What is wrong with a turn's tool calls, by name only: a required tool that was
+ * not called, or a denied one that was. Other calls (turn controls and the like)
+ * are allowed, so this never demands that a tool be the only call.
+ */
+export function toolRouteProblems(
+	turn: TurnResult,
+	route: { required?: readonly string[]; denied?: readonly string[] }
+): string[] {
+	const called = toolNames(turn);
+	const shown = `[${called.join(', ') || 'none'}]`;
+	const problems: string[] = [];
+	for (const name of route.required ?? []) {
+		if (!called.includes(name)) problems.push(`did not call ${name}; called ${shown}`);
+	}
+	const denied = called.filter((name) => (route.denied ?? []).includes(name));
+	if (denied.length > 0) {
+		problems.push(
+			`called [${[...new Set(denied)].join(', ')}], which it must not; called ${shown}`
+		);
+	}
+	return problems;
+}
+
+/**
+ * The write tools a turn proposed for review, from its model-usage rows. A write
+ * the reviewer held back never reaches the stream or `chat_tool_executions`; the
+ * review pass records the proposed tool names in `metadata.writeRouteTools`.
+ */
+export function writeRouteToolsFromUsageRows(
+	rows: ReadonlyArray<{ metadata?: unknown }>
+): string[] {
+	const tools = new Set<string>();
+	for (const row of rows) {
+		const metadata = row.metadata;
+		if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) continue;
+		const listed = (metadata as Record<string, unknown>).writeRouteTools;
+		if (!Array.isArray(listed)) continue;
+		for (const name of listed) if (typeof name === 'string' && name) tools.add(name);
+	}
+	return [...tools].sort();
+}
+
+/**
+ * Read the write tools one streamed turn proposed for review. Usage rows are
+ * written after the stream ends, so this polls (like `waitForToolExecutions`)
+ * until at least `expectedRows` rows exist or the clock runs out, then reads
+ * what is there.
+ *
+ * `settle: true` is for a turn that has only just ended. A pass count can be
+ * reached by early rows before the review pass's row lands, so it also waits
+ * until two reads `intervalMs` apart (default a second) see the same number of
+ * rows, up to `timeoutMs` (default 15 seconds).
+ */
+export async function readWriteRouteTools(
+	admin: TypedSupabaseClient,
+	streamRunId: string,
+	options: {
+		expectedRows?: number;
+		timeoutMs?: number;
+		intervalMs?: number;
+		settle?: boolean;
+	} = {}
+): Promise<{ usageRows: number; tools: string[]; settled: boolean }> {
+	const expectedRows = Math.max(1, options.expectedRows ?? 1);
+	const deadline = Date.now() + (options.timeoutMs ?? (options.settle ? 15_000 : 10_000));
+	const intervalMs = options.intervalMs ?? (options.settle ? 1_000 : 500);
+	let rows: Array<{ metadata?: unknown }> = [];
+	let previousCount = -1;
+	let settled = false;
+	do {
+		const { data, error } = await admin
+			.from('llm_usage_logs')
+			.select('id, metadata')
+			.eq('stream_run_id', streamRunId);
+		if (error) {
+			throw new Error(
+				`[assert] could not read model usage for ${streamRunId}: ${error.message}`
+			);
+		}
+		rows = (data as Array<{ metadata?: unknown }> | null) ?? [];
+		const enough = rows.length >= expectedRows;
+		if (enough && (!options.settle || rows.length === previousCount)) {
+			settled = true;
+			break;
+		}
+		previousCount = rows.length;
+		await new Promise((resolve) => setTimeout(resolve, intervalMs));
+	} while (Date.now() < deadline);
+	return { usageRows: rows.length, tools: writeRouteToolsFromUsageRows(rows), settled };
+}
+
+/**
+ * Documents BuildOS writes in the background, never at the chat's request: the
+ * Thinking log and START HERE (by `type_key`), and the research logs (by title,
+ * as `excludeSystemDocuments` does).
+ */
+export const BACKGROUND_DOCUMENT_TYPE_KEYS: readonly string[] = [
+	'document.context.thinking_log',
+	'document.context.project'
+];
+
+export function isBackgroundDocument(doc: {
+	type_key?: string | null;
+	title?: string | null;
+}): boolean {
+	return (
+		BACKGROUND_DOCUMENT_TYPE_KEYS.includes(doc.type_key ?? '') || isSystemGeneratedDocument(doc)
+	);
+}
+
+export interface DocumentStamp {
+	id: string;
+	title: string;
+	updated_at: string;
+}
+
+/** The documents a person or the chat made, as id, title and last change. */
+export function stampAuthoredDocuments(
+	docs: ReadonlyArray<{
+		id: string;
+		title?: string | null;
+		type_key?: string | null;
+		updated_at: string;
+	}>
+): DocumentStamp[] {
+	return docs
+		.filter((doc) => !isBackgroundDocument(doc))
+		.map((doc) => ({ id: doc.id, title: doc.title ?? '', updated_at: doc.updated_at }))
+		.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Documents added, changed or removed between two stamps, in plain words. */
+export function documentStampProblems(
+	before: readonly DocumentStamp[],
+	after: readonly DocumentStamp[]
+): string[] {
+	const was = new Map(before.map((doc) => [doc.id, doc]));
+	const now = new Map(after.map((doc) => [doc.id, doc]));
+	const problems: string[] = [];
+	for (const doc of after) {
+		const earlier = was.get(doc.id);
+		if (!earlier) problems.push(`a document was added: "${doc.title}"`);
+		else if (earlier.updated_at !== doc.updated_at)
+			problems.push(`a document was changed: "${doc.title}"`);
+	}
+	for (const doc of before) {
+		if (!now.has(doc.id)) problems.push(`a document was removed: "${doc.title}"`);
+	}
+	return problems;
+}
+
 function formatDateInZone(date: Date, timeZone: string): string {
 	const parts = new Intl.DateTimeFormat('en-CA', {
 		timeZone,

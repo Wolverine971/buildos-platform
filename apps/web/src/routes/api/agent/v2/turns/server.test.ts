@@ -449,6 +449,46 @@ describe('POST /api/agent/v2/turns', () => {
 		);
 	});
 
+	it('hands the attached files to preparation, and leaves the command as before without them', async () => {
+		const surveyId = 'd9100000-0000-4000-8000-000000000001';
+		let response = await POST(
+			postEvent({
+				body: admissionBody({
+					attachedFiles: [
+						{ name: 'crew-roster.csv', kind: 'document' },
+						{ name: 'breakwater-survey.pdf', kind: 'pdf', assetId: surveyId }
+					]
+				})
+			}) as never
+		);
+		expect(response.status).toBe(202);
+		expect(mocks.prepareAgenticChatWorkerAdmission).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				command: expect.objectContaining({
+					attachedFiles: [
+						{ name: 'crew-roster.csv', kind: 'document' },
+						{ name: 'breakwater-survey.pdf', kind: 'pdf', assetId: surveyId }
+					]
+				})
+			})
+		);
+
+		resetAgenticChatTurnRateLimitForTests();
+		response = await POST(postEvent() as never);
+		expect(response.status).toBe(202);
+		expect(
+			mocks.prepareAgenticChatWorkerAdmission.mock.calls.at(-1)?.[0]?.command
+		).not.toHaveProperty('attachedFiles');
+
+		resetAgenticChatTurnRateLimitForTests();
+		response = await POST(
+			postEvent({
+				body: admissionBody({ attachedFiles: [{ name: 'map.png', kind: 'image' }] })
+			}) as never
+		);
+		expect(response.status).toBe(422);
+	});
+
 	it('passes strict attachment references into trusted worker preparation', async () => {
 		const assetId = 'd9000000-0000-4000-8000-000000000001';
 		const response = await POST(

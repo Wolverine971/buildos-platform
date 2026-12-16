@@ -40,7 +40,17 @@ export type LitePromptTurnSituation = {
 	 * existing-entity writes to review.
 	 */
 	workerBound?: boolean;
+	/**
+	 * Tasker 178: this turn's message is long enough to become a saved text of the chat
+	 * (a size rule, CHAT_SAVED_TEXT_MIN_CHARS). Set only
+	 * when true, so every other situation keeps its exact shape.
+	 */
+	longMessageSaved?: boolean;
 };
+
+/** The one rule line for the turn a long message arrives on (tasker 178). */
+export const LONG_MESSAGE_SAVED_RULE =
+	'This message is long, so BuildOS keeps it readable for this whole chat. Answer from it now. Do not copy it into a document to remember it. Create a document only if the user asks to save it to the project.';
 
 const WEB_TOOL_NAMES = new Set(['web_search', 'web_visit', 'web_navigate']);
 
@@ -95,17 +105,22 @@ export function resolveLitePromptTurnSituation(params: {
 	/** A complex-write contract carried forward from a prior turn is a write commitment. */
 	pendingTurnContract?: boolean | null;
 	workerBound?: boolean | null;
+	/** Structural: the message is a saved-text candidate by size. */
+	longMessageSaved?: boolean | null;
 }): LitePromptTurnSituation {
 	return {
 		writeIntent: Boolean(params.pendingTurnContract),
 		// No admission-time structured research signal exists; see the header.
 		webResearch: false,
-		workerBound: params.workerBound === true
+		workerBound: params.workerBound === true,
+		...(params.longMessageSaved === true ? { longMessageSaved: true } : {})
 	};
 }
 
 export function hasActiveSituation(situation: LitePromptTurnSituation | null | undefined): boolean {
-	return Boolean(situation && (situation.writeIntent || situation.webResearch));
+	return Boolean(
+		situation && (situation.writeIntent || situation.webResearch || situation.longMessageSaved)
+	);
 }
 
 /**
@@ -131,6 +146,7 @@ export function renderSituationalRulesContent(
 	if (situation?.webResearch && !situation.workerBound) {
 		blocks.push(['This turn involves web research:', ...WEB_RESEARCH_RULE_LINES].join('\n'));
 	}
+	if (situation?.longMessageSaved) blocks.push(LONG_MESSAGE_SAVED_RULE);
 	return blocks.length > 0 ? blocks.join('\n\n') : null;
 }
 

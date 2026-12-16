@@ -65,6 +65,36 @@ anywhere else yet.
 Measured effect and the real-usage numbers to compare against after deploy:
 [chat-hierarchy-bench-2026-12-05](../research/chat-hierarchy-bench-2026-12-05/README.md).
 
+## A long paste stays readable for the whole chat (2026-12-15, tasker 178)
+
+Always on, no switch (DJ, 2026-12-15). A chat with no long message gets byte-for-byte the
+history, tools and prompt it got before.
+
+- **What it is.** A user message of 1,500 characters or more (typed, pasted, dictated, or
+  attached file text) becomes a "saved text": one `chat_saved_texts` row that points at the
+  message. The text is never copied; it stays in `chat_messages.content`. Names and limits:
+  `packages/shared-types/src/chat-saved-text.ts`.
+- **Saving.** The web calls `save_chat_saved_text_v1` after the admission response
+  (`scheduleSavedTextForAdmittedTurn` in the turns route). Admission and prewarm also save any
+  loaded long message that has no row yet. Parts are cut by
+  `apps/web/src/lib/services/agentic-chat-v2/saved-texts/part-cutter.ts`.
+- **What the model sees.** The text stays whole while it is in the last four messages. After
+  that `composeFastChatHistory` puts a short card in the memory note (label, what it contains,
+  how to read it), whether or not the message is among the loaded ones
+  (`saved-texts/saved-text-cards.ts`). Prewarm builds the same card: admission adopts a
+  ready-made prompt's history without comparing content.
+- **Reading it back.** `read_saved_text` (`packages/agentic-chat-runtime/src/tools/saved-text-reads.ts`)
+  takes `S1`, `S2` only, filters every query on the chat and the user, never goes through
+  project access, and stores a trace with no text. The web mounts it only for chats that have a
+  saved text; the worker keeps it on every message without asking the tool picker. It is not
+  offered to the outside connector.
+- **The label.** Queue job `label_chat_saved_text` on the daily-brief worker
+  (`apps/worker/src/workers/chat/saved-text-label/`): one small model call per saved text,
+  checked for length and kind in code. Until it lands the card says how the text starts.
+- **What the person sees.** "Saved for this chat" under the message
+  (`SavedTextLine.svelte`), a two sentence note, and a button that copies the text into a
+  normal document by code (`/api/agent/v2/saved-texts`).
+
 ## Turn lifecycle
 
 ```

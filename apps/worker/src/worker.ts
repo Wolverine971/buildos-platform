@@ -13,6 +13,7 @@ import type {
 	WorkspaceSuggestJobMetadata,
 	LinkFilerJobMetadata
 } from '@buildos/shared-types';
+import { LABEL_CHAT_SAVED_TEXT_JOB_TYPE } from '@buildos/shared-types';
 import type { ProcessingJob } from './lib/supabaseQueue';
 import { processBriefJob } from './workers/brief/briefWorker';
 import type { BriefJobData } from './workers/shared/queueUtils';
@@ -39,6 +40,7 @@ import { processLinkFilerJob } from './workers/link-filer/linkFilerWorker';
 import { processProjectLoopJob } from './workers/project-loop/projectLoopWorker';
 import { processFreshnessRadarScanJob } from './workers/freshness-radar/signalJob';
 import { processCaptureChatCheckpointJob } from './workers/chat/checkpoint/checkpointJob';
+import { processLabelChatSavedTextJob } from './workers/chat/saved-text-label/savedTextLabelWorker';
 import { processConsolidationRun } from './workers/consolidation/consolidationJob';
 import { processUserDataExportJob } from './workers/export/userDataExportWorker';
 import { processCalendarSyncJob } from './workers/calendar/calendarSyncWorker';
@@ -571,6 +573,14 @@ export async function startWorker({
 
 	// Register chat checkpoint capture (tasker/95): thinking log + START HERE, off the turn path.
 	queue.process('capture_chat_checkpoint', processCaptureChatCheckpointJob);
+
+	// Saved long chat messages (tasker 178): one short label per saved text, off the turn path.
+	// The cast goes away once `pnpm gen:all` picks up the queue_type value (migration
+	// 20261215210000).
+	queue.process(
+		LABEL_CHAT_SAVED_TEXT_JOB_TYPE as string as QueueJobType,
+		processLabelChatSavedTextJob
+	);
 
 	// Document consolidation runs: survey a project family, re-decide groups the owner answered in their own words, and draft merges.
 	queue.process('consolidation_run', processConsolidationRun);

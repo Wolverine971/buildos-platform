@@ -1175,5 +1175,17 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 		contexts: ['global', 'project'],
 		category: 'search',
 		chatDiscovery: 'hidden'
+	},
+	// Saved texts (2026-12-15, tasker 178). Mounted per chat by the web, only in a chat that
+	// has a saved text, so discovery never offers it on its own.
+	read_saved_text: {
+		summary: 'Read text the user pasted or attached earlier in this chat, whole or by part.',
+		capabilities: [
+			'Returns up to 12,000 characters a call, the whole text when it fits',
+			'Finds up to 5 passages that contain given words, with their part numbers'
+		],
+		contexts: ['global', 'project'],
+		category: 'read',
+		chatDiscovery: 'hidden'
 	}
 };

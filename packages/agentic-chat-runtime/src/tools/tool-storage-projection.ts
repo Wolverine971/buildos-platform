@@ -7,10 +7,12 @@
 //    BuildOS calendar events, account/connection metadata). Stored as is, as a
 //    derived copy that expires with the tool ledger and turn events.
 //  - `pass_through`: content BuildOS reads on the user's behalf (Gmail, Google
-//    Calendar events it did not create, web pages). The model reads the full
-//    result in memory for the current turn; storage keeps only a content-free
-//    trace built from structured fields: ids, times, counts, statuses, URLs,
-//    titles of web pages, and content hashes.
+//    Calendar events it did not create, web pages), and text that already has
+//    one home and must not get a second copy (a saved text of the chat, which
+//    lives in the user's chat message). The model reads the full result in
+//    memory for the current turn; storage keeps only a content-free trace built
+//    from structured fields: ids, times, counts, statuses, URLs, titles of web
+//    pages, and content hashes.
 //
 // Sinks: `chat_tool_executions.result`, the `tool_result` turn event (and so
 // `chat_turn_stream_state.projection`), terminal records, and admin views of
@@ -117,7 +119,11 @@ export const AGENTIC_CHAT_TOOL_STORAGE_CLASSES_V1: Readonly<
 	// (leaving, revoking or editing takes effect next read), so storage keeps a content-free
 	// trace plus content-free keys of granted values, which the chat wrap-up capture uses to
 	// avoid copying a granted contact detail into the user's own graph.
-	get_project_knowledge_lens: 'pass_through'
+	get_project_knowledge_lens: 'pass_through',
+	// A long paste of this chat (tasker 178). The text stays in the user's chat message and
+	// nowhere else ("no second copy"), so storage keeps the ref, label, part, offsets and
+	// character counts the activity line is rebuilt from, never the text.
+	read_saved_text: 'pass_through'
 });
 
 export const AGENTIC_CHAT_PASS_THROUGH_TOOL_NAMES_V1: readonly string[] = Object.freeze(
@@ -134,6 +140,8 @@ export const AGENTIC_CHAT_EMAIL_REDACTION_NOTICE_V1 =
 	'Email content is not stored; it was available to the assistant only during the turn.';
 export const AGENTIC_CHAT_PROJECT_KNOWLEDGE_REDACTION_NOTICE_V1 =
 	'What other project members share is not stored; it was available to the assistant only during the turn.';
+export const AGENTIC_CHAT_SAVED_TEXT_REDACTION_NOTICE_V1 =
+	"The saved text is not stored again here; it stays in the user's own chat message.";
 
 /** A projector's answer for a result that is workspace data after all. */
 const KEEP = Symbol('keep');
@@ -162,7 +170,8 @@ const REDACTION_NOTICE_BY_TOOL: Readonly<Record<string, string>> = Object.freeze
 	web_search: AGENTIC_CHAT_WEB_REDACTION_NOTICE_V1,
 	web_visit: AGENTIC_CHAT_WEB_REDACTION_NOTICE_V1,
 	web_navigate: AGENTIC_CHAT_WEB_REDACTION_NOTICE_V1,
-	get_project_knowledge_lens: AGENTIC_CHAT_PROJECT_KNOWLEDGE_REDACTION_NOTICE_V1
+	get_project_knowledge_lens: AGENTIC_CHAT_PROJECT_KNOWLEDGE_REDACTION_NOTICE_V1,
+	read_saved_text: AGENTIC_CHAT_SAVED_TEXT_REDACTION_NOTICE_V1
 });
 
 export function redactionNoticeForAgenticChatToolV1(toolName: unknown): string {
@@ -205,7 +214,12 @@ export function projectAgenticChatToolResultForStorageV1(
 							? projectWebNavigate(result)
 							: normalized === 'get_project_knowledge_lens'
 								? projectProjectKnowledgeLens(result)
-								: redactAgenticChatEmailToolResultForStorageV1(normalized, result);
+								: normalized === 'read_saved_text'
+									? projectSavedTextRead(result)
+									: redactAgenticChatEmailToolResultForStorageV1(
+											normalized,
+											result
+										);
 	// get_calendar_event_details of a BuildOS-created event is workspace data.
 	if (projected === KEEP) return result;
 	const trace = projected ?? minimalTrace(normalized);
@@ -293,6 +307,46 @@ function projectProjectKnowledgeLens(result: Record<string, unknown>): Record<st
 		granted_value_keys: lensGrantedValueKeys(result),
 		content_redacted: true,
 		redaction_notice: AGENTIC_CHAT_PROJECT_KNOWLEDGE_REDACTION_NOTICE_V1
+	};
+}
+
+/**
+ * read_saved_text (tasker 178): which saved text was read and how much, never the text. Kept:
+ * the ref, its label, the part and offsets read, character counts, and a hash of what came
+ * back, so the activity line ("Reading your pasted text: <label>") is rebuilt after a reload.
+ * Dropped: the content, passage text, part titles and the message (they quote the text).
+ */
+function projectSavedTextRead(result: Record<string, unknown>): Record<string, unknown> {
+	const trace: Record<string, unknown> = {
+		...pickDefined(result, [
+			'found',
+			'ref',
+			'label',
+			'kind',
+			'source_kind',
+			'file_names',
+			'total_chars',
+			'parts_total',
+			'part',
+			'offset',
+			'truncated',
+			'next_offset',
+			'match',
+			'total_matches',
+			'available_refs'
+		]),
+		...contentFingerprint(result.content)
+	};
+	if (Array.isArray(result.passages)) {
+		trace.passages = asRecordArray(result.passages).map((passage) => ({
+			...pickDefined(passage, ['part', 'offset', 'end_offset']),
+			...(typeof passage.text === 'string' ? { chars: passage.text.length } : {})
+		}));
+	}
+	return {
+		...trace,
+		content_redacted: true,
+		redaction_notice: AGENTIC_CHAT_SAVED_TEXT_REDACTION_NOTICE_V1
 	};
 }
 

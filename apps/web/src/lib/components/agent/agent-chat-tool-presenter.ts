@@ -33,6 +33,12 @@ import {
 import { isProjectContext } from './agent-chat-session';
 import type { DocumentChangeReceipt } from './document-change-cards';
 import { buildTableChangeToastMessage, type TableChangeReceipt } from './table-change-cards';
+import {
+	savedTextActivityInfoFromRecord,
+	savedTextOrdinalFromArgs,
+	savedTextReadDescriptor,
+	type ChatSavedTextActivityInfo
+} from './chat-saved-texts';
 
 export type OntologyEntityKind =
 	| 'project'
@@ -87,6 +93,11 @@ export interface ToolPresenterContext {
 		documentChange?: (change: DocumentChangeReceipt) => void;
 	};
 	onDocumentMutation?: (event: DocumentMutationEvent) => void;
+	/**
+	 * Tasker 178: the label and file names of this chat's saved text with this number, so a
+	 * live read line names the text the person pasted. The number is never shown.
+	 */
+	getSavedText?: (ordinal: number | null) => ChatSavedTextActivityInfo | null;
 	isDev?: boolean;
 }
 
@@ -194,6 +205,9 @@ const SCAN_WINDOW_LABELS: Record<string, string> = {
 
 // Tools whose display target is the text that was searched for. The line
 // quotes it ("Cadre") so it never reads as the name of a project or task.
+/** Tools whose target is a name the person gave (a saved text's label), shown without quotes. */
+const UNQUOTED_TARGET_TOOLS: ReadonlySet<string> = new Set(['read_saved_text']);
+
 const QUERY_TARGET_TOOLS: ReadonlySet<string> = new Set([
 	'search_ontology',
 	'search_all_projects',
@@ -464,13 +478,17 @@ function toPastTenseAction(action: string): string {
 	return [pastVerb, ...rest].join(' ');
 }
 
+/**
+ * "Reading q3 Plan.xlsx" becomes "read q3 Plan.xlsx": only the verb changes. The rest is kept
+ * as written, so names (a file, PDF, BuildOS, Workspace) are not lowercased.
+ */
 function toFailureAction(action: string): string {
 	const [verb, ...rest] = action.split(' ');
 	if (!verb) return action.toLowerCase();
 	const baseVerb =
 		TOOL_ACTION_BASE_FORM[verb] ??
 		(verb.toLowerCase().endsWith('ing') ? verb.toLowerCase().slice(0, -3) : verb.toLowerCase());
-	return [baseVerb, ...rest].join(' ').toLowerCase();
+	return [baseVerb, ...rest].join(' ');
 }
 
 function arrayCount(value: unknown): number {
@@ -1716,6 +1734,13 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 			action: 'Reading document section',
 			target: documentSectionTarget(args)
 		}),
+		// Tasker 178: a long paste or attached file of this chat, named by its label or file
+		// name. The short name in the arguments ("S1") is only a lookup key.
+		read_saved_text: (args) =>
+			savedTextReadDescriptor(
+				args,
+				ctx.getSavedText?.(savedTextOrdinalFromArgs(args)) ?? null
+			),
 		get_onto_milestone_details: (args) => ({
 			action: 'Loading milestone',
 			target: resolveEntityName('milestone', args?.milestone_id)
@@ -2105,6 +2130,20 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 		const argsObj = (args ?? {}) as Record<string, any>;
 		const formatter = TOOL_DISPLAY_FORMATTERS[toolName];
 
+		// A restored read of a saved text: the stored trace keeps its label and file names
+		// (never the text), and they decide the verb as well as the target.
+		if (toolName === 'read_saved_text' && opts?.resultRecord) {
+			const info =
+				savedTextActivityInfoFromRecord(opts.resultRecord) ??
+				ctx.getSavedText?.(savedTextOrdinalFromArgs(argsObj)) ??
+				null;
+			const descriptor = savedTextReadDescriptor(argsObj, info);
+			const target = opts.genericPrefix
+				? suppressRawLabel(descriptor.target)
+				: descriptor.target;
+			return { action: descriptor.action, target: target ?? undefined };
+		}
+
 		if (formatter) {
 			const descriptor = formatter(argsObj);
 			let target = descriptor.target;
@@ -2238,6 +2277,8 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 		let text: string;
 		if (!target) {
 			text = status === 'pending' ? `${verb}...` : `${verb}${errorSuffix}`;
+		} else if (UNQUOTED_TARGET_TOOLS.has(toolName)) {
+			text = `${verb}: ${target}${errorSuffix}`;
 		} else {
 			text = `${verb}: "${target}"${errorSuffix}`;
 		}

@@ -1,6 +1,6 @@
 # BuildOS Database Schema Reference
 
-Complete column listing for all 336 tables, grouped by domain.
+Complete column listing for all 337 tables, grouped by domain.
 
 **Source:** `packages/shared-types/src/database.schema.ts`
 
@@ -16,7 +16,7 @@ For enum values, constraints, and RLS, check migrations in `supabase/migrations/
 - [People & Contacts](#people--contacts) (7 tables)
 - [Ontology System](#ontology-system) (52 tables)
 - [Projects & Tasks (Legacy)](#projects--tasks-legacy) (24 tables)
-- [Chat & Agents](#chat--agents) (47 tables)
+- [Chat & Agents](#chat--agents) (48 tables)
 - [Calendar](#calendar) (14 tables)
 - [Notifications](#notifications) (7 tables)
 - [SMS & Twilio](#sms--twilio) (7 tables)
@@ -520,6 +520,10 @@ completed_at `string?` · created_at `string` · created_by `string?` · id `str
 ### chat_prompt_snapshots
 
 approx_prompt_tokens `number?` · context_payload `Json?` · created_at `string` · id `string` · message_chars `number` · messages_sha256 `string` · model_messages `NonNullable<Json>` · prompt_sections `Json?` · prompt_variant `string` · rendered_dump_text `string?` · request_payload `Json?` · session_id `string` · snapshot_version `string` · system_prompt `string` · system_prompt_chars `number` · system_prompt_sha256 `string` · tool_definitions `Json?` · tools_sha256 `string?` · turn_run_id `string` · user_id `string`
+
+### chat_saved_texts
+
+asset_id `string?` · char_count `number` · contains `string?` · content_sha256 `string` · created_at `string` · file_names `string[]` · id `string` · label `string?` · label_kind `string?` · label_status `string` · labelled_at `string?` · message_id `string` · ordinal `number` · parts `NonNullable<Json>` · saved_document_id `string?` · session_id `string` · source_kind `string` · user_id `string`
 
 ### chat_session_shares
 

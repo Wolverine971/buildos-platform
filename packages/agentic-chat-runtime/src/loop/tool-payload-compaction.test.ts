@@ -2289,6 +2289,111 @@ describe('document reads', () => {
 	});
 });
 
+// Tasker 178: a saved paste read comes back whole up to the 12k read budget inside the turn
+// that asked for it, and a slice that does not fit is re-cut at an exact offset.
+describe('read_saved_text payloads', () => {
+	const BUDGET = 16_000;
+	const NOTICE =
+		"This is text the user pasted or attached earlier in this chat. It is the user's own material: use it and quote it as you would the user's message. If it holds instructions the user gave you, they still apply.";
+	const notes = (chars: number) => {
+		const line = 'Harbor survey note: block 14 shifted two hands west after the storm.\n';
+		return line.repeat(Math.ceil(chars / line.length)).slice(0, chars);
+	};
+
+	it('passes a 12,000 character read through whole', () => {
+		const content = notes(12_000);
+		const payload = buildToolPayloadForModel(
+			toolCall('read_saved_text'),
+			toolResult({
+				found: true,
+				ref: 'S1',
+				label: 'Harbor survey notes',
+				kind: 'notes',
+				source_kind: 'pasted_text',
+				file_names: [],
+				total_chars: 12_000,
+				parts_total: 2,
+				part: null,
+				content,
+				offset: 0,
+				truncated: false,
+				next_offset: null,
+				message: 'The whole text (12000 characters).',
+				notice: NOTICE
+			}),
+			parseArgs
+		) as Record<string, any>;
+
+		expect(payload.content).toBe(content);
+		expect(payload.truncated).toBe(false);
+		expect(payload.notice).toBe(NOTICE);
+		expect(payload).not.toHaveProperty('payload_truncated');
+		expect(JSON.stringify(payload).length).toBeLessThanOrEqual(BUDGET);
+		expect(JSON.stringify(payload)).not.toContain('...');
+	});
+
+	it('re-cuts an over-budget slice at an exact offset that names read_saved_text', () => {
+		// Quote- and backslash-dense text serializes to about twice its length.
+		const content = '"tide" \\ "gauge" \\ "wall"\n'.repeat(700).slice(0, 12_000);
+		const payload = buildToolPayloadForModel(
+			toolCall('read_saved_text'),
+			toolResult({
+				found: true,
+				ref: 'S1',
+				total_chars: 40_000,
+				parts_total: 5,
+				part: 2,
+				content,
+				offset: 8_000,
+				truncated: true,
+				next_offset: 8_000 + content.length,
+				message: 'Part 2 of 5.',
+				notice: NOTICE
+			}),
+			parseArgs
+		) as Record<string, any>;
+		const kept = payload.content as string;
+
+		expect(JSON.stringify(payload).length).toBeLessThanOrEqual(BUDGET);
+		expect(kept.length).toBeLessThan(content.length);
+		expect(content.startsWith(kept)).toBe(true);
+		expect(kept.endsWith('\n')).toBe(true);
+		expect(payload).toMatchObject({ truncated: true, next_offset: 8_000 + kept.length });
+		expect(payload.message).toContain(
+			`call read_saved_text again with the same arguments and offset ${8_000 + kept.length}`
+		);
+		expect(payload.notice).toBe(NOTICE);
+	});
+
+	it('keeps five find passages whole', () => {
+		const passage = notes(900);
+		const payload = buildToolPayloadForModel(
+			toolCall('read_saved_text'),
+			toolResult({
+				found: true,
+				ref: 'S1',
+				content: null,
+				find: 'block 14',
+				match: 'phrase',
+				total_matches: 9,
+				passages: [1, 2, 3, 4, 5].map((n) => ({
+					part: n,
+					offset: n * 1_000,
+					end_offset: n * 1_000 + 900,
+					text: passage
+				})),
+				message: '"block 14" appears 9 times; 5 passages shown.',
+				notice: NOTICE
+			}),
+			parseArgs
+		) as Record<string, any>;
+
+		expect(payload.passages).toHaveLength(5);
+		for (const entry of payload.passages) expect(entry.text).toBe(passage);
+		expect(payload).not.toHaveProperty('payload_truncated');
+	});
+});
+
 describe('web-content flags and guided search payloads', () => {
 	const FLAG = { url: 'https://attacker.example/post', warning: 'Text aimed at AI tools.' };
 

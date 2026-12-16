@@ -509,6 +509,23 @@ function extractDetailReadEvidenceKey(toolCall: ChatToolCall): string | null {
 	if (toolName === 'read_table_rows') {
 		return `${toolName}|${canonicalizeAgenticChatJson(args as JsonValue)}`;
 	}
+	// A saved text of the chat (tasker 178) is read by ref, part, offset or words, and its
+	// result carries no entity id. Each distinct read is new evidence, so reading a long paste
+	// part by part never looks like a zero-novelty round; an exact repeat still does.
+	if (toolName === 'read_saved_text') {
+		const key: Record<string, JsonValue> = {
+			ref: typeof args.ref === 'string' ? args.ref.trim().toUpperCase() : null
+		};
+		for (const name of ['part', 'offset'] as const) {
+			const value = args[name];
+			if (typeof value === 'number' && Number.isFinite(value)) key[name] = value;
+			else if (typeof value === 'string' && value.trim() !== '') key[name] = value.trim();
+		}
+		if (typeof args.find === 'string' && args.find.trim() !== '') {
+			key.find = args.find.trim().replace(/\s+/g, ' ').toLowerCase();
+		}
+		return `${toolName}|${canonicalizeAgenticChatJson(key)}`;
+	}
 	const locationKeys = [
 		'anchor',
 		// read_document_section reads several sections per call (audit 2026-10-17 S8).

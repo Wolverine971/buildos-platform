@@ -697,6 +697,9 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 							})
 						: {}),
 					focusProjectId: focusProjectIdFromRequest(input.executionInput.requestPayload),
+					// read_saved_text (tasker 178) reads only this chat's saved texts, for this
+					// user. From the claim, never from a model argument.
+					chatSessionId: input.executionInput.claim.sessionId,
 					// The card rail: the row this call persists under is the card's id.
 					...(input.toolExecutionId
 						? {

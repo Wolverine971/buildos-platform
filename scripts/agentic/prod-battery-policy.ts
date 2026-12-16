@@ -190,7 +190,11 @@ export const WRITER_SCENARIO_IDS: Readonly<Record<number, string>> = Object.free
 	6: 'writer-06-product-facts',
 	7: 'writer-07-existing-project',
 	8: 'writer-08-skill-stays-on',
-	9: 'writer-09-skill-new-project-launch'
+	9: 'writer-09-skill-new-project-launch',
+	// Tasker 178: a long paste or attached file stays readable for the whole chat.
+	14: 'writer-14-long-paste-recall-nothing-saved',
+	15: 'writer-15-pasted-rules-still-apply',
+	16: 'writer-16-attached-file-and-notes'
 });
 
 export const BATTERY_SCENARIO_IDS: Readonly<Record<BatteryName, Readonly<Record<number, string>>>> =

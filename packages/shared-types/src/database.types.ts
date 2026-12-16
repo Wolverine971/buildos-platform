@@ -8872,6 +8872,106 @@ export type Database = {
           },
         ]
       }
+      chat_saved_texts: {
+        Row: {
+          asset_id: string | null
+          char_count: number
+          contains: string | null
+          content_sha256: string
+          created_at: string
+          file_names: string[]
+          id: string
+          label: string | null
+          label_kind: string | null
+          label_status: string
+          labelled_at: string | null
+          message_id: string
+          ordinal: number
+          parts: NonNullable<Json>
+          saved_document_id: string | null
+          session_id: string
+          source_kind: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id?: string | null
+          char_count: number
+          contains?: string | null
+          content_sha256: string
+          created_at?: string
+          file_names?: string[]
+          id?: string
+          label?: string | null
+          label_kind?: string | null
+          label_status?: string
+          labelled_at?: string | null
+          message_id: string
+          ordinal: number
+          parts?: NonNullable<Json>
+          saved_document_id?: string | null
+          session_id: string
+          source_kind?: string
+          user_id: string
+        }
+        Update: {
+          asset_id?: string | null
+          char_count?: number
+          contains?: string | null
+          content_sha256?: string
+          created_at?: string
+          file_names?: string[]
+          id?: string
+          label?: string | null
+          label_kind?: string | null
+          label_status?: string
+          labelled_at?: string | null
+          message_id?: string
+          ordinal?: number
+          parts?: NonNullable<Json>
+          saved_document_id?: string | null
+          session_id?: string
+          source_kind?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_saved_texts_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "onto_assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_saved_texts_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: true
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_saved_texts_saved_document_id_fkey"
+            columns: ["saved_document_id"]
+            isOneToOne: false
+            referencedRelation: "onto_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_saved_texts_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "chat_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_saved_texts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       chat_session_shares: {
         Row: {
           author_name: string
@@ -33280,6 +33380,43 @@ export type Database = {
         }
       }
       safe_inet: { Args: { p_value: string }; Returns: unknown }
+      save_chat_saved_text_v1: {
+        Args: {
+          p_asset_id?: string
+          p_char_count: number
+          p_file_names?: string[]
+          p_message_id: string
+          p_parts: Json
+          p_source_kind?: string
+          p_user_id: string
+        }
+        Returns: {
+          asset_id: string | null
+          char_count: number
+          contains: string | null
+          content_sha256: string
+          created_at: string
+          file_names: string[]
+          id: string
+          label: string | null
+          label_kind: string | null
+          label_status: string
+          labelled_at: string | null
+          message_id: string
+          ordinal: number
+          parts: NonNullable<Json>
+          saved_document_id: string | null
+          session_id: string
+          source_kind: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "chat_saved_texts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       save_google_agent_grant: {
         Args: {
           p_access_token_ciphertext: string
@@ -34125,6 +34262,7 @@ export type Database = {
         | "knowledge_doc_mentions"
         | "knowledge_locate"
         | "link_filer"
+        | "label_chat_saved_text"
       recurrence_end_reason:
         | "indefinite"
         | "project_inherited"
@@ -34408,6 +34546,7 @@ export const Constants = {
         "knowledge_doc_mentions",
         "knowledge_locate",
         "link_filer",
+        "label_chat_saved_text",
       ],
       recurrence_end_reason: [
         "indefinite",

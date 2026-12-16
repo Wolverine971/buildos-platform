@@ -81,6 +81,11 @@ import {
 	writerCase08SkillStaysOnScenario,
 	writerCase09SkillNewProjectLaunchScenario
 } from './writer/case-08-skill-stays-on.scenario';
+// Tasker 178 (a long paste stays readable for the whole chat). Expected to fail until the
+// saved-text build is deployed to production.
+import { writerCase14LongPasteRecallNothingSavedScenario } from './writer/case-14-long-paste-recall-nothing-saved.scenario';
+import { writerCase15PastedRulesStillApplyScenario } from './writer/case-15-pasted-rules-still-apply.scenario';
+import { writerCase16AttachedFileAndNotesScenario } from './writer/case-16-attached-file-and-notes.scenario';
 
 export const scenarioCatalog: Scenario[] = [
 	documentCreateScenario,
@@ -141,5 +146,8 @@ export const scenarioCatalog: Scenario[] = [
 	writerCase06ProductFactsScenario,
 	writerCase07ExistingProjectScenario,
 	writerCase08SkillStaysOnScenario,
-	writerCase09SkillNewProjectLaunchScenario
+	writerCase09SkillNewProjectLaunchScenario,
+	writerCase14LongPasteRecallNothingSavedScenario,
+	writerCase15PastedRulesStillApplyScenario,
+	writerCase16AttachedFileAndNotesScenario
 ];

@@ -63,6 +63,9 @@ type RecentChatMessageRow = Pick<
 	'id' | 'role' | 'content' | 'metadata' | 'created_at'
 >;
 
+/** A loaded chat message exactly as chat_messages stores it. */
+export type StoredChatMessage = { id: string; role: string; content: string; metadata: unknown };
+
 type ChatMessageAttachmentRow = {
 	message_id: string;
 	asset_id: string | null;
@@ -780,7 +783,18 @@ export function createFastChatSessionService(
 
 	async function loadRecentMessages(
 		sessionId: string,
-		limit = 10
+		limit = 10,
+		/**
+		 * keepMessageIds: each loaded message keeps its chat_messages id as
+		 * `sourceMessageId` (synthetic notes carry null), so the history composer can match
+		 * saved texts (tasker 178). Off by default: the history is then exactly as before.
+		 * onStoredMessages: receives the loaded rows exactly as stored (the projected history
+		 * may append attachment notes to content), for the saved-text self-heal.
+		 */
+		options: {
+			keepMessageIds?: boolean;
+			onStoredMessages?: (messages: StoredChatMessage[]) => void;
+		} = {}
 	): Promise<FastChatHistoryMessage[]> {
 		const { data, error } = await supabase
 			.from('chat_messages')
@@ -919,12 +933,23 @@ export function createFastChatSessionService(
 			}
 		}
 
-		return projectChatHistorySnapshot({
+		options.onStoredMessages?.(
+			orderedMessages.map((message) => ({
+				id: message.id,
+				role: message.role,
+				content: message.content,
+				metadata: message.metadata
+			}))
+		);
+		const snapshot: ChatHistorySnapshot = {
 			messages: orderedMessages,
 			attachments: fallbackAttachmentRows as ChatHistorySnapshot['attachments'],
 			interrupted_tool_executions: interruptedExecutionRows,
 			loaded_skill_executions: continuityExecutionRows
-		});
+		};
+		return options.keepMessageIds
+			? projectWorkerFrozenHistorySnapshot(snapshot)
+			: projectChatHistorySnapshot(snapshot);
 	}
 
 	return {

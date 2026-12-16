@@ -33,6 +33,8 @@ import { isValidUUID } from '$lib/utils/operations/validation-utils';
 import { parseJsonRequest } from '$lib/utils/request-validation';
 import { consumeAgenticChatTurnRateLimit } from '$lib/server/agentic-chat-turn-rate-limit';
 import { startAgenticChatWorkerQueueWake } from '$lib/services/agentic-chat-v2/worker-queue-wake.server';
+import { scheduleSavedTextForAdmittedTurn } from '$lib/services/agentic-chat-v2/saved-texts/saved-text-store.server';
+import { runAfterResponse } from '$lib/server/background';
 
 const logger = createLogger('API:AgentWorkerTurnsV2');
 import { workerAdmissionRequestSchema } from './worker-admission-schema';
@@ -168,7 +170,11 @@ export const POST: RequestHandler = async ({ request, locals: { safeGetSession, 
 			knowledgeSelection: parsed.data.knowledgeSelection,
 			voiceNoteGroupId: parsed.data.voiceNoteGroupId,
 			preparedPromptKey: parsed.data.preparedPromptKey,
-			requestedSkillId: parsed.data.requestedSkillId
+			requestedSkillId: parsed.data.requestedSkillId,
+			// Tasker 178: stored in the user message metadata; a body without it is unchanged.
+			...(parsed.data.attachedFiles?.length
+				? { attachedFiles: parsed.data.attachedFiles }
+				: {})
 		};
 		const prepare = (options: { preparedPromptLineageOnly?: boolean } = {}) =>
 			prepareAgenticChatWorkerAdmission({
@@ -265,6 +271,18 @@ export const POST: RequestHandler = async ({ request, locals: { safeGetSession, 
 		}
 		// Start the wake now but never wait for it; it outlives the response.
 		if (result.outcome === 'newly_admitted') startAgenticChatWorkerQueueWake();
+		// Tasker 178: a long message becomes a saved text of its chat, after the response.
+		// p_user_message_content is exactly what the admission RPC stores in
+		// chat_messages.content, so the part offsets index the stored text.
+		scheduleSavedTextForAdmittedTurn({
+			outcome: result.outcome,
+			adminClient: serviceClient,
+			userId: user.id,
+			userMessageId: preparation.args.p_user_message_id,
+			storedContent: preparation.args.p_user_message_content,
+			storedMetadata: preparation.args.p_user_message_metadata,
+			schedule: runAfterResponse
+		});
 		const admissionMs = Math.max(0, Date.now() - admissionStartedAt);
 		const timedResponse = (response: Response) =>
 			withWorkerAdmissionTiming(response, {

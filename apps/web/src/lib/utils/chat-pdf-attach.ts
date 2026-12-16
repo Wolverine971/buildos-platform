@@ -10,7 +10,11 @@
 // pictures and scanned pages are never in that text: the label says how many there are,
 // and the agent reads them from the saved file.
 
-import { CHAT_DOCUMENT_MAX_CHARS } from './chat-document-text';
+import {
+	CHAT_ATTACHED_FILE_LABEL_PREFIX,
+	CHAT_DOCUMENT_MAX_CHARS,
+	formatChatPdfPageMark
+} from './chat-document-text';
 import { uploadFileToSignedStorageUrl } from './signed-storage-upload';
 
 export const CHAT_PDF_MAX_BYTES = 25 * 1024 * 1024;
@@ -149,14 +153,14 @@ export async function attachPdfToChat(
 export function formatChatPdfBlock(pdf: AttachedChatPdf, maxChars = CHAT_DOCUMENT_MAX_CHARS) {
 	const where = pdf.keptIn === 'project' ? "this project's files" : 'your Workspace files';
 	if (!pdf.read) {
-		return `Attached file: ${pdf.name} (PDF, saved to ${where}, file id ${pdf.assetId}). It is still being read; read it from the saved file.`;
+		return `${CHAT_ATTACHED_FILE_LABEL_PREFIX}${pdf.name} (PDF, saved to ${where}, file id ${pdf.assetId}). It is still being read; read it from the saved file.`;
 	}
 
 	let body = '';
 	let included = 0;
 	for (const page of pdf.pages) {
 		const text = (page.text ?? '').trim();
-		const block = `${body ? '\n\n' : ''}[Page ${page.page_number}]\n${text || '(no text on this page)'}`;
+		const block = `${body ? '\n\n' : ''}${formatChatPdfPageMark(page.page_number)}\n${text || '(no text on this page)'}`;
 		if (body.length + block.length > maxChars) break;
 		body += block;
 		included++;
@@ -177,7 +181,7 @@ export function formatChatPdfBlock(pdf: AttachedChatPdf, maxChars = CHAT_DOCUMEN
 			`${pdf.picturePages} ${pdf.picturePages === 1 ? 'page has' : 'pages have'} a chart, picture or scan that is not in this text; read ${pdf.picturePages === 1 ? 'that page' : 'those pages'} from the saved file.`
 		);
 	}
-	const label = `Attached file: ${pdf.name} (${facts.join(', ')}).${notes.length ? ` ${notes.join(' ')}` : ''}`;
+	const label = `${CHAT_ATTACHED_FILE_LABEL_PREFIX}${pdf.name} (${facts.join(', ')}).${notes.length ? ` ${notes.join(' ')}` : ''}`;
 	if (included === 0) return label;
 	const fence = body.includes('```') ? '~~~~' : '```';
 	return `${label}\n${fence}text\n${body}\n${fence}`;

@@ -51,11 +51,12 @@ describe('rerunDecision', () => {
 			'capture_chat_checkpoint',
 			'build_project_context_snapshot',
 			'workspace_suggest',
-			'generate_brief_audio'
+			'generate_brief_audio',
+			'label_chat_saved_text'
 		]) {
 			expect(rerunDecision(row({ job_type: jobType }), NOW)).toEqual({ allowed: true });
 		}
-		expect(ALWAYS_SAFE_TO_RERUN.size).toBe(8);
+		expect(ALWAYS_SAFE_TO_RERUN.size).toBe(9);
 	});
 
 	it('refuses job types that could send twice or repeat a change', () => {

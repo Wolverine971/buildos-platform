@@ -84,6 +84,18 @@ describe('background work catalog', () => {
 		expect(backgroundWorkDid(emoji, 4)).toBe('Picked the tile emoji');
 	});
 
+	it('keeps the saved-text label private to the person whose chat it is', () => {
+		const label = backgroundWorkForJobType('label_chat_saved_text')!;
+		expect(label).toMatchObject({
+			weight: 'helper',
+			usesAi: true,
+			scope: 'person',
+			visibility: 'hidden',
+			project: { from: 'none' }
+		});
+		expect(projectIdFromJobMetadata(label, { sessionId: 's-1', projectId: 'p-1' })).toBeNull();
+	});
+
 	it('starts background agents on a schedule or as a check-back, and knows where work runs', () => {
 		const agent = backgroundWorkForJobType('agent_run')!;
 		expect(agent.triggers).toEqual(expect.arrayContaining(['schedule', 'check_later']));

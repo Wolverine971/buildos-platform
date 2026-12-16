@@ -41,6 +41,12 @@ import {
 	workerActivityForStatus
 } from './agent-chat-worker-status';
 import { parseAdmissionResponse } from '$lib/services/agentic-chat-v2/worker-turn-adoption';
+import {
+	attachedFilesStillInMessage,
+	toSentAttachedFiles,
+	type ComposerAttachedFile,
+	type ComposerAttachedFiles
+} from '$lib/services/agentic-chat-v2/saved-texts/attached-files';
 
 export interface ClientStreamTimingState {
 	runId: number;
@@ -141,6 +147,11 @@ export interface StreamControllerDeps {
 	releaseRestoredTurn?(turnRunId: string): void;
 	getPrewarm(): StreamControllerPrewarmDeps;
 	attachments: StreamControllerAttachmentDeps;
+	/**
+	 * Tasker 178: the files the composer put into the draft (name, kind, a PDF's file id).
+	 * A send carries the ones whose inserted block is still in the message.
+	 */
+	attachedFiles?: Pick<ComposerAttachedFiles, 'forMessage' | 'clear' | 'restore'>;
 	voice: StreamControllerVoiceDeps;
 	messages: {
 		append(message: UIMessage): void;
@@ -283,6 +294,8 @@ export class AgentChatStreamController {
 	/** Voice recording attached to the queued follow-up (dictated mid-response). */
 	queuedVoiceNoteGroupId: string | null = null;
 	#queuedScope: QueuedTurnScope | null = null;
+	/** Files attached in the queued follow-up's text; they ride with it. */
+	#queuedAttachedFiles: ComposerAttachedFile[] = [];
 
 	// Run-guard tokens and timing telemetry. Deliberately NOT $state: nothing
 	// reads them reactively (templates/effects), and they're written in the
@@ -430,6 +443,7 @@ export class AgentChatStreamController {
 		if (!queued || this.isTurnBusy || this.#deps.getIsLoadingSession()) return;
 		const voiceNoteGroupId = this.queuedVoiceNoteGroupId;
 		const queuedScope = this.#queuedScope;
+		const attachedFiles = this.#queuedAttachedFiles;
 		if (!queuedScope?.sessionId || !this.#sameQueuedDestination(queuedScope)) {
 			this.error =
 				'The queued message is back in the composer. Check its chat, focus, and specialist before sending.';
@@ -439,7 +453,13 @@ export class AgentChatStreamController {
 		this.queuedMessage = null;
 		this.queuedVoiceNoteGroupId = null;
 		this.#queuedScope = null;
-		await this.sendMessage(queued, { suppressInputClear: true, voiceNoteGroupId, queuedScope });
+		this.#queuedAttachedFiles = [];
+		await this.sendMessage(queued, {
+			suppressInputClear: true,
+			voiceNoteGroupId,
+			queuedScope,
+			attachedFiles
+		});
 	}
 
 	#queueDestinationKey(): string {
@@ -477,13 +497,16 @@ export class AgentChatStreamController {
 		this.queuedVoiceNoteGroupId = null;
 		const scope = this.#queuedScope;
 		this.#queuedScope = null;
-		this.#restoreQueuedDraft(queued, scope, voiceNoteGroupId);
+		const attachedFiles = this.#queuedAttachedFiles;
+		this.#queuedAttachedFiles = [];
+		this.#restoreQueuedDraft(queued, scope, voiceNoteGroupId, attachedFiles);
 	}
 
 	#restoreQueuedDraft(
 		queued: string,
 		scope: QueuedTurnScope | null,
-		voiceNoteGroupId: string | null
+		voiceNoteGroupId: string | null,
+		attachedFiles: ComposerAttachedFile[] = []
 	): void {
 		if (voiceNoteGroupId && !this.#deps.voice.noteGroupId) {
 			this.#deps.voice.noteGroupId = voiceNoteGroupId;
@@ -502,6 +525,7 @@ export class AgentChatStreamController {
 			this.error = this.error ? `${this.error} ${reminder}` : reminder;
 		}
 		this.#deps.setInputValue(draft ? `${queued}\n\n${draft}` : queued);
+		if (attachedFiles.length) this.#deps.attachedFiles?.restore(attachedFiles);
 	}
 
 	releaseWorkerTurn(handle: Extract<TurnHandleV1, { executionMode: 'worker_realtime' }>): void {
@@ -617,11 +641,18 @@ export class AgentChatStreamController {
 			voiceNoteGroupId?: string | null;
 			/** A queued send has its own scope and carries no draft images or review selection. */
 			queuedScope?: QueuedTurnScope | null;
+			/** A queued send's own attached files (the composer's list was cleared when it queued). */
+			attachedFiles?: ComposerAttachedFile[];
 		} = {}
 	): Promise<void> {
 		const { suppressInputClear = false } = options;
 		const sendStartedAtMs = Date.now();
 		const trimmed = (contentOverride ?? this.#deps.getInputValue()).trim();
+		// Tasker 178: which files the composer put into this message, from what it did. An entry
+		// rides only while the exact line the composer inserted is still in the text.
+		const sentAttachedFiles = options.queuedScope
+			? attachedFilesStillInMessage(options.attachedFiles ?? [], trimmed)
+			: (this.#deps.attachedFiles?.forMessage(trimmed) ?? []);
 		const streamAttachmentRefs = options.queuedScope
 			? []
 			: this.#deps.attachments.buildReadyRefs(false);
@@ -734,6 +765,7 @@ export class AgentChatStreamController {
 			this.queuedMessage = this.queuedMessage
 				? `${this.queuedMessage}\n\n${trimmed}`
 				: trimmed;
+			this.#queuedAttachedFiles = [...this.#queuedAttachedFiles, ...sentAttachedFiles];
 			if (activeVoiceNoteGroupId) {
 				// One recording group rides with the queued message; a second
 				// recording's text still queues, its audio stays in Voice notes.
@@ -742,7 +774,10 @@ export class AgentChatStreamController {
 					this.#deps.voice.noteGroupId = null;
 				}
 			}
-			if (!suppressInputClear) this.#deps.setInputValue('');
+			if (!suppressInputClear) {
+				this.#deps.setInputValue('');
+				this.#deps.attachedFiles?.clear();
+			}
 			this.error = null;
 			this.#deps.haptic?.('light');
 			return;
@@ -833,6 +868,7 @@ export class AgentChatStreamController {
 		this.hasSentMessage = true;
 		if (!suppressInputClear) {
 			this.#deps.setInputValue('');
+			this.#deps.attachedFiles?.clear();
 			this.#deps.attachments.clearDraft();
 			this.#deps.setExistingImagePickerOpen(false);
 		}
@@ -918,7 +954,10 @@ export class AgentChatStreamController {
 					preparedPromptKey: matchingPreparedPrompt?.key ?? null,
 					reviewIntent,
 					publishedSpecialist,
-					requestedSkillId
+					requestedSkillId,
+					...(sentAttachedFiles.length
+						? { attachedFiles: toSentAttachedFiles(sentAttachedFiles) }
+						: {})
 				}
 			}).finally(() => {
 				if (this.#admissionAbort === admissionAbort) this.#admissionAbort = null;
@@ -1034,6 +1073,8 @@ export class AgentChatStreamController {
 				}
 				if (!suppressInputClear && !this.#deps.getInputValue().trim()) {
 					this.#deps.setInputValue(trimmed);
+					if (sentAttachedFiles.length)
+						this.#deps.attachedFiles?.restore(sentAttachedFiles);
 				}
 				if (
 					!suppressInputClear &&
@@ -1043,7 +1084,12 @@ export class AgentChatStreamController {
 					this.#deps.attachments.restoreDraft(sentImageAttachments);
 				}
 				if (options.queuedScope) {
-					this.#restoreQueuedDraft(trimmed, options.queuedScope, activeVoiceNoteGroupId);
+					this.#restoreQueuedDraft(
+						trimmed,
+						options.queuedScope,
+						activeVoiceNoteGroupId,
+						sentAttachedFiles
+					);
 				} else if (
 					suppressInputClear &&
 					contentOverride &&
@@ -1135,6 +1181,7 @@ export class AgentChatStreamController {
 		this.queuedMessage = null;
 		this.queuedVoiceNoteGroupId = null;
 		this.#queuedScope = null;
+		this.#queuedAttachedFiles = [];
 	}
 
 	#isActiveWorkerHandle(

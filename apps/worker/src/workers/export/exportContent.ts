@@ -70,6 +70,33 @@ const ID_CHUNK = 100;
 
 type QueryResult<T> = { data: T[] | null; error: { code?: string } | null };
 
+/**
+ * A long chat message saved for its chat (tasker 178). `chat_saved_texts` may not be in the
+ * generated database types yet, so the export reads it through this narrow shape.
+ */
+type SavedTextExportRow = { message_id: string; label: string | null; contains: string | null };
+interface SavedTextsQuery extends PromiseLike<QueryResult<SavedTextExportRow>> {
+	eq(column: string, value: string): SavedTextsQuery;
+	order(column: string): SavedTextsQuery;
+	range(from: number, to: number): SavedTextsQuery;
+}
+/** Postgres "undefined table" and PostgREST "table not in the schema cache". */
+const MISSING_TABLE_CODES = new Set(['42P01', 'PGRST205']);
+type SavedTextsDb = {
+	from(table: 'chat_saved_texts'): { select(columns: string): SavedTextsQuery };
+};
+
+/** The quoted lines under a saved message: its label and what it contains, when known. */
+function savedTextLines(saved: SavedTextExportRow): string[] {
+	const label = saved.label?.trim();
+	const contains = saved.contains?.trim();
+	return [
+		label ? `> Saved for this chat: ${label}` : '> Saved for this chat',
+		...(contains ? ['>', `> Contains: ${contains}`] : []),
+		''
+	];
+}
+
 async function* pages<T>(
 	stage: ExportStage,
 	query: (from: number, to: number) => PromiseLike<QueryResult<T>>
@@ -204,17 +231,17 @@ export const README = `# Your BuildOS data
 
 This archive holds what BuildOS keeps for you, as of the export date.
 
-- profile.json — your account, profile, and preferences. No passwords, keys, or tokens.
-- projects/<project>/project.md — each project you own.
-- projects/<project>/documents/ — documents you created, as Markdown, in your document tree.
-- projects/<project>/tasks.json and tasks.csv — tasks you created.
-- projects/<project>/goals.json, plans.json, milestones.json, risks.json — records you created.
-- chats/<date>-<title>.md — your chats: your messages and BuildOS replies.
-- briefs/<date>.md — your daily briefs.
-- brain-dumps/<date>-<title>.md — your brain dumps, as you wrote them.
-- voice-notes/ — each voice note's transcript (.md) and its audio file.
-- uploads/ — images and files you uploaded, with uploads.json describing them.
-- contacts.json — contacts you saved, if any.
+- profile.json: your account, profile, and preferences. No passwords, keys, or tokens.
+- projects/<project>/project.md: each project you own.
+- projects/<project>/documents/: documents you created, as Markdown, in your document tree.
+- projects/<project>/tasks.json and tasks.csv: tasks you created.
+- projects/<project>/goals.json, plans.json, milestones.json, risks.json: records you created.
+- chats/<date>-<title>.md: your chats, with your messages and BuildOS replies. A long message BuildOS saved so it could look things up later in the chat has a short name and a line on what it contains under it.
+- briefs/<date>.md: your daily briefs.
+- brain-dumps/<date>-<title>.md: your brain dumps, as you wrote them.
+- voice-notes/: each voice note's transcript (.md) and its audio file.
+- uploads/: images and files you uploaded, with uploads.json describing them.
+- contacts.json: contacts you saved, if any.
 
 Not included, by design:
 - Tool traces, prompt snapshots, and AI usage records. They are short-lived
@@ -554,6 +581,25 @@ export async function buildUserDataExport(params: {
 		}
 	}
 
+	// Long messages saved for their chat: the label and "contains" line go under the message.
+	// The text itself is the message, so it is not written twice.
+	const savedTexts = new Map<string, SavedTextExportRow>();
+	for (let from = 0; ; from += PAGE_SIZE) {
+		const { data, error } = await (db as unknown as SavedTextsDb)
+			.from('chat_saved_texts')
+			.select('message_id, label, contains')
+			.eq('user_id', userId)
+			.order('created_at')
+			.order('id')
+			.range(from, from + PAGE_SIZE - 1);
+		// A worker deployed before the table exists exports chats without saved-text lines.
+		if (error && MISSING_TABLE_CODES.has(error.code ?? '')) break;
+		if (error) throw new ExportError('load_chats_failed');
+		const rows = data ?? [];
+		for (const saved of rows) savedTexts.set(saved.message_id, saved);
+		if (rows.length < PAGE_SIZE) break;
+	}
+
 	const chatPaths = new UniquePaths();
 	type ChatBuffer = {
 		sessionId: string;
@@ -606,6 +652,8 @@ export async function buildUserDataExport(params: {
 				message.content.trim(),
 				''
 			);
+			const saved = message.role === 'user' ? savedTexts.get(message.id) : undefined;
+			if (saved) current.lines.push(...savedTextLines(saved));
 			current.messages += 1;
 		}
 	}

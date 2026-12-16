@@ -42,7 +42,8 @@ export const ALWAYS_SAFE_TO_RERUN: ReadonlySet<string> = new Set([
 	'capture_chat_checkpoint',
 	'build_project_context_snapshot',
 	'workspace_suggest',
-	'generate_brief_audio'
+	'generate_brief_audio',
+	'label_chat_saved_text'
 ]);
 
 /** Safe only while the brief is still today's (see `rerunDecision`). */
@@ -54,6 +55,7 @@ const JOB_TYPE_LABELS: Record<string, string> = {
 	pick_project_emoji: 'Project emoji picks',
 	classify_chat_session: 'Chat titles and summaries',
 	capture_chat_checkpoint: 'Chat progress notes',
+	label_chat_saved_text: 'Names for long saved chat messages',
 	build_project_context_snapshot: 'Project summaries for chat',
 	workspace_suggest: 'Workspace grouping suggestions',
 	generate_brief_audio: 'Daily brief audio',

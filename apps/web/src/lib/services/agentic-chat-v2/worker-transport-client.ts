@@ -7,6 +7,7 @@ import type {
 } from '@buildos/shared-types';
 import { captureEvent } from '$lib/services/posthog';
 import { AGENTIC_CHAT_ADMISSION_COMPLETED_EVENT } from '$lib/services/posthog-capture-receipt';
+import type { ChatAttachedFileV1 } from './saved-texts/attached-files';
 
 // One request per turn: admission resolves the transport decision inline and
 // creates a first turn's session, so there is no separate lease endpoint.
@@ -47,6 +48,11 @@ export type AgenticChatWorkerCommand = {
 	publishedSpecialist?: PublishedSpecialistReference | null;
 	/** Skill a chat launch named; sent on that launch's first turn only. */
 	requestedSkillId?: string | null;
+	/**
+	 * Files the composer put into this message (name, kind, a PDF's saved file id). From what
+	 * the composer did, never read back out of the message text. Sent only when not empty.
+	 */
+	attachedFiles?: ChatAttachedFileV1[];
 };
 
 /** One admission attempt that has not answered by now counts as lost. */
@@ -348,6 +354,15 @@ function buildWorkerAdmissionBody(command: AgenticChatWorkerCommand) {
 			? { knowledgeSelection: { entityIds: command.knowledgeSelection.entityIds } }
 			: {}),
 		...(command.requestedSkillId ? { requestedSkillId: command.requestedSkillId } : {}),
+		...(command.attachedFiles?.length
+			? {
+					attachedFiles: command.attachedFiles.map((file) => ({
+						name: file.name,
+						kind: file.kind,
+						...(file.assetId ? { assetId: file.assetId } : {})
+					}))
+				}
+			: {}),
 		...(command.reviewIntent ? { reviewIntent: command.reviewIntent } : {}),
 		...(command.reviewIntent === 'document_organization' && command.publishedSpecialist
 			? {

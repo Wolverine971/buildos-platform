@@ -3,6 +3,7 @@ import type { Database } from './database.types';
 import type { NotificationJobMetadata } from './notification.types';
 import type { CycleQueueJobMetadata, CycleRunOutcome } from './cycle.types';
 import type { FreshnessScanJobMetadata } from './freshness-radar.types';
+import type { LabelChatSavedTextJobMetadata } from './chat-saved-text';
 
 // Re-export database enums as the single source of truth, minus retired legacy jobs.
 export type QueueJobType = Exclude<Database['public']['Enums']['queue_type'], 'process_brain_dump'>;
@@ -357,6 +358,16 @@ export interface PickProjectEmojiResult {
 	reason?: string;
 }
 
+/** Queue job 'label_chat_saved_text' (tasker 178): one short label for a saved long message. */
+export interface LabelChatSavedTextResult {
+	success: boolean;
+	savedTextId: string;
+	/** skipped: gone, someone else's, or already labelled. failed: no usable answer. */
+	outcome: 'labelled' | 'skipped' | 'failed';
+	label?: string;
+	reason?: string;
+}
+
 export interface EmbedOntoEntityResult {
 	success: boolean;
 	entityType: string;
@@ -399,6 +410,7 @@ export interface JobMetadataMap {
 	run_cycle: CycleQueueJobMetadata;
 	freshness_radar_scan: FreshnessScanJobMetadata;
 	capture_chat_checkpoint: CaptureChatCheckpointJobMetadata;
+	label_chat_saved_text: LabelChatSavedTextJobMetadata;
 	user_data_export: UserDataExportJobMetadata;
 	consolidation_run: ConsolidationRunJobMetadata;
 	other: Record<string, unknown>;
@@ -515,6 +527,7 @@ export interface JobResultMap {
 	workspace_suggest: WorkspaceSuggestResult;
 	link_filer: LinkFilerResult;
 	run_cycle: CycleQueueJobResult;
+	label_chat_saved_text: LabelChatSavedTextResult;
 	other: unknown;
 }
 

@@ -12,6 +12,7 @@ import {
 	normalizeAffectedEntityKind
 } from '$lib/services/agentic-chat/tools/core/affected-entities';
 import { freshnessEntityHref, readFreshnessCardFromMetadata } from './freshness-radar-card';
+import { savedTextActivityInfoFromRecord, savedTextReadDescriptor } from './chat-saved-texts';
 
 const MAX_PREVIEW_CHARS = 700;
 const MAX_FULL_JSON_CHARS = 12_000;
@@ -290,9 +291,51 @@ function projectRefFromEntity(ref: AgentTimelineEntityRef | null): AgentTimeline
 	};
 }
 
+const READ_SAVED_TEXT_TOOL = 'read_saved_text';
+
+function jsonRecord(value: unknown): Record<string, unknown> | null {
+	if (isRecord(value)) return value;
+	if (typeof value !== 'string') return null;
+	try {
+		const parsed = JSON.parse(value);
+		return isRecord(parsed) ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Tasker 178: a read of a long paste kept for this chat, in the person's words ("Read your
+ * pasted text: Field notes", "Read plan.xlsx"). The stored trace keeps the label and file names,
+ * never the text; the short name in the arguments is never shown.
+ */
+function savedTextToolTitle(
+	execution: TimelineToolExecutionRow,
+	status: AgentTimelineItemStatus
+): string {
+	const { action, target } = savedTextReadDescriptor(
+		jsonRecord(execution.arguments),
+		savedTextActivityInfoFromRecord(jsonRecord(execution.result))
+	);
+	const searching = action.startsWith('Searching ');
+	const rest = action.slice(action.indexOf(' ') + 1);
+	const base = searching ? 'search' : 'read';
+	const phrase = {
+		failed: `Failed to ${base} ${rest}`,
+		needs_input: action,
+		running: action,
+		pending: action,
+		cancelled: `Did not ${base} ${rest}`,
+		completed: `${searching ? 'Searched' : 'Read'} ${rest}`,
+		partial: `${searching ? 'Searched' : 'Read'} ${rest}`
+	}[status];
+	return target ? `${phrase}: ${target}` : phrase;
+}
+
 function toolSummaryTitle(execution: TimelineToolExecutionRow): string {
 	const op = execution.gateway_op || execution.tool_name || 'tool';
 	const status = execution.status ?? normalizeStatus(execution.success);
+	if (execution.tool_name === READ_SAVED_TEXT_TOOL) return savedTextToolTitle(execution, status);
 	const prefix = {
 		failed: 'Failed',
 		needs_input: 'Needs input',
@@ -319,6 +362,7 @@ function toolSummaryText(
 		return `${execution.result_count} result${execution.result_count === 1 ? '' : 's'}`;
 	}
 	if (execution.zero_result) return 'No results returned';
+	if (execution.tool_name === READ_SAVED_TEXT_TOOL) return 'Text kept for this chat';
 	return execution.gateway_op || execution.tool_name || 'Tool execution completed';
 }
 

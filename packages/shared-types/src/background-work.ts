@@ -317,6 +317,24 @@ export const BACKGROUND_WORK: readonly BackgroundWorkKind[] = [
 		project: { from: 'chat_session' }
 	},
 	{
+		// Tasker 178. A saved text is private to the person whose chat it is, even in a
+		// shared project, so this is never shown on a project.
+		key: 'saved_text_label',
+		jobTypes: ['label_chat_saved_text'],
+		name: 'Name a long message saved for the chat',
+		doing: 'Naming a long message saved for a chat',
+		did: 'Named a long message saved for a chat',
+		didMany: (count) => `Named ${count} long messages saved for chats`,
+		weight: 'helper',
+		triggers: ['follow_up'],
+		purpose: 'memory',
+		writes: 'direct',
+		visibility: 'hidden',
+		usesAi: true,
+		scope: 'person',
+		project: { from: 'none' }
+	},
+	{
 		key: 'document_summary',
 		// A sweep every five minutes, not a queue job.
 		jobTypes: [],

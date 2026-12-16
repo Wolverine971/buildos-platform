@@ -397,6 +397,16 @@
 
 ## LLM, agents and connectors
 
+- **Adding a chat read tool has three silent traps** (found building `read_saved_text`,
+  2026-12-15). (1) A tool with no branch in
+  `packages/agentic-chat-runtime/src/loop/tool-payload-compaction.ts` has its result cut to about
+  5,600 characters inside the same turn. (2) A read whose arguments have no `_id` key counts as
+  "found nothing new" in `loop/context-gathering-ledger.ts`, and three such reads take the tools
+  away mid-read: give it an evidence key. (3) The worker does not refuse a tool name it does not
+  know; it drops it, and the turn dies only when the model calls it.
+- **Prewarm history is adopted without comparing content.** A ready-made prompt is checked on
+  tools and system prompt only. Anything admission adds to history must be added in the prewarm
+  route too, or it silently disappears on a hit.
 - **All AI output empty or wrong at once?** Check the OpenRouter account balance first:
   `GET https://openrouter.ai/api/v1/credits` (balance = `total_credits − total_usage`;
   `total_usage` is lifetime). The key endpoint's "limit_remaining" is only a per-key cap. A low

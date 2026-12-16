@@ -229,7 +229,8 @@ export class AgenticE2EWorkerClient {
 				preparedPromptKey,
 				reviewIntent: params.reviewIntent ?? null,
 				publishedSpecialist: null,
-				requestedSkillId: params.requestedSkillId ?? null
+				requestedSkillId: params.requestedSkillId ?? null,
+				...(params.attachedFiles?.length ? { attachedFiles: params.attachedFiles } : {})
 			}
 		});
 		result.timing.responseHeadersMs = performance.now() - requestStartedMs;

@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-10T04:34:26.554Z
+// Generated on: 2026-12-15T21:45:50.568Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -1126,6 +1126,26 @@ export type DatabaseSchema = {
 		tool_definitions: Json | null;
 		tools_sha256: string | null;
 		turn_run_id: string;
+		user_id: string;
+	};
+	chat_saved_texts: {
+		asset_id: string | null;
+		char_count: number;
+		contains: string | null;
+		content_sha256: string;
+		created_at: string;
+		file_names: string[];
+		id: string;
+		label: string | null;
+		label_kind: string | null;
+		label_status: string;
+		labelled_at: string | null;
+		message_id: string;
+		ordinal: number;
+		parts: NonNullable<Json>;
+		saved_document_id: string | null;
+		session_id: string;
+		source_kind: string;
 		user_id: string;
 	};
 	chat_session_shares: {
@@ -5710,6 +5730,7 @@ export const tableNames = [
 	'chat_prompt_eval_assertions',
 	'chat_prompt_eval_runs',
 	'chat_prompt_snapshots',
+	'chat_saved_texts',
 	'chat_session_shares',
 	'chat_sessions',
 	'chat_sessions_projects',

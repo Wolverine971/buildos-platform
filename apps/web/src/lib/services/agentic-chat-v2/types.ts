@@ -54,4 +54,9 @@ export type FastChatHistoryMessage = {
 	attachments?: ChatAttachmentRef[];
 	tool_calls?: ChatToolCall[];
 	tool_call_id?: string;
+	/**
+	 * The chat_messages id this message was loaded from, when it came from the database.
+	 * Server-owned; the history composer matches saved texts on it (tasker 178).
+	 */
+	sourceMessageId?: string | null;
 };

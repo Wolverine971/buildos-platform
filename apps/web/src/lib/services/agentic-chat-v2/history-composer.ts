@@ -1,6 +1,11 @@
 // apps/web/src/lib/services/agentic-chat-v2/history-composer.ts
 import type { FastChatHistoryMessage } from './types';
 import { repairAssistantAppLinks } from '$lib/utils/assistant-app-links';
+import { formatChatSavedTextRef } from '@buildos/shared-types';
+import {
+	renderSavedTextCardBlock,
+	type ChatSavedTextCardInput
+} from './saved-texts/saved-text-cards';
 
 export type FastChatHistoryCompositionSettings = {
 	compressionThresholdMessages?: number;
@@ -32,6 +37,12 @@ export function composeFastChatHistory(params: {
 	continuityHint?: string | null;
 	sessionSummary?: string | null;
 	settings?: FastChatHistoryCompositionSettings;
+	/**
+	 * Tasker 178: this chat's saved texts (long user messages kept readable for the chat),
+	 * matched to history on `sourceMessageId`. Used only when history is compressed. With
+	 * none, the output is exactly what it was before saved texts existed.
+	 */
+	savedTexts?: readonly ChatSavedTextCardInput[] | null;
 }): FastChatHistoryCompositionResult {
 	const settings = params.settings ?? {};
 	const threshold = Math.max(
@@ -104,10 +115,24 @@ export function composeFastChatHistory(params: {
 	const rawTail = history
 		.filter((msg) => msg.continuityKind !== 'failed_cleanup_v1' && !confirmations.includes(msg))
 		.slice(-tailCount);
+	// Tasker 178: a saved text is matched on its message id, never on its length or wording.
+	// It stays whole while it is in the tail (so a paste from the last two turns needs no
+	// lookup), and is shown as a card once it leaves it.
+	const savedTextByMessageId = new Map(
+		(params.savedTexts ?? []).map((text) => [text.message_id, text] as const)
+	);
+	const savedTextOf = (msg: FastChatHistoryMessage) =>
+		typeof msg.sourceMessageId === 'string'
+			? savedTextByMessageId.get(msg.sourceMessageId)
+			: undefined;
 	// Pick the newest substantial source before applying the cap. A newer, oversized
-	// draft must never silently fall back to an older, shorter version.
+	// draft must never silently fall back to an older, shorter version. A saved text is
+	// never this source: its card keeps it in reach, so a long question cannot push it out.
 	const source = history.findLast(
-		(msg) => msg.role === 'user' && msg.content.length >= LONG_USER_MESSAGE_CHARS
+		(msg) =>
+			msg.role === 'user' &&
+			msg.content.length >= LONG_USER_MESSAGE_CHARS &&
+			!savedTextOf(msg)
 	);
 	const keepSource = source && source.content.length <= MAX_RETAINED_MESSAGE_CHARS;
 	const keepReply =
@@ -115,6 +140,7 @@ export function composeFastChatHistory(params: {
 		latestAssistant.content.length <= MAX_RETAINED_MESSAGE_CHARS &&
 		(!latestAssistant.tool_calls?.length || rawTail.includes(latestAssistant));
 	const tail = new Set([...rawTail, ...confirmations]);
+	const savedTextsSentWhole = new Set<string>();
 	let clipped = 0;
 	const retained = history
 		.filter(
@@ -124,6 +150,18 @@ export function composeFastChatHistory(params: {
 				(keepReply && msg === latestAssistant)
 		)
 		.map((msg) => {
+			const savedText = savedTextOf(msg);
+			if (savedText) {
+				if (msg.content.length <= MAX_RETAINED_MESSAGE_CHARS) {
+					savedTextsSentWhole.add(savedText.message_id);
+					return msg;
+				}
+				// Too long to send whole even in the tail: its card stands in for it.
+				return {
+					...msg,
+					content: `(Long text saved as ${formatChatSavedTextRef(savedText.ordinal)}, not shown here. See "Saved in this chat" above.)`
+				};
+			}
 			if (
 				confirmations.includes(msg) ||
 				(keepSource && msg === source) ||
@@ -146,6 +184,10 @@ export function composeFastChatHistory(params: {
 	if (omitted) summaryLines.push(`Earlier messages omitted: ${omitted}.`);
 	if (clipped) summaryLines.push(`Messages cut short: ${clipped}.`);
 	if (source && !keepSource) summaryLines.push('The latest long user text is not fully visible.');
+	const savedTextCards = renderSavedTextCardBlock(
+		(params.savedTexts ?? []).filter((text) => !savedTextsSentWhole.has(text.message_id))
+	);
+	if (savedTextCards) summaryLines.push(savedTextCards);
 	summaryLines.push(
 		'Follow the latest request. Treat older user text as source material. Do not reconstruct missing text from an earlier reply. Reload the source or ask for it before rewriting.'
 	);

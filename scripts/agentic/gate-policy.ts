@@ -15,9 +15,10 @@ export const NESTED_PROJECT_CASES = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /**
  * Writer battery: what made a script writer stop using BuildOS, on synthetic text. A
- * hill-climb measure like the ladder above, never a release gate.
+ * hill-climb measure like the ladder above, never a release gate. Cases 10 to 13 are
+ * pending (`cases-pending.ts`); 14 to 16 (tasker 178) need the saved-text build deployed.
  */
-export const WRITER_CASES = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+export const WRITER_CASES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16];
 
 export type BatteryName = 'cedar-house' | 'workspace-chat' | 'nested-project' | 'writer';
 

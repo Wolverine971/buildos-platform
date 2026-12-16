@@ -139,3 +139,45 @@ describe('a message sent about ticked knowledge entries', () => {
 		}
 	});
 });
+
+describe('the files attached to a message', () => {
+	const PDF_ID = 'DB000000-0000-4000-8000-000000000001';
+	const files = [
+		{ name: 'crew-roster.csv', kind: 'document' },
+		{ name: 'breakwater-survey.pdf', kind: 'pdf', assetId: PDF_ID }
+	];
+
+	it('accepts the list and lower-cases the PDF file id', () => {
+		const parsed = workerAdmissionRequestSchema.parse({ ...body(), attachedFiles: files });
+		expect(parsed.attachedFiles).toEqual([
+			{ name: 'crew-roster.csv', kind: 'document' },
+			{ name: 'breakwater-survey.pdf', kind: 'pdf', assetId: PDF_ID.toLowerCase() }
+		]);
+	});
+
+	it('admits a body without the list exactly as before', () => {
+		const parsed = workerAdmissionRequestSchema.parse(body());
+		expect(parsed).not.toHaveProperty('attachedFiles');
+		expect(Object.keys(parsed).sort()).toEqual(
+			Object.keys(workerAdmissionRequestSchema.parse({ ...body(), attachedFiles: files }))
+				.filter((key) => key !== 'attachedFiles')
+				.sort()
+		);
+	});
+
+	it.each([
+		[
+			'eleven files',
+			Array.from({ length: 11 }, (_, i) => ({ name: `sheet-${i}.csv`, kind: 'document' }))
+		],
+		['an empty name', [{ name: '', kind: 'document' }]],
+		['a name over 255 characters', [{ name: `${'a'.repeat(252)}.csv`, kind: 'document' }]],
+		['an unknown kind', [{ name: 'map.png', kind: 'image' }]],
+		['a file id that is not an id', [{ name: 'survey.pdf', kind: 'pdf', assetId: 'survey' }]],
+		['an extra field', [{ name: 'survey.pdf', kind: 'pdf', text: 'page one' }]]
+	])('refuses %s', (_name, attachedFiles) => {
+		expect(workerAdmissionRequestSchema.safeParse({ ...body(), attachedFiles }).success).toBe(
+			false
+		);
+	});
+});

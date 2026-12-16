@@ -50,6 +50,7 @@ import { proposeDocumentChanges } from './document-changes-proposal';
 import { proposeMoveToProject } from './project-move-proposal';
 import { getOntoTableDetails, readTableRows } from './table-reads';
 import { listItems, openItem } from './reach-reads';
+import { readSavedText } from './saved-text-reads';
 import {
 	getKnowledgeEntity,
 	getProjectKnowledgeLens,
@@ -144,6 +145,9 @@ const AGENTIC_CHAT_SHARED_READ_TOOL_REGISTRY_V1 = Object.freeze({
 	// under any place. open_item hands the read to the per-kind detail executors above.
 	open_item: openItem,
 	list_items: listItems,
+	// Saved texts (2026-12-15, tasker 178): a long paste of this chat, read back by its ref
+	// (S1, S2). Scoped to context.chatSessionId and context.userId; never project access.
+	read_saved_text: readSavedText,
 	// Personal knowledge graph (tasker 160): the same runners as the MCP knowledge.* ops.
 	// The user's own graph, read with context.userId only.
 	search_knowledge: searchKnowledge,

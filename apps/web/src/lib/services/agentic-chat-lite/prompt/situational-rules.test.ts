@@ -4,6 +4,7 @@ import {
 	buildMidTurnSituationalNotice,
 	CLARIFICATION_RULE_LINE,
 	hasActiveSituation,
+	LONG_MESSAGE_SAVED_RULE,
 	renderSituationalRulesContent,
 	resolveLitePromptTurnSituation,
 	WORKER_WRITE_TURN_RULE_LINES,
@@ -276,5 +277,76 @@ describe('situational_rules section wiring', () => {
 			turnSituation: { writeIntent: true, webResearch: true }
 		});
 		expect(envelope.sections.some((item) => item.id === 'situational_rules')).toBe(false);
+	});
+});
+
+// Tasker 178: the line on the turn a long message arrives, keyed on a size rule only.
+describe('long message saved rule', () => {
+	it('uses the exact wording', () => {
+		expect(LONG_MESSAGE_SAVED_RULE).toBe(
+			'This message is long, so BuildOS keeps it readable for this whole chat. Answer from it now. Do not copy it into a document to remember it. Create a document only if the user asks to save it to the project.'
+		);
+	});
+
+	it('is present only when the message is a saved-text candidate', () => {
+		const on = resolveLitePromptTurnSituation({
+			toolNames: [],
+			workerBound: true,
+			longMessageSaved: true
+		});
+		expect(hasActiveSituation(on)).toBe(true);
+		expect(renderSituationalRulesContent(on)).toBe(LONG_MESSAGE_SAVED_RULE);
+		for (const longMessageSaved of [false, null, undefined]) {
+			const off = resolveLitePromptTurnSituation({
+				toolNames: [],
+				workerBound: true,
+				longMessageSaved
+			});
+			// The situation keeps its exact earlier shape.
+			expect(off).toStrictEqual({
+				writeIntent: false,
+				webResearch: false,
+				workerBound: true
+			});
+			expect(renderSituationalRulesContent(off)).toBeNull();
+		}
+	});
+
+	it('follows the write rules in the same block', () => {
+		const content = renderSituationalRulesContent({
+			writeIntent: true,
+			webResearch: false,
+			workerBound: true,
+			longMessageSaved: true
+		});
+		expect(content?.startsWith('This turn can write to project data:')).toBe(true);
+		expect(content?.endsWith(LONG_MESSAGE_SAVED_RULE)).toBe(true);
+	});
+
+	it('rides the one existing situational_rules section after the user message', () => {
+		const envelope = buildLitePromptEnvelope({
+			contextType: 'global',
+			entityId: null,
+			projectId: null,
+			data: {},
+			scaffold: { dynamicSkillTools: false }
+		});
+		const overlaid = applyActiveDomainSignalsOverlay(envelope, {
+			currentUserMessage: 'a long paste',
+			domainSensingResult: null,
+			turnSituation: {
+				writeIntent: false,
+				webResearch: false,
+				workerBound: true,
+				longMessageSaved: true
+			},
+			turnRulesPlacement: 'after_user_message',
+			scaffold: { dynamicSkillTools: false }
+		});
+		const sections = overlaid.sections.filter((item) => item.id === 'situational_rules');
+		expect(sections).toHaveLength(1);
+		expect(sections[0]?.content).toContain(LONG_MESSAGE_SAVED_RULE);
+		expect(sections[0]?.slots?.placement).toBe('after_user_message');
+		expect(overlaid.systemPrompt).not.toContain(LONG_MESSAGE_SAVED_RULE);
 	});
 });

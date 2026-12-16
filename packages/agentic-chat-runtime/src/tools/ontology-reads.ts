@@ -108,6 +108,12 @@ export type AgenticChatSharedReadContextV1 = {
 	 */
 	focusProjectId?: string | null;
 	/**
+	 * The chat this turn belongs to, from the host's trusted turn claim (never a model
+	 * argument). `read_saved_text` reads only this chat's saved texts, for `userId`. The worker
+	 * sets it; a host that leaves it unset gets a "not available in this chat" result.
+	 */
+	chatSessionId?: string;
+	/**
 	 * The proposal-card rail (tasker 122): the card id this call is persisted
 	 * under, plus the duplicate-check starter. Only a host that renders and
 	 * resolves cards sets it; the propose_* tools throw without it.

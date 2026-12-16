@@ -372,7 +372,8 @@ describe('agentic chat e2e scenarios (real model + tools + DB)', () => {
 								entityId,
 								sessionId,
 								lastTurnContext,
-								requestedSkillId: turn.requestedSkillId ?? null
+								requestedSkillId: turn.requestedSkillId ?? null,
+								...(turn.attachedFiles ? { attachedFiles: turn.attachedFiles } : {})
 							});
 							// Thread the session forward so later turns keep context.
 							sessionId = result.sessionId ?? sessionId;

@@ -22,9 +22,12 @@ const {
 	}))
 }));
 
-const { preparedPromptStoreState } = vi.hoisted(() => ({
-	preparedPromptStoreState: { current: null as any }
+const { preparedPromptStoreState, runAfterResponseMock } = vi.hoisted(() => ({
+	preparedPromptStoreState: { current: null as any },
+	runAfterResponseMock: vi.fn()
 }));
+
+vi.mock('$lib/server/background', () => ({ runAfterResponse: runAfterResponseMock }));
 
 vi.mock('$lib/supabase/admin', () => ({
 	createAdminSupabaseClient: () => preparedPromptStoreState.current
@@ -66,6 +69,16 @@ vi.mock('$lib/services/agentic-chat-v2/context-cache', async (importOriginal) =>
 }));
 
 import { config, POST } from './+server';
+
+/** The chat has no saved texts: the read the route always makes answers empty. */
+function noSavedTexts() {
+	const builder: Record<string, unknown> = {
+		select: () => builder,
+		eq: () => builder,
+		order: async () => ({ data: [], error: null })
+	};
+	return builder;
+}
 
 describe('POST /api/agent/v2/prewarm', () => {
 	beforeEach(() => {
@@ -429,6 +442,7 @@ describe('POST /api/agent/v2/prewarm', () => {
 			return { error: null };
 		});
 		const preparedPromptFrom = vi.fn((table: string) => {
+			if (table === 'chat_saved_texts') return noSavedTexts();
 			if (table !== 'agentic_chat_prepared_prompts') {
 				throw new Error(`Unexpected prepared-prompt store table: ${table}`);
 			}
@@ -480,7 +494,11 @@ describe('POST /api/agent/v2/prewarm', () => {
 		const payload = await response.json();
 
 		expect(loadPromptContextMock).not.toHaveBeenCalled();
-		expect(loadRecentMessagesMock).toHaveBeenCalledWith('session-1', expect.any(Number));
+		expect(loadRecentMessagesMock).toHaveBeenCalledWith(
+			'session-1',
+			expect.any(Number),
+			expect.objectContaining({ keepMessageIds: true })
+		);
 		expect(insertPreparedPrompt).toHaveBeenCalledOnce();
 		expect(preparedPromptFrom).toHaveBeenCalledWith('agentic_chat_prepared_prompts');
 		expect(insertedRows[0]).toEqual(
@@ -562,6 +580,7 @@ describe('POST /api/agent/v2/prewarm', () => {
 			const continuityFilters: unknown[][] = [];
 			preparedPromptStoreState.current = {
 				from: vi.fn((table: string) => {
+					if (table === 'chat_saved_texts') return noSavedTexts();
 					if (table !== 'chat_turn_events') {
 						return { insert: vi.fn(async () => ({ error: null })) };
 					}
@@ -712,6 +731,7 @@ describe('POST /api/agent/v2/prewarm', () => {
 			return { error: null };
 		});
 		const preparedPromptFrom = vi.fn((table: string) => {
+			if (table === 'chat_saved_texts') return noSavedTexts();
 			if (table !== 'agentic_chat_prepared_prompts') {
 				throw new Error(`Unexpected prepared-prompt store table: ${table}`);
 			}
@@ -805,5 +825,200 @@ describe('POST /api/agent/v2/prewarm', () => {
 				})
 			);
 		}
+	});
+
+	// Tasker 178: a ready-made prompt carries the same saved-text card and tool list a live
+	// turn builds, or admission would adopt a history without the card.
+	describe('saved texts', () => {
+		const savedTextRow = {
+			id: 'c4000000-0000-4000-8000-000000000001',
+			session_id: 'session-1',
+			user_id: 'user-1',
+			message_id: 'c3000000-0000-4000-8000-000000000001',
+			ordinal: 1,
+			source_kind: 'pasted_text',
+			file_names: [],
+			asset_id: null,
+			char_count: 4_700,
+			parts: [{ n: 1, start: 0, end: 4_700, title: 'Field notes for episode 3' }],
+			label: null,
+			contains: null,
+			label_status: 'pending'
+		};
+
+		async function prewarmChat(
+			savedRows: unknown[],
+			storedMessages: Array<Record<string, unknown>> = []
+		) {
+			const cachedContext = {
+				version: 1,
+				key: 'global:none',
+				invalidation_token: 'global:v1:test',
+				created_at: '2026-03-12T00:00:00.000Z',
+				context: {
+					contextType: 'global',
+					entityId: null,
+					projectId: null,
+					projectName: null,
+					focusEntityType: null,
+					focusEntityId: null,
+					focusEntityName: null,
+					data: { summary: 'cached' }
+				}
+			};
+			const session = {
+				id: 'session-1',
+				user_id: 'user-1',
+				context_type: 'global',
+				summary: null,
+				agent_metadata: { fastchat_context_cache: cachedContext }
+			};
+			const insertedRows: Array<Record<string, any>> = [];
+			const savedTextReads: unknown[][] = [];
+			const saveRpc = vi.fn(async () => ({
+				data: null,
+				error: { message: 'not in this test' }
+			}));
+			preparedPromptStoreState.current = {
+				rpc: saveRpc,
+				from: vi.fn((table: string) => {
+					if (table === 'agentic_chat_prepared_prompts') {
+						return {
+							insert: vi.fn(async (row: Record<string, any>) => {
+								insertedRows.push(row);
+								return { error: null };
+							})
+						};
+					}
+					if (table === 'chat_saved_texts') {
+						const builder: Record<string, unknown> = {
+							select: (...args: unknown[]) => (
+								savedTextReads.push(['select', ...args]),
+								builder
+							),
+							eq: (...args: unknown[]) => (
+								savedTextReads.push(['eq', ...args]),
+								builder
+							),
+							order: async () => ({ data: savedRows, error: null })
+						};
+						return builder;
+					}
+					throw new Error(`No ${table} in this test`);
+				})
+			};
+			resolveSessionMock.mockResolvedValue({ session });
+			loadRecentMessagesMock.mockImplementation(
+				async (
+					_sessionId: string,
+					_limit: number,
+					options?: { onStoredMessages?: (rows: unknown[]) => void }
+				) => {
+					options?.onStoredMessages?.(storedMessages);
+					return [{ role: 'user', content: 'Earlier', sourceMessageId: 'm-1' }];
+				}
+			);
+			composeHistoryMock.mockImplementationOnce(() => ({
+				historyForModel: [
+					{ role: 'system', content: 'Conversation memory (compressed):' },
+					{ role: 'user', content: 'Earlier', sourceMessageId: 'm-1' } as never
+				],
+				compressed: true,
+				strategy: 'compressed_history',
+				rawHistoryCount: 1,
+				tailMessagesKept: 1,
+				continuityHintUsed: false
+			}));
+			const response = await POST({
+				request: new Request('http://localhost/api/agent/v2/prewarm', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						context_type: 'global',
+						session_id: 'session-1',
+						prepare_prompt: true
+					})
+				}),
+				locals: {
+					safeGetSession: async () => ({ user: { id: 'user-1' } }),
+					supabase: {
+						rpc: mergeRpcMock,
+						from: vi.fn(() => ({
+							select: vi.fn().mockReturnThis(),
+							eq: vi.fn().mockReturnThis(),
+							maybeSingle: vi.fn().mockResolvedValue({ data: session, error: null })
+						}))
+					}
+				}
+			} as any);
+			expect(response.status).toBe(200);
+			const row = insertedRows[0]!;
+			const toolNames = Object.values(row.prepared_surfaces as Record<string, any>).flatMap(
+				(surface) => surface.tool_names as string[]
+			);
+			return { row, toolNames, savedTextReads, saveRpc };
+		}
+
+		it('carries the cards and the read tool for a chat with a saved text', async () => {
+			const { row, toolNames, savedTextReads } = await prewarmChat([savedTextRow]);
+			expect(savedTextReads).toEqual([
+				['select', '*'],
+				['eq', 'session_id', 'session-1'],
+				['eq', 'user_id', 'user-1']
+			]);
+			expect(loadRecentMessagesMock).toHaveBeenCalledWith(
+				'session-1',
+				expect.any(Number),
+				expect.objectContaining({ keepMessageIds: true })
+			);
+			expect(composeHistoryMock).toHaveBeenCalledWith(
+				expect.objectContaining({ savedTexts: [savedTextRow] })
+			);
+			expect(toolNames).toContain('read_saved_text');
+			// Message ids never ride the stored ready-made history.
+			expect(JSON.stringify(row.history_for_model)).not.toContain('sourceMessageId');
+		});
+
+		// A turn that adopts this ready-made prompt loads no history window, so prewarm is
+		// where a long message whose save failed gets its row.
+		it('heals a long message with no row, after the response and never awaited', async () => {
+			const longMessage = {
+				id: 'c6000000-0000-4000-8000-000000000001',
+				role: 'user',
+				content: `Fictional tide notes. ${'Low water at the north wall. '.repeat(60)}`,
+				metadata: null
+			};
+			const { saveRpc } = await prewarmChat(
+				[{ ...savedTextRow, label_status: 'labelled' }],
+				[
+					longMessage,
+					{ id: savedTextRow.message_id, role: 'user', content: 'x'.repeat(2_000) },
+					{ id: 'c7000000-0000-4000-8000-000000000001', role: 'user', content: 'short' }
+				]
+			);
+			expect(runAfterResponseMock).toHaveBeenCalledTimes(1);
+			expect(runAfterResponseMock).toHaveBeenCalledWith(
+				expect.any(Promise),
+				'agentic chat saved text self-heal'
+			);
+			expect(saveRpc).toHaveBeenCalledOnce();
+			expect(saveRpc).toHaveBeenCalledWith(
+				'save_chat_saved_text_v1',
+				expect.objectContaining({
+					p_message_id: longMessage.id,
+					p_user_id: 'user-1',
+					p_char_count: longMessage.content.length
+				})
+			);
+		});
+
+		it('mounts nothing and changes no history for a chat with no saved text', async () => {
+			const { toolNames } = await prewarmChat([]);
+			expect(toolNames).not.toContain('read_saved_text');
+			expect(composeHistoryMock).toHaveBeenCalledWith(
+				expect.not.objectContaining({ savedTexts: expect.anything() })
+			);
+			expect(runAfterResponseMock).not.toHaveBeenCalled();
+		});
 	});
 });

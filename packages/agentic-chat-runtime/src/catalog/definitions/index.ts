@@ -14,6 +14,7 @@ import { ONTOLOGY_READ_TOOLS } from './ontology-read';
 import { ONTOLOGY_WRITE_TOOLS } from './ontology-write';
 import { PROPOSAL_TOOL_DEFINITIONS } from './proposals';
 import { REACH_TOOL_DEFINITIONS } from './reach';
+import { SAVED_TEXT_TOOL_DEFINITIONS } from './saved-text';
 import { TABLE_TOOL_DEFINITIONS } from './tables';
 import { UTILITY_TOOL_DEFINITIONS } from './utility';
 import { WORKSPACE_TOOL_DEFINITIONS } from './workspace';
@@ -27,6 +28,7 @@ export * from './ontology-read';
 export * from './ontology-write';
 export * from './proposals';
 export * from './reach';
+export * from './saved-text';
 export * from './tables';
 export * from './utility';
 export * from './workspace';
@@ -53,7 +55,10 @@ export const CHAT_TOOL_DEFINITIONS: ChatToolDefinition[] = [
 	...KNOWLEDGE_TOOL_DEFINITIONS,
 	// Reach reads (2026-12-05): open any id, list under any place. Appended; mounted only
 	// when the web's AGENTIC_CHAT_REACH_TOOLS_ENABLED flag is on.
-	...REACH_TOOL_DEFINITIONS
+	...REACH_TOOL_DEFINITIONS,
+	// Saved texts (2026-12-15, tasker 178): read back a long paste of this chat. Appended;
+	// mounted only in a chat that has one.
+	...SAVED_TEXT_TOOL_DEFINITIONS
 ];
 
 export const AGENTIC_CHAT_TOOL_DEFINITIONS = CHAT_TOOL_DEFINITIONS;

@@ -67,6 +67,15 @@ describe('Agentic Chat worker tool policy', () => {
 		).toEqual([]);
 	});
 
+	// Tasker 178: the worker knows read_saved_text before the web mounts it (deploy order).
+	it('executes the saved text read as a read', () => {
+		expect(AGENTIC_CHAT_WORKER_EXECUTABLE_TOOL_NAMES_V1).toContain('read_saved_text');
+		expect(AGENTIC_CHAT_WORKER_EXECUTABLE_MUTATION_TOOL_NAMES_V1).not.toContain(
+			'read_saved_text' as never
+		);
+		expect(findAgenticChatWorkerUnavailableToolNamesV1(['read_saved_text'])).toEqual([]);
+	});
+
 	// 2026-12-05: the reach reads run on the worker's read lane. The worker knows the names
 	// whether or not the web has turned on AGENTIC_CHAT_REACH_TOOLS_ENABLED, which is what
 	// lets the worker deploy first.

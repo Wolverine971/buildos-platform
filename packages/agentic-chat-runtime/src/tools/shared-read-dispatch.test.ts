@@ -33,8 +33,9 @@ describe('shared read dispatch', () => {
 		// 2026-11-18 (tasker 168: get_project_knowledge_lens) + the PDF page read added
 		// 2026-11-29 (read_onto_asset_pages) + the rearrange-documents card added 2026-12-03
 		// (propose_document_tree) + the document changes card (propose_document_changes)
-		// + the two reach reads added 2026-12-05 (open_item, list_items).
-		expect(AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1).toHaveLength(64);
+		// + the two reach reads added 2026-12-05 (open_item, list_items) + the saved text read
+		// added 2026-12-15 (tasker 178: read_saved_text).
+		expect(AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1).toHaveLength(65);
 		for (const toolName of AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1) {
 			expect(TOOL_METADATA[toolName], `${toolName} is missing TOOL_METADATA`).toBeDefined();
 			expect(isAgenticChatSharedReadToolNameV1(toolName)).toBe(true);
@@ -48,6 +49,12 @@ describe('shared read dispatch', () => {
 			expect(TOOL_METADATA[toolName]?.category, toolName).not.toBe('write');
 			expect(AGENTIC_CHAT_TOOL_STORAGE_CLASSES_V1[toolName], toolName).toBe('workspace');
 		}
+	});
+
+	it('lists the saved text read as a worker read whose text is never stored', () => {
+		expect(isAgenticChatSharedReadToolNameV1('read_saved_text')).toBe(true);
+		expect(TOOL_METADATA.read_saved_text?.category).toBe('read');
+		expect(AGENTIC_CHAT_TOOL_STORAGE_CLASSES_V1.read_saved_text).toBe('pass_through');
 	});
 
 	it('refuses a name where the reach reads need an id, before any read runs', async () => {

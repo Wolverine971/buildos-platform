@@ -1208,6 +1208,23 @@ export type AgentTurnRequest = {
 	requestedSkillId?: string | null;
 	/** Images for this turn (≤ 16; the composers allow 4). `message` may then be empty. */
 	attachments?: AgentTurnAttachment[];
+	/**
+	 * Files whose text the composer put into `message` (≤ 10). From what the composer did,
+	 * never read back out of the text. Omit when there are none.
+	 */
+	attachedFiles?: AgentTurnAttachedFile[];
+};
+
+/**
+ * A file attached into a turn's message text
+ * (apps/web/src/lib/services/agentic-chat-v2/saved-texts/attached-files.ts).
+ */
+export type AgentTurnAttachedFile = {
+	/** 1 to 255 characters. */
+	name: string;
+	kind: 'document' | 'pdf';
+	/** The saved PDF's file id (a uuid). */
+	assetId?: string;
 };
 
 /**

@@ -33,6 +33,7 @@ import {
 	JEV_WRITE_COMMISSION_THRESHOLD,
 	JevToolSelector,
 	type JevToolSelectionReceipt,
+	alwaysKeptChatReadToolNames,
 	alwaysKeptReachToolNames,
 	buildJevToolSelectionBody,
 	commissionedWriteToolNamesFrom,
@@ -472,6 +473,96 @@ describe('reach reads are never trimmed away', () => {
 		}
 		expect(catalog.byToolName.open_item!.op).toBe('onto.item.get');
 		expect(catalog.byToolName.list_items!.op).toBe('onto.item.list');
+	});
+});
+
+// Tasker 178: the web mounts read_saved_text only in a chat that has a saved text. Then it is
+// kept on every message whatever Jev scores, and Jev is never asked about it. A request
+// without it is selected, and asks Jev, exactly as before.
+describe('the saved text read is never trimmed away', () => {
+	const WITH_SAVED_TEXT = [
+		'request_turn_clarification',
+		'get_project_overview',
+		'list_onto_tasks',
+		'web_search',
+		'read_saved_text'
+	];
+	const WITHOUT = WITH_SAVED_TEXT.filter((name) => name !== 'read_saved_text');
+	const SCORES = { get_project_overview: 0.9, list_onto_tasks: 0.1, web_search: 0.1 };
+
+	it('keeps it when Jev scores it 0 or gives no score at all', () => {
+		const tools = WITH_SAVED_TEXT.map(tool);
+		const kept = ['request_turn_clarification', 'get_project_overview', 'read_saved_text'];
+		expect(
+			selectJevToolDefinitions(tools, { ...SCORES, read_saved_text: 0 }).map(
+				(t) => t.function.name
+			)
+		).toEqual(kept);
+		expect(selectJevToolDefinitions(tools, SCORES).map((t) => t.function.name)).toEqual(kept);
+		expect([...alwaysKeptChatReadToolNames(tools)]).toEqual(['read_saved_text']);
+	});
+
+	it('does not ask Jev about it: the picker request is the one sent without it', () => {
+		const withIt = buildJevToolSelectionBody(request({ tools: WITH_SAVED_TEXT.map(tool) }))!;
+		const without = buildJevToolSelectionBody(request({ tools: WITHOUT.map(tool) }))!;
+		expect(JSON.stringify(withIt)).toBe(JSON.stringify(without));
+		expect(JSON.stringify(withIt)).not.toContain('read_saved_text');
+	});
+
+	it('changes nothing when it is not mounted', () => {
+		const tools = WITHOUT.map(tool);
+		expect(alwaysKeptChatReadToolNames(tools).size).toBe(0);
+		expect(selectJevToolDefinitions(tools, SCORES).map((t) => t.function.name)).toEqual([
+			'request_turn_clarification',
+			'get_project_overview'
+		]);
+		const body = buildJevToolSelectionBody(request({ tools }))!;
+		expect(Object.keys(body.questions)).toEqual([
+			'current_turn_write_commission',
+			'get_project_overview',
+			'list_onto_tasks',
+			'web_search'
+		]);
+		expect(body.state.catalog.map((entry) => entry.name)).toEqual([
+			'get_project_overview',
+			'list_onto_tasks',
+			'web_search'
+		]);
+		// The same as a surface that never carried a control or a saved text.
+		const bare = buildJevToolSelectionBody(request({ tools: SURFACE.map(tool) }))!;
+		expect(Object.keys(bare.questions)).toEqual(['current_turn_write_commission', ...SURFACE]);
+	});
+
+	it('rides beside the reach reads without changing what they keep', () => {
+		const tools = ['open_item', 'list_items', 'search_all_projects', ...WITH_SAVED_TEXT].map(
+			tool
+		);
+		expect([...alwaysKeptReachToolNames(tools)].sort()).toEqual([
+			'list_items',
+			'open_item',
+			'search_all_projects'
+		]);
+		expect(selectJevToolDefinitions(tools, {}).map((t) => t.function.name)).toEqual([
+			'open_item',
+			'list_items',
+			'search_all_projects',
+			'request_turn_clarification',
+			'read_saved_text'
+		]);
+	});
+
+	it('keeps it through a real selection pass', async () => {
+		// Jev answers only what it was asked: read_saved_text has no answer at all.
+		const fetchImpl = vi.fn(async () => jevResponse(SCORES));
+		const { instance, receipts } = selector(fetchImpl as unknown as typeof fetch);
+		const selected = await instance.select(request({ tools: WITH_SAVED_TEXT.map(tool) }));
+		const kept = ['request_turn_clarification', 'get_project_overview', 'read_saved_text'];
+		expect(selected.tools.map((t) => t.function.name)).toEqual(kept);
+		expect(receipts[0]).toMatchObject({ status: 'selected', selectedToolNames: kept });
+		const sent = JSON.parse(
+			String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body)
+		) as { questions: Record<string, unknown> };
+		expect(Object.keys(sent.questions)).not.toContain('read_saved_text');
 	});
 });
 

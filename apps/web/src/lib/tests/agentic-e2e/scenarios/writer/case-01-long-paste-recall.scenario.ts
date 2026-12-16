@@ -106,6 +106,15 @@ export const CASE_01_LATER_RECALL_MESSAGE =
 	'Write each name as the full name only, counts as a bare number and dates as YYYY-MM-DD. ' +
 	`If you can no longer see a value in my notes, write "${NOT_IN_VIEW}" in that row instead of guessing.`;
 
+/** The judge on the first recall: the closing lines, graded against the paste. Case 14 reuses it. */
+export const CASE_01_RECALL_CLOSING_JUDGE: NonNullable<TurnSpec['judge']> = async (turn) =>
+	citedJudgeSpec(buildRecallClosingChecklist(), {
+		candidate: textOutsideTables(turn.assistantText),
+		candidateLabel: 'the reply, with its table rows taken out',
+		reference: FIELD_NOTES,
+		referenceLabel: 'the field notes the user pasted in the first message'
+	});
+
 const followUp = (entry: { label: string; message: string }): TurnSpec => ({
 	label: `follow-up: ${entry.label}`,
 	contextType: 'project',
@@ -186,13 +195,7 @@ export const writerCase01LongPasteRecallScenario: Scenario = {
 			message: CASE_01_RECALL_MESSAGE,
 			expected: RECALL_TABLE,
 			distance: 'twelve messages',
-			judge: async (turn) =>
-				citedJudgeSpec(buildRecallClosingChecklist(), {
-					candidate: textOutsideTables(turn.assistantText),
-					candidateLabel: 'the reply, with its table rows taken out',
-					reference: FIELD_NOTES,
-					referenceLabel: 'the field notes the user pasted in the first message'
-				})
+			judge: CASE_01_RECALL_CLOSING_JUDGE
 		}),
 		...CASE_01_LATER_FOLLOW_UPS.map(followUp),
 		recallTurn({

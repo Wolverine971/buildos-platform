@@ -16,6 +16,7 @@ import {
 	toolResultAwaitsUser,
 	type ToolPresenterContext
 } from './agent-chat-tool-presenter';
+import { buildAgentTimeline } from './agent-chat-timeline';
 
 interface TestHarness {
 	ctx: ToolPresenterContext;
@@ -985,5 +986,159 @@ describe('agent-chat-tool-presenter — formatErrorMessage', () => {
 		expect(formatErrorMessage(null)).toBeUndefined();
 		expect(formatErrorMessage('')).toBeUndefined();
 		expect(formatErrorMessage('   ')).toBeUndefined();
+	});
+});
+
+describe('read_saved_text wording (a long paste kept for this chat)', () => {
+	const savedTexts: Record<
+		number,
+		{ label: string | null; source_kind: string; file_names: string[] }
+	> = {
+		1: { label: 'Field notes for the dune survey', source_kind: 'pasted_text', file_names: [] },
+		2: { label: null, source_kind: 'pasted_text', file_names: [] },
+		3: { label: 'Seed order', source_kind: 'attached_file', file_names: ['seeds.xlsx'] }
+	};
+
+	function presenterWithSavedTexts() {
+		const { ctx } = makeHarness();
+		return createToolPresenter({
+			...ctx,
+			getSavedText: (ordinal) => (ordinal === null ? null : (savedTexts[ordinal] ?? null))
+		});
+	}
+
+	function expectNoInternals(text: string) {
+		expect(text).not.toMatch(/\bS\d\b/);
+		expect(text).not.toContain('read_saved_text');
+		expect(text).not.toContain('saved text');
+	}
+
+	it('names the label while reading, and after', () => {
+		const presenter = presenterWithSavedTexts();
+		const pending = presenter.formatToolMessage('read_saved_text', { ref: 'S1' }, 'pending');
+		const done = presenter.formatToolMessage('read_saved_text', '{"ref":"S1"}', 'completed');
+		expect(pending).toBe('Reading your pasted text: Field notes for the dune survey');
+		expect(done).toBe('Read your pasted text: Field notes for the dune survey');
+		expectNoInternals(pending);
+		expectNoInternals(done);
+	});
+
+	it('says just "your pasted text" when there is no label, or the chat does not know it', () => {
+		const presenter = presenterWithSavedTexts();
+		expect(presenter.formatToolMessage('read_saved_text', { ref: 'S2' }, 'pending')).toBe(
+			'Reading your pasted text...'
+		);
+		expect(
+			createToolPresenter(makeHarness().ctx).formatToolMessage(
+				'read_saved_text',
+				{ ref: 'S7' },
+				'pending'
+			)
+		).toBe('Reading your pasted text...');
+	});
+
+	it('names the file for an attached file', () => {
+		const presenter = presenterWithSavedTexts();
+		const line = presenter.formatToolLine(
+			'read_saved_text',
+			{ ref: 'S3', part: 2 },
+			'completed'
+		);
+		expect(line.text).toBe('Read seeds.xlsx');
+		expectNoInternals(line.text);
+	});
+
+	it('says Searching for a look-up inside the text, never the words searched as a name', () => {
+		const presenter = presenterWithSavedTexts();
+		expect(
+			presenter.formatToolMessage('read_saved_text', { ref: 'S1', find: 'tide' }, 'pending')
+		).toBe('Searching your pasted text: Field notes for the dune survey');
+		expect(
+			presenter.formatToolMessage('read_saved_text', { ref: 'S1', find: 'tide' }, 'failed')
+		).toBe('Failed to search your pasted text: Field notes for the dune survey');
+	});
+
+	it('keeps the label and the file name as written on a failed read', () => {
+		const presenter = createToolPresenter({
+			...makeHarness().ctx,
+			getSavedText: (ordinal) =>
+				ordinal === 1
+					? { label: 'Q3 Field Notes', source_kind: 'pasted_text', file_names: [] }
+					: ordinal === 2
+						? {
+								label: null,
+								source_kind: 'attached_file',
+								file_names: ['Q3 Plan.xlsx']
+							}
+						: null
+		});
+		expect(presenter.formatToolMessage('read_saved_text', { ref: 'S1' }, 'failed')).toBe(
+			'Failed to read your pasted text: Q3 Field Notes'
+		);
+		expect(presenter.formatToolMessage('read_saved_text', { ref: 'S2' }, 'failed')).toBe(
+			'Failed to read Q3 Plan.xlsx'
+		);
+	});
+
+	it('rebuilds a restored line from the stored trace, which keeps the label but no text', () => {
+		const presenter = createToolPresenter(makeHarness().ctx);
+		const trace = {
+			found: true,
+			ref: 'S1',
+			label: 'Field notes for the dune survey',
+			source_kind: 'pasted_text',
+			file_names: [],
+			content_redacted: true
+		};
+		expect(
+			presenter.describeToolDisplay(
+				'read_saved_text',
+				{ ref: 'S1' },
+				{ resultRecord: trace, genericPrefix: true }
+			)
+		).toEqual({
+			action: 'Reading your pasted text',
+			target: 'Field notes for the dune survey'
+		});
+		expect(
+			presenter.describeToolDisplay(
+				'read_saved_text',
+				{ ref: 'S2' },
+				{
+					resultRecord: {
+						ref: 'S2',
+						source_kind: 'attached_file',
+						file_names: ['seeds.xlsx']
+					},
+					genericPrefix: true
+				}
+			)
+		).toEqual({ action: 'Reading seeds.xlsx', target: undefined });
+	});
+
+	it('titles a restored timeline row in plain words', () => {
+		const [item] = buildAgentTimeline({
+			sessionId: 's',
+			toolExecutions: [
+				{
+					id: 'te-1',
+					tool_name: 'read_saved_text',
+					gateway_op: 'chat.saved_text.read',
+					arguments: { ref: 'S1' },
+					result: {
+						ref: 'S1',
+						label: 'Field notes for the dune survey',
+						source_kind: 'pasted_text',
+						file_names: [],
+						content_redacted: true
+					},
+					success: true,
+					created_at: '2026-12-15T12:00:00Z'
+				}
+			]
+		});
+		expect(item!.title).toBe('Read your pasted text: Field notes for the dune survey');
+		expectNoInternals(`${item!.title} ${item!.summary}`);
+		expect(item!.title).not.toMatch(/saved text/i);
 	});
 });

@@ -112,6 +112,9 @@ const FROZEN_TOOL_OPERATION_ROWS_2026_09_04: readonly string[] = Object.freeze([
 	'query_knowledge knowledge.query read',
 	'read_document_section x.misc.read_document_section read',
 	'read_onto_asset_pages onto.asset.pages.read read',
+	// Added 2026-12-15 (tasker 178): read back a long paste of this chat. Chat only; the op
+	// is not on the outside connector's allowlist. New op; none moved.
+	'read_saved_text chat.saved_text.read read',
 	'read_table_rows onto.table.rows.query read',
 	'record_knowledge knowledge.record write',
 	'reorganize_onto_project_graph onto.project.graph.reorganize write',
@@ -271,6 +274,20 @@ describe('catalog registry versioning', () => {
 		}
 		expect(registry.byToolName.open_item!.op).toBe('onto.item.get');
 		expect(registry.byToolName.list_items!.op).toBe('onto.item.list');
+	});
+
+	// 2026-12-15 (tasker 178): a saved text is the user's own text inside one chat. The outside
+	// connector never reads it, and discovery never offers the tool.
+	it('keeps the saved text read chat only and out of discovery', () => {
+		const registry = buildToolRegistry(CHAT_TOOL_DEFINITIONS, TOOL_METADATA);
+		const entry = registry.byToolName.read_saved_text!;
+		expect(entry).toMatchObject({
+			op: 'chat.saved_text.read',
+			kind: 'read',
+			chat_discoverable: false
+		});
+		expect(new Set<string>(BUILDOS_AGENT_SUPPORTED_OPS).has(entry.op)).toBe(false);
+		expect(BUILDOS_AGENT_SUPPORTED_OPS.some((op) => op.startsWith('chat.'))).toBe(false);
 	});
 
 	it('rejects an unknown tool name instead of inventing an op for it', () => {

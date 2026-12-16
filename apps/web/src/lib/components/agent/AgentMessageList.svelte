@@ -22,6 +22,8 @@
 	import { KIND_ICON } from '$lib/components/knowledge/knowledge-client';
 	import FreshnessRadarCard from './FreshnessRadarCard.svelte';
 	import CaptureReceiptChip from './CaptureReceiptChip.svelte';
+	import SavedTextLine from './SavedTextLine.svelte';
+	import type { ChatSavedTextsView } from './chat-saved-texts';
 	import SharedDocumentEditCard from './SharedDocumentEditCard.svelte';
 	import {
 		placeSharedDocumentEditCards,
@@ -152,6 +154,8 @@
 		canSendKnowledgeStep?: boolean;
 		/** Tops an empty chat: what it is about, led by the tile you tapped to get here. */
 		about?: Snippet;
+		/** Long messages this chat keeps readable: the "Saved for this chat" line (tasker 178). */
+		savedTexts?: ChatSavedTextsView | null;
 	}
 
 	let {
@@ -185,7 +189,8 @@
 		onKnowledgeEntityRemoved,
 		canSendKnowledgeStep = true,
 		onContinueInProject,
-		about
+		about,
+		savedTexts = null
 	}: Props = $props();
 
 	// The most recent Entities tray offers next steps even with nothing ticked, and carries
@@ -1243,6 +1248,17 @@
 									</div>
 								</div>
 							</div>
+							{#if savedTexts}
+								{@const savedText = savedTexts.forMessage(message)}
+								{#if savedText}
+									<SavedTextLine
+										entry={savedText}
+										destination={savedTexts.destination}
+										saveState={savedTexts.saveState(savedText.id)}
+										onSave={(id) => savedTexts?.saveToProject(id)}
+									/>
+								{/if}
+							{/if}
 						</div>
 					{:else if message.type === 'assistant'}
 						{@const body = assistantBody(message, message.id === streamingMessageId)}

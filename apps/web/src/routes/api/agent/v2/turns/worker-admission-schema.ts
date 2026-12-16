@@ -5,6 +5,12 @@
 import { z } from 'zod';
 import type { ChatAttachmentRef } from '@buildos/shared-types';
 import { normalizeFastContextType } from '$lib/services/agentic-chat-v2/scope';
+import {
+	CHAT_ATTACHED_FILES_MAX,
+	CHAT_ATTACHED_FILE_KINDS,
+	CHAT_ATTACHED_FILE_NAME_MAX_CHARS,
+	type ChatAttachedFileV1
+} from '$lib/services/agentic-chat-v2/saved-texts/attached-files';
 
 const canonicalText = (maximum: number) =>
 	z
@@ -135,6 +141,27 @@ const temporaryAttachmentSchema = z
 			role: 'analysis_target'
 		})
 	);
+// Tasker 178: the files the composer put into this message (name, kind, and a PDF's saved
+// file id). It comes from what the composer did, never from the message text. Optional:
+// a body without it admits exactly as before.
+const attachedFileSchema = z
+	.object({
+		name: z.string().min(1).max(CHAT_ATTACHED_FILE_NAME_MAX_CHARS),
+		kind: z.enum(CHAT_ATTACHED_FILE_KINDS),
+		assetId: z
+			.string()
+			.uuid()
+			.transform((value) => value.toLowerCase())
+			.optional()
+	})
+	.strict()
+	.transform(
+		(value): ChatAttachedFileV1 => ({
+			name: value.name,
+			kind: value.kind,
+			...(value.assetId ? { assetId: value.assetId } : {})
+		})
+	);
 export const workerAdmissionRequestSchema = z
 	.object({
 		// Retired: nothing mints a transport lease any more, and admission always
@@ -172,6 +199,7 @@ export const workerAdmissionRequestSchema = z
 			.max(16)
 			.optional()
 			.default([]),
+		attachedFiles: z.array(attachedFileSchema).max(CHAT_ATTACHED_FILES_MAX).optional(),
 		projectFocus: projectFocusSchema.nullable().optional().default(null),
 		knowledgeFocus: knowledgeFocusSchema.nullable().optional().default(null),
 		knowledgeSelection: knowledgeSelectionSchema.nullable().optional().default(null),

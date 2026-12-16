@@ -8,6 +8,7 @@ import {
 	AGENTIC_CHAT_REQUEST_HASH_VERSION,
 	hashCanonicalAdmissionRequestV1,
 	validateTurnInputArtifactV1,
+	type ChatSavedTextRowV1,
 	type TurnInputArtifactV1
 } from '@buildos/shared-types';
 import {
@@ -4081,5 +4082,291 @@ describe('Agentic Chat worker turn preparation', () => {
 			expect(serviceClient.upsert).not.toHaveBeenCalled();
 			expect(userClient.rpc.mock.calls.length).toBeLessThanOrEqual(1);
 		});
+	});
+});
+
+// Tasker 178: a long paste stays readable for the whole chat. Fictional fixtures only.
+describe('saved texts in worker admission', () => {
+	const PASTE_ID = 'e9000000-0000-4000-8000-000000000001';
+	const pasteBody = `Fictional field notes on the Quillmere breakwater. ${'Night crew, tide table, block counts. '.repeat(45)}`;
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mocks.checkDailyBriefAccess.mockResolvedValue({ allowed: true });
+		mocks.checkProjectAccess.mockResolvedValue({ allowed: true });
+		mocks.loadValidatedChatAttachments.mockResolvedValue({ attachments: [], assets: [] });
+		mocks.inspectPreparedAdmissionLease.mockResolvedValue({ hit: false, reason: 'ineligible' });
+		mocks.inspectPreparedPromptAdmissionLineage.mockResolvedValue(null);
+		mocks.inspectPreparedPromptForWorkerAdmission.mockResolvedValue({
+			hit: false,
+			reason: 'missing_key'
+		});
+		mocks.resolveFastChatTurnPreparation.mockReturnValue({
+			sessionMetadata: { trusted: true },
+			pendingTurnContract: null,
+			priorDomainIds: [],
+			priorOutcomeCardIds: [],
+			turnDomainSensing: null,
+			cacheKey: 'v2|global|none|none|none',
+			cachedContext: undefined,
+			bypassContextCacheForShiftHint: false,
+			selectedSurfaceProfile: 'global',
+			tools: toolDefinitions(['get_project_overview'])
+		});
+		mocks.loadFastChatPromptContext.mockResolvedValue({
+			contextType: 'global',
+			entityId: null,
+			projectId: null,
+			data: { source: 'server' }
+		});
+		mocks.buildLitePromptEnvelope.mockReturnValue({
+			promptVariant: 'lite',
+			systemPrompt: 'Trusted system prompt',
+			sections: [{ id: 'identity', content: 'Trusted section' }],
+			contextInventory: { focus: { contextType: 'global' } },
+			toolsSummary: null
+		});
+		mocks.applyActiveDomainSignalsOverlay.mockImplementation((input) => input);
+		mocks.buildPendingTurnContractSystemMessage.mockReturnValue(null);
+	});
+
+	function savedRow(): ChatSavedTextRowV1 {
+		return {
+			id: 'ea000000-0000-4000-8000-000000000001',
+			created_at: '2026-08-03T09:00:00.000Z',
+			session_id: SESSION_ID,
+			user_id: USER_ID,
+			message_id: PASTE_ID,
+			ordinal: 1,
+			source_kind: 'pasted_text',
+			file_names: [],
+			asset_id: null,
+			char_count: pasteBody.length,
+			content_sha256: 'f'.repeat(64),
+			parts: [{ n: 1, start: 0, end: pasteBody.length, title: 'Fictional field notes' }],
+			label: 'Field notes for episode 3',
+			contains: 'Crew names and block counts.',
+			label_kind: 'notes',
+			label_status: 'labelled',
+			labelled_at: '2026-08-03T09:00:05.000Z'
+		};
+	}
+
+	/** The paste, then nine short messages: compressed history with the paste out of the tail. */
+	function chatClient(pasteMetadata: unknown = null) {
+		const messages = Array.from({ length: 10 }, (_, i) => ({
+			id: i === 0 ? PASTE_ID : `e8000000-0000-4000-8000-00000000000${i}`,
+			session_id: SESSION_ID,
+			user_id: USER_ID,
+			role: i % 2 === 0 ? 'user' : 'assistant',
+			content: i === 0 ? pasteBody : `message ${i + 1}`,
+			metadata: i === 0 ? pasteMetadata : null,
+			created_at: `2026-08-03T10:${String(i).padStart(2, '0')}:00.000Z`
+		}));
+		return serviceClientWithTables({
+			chat_sessions: [
+				{
+					id: SESSION_ID,
+					user_id: USER_ID,
+					context_type: 'global',
+					entity_id: null,
+					summary: null,
+					agent_metadata: {}
+				}
+			],
+			chat_messages: messages,
+			chat_message_attachments: [],
+			chat_tool_executions: []
+		});
+	}
+
+	async function admit(params: {
+		rows: ChatSavedTextRowV1[];
+		message?: string;
+		attachedFiles?: unknown;
+		pasteMetadata?: unknown;
+	}) {
+		const loadChatSavedTexts = vi.fn(async () => params.rows);
+		const saveChatSavedText = vi.fn(async () => null);
+		const enqueueSavedTextLabel = vi.fn(async () => undefined);
+		const result = await prepareAgenticChatWorkerAdmission({
+			userClient: {} as never,
+			serviceClient: chatClient(params.pasteMetadata) as never,
+			userId: USER_ID,
+			command: command({
+				sessionId: SESSION_ID,
+				message: params.message ?? 'What did the night crew count?',
+				...(params.attachedFiles === undefined
+					? {}
+					: { attachedFiles: params.attachedFiles })
+			}) as never,
+			lease: {
+				decisionId: DECISION_ID,
+				mode: 'worker_realtime',
+				contractVersion: 'agentic_chat_worker_v1'
+			},
+			dependencies: {
+				...dependencies(),
+				hasActiveEmailConnection: async () => false,
+				loadChatSavedTexts,
+				saveChatSavedText,
+				enqueueSavedTextLabel
+			}
+		});
+		const toolNames = (
+			result.args.p_artifact_prepared as { toolSurface: { toolNames: string[] } }
+		).toolSurface.toolNames;
+		const history = result.args.p_artifact_history as Array<{
+			role: string;
+			content: string;
+			sourceMessageId: string | null;
+		}>;
+		const situation =
+			mocks.applyActiveDomainSignalsOverlay.mock.calls.at(-1)?.[1]?.turnSituation;
+		return {
+			result,
+			toolNames,
+			history,
+			situation,
+			loadChatSavedTexts,
+			saveChatSavedText,
+			enqueueSavedTextLabel
+		};
+	}
+
+	it("gives a chat with no saved text today's tool list, history, and rules", async () => {
+		const none = await admit({ rows: [] });
+		expect(none.loadChatSavedTexts).toHaveBeenCalledOnce();
+		expect(none.toolNames).toEqual(['get_project_overview']);
+		expect(JSON.stringify(none.history)).not.toContain('Saved in this chat.');
+		// With no row the paste is still today's newest long message, kept whole.
+		expect(none.history.some((m) => m.content === pasteBody)).toBe(true);
+		expect(none.situation).not.toHaveProperty('longMessageSaved');
+	});
+
+	it('mounts the read tool and carries the card for a chat with a saved text', async () => {
+		const on = await admit({ rows: [savedRow()] });
+		expect(on.loadChatSavedTexts).toHaveBeenCalledOnce();
+		expect(on.loadChatSavedTexts).toHaveBeenCalledWith(
+			expect.objectContaining({ sessionId: SESSION_ID, userId: USER_ID })
+		);
+		expect(on.toolNames).toEqual(['get_project_overview', 'read_saved_text']);
+		const note = on.history[0]!;
+		expect(note.role).toBe('system');
+		expect(note.sourceMessageId).toBeNull();
+		expect(note.content).toContain('S1 | pasted text');
+		expect(note.content).toContain('Label: "Field notes for episode 3"');
+		expect(on.history.some((m) => m.content === pasteBody)).toBe(false);
+		// The row exists, so nothing is healed.
+		expect(on.saveChatSavedText).not.toHaveBeenCalled();
+		// A short question gets no paste-turn line.
+		expect(on.situation).not.toHaveProperty('longMessageSaved');
+	});
+
+	it('queues a label again for a row still pending three minutes after its save', async () => {
+		const stale = {
+			...savedRow(),
+			label: null,
+			contains: null,
+			label_kind: null,
+			label_status: 'pending' as const,
+			labelled_at: null,
+			created_at: new Date(NOW - 10 * 60_000).toISOString()
+		};
+		const on = await admit({ rows: [stale] });
+		expect(on.enqueueSavedTextLabel).toHaveBeenCalledOnce();
+		expect(mocks.runAfterResponse).toHaveBeenCalledWith(
+			expect.any(Promise),
+			'agentic chat saved text label retry'
+		);
+		const fresh = await admit({
+			rows: [{ ...stale, created_at: new Date(NOW - 60_000).toISOString() }]
+		});
+		expect(fresh.enqueueSavedTextLabel).not.toHaveBeenCalled();
+	});
+
+	it('leaves the tool list alone in a chat with no saved text yet', async () => {
+		const on = await admit({ rows: [] });
+		expect(on.toolNames).toEqual(['get_project_overview']);
+	});
+
+	it('heals a long message that has no row, after the response', async () => {
+		const on = await admit({ rows: [] });
+		expect(on.saveChatSavedText).toHaveBeenCalledOnce();
+		expect(on.saveChatSavedText).toHaveBeenCalledWith(
+			expect.objectContaining({ messageId: PASTE_ID, userId: USER_ID, content: pasteBody })
+		);
+		expect(mocks.runAfterResponse).toHaveBeenCalledWith(
+			expect.any(Promise),
+			'agentic chat saved text self-heal'
+		);
+	});
+
+	const SURVEY_ID = 'ea100000-0000-4000-8000-000000000001';
+	const attachedFiles = [
+		{ name: 'crew-roster.csv', kind: 'document' },
+		{ name: 'breakwater-survey.pdf', kind: 'pdf', assetId: SURVEY_ID }
+	];
+
+	it('stores the attached files in the message metadata, outside the request hash', async () => {
+		const withFiles = await admit({
+			rows: [],
+			message: pasteBody,
+			attachedFiles
+		});
+		const without = await admit({ rows: [], message: pasteBody });
+		expect(withFiles.result.args.p_user_message_metadata).toMatchObject({
+			attached_files: [
+				{ name: 'crew-roster.csv', kind: 'document' },
+				{ name: 'breakwater-survey.pdf', kind: 'pdf', asset_id: SURVEY_ID }
+			]
+		});
+		expect(without.result.args.p_user_message_metadata).not.toHaveProperty('attached_files');
+		// A resend of the same turn matches whether or not the list rode along.
+		expect(withFiles.result.args.p_request_hash).toBe(without.result.args.p_request_hash);
+	});
+
+	it('heals an attached-file message with its names and PDF file id from the stored metadata', async () => {
+		const on = await admit({
+			rows: [],
+			pasteMetadata: {
+				attached_files: [
+					{ name: 'breakwater-survey.pdf', kind: 'pdf', asset_id: SURVEY_ID }
+				]
+			}
+		});
+		expect(on.saveChatSavedText).toHaveBeenCalledWith(
+			expect.objectContaining({
+				messageId: PASTE_ID,
+				sourceKind: 'attached_file',
+				fileNames: ['breakwater-survey.pdf'],
+				assetId: SURVEY_ID
+			})
+		);
+	});
+
+	it('heals a message with malformed attached-file metadata as pasted text', async () => {
+		const on = await admit({
+			rows: [],
+			pasteMetadata: { attached_files: [{ name: 'breakwater-survey.pdf', kind: 'scan' }] }
+		});
+		expect(on.saveChatSavedText).toHaveBeenCalledWith(
+			expect.objectContaining({
+				messageId: PASTE_ID,
+				sourceKind: 'pasted_text',
+				fileNames: [],
+				assetId: null
+			})
+		);
+	});
+
+	it('adds the paste-turn line when this message is long', async () => {
+		const on = await admit({ rows: [], message: pasteBody });
+		expect(on.situation).toMatchObject({ longMessageSaved: true });
+		const short = await admit({
+			rows: [],
+			message: 'a'.repeat(1_499)
+		});
+		expect(short.situation).not.toHaveProperty('longMessageSaved');
 	});
 });

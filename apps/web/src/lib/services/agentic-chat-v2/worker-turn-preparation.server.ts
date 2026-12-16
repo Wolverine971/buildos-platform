@@ -27,8 +27,10 @@ import {
 	type AgenticChatHistoryStateV1,
 	type AgenticChatSessionEventSnapshotV1,
 	type AgenticChatToolSurfaceV1,
+	isChatSavedTextCandidate,
 	type ChatAttachmentRef,
 	type ChatContextType,
+	type ChatSavedTextRowV1,
 	type ChatSession,
 	type ChatToolDefinition,
 	type Database,
@@ -110,6 +112,21 @@ import { buildProposalFocusSystemMessage } from './stream-route/prompt-context';
 import { buildPendingTurnContractSystemMessage } from './turn-contract';
 import { resolveFastChatTurnPreparation } from './turn-preparation';
 import { applyEmailSurfaceMount, hasActiveEmailConnection } from './email-surface-mount.server';
+import {
+	applySavedTextSurfaceMount,
+	shouldMountSavedTextTool
+} from './saved-texts/saved-text-mount';
+import {
+	loadChatSavedTexts,
+	saveChatSavedText,
+	scheduleMissingSavedTexts,
+	type EnqueueSavedTextLabel
+} from './saved-texts/saved-text-store.server';
+import {
+	ATTACHED_FILES_METADATA_KEY,
+	attachedFilesToMetadata,
+	type ChatAttachedFileV1
+} from './saved-texts/attached-files';
 import type { FastChatHistoryMessage } from './types';
 import type { ChatHistorySnapshot } from './turn-admission';
 import type { AgenticChatWorkerAdmissionRpcArgs } from './worker-turn-admission.server';
@@ -247,6 +264,12 @@ export type AgenticChatWorkerCommandInput = {
 	 * it only after it resolves in the skill registry.
 	 */
 	requestedSkillId?: string | null;
+	/**
+	 * Tasker 178: files the composer put into this message (name, kind, a PDF's saved file
+	 * id), from what the composer did. Stored in the user message metadata as attached_files,
+	 * so a later save can name the file. Not hashed.
+	 */
+	attachedFiles?: ChatAttachedFileV1[];
 };
 
 export type AgenticChatWorkerLeaseAuthority = {
@@ -294,6 +317,16 @@ export type AgenticChatWorkerPreparationDependencies = {
 		userId: string;
 		nowMs: number;
 	}) => Promise<boolean>;
+	/** The chat's saved texts, oldest first. Must never throw (fail closed to []). */
+	loadChatSavedTexts?: (input: {
+		serviceClient: FastChatSupabaseClient;
+		sessionId: string;
+		userId: string;
+	}) => Promise<ChatSavedTextRowV1[]>;
+	/** Self-heal save, scheduled after the response. Must never throw. */
+	saveChatSavedText?: typeof saveChatSavedText;
+	/** Self-heal label retry for a stale pending row. Errors are logged, never thrown. */
+	enqueueSavedTextLabel?: EnqueueSavedTextLabel;
 };
 
 type AgenticChatWorkerPreparationInput = {
@@ -382,6 +415,20 @@ async function prepareWorkerAdmission(
 			nowMs
 		})
 	);
+	// Tasker 178: the chat's saved texts give both the history cards and the read tool
+	// mount. One read, started beside the email lookup so it adds no wait. It is filtered
+	// on this user, so a session id the user does not own reads nothing.
+	const loadSavedTexts = (sessionId: string) =>
+		observed(
+			(input.dependencies?.loadChatSavedTexts ?? defaultLoadChatSavedTexts)({
+				serviceClient: input.serviceClient,
+				sessionId,
+				userId: input.userId
+			})
+		);
+	const requestedSessionSavedTextsRead = input.command.sessionId
+		? loadSavedTexts(input.command.sessionId)
+		: null;
 	// A chat about one knowledge entry: its brief is read with the user's own client (an entry
 	// they cannot see loads nothing) and never throws.
 	const knowledgeFocusRead = loadKnowledgeFocusForTurn({
@@ -474,6 +521,12 @@ async function prepareWorkerAdmission(
 	});
 
 	const sessionIntent = await sessionIntentRead;
+	// A canonical session found without a requested id (daily brief) reads its own.
+	const savedTextsRead: Promise<ChatSavedTextRowV1[]> = !sessionIntent.session
+		? Promise.resolve([])
+		: requestedSessionSavedTextsRead && sessionIntent.session.id === input.command.sessionId
+			? requestedSessionSavedTextsRead
+			: loadSavedTexts(sessionIntent.session.id);
 	const conversationSummary =
 		typeof sessionIntent.session?.summary === 'string' ? sessionIntent.session.summary : null;
 	const knowledgeFocus = await knowledgeFocusRead;
@@ -573,8 +626,14 @@ async function prepareWorkerAdmission(
 	// same decision to its prepared surfaces, so a connected user's prepared
 	// prompt still matches on the tool list.
 	const emailToolsMounted = await emailConnectionRead;
+	const chatSavedTexts = await savedTextsRead;
+	// Tasker 178: read_saved_text rides a chat that has a saved text. Prewarm wraps the
+	// same two mounts in the same order, so a prepared prompt still matches on tools.
 	const workerToolResolution = resolveWorkerPromptTools(
-		applyEmailSurfaceMount(turnPreparation.tools, emailToolsMounted)
+		applySavedTextSurfaceMount(
+			applyEmailSurfaceMount(turnPreparation.tools, emailToolsMounted),
+			shouldMountSavedTextTool(chatSavedTexts.length)
+		)
 	);
 	const workerPromptTools = workerToolResolution.tools;
 	if (workerToolResolution.unavailableToolNames.length > 0) {
@@ -666,6 +725,14 @@ async function prepareWorkerAdmission(
 	let latestAssistantMetadata: unknown;
 	let windowLoadedSkillIds: string[] = [];
 	let windowLaunchSkillId: string | null = null;
+	// The stored rows of the loaded window, for the saved-text self-heal. A prepared hit
+	// loads no window, so it only retries stale labels (prewarm heals the messages).
+	let savedTextWindowMessages: Array<{
+		id: string;
+		role: string;
+		content: string;
+		metadata: unknown;
+	}> = [];
 
 	if (preparedInspection.hit) {
 		historySource = 'prepared_prompt';
@@ -729,8 +796,10 @@ async function prepareWorkerAdmission(
 				tailMessagesWhenCompressed: HISTORY_TAIL_MESSAGES,
 				maxSummaryChars: HISTORY_MAX_SUMMARY_CHARS,
 				maxMessageChars: HISTORY_MAX_MESSAGE_CHARS
-			}
+			},
+			...(chatSavedTexts.length > 0 ? { savedTexts: chatSavedTexts } : {})
 		});
+		savedTextWindowMessages = ownedHistory?.storedMessages ?? [];
 		modelHistory = historyComposition.historyForModel.map((message) => ({
 			...message,
 			sourceMessageId: readHistorySourceMessageId(message)
@@ -776,6 +845,22 @@ async function prepareWorkerAdmission(
 		};
 	}
 
+	// Tasker 178 self-heal, after the response, on rows already in hand: save a long user
+	// message of this window that has no row, and queue a stale pending label again. Access
+	// passed above. Both are idempotent, so a re-prepared turn repeating them is harmless.
+	if (sessionIntent.session) {
+		scheduleMissingSavedTexts({
+			adminClient: input.serviceClient,
+			userId: input.userId,
+			messages: savedTextWindowMessages,
+			savedTexts: chatSavedTexts,
+			schedule: runAfterResponse,
+			save: input.dependencies?.saveChatSavedText,
+			enqueueLabel: input.dependencies?.enqueueSavedTextLabel,
+			nowMs
+		});
+	}
+
 	// Skill preload and situational rules ride the artifact on BOTH history
 	// paths (2026-09-02 turn executor audit, Finding 4 / lane D P0-2). A
 	// prepared hit used to adopt the prewarmed prompt, which is built with
@@ -815,7 +900,10 @@ async function prepareWorkerAdmission(
 		// text never selects a block (AGENTS.md "Never classify language with
 		// regex"); the worker adds write and research rules from structure.
 		pendingTurnContract: turnPreparation.pendingTurnContract !== null,
-		workerBound: WORKER_PROMPT_SCAFFOLD.dynamicSkillTools === false
+		workerBound: WORKER_PROMPT_SCAFFOLD.dynamicSkillTools === false,
+		// Tasker 178: a size rule on the stored message, never its wording. The overlay
+		// runs on both history paths, so a prepared hit carries the line too.
+		longMessageSaved: isChatSavedTextCandidate(storedUserMessageContent)
 	});
 	const overlayInput = {
 		productSetup: { billingLive: isStripeEnabled(), emailAvailable: emailToolsMounted },
@@ -1052,6 +1140,12 @@ async function prepareWorkerAdmission(
 		userMessageMetadata[KNOWLEDGE_SELECTION_METADATA_KEY] =
 			knowledgeSelection.refs as unknown as Json;
 	}
+	// Tasker 178: which files rode this message. A saved text made from it reads this back.
+	if (input.command.attachedFiles?.length) {
+		userMessageMetadata[ATTACHED_FILES_METADATA_KEY] = attachedFilesToMetadata(
+			input.command.attachedFiles
+		) as unknown as Json;
+	}
 	// Telemetry for the worker lane's skill routing (lane D P1-2) and the
 	// continuity source for the next turn's ledger. The artifact's
 	// domainMetadata snapshot rejects unknown keys, so the user message row and
@@ -1198,6 +1292,14 @@ function sortedUnique(values: string[]): string[] {
 	return [...new Set(values)].sort((left, right) => left.localeCompare(right));
 }
 
+async function defaultLoadChatSavedTexts(input: {
+	serviceClient: FastChatSupabaseClient;
+	sessionId: string;
+	userId: string;
+}): Promise<ChatSavedTextRowV1[]> {
+	return loadChatSavedTexts(input.serviceClient, input.sessionId, input.userId);
+}
+
 async function defaultHasActiveEmailConnection(input: {
 	serviceClient: FastChatSupabaseClient;
 	userId: string;
@@ -1338,6 +1440,8 @@ async function loadOwnedWorkerHistory(params: {
 	limit: number;
 }): Promise<{
 	history: HistoryWithLineage[];
+	/** The loaded rows as stored (content exactly as chat_messages holds it). */
+	storedMessages: Array<{ id: string; role: string; content: string; metadata: unknown }>;
 	latestAssistantMetadata: unknown;
 	loadedSkillIds: string[];
 	launchSkillId: string | null;
@@ -1397,6 +1501,12 @@ async function loadOwnedWorkerHistory(params: {
 	const continuityToolExecutions = await continuityToolExecutionsRead;
 
 	return {
+		storedMessages: rows.map((row) => ({
+			id: row.id,
+			role: row.role,
+			content: row.content,
+			metadata: row.metadata
+		})),
 		latestAssistantMetadata: rows.filter((row) => row.role === 'assistant').at(-1)?.metadata,
 		history: projectWorkerFrozenHistorySnapshot({
 			messages: rows.map((row) => ({

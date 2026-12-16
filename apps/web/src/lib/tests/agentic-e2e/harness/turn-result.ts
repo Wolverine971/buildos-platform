@@ -7,6 +7,7 @@
 // carry a `type` discriminator plus envelope metadata (stream_run_id,
 // sequence_index, phase, ...); a turn is terminal at `type === 'done'`.
 import type { AgentTimingSummary, ChatToolCall, LastTurnContext } from '@buildos/shared-types';
+import type { ChatAttachedFileV1 } from '$lib/services/agentic-chat-v2/saved-texts/attached-files';
 import type { HarnessContextType, TurnEventTiming, TurnResult, TurnTiming } from './types';
 
 export interface RunTurnParams {
@@ -22,6 +23,11 @@ export interface RunTurnParams {
 	reviewIntent?: 'project_review' | 'document_organization';
 	/** Skill named by a chat launch; the product sends it on that launch's first turn only. */
 	requestedSkillId?: string | null;
+	/**
+	 * Files the composer put into this message (tasker 178). Sent only when present, so a turn
+	 * without it sends exactly the body it always did.
+	 */
+	attachedFiles?: ChatAttachedFileV1[];
 }
 
 export function createTurnTiming(requestStartedAt = new Date().toISOString()): TurnTiming {

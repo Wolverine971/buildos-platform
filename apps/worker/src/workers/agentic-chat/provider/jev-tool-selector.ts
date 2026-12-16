@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { TOOL_METADATA } from '@buildos/agentic-chat-runtime/catalog';
 import { JEV_PROVIDER_POLICY, type UsageLogger } from '@buildos/smart-llm';
+import { READ_SAVED_TEXT_TOOL_NAME } from '@buildos/shared-types';
 import { runWithAbortableDeadline } from '../shared/abortable-deadline';
 import { startLocalPromptDump } from '../effects/prompt-dump';
 import { reviewedAgenticChatMutationSpecV1 } from '../mutations/tool-catalog';
@@ -96,6 +97,32 @@ export function alwaysKeptReachToolNames(
 	const names = new Set(tools.map((t) => t.function.name));
 	if (!REACH_READS.some((name) => names.has(name))) return NO_TOOL_NAMES;
 	return new Set([...REACH_READS, ...REACH_COMPANION_READS].filter((name) => names.has(name)));
+}
+
+/**
+ * Chat reads kept on every message whenever the web mounted them, without asking Jev. The web
+ * mounts `read_saved_text` (tasker 178) only in a chat that has a saved text, and a later
+ * message may need it however Jev scores the message, so it is never Jev's call. A request
+ * without it is selected exactly as before. Tool names only; nothing here reads the message.
+ */
+const CHAT_ALWAYS_KEPT_READS: readonly string[] = [READ_SAVED_TEXT_TOOL_NAME];
+
+/** The request's always-kept chat reads (see CHAT_ALWAYS_KEPT_READS). */
+export function alwaysKeptChatReadToolNames(
+	tools: readonly AgenticChatTurnProviderToolV1[]
+): ReadonlySet<string> {
+	const names = new Set(tools.map((t) => t.function.name));
+	const kept = CHAT_ALWAYS_KEPT_READS.filter((name) => names.has(name));
+	return kept.length > 0 ? new Set(kept) : NO_TOOL_NAMES;
+}
+
+/** Everything kept whatever Jev scores, and not asked about: reach reads and chat reads. */
+function alwaysKeptToolNames(tools: readonly AgenticChatTurnProviderToolV1[]): ReadonlySet<string> {
+	const reach = alwaysKeptReachToolNames(tools);
+	const chat = alwaysKeptChatReadToolNames(tools);
+	if (chat.size === 0) return reach;
+	if (reach.size === 0) return chat;
+	return new Set([...reach, ...chat]);
 }
 
 const LOOKUPS = ['search_all_projects', 'search_project', 'search_onto_projects'];
@@ -266,7 +293,7 @@ export function selectJevToolDefinitions(
 ): readonly AgenticChatTurnProviderToolV1[] {
 	const available = new Set(tools.map((t) => t.function.name));
 	const pinned = new Set(pinnedToolNames);
-	const alwaysKept = alwaysKeptReachToolNames(tools);
+	const alwaysKept = alwaysKeptToolNames(tools);
 	const selected = new Set(
 		tools
 			.filter(
@@ -339,8 +366,9 @@ export function buildJevToolSelectionBody(request: AgenticChatTurnProviderReques
 	while (currentIndex >= 0 && conversation[currentIndex]!.role !== 'user') currentIndex--;
 	const current = conversation[currentIndex];
 	if (!current || typeof current.content !== 'string') return null;
-	// Controls and the always-kept reach reads are not Jev's call, so Jev is not asked.
-	const alwaysKept = alwaysKeptReachToolNames(request.tools);
+	// Controls and the always-kept reads (reach, saved text) are not Jev's call, so Jev is not
+	// asked.
+	const alwaysKept = alwaysKeptToolNames(request.tools);
 	const candidates = request.tools.filter(
 		(t) => !REQUIRED_CONTROLS.has(t.function.name) && !alwaysKept.has(t.function.name)
 	);
