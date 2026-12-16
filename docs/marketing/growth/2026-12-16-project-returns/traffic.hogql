@@ -1,0 +1,35 @@
+-- Read only · distinct PostHog person IDs, no content or identifiers returned.
+-- Window overlap, never an ordered conversion funnel. First page is scoped to this window.
+WITH pages AS (
+  SELECT person_id, timestamp, properties.$pathname AS path
+  FROM events
+  WHERE timestamp >= '2026-10-17' AND timestamp < '2026-12-16'
+    AND event = '$pageview'
+    AND properties.$host = 'build-os.com'
+    AND NOT isLikelyBot(properties.$raw_user_agent)
+), pv AS (
+  SELECT person_id,
+         argMin(path, timestamp) AS first_path,
+         countIf(startsWith(path, '/auth/register')) AS register_views,
+         countIf(startsWith(path, '/skills')) AS skills,
+         countIf(startsWith(path, '/blogs/')) AS blogs
+  FROM pages
+  GROUP BY person_id
+), su AS (
+  SELECT person_id, count() AS n
+  FROM events
+  WHERE event = 'signup' AND timestamp >= '2026-10-17' AND timestamp < '2026-12-16'
+  GROUP BY person_id
+)
+SELECT multiIf(startsWith(first_path, '/skills'), 'skills',
+               startsWith(first_path, '/blogs/'), 'blogs',
+               first_path = '/', 'home',
+               startsWith(first_path, '/docs/'), 'docs', 'other') AS first_observed,
+       count() AS ids,
+       countIf(skills > 0) AS saw_skills,
+       countIf(blogs > 0) AS saw_blogs,
+       countIf(register_views > 0) AS saw_register,
+       countIf(su.n > 0) AS any_signup
+FROM pv LEFT JOIN su ON su.person_id = pv.person_id
+GROUP BY first_observed
+ORDER BY ids DESC

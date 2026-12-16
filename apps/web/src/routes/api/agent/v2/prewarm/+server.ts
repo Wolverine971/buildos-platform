@@ -352,8 +352,7 @@ async function buildPreparedPrompt(params: {
 				getGatewaySurfaceForProfile(surfaceProfile, {
 					leanDiscovery: FASTCHAT_SCAFFOLD.routing.leanDiscovery,
 					// The same flag live turns read, so a prepared prompt matches the turn.
-					reachTools: FASTCHAT_SCAFFOLD.routing.reachTools,
-					artifactTools: FASTCHAT_SCAFFOLD.routing.artifactTools
+					reachTools: FASTCHAT_SCAFFOLD.routing.reachTools
 				}),
 				params.emailToolsMounted
 			),

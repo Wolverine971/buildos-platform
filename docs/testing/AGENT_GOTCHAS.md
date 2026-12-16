@@ -41,6 +41,11 @@
   minutes, a sweep deleted it, and the run sat "queued" for 20 minutes until the stranded-run
   sweep would have restarted it). `dropQueuedJobs` now spares `agent_run` jobs; for a live agent
   test, still start the run right away rather than minutes out.
+  Their resets can also delete your fixture project in the middle of a run (2026-12-16: about 20
+  live chat turns on the account, and `artifact-card-e2e.mjs` failed halfway with its project
+  gone, then reads 0 versions and 403s). If a run fails all at once like that, look at
+  `queue_jobs` for the account (`agentic_chat_turn` rows from someone else) and rerun when they
+  stop, rather than debugging the code.
 - The test account can be at the limit of three active agent runs (2026-12-02: three
   `proposal_ready` runs from September with no project). A fixture `agent_runs` insert for it then
   fails with `agent_run_limit_exceeded`. Give fixture runs to the second test account
@@ -417,6 +422,9 @@
   `GET https://openrouter.ai/api/v1/credits` (balance = `total_credits − total_usage`;
   `total_usage` is lifetime). The key endpoint's "limit_remaining" is only a per-key cap. A low
   balance alert runs from `apps/web/src/routes/api/cron/openrouter-balance`.
+- **`pnpm agentic:prod-battery` preflight fails with Vercel `403 ... "invalidToken":true`.** The
+  saved Vercel CLI login expired. Run `vercel whoami` once (it refreshes the login), then rerun
+  the preflight (2026-12-16, twice in one day).
 - Paid runs need approval every time (AGENTS.md). A historical cost is only valid for the same
   acting model; read `AGENTIC_CHAT_OPENROUTER_MODEL` in the env file the run reads, and measure
   the real cost as the credits delta.

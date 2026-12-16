@@ -30,12 +30,6 @@ export type FastChatScaffoldConfig = {
 		 * prewarm both read it from here, so prepared prompts agree with live turns.
 		 */
 		reachTools: boolean;
-		/**
-		 * AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED: mount draft_artifact in project chats, so chat
-		 * can make interactive pages (artifacts). Off unless the value is exactly 'true', for
-		 * the same reason as the reach flag: the worker deploys first.
-		 */
-		artifactTools: boolean;
 	};
 	recovery: {
 		softForcedSynthesis: boolean;
@@ -48,7 +42,6 @@ export type FastChatScaffoldEnvironment = {
 	leanDiscovery?: string;
 	autonomousRecovery?: string;
 	reachTools?: string;
-	artifactTools?: string;
 };
 
 const VARIANT_IDS = new Set<string>(FASTCHAT_SCAFFOLD_VARIANT_IDS);
@@ -91,9 +84,7 @@ export function resolveFastChatScaffoldConfig(
 			domainSensing: true,
 			skillPreload: true,
 			leanDiscovery: parseBooleanFlag(environment.leanDiscovery, true),
-			reachTools: environment.reachTools?.trim().toLowerCase() === 'true',
-			// draft_artifact (interactive pages). Exactly 'true' turns it on; anything else is off.
-			artifactTools: environment.artifactTools?.trim().toLowerCase() === 'true'
+			reachTools: environment.reachTools?.trim().toLowerCase() === 'true'
 		},
 		recovery: {
 			softForcedSynthesis: true,
@@ -145,7 +136,6 @@ export function resolveFastChatScaffoldConfigFromEnv(
 	return resolveFastChatScaffoldConfig(env.FASTCHAT_EVAL_SCAFFOLD_VARIANT, {
 		leanDiscovery: env.FASTCHAT_LEAN_DISCOVERY,
 		autonomousRecovery: env.FASTCHAT_ENABLE_AUTONOMOUS_RECOVERY,
-		reachTools: env.AGENTIC_CHAT_REACH_TOOLS_ENABLED,
-		artifactTools: env.AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED
+		reachTools: env.AGENTIC_CHAT_REACH_TOOLS_ENABLED
 	});
 }

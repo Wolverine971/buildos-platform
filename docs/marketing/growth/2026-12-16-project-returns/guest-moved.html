@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Your guest moved. What still ships Friday? | BuildOS</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172c29;--paper:#faf9f3;--line:#d5dacf;--muted:#4b615d;--a:#006453;--wash:#e2eee7;--warm:#fbe7d4;--rust:#963607}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.52 system-ui,-apple-system,sans-serif}
+main{max-width:890px;margin:auto;padding:0 clamp(18px,5vw,58px) 44px}
+header,footer,.bar,.wrap{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,footer{justify-content:space-between;border-bottom:1px solid var(--ink);padding:22px 0}
+footer{border:0;border-top:1px solid var(--ink);margin-top:40px;font-size:14px}
+header b{letter-spacing:-.04em;font-size:20px} header b:before{content:'◩';color:var(--a);margin-right:8px}
+h1,h2,h3,p,figure{margin:0}
+h1,h2{font:normal clamp(40px,6vw,67px)/1.03 Georgia,serif;letter-spacing:-.044em;text-wrap:balance}
+h1{margin:14px 0 20px}
+h2{font-size:clamp(28px,4.3vw,39px);margin:0 0 16px}
+h3{font-size:19px;line-height:1.3;letter-spacing:-.025em}
+p+p, p+.bar, .bar+p,h3+p,.block+p,details+p{margin-top:12px}
+section{margin-top:36px}
+.meta,small{font:600 12px/1.45 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--a)}
+.sub{color:var(--muted);font-size:15px}
+.lead{font-size:clamp(18px,2.3vw,21px);line-height:1.5;max-width:66ch}
+a{color:var(--a);text-decoration-thickness:1px;text-underline-offset:3px;overflow-wrap:anywhere}
+button,.cta{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center;font:600 15px/1.3 system-ui;padding:11px 15px;min-height:44px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none}
+button:hover,.cta:hover{box-shadow:0 0 0 1px var(--a)}
+:focus-visible{outline:3px solid #ae4e16;outline-offset:3px}
+button[aria-pressed=true],.cta{background:var(--a);color:#fff;border-color:var(--a)}
+.block{padding:clamp(16px,3vw,26px);background:#fff;border:1px solid var(--line);border-radius:11px;margin:16px 0}
+.tint{background:var(--wash);border:0}
+.row{border-top:1px solid var(--line);padding:16px 0;display:grid;grid-template-columns:minmax(113px,1fr) 3.5fr;gap:14px}
+.row:last-child{padding-bottom:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid>.block{margin:0}
+.bar{gap:8px}
+label{display:block;font-weight:600;font-size:15px;line-height:1.4}
+label+label{margin-top:14px}
+textarea,input,select{display:block;font:400 16px/1.45 system-ui;color:var(--ink);background:white;border:1px solid #97aba3;border-radius:6px;padding:9px 11px;margin-top:6px;min-width:0;width:100%}
+textarea{resize:vertical}
+button, input, textarea,select{max-width:100%}
+output{display:block;font-weight:600;color:var(--a);margin:12px 0 0;font-size:15px}
+pre{font:400 16px/1.53 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
+summary{cursor:pointer;padding:12px 0;font-weight:600}
+.mark{background:var(--warm);color:var(--rust);padding:1px 4px;border-radius:3px;font-weight:600}
+.note{border-left:3px solid var(--a);padding:4px 0 4px 16px;margin:20px 0}
+@media(max-width:620px){.grid,.row{grid-template-columns:1fr;gap:8px}.row{padding:13px 0} header{padding:14px 0}section{margin-top:26px} .bar{gap:6px} }
+@media print{body{background:white;font-size:11pt}main{padding:0}h1{font-size:28pt}h2{font-size:19pt}button,.noprint,summary{display:none}.block,.row,details{break-inside:avoid}section{margin-top:18px}textarea,input{border:0;padding:0}details>*{display:block}a{color:inherit}header{padding:8px 0}}
+</style>
+</head>
+<body>
+<main>
+<header><b>BuildOS</b><span class="meta">Production notes &nbsp; / &nbsp; 01</span></header>
+<section>
+<div class="meta">A working sheet for podcast teams</div>
+<h1>Your guest moved.<br>What still ships Friday?</h1>
+<p class="lead">The producer knows the interview fell through. The editor is cutting yesterday’s teaser. The host still has a guest intro open. The expensive part of a cancellation is all the places where the old plan still looks right.</p>
+</section>
+<section>
+<h2>One change, three releases</h2>
+<p>Imagine a local show called <em>After Closing</em>. The host has three pieces of advice from a podcast audit. Open with a customer question. Get one specific example from a guest. Make just one ask at the end. Each gets a place in the next three episodes.</p>
+<p>Then Tuesday’s guest needs another week. The producer has a finished backup and a flexible slot the following Friday. Here’s how the team can adjust.</p>
+<div class="block">
+<div class="meta">Fictional production plan &nbsp; / &nbsp; January 2027</div>
+<div class="bar" style="margin:14px 0"><button id="before" aria-pressed="false">Original plan</button><button id="after" aria-pressed="true">Guest postpones a week</button></div>
+<div id="plan" aria-live="polite"></div>
+</div>
+<p class="sub">This is a worked example. Changing the view leaves real schedules untouched.</p>
+</section>
+<section>
+<h2>Find the last stale promise</h2>
+<p>Start with what listeners have been promised. Has someone already named the guest in a trailer, email, sponsor read or scheduled post? Put a person beside each place that needs correcting. Keep completed research attached to the story, even when it gets a new episode number.</p>
+<div class="note"><b>A useful test</b><br>Give the plan to someone who missed the call. Can they name the next file to export, the item to hold and the person who can lift that hold?</div>
+<p>If there’s no ready backup, agree on a shorter episode or a new date first. An open slot is more useful than a recording everyone assumes exists.</p>
+</section>
+<section>
+<h2>Make your own handoff</h2>
+<p>Replace the example with short, non-sensitive notes. Use roles instead of personal information. Your entries stay on this page until you copy them. Reloading restores the example.</p>
+<div class="block">
+<label>Release that needs a decision<input id="slot" value="Jan 8 · guest interview"></label>
+<label>What just changed?<input id="change" value="The guest can only record next week. New time unconfirmed."></label>
+<label>What can still ship, and when?<input id="keep" value="Jan 8 · use the finished customer Q&amp;A. Keep the Jan 22 closing experiment."></label>
+<label>Who owns the next decisions?<textarea id="next" rows="4">Producer confirms Jan 15 feasibility by Wednesday at noon.
+Host checks the opening question.
+Editor holds the guest teaser and checks the scheduled post.</textarea></label>
+<label>What will you check back on?<input id="check" value="When the guest replies, confirm the new recording slot and update the teaser hold."></label>
+</div>
+<div class="block tint">
+<span class="meta">Your production note</span>
+<pre id="note"></pre>
+<div class="bar"><button id="plain">Copy handoff</button><button id="ask">Copy BuildOS prompt</button></div>
+<output id="msg" aria-live="polite"></output>
+</div>
+<p>Send the handoff through your usual channel. To keep the next revision with it, copy the prompt and paste it into a project chat in BuildOS. Review the dates and owners together. When the guest replies, open that same project and say what changed. Check the editor’s instruction before sending anything.</p>
+<div class="bar"><a class="cta" href="https://build-os.com/auth/register?utm_source=guest_moved&amp;utm_medium=worksheet&amp;utm_campaign=project_return" target="_blank" rel="noopener noreferrer">Start a project in BuildOS ↗</a><a href="https://build-os.com/" target="_blank" rel="noopener noreferrer">Already signed in?</a></div>
+<p class="sub">BuildOS requires an account. The link carries no worksheet text. Copy it first.</p>
+</section>
+<footer><b>BuildOS · Production notes</b><button onclick="window.print()">Print this sheet</button></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const rows=[
+ ['Fri · Jan 8','Guest interview','Host opens with a question from a regular. Editor queues the guest teaser.','Customer Q&A','Host checks that same opening question in the finished backup. Editor holds the guest teaser and swaps the scheduled post.'],
+ ['Fri · Jan 15','Solo follow-up','Host turns one example from the interview into a solo breakdown.','Guest interview · tentative','Producer confirms the recording by Wednesday at noon. Host asks for one specific example on air. Park the solo breakdown until the interview exists.'],
+ ['Fri · Jan 22','Listener mail','Host closes with one invitation to send a question. Editor keeps this slot.','Listener mail','Host closes with one invitation to send a question. Editor keeps this slot.']
+]
+function render(moved){
+ $('before').setAttribute('aria-pressed',String(!moved))
+ $('after').setAttribute('aria-pressed',String(moved))
+ $('plan').innerHTML=rows.map((r,i)=>'<div class="row"><div><b>'+r[0]+'</b><br><small>'+(moved?(i===2?'Unchanged':'Revised'):'Planned')+'</small></div><div><h3><span class="'+(moved&&i!==2?'mark':'')+'">'+r[moved?3:1]+'</span></h3><p>'+r[moved?4:2]+'</p></div></div>').join('')
+}
+$('before').onclick=()=>render(false)
+$('after').onclick=()=>render(true)
+render(true)
+function update(){
+ const get=id=>$(id).value.trim()||'To confirm'
+ $('note').textContent=['Release · '+get('slot'),'Change · '+get('change'),'Keep · '+get('keep'),'Next actions\n'+get('next'),'Revisit · '+get('check')].join('\n\n')
+ $('msg').textContent=''
+}
+document.querySelectorAll('input,textarea').forEach(e=>e.addEventListener('input',update))
+update()
+async function copyText(str,el){
+  try{await navigator.clipboard.writeText(str);el.textContent='Copied.'}
+  catch{
+    const tmp=document.createElement('textarea')
+    tmp.value=str
+    el.replaceChildren(tmp)
+    tmp.select()
+    try{if(document.execCommand('copy')) el.textContent='Copied.'}catch{}
+    if(tmp.isConnected)el.prepend('Select and copy the text below.')
+  }
+}
+$('plain').onclick=()=>copyText($('note').textContent,$('msg'))
+$('ask').onclick=()=>copyText('In this show project, turn the following handoff into one production document and a short task list. Keep confirmed dates, owners by role, and open questions separate. Flag any teaser or promise that might now be stale. Ask before assigning people, changing an external calendar or sharing anything. Leave a clear place to record the next reply.\n\n'+$('note').textContent,$('msg'))
+</script>
+</body>
+</html>

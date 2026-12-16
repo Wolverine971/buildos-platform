@@ -232,7 +232,9 @@ describe('three stable surfaces (one-engine stage S6, 2026-09-04)', () => {
 			// 2026-10-04 (Tables tool suite): table writes are project-scoped.
 			'create_onto_table',
 			'update_onto_table',
-			'update_onto_table_rows'
+			'update_onto_table_rows',
+			// 2026-12-16: artifacts (interactive pages), always last.
+			'draft_artifact'
 		]);
 		expect([...global].filter((name) => !projectSet.has(name))).toEqual([
 			'search_onto_projects',
@@ -578,44 +580,28 @@ describe('gateway materialization policy', () => {
 	});
 });
 
-// 2026-12-16: draft_artifact (interactive pages) is mounted only when the web passes
-// `artifactTools: true` (its AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED flag), and only in project
-// chats: a page is saved into the project the chat is on.
-describe('artifact tool (AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED)', () => {
-	it('is on no surface when the option is off or absent', () => {
-		for (const profile of GATEWAY_SURFACE_PROFILE_NAMES) {
-			const baseline = getGatewayDirectToolNamesForProfile(profile);
-			expect(baseline, profile).not.toContain('draft_artifact');
-			expect(getGatewayDirectToolNamesForProfile(profile, { artifactTools: false })).toEqual(
-				baseline
-			);
-		}
-	});
-
-	it('joins the end of the project surface and nothing else moves', () => {
-		const off = getGatewayDirectToolNamesForProfile('project');
-		const on = getGatewayDirectToolNamesForProfile('project', { artifactTools: true });
-		expect(on).toEqual([...off, 'draft_artifact']);
-		expect(
-			surfaceNames(getGatewaySurfaceForContextType('project', { artifactTools: true }))
-		).toContain('draft_artifact');
-		// With the reach tools on too: both sets, the page tool still last.
-		const both = getGatewayDirectToolNamesForProfile('project', {
-			artifactTools: true,
-			reachTools: true
-		});
-		expect(both.at(-1)).toBe('draft_artifact');
-		expect(both).toEqual([
-			...getGatewayDirectToolNamesForProfile('project', { reachTools: true }),
+// 2026-12-16: draft_artifact (interactive pages) is always on the project surface, last, and
+// on no other: an artifact is saved into the project the chat is on.
+describe('artifact tool', () => {
+	it('is the last tool of the project surface', () => {
+		const names = getGatewayDirectToolNamesForProfile('project');
+		expect(names.at(-1)).toBe('draft_artifact');
+		expect(names.filter((name) => name === 'draft_artifact')).toHaveLength(1);
+		expect(surfaceNames(getGatewaySurfaceForContextType('project'))).toContain(
 			'draft_artifact'
-		]);
+		);
+		// With the reach tools on too: both sets, the artifact tool still last.
+		const both = getGatewayDirectToolNamesForProfile('project', { reachTools: true });
+		expect(both.at(-1)).toBe('draft_artifact');
+		expect(both).toEqual(expect.arrayContaining(['open_item', 'list_items']));
 	});
 
 	it('stays off the global and project-creation surfaces', () => {
 		for (const profile of ['global', 'project_create'] as const) {
-			expect(getGatewayDirectToolNamesForProfile(profile, { artifactTools: true })).toEqual(
-				getGatewayDirectToolNamesForProfile(profile)
-			);
+			expect(getGatewayDirectToolNamesForProfile(profile)).not.toContain('draft_artifact');
+			expect(
+				getGatewayDirectToolNamesForProfile(profile, { reachTools: true })
+			).not.toContain('draft_artifact');
 		}
 	});
 });

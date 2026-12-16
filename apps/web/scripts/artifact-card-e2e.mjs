@@ -682,24 +682,28 @@ try {
 	check("someone else's card cannot be clicked", elses.status === 404, elses);
 
 	// ---- 8. Remove from the project, and put back ---------------------------------------
-	await page2.goto(`${base}/artifacts/${artifactId}`, {
+	await page2.close();
+	// A fresh tab again: one tab navigating twice can crash on the dev build (AGENT_GOTCHAS).
+	const removePage = await context.newPage();
+	removePage.on('pageerror', (error) => consoleErrors.push(String(error.message).slice(0, 200)));
+	await removePage.goto(`${base}/artifacts/${artifactId}`, {
 		waitUntil: 'domcontentloaded',
 		timeout: 90000
 	});
-	await page2
+	await removePage
 		.locator('[data-testid="artifact-frame"][data-status="ready"]')
 		.waitFor({ timeout: 30000 });
-	await page2.locator('[data-testid="artifact-remove"]').click();
-	await page2.getByRole('button', { name: 'Remove', exact: true }).click();
-	await page2.locator('[data-testid="artifact-removed"]').waitFor({ timeout: 20000 });
+	await removePage.locator('[data-testid="artifact-remove"]').click();
+	await removePage.getByRole('button', { name: 'Remove', exact: true }).click();
+	await removePage.locator('[data-testid="artifact-removed"]').waitFor({ timeout: 20000 });
 	check(
 		'Remove takes it out of the project',
 		Boolean((await artifactRow(artifactId)).deleted_at)
 	);
 	const gone = await owner.call('POST', `/api/artifacts/${artifactId}/restore`, { version: 2 });
 	check('a removed page cannot be changed', gone.status === 404, gone);
-	await page2.getByRole('button', { name: 'Put it back' }).click();
-	await page2
+	await removePage.getByRole('button', { name: 'Put it back' }).click();
+	await removePage
 		.locator('[data-testid="artifact-frame"][data-status="ready"]')
 		.waitFor({ timeout: 30000 });
 	check(

@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>The second visit · BuildOS acquisition field guide</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172c29;--paper:#faf9f3;--line:#d5dacf;--muted:#4b615d;--a:#006453;--wash:#e2eee7;--warm:#fbe7d4;--rust:#963607}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.52 system-ui,-apple-system,sans-serif}
+main{max-width:890px;margin:auto;padding:0 clamp(18px,5vw,58px) 44px}
+header,footer,.bar,.wrap{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,footer{justify-content:space-between;border-bottom:1px solid var(--ink);padding:22px 0}
+footer{border:0;border-top:1px solid var(--ink);margin-top:40px;font-size:14px}
+header b{letter-spacing:-.04em;font-size:20px} header b:before{content:'◩';color:var(--a);margin-right:8px}
+h1,h2,h3,p,figure{margin:0}
+h1,h2{font:normal clamp(40px,6vw,67px)/1.03 Georgia,serif;letter-spacing:-.044em;text-wrap:balance}
+h1{margin:14px 0 20px}
+h2{font-size:clamp(28px,4.3vw,39px);margin:0 0 16px}
+h3{font-size:19px;line-height:1.3;letter-spacing:-.025em}
+p+p, p+.bar, .bar+p,h3+p,.block+p,details+p{margin-top:12px}
+section{margin-top:36px}
+.meta,small{font:600 12px/1.45 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--a)}
+.sub{color:var(--muted);font-size:15px}
+.lead{font-size:clamp(18px,2.3vw,21px);line-height:1.5;max-width:66ch}
+a{color:var(--a);text-decoration-thickness:1px;text-underline-offset:3px;overflow-wrap:anywhere}
+button,.cta{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center;font:600 15px/1.3 system-ui;padding:11px 15px;min-height:44px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none}
+button:hover,.cta:hover{box-shadow:0 0 0 1px var(--a)}
+:focus-visible{outline:3px solid #ae4e16;outline-offset:3px}
+button[aria-pressed=true],.cta{background:var(--a);color:#fff;border-color:var(--a)}
+.block{padding:clamp(16px,3vw,26px);background:#fff;border:1px solid var(--line);border-radius:11px;margin:16px 0}
+.tint{background:var(--wash);border:0}
+.row{border-top:1px solid var(--line);padding:16px 0;display:grid;grid-template-columns:minmax(113px,1fr) 3.5fr;gap:14px}
+.row:last-child{padding-bottom:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid>.block{margin:0}
+.bar{gap:8px}
+label{display:block;font-weight:600;font-size:15px;line-height:1.4}
+label+label{margin-top:14px}
+textarea,input,select{display:block;font:400 16px/1.45 system-ui;color:var(--ink);background:white;border:1px solid #97aba3;border-radius:6px;padding:9px 11px;margin-top:6px;min-width:0;width:100%}
+textarea{resize:vertical}
+button, input, textarea,select{max-width:100%}
+output{display:block;font-weight:600;color:var(--a);margin:12px 0 0;font-size:15px}
+pre{font:400 16px/1.53 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
+summary{cursor:pointer;padding:12px 0;font-weight:600}
+.mark{background:var(--warm);color:var(--rust);padding:1px 4px;border-radius:3px;font-weight:600}
+.note{border-left:3px solid var(--a);padding:4px 0 4px 16px;margin:20px 0}
+@media(max-width:620px){.grid,.row{grid-template-columns:1fr;gap:8px}.row{padding:13px 0} header{padding:14px 0}section{margin-top:26px} .bar{gap:6px} }
+@media print{body{background:white;font-size:11pt}main{padding:0}h1{font-size:28pt}h2{font-size:19pt}button,.noprint,summary{display:none}.block,.row,details{break-inside:avoid}section{margin-top:18px}textarea,input{border:0;padding:0}details>*{display:block}a{color:inherit}header{padding:8px 0}}
+main{max-width:1090px}nav{display:flex;gap:6px;flex-wrap:wrap;padding-top:18px}nav button{font-size:14px}h1{font-size:clamp(38px,5.3vw,64px)}.rail{display:grid;grid-template-columns:1.2fr .8fr;gap:28px;align-items:start}.num{font:normal 46px/1 Georgia,serif;letter-spacing:-.05em}.mini{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.mini>div{flex:1 1 100px;min-width:0}.mini small{display:block;margin-top:7px}.mini .num{font-size:38px}details{border-top:1px solid var(--line)}details>p{margin-bottom:12px}details:last-child{border-bottom:1px solid var(--line)}details[open]{padding-bottom:12px}.action{display:flex;justify-content:space-between;gap:15px;align-items:baseline;flex-wrap:wrap}.cards{display:grid;gap:12px;grid-template-columns:1fr 1fr}.cards .block{margin:0} .cards details{margin-top:14px}.cards h3{margin:5px 0}.cards p{font-size:16px} .cards summary{font-size:15px} .cards small{color:var(--rust)}
+.quote{padding:14px 16px;border-left:3px solid var(--a);font-size:16px;background:var(--wash);margin:5px 0 10px}.tiny{font-size:14px}
+[hidden]{display:none!important}
+.logrow{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:10px;align-items:end}
+.logrow label{margin:0;min-width:0}.logrow input,.logrow select{font-size:15px}.logrow .full{grid-column:1/-1}
+.logrow b{font-size:15px}.logrow+.logrow{border-top:1px solid var(--ink);margin-top:18px;padding-top:20px}
+a.bare{color:inherit}
+@media(max-width:760px){.rail,.cards,.logrow{grid-template-columns:1fr}.rail{gap:0}.logrow{gap:10px}nav button{flex-grow:1}.mini>div{flex-basis:97px}}
+@media print{nav{display:none}section[hidden]{display:block!important}section{break-before:page}section:first-of-type{break-before:avoid}.cards{grid-template-columns:1fr 1fr}.quote{font-size:10pt}}
+</style>
+</head>
+<body>
+<main>
+<header><b>BuildOS &nbsp; / &nbsp; Field guide</b><span class="meta">Private · DJ Wayne &nbsp; / &nbsp; 16 Dec 2026</span></header>
+<nav aria-label="Field guide">
+<button aria-pressed="true" data-tab="start">First moves</button>
+<button aria-pressed="false" data-tab="people">Who to approach</button>
+<button aria-pressed="false" data-tab="ideas">Blog tests</button>
+<button aria-pressed="false" data-tab="proof">Evidence</button>
+<button aria-pressed="false" data-tab="log">Trial log</button>
+</nav>
+<section id="start">
+<div class="meta">Maryland &nbsp; / &nbsp; 30-day acquisition experiment</div>
+<h1>Find the work that brings people back.</h1>
+<div class="rail">
+<div>
+<p class="lead">Start with someone whose next release already has a date. Set up one episode together. See whether they come back to change the plan when the next piece of news arrives.</p>
+<div class="note"><b>“Bring your next two releases and one loose end. In 15 minutes we’ll make a plan your editor can use even if they missed the call.”</b></div>
+<p>Use the existing <a href="https://build-os.com/">workspace you can talk to</a> line when someone asks what BuildOS is. Open with their deadline. Save the agent and calendar demo for someone who already wants it.</p>
+</div>
+<aside class="block tint" style="margin-top:0">
+<div class="meta">Proposed threshold · new people</div>
+<div class="mini"><div><div class="num">6</div><small>Real starts</small></div><div><div class="num">2</div><small>Week 1 returns</small></div><div><div class="num">1</div><small>Both weeks</small></div></div>
+<p class="sub" style="margin-top:16px">Recruit by Dec 31 for a full two weeks of follow-up by Jan 15. January starts get their own 14-day window. Aim for $0 in media and $10 or less in admission, plus travel.</p>
+</aside>
+</div>
+<div class="block">
+<div class="action"><h2>Where to start</h2><button data-go="people">Open the contact list →</button></div>
+<div class="row"><div><small>Today</small><br><b>Use the work you have</b></div><p>With permission, let a collaborator take responsibility for one real release change in <a href="https://build-os.com/projects/31021625-1377-4715-9fb4-f93102974628">The Cadre</a>. Offer the same to one <a href="https://build-os.com/projects/f85b6c5f-59fb-4e4c-8654-748f793d8f4b">Wayne Strategies</a> client at the next review. Learn from existing collaborators separately. Ask a satisfied person for one introduction to another team.</p></div>
+<div class="row"><div><small>Thu · Dec 17</small><br><b>Baltimore</b></div><p><a href="https://spark-baltimore.cobot.me/events">Founder Thursdays at Spark</a> starts at 10 a.m. Registration required, $10. Bring the <a href="do-we-agree.html">two-minute agreement check</a>. Ask two founders with a delivery due next week how a client correction reaches the person doing the work. Offer a one-to-one session if invited. The Jan 7 session is free.</p></div>
+<div class="row"><div><small>Fri · Dec 18</small><br><b>Glen Burnie</b></div><p>Prioritize the <a href="https://www.eventbrite.com/e/maryland-creative-center-holiday-open-house-tickets-2006075266123">Maryland Creative Center open house</a>, noon–3 p.m., 802 Cromwell Park Dr, Suite C. Check tickets and cost. Ask who handles repeat bookings. If it costs too much or is full, use <a href="https://buxtonmediaproductions.com/contact-us/">Buxton’s public contact</a> instead. Treat these as one route.</p></div>
+<div class="row"><div><small>By Dec 31</small><br><b>Six starts</b></div><p>Aim for three weekly producers or hosts and three builders or service operators. Use ten personal asks per group as a stopping point, including warm introductions. Match the session length, real deadline and follow-up policy. Holiday delays count as missing opportunity, never as a failed trial.</p></div>
+<div class="row"><div><small>Jan 1–15</small><br><b>Check the work</b></div><p>Record the first real change and the next one. Ask what they actually used in between. If a group produces two independent returns out of three, repeat with five unrelated people before changing the homepage. If neither does, fix the handoff first.</p></div>
+</div>
+<h2>Run this session in 15 minutes</h2>
+<div class="grid">
+<div class="block"><small>00–03 &nbsp; / &nbsp; Qualify</small><p>“Walk me through the last time a plan changed. Where did you fix it? Who still had the wrong version?” Ask what will change again within seven days. If nothing will, schedule for the right week.</p></div>
+<div class="block"><small>03–08 &nbsp; / &nbsp; Start</small><p>Choose the <a href="guest-moved.html">guest change</a> or the <a href="do-we-agree.html">founder handoff</a>. Spend up to two minutes on it. Then have them use their own account and paste sanitized notes in one project. Make one document and two tasks with real dates. No client secrets or forced integrations.</p></div>
+<div class="block"><small>08–12 &nbsp; / &nbsp; Change</small><p>They type or speak one correction. Have them check the owner, date and one thing that should stay put. If the tool changed the wrong item, record the failure. Keep their original plan intact.</p></div>
+<div class="block"><small>12–15 &nbsp; / &nbsp; Hand over</small><p>They bookmark the project and name the real trigger, such as a guest reply or client approval. Agree on one later check-in. Let them use any tool they like. Offer a teammate invite only if that teammate needs the handoff.</p></div>
+</div>
+<div class="block tint"><h3>What counts as success?</h3><p>After 24 hours and before day 7, the participant independently updates a task, decision, date or draft in the same real project. Track another edit in days 7–14. Verify by an agreed check-in, a voluntarily shown change or an authorized project log. An open, message, AI background job, coached edit or DJ doing it for them does not qualify.</p>
+<p>Ask after day 7, “When that reply came in, what did you actually open? Can you show me where you recorded the change?” Track a return after a reminder separately. If the trigger never happened, mark that too.</p></div>
+<div class="bar"><a class="cta" href="do-we-agree.html">Founder exercise ↗</a><a class="cta" href="guest-moved.html">Podcast handoff ↗</a><button data-go="log">Track the trials →</button><button data-go="proof">See what we know</button></div>
+</section>
+<section id="people" hidden>
+<div class="meta">Public routes &amp; existing relationships</div>
+<h1>Make one specific ask.</h1>
+<p class="lead">Start with the first four. The rest are alternatives if an organizer declines, a date slips or a different group shows stronger pull. Treat every proposed pilot as unconfirmed.</p>
+<p class="sub">Drafts only. Personalize with something you actually observed. Offer the example before asking for a signup. Send one useful follow-up at most. Respect a no.</p>
+<div class="cards" style="margin-top:20px">
+<article class="block"><small>01 · Existing work</small><h3>A release teammate</h3><p><a href="https://build-os.com/projects/31021625-1377-4715-9fb4-f93102974628">The Cadre Content Operations</a> already pairs a release with email and social tasks. Start with a current collaborator and an approved, ordinary scheduling change. Count it as learning about existing use.</p><details><summary>Conversation starter</summary><div class="quote">When we get the next approval, could you update the release date and the two distribution tasks in the project yourself? I want to see if the next person can pick it up without a call. If your current way is easier, use that and tell me where I lost you.</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>02 · Warm introduction</small><h3>One Wayne Strategies review</h3><p><a href="https://build-os.com/projects/3778da3f-a920-4a53-9cb9-91ad19b1e6d4">Beyond Exit Planning</a> has an earlier batch of reviewed videos. If another review is still due, ask Rod which decision he wants to own. Prior sign-off does not imply product interest. Keep private delivery separate.</p><details><summary>Conversation starter</summary><div class="quote">Would it help to see the next two clips, the open decision on each and who’s waiting? I’m testing BuildOS for this. We could try it for 15 minutes. You can still approve by email. If someone else owns the changes, could you introduce us?</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>03 · Glen Burnie</small><h3>Maryland Creative Center / Buxton</h3><p><a href="https://www.eventbrite.com/e/maryland-creative-center-holiday-open-house-tickets-2006075266123">Dec 18 open house</a> or <a href="https://buxtonmediaproductions.com/contact-us/">info@buxtonmediaproductions.com</a> · 410-216-5606. The <a href="https://buxtonmediaproductions.com/services/video-retainer-packages/">retainers</a> already include planning and multiple episodes. Ask about new information arriving between sessions.</p><details><summary>Conversation starter</summary><div class="quote">When a regular client changes a guest the day before recording, where does the editor find out? I’m DJ, a local founder building BuildOS. Could I show you a one-minute example using a fictional show and get your take on what I missed?</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>04 · Annapolis</small><h3>Annapolis Podcast Studio</h3><p><a href="https://annapolispodcast.studio/">Monthly packages</a> give hosts a reason to prepare another session. 1851 McGuckian St, Suite B · hello@unitecreative.co. Ask for an opt-in introduction. No roster request.</p><details><summary>Conversation starter</summary><div class="quote">Do any of your regular hosts book their next recording before they’ve figured out what to cover? I’m testing a free 15-minute prep session in BuildOS. Would you be open to forwarding the invitation to two hosts with dates already booked? They keep the plan either way.</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>05 · Direct to a show</small><h3>The Well Built Podcast</h3><p>Matt Verderamo is in your <a href="../../../archive/docs/marketing/outreach/clay/OUTREACH-TIER1.md">June prospect list</a>. The <a href="https://www.wellbuiltconsulting.com/thewellbuiltpodcast">show names two hosts</a> and lists contact@wellbuiltconsulting.com. Confirm the next recording first. This is a researched lead, not a prior relationship.</p><details><summary>Conversation starter</summary><div class="quote">Matt, when you and Chad cover a topic like estimating, how do you decide which unanswered questions become a follow-up episode? I built BuildOS and would love to try turning one public episode into a two-episode brief with you. Could I send a short example?</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>06 · Baltimore</small><h3>Founder Thursdays at Spark</h3><p><a href="https://spark-baltimore.cobot.me/events">Dec 17, Jan 7 and Jan 14 at 10 a.m.</a> · <a href="https://sparkcoworking.com/baltimore/">Power Plant Live!</a> Register first. First Thursdays free, others $10. Go to work alongside founders. Ask at a break and respect the coworking setting.</p><details><summary>Conversation starter</summary><div class="quote">What are you trying to get approved this week? If your client changes their mind tomorrow, where does the new decision go? I’m building BuildOS. Want to try it on one redacted example for 15 minutes after we finish working?</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>07 · Millersville</small><h3>BWI Biz Pros</h3><p><a href="https://bwibizpros.com/members/">Flooring, HVAC and remodeling operators</a>. <a href="https://bwibizpros.com/rsvp/">RSVP</a> for a confirmed Tuesday noon lunch at Ledo Pizza, skipping second Tuesdays. Optional food at own expense. <a href="https://bwibizpros.com/">One seat per profession, no outside speakers.</a> Confirm visitor eligibility.</p><details><summary>Conversation starter</summary><div class="quote">When a customer changes a finish after a site visit, where do you update the estimate and the follow-up? I’d like to try one redacted note together in BuildOS and see what happens after the customer calls back. Would a one-to-one after lunch work?</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>08 · Online partner</small><h3>Liz Chapman · podcast audits</h3><p>Her <a href="https://lizchapmanco.com/podcast-audit">$149 audit</a> is for shows with ten or more episodes. She offers implementation separately. Offer an optional worksheet for clients who choose the self-directed path, leaving her services intact. <a href="https://lizchapmanco.com/contact">Contact</a>.</p><details><summary>Conversation starter</summary><div class="quote">Where do your do-it-yourself clients keep the first three changes from an audit? I made an example for BuildOS that maps each one to an episode, then a guest moves. Could I send the worksheet for feedback? You’d decide whether it fits alongside your own support.</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>09 · Online cohort</small><h3>Unabridged Digital</h3><p><a href="https://www.unabridgeddigital.com/program">Ashley Dickson-Ellison’s Jan 21, 2027 launch cohort</a> gives participants repeated practice. <a href="https://www.unabridgeddigital.com/contact">Offer a guest exercise</a> before kickoff. No need to enroll.</p><details><summary>Conversation starter</summary><div class="quote">Could I contribute a 15-minute guest-cancellation exercise to one of your coworking sessions? Each person keeps a usable plan for the next two recordings. I built BuildOS and would make the software step optional. You keep the cohort in your space.</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>10 · Baltimore partner</small><h3>Root Branch Media Lab</h3><p><a href="https://www.eventbrite.com/e/root-branch-media-lab-for-entrepreneurs-tickets-2005739174865">Jan 30–Feb 20, 2027</a> includes a 90-day media plan. Use Contact organizer to ask about an optional follow-up with Dr. Vonnya Pettigrew. Outside the initial month. Skip the $1,095 seat.</p><details><summary>Conversation starter</summary><div class="quote">Would a free follow-up after the workshop help participants carry their 90-day media plan into the first two releases? I’d run one short work session with a paper version and an optional BuildOS project. Participants can opt in directly.</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>11 · Creator community</small><h3>The Essay Library</h3><p><a href="https://theessaylibrary.com/">A video essay community with collaborative projects</a>. Ask moderators through Contact before sharing. Let them review the <a href="part-two.html">worksheet</a>. Use only excerpts people have permission to share.</p><details><summary>Conversation starter</summary><div class="quote">Would a blind read of the middle of a video essay fit a workshop? Authors would exchange one excerpt and see whether a new reader can follow it. I run BuildOS. I can provide the exercise without links or signup and will only mention the tool if you’re comfortable with that.</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+<article class="block"><small>12 · Backup · Glen Burnie</small><h3>Northern Anne Arundel Chamber</h3><p><a href="https://business.naaccc.com/event-calendar/Details/2026-mingle-jingle-1935377?sourceTypeId=Website">Mingle &amp; Jingle</a> lists Dec 17, 4–7 p.m., Bonefish Grill, 6711 Governor Ritchie Hwy, Ste 201. Confirm date, guest access and cost at 410-766-8282. Use as an alternative to Spark.</p><details><summary>Conversation starter</summary><div class="quote">Who around here manages several client deadlines in a week? I’m interested in what happens between a customer changing their mind and the team learning about it. I’m a local founder trying to make that handoff easier.</div><div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></details></article>
+</div>
+<div class="block tint"><h3>Forwardable invitation</h3><div class="quote">I’m DJ, the founder of BuildOS in Maryland. I’m looking for people preparing two episodes who have a guest, sponsor or edit decision coming up this week. Bring rough notes you can share and I’ll help make a usable handoff in 15 minutes, free. You’ll be able to keep the result even if you never use the app again. I’ll ask once next week where the next change actually went. Interested?</div><div class="bar"><button class="clip">Copy invitation</button><output aria-live="polite"></output></div></div>
+</section>
+<section id="ideas" hidden>
+<div class="meta">Editorial tests · qualitative search sample</div>
+<h1>Write about the decision someone is stuck on.</h1>
+<p class="lead">Offer the useful part before signup. Put one link beside the finished example, and give the reader a reason to open the same project when an answer arrives.</p>
+<div class="block">
+<small>01 · Best search test &nbsp; / &nbsp; worked draft</small>
+<h2 style="margin-top:8px">One 40-minute video or three? Try the Part 2 test.</h2>
+<p>Creators <a href="https://www.reddit.com/r/NewTubers/comments/1tsubbf/confused_if_i_should_divide_the_video_in_two/">writing a 40-minute script</a> and <a href="https://www.reddit.com/r/NewTubers/comments/1ktcuy3/split_longer_video_into_multiple_parts/">considering longer cuts</a> asked this directly. Replies already cover whether the middle stands alone. The opening is a worked two-cut comparison and a blind reader exercise. <a href="https://affine.pro/blog/video-planner-free">Video planners</a> solve the later scheduling step.</p>
+<p><b>Place it</b> beside the existing <a href="https://build-os.com/blogs/source-analyses/kallaway-storytelling-genius-dopamine-ladders">Kallaway analysis</a> and <a href="https://build-os.com/skills/story-driven-content-craft">story skill</a>. Send a short, value-first example to five willing essayists. Ask The Essay Library for permission to host the exercise. Use the Reddit threads as research only.</p>
+<p><b>Return</b> when the reader replies. Update the decision and the next draft in one project. The skill page’s Try button can open a starter after authentication. Paste the brief by hand.</p>
+<div class="bar"><a class="cta" href="part-two.html">Open the Part 2 worksheet ↗</a></div>
+</div>
+<div class="block">
+<small>02 · Best partner test &nbsp; / &nbsp; worked draft</small>
+<h2 style="margin-top:8px">Your guest moved. What still ships Friday?</h2>
+<p><a href="https://podgreenroom.com/articles/what-to-do-when-a-guest-cancels-last-minute">Cancellation advice</a> and <a href="https://www.trychaser.com/checklist-articles/podcast-production-checklist-for-podcast-teams">episode checklists</a> already exist. Show a before-and-after production plan across three releases. Keep one date, hold one teaser and move one interview. Let the editor judge whether they can act without calling the producer.</p>
+<p><b>Place it</b> in an opt-in studio booking follow-up or in a consultant’s self-implementation packet. Try the alternate title “You paid for a podcast audit. Which three episodes will change?” with <a href="https://lizchapmanco.com/podcast-audit">an audit provider</a>. Measure introductions to hosts, followed by real changes after a reply.</p>
+<div class="bar"><a class="cta" href="guest-moved.html">Open the handoff worksheet ↗</a></div>
+</div>
+<h2>What to write next, if the first tests work</h2>
+<div class="block">
+<div class="row"><small>Video research</small><div><h3>You rewrote the script. Which claims need checking again?</h3><p>Change “sales rose after launch” to “the launch caused sales to rise.” Give away a table with old line, new line, primary source, stronger claim, reviewer and due date. Assign a human recheck in BuildOS and revisit on draft three. <a href="https://www.documentary.org/feature/no-spin-zone-how-journalistic-documentaries-check-their-facts">Documentary practitioners</a> describe the problem and <a href="https://www.nia-production.com/careers/researcher-scriptwriter-single-topic">a paid script role</a> requires research. <a href="https://storyflow.so/blog/youtube-video-research-board-documentary-style-2026">Source boards already exist</a>. Offer this to an editor. Never promise automated verification.</p></div></div>
+<div class="row"><small>Operators</small><div><h3>Two Microsoft Planner exports, one client update. What actually moved?</h3><p>Give independent PMs two synthetic files with the same task ID, a renamed task, one moved deadline and a missing row. Match IDs, flag unknowns and bring the confirmed differences to a BuildOS decision log. Repeat next Friday. <a href="https://support.microsoft.com/en-us/planner/export-a-plan-to-excel">Export exists</a> and <a href="https://support.microsoft.com/en-us/planner/copilot/generate-automatic-status-reports-with-planner-agent">built-in reporting competes</a>. Test where the client lacks tenant access. No live sync claim.</p></div></div>
+<div class="row"><small>Community</small><div><h3>Last month’s run of show is lying to you.</h3><p>Take a <a href="https://www.pytexas.org/runbooks/meetup/runbooks/create-run-of-show/">recurring meetup checklist</a>. Cross out a speaker, switch the room and show what still names the old person. Offer to update one organizer’s version, then let a volunteer handle the next substitution. Count the volunteer’s own contribution separately from seeing the link.</p></div></div>
+<div class="row"><small>Builders</small><div><h3>My client changed the launch date. Does my coding agent know?</h3><p>Show a founder and a teammate, one using ChatGPT and the other Codex, with permission on one small project. Have the first update a milestone and the second retrieve the change and record the new task. No source-code access needed. Try this with one founder pair at Spark. <a href="https://build-os.com/docs/connect-agents">Setup</a> adds friction and <a href="https://www.notion.com/help/notion-mcp">Notion supports several AI clients</a>. Skip the generic connector tutorial.</p></div></div>
+<div class="row"><small>Defer</small><div><h3>Generic YouTube calendars, AI planners and all-in-one client feedback</h3><p><a href="https://affine.pro/blog/video-planner-free">Planning guides</a>, <a href="https://helloengine.io/">podcast software</a> and <a href="https://www.thefishpond.online/guides/turn-scattered-client-feedback-into-one-change-list">feedback consolidation guides</a> meet these broad queries. A narrower decision and a real example are cheaper to test in person.</p></div></div>
+</div>
+<div class="block tint">
+<small>03 · Try an audience you already reach &nbsp; / &nbsp; working exercise</small>
+<h2 style="margin-top:8px">Did we agree on the same thing?</h2>
+<p>Use the “answer first, then compare” idea from 9takes. Two teammates privately write an owner, deadline and definition of done in turn. An “approved preview” and a “live site” can be very different commitments. Fix one discrepancy, then decide where to keep the agreement.</p>
+<p><b>First try</b> with three founder pairs who just left a real planning conversation. If two uncover an actionable mismatch, test one optional callout beside the meeting discussion on <a href="https://9takes.com/enneagram-corner/enneagram-team-dynamics">9takes’ team dynamics article</a>. No type labels, personal details or account transfer. The reader opts in. The page’s traffic and crossover potential are unknown.</p>
+<p><b>Callout</b> · “Before you leave the meeting, ask two people what ‘done Friday’ means. Compare your answers in two minutes. I also build BuildOS, where you can keep the agreement if it changes.”</p>
+<p><b>Return</b> when the deadline, approval or owner changes. If both people simply copy the one-line agreement elsewhere, you’ve validated the exercise alone. Log the owner once, with a distinct source for 9takes and in-person referrals.</p>
+<div class="bar"><a class="cta" href="do-we-agree.html">Run the two-person check ↗</a></div>
+</div>
+<h2>One distribution test per piece</h2>
+<p>First show a draft to five relevant people with a live decision. A pass means two use their own material and one returns to the project when the decision changes. A compliment alone means very little. If no one uses it, ask to watch their existing method before writing a sequel.</p>
+<p>If it passes, publish only that piece, cross-link from the relevant existing page, and record a real screen walkthrough for DJ’s LinkedIn. Open on the error, show the correction, ask for a real example. Count qualified replies, starts and repeat edits by source. With low traffic, investigate a zero by checking distribution first. Allow search time to develop.</p>
+<div class="block tint"><h3>A post to try with a real recording</h3>
+<div class="quote">The guest postponed. Friday’s episode is covered. The teaser still names the wrong person.<br><br>I made up a three-episode schedule and changed one booking to show the part that’s easy to miss. Can the editor tell which file to hold without another call?<br><br>I’m DJ, the founder of BuildOS. I’m looking for three people preparing their next two episodes. I’ll spend 15 minutes helping you make a handoff you can keep. What changed on your show this week?</div>
+<div class="bar"><button class="clip">Copy draft</button><output aria-live="polite"></output></div></div>
+<details><summary>Search method and limits</summary>
+<p>On Dec 16, one agent compared six visible results per initial query, then looked at narrower variants and individual pages. I also checked cancellation, audit, competitor and Maryland searches. This is a gap in sampled answers, not a keyword-volume estimate or a promise to rank. Geography, indexing and personalization can change what appears.</p>
+<ul>
+<li>Should I make one long YouTube video or split it into parts? script video essay decision worksheet</li>
+<li>how to fact check a rewritten YouTube script after revisions sources changed claims worksheet</li>
+<li>Microsoft Planner compare exports weekly what changed report template</li>
+<li>how to run recurring monthly meetup template previous meeting speaker cancels event run of show checklist</li>
+<li>turn scattered client feedback into a single revision list web designers</li>
+<li>How to hand off a project from Claude Code to Codex</li>
+<li>“podcast audit” “next three episodes” implementation checklist what to do after a podcast audit roadmap</li>
+<li>“podcast guest cancels” checklist what to do producer reschedule template host editor change run of show</li>
+</ul>
+</details>
+</section>
+<section id="proof" hidden>
+<div class="meta">Observed behavior vs proposed tests</div>
+<h1>Why the second visit matters.</h1>
+<p class="lead">The strongest clue is a single person returning to a continuing project. It’s a reason to test the shape of the work, with very little evidence yet about which occupation to target.</p>
+<div class="block">
+<small>New accounts · Sep 16–Dec 8, 2026 · observed through Dec 15 UTC</small>
+<div class="mini">
+<div><div class="num">10</div><small>Signups</small></div>
+<div><div class="num">6</div><small>First project change</small></div>
+<div><div class="num">1</div><small>Same project 24h–&lt;7d</small></div>
+<div><div class="num">1</div><small>Also 7–&lt;14 days</small></div>
+</div>
+<p style="margin-top:20px">The returning account carried the Story-Driven Content Craft signup tag. Only two signups had any recorded signup source. The <a href="../skill-page-ideas-2026-12-11.md">Dec 11 notes</a> describe repeated script revisions. This tells us how the account entered BuildOS. It cannot establish a search query, a conversion rate for skills, willingness to pay or a causal effect.</p>
+<p class="sub"><a href="cohort.sql">Reproduce the counts</a> · Read-only aggregate of account-attributed changes in regular projects. Admin, example.com, build-os.com and deleted accounts excluded. Active database records can change. Each of the six had 14 days of follow-up. A log entry can be agent-assisted or automated. It cannot prove a human found the change useful. Views and work outside tracked projects are missed. The pilot deliberately asks for stronger confirmation.</p>
+</div>
+<h2>What the traffic can tell us</h2>
+<p>For Oct 17–Dec 15, <a href="https://us.posthog.com/project/494127/web">PostHog</a> recorded 63 distinct person IDs with a build-os.com pageview after its likely-bot filter. First observed page in the window was home for 32, a blog post for 11, skills for 3 and another page for 17. None of the 11 blog-first IDs also showed a skill visit in that window. The tagged skill account in the database shows why those browser counts alone are unreliable.</p>
+<p class="sub">Period overlap only. A first observed page can belong to a returning visitor. Identification, internal traffic, blocking and stitching across sign-in may distort these counts. The <a href="traffic.hogql">query</a> does not recover acquisition paths. Use a short channel code and ask how they found you. Track campaign links as a secondary check.</p>
+<div class="block">
+<div class="row"><small>Product</small><div><h3>The homepage speaks to creators. The best demonstration is a correction.</h3><p>The <a href="https://build-os.com/">live page</a> offers an example workspace and account creation. It describes tasks, documents, project chat, collaborators, agents, calendar changes and daily briefs. <a href="https://build-os.com/pricing">The public pricing page</a> describes $20/month as planned and says billing is inactive. Keep signup, a paid service and a paid software subscription separate. Confirm the checkout state before making a commercial offer.</p></div></div>
+<div class="row"><small>Existing audience</small><div><h3>Builders deserve a fair comparison.</h3><p>The <a href="../../../research/SYNTHESIS-users-and-activation.md">older project review</a> counted 8 software projects and 4 client or small-business projects out of 22. It predates the latest activity. The <a href="../../SYNTHESIS-outreach.md">outreach review</a> found almost no recorded sends. Silence in that archive says little about what a real offer will do.</p></div></div>
+<div class="row"><small>Inventory</small><div><h3>Repurpose one useful path first.</h3><p>The repository has 67 blog files flagged for publication, including 30 source analyses and 8 skill articles. The <a href="https://build-os.com/skills">public gallery</a> distinguishes published skills from previews. The <a href="../../../../apps/web/src/routes/skills/try/[slug]/+page.server.ts">launcher</a> accepts listed prompts. Do not promise an arbitrary filled-in prompt through a link. The worksheets use an explicit copy step.</p></div></div>
+<div class="row"><small>Referral route</small><div><h3>Put one useful decision in front of the next person.</h3><p>Let a willing participant share only an approved, sanitized handoff. The <a href="../../../../apps/web/src/routes/(public)/d/[token]/+page.svelte">document view in the repo</a> includes a Try BuildOS path and separate access rules for commenting and editing. Verify permissions with a fictional example first. Offer the regular copyable note if unavailable. Count a referred person only once they independently own work.</p></div></div>
+</div>
+<h2>What would change the decision?</h2>
+<div class="block tint">
+<div class="row"><b>Access</b><p>Fewer than two starts after ten relevant personal invitations in a group means change the introduction or venue. Track studio requests separately from hosts actually invited.</p></div>
+<div class="row"><b>Use</b><p>At least two independent returns from six new starts, plus one return in both windows, earns another round. If people start but nobody returns, watch the next real handoff, including where the old tool won. If they return only with DJ, test guided service separately.</p></div>
+<div class="row"><b>Demand</b><p>On the second return, ask what this replaced and who pays for it. Offer the choice of using the free product independently or scheduling a separately quoted setup for the next team. If they want paid help, test a $99 workshop for up to three hosts. Count only accepted paid work as service demand. No payment or signup is assumed.</p></div>
+<div class="row"><b>Reactivation</b><p>Instead of a broad beta blast, invite five past users who opted into follow-up to bring one stalled project. “What changed since you last opened it? I can spend 15 minutes helping you decide what still matters and what to drop.” Let them choose the project. Keep this cohort separate. Two bookings and one independent change justify another five. Avoid referencing private chat content.</p></div>
+<div class="row"><b>Alternatives</b><p>If the service operators use it twice and creators don’t, repeat with five operators using the redacted client-change example. If an existing user only needs a shared Google Doc or a spreadsheet, take that seriously. At this size the thresholds are decisions for time allocation, with no claim of statistical significance.</p></div>
+</div>
+<p class="sub">Research date · Dec 16, 2026. Three independent agent investigations covered Maryland, competing offers and search results. These are desk tests and aggregate observations. No outreach, registrations, purchases, publication, live model calls or customer interviews were performed.</p>
+</section>
+<section id="log" hidden>
+<div class="meta">Private working log &nbsp; / &nbsp; No sample subjects</div>
+<h1>Did they use it without DJ?</h1>
+<p>One anonymous code per person. Log the source and the first real project edit. Mark the two follow-up windows manually after confirming what changed. Count independently made changes only. Separate facilitator or reminder effects.</p>
+<div class="block tint">
+<div class="action"><h3>New participants only</h3><button id="download">Export CSV</button></div>
+<div class="mini" id="stats" aria-live="polite"></div>
+<div id="bygroup" class="sub" style="margin-top:18px"></div>
+</div>
+<div class="bar"><button class="cta" id="add">+ Add participant</button><output id="saved" aria-live="polite"></output></div>
+<p class="sub">Use codes only. Data stays in this browser when local storage is available. Export after each session, especially when opening a local file. A date without a follow-up verdict is pending. DJ’s edits never qualify.</p>
+<div id="rows" class="block"></div>
+</section>
+<footer><span>BuildOS &nbsp; · &nbsp; Research notes for DJ &nbsp; · &nbsp; Keep this guide private</span><button onclick="window.print()">Print guide</button></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+async function copyText(str,el){
+  try{await navigator.clipboard.writeText(str);el.textContent='Copied.'}
+  catch{
+    const tmp=document.createElement('textarea')
+    tmp.value=str
+    el.replaceChildren(tmp)
+    tmp.select()
+    try{if(document.execCommand('copy')) el.textContent='Copied.'}catch{}
+    if(tmp.isConnected)el.prepend('Select and copy the text below.')
+  }
+}
+function view(id){
+ const sections=Array.from(document.querySelectorAll('main>section'))
+ if(!sections.some(s=>s.id===id)) id='start'
+ sections.forEach(s=>s.hidden=s.id!==id)
+ document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===id)))
+ window.scrollTo(0,0)
+}
+document.querySelectorAll('[data-go],[data-tab]').forEach(b=>b.addEventListener('click',()=>{
+ const id=b.dataset.go||b.dataset.tab
+ if(location.hash.slice(1)===id)view(id)
+ else location.hash=id
+}))
+window.addEventListener('hashchange',()=>view(location.hash.slice(1)))
+view(location.hash.slice(1))
+document.querySelectorAll('.clip').forEach(btn=>btn.onclick=()=>copyText(btn.parentElement.previousElementSibling.innerText,btn.nextElementSibling))
+const key='buildos-project-return-dec2026-v1'
+const statuses=['Pending','Independent','After reminder','With DJ','No change','Trigger delayed','Unknown']
+const groups=['Producer','Operator','Other']
+const kinds=['New','Existing','Reactivated']
+const fields=[
+ ['code','Anonymous ID','text'],['kind','Participant',kinds],['group','Test group',groups],
+ ['source','Contact route','text'],['stage','Stage',['Invited','Agreed','Started','Declined','No reply']],['start','First real edit','date'],
+ ['trigger','Next trigger','text'],['w1','24h to under 7 days',statuses],['w2','7 to under 14 days',statuses],
+ ['result','What changed or got in the way? No personal data.','text']
+]
+let entries=[]
+try{
+ const saved=JSON.parse(localStorage.getItem(key)||'[]')
+ if(Array.isArray(saved))entries=saved.filter(e=>e&&typeof e==='object')
+}catch{$('saved').textContent='Local saving unavailable. Export before leaving.'}
+const started=r=>r.stage==='Started'&&r.start
+function summary(){
+ const fresh=entries.filter(r=>r.kind==='New')
+ const starts=fresh.filter(started)
+ const returns=starts.filter(r=>r.w1==='Independent')
+ const twice=returns.filter(r=>r.w2==='Independent')
+ const totals=[[fresh.length,'Approached'],[starts.length,'Starts'],[starts.filter(r=>r.w1==='Pending').length,'Week 1 pending'],[returns.length,'Week 1 returns'],[twice.length,'Both weeks']]
+ $('stats').innerHTML=totals.map(([n,t])=>'<div><div class="num">'+n+'</div><small>'+t+'</small></div>').join('')
+ $('bygroup').textContent=groups.map(g=>g+' · returns '+returns.filter(r=>r.group===g).length+' / starts '+starts.filter(r=>r.group===g).length).join('     |     ')+'     ·     Existing or reactivated starts tracked separately · '+entries.filter(r=>r.kind!=='New'&&started(r)).length
+}
+function save(){
+ summary()
+ try{localStorage.setItem(key,JSON.stringify(entries));$('saved').textContent='Saved locally.'}
+ catch{$('saved').textContent='No local storage. Export before leaving.'}
+}
+function draw(){
+ $('rows').replaceChildren()
+ if(!entries.length)$('rows').textContent='No participants logged yet.'
+ entries.forEach((r,i)=>{
+   const row=document.createElement('div')
+   row.className='logrow'
+   const title=document.createElement('b')
+   title.className='full'
+   title.textContent='Record '+(i+1)
+   row.append(title)
+   const due=document.createElement('span')
+   due.className='full sub'
+   function dates(){
+     let s=''
+     if(started(r)){
+       const shift=d=>{const t=new Date(r.start+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+d);return t.toISOString().slice(0,10)}
+       s='Check at the same local time on '+shift(7)+' and '+shift(14)+'. Confirm the 24-hour minimum.'
+     }else s=r.stage==='Started'?'Add the first edit date to count this start.':'Only dated starts count toward returns.'
+     due.textContent=s
+   }
+   fields.forEach(([k,label,type])=>{
+     const lab=document.createElement('label')
+     if(k==='result')lab.className='full'
+     lab.textContent=label
+     const el=document.createElement(Array.isArray(type)?'select':'input')
+     if(Array.isArray(type)){type.forEach(v=>el.add(new Option(v,v)))}else{el.type=type;el.maxLength=180}
+     el.value=r[k]||''
+     el.addEventListener('input',()=>{r[k]=el.value;dates();save()})
+     lab.append(el)
+     row.append(lab)
+   })
+   dates()
+   row.append(due)
+   const remove=document.createElement('button')
+   remove.textContent='Remove record '+(i+1)
+   remove.onclick=()=>{if(confirm('Remove this trial record from this browser?')){entries.splice(i,1);save();draw()}}
+   row.append(remove)
+   $('rows').append(row)
+ })
+ summary()
+}
+$('add').onclick=()=>{
+ entries.push(Object.fromEntries(fields.map(([k,label,t])=>[k,Array.isArray(t)?t[0]:''])))
+ draw();save()
+ $('rows').lastElementChild.querySelector('input').focus()
+}
+$('download').onclick=()=>{
+ const csvCell=v=>{
+    let s=String(v??'')
+    if(['=','+','-','@'].includes(s.trimStart()[0]))s="'"+s
+    return '"'+s.replaceAll('"','""')+'"'
+ }
+ const lines=[fields.map(f=>f[1]),...entries.map(r=>fields.map(f=>r[f[0]]))]
+ const blob=new Blob([lines.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})
+ const link=document.createElement('a')
+ link.download='buildos-project-returns.csv'
+ link.href=URL.createObjectURL(blob)
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),1500)
+}
+draw()
+</script>
+</body>
+</html>

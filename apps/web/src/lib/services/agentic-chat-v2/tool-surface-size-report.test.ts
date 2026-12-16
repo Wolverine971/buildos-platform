@@ -352,7 +352,10 @@ describe('tool surface size report', () => {
 		// RE-BASELINED 2026-12-03 (move to another project): propose_move_to_project, and
 		// move_document_in_tree now says it cannot leave its project. Measured 94,646 ->
 		// 95,763 chars (+1,117). Cap at measured + ~0.3%.
-		expect(project?.totalChars).toBeLessThanOrEqual(96_050);
+		// RE-BASELINED 2026-12-16 (artifacts): draft_artifact is always on the project surface
+		// (DJ: on by default, no switch). Description trimmed first. Measured 95,763 ->
+		// 97,467 chars (+1,704). Cap at measured + ~0.3%.
+		expect(project?.totalChars).toBeLessThanOrEqual(97_760);
 		// Bumped 2026-09-04: 15,250 → 15,700. Measured 15,458 — +426 from the
 		// create_onto_task description work noted above, and +516 already present
 		// on this branch from the control-tool descriptions (declare_turn_contract).

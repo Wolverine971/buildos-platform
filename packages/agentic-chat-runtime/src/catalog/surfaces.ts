@@ -347,15 +347,13 @@ const GATEWAY_SURFACE_DIRECT_TOOLS_BY_PROFILE: Record<
  */
 export type GatewayReachOptions = {
 	reachTools?: boolean;
-	/**
-	 * Artifacts (2026-12-16): mount `draft_artifact` on the project surface. Off unless the
-	 * caller passes true; the web reads AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED in the same
-	 * scaffold config as the reach flag, for the same reason (the worker deploys first).
-	 * It joins at the END of the list, so every tool before it keeps its place.
-	 */
-	artifactTools?: boolean;
 };
 
+/**
+ * Artifacts (2026-12-16): `draft_artifact` is always on the project surface (and only there:
+ * an artifact is saved into the project the chat is on). It sits at the END of the list, so
+ * every tool before it keeps the place it had before artifacts existed.
+ */
 export const GATEWAY_ARTIFACT_SURFACE_TOOL_NAMES = ['draft_artifact'] as const;
 
 export const GATEWAY_REACH_SURFACE_TOOL_NAMES = ['open_item', 'list_items'] as const;
@@ -396,7 +394,7 @@ function directToolNamesFor(
 	options: GatewayReachOptions
 ): readonly string[] {
 	const names = baseDirectToolNamesFor(profileName, options);
-	if (options.artifactTools === true && profileName === 'project') {
+	if (profileName === 'project') {
 		return [...names, ...GATEWAY_ARTIFACT_SURFACE_TOOL_NAMES];
 	}
 	return names;
