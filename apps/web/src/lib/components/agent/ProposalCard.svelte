@@ -5,7 +5,8 @@
 	card kind: pending → working → applied / cancelled / stale / unknown /
 	expired, then Undo (confirmed, once, for 7 days). The body is per kind (nest,
 	combine, the Workspace's file / start-a-project cards, and rearranging a
-	project's documents, and changing the text of several documents). Resolves in place
+	project's documents, changing the text of several documents, and an artifact: a page
+	shown live in its lock, saved to the project by the click). Resolves in place
 	and stays resolved after reload: the server mirrors the outcome onto the
 	card's tool result.
 	INKPRINT: Frame texture (a decision), card weight.
@@ -20,6 +21,7 @@
 		FolderTree,
 		Files,
 		GitMerge,
+		LayoutDashboard,
 		LoaderCircle,
 		RefreshCw,
 		TriangleAlert,
@@ -31,6 +33,8 @@
 		isProposalCardExpired,
 		proposalCardSpec,
 		proposalCardVisibleDigest,
+		type ArtifactProposalPayloadV1,
+		type ArtifactReceiptV1,
 		type DocumentChangesProposalPayloadV1,
 		type DocumentChangesReceiptV1,
 		type DocumentChangesUndoReceiptV1,
@@ -53,6 +57,7 @@
 	import WorkspaceProposalBody from './WorkspaceProposalBody.svelte';
 	import DocumentTreeProposalBody from './DocumentTreeProposalBody.svelte';
 	import DocumentChangesProposalBody from './DocumentChangesProposalBody.svelte';
+	import ArtifactProposalBody from './ArtifactProposalBody.svelte';
 	import DuplicateCheckStrip from './DuplicateCheckStrip.svelte';
 	import {
 		PROPOSAL_CARD_CLOSED_CODES,
@@ -131,6 +136,13 @@
 	const changes = $derived(
 		card.kind === 'document_changes' ? (payload as DocumentChangesProposalPayloadV1) : null
 	);
+	/** A page drafted in chat: shown live, saved to the project by the click. */
+	const artifact = $derived(
+		card.kind === 'artifact' ? (payload as ArtifactProposalPayloadV1) : null
+	);
+	const artifactReceipt = $derived(
+		artifact ? ((resolution?.receipt as ArtifactReceiptV1 | null | undefined) ?? null) : null
+	);
 	/** Documents the person unticked on the document changes card. */
 	let skipKeys = $state<string[]>([]);
 	const changesMain = $derived(changes ? documentChangesMainLabel(changes, skipKeys) : null);
@@ -207,10 +219,23 @@
 		expired: 'Expired'
 	};
 
+	/** An artifact card is a draft to keep or drop, not a change waiting for a yes. */
+	const eyebrow = $derived(
+		artifact && displayState === 'pending'
+			? artifact.mode === 'revision'
+				? `Draft of version ${(artifact.base_version ?? 0) + 1}`
+				: 'Draft page'
+			: artifact && displayState === 'applied'
+				? 'Saved'
+				: artifact && displayState === 'cancelled'
+					? 'Discarded'
+					: EYEBROW[displayState]
+	);
+
 	// The main button: what it sends and what it says.
 	const combineBlocked = $derived(combine ? combineBlockedReason(combine, memberChoice) : null);
 	const mainChoice = $derived<ProposalCardChoice | null>(
-		nest || fileCard || startCard || moveCard
+		nest || fileCard || startCard || moveCard || artifact
 			? 'apply'
 			: changes
 				? (changesMain?.selected ?? 0) > 0
@@ -228,6 +253,10 @@
 		if (fileCard) return fileCard.items.length === 1 ? 'File it' : 'File them';
 		if (startCard) return 'Start the project';
 		if (moveCard) return `Move to ${moveCard.target.name}`;
+		if (artifact)
+			return artifact.mode === 'revision'
+				? `Save as version ${(artifact.base_version ?? 0) + 1}`
+				: 'Save to project';
 		if (tree) return treeActions?.main?.label ?? 'Move documents';
 		if (changes) return changesMain?.label ?? 'Save changes';
 		if (!combine) return 'Apply';
@@ -249,7 +278,7 @@
 						? 'Starting…'
 						: tree
 							? 'Rearranging…'
-							: changes
+							: changes || artifact
 								? 'Saving…'
 								: 'Combining…'
 	);
@@ -257,6 +286,10 @@
 	const hint = $derived.by(() => {
 		if (turnActive) return 'You can choose when the reply finishes.';
 		if (treeActions?.hint) return treeActions.hint;
+		if (artifact)
+			return artifact.mode === 'revision'
+				? 'This is a draft. The saved page stays as it is until you save this. To change it, just say what to change.'
+				: `This is a draft. It isn’t in ${artifact.project.name} until you save it. To change it, just say what to change.`;
 		if (changes)
 			return (changesMain?.selected ?? 0) === 0
 				? 'Tick at least one document to save. Nothing changes until you choose.'
@@ -450,7 +483,9 @@
 {/snippet}
 
 <article
-	class="w-full max-w-xl min-w-0 rounded-lg border border-border bg-card shadow-ink tx tx-frame tx-weak"
+	class="w-full {artifact
+		? 'max-w-3xl'
+		: 'max-w-xl'} min-w-0 rounded-lg border border-border bg-card shadow-ink tx tx-frame tx-weak"
 	aria-labelledby="{uid}-title"
 	data-testid="proposal-card"
 	data-card-kind={card.kind}
@@ -465,6 +500,8 @@
 			<FolderPlus class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
 		{:else if card.kind === 'document_changes'}
 			<Files class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+		{:else if card.kind === 'artifact'}
+			<LayoutDashboard class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
 		{:else}
 			<FolderTree class="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
 		{/if}
@@ -474,7 +511,7 @@
 					? 'text-accent'
 					: 'text-muted-foreground'}"
 			>
-				{EYEBROW[displayState]}
+				{eyebrow}
 			</p>
 			<h3
 				id="{uid}-title"
@@ -532,6 +569,12 @@
 			receipt={(resolution?.receipt as DocumentChangesReceiptV1 | null | undefined) ?? null}
 			undoReceipt={(undo?.receipt as DocumentChangesUndoReceiptV1 | null | undefined) ?? null}
 			{uid}
+		/>
+	{:else if artifact}
+		<ArtifactProposalBody
+			{card}
+			payload={artifact}
+			show={displayState !== 'cancelled' && displayState !== 'undone'}
 		/>
 	{/if}
 
@@ -611,6 +654,17 @@
 						<p class="mt-0.5 text-muted-foreground">
 							New folders that are still empty are removed. Anything a teammate moved
 							since stays where they put it. You can only undo once.
+						</p>
+					{:else if artifact}
+						<p id="{uid}-undo-title" class="font-semibold [overflow-wrap:anywhere]">
+							{(artifactReceipt?.version ?? 1) > 1
+								? `Remove version ${artifactReceipt?.version}?`
+								: `Remove this page from ${artifact.project.name}?`}
+						</p>
+						<p class="mt-0.5 text-muted-foreground">
+							{(artifactReceipt?.version ?? 1) > 1
+								? 'The version before it becomes the current one again. You can only undo once.'
+								: 'The page stays on this card but leaves the project. You can only undo once.'}
 						</p>
 					{:else if changes}
 						<p id="{uid}-undo-title" class="font-semibold [overflow-wrap:anywhere]">
@@ -810,9 +864,9 @@
 				>
 					{#if busy === 'cancel'}
 						{@render spinner()}
-						Cancelling…
+						{artifact ? 'Discarding…' : 'Cancelling…'}
 					{:else}
-						Not now
+						{artifact ? 'Discard' : 'Not now'}
 					{/if}
 				</button>
 			</div>

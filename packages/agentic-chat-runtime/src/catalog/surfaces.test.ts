@@ -577,3 +577,45 @@ describe('gateway materialization policy', () => {
 		expect(result.blockedToolNames).toEqual(['delete_onto_task']);
 	});
 });
+
+// 2026-12-16: draft_artifact (interactive pages) is mounted only when the web passes
+// `artifactTools: true` (its AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED flag), and only in project
+// chats: a page is saved into the project the chat is on.
+describe('artifact tool (AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED)', () => {
+	it('is on no surface when the option is off or absent', () => {
+		for (const profile of GATEWAY_SURFACE_PROFILE_NAMES) {
+			const baseline = getGatewayDirectToolNamesForProfile(profile);
+			expect(baseline, profile).not.toContain('draft_artifact');
+			expect(getGatewayDirectToolNamesForProfile(profile, { artifactTools: false })).toEqual(
+				baseline
+			);
+		}
+	});
+
+	it('joins the end of the project surface and nothing else moves', () => {
+		const off = getGatewayDirectToolNamesForProfile('project');
+		const on = getGatewayDirectToolNamesForProfile('project', { artifactTools: true });
+		expect(on).toEqual([...off, 'draft_artifact']);
+		expect(
+			surfaceNames(getGatewaySurfaceForContextType('project', { artifactTools: true }))
+		).toContain('draft_artifact');
+		// With the reach tools on too: both sets, the page tool still last.
+		const both = getGatewayDirectToolNamesForProfile('project', {
+			artifactTools: true,
+			reachTools: true
+		});
+		expect(both.at(-1)).toBe('draft_artifact');
+		expect(both).toEqual([
+			...getGatewayDirectToolNamesForProfile('project', { reachTools: true }),
+			'draft_artifact'
+		]);
+	});
+
+	it('stays off the global and project-creation surfaces', () => {
+		for (const profile of ['global', 'project_create'] as const) {
+			expect(getGatewayDirectToolNamesForProfile(profile, { artifactTools: true })).toEqual(
+				getGatewayDirectToolNamesForProfile(profile)
+			);
+		}
+	});
+});

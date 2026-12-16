@@ -6,6 +6,7 @@
 // @buildos/shared-agent-ops/chat-cards/proposal-card. A kind missing here
 // cannot be resolved.
 import type { ProposalCardKind } from '@buildos/shared-agent-ops/chat-cards/proposal-card';
+import { artifactHandler } from './artifact.handler';
 import { documentTreeHandler } from './document-tree.handler';
 import { documentChangesHandler } from './document-changes.handler';
 import { projectCombineHandler } from './project-combine.handler';
@@ -21,5 +22,6 @@ export const PROPOSAL_CARD_HANDLERS: Record<ProposalCardKind, ProposalCardHandle
 	workspace_project: workspaceProjectHandler,
 	document_tree: documentTreeHandler,
 	document_changes: documentChangesHandler,
-	project_move: projectMoveHandler
+	project_move: projectMoveHandler,
+	artifact: artifactHandler
 };

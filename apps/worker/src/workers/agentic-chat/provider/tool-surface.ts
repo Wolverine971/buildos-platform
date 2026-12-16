@@ -358,6 +358,8 @@ export function workerReadOpForToolName(toolName: string): string {
 		propose_workspace_project: 'onto.workspace.project.propose',
 		// Move docs and tasks into another project (2026-12-03): a card, never a write op.
 		propose_move_to_project: 'onto.project.move.propose',
+		// Artifacts (2026-12-16): a page drafted onto a card, never a write op.
+		draft_artifact: 'onto.artifact.propose',
 		// Reach reads (2026-12-05): the same ops as the catalog's TOOL_OPERATIONS rows.
 		open_item: 'onto.item.get',
 		list_items: 'onto.item.list',

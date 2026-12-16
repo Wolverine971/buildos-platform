@@ -467,6 +467,11 @@
 			"import": "./dist/embeddings/openai-embeddings.mjs",
 			"require": "./dist/embeddings/openai-embeddings.js"
 		},
+		"./artifacts": {
+			"types": "./dist/artifacts/index.d.ts",
+			"import": "./dist/artifacts/index.mjs",
+			"require": "./dist/artifacts/index.js"
+		},
 		"./tables": {
 			"types": "./dist/tables/index.d.ts",
 			"browser": "./dist/tables/browser.mjs",

@@ -107,6 +107,24 @@ describe('resolveFastChatScaffoldConfig', () => {
 		expect(onRouting).toEqual(offRouting);
 	});
 
+	// 2026-12-16: draft_artifact (interactive pages) mounts only behind its own flag.
+	it('turns the artifact tool on only for AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED=true', () => {
+		expect(resolveFastChatScaffoldConfigFromEnv({}).routing.artifactTools).toBe(false);
+		for (const value of ['false', '', '1', 'yes', 'on']) {
+			expect(
+				resolveFastChatScaffoldConfigFromEnv({ AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED: value })
+					.routing.artifactTools,
+				value
+			).toBe(false);
+		}
+		const on = resolveFastChatScaffoldConfigFromEnv({
+			AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED: ' TRUE '
+		}).routing;
+		expect(on.artifactTools).toBe(true);
+		// It does not turn the reach tools on with it.
+		expect(on.reachTools).toBe(false);
+	});
+
 	it('rejects free-form labels', () => {
 		expect(() => resolveFastChatScaffoldConfig('baseline-ish')).toThrow(
 			/Unknown FASTCHAT_EVAL_SCAFFOLD_VARIANT/

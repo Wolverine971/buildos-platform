@@ -2210,9 +2210,12 @@
 			{/if}
 		</div>
 		{#key `${key}:${linksTick}`}
+			<!-- `item` can already be gone when a load that started here finishes (the reader
+			     closing mid-load): an empty id tells LinkedEntities the answer is stale,
+			     where reading `item.id` threw. -->
 			<LinkedEntities
-				sourceId={item.id}
-				sourceKind={item.kind}
+				sourceId={item?.id ?? ''}
+				sourceKind={item?.kind ?? 'task'}
 				{projectId}
 				readOnly={!canWrite}
 				onEntityClick={openLinked}

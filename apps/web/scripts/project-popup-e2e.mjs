@@ -227,10 +227,11 @@ try {
 	await page.waitForTimeout(800);
 	await shot('1-overview');
 
-	check(
-		'crumb back to Home',
-		await card.getByRole('button', { name: 'Home', exact: true }).isVisible()
-	);
+	if (!phone)
+		check(
+			'crumb back to Home',
+			await card.getByRole('button', { name: 'Home', exact: true }).isVisible()
+		);
 	// The Home crumb is the way back; the header has no Collapse button of its own.
 	check(
 		'no Collapse button in the header',
@@ -277,13 +278,69 @@ try {
 		'no date row above the project',
 		(await page.getByRole('button', { name: 'New project' }).count()) === 0
 	);
-	// Every header button says what it is: the chat bolt carries its word on wide screens,
-	// and the bare activity squiggle is gone (its list opens from the ⋯ menu when there is one).
+	// Every header button says what it is: the chat bolt carries its word, and the bare
+	// activity squiggle is gone (its list opens from the ⋯ menu when there is one).
 	const chatWord = card.getByRole('button', { name: /^Chat about/ }).locator('.dk-action-word');
-	check(
-		phone ? 'the chat button is the picture alone on phones' : 'the chat button says Chat',
-		(await chatWord.isVisible()) === !phone
-	);
+	check('the chat button says Chat', await chatWord.isVisible());
+	if (phone) {
+		// Phones: one line. The emoji, the name (status under it), then ⋯ and Chat. No Home
+		// link (the bottom strip's Home tile is the way back); calendar and Share are in ⋯.
+		const box = async (locator) => locator.boundingBox();
+		const chat = await box(card.getByRole('button', { name: /^Chat about/ }));
+		const name = await box(card.getByRole('heading', { level: 1 }));
+		const emoji = await box(card.locator('.head-emoji'));
+		check(
+			'phone: no Home link in the project header',
+			!(await card.getByRole('button', { name: 'Home', exact: true }).isVisible())
+		);
+		check(
+			'phone: the bottom strip still has Home',
+			await page.locator('[data-dock]').getByText('Home', { exact: true }).isVisible()
+		);
+		check(
+			'phone: emoji, name and buttons share one line',
+			emoji.x + emoji.width <= name.x &&
+				name.x + name.width <= chat.x &&
+				Math.abs(emoji.y - chat.y) < 24,
+			`emoji ${Math.round(emoji.y)} name ${Math.round(name.y)} chat ${Math.round(chat.y)}`
+		);
+		check(
+			'phone: only ⋯ and Chat in the header',
+			(await card
+				.locator('.project-actions button')
+				.evaluateAll(
+					(buttons) =>
+						buttons.filter((button) => button.getBoundingClientRect().width > 0).length
+				)) === 2
+		);
+		await card.getByRole('button', { name: /Project options/ }).click();
+		check(
+			'phone: the calendar opens from ⋯',
+			await page
+				.getByRole('menuitem', { name: /Create project calendar|^Calendar$/ })
+				.isVisible()
+		);
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(300);
+		const keys = await card
+			.locator('.project-actions button')
+			.evaluateAll((buttons) =>
+				buttons
+					.filter((button) => button.getBoundingClientRect().width > 0)
+					.map((button) => Math.round(button.getBoundingClientRect().height))
+			);
+		check('phone: the header buttons are one height', new Set(keys).size === 1, keys.join(','));
+		const tabHeights = await card
+			.getByRole('tab')
+			.evaluateAll((tabs) =>
+				tabs.map((tab) => Math.round(tab.getBoundingClientRect().height))
+			);
+		check('phone: every tab is one line', Math.max(...tabHeights) <= 48, tabHeights.join(','));
+		check(
+			'phone: the header fits the screen',
+			chat.x + chat.width <= page.viewportSize().width && emoji.x >= 0
+		);
+	}
 	check(
 		'no unlabeled activity button in the header',
 		(await card.getByRole('button', { name: 'Live activity in this project' }).count()) === 0
@@ -347,6 +404,26 @@ try {
 
 	// Back from a milestone closes it, not the card (it opens beside Structure, in the reader).
 	await card.getByRole('tab', { name: /Structure/ }).click();
+	if (phone) {
+		await page.waitForTimeout(500);
+		// Off Overview, Share joins the ⋯ menu instead of a third header button.
+		check(
+			'phone: still only ⋯ and Chat on Structure',
+			(await card
+				.locator('.project-actions button')
+				.evaluateAll(
+					(buttons) =>
+						buttons.filter((button) => button.getBoundingClientRect().width > 0).length
+				)) === 2
+		);
+		await card.getByRole('button', { name: /Project options/ }).click();
+		check(
+			'phone: Share is in ⋯ off Overview',
+			await page.getByRole('menuitem', { name: 'Share' }).isVisible()
+		);
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(300);
+	}
 	await card
 		.getByRole('button', { name: /Beta invites out/ })
 		.first()
@@ -663,6 +740,21 @@ try {
 			(await card.getByRole('tab', { name: /Overview/ }).isVisible())
 	);
 
+	if (phone) {
+		// A sub-project names its parent in one small line above the name.
+		await freshPage();
+		await page.goto(`${base}/?open=project:${child}`, { waitUntil: 'domcontentloaded' });
+		await card.getByRole('heading', { level: 1 }).waitFor({ timeout: 60000 });
+		await page.waitForTimeout(800);
+		await shot('5a-sub-project');
+		check(
+			'phone: a sub-project shows "In <parent>" above its name',
+			await card.getByRole('button', { name: /^In PPE · Spring Launch/ }).isVisible()
+		);
+		await freshPage();
+		await page.goto(`${base}/?open=project:${launch}`, { waitUntil: 'domcontentloaded' });
+		await card.getByRole('tab', { name: /Nested/ }).waitFor({ timeout: 60000 });
+	}
 	await card.getByRole('tab', { name: /Nested/ }).click();
 	await page.waitForTimeout(400);
 	await shot('5-nested');

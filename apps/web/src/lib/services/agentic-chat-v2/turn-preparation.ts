@@ -157,7 +157,9 @@ export function resolveFastChatTurnPreparation({
 	const tools = getGatewaySurfaceForProfile(selectedSurfaceProfile, {
 		leanDiscovery: scaffold?.routing.leanDiscovery,
 		// AGENTIC_CHAT_REACH_TOOLS_ENABLED (default off): open_item and list_items.
-		reachTools: scaffold?.routing.reachTools
+		reachTools: scaffold?.routing.reachTools,
+		// AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED (default off): draft_artifact, project chats only.
+		artifactTools: scaffold?.routing.artifactTools
 	});
 	const toolSelectionMs = Math.max(0, measureNow() - toolSelectionStartedAtMs);
 

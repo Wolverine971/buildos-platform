@@ -76,6 +76,8 @@ export const AGENTIC_CHAT_TOOL_STORAGE_CLASSES_V1: Readonly<
 	propose_workspace_filing: 'workspace',
 	propose_workspace_project: 'workspace',
 	propose_move_to_project: 'workspace',
+	// The stored result is the artifact card plus, beside it, the page text the web fetches by card id.
+	draft_artifact: 'workspace',
 	list_workspace_suggestions: 'workspace',
 	// Reach reads (2026-12-05). list_items returns BuildOS rows only. open_item returns what
 	// the per-kind detail read returns; for a calendar event it opens only a BuildOS event row

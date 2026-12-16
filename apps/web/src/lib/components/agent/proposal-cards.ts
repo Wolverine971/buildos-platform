@@ -35,7 +35,10 @@ import type {
 import {
 	documentChangesSummary,
 	documentTreeSummary,
+	parseArtifactCardDetails,
 	parseDocumentChangeDetails,
+	type ArtifactCardDetailsV1,
+	type ArtifactProposalPayloadV1,
 	type DocumentChangeDetailsV1,
 	type DocumentChangesChoice,
 	type DocumentChangesProposalPayloadV1,
@@ -394,6 +397,32 @@ export async function fetchDocumentChangeDetails(
 	};
 }
 
+export type ArtifactCardDetailsResult =
+	| { status: 'ok'; details: ArtifactCardDetailsV1 }
+	| { status: 'error'; message: string };
+
+/**
+ * The page of an artifact card: the body the writer wrote and the data it reads. The card
+ * carries only their fingerprints; they are checked here too, so the card never shows a page
+ * other than the one Save would write. Read-only.
+ */
+export async function fetchArtifactCardDetails(
+	card: CardRef,
+	payload: ArtifactProposalPayloadV1,
+	fetchImpl: typeof fetch = fetch
+): Promise<ArtifactCardDetailsResult> {
+	const query = `?session_id=${encodeURIComponent(card.client_action.session_id)}`;
+	const reply = await send(cardUrl(card, `/details${query}`), { method: 'GET' }, fetchImpl);
+	if (!reply) return { status: 'error', message: NETWORK_MESSAGE };
+	const details =
+		reply.ok && reply.payload?.success === true
+			? parseArtifactCardDetails(asRecord(reply.payload.data)?.details, payload)
+			: null;
+	if (details) return { status: 'ok', details };
+	const message = typeof reply.payload?.error === 'string' ? reply.payload.error : null;
+	return { status: 'error', message: message ?? 'Couldn’t load this page. Try again.' };
+}
+
 /** "Check again": what the click would do now. Read-only. */
 export function previewProposalCard(
 	card: CardRef,
@@ -515,6 +544,10 @@ export function proposalCardTitle(card: ProposalCardEnvelopeV1, payload: unknown
 	if (card.kind === 'document_changes') {
 		const changes = payload as DocumentChangesProposalPayloadV1;
 		return `Changes to ${plural(changes.rows.length, 'document')} in ${changes.project.name} (${documentChangesSummary(changes.rows)})`;
+	}
+	if (card.kind === 'artifact') {
+		const artifact = payload as ArtifactProposalPayloadV1;
+		return artifact.title;
 	}
 	if (card.kind === 'project_parent') {
 		const nest = payload as ProjectParentProposalPayloadV1;

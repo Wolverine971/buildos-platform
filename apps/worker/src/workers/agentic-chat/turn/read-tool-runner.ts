@@ -244,7 +244,10 @@ export class AgenticChatReadToolRunner {
 						// research. It bounds itself well under its deadline; if it still runs
 						// out, the model is told and can ask for fewer at a time, instead of
 						// the whole reply failing.
-						(step.toolName === 'propose_document_changes' &&
+						// Writing an artifact page is the other one: a slow writer model is
+						// told to the chat model, which can offer to try again.
+						((step.toolName === 'propose_document_changes' ||
+							step.toolName === 'draft_artifact') &&
 							error.code === 'read_tool_timeout'))
 				) {
 					return this.persistRecoverableReadFailure(

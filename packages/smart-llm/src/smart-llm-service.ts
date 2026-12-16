@@ -1432,6 +1432,7 @@ export class SmartLLMService {
 						max_tokens: maxTokensOverride,
 						timeoutMs: options.timeoutMs ?? this.defaultTimeoutMs,
 						signal: options.signal,
+						...(options.reasoning ? { reasoning: options.reasoning } : {}),
 						// This path parses one JSON completion body. Requesting SSE here
 						// would make the client call response.json() on an event stream.
 						stream: false,

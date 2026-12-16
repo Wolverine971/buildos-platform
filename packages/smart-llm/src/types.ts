@@ -144,6 +144,11 @@ export interface TextGenerationOptions {
 	timeoutMs?: number;
 	/** Caller-owned cancellation, combined with the provider timeout. */
 	signal?: AbortSignal;
+	/**
+	 * Hidden reasoning, passed to the provider as given. Unset leaves the provider default.
+	 * A long plain-text answer (an artifact page) is several times faster with it off.
+	 */
+	reasoning?: ReasoningOptions;
 	streaming?: boolean;
 	requirements?: {
 		maxLatency?: number;

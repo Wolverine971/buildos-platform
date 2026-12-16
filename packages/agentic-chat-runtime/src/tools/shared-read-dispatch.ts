@@ -48,6 +48,7 @@ import { proposeProjectCombine, proposeProjectParent } from './proposal-reads';
 import { proposeDocumentTree } from './document-tree-proposal';
 import { proposeDocumentChanges } from './document-changes-proposal';
 import { proposeMoveToProject } from './project-move-proposal';
+import { draftArtifact } from './artifact-draft';
 import { getOntoTableDetails, readTableRows } from './table-reads';
 import { listItems, openItem } from './reach-reads';
 import { readSavedText } from './saved-text-reads';
@@ -141,6 +142,9 @@ const AGENTIC_CHAT_SHARED_READ_TOOL_REGISTRY_V1 = Object.freeze({
 	// Move docs (and the docs inside them) and tasks into another project: a card, since a
 	// turn can only write inside its own project. The user's click runs the Organize mover.
 	propose_move_to_project: proposeMoveToProject,
+	// Artifacts (2026-12-16): a separate writer call drafts an interactive page and the draft
+	// goes on a card. Needs `context.artifactWriter` as well as `context.proposal`.
+	draft_artifact: draftArtifact,
 	// Reach reads (2026-12-05): open any id whatever its kind, and list one kind of thing
 	// under any place. open_item hands the read to the per-kind detail executors above.
 	open_item: openItem,

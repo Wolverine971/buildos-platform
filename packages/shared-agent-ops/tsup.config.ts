@@ -103,6 +103,8 @@ export default defineConfig({
 		'src/embeddings/entity-embedding.ts',
 		'src/embeddings/openai-embeddings.ts',
 		// Tables: index for server/worker, browser for client bundles (no node:crypto).
+		// Artifacts: the page shell, the writer's rules and the reading of its replies.
+		'src/artifacts/index.ts',
 		'src/tables/index.ts',
 		'src/tables/browser.ts',
 		// Task entities: browser-safe (chips, detector, merge rules).

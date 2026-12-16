@@ -347,7 +347,16 @@ const GATEWAY_SURFACE_DIRECT_TOOLS_BY_PROFILE: Record<
  */
 export type GatewayReachOptions = {
 	reachTools?: boolean;
+	/**
+	 * Artifacts (2026-12-16): mount `draft_artifact` on the project surface. Off unless the
+	 * caller passes true; the web reads AGENTIC_CHAT_ARTIFACT_TOOLS_ENABLED in the same
+	 * scaffold config as the reach flag, for the same reason (the worker deploys first).
+	 * It joins at the END of the list, so every tool before it keeps its place.
+	 */
+	artifactTools?: boolean;
 };
+
+export const GATEWAY_ARTIFACT_SURFACE_TOOL_NAMES = ['draft_artifact'] as const;
 
 export const GATEWAY_REACH_SURFACE_TOOL_NAMES = ['open_item', 'list_items'] as const;
 
@@ -371,7 +380,7 @@ const PROJECT_REACH_DIRECT_TOOL_NAMES: readonly string[] = withReachTools([
 	...PROJECT_DIRECT_TOOL_NAMES.filter((name) => !GLOBAL_DIRECT_TOOL_NAME_SET.has(name))
 ]);
 
-function directToolNamesFor(
+function baseDirectToolNamesFor(
 	profileName: GatewaySurfaceProfileName,
 	options: GatewayReachOptions
 ): readonly string[] {
@@ -380,6 +389,17 @@ function directToolNamesFor(
 		if (profileName === 'project') return PROJECT_REACH_DIRECT_TOOL_NAMES;
 	}
 	return GATEWAY_SURFACE_DIRECT_TOOLS_BY_PROFILE[profileName];
+}
+
+function directToolNamesFor(
+	profileName: GatewaySurfaceProfileName,
+	options: GatewayReachOptions
+): readonly string[] {
+	const names = baseDirectToolNamesFor(profileName, options);
+	if (options.artifactTools === true && profileName === 'project') {
+		return [...names, ...GATEWAY_ARTIFACT_SURFACE_TOOL_NAMES];
+	}
+	return names;
 }
 
 const GATEWAY_TOOL_DEFINITION_MAP = new Map(

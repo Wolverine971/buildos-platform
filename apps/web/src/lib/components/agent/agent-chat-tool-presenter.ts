@@ -368,7 +368,8 @@ const PROPOSAL_CARD_KINDS_WITH_PROJECTS = new Set([
 	'workspace_file',
 	'project_move',
 	'document_tree',
-	'document_changes'
+	'document_changes',
+	'artifact'
 ]);
 
 // create_onto_* tool name → the entity kind it produces.
@@ -1602,6 +1603,14 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 					: undefined
 			};
 		},
+		// An artifact: a page is written and shown on a card. "Making", never "Saved".
+		draft_artifact: (args) => ({
+			action:
+				typeof args?.based_on === 'string' && args.based_on
+					? 'Changing the page'
+					: 'Making a page',
+			target: normalizeEntityLabel(args?.title)
+		}),
 		propose_workspace_project: (args) => ({
 			action: 'Starting a project from Workspace items',
 			target: normalizeEntityLabel(args?.name)

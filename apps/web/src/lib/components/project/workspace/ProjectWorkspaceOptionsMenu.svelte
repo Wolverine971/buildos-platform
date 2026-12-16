@@ -25,6 +25,7 @@
 		BellOff,
 		BookOpen,
 		Calendar,
+		CalendarPlus,
 		Compass,
 		FolderUp,
 		Columns2,
@@ -32,7 +33,9 @@
 		MoreHorizontal,
 		Network,
 		Pencil,
-		Trash2
+		Trash2,
+		UserPlus,
+		Users
 	} from '$lib/icons/lucide';
 
 	let {
@@ -48,6 +51,8 @@
 		onOpenBrief,
 		onOpenGraph,
 		onStartTour,
+		calendarInMenu = null,
+		shareInMenu = null,
 		onOpenLiveWork,
 		onCalendarChanged,
 		calendarArrival = null,
@@ -68,6 +73,13 @@
 		onOpenBrief?: () => void;
 		/** Opens the project graph; the header no longer has its own button. */
 		onOpenGraph?: () => void;
+		/**
+		 * Phones keep the header to ⋯ and Chat, so the project calendar opens from here:
+		 * `open` when it exists, `create` for someone who can set it up.
+		 */
+		calendarInMenu?: 'open' | 'create' | null;
+		/** Phones, off Overview: the header's Share (or People) button lives here instead. */
+		shareInMenu?: 'Share' | 'People' | null;
 		/** Starts the "Show me around" pointers over this project. */
 		onStartTour?: () => void;
 		/** Opens the "right now" list; given only while the header's pill is not showing. */
@@ -300,6 +312,17 @@
 	<!-- Grouped: look at it · change it · where it lives · delete. Share lives on the page
 	     (header, or the Team section on Overview); the AI summary refresh lives on the
 	     Start Here card. -->
+	{#if shareInMenu}
+		<MenuItem icon={shareInMenu === 'Share' ? UserPlus : Users} onSelect={openCollaboration}>
+			{shareInMenu}
+		</MenuItem>
+	{/if}
+	{#if calendarInMenu === 'open'}
+		<MenuItem icon={Calendar} onSelect={openCalendar}>Calendar</MenuItem>
+	{:else if calendarInMenu === 'create'}
+		<MenuItem icon={CalendarPlus} onSelect={openCalendarSetup}>Create project calendar</MenuItem
+		>
+	{/if}
 	{#if onOpenBrief}
 		<MenuItem icon={BookOpen} onSelect={onOpenBrief}>Brief / Start Here</MenuItem>
 	{/if}

@@ -22,6 +22,7 @@ import { WORKSPACE_FILE_CARD_SPEC, WORKSPACE_PROJECT_CARD_SPEC } from './workspa
 import { DOCUMENT_TREE_CARD_SPEC } from './document-tree-card';
 import { DOCUMENT_CHANGES_CARD_SPEC } from './document-changes-card';
 import { PROJECT_MOVE_CARD_SPEC } from './project-move-card';
+import { ARTIFACT_CARD_SPEC } from './artifact-card';
 
 export {
 	PROPOSAL_CARD_TTL_MS,
@@ -46,7 +47,9 @@ export const PROPOSAL_CARD_KIND_NAMES = [
 	// Rewrite, create or archive several documents at once: every draft is on the card first.
 	'document_changes',
 	// Move docs (with the docs inside them) and tasks into another project: the reader's Move button.
-	'project_move'
+	'project_move',
+	// An interactive page written for a project: shown live on the card, saved by the click.
+	'artifact'
 ] as const;
 export type ProposalCardKind = (typeof PROPOSAL_CARD_KIND_NAMES)[number];
 
@@ -161,7 +164,8 @@ export const PROPOSAL_CARD_KINDS = {
 	workspace_project: WORKSPACE_PROJECT_CARD_SPEC,
 	document_tree: DOCUMENT_TREE_CARD_SPEC,
 	document_changes: DOCUMENT_CHANGES_CARD_SPEC,
-	project_move: PROJECT_MOVE_CARD_SPEC
+	project_move: PROJECT_MOVE_CARD_SPEC,
+	artifact: ARTIFACT_CARD_SPEC
 } as const satisfies Record<ProposalCardKind, AnySpec>;
 
 export function isProposalCardKind(value: unknown): value is ProposalCardKind {
@@ -540,3 +544,23 @@ export {
 	type ProjectMoveReceiptV1,
 	type ProjectMoveUndoReceiptV1
 } from './project-move-card';
+export {
+	ARTIFACT_CARD_SPEC,
+	ARTIFACT_TOOL_NAME,
+	ARTIFACT_CHOICES,
+	ARTIFACT_CARD_TTL_MS,
+	ARTIFACT_CARD_DETAILS_FIELD,
+	ARTIFACT_REQUEST_MAX,
+	ARTIFACT_DATA_SOURCES,
+	artifactDigest,
+	artifactHref,
+	artifactTextHash,
+	parseArtifactCardDetails,
+	parseArtifactPayload,
+	type ArtifactCardDetailsV1,
+	type ArtifactChoice,
+	type ArtifactDataSource,
+	type ArtifactProposalPayloadV1,
+	type ArtifactReceiptV1,
+	type ArtifactUndoReceiptV1
+} from './artifact-card';

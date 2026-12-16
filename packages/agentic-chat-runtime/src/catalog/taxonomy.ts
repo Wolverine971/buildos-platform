@@ -92,6 +92,7 @@ export const TOOL_CATEGORIES = {
 			'propose_workspace_filing',
 			'propose_workspace_project',
 			'propose_move_to_project',
+			'draft_artifact',
 			'open_item',
 			'list_items'
 		],

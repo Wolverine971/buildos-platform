@@ -1,6 +1,6 @@
 # BuildOS Database Schema Reference
 
-Complete column listing for all 337 tables, grouped by domain.
+Complete column listing for all 339 tables, grouped by domain.
 
 **Source:** `packages/shared-types/src/database.schema.ts`
 
@@ -14,7 +14,7 @@ For enum values, constraints, and RLS, check migrations in `supabase/migrations/
 
 - [Users & Auth](#users--auth) (6 tables)
 - [People & Contacts](#people--contacts) (7 tables)
-- [Ontology System](#ontology-system) (52 tables)
+- [Ontology System](#ontology-system) (54 tables)
 - [Projects & Tasks (Legacy)](#projects--tasks-legacy) (24 tables)
 - [Chat & Agents](#chat--agents) (48 tables)
 - [Calendar](#calendar) (14 tables)
@@ -96,6 +96,14 @@ confidence `number` · created_at `string` · deleted_at `string?` · display_na
 ### onto_actors
 
 account_deleted_at `string?` · created_at `string` · email `string?` · id `string` · kind `string` · metadata `NonNullable<Json>` · name `string` · org_id `string?` · user_id `string?`
+
+### onto_artifact_versions
+
+artifact_id `string` · body `string` · body_hash `string` · change_source `string` · created_at `string` · created_by `string?` · data `NonNullable<Json>` · data_source `string` · id `string` · number `number` · request `string?` · restore_of_version `number?` · shell_version `number` · source_card_id `string?` · title `string`
+
+### onto_artifacts
+
+created_at `string` · created_by `string?` · deleted_at `string?` · head_version `number` · id `string` · origin `string` · project_id `string` · source `NonNullable<Json>` · title `string` · updated_at `string`
 
 ### onto_asset_links
 

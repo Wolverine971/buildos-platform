@@ -41,6 +41,8 @@ const FROZEN_TOOL_OPERATION_ROWS_2026_09_04: readonly string[] = Object.freeze([
 	'delete_onto_project onto.project.delete write',
 	'delete_onto_risk onto.risk.delete write',
 	'delete_onto_task onto.task.delete write',
+	// 2026-12-16: an artifact (interactive page) drafted onto a card. A read: the click saves.
+	'draft_artifact onto.artifact.propose read',
 	'enrich_knowledge knowledge.enrich write',
 	// 2026-11-22 guided search: the outside hop (saves what it finds itself; read lane).
 	'explore_knowledge knowledge.explore read',

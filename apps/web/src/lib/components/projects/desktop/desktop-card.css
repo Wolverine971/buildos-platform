@@ -61,6 +61,13 @@ html[data-zooming] .dk-card-shell {
 	gap: 4px;
 }
 
+/* Phones: the bottom strip's Home tile is the way back, so the card has no Home link. */
+@media (max-width: 639px) {
+	.dk-crumb-back {
+		display: none;
+	}
+}
+
 /* ---------- Bordered buttons: 36px, a 28px small size, 44px for fingers ---------- */
 
 .dk-action {
@@ -100,21 +107,24 @@ html[data-zooming] .dk-card-shell {
 }
 
 /* The chat bolt with its word ("Chat"), so a first-time person can tell what the picture
-   is for. Phones have no room in the header: there it is the picture alone, square. */
+   is for. On phones it is the same height as the header's other keys (36px, with a 44px
+   reach for fingers). */
 .dk-action-chat {
 	gap: 6px;
 	padding: 0 12px 0 6px;
 }
 
 @media (max-width: 639px) {
-	.dk-action-chat {
-		width: 36px;
-		justify-content: center;
-		padding: 0;
+	.dk-action.dk-action-chat {
+		position: relative;
+		min-height: 36px;
+		padding: 0 10px 0 5px;
 	}
 
-	.dk-action-chat .dk-action-word {
-		display: none;
+	.dk-action-chat::after {
+		content: '';
+		position: absolute;
+		inset: -4px 0;
 	}
 }
 
@@ -285,12 +295,6 @@ html[data-zooming] .dk-card-shell {
 
 	.dk-action-icon {
 		width: 44px;
-	}
-
-	@media (max-width: 639px) {
-		.dk-action-chat {
-			width: 44px;
-		}
 	}
 
 	/* The crumbs are a line of small text: a taller invisible hit area, same look. */

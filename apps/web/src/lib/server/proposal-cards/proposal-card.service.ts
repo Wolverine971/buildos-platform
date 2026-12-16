@@ -31,6 +31,8 @@ import {
 	parseProposalCardUndo,
 	proposalCardSpec,
 	DOCUMENT_CHANGES_DETAILS_FIELD,
+	type ArtifactCardDetailsV1,
+	type ArtifactProposalPayloadV1,
 	type DocumentChangeDetailsV1,
 	type DocumentChangesProposalPayloadV1,
 	type ProposalCardDescription,
@@ -56,6 +58,7 @@ import { ensureWorkspaceProjectId } from '@buildos/shared-agent-ops/ontology/ont
 import { loadWorkspaceItemsV1 } from '@buildos/agentic-chat-runtime/tools';
 import { createSupabaseDocTreePlanStore } from '@buildos/shared-agent-ops/ontology/doc-tree-plan.store';
 import { ErrorLoggerService } from '$lib/services/errorLogger.service';
+import { artifactDetailsOf } from './artifact.handler';
 import { loadRemovableDocTreeFolderIds } from './document-tree.handler';
 import { createSupabaseDocumentChangesStore } from './document-changes.store';
 import {
@@ -439,7 +442,10 @@ export async function resolveProposalCard(
 		return failure(
 			410,
 			'CARD_EXPIRED',
-			'This card expired after 24 hours. Ask again. Nothing changed.'
+			// Most cards last 24 hours; a draft page lasts 30 days.
+			card.kind === 'artifact'
+				? 'This draft is more than 30 days old, so it can no longer be saved. Ask for the page again. Nothing changed.'
+				: 'This card expired after 24 hours. Ask again. Nothing changed.'
 		);
 	// A card can appear before the reply finishes; a click waits for the turn.
 	if (!TERMINAL_TURN_STATUSES.has(String(turn.status)))
@@ -714,11 +720,16 @@ export async function undoProposalCard(
  */
 export async function readProposalCardDetails(
 	params: CallParams
-): Promise<{ ok: true; details: DocumentChangeDetailsV1 } | ProposalCardFailure> {
+): Promise<
+	{ ok: true; details: DocumentChangeDetailsV1 | ArtifactCardDetailsV1 } | ProposalCardFailure
+> {
 	const loaded = await loadCard(params);
 	if (isProposalCardFailure(loaded)) return loaded;
-	if (loaded.card.kind !== 'document_changes') return NOT_FOUND;
-	const payload = loaded.card.client_action.payload as DocumentChangesProposalPayloadV1;
+	const kind = loaded.card.kind;
+	if (kind !== 'document_changes' && kind !== 'artifact') return NOT_FOUND;
+	const payload = loaded.card.client_action.payload as
+		| DocumentChangesProposalPayloadV1
+		| ArtifactProposalPayloadV1;
 	const { data: project, error } = await params.userClient
 		.from('onto_projects')
 		.select('id')
@@ -728,18 +739,23 @@ export async function readProposalCardDetails(
 	if (!project)
 		return failure(403, 'ACCESS_REQUIRED', 'You no longer have access to this project.');
 	const stored = loaded.row.result;
+	// An artifact card keeps its page (the body and the data it reads) the same way.
 	const details =
-		stored && typeof stored === 'object' && !Array.isArray(stored)
-			? parseDocumentChangeDetails(
-					(stored as Record<string, unknown>)[DOCUMENT_CHANGES_DETAILS_FIELD],
-					payload
-				)
-			: null;
+		kind === 'artifact'
+			? artifactDetailsOf(stored, payload as ArtifactProposalPayloadV1)
+			: stored && typeof stored === 'object' && !Array.isArray(stored)
+				? parseDocumentChangeDetails(
+						(stored as Record<string, unknown>)[DOCUMENT_CHANGES_DETAILS_FIELD],
+						payload as DocumentChangesProposalPayloadV1
+					)
+				: null;
 	if (!details)
 		return failure(
 			409,
 			'CARD_INCOMPLETE',
-			'The drafts for this card could not be read. Ask for the changes again.'
+			kind === 'artifact'
+				? 'The page for this card could not be read. Ask for it again.'
+				: 'The drafts for this card could not be read. Ask for the changes again.'
 		);
 	return { ok: true, details };
 }

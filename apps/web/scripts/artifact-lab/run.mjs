@@ -67,7 +67,11 @@ function readEnv(path) {
 	);
 }
 
-const chartJs = readFileSync(join(HERE, 'vendor', 'chart.umd.min.js'), 'utf8');
+// The one pinned copy: the file the web app serves to artifact pages.
+const chartJs = readFileSync(
+	join(HERE, '..', '..', 'static', 'vendor', 'chartjs-4.4.1', 'chart.umd.min.js'),
+	'utf8'
+);
 const save = (dir, name, text) => {
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, name), text);

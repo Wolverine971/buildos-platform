@@ -34,8 +34,9 @@ describe('shared read dispatch', () => {
 		// 2026-11-29 (read_onto_asset_pages) + the rearrange-documents card added 2026-12-03
 		// (propose_document_tree) + the document changes card (propose_document_changes)
 		// + the two reach reads added 2026-12-05 (open_item, list_items) + the saved text read
-		// added 2026-12-15 (tasker 178: read_saved_text).
-		expect(AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1).toHaveLength(65);
+		// added 2026-12-15 (tasker 178: read_saved_text) + the artifact card added 2026-12-16
+		// (draft_artifact).
+		expect(AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1).toHaveLength(66);
 		for (const toolName of AGENTIC_CHAT_SHARED_READ_TOOL_NAMES_V1) {
 			expect(TOOL_METADATA[toolName], `${toolName} is missing TOOL_METADATA`).toBeDefined();
 			expect(isAgenticChatSharedReadToolNameV1(toolName)).toBe(true);

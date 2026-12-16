@@ -1931,18 +1931,22 @@
 						</ErrorBoundary>
 						<!-- Setting up the calendar is the owner's job; everyone opens it once it exists.
 						     (An invited editor's biggest button was "Create project calendar", 2026-12-09.) -->
-						<ProjectCalendarButton
-							projectId={project.id}
-							refreshKey={calendarRefreshKey}
-							bind:calendar={projectCalendar}
-							canEdit={access.canAdmin}
-							onOpen={() => optionsMenu?.openCalendar()}
-							onCreate={() => optionsMenu?.openCalendarSetup()}
-						/>
+						<!-- Phones: hidden here (it still loads, for the ⋯ menu's Calendar item). -->
+						<span class="calendar-key">
+							<ProjectCalendarButton
+								projectId={project.id}
+								refreshKey={calendarRefreshKey}
+								bind:calendar={projectCalendar}
+								canEdit={access.canAdmin}
+								onOpen={() => optionsMenu?.openCalendar()}
+								onCreate={() => optionsMenu?.openCalendarSetup()}
+							/>
+						</span>
 					{/if}
-					{#if access.canViewLogs && !shareInTeamSection}
+					{#if access.canViewLogs && !shareInTeamSection && !phone}
 						<!-- Owners invite from here; other members see who is in the project.
-						     On Overview this button sits in the Team section instead. -->
+						     On Overview this button sits in the Team section instead, and on
+						     phones it is in the ⋯ menu (the header keeps to ⋯ and Chat). -->
 						<Button
 							variant="outline"
 							size="sm"
@@ -1989,6 +1993,18 @@
 						onOpenBrief={openProjectBrief}
 						onOpenGraph={() => (showGraphModal = true)}
 						onStartTour={() => startTour()}
+						shareInMenu={phone && access.canViewLogs && !shareInTeamSection
+							? access.canAdmin
+								? 'Share'
+								: 'People'
+							: null}
+						calendarInMenu={phone && access.canViewLogs
+							? projectCalendar
+								? 'open'
+								: access.canAdmin
+									? 'create'
+									: null
+							: null}
 						onOpenLiveWork={access.canViewLogs && liveWorkQuiet
 							? () => actionsRow && liveWork?.openUnder(actionsRow)
 							: undefined}
@@ -2142,7 +2158,8 @@
 			<!-- They left the tour before the end: it waits here for two days, then goes. -->
 			<div class="tour-offer mb-3" role="note">
 				<Compass class="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-				<span class="min-w-0 flex-1 text-sm">
+				<!-- Grows to fill the row; below ~13rem the button drops to its own line. -->
+				<span class="tour-offer-text text-sm">
 					New to this screen? Four quick stops show where everything is.
 				</span>
 				<Button variant="outline" size="sm" onclick={() => startTour()}>
@@ -3111,10 +3128,23 @@
 		color: hsl(var(--foreground));
 	}
 
+	.calendar-key {
+		display: contents;
+	}
+
 	.workspace-toolbar {
 		display: flex;
 		align-items: flex-start;
 		gap: 0.5rem;
+	}
+
+	.tour-offer-text {
+		min-width: 0;
+		flex: 1 1 13rem;
+	}
+
+	.tour-offer > :global(button:first-of-type) {
+		margin-left: auto;
 	}
 
 	/* The "Show me around" line for someone who left the tour early: quiet, one row. */
@@ -3277,17 +3307,20 @@
 		padding-left: 0.25rem;
 	}
 
-	/* Phones: the emoji on the left, the crumb and the buttons on the top line, the name
-	   (and its status) on the full width under them. Side by side, five buttons left the
-	   name about 60px. The wrappers step aside so their children sit in the grid. */
+	/* Phones: one calm line. The emoji, the name with its status under it, and two buttons
+	   (⋯ and Chat). No Home link (the bottom strip's Home tile is the way back) and the
+	   calendar opens from ⋯. A parent project, when there is one, is a small line above the
+	   name. (Two earlier layouts, a crumb line with bare icons and then a crumb line with
+	   framed keys, both read as clutter, 2026-12-16.) The wrappers step aside so their
+	   children sit in the grid. */
 	@media (max-width: 639px) {
 		.head-row {
 			display: grid;
 			grid-template-columns: auto minmax(0, 1fr) auto;
 			grid-template-areas:
 				'emoji crumb actions'
-				'emoji name name';
-			column-gap: 0.625rem;
+				'emoji name actions';
+			column-gap: 0.75rem;
 			row-gap: 0;
 			align-items: center;
 		}
@@ -3296,23 +3329,70 @@
 		}
 		.head-emoji {
 			grid-area: emoji;
-			align-self: start;
 		}
 		.head-crumb {
 			grid-area: crumb;
+		}
+		/* Nothing to say above the name (no parent): no line at all. */
+		.head-crumb:not(:has(:global(.dk-crumb-parent))) {
+			display: none;
+		}
+		.head-crumb:has(:global(.dk-crumb-parent)) {
+			margin-bottom: 0.125rem;
 		}
 		.head-name {
 			grid-area: name;
 		}
 		.head-row > .project-actions {
 			grid-area: actions;
+			gap: 0.375rem;
+		}
+		.calendar-key {
+			display: none;
+		}
+
+		/* The header's buttons are one set of keys: same size, same edge, close together, so
+		   they read as buttons and as a group. Chat, the one with a word, is the main one.
+		   Beats inkprint's .tx-button:not(:disabled) rules on specificity. */
+		.project-actions :global(button.tx-button:not(:disabled):not([aria-disabled='true'])),
+		.project-actions :global(.icon-btn) {
+			position: relative;
+			width: 2.25rem;
+			height: 2.25rem;
+			min-height: 0;
+			min-width: 0;
+			padding: 0;
+			border: 1px solid hsl(var(--border-strong));
+			border-radius: 0.5rem;
+			background: hsl(var(--card));
+			box-shadow: none;
+			color: hsl(var(--foreground));
+		}
+		/* Fingers get 44px; the key looks the same size. */
+		.project-actions
+			:global(button.tx-button:not(:disabled):not([aria-disabled='true']))::after {
+			content: '';
+			position: absolute;
+			inset: -0.25rem;
+		}
+		/* While the "right now" pill is up there is no room for Chat's word. */
+		.project-actions:has(:global(.pill)) :global(.dk-action-chat) {
+			width: 2.25rem;
+			justify-content: center;
+			padding: 0;
+		}
+		.project-actions:has(:global(.pill)) :global(.dk-action-word) {
+			display: none;
 		}
 	}
 
+	/* Phones: the tabs are one line that slides sideways, fading out where there are more.
+	   (They used to squeeze to fit: "Knowledge base" wrapped to two lines.) */
 	@media (max-width: 639px) {
 		.workspace-tabs {
 			scroll-padding-inline: 0.5rem;
 			scrollbar-width: none;
+			mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
 		}
 
 		.workspace-tabs::-webkit-scrollbar {
@@ -3320,24 +3400,17 @@
 		}
 
 		.workspace-tablist {
-			min-width: 100%;
-			justify-content: space-between;
 			gap: 0;
-		}
-
-		/* Phones: the header's buttons are plain icons like the ⋯ beside them, not raised
-		   keys. Beats inkprint's .tx-button:not(:disabled) shadow on specificity. */
-		.project-actions :global(button.tx-button:not(:disabled):not([aria-disabled='true'])) {
-			border-color: transparent;
-			background: transparent;
-			box-shadow: none;
+			/* Room to slide the last tab clear of the fade. */
+			padding-right: 1.25rem;
 		}
 
 		.workspace-tab {
 			min-height: 44px;
 			gap: 4px;
-			padding: 8px;
-			font-size: 0.75rem;
+			padding: 8px 10px;
+			font-size: 0.8125rem;
+			white-space: nowrap;
 		}
 	}
 

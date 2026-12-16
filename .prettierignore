@@ -46,5 +46,7 @@ delete/
 # Byte-exact production document captures used as regression fixtures.
 **/__fixtures__/**
 
-# Pinned third-party library, checksum-verified. Formatting it breaks the checksum.
-apps/web/scripts/artifact-lab/vendor/
+
+# Pinned third-party library served to artifact pages, checksum-verified by the browser.
+# Formatting it breaks the checksum.
+apps/web/static/vendor/

@@ -179,6 +179,7 @@ export const WORKER_TURN_OPERATION_TYPES: readonly string[] = [
 	'web_content_check',
 	'agentic_chat_document_draft',
 	'agentic_chat_document_draft_check',
+	'agentic_chat_artifact_write',
 	'agentic_chat_context_finder',
 	'agentic_chat_context_finder_chat',
 	'agentic_chat_context_finder_global',

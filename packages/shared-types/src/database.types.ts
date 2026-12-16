@@ -17862,6 +17862,131 @@ export type Database = {
           },
         ]
       }
+      onto_artifact_versions: {
+        Row: {
+          artifact_id: string
+          body: string
+          body_hash: string
+          change_source: string
+          created_at: string
+          created_by: string | null
+          data: NonNullable<Json>
+          data_source: string
+          id: string
+          number: number
+          request: string | null
+          restore_of_version: number | null
+          shell_version: number
+          source_card_id: string | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          artifact_id: string
+          body: string
+          body_hash: string
+          change_source?: string
+          created_at?: string
+          created_by?: string | null
+          data?: NonNullable<Json>
+          data_source?: string
+          id?: string
+          number: number
+          request?: string | null
+          restore_of_version?: number | null
+          shell_version?: number
+          source_card_id?: string | null
+          title: string
+        }
+        Update: {
+          artifact_id?: string
+          body?: string
+          body_hash?: string
+          change_source?: string
+          created_at?: string
+          created_by?: string | null
+          data?: NonNullable<Json>
+          data_source?: string
+          id?: string
+          number?: number
+          request?: string | null
+          restore_of_version?: number | null
+          shell_version?: number
+          source_card_id?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onto_artifact_versions_artifact_id_fkey"
+            columns: ["artifact_id"]
+            isOneToOne: false
+            referencedRelation: "onto_artifacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onto_artifact_versions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "onto_actors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      onto_artifacts: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          head_version: number
+          id: string
+          origin: string
+          project_id: string
+          source: NonNullable<Json>
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          head_version?: number
+          id?: string
+          origin?: string
+          project_id: string
+          source?: NonNullable<Json>
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          head_version?: number
+          id?: string
+          origin?: string
+          project_id?: string
+          source?: NonNullable<Json>
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onto_artifacts_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "onto_actors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "onto_artifacts_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "onto_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       onto_asset_links: {
         Row: {
           asset_id: string
@@ -31779,6 +31904,31 @@ export type Database = {
         Args: { p_plan: Json; p_project_id: string; p_task_id: string }
         Returns: Json
       }
+      onto_artifact_restore_version: {
+        Args: { p_artifact_id: string; p_version: number }
+        Returns: Json
+      }
+      onto_artifact_save_version: {
+        Args: {
+          p_artifact_id: string
+          p_base_version: number
+          p_body: string
+          p_body_hash: string
+          p_card_id: string
+          p_data: Json
+          p_data_source: string
+          p_project_id: string
+          p_request: string
+          p_shell_version: number
+          p_title: string
+        }
+        Returns: Json
+      }
+      onto_artifact_set_deleted: {
+        Args: { p_artifact_id: string; p_deleted: boolean }
+        Returns: Json
+      }
+      onto_artifact_undo_save: { Args: { p_card_id: string }; Returns: Json }
       onto_chat_create_subproject_document: {
         Args: {
           p_children_updates: Json

@@ -63,6 +63,10 @@ import {
 	type WorkerDocumentDraftUsage,
 	type WorkerDocumentDrafterFactory
 } from './document-drafter-port';
+import {
+	createWorkerArtifactWriterFactoryFromEnv,
+	type WorkerArtifactWriterFactory
+} from './artifact-writer-port';
 import type { AgenticChatReadToolPortV1 } from '../turn/executor-contracts';
 import { AgenticChatProviderExecutionError } from '../provider/contracts';
 import {
@@ -169,6 +173,11 @@ export const AGENTIC_CHAT_WEB_RESEARCH_TOOL_TIMEOUT_MS = 60_000;
  */
 export const AGENTIC_CHAT_DOCUMENT_DRAFTS_TOOL_TIMEOUT_MS = 180_000;
 const DOCUMENT_CHANGES_TOOL_NAME = 'propose_document_changes';
+/**
+ * draft_artifact asks a writer model for a whole page (6 to 11 seconds measured, 75 allowed)
+ * and may ask once more. It shares the long deadline above.
+ */
+const ARTIFACT_TOOL_NAME = 'draft_artifact';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 type WorkerExecutableReviewControlToolNameV1 = AgenticChatReviewerControlToolName;
@@ -409,6 +418,7 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 	private readonly pdfPageVision: PdfPageVisionV1 | undefined;
 	private readonly documentDrafter: WorkerDocumentDrafterFactory | undefined;
 	private readonly documentDraftCheckers: WorkerDocumentDraftCheckersFactory | undefined;
+	private readonly artifactWriter: WorkerArtifactWriterFactory | undefined;
 	private readonly verifyArchiveState: (input: {
 		userId: string;
 		projectId: string | null;
@@ -457,6 +467,8 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 			documentDrafter?: WorkerDocumentDrafterFactory | null;
 			/** Null turns the line-by-line check of drafts off (drafts are then shown unchecked). */
 			documentDraftCheckers?: WorkerDocumentDraftCheckersFactory | null;
+			/** The page writer for draft_artifact; `null` turns it off. Defaults from the environment. */
+			artifactWriter?: WorkerArtifactWriterFactory | null;
 			securityNow?: () => number;
 			maxTurnSecurityStates?: number;
 			maxTurnSecurityStatesPerUser?: number;
@@ -556,6 +568,10 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 					(options.documentDrafter === undefined
 						? createWorkerDocumentDraftCheckersFactoryFromEnv()
 						: undefined));
+		this.artifactWriter =
+			options.artifactWriter === null
+				? undefined
+				: (options.artifactWriter ?? createWorkerArtifactWriterFactoryFromEnv());
 		this.verifyArchiveState =
 			options.verifyArchiveState ??
 			((input) =>
@@ -593,7 +609,7 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 		// An outside hop searches and reads the web: it gets the web deadline.
 		const longRunningTool = webResearchTool || toolName === EXPLORE_KNOWLEDGE_TOOL_NAME;
 		const toolTimeoutMs =
-			toolName === DOCUMENT_CHANGES_TOOL_NAME
+			toolName === DOCUMENT_CHANGES_TOOL_NAME || toolName === ARTIFACT_TOOL_NAME
 				? Math.max(this.timeoutMs, AGENTIC_CHAT_DOCUMENT_DRAFTS_TOOL_TIMEOUT_MS)
 				: longRunningTool
 					? this.webResearchTimeoutMs
@@ -695,6 +711,18 @@ export class AgenticChatToolExecutionAdapter implements AgenticChatReadToolPortV
 									input.executionInput.requestPayload
 								)
 							})
+						: {}),
+					...(this.artifactWriter && toolName === ARTIFACT_TOOL_NAME
+						? {
+								artifactWriter: this.artifactWriter({
+									userId: input.executionInput.claim.userId,
+									sessionId: input.executionInput.claim.sessionId,
+									turnRunId,
+									projectId: focusProjectIdFromRequest(
+										input.executionInput.requestPayload
+									)
+								})
+							}
 						: {}),
 					focusProjectId: focusProjectIdFromRequest(input.executionInput.requestPayload),
 					// read_saved_text (tasker 178) reads only this chat's saved texts, for this

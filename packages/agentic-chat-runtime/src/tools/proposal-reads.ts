@@ -33,6 +33,7 @@ import {
 	WORKSPACE_FILE_TOOL_NAME,
 	WORKSPACE_PROJECT_TOOL_NAME,
 	PROJECT_MOVE_TOOL_NAME,
+	ARTIFACT_TOOL_NAME,
 	type FoldImpactV1,
 	type ProjectCombineProposalPayloadV1,
 	type ProjectParentEffectCode,
@@ -58,7 +59,10 @@ export const AGENTIC_CHAT_PROPOSAL_TOOL_NAMES_V1 = Object.freeze([
 	// Rewriting, creating or archiving several documents (document-changes-proposal.ts).
 	DOCUMENT_CHANGES_TOOL_NAME,
 	// Moving docs and tasks into another project (project-move-proposal.ts).
-	PROJECT_MOVE_TOOL_NAME
+	PROJECT_MOVE_TOOL_NAME,
+	// An artifact drafted onto a card (artifact-draft.ts). Never replayed: each call is a new
+	// draft with its own card id, and a repeat would hand back the earlier card.
+	ARTIFACT_TOOL_NAME
 ] as const);
 
 export function isAgenticChatProposalToolNameV1(value: unknown): boolean {

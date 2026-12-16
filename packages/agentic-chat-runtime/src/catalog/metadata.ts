@@ -361,6 +361,19 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 		contexts: ['global', 'project'],
 		category: 'read'
 	},
+	draft_artifact: {
+		summary:
+			'Make or change an artifact: an interactive page for this project (dashboard, status page, timeline, client update, decision helper, explainer, calculator), written by a page writer and shown on a card the user can save.',
+		capabilities: [
+			'For asks to make, build, create, show or visualize a page, dashboard, artifact, chart view, report page, or something to look at or share',
+			'For asks to change, fix, restyle or add to a page that was made earlier in this chat or saved in this project',
+			"Can build the page on this project's tasks, milestones, goals and plans, with totals worked out for it",
+			'You give a short brief or the change; you do not write the page',
+			'Nothing is saved until the user clicks the card'
+		],
+		contexts: ['project'],
+		category: 'read'
+	},
 	propose_document_tree: {
 		summary:
 			"Propose reorganizing a project's documents: create folders and move many documents in one step; the user approves on a card and can undo.",

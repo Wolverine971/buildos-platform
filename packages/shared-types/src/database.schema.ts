@@ -1,5 +1,5 @@
 // packages/shared-types/src/database.schema.ts
-// Generated on: 2026-12-15T21:45:50.568Z
+// Generated on: 2026-12-16T13:41:06.503Z
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -3327,6 +3327,35 @@ export type DatabaseSchema = {
 		org_id: string | null;
 		user_id: string | null;
 	};
+	onto_artifact_versions: {
+		artifact_id: string;
+		body: string;
+		body_hash: string;
+		change_source: string;
+		created_at: string;
+		created_by: string | null;
+		data: NonNullable<Json>;
+		data_source: string;
+		id: string;
+		number: number;
+		request: string | null;
+		restore_of_version: number | null;
+		shell_version: number;
+		source_card_id: string | null;
+		title: string;
+	};
+	onto_artifacts: {
+		created_at: string;
+		created_by: string | null;
+		deleted_at: string | null;
+		head_version: number;
+		id: string;
+		origin: string;
+		project_id: string;
+		source: NonNullable<Json>;
+		title: string;
+		updated_at: string;
+	};
 	onto_asset_links: {
 		asset_id: string;
 		created_at: string;
@@ -5853,6 +5882,8 @@ export const tableNames = [
 	'notification_subscriptions',
 	'notification_tracking_links',
 	'onto_actors',
+	'onto_artifact_versions',
+	'onto_artifacts',
 	'onto_asset_links',
 	'onto_asset_pages',
 	'onto_assets',

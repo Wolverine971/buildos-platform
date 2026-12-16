@@ -241,6 +241,9 @@
 	{/if}
 </article>
 
+<!-- Phones have no Home link here: the bottom strip's Home tile (and the phone's own back)
+     is the way out, and a second Home on top read as clutter (2026-12-16). A parent stays,
+     as the one small line above the name. -->
 {#snippet crumb()}
 	<nav
 		class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
@@ -250,9 +253,13 @@
 			<ArrowLeft class="h-3.5 w-3.5" aria-hidden="true" />Home
 		</button>
 		{#if parent}
-			<span aria-hidden="true">/</span>
-			<button type="button" class="dk-crumb" onclick={() => onOpenProject(parent.id)}>
-				{shortName(parent.name)}
+			<span aria-hidden="true" class="max-sm:hidden">/</span>
+			<button
+				type="button"
+				class="dk-crumb dk-crumb-parent"
+				onclick={() => onOpenProject(parent.id)}
+			>
+				<span class="sm:hidden">In&nbsp;</span>{shortName(parent.name)}
 			</button>
 		{/if}
 	</nav>
@@ -386,13 +393,5 @@
 	/* A nested project hidden from people who aren't in it says so without a hover. */
 	.nest-hidden {
 		opacity: 1;
-	}
-	/* Kept on the 639px line of the project view's own header (ProjectWorkspace). */
-	@media (max-width: 639px) {
-		/* A plain icon like the header's other phone buttons, not a raised key. */
-		.card-chat {
-			border-color: transparent;
-			background: none;
-		}
 	}
 </style>

@@ -44,6 +44,7 @@ import { loadProjectFamilyReadFields, loadProjectHierarchyIndex } from './projec
 import type { AgenticChatProposalCardContextV1 } from './proposal-reads';
 import type { PdfPageVisionV1 } from './pdf-page-pictures';
 import type { DocumentDrafterPortV1 } from './document-drafter';
+import type { ArtifactWriterPortV1 } from './artifact-draft';
 import type { DocumentDraftCheckerPortV1 } from './document-draft-checker';
 
 // ============================================
@@ -101,6 +102,12 @@ export type AgenticChatSharedReadContextV1 = {
 	 * just the removals every checker backed up. With fewer, drafts go on the card unchecked.
 	 */
 	documentDraftCheckers?: readonly DocumentDraftCheckerPortV1[];
+	/**
+	 * Writes or edits one artifact page as plain text (a paid model call), for draft_artifact.
+	 * Unset on hosts that cannot make it; the tool then says pages are unavailable instead of
+	 * failing the turn.
+	 */
+	artifactWriter?: ArtifactWriterPortV1;
 	/**
 	 * The project the turn is focused on, from the host's trusted turn context
 	 * (never a model argument). `scan_email_inbox` judges relevance against it

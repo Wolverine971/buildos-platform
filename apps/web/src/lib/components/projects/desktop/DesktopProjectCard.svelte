@@ -387,8 +387,9 @@
 	aria-label={project.name}
 >
 	<header class="grid gap-3 border-b border-border px-4 py-4 sm:px-5">
+		<!-- Phones: the bottom strip's Home tile is the way back, so no crumb line here. -->
 		<nav
-			class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+			class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground max-sm:hidden"
 			aria-label="Where this project lives"
 		>
 			<button type="button" class="dk-crumb dk-crumb-back" onclick={onCollapse}>

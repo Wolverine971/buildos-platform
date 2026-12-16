@@ -263,6 +263,12 @@
   database). Wait and retry. If the 502 came from the query step of a real apply, check what
   exists before running the file again: it may have run.
 - `supabase db query -f` with several statements prints only the last result. One SELECT per file.
+- **A test chat whose card was clicked cannot be deleted with the admin client** (2026-12-16).
+  The click's ledger rows in `chat_turn_effects` are protected, so `admin.from('chat_sessions')
+  .delete()` fails (`agentic_chat_active_effect_cannot_be_deleted`) and the chat stays. Delete it
+  as its owner through `DELETE /api/chat/sessions/<id>` (the app's own delete). A seeded turn
+  needs `finished_at` too. `apps/web/scripts/artifact-card-e2e.mjs` does both;
+  `document-changes-card-e2e.mjs` still uses the admin delete and has left 8 test chats behind.
 - Browser console after restarting the dev server in one session: a `lifecycle_outside_component`
   error from the root layout, with two different `buildos-vite-cache/<n>` folders in the stack, is
   the old tab mixing two copies of the Svelte runtime. Reload the tab on the fresh server before

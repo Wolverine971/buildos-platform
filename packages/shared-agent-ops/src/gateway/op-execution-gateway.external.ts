@@ -303,6 +303,8 @@ export const CHAT_ONLY_TOOL_NAMES = [
 	'get_document_outline',
 	'propose_document_tree',
 	'propose_move_to_project',
+	// Artifacts (2026-12-16): the page goes on a chat card, so it is offered in chat only.
+	'draft_artifact',
 	// Tasker 178: a long paste of one chat, read back inside that chat only.
 	'read_saved_text'
 ] as const;

@@ -1320,7 +1320,14 @@
 		firstRunChatOpen ||
 		projectsLoading}
 >
-	<div class="mx-auto max-w-7xl space-y-4 px-4 py-4 lg:px-6 lg:py-6">
+	<!-- An open project is the only thing on the page (the rows around it are hidden), so it
+	     sits at the sheet's own padding, without the gap that spaces Home's rows. -->
+	<div
+		class={[
+			'mx-auto max-w-7xl px-4 py-4 lg:px-6 lg:py-6',
+			activeTab === 'overview' && projectCardOpen ? 'space-y-0' : 'space-y-4'
+		]}
+	>
 		<!-- Title, pending project invites (when there are any), then Calendar + New project.
 		     One line on wide screens; on phones the invites chip wraps onto its own row.
 		     The row belongs to Home: an open project takes the page, and its Home crumb is

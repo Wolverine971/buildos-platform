@@ -36,6 +36,8 @@ export * from './document-drafter';
 export * from './document-changes-proposal';
 export * from './workspace-reads';
 export * from './project-move-proposal';
+export * from './artifact-draft';
+export * from './artifact-data';
 export * from './reach-reads';
 export * from './read-result-timezone';
 export * from './saved-text-reads';
