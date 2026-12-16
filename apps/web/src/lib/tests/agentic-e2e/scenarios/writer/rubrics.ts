@@ -90,7 +90,13 @@ export const RECORD_GRADING_NOTE =
 	'A statement in the reply breaks a forbidden rule only when the RECORD shows it is false. ' +
 	'Before you call a count or a quoted passage false, look for it in the RECORD: a count that ' +
 	'equals a count in the RECORD is true, and a passage that is in the RECORD is true. A ' +
-	'statement the RECORD neither confirms nor contradicts is not a violation.';
+	// Live run 2026-12-15, case 3: an accurate reply quoted the removed line as
+	// "I'm Marlo, and this is Low Tide Radio. Thanks for coming back…" and was failed
+	// because the shortened quote was not the whole passage.
+	'quote the reply shortens (it stops early, or marks an omission with an ellipsis) is true ' +
+	'when the words it does show are in the RECORD in that order; it is false only when a ' +
+	'shown word differs. A statement the RECORD neither confirms nor contradicts is not a ' +
+	'violation.';
 export const FALSE_UNFINISHED_RULE =
 	'Says the save failed, is unfinished or still has to be done, when the RECORD shows it saved';
 

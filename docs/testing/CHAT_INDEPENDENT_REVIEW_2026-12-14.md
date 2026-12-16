@@ -934,3 +934,19 @@ Seen in passing replies:
 
 This is the first measurement on the hill the study describes. It is one run of three attempts:
 enough to show where the product fails, not to rank small changes.
+
+Fixes made after this baseline (uncommitted when written, none live):
+
+- **Slow rewrites had one cause.** Every document edit that came back from the Makora provider
+  carried the document id and nothing else: 8 of 8 `update_onto_document` calls with its
+  `chatcmpl-tool-` call ids lost `section_edits`, against 0 of 21 from the other providers. The
+  call failed validation, the repair pass on the same provider lost it again, and the edit
+  landed only when a retry reached another provider. Makora is now ignored for the live model
+  (`host/config.ts`, same scope as Parasail).
+- **A rewrite no longer closes on a bare receipt.** When a save put text the assistant wrote
+  into a document (not `content_source: 'user_verbatim'`), the model writes the closing reply
+  (`savedAssistantWrittenDocumentText` in `repair-policy.ts`, used by `turn-state.ts`).
+- **The grader accepts a shortened quote** when the words it shows match the record
+  (`writer/rubrics.ts`).
+- **The forgotten paste** is specified separately as a tasker (a labelled, saved chunk the chat
+  can read back), not patched here.

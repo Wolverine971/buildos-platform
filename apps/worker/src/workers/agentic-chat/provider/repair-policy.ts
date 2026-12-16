@@ -6,6 +6,7 @@ import {
 	REQUEST_TURN_CLARIFICATION_TOOL_NAME
 } from '@buildos/agentic-chat-runtime/catalog';
 import {
+	parseToolArguments,
 	plainDuration,
 	plainTaskPriority,
 	plainTaskState,
@@ -514,6 +515,37 @@ function describeDirectWriteChange(entry: WriteLedgerEntry, titles?: DirectWrite
  * receipt, so it never names tools, fields, contracts, or review. Null unless
  * every entry succeeded.
  */
+const DOCUMENT_TEXT_TOOLS: ReadonlySet<string> = new Set([
+	'create_onto_document',
+	'update_onto_document'
+]);
+const DOCUMENT_TEXT_ARGUMENTS = ['content', 'edits', 'section_edits'] as const;
+
+/**
+ * True when a save this turn put text into a document that the assistant wrote
+ * itself (a rewrite, a draft), as opposed to text the user supplied word for
+ * word (`content_source: 'user_verbatim'`). "Done. Updated document: content
+ * updated." does not answer that request: the user has to open the document to
+ * see what was written (live writer battery, 2026-12-15: "give it more of a
+ * story feel" got exactly that reply). Such a turn closes with the model's own
+ * reply, which can show the new text.
+ */
+export function savedAssistantWrittenDocumentText(
+	executions: readonly {
+		toolCall: { function: { name: string; arguments?: unknown } };
+		result: { success?: boolean };
+	}[]
+): boolean {
+	return executions.some(({ toolCall, result }) => {
+		if (!result.success || !DOCUMENT_TEXT_TOOLS.has(toolCall.function.name)) return false;
+		const { args } = parseToolArguments(toolCall.function.arguments);
+		return (
+			args.content_source !== 'user_verbatim' &&
+			DOCUMENT_TEXT_ARGUMENTS.some((name) => args[name] !== undefined && args[name] !== null)
+		);
+	});
+}
+
 /** Calendar outcomes of a save that left every calendar event as it was. */
 const CALENDAR_UNTOUCHED: ReadonlySet<string> = new Set(['skipped', 'unchanged']);
 

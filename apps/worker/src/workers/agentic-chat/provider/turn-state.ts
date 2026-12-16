@@ -96,6 +96,7 @@ import {
 	cleanReceiptText,
 	renderDirectWriteReceipt,
 	renderConfirmedChanges,
+	savedAssistantWrittenDocumentText,
 	renderOutputBudgetFailure,
 	renderWriteReceiptFallback
 } from './repair-policy';
@@ -1466,6 +1467,8 @@ export class ProviderTurnState implements ToolRoundStreamState {
 		}
 		const ledger = buildWriteLedger(this.turnToolExecutions);
 		if (!this.requestExpectation) return null;
+		// A rewrite or a draft is answered by its text, not by "content updated".
+		if (savedAssistantWrittenDocumentText(this.turnToolExecutions)) return null;
 		// Conservatively keep synthesis after ANY domain read; the write
 		// checklist cannot prove a requested prose answer was delivered.
 		if (

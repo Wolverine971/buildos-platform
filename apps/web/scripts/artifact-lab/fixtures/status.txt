@@ -1,0 +1,89 @@
+<page title="Riverside Cafe relaunch status">
+<section id="top" data-kind="header">
+	<span class="eyebrow" id="asOf"></span>
+	<h1 id="projectName"></h1>
+	<p class="lead">Where the relaunch stands today, for the project owner.</p>
+</section>
+
+<section id="numbers" data-kind="stats">
+	<div class="stat-row">
+		<div class="stat"><span class="stat-label">Done</span><span class="stat-value" data-stat="percent_done"></span><span class="stat-note" id="doneNote"></span></div>
+		<div class="stat"><span class="stat-label">Overdue</span><span class="stat-value" data-stat="overdue" style="color: var(--bad)"></span><span class="stat-note">need a new date or a push</span></div>
+		<div class="stat"><span class="stat-label">In progress</span><span class="stat-value" data-stat="in_progress"></span><span class="stat-note">being worked on now</span></div>
+		<div class="stat"><span class="stat-label">Waiting on something</span><span class="stat-value" data-stat="blocked"></span><span class="stat-note">blocked</span></div>
+		<div class="stat"><span class="stat-label">Due in 7 days</span><span class="stat-value" data-stat="due_next_7_days"></span><span class="stat-note">coming up</span></div>
+	</div>
+</section>
+
+<section id="late" data-kind="list">
+	<h2>Overdue</h2>
+	<div id="lateList" class="card"></div>
+</section>
+
+<section id="stages" data-kind="timeline">
+	<h2>Progress by milestone</h2>
+	<div id="stageList" class="card"></div>
+</section>
+
+<section id="statusChart" data-kind="chart">
+	<h2>Tasks by status</h2>
+	<div class="chart-box"><canvas id="byStatus"></canvas></div>
+</section>
+
+<section id="open" data-kind="table">
+	<h2>Everything not done</h2>
+	<div class="table-wrap"><table>
+		<thead><tr><th>Task</th><th>Owner</th><th>Milestone</th><th>Due</th><th>Status</th></tr></thead>
+		<tbody id="openRows"></tbody>
+	</table></div>
+</section>
+
+<script>
+(function () {
+	var d = Page.data, s = d.summary, today = d.project.today;
+	var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+	var byId = function (id) { return document.getElementById(id); };
+
+	byId('projectName').textContent = d.project.name;
+	byId('asOf').textContent = 'Status on ' + Page.fmt.date(today);
+	byId('doneNote').textContent = s.done + ' of ' + s.total_tasks + ' tasks';
+	[].forEach.call(document.querySelectorAll('[data-stat]'), function (el) {
+		var key = el.dataset.stat;
+		el.textContent = key === 'percent_done' ? Page.fmt.percent(s[key]) : Page.fmt.number(s[key]);
+	});
+
+	var open = d.tasks.filter(function (t) { return t.status !== 'done'; });
+	var late = open.filter(function (t) { return t.due < today; });
+	byId('lateList').innerHTML = late.length
+		? '<ul>' + late.map(function (t) {
+				return '<li><strong>' + esc(t.title) + '</strong> <span class="muted">' + esc(t.owner) + ', was due ' + Page.fmt.date(t.due) + '</span></li>';
+			}).join('') + '</ul>'
+		: '<p class="muted">Nothing is overdue.</p>';
+
+	byId('stageList').innerHTML = d.milestones.map(function (m) {
+		return '<div><div class="row"><strong>' + esc(m.name) + '</strong><span class="muted small">due ' + Page.fmt.date(m.due) + '</span><span class="small num" style="margin-left:auto">' + m.done + ' of ' + m.total + '</span></div><div class="meter"><i style="width:' + m.percent_done + '%"></i></div></div>';
+	}).join('');
+
+	new Chart(byId('byStatus'), {
+		type: 'bar',
+		data: {
+			labels: ['Done', 'In progress', 'Waiting', 'Not started'],
+			datasets: [{ label: 'Tasks', data: [s.done, s.in_progress, s.blocked, s.not_started], backgroundColor: [Page.colors.good, Page.colors.accent, Page.colors.warn, Page.colors.muted] }]
+		},
+		options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+	});
+
+	var label = { in_progress: 'In progress', blocked: 'Waiting', todo: 'Not started' };
+	var tone = { in_progress: 'pill-info', blocked: 'pill-warn', todo: '' };
+	byId('openRows').innerHTML = open
+		.sort(function (a, b) { return a.due < b.due ? -1 : 1; })
+		.map(function (t) {
+			var isLate = t.due < today;
+			return '<tr><td>' + esc(t.title) + '</td><td>' + esc(t.owner) + '</td><td>' + esc(t.milestone) + '</td><td class="num">' + Page.fmt.date(t.due) + (isLate ? ' <span class="pill pill-bad">late</span>' : '') + '</td><td><span class="pill ' + tone[t.status] + '">' + label[t.status] + '</span></td></tr>';
+		}).join('');
+
+	Page.ready();
+})();
+</script>
+</page>
+END_OF_PAGE

@@ -1,0 +1,24 @@
+<<<<<<< SEARCH
+  <h2>Everything not done</h2>
+=======
+	<h2>Everything not done</h2>
+	<div class="controls"><label>Owner <select id="ownerFilter"><option value="">Everyone</option></select></label></div>
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+	Page.ready();
+=======
+	var filter = byId('ownerFilter');
+	d.tasks.map(function (t) { return t.owner; }).filter(function (o, i, all) { return all.indexOf(o) === i; }).sort().forEach(function (o) {
+		var option = document.createElement('option');
+		option.value = o; option.textContent = o;
+		filter.appendChild(option);
+	});
+	filter.addEventListener('change', function () {
+		[].forEach.call(byId('openRows').rows, function (row) {
+			row.hidden = filter.value !== '' && row.cells[1].textContent !== filter.value;
+		});
+	});
+
+	Page.ready();
+>>>>>>> REPLACE
+END_OF_PAGE

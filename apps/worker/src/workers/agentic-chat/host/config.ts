@@ -110,8 +110,15 @@ function resolveProviderRouting(
 	// has five tool hosts and Parasail is one of them.
 	const isSeptemberV41 =
 		environment.AGENTIC_CHAT_OPENROUTER_MODEL?.trim() === DEEPSEEK_V41_FLASH_MODEL;
+	// Dec 15 writer battery (September snapshot): every document edit Makora returned
+	// carried the document id and nothing else. 8 of 8 `update_onto_document` calls with
+	// its `chatcmpl-tool-` call ids lost `section_edits`; 0 of 21 from the other hosts
+	// did. Each lost call failed validation, the repair pass on Makora lost it again, and
+	// the edit landed only when a retry reached another host: 28 to 44 seconds for a
+	// one-section rewrite. Makora was also slow (median 3.8s against 2.1s). Same scope as
+	// Parasail: measured on this snapshot only.
 	const ignoredProviders = isV41
-		? ['azure', 'morph', 'modal', ...(isSeptemberV41 ? ['parasail'] : [])]
+		? ['azure', 'morph', 'modal', ...(isSeptemberV41 ? ['parasail', 'makora'] : [])]
 		: isV4Flash
 			? DEEPSEEK_V4_FLASH_PROVIDER_IGNORE
 			: DEFAULT_OPENROUTER_PROVIDER_IGNORE;

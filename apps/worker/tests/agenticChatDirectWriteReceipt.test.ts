@@ -35,7 +35,8 @@ import { AgenticChatProviderCapacity } from '../src/workers/agentic-chat/provide
 import { groundAssistantRecordLinks } from '../src/workers/agentic-chat/provider/record-links';
 import {
 	renderConfirmedChanges,
-	renderDirectWriteReceipt
+	renderDirectWriteReceipt,
+	savedAssistantWrittenDocumentText
 } from '../src/workers/agentic-chat/provider/repair-policy';
 import { AgenticChatTurnProviderAdapter } from '../src/workers/agentic-chat/provider/turn-provider';
 import type { AgenticChatWorkerExecutionInputV1 } from '../src/workers/agentic-chat/turn/execution-input';
@@ -2389,6 +2390,38 @@ describe('renderDirectWriteReceipt', () => {
 				'- “QA — Order kitchen cabinets” now depends on “QA — Confirm permit requirements”.'
 			].join('\n')
 		);
+	});
+
+	it('knows a save of text the assistant wrote from one the user supplied word for word', () => {
+		const save = (name: string, args: Record<string, unknown>, success = true) => ({
+			toolCall: { function: { name, arguments: JSON.stringify(args) } },
+			result: { success }
+		});
+		const edit = { section_edits: [{ action: 'replace', section: 'the-count', content: 'x' }] };
+		// A rewrite: the reply has to show the new text.
+		expect(
+			savedAssistantWrittenDocumentText([
+				save('update_onto_document', { document_id: 'd', ...edit })
+			])
+		).toBe(true);
+		expect(
+			savedAssistantWrittenDocumentText([
+				save('create_onto_document', { title: 'Brief', content: 'x' })
+			])
+		).toBe(true);
+		// The user's own words, a rename, a failed save and other records keep the receipt.
+		expect(
+			savedAssistantWrittenDocumentText([
+				save('update_onto_document', {
+					document_id: 'd',
+					content_source: 'user_verbatim',
+					...edit
+				}),
+				save('update_onto_document', { document_id: 'd', title: 'New title' }),
+				save('update_onto_document', { document_id: 'd', ...edit }, false),
+				save('update_onto_task', { task_id: 't', description: 'x' })
+			])
+		).toBe(false);
 	});
 
 	it('says "Nothing else was changed" only when that is provable', () => {

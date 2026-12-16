@@ -124,9 +124,10 @@ describe('Agentic Chat acting provider routing defaults', () => {
 			AGENTIC_CHAT_OPENROUTER_MODEL: model
 		};
 		// Parasail sat at the 5s header cutoff on the September snapshot (Dec 14 battery).
+		// Makora returned document edits with their content missing (Dec 15 writer battery).
 		const ignore =
 			model === 'deepseek/deepseek-v4.1-flash'
-				? ['azure', 'morph', 'modal', 'parasail']
+				? ['azure', 'morph', 'modal', 'parasail', 'makora']
 				: ['azure', 'morph', 'modal'];
 		expect(loadAgenticChatConfig(environment).provider.routes[0]?.providerRouting).toEqual({
 			allow_fallbacks: true,

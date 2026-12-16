@@ -1,652 +1,1820 @@
-<!DOCTYPE html>
+<!-- docs/research/model-artifacts-2026-12-15/overview.html -->
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BuildOS artifacts research</title>
-<meta name="claude:search" content="A visual research summary on letting a low-cost model such as DeepSeek write interactive, shareable HTML pages inside a product. It shows a mock-up of the feature, who already does it, how a page gets made, a safety simulator you can toggle, artifact ideas, editing, export to slides, PowerPoint and PDF, a board of on/off switches, and the open decisions. Warm paper background with a burnt orange accent.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
-<style>
-/* Layout idea: one readable column, each section is a labeled sheet; visuals first, words second. */
-:root {
-  --bg: hsl(40 15% 98%);
-  --fg: hsl(240 10% 10%);
-  --card: hsl(40 12% 94%);
-  --muted: hsl(40 12% 90%);
-  --muted-fg: hsl(240 5% 38%);
-  --border: hsl(40 10% 82%);
-  --border-strong: hsl(40 10% 52%);
-  --accent: hsl(24 80% 40%);
-  --accent-fg: hsl(0 0% 100%);
-  --accent-soft: hsl(24 80% 40% / 0.1);
-  --good: hsl(150 50% 26%);
-  --good-soft: hsl(150 45% 40% / 0.14);
-  --warn: hsl(38 90% 30%);
-  --warn-soft: hsl(40 85% 50% / 0.18);
-  --bad: hsl(0 65% 40%);
-  --bad-soft: hsl(0 70% 50% / 0.12);
-  --font-display: "IBM Plex Serif", Georgia, serif;
-  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --radius: 10px;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: hsl(32 4% 11%);
-    --fg: hsl(40 10% 92%);
-    --card: hsl(32 5% 15%);
-    --muted: hsl(32 5% 19%);
-    --muted-fg: hsl(40 5% 66%);
-    --border: hsl(32 5% 24%);
-    --border-strong: hsl(32 5% 45%);
-    --accent: hsl(24 85% 58%);
-    --accent-fg: hsl(30 6% 11%);
-    --accent-soft: hsl(24 85% 58% / 0.14);
-    --good: hsl(150 45% 62%);
-    --good-soft: hsl(150 45% 50% / 0.16);
-    --warn: hsl(40 85% 64%);
-    --warn-soft: hsl(40 85% 55% / 0.16);
-    --bad: hsl(0 80% 72%);
-    --bad-soft: hsl(0 70% 55% / 0.18);
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: hsl(32 4% 11%);
-  --fg: hsl(40 10% 92%);
-  --card: hsl(32 5% 15%);
-  --muted: hsl(32 5% 19%);
-  --muted-fg: hsl(40 5% 66%);
-  --border: hsl(32 5% 24%);
-  --border-strong: hsl(32 5% 45%);
-  --accent: hsl(24 85% 58%);
-  --accent-fg: hsl(30 6% 11%);
-  --accent-soft: hsl(24 85% 58% / 0.14);
-  --good: hsl(150 45% 62%);
-  --good-soft: hsl(150 45% 50% / 0.16);
-  --warn: hsl(40 85% 64%);
-  --warn-soft: hsl(40 85% 55% / 0.16);
-  --bad: hsl(0 80% 72%);
-  --bad-soft: hsl(0 70% 55% / 0.18);
-}
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-body);
-  font-size: 16px;
-  line-height: 1.5;
-}
-.wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; display: flex; flex-direction: column; gap: 56px; }
-h1, h2, h3 { text-wrap: balance; margin: 0; }
-h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.9rem, 5vw, 2.8rem); line-height: 1.12; letter-spacing: -0.01em; }
-h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.55rem; line-height: 1.2; }
-h3 { font-size: 1rem; font-weight: 650; }
-p { margin: 0; max-width: 66ch; }
-.eyebrow { font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-fg); font-weight: 650; }
-.lead { font-size: 1.15rem; }
-.muted { color: var(--muted-fg); }
-.small { font-size: 0.875rem; }
-section { display: flex; flex-direction: column; gap: 18px; }
-.sec-head { display: flex; flex-direction: column; gap: 6px; }
-.num { font-variant-numeric: tabular-nums; }
-header.top { display: flex; flex-direction: column; gap: 18px; }
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>BuildOS artifacts research</title>
+		<meta
+			name="claude:search"
+			content="A visual research summary on letting a low-cost model such as DeepSeek write interactive, shareable HTML pages inside a product. It shows a mock-up of the feature, who already does it, how a page gets made, a safety simulator you can toggle, artifact ideas, editing, export to slides, PowerPoint and PDF, a board of on/off switches, and the open decisions. Warm paper background with a burnt orange accent."
+		/>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link
+			href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@500;600&display=swap"
+			rel="stylesheet"
+		/>
+		<style>
+			/* Layout idea: one readable column, each section is a labeled sheet; visuals first, words second. */
+			:root {
+				--bg: hsl(40 15% 98%);
+				--fg: hsl(240 10% 10%);
+				--card: hsl(40 12% 94%);
+				--muted: hsl(40 12% 90%);
+				--muted-fg: hsl(240 5% 38%);
+				--border: hsl(40 10% 82%);
+				--border-strong: hsl(40 10% 52%);
+				--accent: hsl(24 80% 40%);
+				--accent-fg: hsl(0 0% 100%);
+				--accent-soft: hsl(24 80% 40% / 0.1);
+				--good: hsl(150 50% 26%);
+				--good-soft: hsl(150 45% 40% / 0.14);
+				--warn: hsl(38 90% 30%);
+				--warn-soft: hsl(40 85% 50% / 0.18);
+				--bad: hsl(0 65% 40%);
+				--bad-soft: hsl(0 70% 50% / 0.12);
+				--font-display: 'IBM Plex Serif', Georgia, serif;
+				--font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
+				--radius: 10px;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root:not([data-theme='light']) {
+					color-scheme: dark;
+					--bg: hsl(32 4% 11%);
+					--fg: hsl(40 10% 92%);
+					--card: hsl(32 5% 15%);
+					--muted: hsl(32 5% 19%);
+					--muted-fg: hsl(40 5% 66%);
+					--border: hsl(32 5% 24%);
+					--border-strong: hsl(32 5% 45%);
+					--accent: hsl(24 85% 58%);
+					--accent-fg: hsl(30 6% 11%);
+					--accent-soft: hsl(24 85% 58% / 0.14);
+					--good: hsl(150 45% 62%);
+					--good-soft: hsl(150 45% 50% / 0.16);
+					--warn: hsl(40 85% 64%);
+					--warn-soft: hsl(40 85% 55% / 0.16);
+					--bad: hsl(0 80% 72%);
+					--bad-soft: hsl(0 70% 55% / 0.18);
+				}
+			}
+			:root[data-theme='dark'] {
+				color-scheme: dark;
+				--bg: hsl(32 4% 11%);
+				--fg: hsl(40 10% 92%);
+				--card: hsl(32 5% 15%);
+				--muted: hsl(32 5% 19%);
+				--muted-fg: hsl(40 5% 66%);
+				--border: hsl(32 5% 24%);
+				--border-strong: hsl(32 5% 45%);
+				--accent: hsl(24 85% 58%);
+				--accent-fg: hsl(30 6% 11%);
+				--accent-soft: hsl(24 85% 58% / 0.14);
+				--good: hsl(150 45% 62%);
+				--good-soft: hsl(150 45% 50% / 0.16);
+				--warn: hsl(40 85% 64%);
+				--warn-soft: hsl(40 85% 55% / 0.16);
+				--bad: hsl(0 80% 72%);
+				--bad-soft: hsl(0 70% 55% / 0.18);
+			}
+			* {
+				box-sizing: border-box;
+			}
+			html {
+				-webkit-text-size-adjust: 100%;
+			}
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--fg);
+				font-family: var(--font-body);
+				font-size: 16px;
+				line-height: 1.5;
+			}
+			.wrap {
+				max-width: 980px;
+				margin: 0 auto;
+				padding: 32px 20px 80px;
+				display: flex;
+				flex-direction: column;
+				gap: 56px;
+			}
+			h1,
+			h2,
+			h3 {
+				text-wrap: balance;
+				margin: 0;
+			}
+			h1 {
+				font-family: var(--font-display);
+				font-weight: 600;
+				font-size: clamp(1.9rem, 5vw, 2.8rem);
+				line-height: 1.12;
+				letter-spacing: -0.01em;
+			}
+			h2 {
+				font-family: var(--font-display);
+				font-weight: 600;
+				font-size: 1.55rem;
+				line-height: 1.2;
+			}
+			h3 {
+				font-size: 1rem;
+				font-weight: 650;
+			}
+			p {
+				margin: 0;
+				max-width: 66ch;
+			}
+			.eyebrow {
+				font-size: 0.72rem;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--muted-fg);
+				font-weight: 650;
+			}
+			.lead {
+				font-size: 1.15rem;
+			}
+			.muted {
+				color: var(--muted-fg);
+			}
+			.small {
+				font-size: 0.875rem;
+			}
+			section {
+				display: flex;
+				flex-direction: column;
+				gap: 18px;
+			}
+			.sec-head {
+				display: flex;
+				flex-direction: column;
+				gap: 6px;
+			}
+			.num {
+				font-variant-numeric: tabular-nums;
+			}
+			header.top {
+				display: flex;
+				flex-direction: column;
+				gap: 18px;
+			}
 
-.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.tile { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 4px; }
-.tile .big { font-family: var(--font-display); font-size: 1.7rem; font-weight: 600; line-height: 1.1; color: var(--accent); }
-.tile .label { font-weight: 650; }
+			.tiles {
+				display: grid;
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+				gap: 12px;
+			}
+			.tile {
+				background: var(--card);
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				padding: 16px;
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+			}
+			.tile .big {
+				font-family: var(--font-display);
+				font-size: 1.7rem;
+				font-weight: 600;
+				line-height: 1.1;
+				color: var(--accent);
+			}
+			.tile .label {
+				font-weight: 650;
+			}
 
-/* mock */
-.mock { border: 1px solid var(--border-strong); border-radius: 14px; background: var(--card); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.bubble { align-self: flex-end; background: var(--accent); color: var(--accent-fg); padding: 9px 14px; border-radius: 16px 16px 4px 16px; max-width: 80%; }
-.reply { max-width: 62ch; }
-.page-card { border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg); overflow: hidden; }
-.page-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); background: var(--muted); }
-.page-bar .name { font-weight: 650; margin-right: auto; }
-.btn { font: inherit; font-size: 0.82rem; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--fg); }
-.page-body { padding: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.mini { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
-.mini b { display: block; font-size: 1.35rem; font-family: var(--font-display); }
-.bars { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 7px; }
-.bar-row { display: grid; grid-template-columns: 92px 1fr 34px; gap: 10px; align-items: center; font-size: 0.85rem; }
-.bar { height: 12px; border-radius: 6px; background: var(--muted); overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
-.tag { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 650; padding: 2px 9px; border-radius: 999px; background: var(--muted); color: var(--muted-fg); border: 1px solid var(--border); white-space: nowrap; }
+			/* mock */
+			.mock {
+				border: 1px solid var(--border-strong);
+				border-radius: 14px;
+				background: var(--card);
+				padding: 16px;
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+			}
+			.bubble {
+				align-self: flex-end;
+				background: var(--accent);
+				color: var(--accent-fg);
+				padding: 9px 14px;
+				border-radius: 16px 16px 4px 16px;
+				max-width: 80%;
+			}
+			.reply {
+				max-width: 62ch;
+			}
+			.page-card {
+				border: 1px solid var(--border-strong);
+				border-radius: 12px;
+				background: var(--bg);
+				overflow: hidden;
+			}
+			.page-bar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px;
+				padding: 9px 12px;
+				border-bottom: 1px solid var(--border);
+				background: var(--muted);
+			}
+			.page-bar .name {
+				font-weight: 650;
+				margin-right: auto;
+			}
+			.btn {
+				font: inherit;
+				font-size: 0.82rem;
+				font-weight: 600;
+				padding: 5px 11px;
+				border-radius: 999px;
+				border: 1px solid var(--border-strong);
+				background: var(--bg);
+				color: var(--fg);
+			}
+			.page-body {
+				padding: 16px;
+				display: grid;
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+				gap: 12px;
+			}
+			.mini {
+				border: 1px solid var(--border);
+				border-radius: 8px;
+				padding: 10px 12px;
+			}
+			.mini b {
+				display: block;
+				font-size: 1.35rem;
+				font-family: var(--font-display);
+			}
+			.bars {
+				grid-column: 1 / -1;
+				display: flex;
+				flex-direction: column;
+				gap: 7px;
+			}
+			.bar-row {
+				display: grid;
+				grid-template-columns: 92px 1fr 34px;
+				gap: 10px;
+				align-items: center;
+				font-size: 0.85rem;
+			}
+			.bar {
+				height: 12px;
+				border-radius: 6px;
+				background: var(--muted);
+				overflow: hidden;
+			}
+			.bar i {
+				display: block;
+				height: 100%;
+				background: var(--accent);
+				border-radius: 6px;
+			}
+			.tag {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				font-size: 0.75rem;
+				font-weight: 650;
+				padding: 2px 9px;
+				border-radius: 999px;
+				background: var(--muted);
+				color: var(--muted-fg);
+				border: 1px solid var(--border);
+				white-space: nowrap;
+			}
 
-/* tables */
-.scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
-table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 0.92rem; }
-th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-th { background: var(--muted); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-fg); }
-tr:last-child td { border-bottom: 0; }
-td strong { font-weight: 650; }
-.verdict { font-weight: 650; white-space: nowrap; }
-.v-copy { color: var(--good); } .v-skip { color: var(--muted-fg); } .v-warn { color: var(--warn); }
+			/* tables */
+			.scroll {
+				overflow-x: auto;
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+			}
+			table {
+				border-collapse: collapse;
+				width: 100%;
+				min-width: 640px;
+				font-size: 0.92rem;
+			}
+			th,
+			td {
+				text-align: left;
+				vertical-align: top;
+				padding: 10px 12px;
+				border-bottom: 1px solid var(--border);
+			}
+			th {
+				background: var(--muted);
+				font-size: 0.75rem;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				color: var(--muted-fg);
+			}
+			tr:last-child td {
+				border-bottom: 0;
+			}
+			td strong {
+				font-weight: 650;
+			}
+			.verdict {
+				font-weight: 650;
+				white-space: nowrap;
+			}
+			.v-copy {
+				color: var(--good);
+			}
+			.v-skip {
+				color: var(--muted-fg);
+			}
+			.v-warn {
+				color: var(--warn);
+			}
 
-/* stepper */
-.steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.step { font: inherit; text-align: left; cursor: pointer; background: var(--card); color: var(--fg); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.step .n { font-size: 0.72rem; font-weight: 700; color: var(--muted-fg); }
-.step .t { font-weight: 650; font-size: 0.92rem; line-height: 1.25; }
-.step[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.step[aria-selected="true"] .n { color: var(--accent); }
-.step-detail { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius); padding: 16px 18px; background: var(--card); display: flex; flex-direction: column; gap: 8px; min-height: 150px; }
-button:focus-visible, input:focus-visible, label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+			/* stepper */
+			.steps {
+				display: grid;
+				grid-template-columns: repeat(6, minmax(0, 1fr));
+				gap: 8px;
+			}
+			.step {
+				font: inherit;
+				text-align: left;
+				cursor: pointer;
+				background: var(--card);
+				color: var(--fg);
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				padding: 10px 12px;
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+				min-width: 0;
+			}
+			.step .n {
+				font-size: 0.72rem;
+				font-weight: 700;
+				color: var(--muted-fg);
+			}
+			.step .t {
+				font-weight: 650;
+				font-size: 0.92rem;
+				line-height: 1.25;
+			}
+			.step[aria-selected='true'] {
+				border-color: var(--accent);
+				background: var(--accent-soft);
+				box-shadow: inset 0 0 0 1px var(--accent);
+			}
+			.step[aria-selected='true'] .n {
+				color: var(--accent);
+			}
+			.step-detail {
+				border: 1px solid var(--border);
+				border-left: 4px solid var(--accent);
+				border-radius: var(--radius);
+				padding: 16px 18px;
+				background: var(--card);
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+				min-height: 150px;
+			}
+			button:focus-visible,
+			input:focus-visible,
+			label:focus-within {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
 
-/* safety */
-.safety { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; align-items: start; }
-.panel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-.prot { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px; border-radius: 8px; cursor: pointer; }
-.prot:hover { background: var(--muted); }
-.prot input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--accent); }
-.prot .pn { font-weight: 650; }
-.threat { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
-.threat:last-child { border-bottom: 0; }
-.threat .tn { font-weight: 650; }
-.threat .why { grid-column: 1 / -1; }
-.chip { font-size: 0.75rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap; align-self: start; }
-.chip.safe { background: var(--good-soft); color: var(--good); }
-.chip.part { background: var(--warn-soft); color: var(--warn); }
-.chip.open { background: var(--bad-soft); color: var(--bad); }
-.incidents { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.incident { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
-.incident b { display: block; }
+			/* safety */
+			.safety {
+				display: grid;
+				grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+				gap: 16px;
+				align-items: start;
+			}
+			.panel {
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				background: var(--card);
+				padding: 14px;
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+			}
+			.prot {
+				display: grid;
+				grid-template-columns: auto 1fr;
+				gap: 10px;
+				align-items: start;
+				padding: 8px;
+				border-radius: 8px;
+				cursor: pointer;
+			}
+			.prot:hover {
+				background: var(--muted);
+			}
+			.prot input {
+				width: 18px;
+				height: 18px;
+				margin-top: 3px;
+				accent-color: var(--accent);
+			}
+			.prot .pn {
+				font-weight: 650;
+			}
+			.threat {
+				display: grid;
+				grid-template-columns: 1fr auto;
+				gap: 4px 12px;
+				padding: 10px 0;
+				border-bottom: 1px solid var(--border);
+			}
+			.threat:last-child {
+				border-bottom: 0;
+			}
+			.threat .tn {
+				font-weight: 650;
+			}
+			.threat .why {
+				grid-column: 1 / -1;
+			}
+			.chip {
+				font-size: 0.75rem;
+				font-weight: 700;
+				padding: 2px 10px;
+				border-radius: 999px;
+				white-space: nowrap;
+				align-self: start;
+			}
+			.chip.safe {
+				background: var(--good-soft);
+				color: var(--good);
+			}
+			.chip.part {
+				background: var(--warn-soft);
+				color: var(--warn);
+			}
+			.chip.open {
+				background: var(--bad-soft);
+				color: var(--bad);
+			}
+			.incidents {
+				display: grid;
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: 10px;
+			}
+			.incident {
+				border: 1px solid var(--border);
+				border-radius: 8px;
+				padding: 10px 12px;
+			}
+			.incident b {
+				display: block;
+			}
 
-/* compare */
-.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.lane { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; background: var(--card); display: flex; flex-direction: column; gap: 10px; }
-.lane ul, .plain-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
-.lane.pick { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+			/* compare */
+			.two {
+				display: grid;
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: 14px;
+			}
+			.lane {
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				padding: 16px;
+				background: var(--card);
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+			}
+			.lane ul,
+			.plain-list {
+				margin: 0;
+				padding-left: 18px;
+				display: flex;
+				flex-direction: column;
+				gap: 5px;
+			}
+			.lane.pick {
+				border-color: var(--accent);
+				box-shadow: inset 0 0 0 1px var(--accent);
+			}
 
-/* ideas */
-.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-.idea { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; background: var(--card); display: flex; flex-direction: column; gap: 8px; }
-.idea ul { margin: 0; padding-left: 18px; font-size: 0.92rem; display: flex; flex-direction: column; gap: 3px; }
+			/* ideas */
+			.ideas {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+				gap: 12px;
+			}
+			.idea {
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				padding: 14px;
+				background: var(--card);
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+			}
+			.idea ul {
+				margin: 0;
+				padding-left: 18px;
+				font-size: 0.92rem;
+				display: flex;
+				flex-direction: column;
+				gap: 3px;
+			}
 
-/* ladder */
-.ladder { display: flex; flex-direction: column; gap: 8px; }
-.rung { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; background: var(--card); }
-.rung .rn { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: 0.85rem; }
+			/* ladder */
+			.ladder {
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+			}
+			.rung {
+				display: grid;
+				grid-template-columns: 34px 1fr auto;
+				gap: 12px;
+				align-items: center;
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				padding: 10px 14px;
+				background: var(--card);
+			}
+			.rung .rn {
+				width: 28px;
+				height: 28px;
+				border-radius: 50%;
+				background: var(--accent-soft);
+				color: var(--accent);
+				font-weight: 700;
+				display: grid;
+				place-items: center;
+				font-size: 0.85rem;
+			}
 
-/* switches */
-.mode { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; padding: 3px; gap: 3px; align-self: flex-start; }
-.mode button { font: inherit; font-weight: 650; font-size: 0.9rem; border: 0; background: transparent; color: var(--fg); padding: 6px 16px; border-radius: 999px; cursor: pointer; }
-.mode button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
-.switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 8px; }
-.sw { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; background: var(--card); }
-.knob { width: 34px; height: 20px; border-radius: 999px; background: var(--muted); border: 1px solid var(--border-strong); position: relative; margin-top: 2px; flex: none; }
-.knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--border-strong); transition: transform 0.15s; }
-.sw.on .knob { background: var(--accent); border-color: var(--accent); }
-.sw.on .knob::after { transform: translateX(14px); background: var(--accent-fg); }
-.sw .sn { font-weight: 650; font-size: 0.93rem; }
-.sw .state { font-size: 0.72rem; font-weight: 700; color: var(--muted-fg); text-transform: uppercase; letter-spacing: 0.05em; }
-.sw.on .state { color: var(--accent); }
-@media (prefers-reduced-motion: reduce) { .knob::after { transition: none; } }
+			/* switches */
+			.mode {
+				display: inline-flex;
+				border: 1px solid var(--border-strong);
+				border-radius: 999px;
+				padding: 3px;
+				gap: 3px;
+				align-self: flex-start;
+			}
+			.mode button {
+				font: inherit;
+				font-weight: 650;
+				font-size: 0.9rem;
+				border: 0;
+				background: transparent;
+				color: var(--fg);
+				padding: 6px 16px;
+				border-radius: 999px;
+				cursor: pointer;
+			}
+			.mode button[aria-pressed='true'] {
+				background: var(--accent);
+				color: var(--accent-fg);
+			}
+			.switches {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+				gap: 8px;
+			}
+			.sw {
+				display: grid;
+				grid-template-columns: auto 1fr;
+				gap: 10px;
+				align-items: start;
+				border: 1px solid var(--border);
+				border-radius: var(--radius);
+				padding: 10px 12px;
+				background: var(--card);
+			}
+			.knob {
+				width: 34px;
+				height: 20px;
+				border-radius: 999px;
+				background: var(--muted);
+				border: 1px solid var(--border-strong);
+				position: relative;
+				margin-top: 2px;
+				flex: none;
+			}
+			.knob::after {
+				content: '';
+				position: absolute;
+				top: 2px;
+				left: 2px;
+				width: 14px;
+				height: 14px;
+				border-radius: 50%;
+				background: var(--border-strong);
+				transition: transform 0.15s;
+			}
+			.sw.on .knob {
+				background: var(--accent);
+				border-color: var(--accent);
+			}
+			.sw.on .knob::after {
+				transform: translateX(14px);
+				background: var(--accent-fg);
+			}
+			.sw .sn {
+				font-weight: 650;
+				font-size: 0.93rem;
+			}
+			.sw .state {
+				font-size: 0.72rem;
+				font-weight: 700;
+				color: var(--muted-fg);
+				text-transform: uppercase;
+				letter-spacing: 0.05em;
+			}
+			.sw.on .state {
+				color: var(--accent);
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.knob::after {
+					transition: none;
+				}
+			}
 
-/* decisions */
-.decisions { display: flex; flex-direction: column; gap: 12px; }
-.decision { border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
-.decision .rec { border-left: 3px solid var(--accent); padding-left: 10px; }
-.note { background: var(--accent-soft); border-radius: var(--radius); padding: 12px 14px; }
-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86em; background: var(--muted); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
-footer { border-top: 1px solid var(--border); padding-top: 18px; display: flex; flex-direction: column; gap: 6px; }
+			/* decisions */
+			.decisions {
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+			}
+			.decision {
+				border: 1px solid var(--border-strong);
+				border-radius: var(--radius);
+				padding: 16px 18px;
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+			}
+			.decision .rec {
+				border-left: 3px solid var(--accent);
+				padding-left: 10px;
+			}
+			.note {
+				background: var(--accent-soft);
+				border-radius: var(--radius);
+				padding: 12px 14px;
+			}
+			code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+				font-size: 0.86em;
+				background: var(--muted);
+				padding: 1px 5px;
+				border-radius: 4px;
+				overflow-wrap: anywhere;
+			}
+			footer {
+				border-top: 1px solid var(--border);
+				padding-top: 18px;
+				display: flex;
+				flex-direction: column;
+				gap: 6px;
+			}
 
-@media (max-width: 760px) {
-  .tiles, .two, .safety, .incidents { grid-template-columns: 1fr; }
-  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .page-body { grid-template-columns: 1fr 1fr; }
-  .rung { grid-template-columns: 34px 1fr; }
-  .rung .tag { grid-column: 2; justify-self: start; }
-}
-</style>
-</head>
-<body>
-<div class="wrap">
+			@media (max-width: 760px) {
+				.tiles,
+				.two,
+				.safety,
+				.incidents {
+					grid-template-columns: 1fr;
+				}
+				.steps {
+					grid-template-columns: repeat(2, minmax(0, 1fr));
+				}
+				.page-body {
+					grid-template-columns: 1fr 1fr;
+				}
+				.rung {
+					grid-template-columns: 34px 1fr;
+				}
+				.rung .tag {
+					grid-column: 2;
+					justify-self: start;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div class="wrap">
+			<header class="top">
+				<span class="eyebrow"
+					>Research summary, December 15, 2026. No money spent, nothing built yet.</span
+				>
+				<h1>Can DeepSeek make artifacts inside BuildOS?</h1>
+				<p class="lead">
+					<strong>Yes.</strong> DeepSeek's current model is good at writing one-file
+					interactive pages, a page costs between 1 and about 11 cents depending on how
+					hard the model thinks, and one open-source project has already built nearly this
+					exact thing in SvelteKit for non-Claude models. Nobody sells a drop-in kit, so
+					we would lift the proven pieces and build a small harness of our own.
+				</p>
+				<div class="tiles">
+					<div class="tile">
+						<span class="big num">22 of 169</span
+						><span class="label">DeepSeek's rank at writing HTML pages</span
+						><span class="small muted"
+							>V4.1 Flash at its hardest-thinking setting, on the public web-building
+							leaderboard (Dec 13). That is level with the previous Claude Opus. The
+							older DeepSeek sits at 151.</span
+						>
+					</div>
+					<div class="tile">
+						<span class="big num">1¢ to 11¢</span
+						><span class="label">Cost per page</span
+						><span class="small muted"
+							>Under a cent with light thinking (my arithmetic from the price sheet).
+							About 11 cents per task at the hardest-thinking setting that earned rank
+							22. Claude Sonnet costs about $3 on the same board.</span
+						>
+					</div>
+					<div class="tile">
+						<span class="big">No kit, one blueprint</span
+						><span class="label">What already exists</span
+						><span class="small muted"
+							>Hugging Face's chat app does artifacts for open models, in SvelteKit,
+							free to reuse. Everyone else wrote their own small version too.</span
+						>
+					</div>
+				</div>
+			</header>
 
-<header class="top">
-  <span class="eyebrow">Research summary, December 15, 2026. No money spent, nothing built yet.</span>
-  <h1>Can DeepSeek make artifacts inside BuildOS?</h1>
-  <p class="lead"><strong>Yes.</strong> DeepSeek's current model is good at writing one-file interactive pages, a page costs between 1 and about 11 cents depending on how hard the model thinks, and one open-source project has already built nearly this exact thing in SvelteKit for non-Claude models. Nobody sells a drop-in kit, so we would lift the proven pieces and build a small harness of our own.</p>
-  <div class="tiles">
-    <div class="tile"><span class="big num">22 of 169</span><span class="label">DeepSeek's rank at writing HTML pages</span><span class="small muted">V4.1 Flash at its hardest-thinking setting, on the public web-building leaderboard (Dec 13). That is level with the previous Claude Opus. The older DeepSeek sits at 151.</span></div>
-    <div class="tile"><span class="big num">1¢ to 11¢</span><span class="label">Cost per page</span><span class="small muted">Under a cent with light thinking (my arithmetic from the price sheet). About 11 cents per task at the hardest-thinking setting that earned rank 22. Claude Sonnet costs about $3 on the same board.</span></div>
-    <div class="tile"><span class="big">No kit, one blueprint</span><span class="label">What already exists</span><span class="small muted">Hugging Face's chat app does artifacts for open models, in SvelteKit, free to reuse. Everyone else wrote their own small version too.</span></div>
-  </div>
-</header>
+			<section id="mock">
+				<div class="sec-head">
+					<span class="eyebrow">What you would see</span>
+					<h2>A page shows up in the chat, with buttons under it</h2>
+				</div>
+				<div class="mock" aria-label="Mock-up of the feature">
+					<div class="bubble">
+						Make me a status page for the website relaunch I can send to the client.
+					</div>
+					<div class="reply">
+						Here is a status page built from this project's tasks and milestones. The
+						numbers come straight from the project, so they match what you see in
+						BuildOS.
+					</div>
+					<div class="page-card">
+						<div class="page-bar">
+							<span class="name">Website relaunch, status</span>
+							<span class="btn">Tweak</span><span class="btn">Share link</span
+							><span class="btn">PDF</span><span class="btn">Slides</span
+							><span class="btn">Version 2</span>
+						</div>
+						<div class="page-body">
+							<div class="mini">
+								<span class="small muted">Done</span><b class="num">34</b>
+							</div>
+							<div class="mini">
+								<span class="small muted">In progress</span><b class="num">9</b>
+							</div>
+							<div class="mini">
+								<span class="small muted">Overdue</span><b class="num">3</b>
+							</div>
+							<div class="bars">
+								<div class="bar-row">
+									<span>Design</span
+									><span class="bar"><i style="width: 92%"></i></span
+									><span class="num">92%</span>
+								</div>
+								<div class="bar-row">
+									<span>Copy</span
+									><span class="bar"><i style="width: 70%"></i></span
+									><span class="num">70%</span>
+								</div>
+								<div class="bar-row">
+									<span>Build</span
+									><span class="bar"><i style="width: 48%"></i></span
+									><span class="num">48%</span>
+								</div>
+								<div class="bar-row">
+									<span>Launch prep</span
+									><span class="bar"><i style="width: 15%"></i></span
+									><span class="num">15%</span>
+								</div>
+							</div>
+						</div>
+					</div>
+					<span class="tag">Mock-up with made-up numbers</span>
+				</div>
+			</section>
 
-<section id="mock">
-  <div class="sec-head">
-    <span class="eyebrow">What you would see</span>
-    <h2>A page shows up in the chat, with buttons under it</h2>
-  </div>
-  <div class="mock" aria-label="Mock-up of the feature">
-    <div class="bubble">Make me a status page for the website relaunch I can send to the client.</div>
-    <div class="reply">Here is a status page built from this project's tasks and milestones. The numbers come straight from the project, so they match what you see in BuildOS.</div>
-    <div class="page-card">
-      <div class="page-bar">
-        <span class="name">Website relaunch, status</span>
-        <span class="btn">Tweak</span><span class="btn">Share link</span><span class="btn">PDF</span><span class="btn">Slides</span><span class="btn">Version 2</span>
-      </div>
-      <div class="page-body">
-        <div class="mini"><span class="small muted">Done</span><b class="num">34</b></div>
-        <div class="mini"><span class="small muted">In progress</span><b class="num">9</b></div>
-        <div class="mini"><span class="small muted">Overdue</span><b class="num">3</b></div>
-        <div class="bars">
-          <div class="bar-row"><span>Design</span><span class="bar"><i style="width:92%"></i></span><span class="num">92%</span></div>
-          <div class="bar-row"><span>Copy</span><span class="bar"><i style="width:70%"></i></span><span class="num">70%</span></div>
-          <div class="bar-row"><span>Build</span><span class="bar"><i style="width:48%"></i></span><span class="num">48%</span></div>
-          <div class="bar-row"><span>Launch prep</span><span class="bar"><i style="width:15%"></i></span><span class="num">15%</span></div>
-        </div>
-      </div>
-    </div>
-    <span class="tag">Mock-up with made-up numbers</span>
-  </div>
-</section>
+			<section id="landscape">
+				<div class="sec-head">
+					<span class="eyebrow">Who is already doing this</span>
+					<h2>Six projects worth knowing, and what to take from each</h2>
+					<p class="muted">
+						All of them reduce to three approaches: a one-file page in a locked frame
+						(simplest, most common), a React app compiled in a heavy sandbox, or a
+						recipe that your own components draw.
+					</p>
+				</div>
+				<div class="scroll">
+					<table>
+						<thead>
+							<tr>
+								<th>Project</th>
+								<th>What it is</th>
+								<th>What we take</th>
+								<th>Verdict</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td><strong>Hugging Face chat-ui</strong></td>
+								<td>
+									Open-source chat app in SvelteKit. Its artifacts were built for
+									open models and work through OpenRouter.
+								</td>
+								<td>
+									How the model marks a page in its reply, a forgiving reader for
+									sloppy output, find-and-replace edits, version history, error
+									capture with "ask to fix", and a script that tests real models.
+								</td>
+								<td class="verdict v-copy">Copy the most</td>
+							</tr>
+							<tr>
+								<td><strong>DeepSite</strong></td>
+								<td>
+									A site builder that started on DeepSeek. Edits one HTML file
+									with small patches.
+								</td>
+								<td>The edit prompt and the patch-applying code.</td>
+								<td class="verdict v-copy">Copy the edit loop</td>
+							</tr>
+							<tr>
+								<td><strong>json-render</strong> (Vercel)</td>
+								<td>
+									The model writes a small recipe and your own components draw it.
+									Has a Svelte 5 version.
+								</td>
+								<td>
+									The base for a "built from our parts" page type with no
+									model-written scripts.
+								</td>
+								<td class="verdict v-copy">Use later</td>
+							</tr>
+							<tr>
+								<td><strong>MCP Apps rules</strong></td>
+								<td>
+									The official rulebook for showing model-made screens safely.
+								</td>
+								<td>Its locked-frame rules, as our safety checklist.</td>
+								<td class="verdict v-copy">Use as checklist</td>
+							</tr>
+							<tr>
+								<td><strong>Open WebUI</strong></td>
+								<td>
+									SvelteKit chat app. Any HTML code block becomes a live preview.
+								</td>
+								<td>
+									A lesson: a loose frame setting led to at least five security
+									advisories in 2026.
+								</td>
+								<td class="verdict v-warn">Learn from, avoid</td>
+							</tr>
+							<tr>
+								<td><strong>LibreChat, bolt, E2B</strong></td>
+								<td>React apps compiled in a browser or cloud sandbox.</td>
+								<td>Nothing. Heavy, React-only, and parts are unmaintained.</td>
+								<td class="verdict v-skip">Skip</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			</section>
 
-<section id="landscape">
-  <div class="sec-head">
-    <span class="eyebrow">Who is already doing this</span>
-    <h2>Six projects worth knowing, and what to take from each</h2>
-    <p class="muted">All of them reduce to three approaches: a one-file page in a locked frame (simplest, most common), a React app compiled in a heavy sandbox, or a recipe that your own components draw.</p>
-  </div>
-  <div class="scroll">
-    <table>
-      <thead><tr><th>Project</th><th>What it is</th><th>What we take</th><th>Verdict</th></tr></thead>
-      <tbody>
-        <tr><td><strong>Hugging Face chat-ui</strong></td><td>Open-source chat app in SvelteKit. Its artifacts were built for open models and work through OpenRouter.</td><td>How the model marks a page in its reply, a forgiving reader for sloppy output, find-and-replace edits, version history, error capture with "ask to fix", and a script that tests real models.</td><td class="verdict v-copy">Copy the most</td></tr>
-        <tr><td><strong>DeepSite</strong></td><td>A site builder that started on DeepSeek. Edits one HTML file with small patches.</td><td>The edit prompt and the patch-applying code.</td><td class="verdict v-copy">Copy the edit loop</td></tr>
-        <tr><td><strong>json-render</strong> (Vercel)</td><td>The model writes a small recipe and your own components draw it. Has a Svelte 5 version.</td><td>The base for a "built from our parts" page type with no model-written scripts.</td><td class="verdict v-copy">Use later</td></tr>
-        <tr><td><strong>MCP Apps rules</strong></td><td>The official rulebook for showing model-made screens safely.</td><td>Its locked-frame rules, as our safety checklist.</td><td class="verdict v-copy">Use as checklist</td></tr>
-        <tr><td><strong>Open WebUI</strong></td><td>SvelteKit chat app. Any HTML code block becomes a live preview.</td><td>A lesson: a loose frame setting led to at least five security advisories in 2026.</td><td class="verdict v-warn">Learn from, avoid</td></tr>
-        <tr><td><strong>LibreChat, bolt, E2B</strong></td><td>React apps compiled in a browser or cloud sandbox.</td><td>Nothing. Heavy, React-only, and parts are unmaintained.</td><td class="verdict v-skip">Skip</td></tr>
-      </tbody>
-    </table>
-  </div>
-</section>
+			<section id="flow">
+				<div class="sec-head">
+					<span class="eyebrow">How a page gets made</span>
+					<h2>Six steps. Tap each one.</h2>
+				</div>
+				<div class="steps" role="tablist" aria-label="Steps" id="steps"></div>
+				<div class="step-detail" id="stepDetail" role="tabpanel" aria-live="polite"></div>
+			</section>
 
-<section id="flow">
-  <div class="sec-head">
-    <span class="eyebrow">How a page gets made</span>
-    <h2>Six steps. Tap each one.</h2>
-  </div>
-  <div class="steps" role="tablist" aria-label="Steps" id="steps"></div>
-  <div class="step-detail" id="stepDetail" role="tabpanel" aria-live="polite"></div>
-</section>
+			<section id="safety">
+				<div class="sec-head">
+					<span class="eyebrow">Keeping it safe</span>
+					<h2>
+						Treat every page as hostile. Switch a protection off to see what it was
+						stopping.
+					</h2>
+					<p class="muted">
+						Claude, ChatGPT and the MCP rulebook all use the same layers. No browser
+						lock was broken in the last two years. Every real incident was a product
+						leaving one of these out.
+					</p>
+				</div>
+				<div class="safety">
+					<div class="panel" id="prots"><h3>Protections</h3></div>
+					<div class="panel">
+						<h3>What a bad page could try</h3>
+						<div id="threats"></div>
+					</div>
+				</div>
+				<div class="incidents">
+					<div class="incident">
+						<b>DeepSeek's own chat, late 2024</b
+						><span class="small muted"
+							>No locked frame at all. A crafted page could take over an
+							account.</span
+						>
+					</div>
+					<div class="incident">
+						<b>Open WebUI, 2026</b
+						><span class="small muted"
+							>Frame setting too loose on its own address. A page could steal the
+							login. At least five advisories.</span
+						>
+					</div>
+					<div class="incident">
+						<b>ChatGPT, October 2026</b
+						><span class="small muted"
+							>The frame held, but the main app trusted messages from it. A public
+							share link could read private chats. Fixed in eight days.</span
+						>
+					</div>
+					<div class="incident">
+						<b>Lovable, v0 and Claude share links, 2025 to 2026</b
+						><span class="small muted"
+							>Used to host fake sign-in and download pages. Lovable saw tens of
+							thousands of bad links a month.</span
+						>
+					</div>
+				</div>
+				<p class="note small">
+					The research's own read: a page that cannot reach the internet, submit a form or
+					open a popup cannot send away anything it collects, which makes a share link
+					useless for the most common scam.
+				</p>
+			</section>
 
-<section id="safety">
-  <div class="sec-head">
-    <span class="eyebrow">Keeping it safe</span>
-    <h2>Treat every page as hostile. Switch a protection off to see what it was stopping.</h2>
-    <p class="muted">Claude, ChatGPT and the MCP rulebook all use the same layers. No browser lock was broken in the last two years. Every real incident was a product leaving one of these out.</p>
-  </div>
-  <div class="safety">
-    <div class="panel" id="prots"><h3>Protections</h3></div>
-    <div class="panel"><h3>What a bad page could try</h3><div id="threats"></div></div>
-  </div>
-  <div class="incidents">
-    <div class="incident"><b>DeepSeek's own chat, late 2024</b><span class="small muted">No locked frame at all. A crafted page could take over an account.</span></div>
-    <div class="incident"><b>Open WebUI, 2026</b><span class="small muted">Frame setting too loose on its own address. A page could steal the login. At least five advisories.</span></div>
-    <div class="incident"><b>ChatGPT, October 2026</b><span class="small muted">The frame held, but the main app trusted messages from it. A public share link could read private chats. Fixed in eight days.</span></div>
-    <div class="incident"><b>Lovable, v0 and Claude share links, 2025 to 2026</b><span class="small muted">Used to host fake sign-in and download pages. Lovable saw tens of thousands of bad links a month.</span></div>
-  </div>
-  <p class="note small">The research's own read: a page that cannot reach the internet, submit a form or open a popup cannot send away anything it collects, which makes a share link useless for the most common scam.</p>
-</section>
+			<section id="lanes">
+				<div class="sec-head">
+					<span class="eyebrow">Two ways to build a page</span>
+					<h2>Free-form pages first, pages built from our own parts later</h2>
+				</div>
+				<div class="two">
+					<div class="lane pick">
+						<span class="tag">Start here</span>
+						<h3>Free-form page</h3>
+						<p class="small muted">
+							The model writes the HTML and small scripts inside a fixed shell we own
+							(fonts, colors, chart library, print styles).
+						</p>
+						<ul class="small">
+							<li>
+								Can make almost anything: explainers, calculators, odd one-off
+								views.
+							</li>
+							<li>
+								Needs every protection above, because model-written scripts run.
+							</li>
+							<li>
+								Thousands of words of output per page, so it takes longer to appear.
+							</li>
+							<li>
+								On the phone app it opens in the browser. The app has no built-in
+								web view today.
+							</li>
+						</ul>
+					</div>
+					<div class="lane">
+						<span class="tag">Add later</span>
+						<h3>Built from our parts</h3>
+						<p class="small muted">
+							The model writes a short recipe ("stat row, bar chart of tasks by
+							status, timeline"). BuildOS draws it with its own Svelte components.
+						</p>
+						<ul class="small">
+							<li>
+								No model-written scripts at all, so most of the safety work
+								disappears.
+							</li>
+							<li>
+								Looks native, could render inside the phone app, and is fast and
+								cheap (a few hundred words of output).
+							</li>
+							<li>
+								Limited to the parts we build. Best for dashboards, trackers, weekly
+								reviews and timelines.
+							</li>
+							<li>
+								Anthropic, OpenAI and Google all moved their own products toward
+								fixed templates for these same page types in 2026.
+							</li>
+						</ul>
+					</div>
+				</div>
+			</section>
 
-<section id="lanes">
-  <div class="sec-head">
-    <span class="eyebrow">Two ways to build a page</span>
-    <h2>Free-form pages first, pages built from our own parts later</h2>
-  </div>
-  <div class="two">
-    <div class="lane pick">
-      <span class="tag">Start here</span>
-      <h3>Free-form page</h3>
-      <p class="small muted">The model writes the HTML and small scripts inside a fixed shell we own (fonts, colors, chart library, print styles).</p>
-      <ul class="small">
-        <li>Can make almost anything: explainers, calculators, odd one-off views.</li>
-        <li>Needs every protection above, because model-written scripts run.</li>
-        <li>Thousands of words of output per page, so it takes longer to appear.</li>
-        <li>On the phone app it opens in the browser. The app has no built-in web view today.</li>
-      </ul>
-    </div>
-    <div class="lane">
-      <span class="tag">Add later</span>
-      <h3>Built from our parts</h3>
-      <p class="small muted">The model writes a short recipe ("stat row, bar chart of tasks by status, timeline"). BuildOS draws it with its own Svelte components.</p>
-      <ul class="small">
-        <li>No model-written scripts at all, so most of the safety work disappears.</li>
-        <li>Looks native, could render inside the phone app, and is fast and cheap (a few hundred words of output).</li>
-        <li>Limited to the parts we build. Best for dashboards, trackers, weekly reviews and timelines.</li>
-        <li>Anthropic, OpenAI and Google all moved their own products toward fixed templates for these same page types in 2026.</li>
-      </ul>
-    </div>
-  </div>
-</section>
+			<section id="ideas">
+				<div class="sec-head">
+					<span class="eyebrow">What it could make</span>
+					<h2>Five kinds of pages for a project and thinking tool</h2>
+					<p class="muted">
+						A page from all the data in a project works because BuildOS can already hand
+						over a whole project as data under the normal access check. The model only
+						sees the shape of the data and a small sample. The real numbers go into the
+						page directly, so they cannot be mistyped or made up, and "refresh with
+						latest" costs nothing.
+					</p>
+				</div>
+				<div class="ideas">
+					<div class="idea">
+						<h3>See your project</h3>
+						<span class="tag">Real project data</span>
+						<ul>
+							<li>Status dashboard</li>
+							<li>Timeline or roadmap</li>
+							<li>Weekly review: shipped and slipped</li>
+							<li>Workload by person or goal</li>
+							<li>Launch checklist that updates</li>
+						</ul>
+					</div>
+					<div class="idea">
+						<h3>Send to other people</h3>
+						<span class="tag">Data plus writing</span>
+						<ul>
+							<li>Client update</li>
+							<li>Meeting recap with owners</li>
+							<li>Project one-pager or kickoff brief</li>
+							<li>Short slide deck</li>
+						</ul>
+					</div>
+					<div class="idea">
+						<h3>Decide and think</h3>
+						<span class="tag">Model reasoning</span>
+						<ul>
+							<li>Options side by side</li>
+							<li>Decision matrix with sliders</li>
+							<li>Mind map or dependency map</li>
+							<li>Plan with risks and open questions</li>
+						</ul>
+					</div>
+					<div class="idea">
+						<h3>Explain and learn</h3>
+						<span class="tag">Interactive</span>
+						<ul>
+							<li>Concept explainer with a live diagram</li>
+							<li>Step-by-step walkthrough of an SOP</li>
+							<li>Quiz or self-check</li>
+						</ul>
+					</div>
+					<div class="idea">
+						<h3>Small tools</h3>
+						<span class="tag">Needs the most checking</span>
+						<ul>
+							<li>Calculator or estimator</li>
+							<li>Report from a pasted spreadsheet</li>
+							<li>Sorting board that sends its result back into BuildOS as tasks</li>
+						</ul>
+					</div>
+				</div>
+			</section>
 
-<section id="ideas">
-  <div class="sec-head">
-    <span class="eyebrow">What it could make</span>
-    <h2>Five kinds of pages for a project and thinking tool</h2>
-    <p class="muted">A page from all the data in a project works because BuildOS can already hand over a whole project as data under the normal access check. The model only sees the shape of the data and a small sample. The real numbers go into the page directly, so they cannot be mistyped or made up, and "refresh with latest" costs nothing.</p>
-  </div>
-  <div class="ideas">
-    <div class="idea"><h3>See your project</h3><span class="tag">Real project data</span><ul><li>Status dashboard</li><li>Timeline or roadmap</li><li>Weekly review: shipped and slipped</li><li>Workload by person or goal</li><li>Launch checklist that updates</li></ul></div>
-    <div class="idea"><h3>Send to other people</h3><span class="tag">Data plus writing</span><ul><li>Client update</li><li>Meeting recap with owners</li><li>Project one-pager or kickoff brief</li><li>Short slide deck</li></ul></div>
-    <div class="idea"><h3>Decide and think</h3><span class="tag">Model reasoning</span><ul><li>Options side by side</li><li>Decision matrix with sliders</li><li>Mind map or dependency map</li><li>Plan with risks and open questions</li></ul></div>
-    <div class="idea"><h3>Explain and learn</h3><span class="tag">Interactive</span><ul><li>Concept explainer with a live diagram</li><li>Step-by-step walkthrough of an SOP</li><li>Quiz or self-check</li></ul></div>
-    <div class="idea"><h3>Small tools</h3><span class="tag">Needs the most checking</span><ul><li>Calculator or estimator</li><li>Report from a pasted spreadsheet</li><li>Sorting board that sends its result back into BuildOS as tasks</li></ul></div>
-  </div>
-</section>
+			<section id="tweak">
+				<div class="sec-head">
+					<span class="eyebrow">Talk about it and tweak it</span>
+					<h2>Small patch first, full rewrite only when needed</h2>
+					<p class="muted">
+						The model sees the page's current source on every turn (a fraction of a
+						cent). Every change saves a new version you can go back to.
+					</p>
+				</div>
+				<div class="ladder">
+					<div class="rung">
+						<span class="rn">1</span>
+						<div>
+							<strong>Find-and-replace patch.</strong> The model names the exact lines
+							to swap. DeepSeek writes this format correctly 98 to 99.6% of the time
+							on a public benchmark.
+						</div>
+						<span class="tag">A few seconds</span>
+					</div>
+					<div class="rung">
+						<span class="rn">2</span>
+						<div>
+							<strong>Looser match, then one retry.</strong> If the lines do not
+							match, try ignoring spacing, then tell the model plainly that it failed
+							and show it a fresh copy.
+						</div>
+						<span class="tag">Automatic</span>
+					</div>
+					<div class="rung">
+						<span class="rn">3</span>
+						<div>
+							<strong>Full rewrite.</strong> Costs only 1 to 2 cents for a long page.
+							The price is the wait.
+						</div>
+						<span class="tag">Est. 1 to 4 minutes</span>
+					</div>
+					<div class="rung">
+						<span class="rn">4</span>
+						<div>
+							<strong>Checks before saving.</strong> The page still opens, no section
+							went missing, nothing shrank drastically. If a script throws, a Fix
+							button sends the error back to the model.
+						</div>
+						<span class="tag">Free</span>
+					</div>
+				</div>
+				<p class="small muted">
+					Nice later: click a section of the page to point at it, then say what to change.
+				</p>
+			</section>
 
-<section id="tweak">
-  <div class="sec-head">
-    <span class="eyebrow">Talk about it and tweak it</span>
-    <h2>Small patch first, full rewrite only when needed</h2>
-    <p class="muted">The model sees the page's current source on every turn (a fraction of a cent). Every change saves a new version you can go back to.</p>
-  </div>
-  <div class="ladder">
-    <div class="rung"><span class="rn">1</span><div><strong>Find-and-replace patch.</strong> The model names the exact lines to swap. DeepSeek writes this format correctly 98 to 99.6% of the time on a public benchmark.</div><span class="tag">A few seconds</span></div>
-    <div class="rung"><span class="rn">2</span><div><strong>Looser match, then one retry.</strong> If the lines do not match, try ignoring spacing, then tell the model plainly that it failed and show it a fresh copy.</div><span class="tag">Automatic</span></div>
-    <div class="rung"><span class="rn">3</span><div><strong>Full rewrite.</strong> Costs only 1 to 2 cents for a long page. The price is the wait.</div><span class="tag">Est. 1 to 4 minutes</span></div>
-    <div class="rung"><span class="rn">4</span><div><strong>Checks before saving.</strong> The page still opens, no section went missing, nothing shrank drastically. If a script throws, a Fix button sends the error back to the model.</div><span class="tag">Free</span></div>
-  </div>
-  <p class="small muted">Nice later: click a section of the page to point at it, then say what to change.</p>
-</section>
+			<section id="export">
+				<div class="sec-head">
+					<span class="eyebrow">Turn it into something else</span>
+					<h2>Slides, PowerPoint and PDF</h2>
+					<p class="muted">
+						Converting a finished page into PowerPoint works badly (Manus dropped that
+						approach). The reliable route: the model writes a slide outline from the
+						page, and trusted code turns the outline into a deck.
+					</p>
+				</div>
+				<div class="scroll">
+					<table>
+						<thead>
+							<tr>
+								<th>Output</th>
+								<th>How</th>
+								<th>What it needs</th>
+								<th>When</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td><strong>Web page file</strong></td>
+								<td>Download the page as one .html file.</td>
+								<td>Nothing.</td>
+								<td class="verdict v-copy">Day one</td>
+							</tr>
+							<tr>
+								<td><strong>PDF, simple</strong></td>
+								<td>
+									The browser's own print dialog, with print styles already in our
+									shell. Real, selectable text.
+								</td>
+								<td>Nothing.</td>
+								<td class="verdict v-copy">Day one</td>
+							</tr>
+							<tr>
+								<td><strong>Slideshow</strong></td>
+								<td>
+									One cheap model call writes a slide outline. Our own deck
+									template shows it.
+								</td>
+								<td>A deck template.</td>
+								<td class="verdict">Later, small</td>
+							</tr>
+							<tr>
+								<td><strong>PowerPoint</strong></td>
+								<td>
+									The same outline goes through a free library that writes real,
+									editable slides with native charts, right in the browser.
+								</td>
+								<td>The outline step above.</td>
+								<td class="verdict">Later, small</td>
+							</tr>
+							<tr>
+								<td><strong>PDF, one click</strong></td>
+								<td>A hidden browser on the worker prints the page.</td>
+								<td>
+									Adding a browser to the Railway worker. Also unlocks picture
+									previews.
+								</td>
+								<td class="verdict">Later, medium</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+				<div class="panel">
+					<h3>
+						Six rules baked into the page shell on day one, so none of this needs a
+						rebuild
+					</h3>
+					<ol class="plain-list small">
+						<li>Every block of the page is a labeled section with a stable name.</li>
+						<li>All numbers live in one data block, never typed into the layout.</li>
+						<li>Each chart says which data it draws.</li>
+						<li>Headline numbers are marked as such.</li>
+						<li>Print styles and a "finished loading" signal ship in the shell.</li>
+						<li>Sections can carry optional speaker notes.</li>
+					</ol>
+					<p class="small muted">
+						The same six rules make patches land reliably, make data refresh free, and
+						make click-to-point possible.
+					</p>
+				</div>
+			</section>
 
-<section id="export">
-  <div class="sec-head">
-    <span class="eyebrow">Turn it into something else</span>
-    <h2>Slides, PowerPoint and PDF</h2>
-    <p class="muted">Converting a finished page into PowerPoint works badly (Manus dropped that approach). The reliable route: the model writes a slide outline from the page, and trusted code turns the outline into a deck.</p>
-  </div>
-  <div class="scroll">
-    <table>
-      <thead><tr><th>Output</th><th>How</th><th>What it needs</th><th>When</th></tr></thead>
-      <tbody>
-        <tr><td><strong>Web page file</strong></td><td>Download the page as one .html file.</td><td>Nothing.</td><td class="verdict v-copy">Day one</td></tr>
-        <tr><td><strong>PDF, simple</strong></td><td>The browser's own print dialog, with print styles already in our shell. Real, selectable text.</td><td>Nothing.</td><td class="verdict v-copy">Day one</td></tr>
-        <tr><td><strong>Slideshow</strong></td><td>One cheap model call writes a slide outline. Our own deck template shows it.</td><td>A deck template.</td><td class="verdict">Later, small</td></tr>
-        <tr><td><strong>PowerPoint</strong></td><td>The same outline goes through a free library that writes real, editable slides with native charts, right in the browser.</td><td>The outline step above.</td><td class="verdict">Later, small</td></tr>
-        <tr><td><strong>PDF, one click</strong></td><td>A hidden browser on the worker prints the page.</td><td>Adding a browser to the Railway worker. Also unlocks picture previews.</td><td class="verdict">Later, medium</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <div class="panel">
-    <h3>Six rules baked into the page shell on day one, so none of this needs a rebuild</h3>
-    <ol class="plain-list small">
-      <li>Every block of the page is a labeled section with a stable name.</li>
-      <li>All numbers live in one data block, never typed into the layout.</li>
-      <li>Each chart says which data it draws.</li>
-      <li>Headline numbers are marked as such.</li>
-      <li>Print styles and a "finished loading" signal ship in the shell.</li>
-      <li>Sections can carry optional speaker notes.</li>
-    </ol>
-    <p class="small muted">The same six rules make patches land reliably, make data refresh free, and make click-to-point possible.</p>
-  </div>
-</section>
+			<section id="switches">
+				<div class="sec-head">
+					<span class="eyebrow">The switches</span>
+					<h2>Every capability gets its own on/off switch</h2>
+					<p class="muted">
+						Pick a scope to see which switches would be on at launch. Everything else is
+						built to be switched on later. Today BuildOS has no switch that works
+						without a redeploy, so the master switch should live in the database.
+					</p>
+				</div>
+				<div class="mode" role="group" aria-label="Scope">
+					<button type="button" id="modeLean" aria-pressed="true">Lean</button>
+					<button type="button" id="modeAmb" aria-pressed="false">Ambitious</button>
+				</div>
+				<p id="modeBlurb" class="small"></p>
+				<div class="switches" id="switchGrid"></div>
+			</section>
 
-<section id="switches">
-  <div class="sec-head">
-    <span class="eyebrow">The switches</span>
-    <h2>Every capability gets its own on/off switch</h2>
-    <p class="muted">Pick a scope to see which switches would be on at launch. Everything else is built to be switched on later. Today BuildOS has no switch that works without a redeploy, so the master switch should live in the database.</p>
-  </div>
-  <div class="mode" role="group" aria-label="Scope">
-    <button type="button" id="modeLean" aria-pressed="true">Lean</button>
-    <button type="button" id="modeAmb" aria-pressed="false">Ambitious</button>
-  </div>
-  <p id="modeBlurb" class="small"></p>
-  <div class="switches" id="switchGrid"></div>
-</section>
+			<section id="fit">
+				<div class="sec-head">
+					<span class="eyebrow">Where it plugs into BuildOS</span>
+					<h2>What is already there, and what is missing</h2>
+				</div>
+				<div class="two">
+					<div class="lane">
+						<h3>Already there</h3>
+						<ul class="small">
+							<li>
+								The approve-first cards in chat. A page card is the same kind of
+								thing.
+							</li>
+							<li>
+								A separate writer for long text. Document changes already work this
+								way: the chat model picks, a second call writes.
+							</li>
+							<li>Document version history.</li>
+							<li>Share links with view, comment and edit levels.</li>
+							<li>Content review for public pages.</li>
+							<li>Per-turn cost logging and per-user feature switches.</li>
+							<li>
+								A standalone copy of the Inkprint styles, so pages can look like
+								BuildOS.
+							</li>
+							<li>
+								Whole-project and table data available as data, under the access
+								check.
+							</li>
+						</ul>
+					</div>
+					<div class="lane">
+						<h3>Missing</h3>
+						<ul class="small">
+							<li>
+								Any policy that limits what a page may load. The app has none today.
+							</li>
+							<li>
+								A second web address for user-made content. Also, BuildOS currently
+								refuses to be shown inside any frame, so a page cannot be served
+								from a BuildOS link into a frame.
+							</li>
+							<li>A chart library (only the graph view has one).</li>
+							<li>Anything for PDF, slides or PowerPoint.</li>
+							<li>A web view in the phone app.</li>
+							<li>
+								A way to write a page without holding up chat. The chat worker
+								handles one job at a time, so a slow page needs to run in the
+								background.
+							</li>
+							<li>
+								A different internal name. "Artifact" already means something else
+								in the code. What users see can be any word you like.
+							</li>
+						</ul>
+					</div>
+				</div>
+				<p class="note small">
+					<strong>The one surprise:</strong> the chat model cannot write a page itself. It
+					is limited to 12,000 tokens per turn, shared with its hidden thinking, and long
+					code inside a tool call is exactly where cheaper models break. So a second "page
+					writer" call is required, which is the pattern already used for documents.
+				</p>
+			</section>
 
-<section id="fit">
-  <div class="sec-head">
-    <span class="eyebrow">Where it plugs into BuildOS</span>
-    <h2>What is already there, and what is missing</h2>
-  </div>
-  <div class="two">
-    <div class="lane">
-      <h3>Already there</h3>
-      <ul class="small">
-        <li>The approve-first cards in chat. A page card is the same kind of thing.</li>
-        <li>A separate writer for long text. Document changes already work this way: the chat model picks, a second call writes.</li>
-        <li>Document version history.</li>
-        <li>Share links with view, comment and edit levels.</li>
-        <li>Content review for public pages.</li>
-        <li>Per-turn cost logging and per-user feature switches.</li>
-        <li>A standalone copy of the Inkprint styles, so pages can look like BuildOS.</li>
-        <li>Whole-project and table data available as data, under the access check.</li>
-      </ul>
-    </div>
-    <div class="lane">
-      <h3>Missing</h3>
-      <ul class="small">
-        <li>Any policy that limits what a page may load. The app has none today.</li>
-        <li>A second web address for user-made content. Also, BuildOS currently refuses to be shown inside any frame, so a page cannot be served from a BuildOS link into a frame.</li>
-        <li>A chart library (only the graph view has one).</li>
-        <li>Anything for PDF, slides or PowerPoint.</li>
-        <li>A web view in the phone app.</li>
-        <li>A way to write a page without holding up chat. The chat worker handles one job at a time, so a slow page needs to run in the background.</li>
-        <li>A different internal name. "Artifact" already means something else in the code. What users see can be any word you like.</li>
-      </ul>
-    </div>
-  </div>
-  <p class="note small"><strong>The one surprise:</strong> the chat model cannot write a page itself. It is limited to 12,000 tokens per turn, shared with its hidden thinking, and long code inside a tool call is exactly where cheaper models break. So a second "page writer" call is required, which is the pattern already used for documents.</p>
-</section>
+			<section id="calls">
+				<div class="sec-head">
+					<span class="eyebrow">Your calls</span>
+					<h2>Three things only you can decide</h2>
+				</div>
+				<div class="decisions">
+					<div class="decision">
+						<h3>1. Lean or ambitious?</h3>
+						<p class="small">
+							<strong>Lean:</strong> ask in chat, get a free-form page built on real
+							project data, tweak it by talking, go back to older versions, download
+							it, print it to PDF, and share it with people you invite (they sign in).
+							No new web address, no new vendor.
+						</p>
+						<p class="small">
+							<strong>Ambitious:</strong> all of that, plus public links anyone can
+							open, slides and PowerPoint, one-click PDF, starter templates (status,
+							weekly review, timeline), click-to-point edits, pages built from our own
+							parts that also work in the phone app, and pages that send results back
+							into BuildOS as tasks.
+						</p>
+						<p class="small rec">
+							<strong>My pick:</strong> lean, with the six shell rules and all the
+							switches in place, so each ambitious piece is an add-on and never a
+							rebuild.
+						</p>
+					</div>
+					<div class="decision">
+						<h3>2. Public share links?</h3>
+						<p class="small">
+							Sharing outside BuildOS needs a second web address (a small yearly
+							domain fee) and means strangers could try to use BuildOS links for scam
+							pages. The protections make such a page unable to send anything it
+							collects, and every shared page would carry a "made by a BuildOS user"
+							label and a Report button.
+						</p>
+						<p class="small rec">
+							<strong>My pick:</strong> yes, but second. Buy the address now, keep the
+							switch off until the label, Report button and off switch exist. Until
+							then, sharing means inviting people who sign in, which also brings them
+							into BuildOS.
+						</p>
+					</div>
+					<div class="decision">
+						<h3>3. Which model writes the pages?</h3>
+						<p class="small">
+							You asked for DeepSeek, and its current model ranks high at HTML. One
+							heads-up: the existing document writer was moved off DeepSeek Flash
+							because its document drafts measured badly. Pages are a different skill,
+							so that may not carry over, and a different low-cost model can be
+							swapped in with one switch.
+						</p>
+						<p class="small">
+							A second dial matters as much as the model: how hard it thinks. Rank 22
+							came from the hardest setting (about 11 cents and a longer wait per
+							page). A lighter setting is under a cent and faster, and an earlier
+							Flash version at a lighter setting ranked 59.
+						</p>
+						<p class="small rec">
+							<strong>My pick:</strong> DeepSeek V4.1 Flash writes pages, thinking
+							hard by default, with both dials on switches. When the harness exists, a
+							first test of about 30 pages across two models should cost roughly $1 to
+							$4 depending on the thinking setting. Nothing has been measured, and I
+							will ask you with an exact number before any paid run.
+						</p>
+						<p class="small muted">
+							Open question: BuildOS code notes that DeepSeek ignores thinking limits
+							when called through OpenRouter, while DeepSeek's own docs say thinking
+							can be turned off. The first test settles which is true.
+						</p>
+					</div>
+				</div>
+				<p class="small muted">
+					Smaller calls, covered in the written report: who gets it first and the daily
+					page limit, whether to pay for one-click PDF, and what users call it
+					("artifacts" is Claude's word).
+				</p>
+			</section>
 
-<section id="calls">
-  <div class="sec-head">
-    <span class="eyebrow">Your calls</span>
-    <h2>Three things only you can decide</h2>
-  </div>
-  <div class="decisions">
-    <div class="decision">
-      <h3>1. Lean or ambitious?</h3>
-      <p class="small"><strong>Lean:</strong> ask in chat, get a free-form page built on real project data, tweak it by talking, go back to older versions, download it, print it to PDF, and share it with people you invite (they sign in). No new web address, no new vendor.</p>
-      <p class="small"><strong>Ambitious:</strong> all of that, plus public links anyone can open, slides and PowerPoint, one-click PDF, starter templates (status, weekly review, timeline), click-to-point edits, pages built from our own parts that also work in the phone app, and pages that send results back into BuildOS as tasks.</p>
-      <p class="small rec"><strong>My pick:</strong> lean, with the six shell rules and all the switches in place, so each ambitious piece is an add-on and never a rebuild.</p>
-    </div>
-    <div class="decision">
-      <h3>2. Public share links?</h3>
-      <p class="small">Sharing outside BuildOS needs a second web address (a small yearly domain fee) and means strangers could try to use BuildOS links for scam pages. The protections make such a page unable to send anything it collects, and every shared page would carry a "made by a BuildOS user" label and a Report button.</p>
-      <p class="small rec"><strong>My pick:</strong> yes, but second. Buy the address now, keep the switch off until the label, Report button and off switch exist. Until then, sharing means inviting people who sign in, which also brings them into BuildOS.</p>
-    </div>
-    <div class="decision">
-      <h3>3. Which model writes the pages?</h3>
-      <p class="small">You asked for DeepSeek, and its current model ranks high at HTML. One heads-up: the existing document writer was moved off DeepSeek Flash because its document drafts measured badly. Pages are a different skill, so that may not carry over, and a different low-cost model can be swapped in with one switch.</p>
-      <p class="small">A second dial matters as much as the model: how hard it thinks. Rank 22 came from the hardest setting (about 11 cents and a longer wait per page). A lighter setting is under a cent and faster, and an earlier Flash version at a lighter setting ranked 59.</p>
-      <p class="small rec"><strong>My pick:</strong> DeepSeek V4.1 Flash writes pages, thinking hard by default, with both dials on switches. When the harness exists, a first test of about 30 pages across two models should cost roughly $1 to $4 depending on the thinking setting. Nothing has been measured, and I will ask you with an exact number before any paid run.</p>
-      <p class="small muted">Open question: BuildOS code notes that DeepSeek ignores thinking limits when called through OpenRouter, while DeepSeek's own docs say thinking can be turned off. The first test settles which is true.</p>
-    </div>
-  </div>
-  <p class="small muted">Smaller calls, covered in the written report: who gets it first and the daily page limit, whether to pay for one-click PDF, and what users call it ("artifacts" is Claude's word).</p>
-</section>
+			<section id="unverified">
+				<div class="sec-head">
+					<span class="eyebrow">Not verified yet</span>
+					<h2>What this research could not confirm</h2>
+				</div>
+				<p class="note small">
+					<strong>Update, December 16:</strong> a small paid test settled the first two.
+					DeepSeek wrote 5 pages and 2 tweaks, all usable on the first try, in 6 to 11
+					seconds each, for 1.4 cents in total. Thinking can be switched off, and off is
+					the better default. See the
+					<a href="https://claude.ai/artifact/G6ZgUX6a71Cquenh4XHfwZ"
+						>DeepSeek page test</a
+					>.
+				</p>
+				<ul class="plain-list small">
+					<li>
+						How fast DeepSeek Flash writes. The wait times above are estimates, and
+						sources disagree.
+					</li>
+					<li>
+						How DeepSeek does on our pages specifically. Nothing was run. One outside
+						test found about 58% of pages from any model, including the top ones, were
+						ready without a second pass, which is why the automatic checks and Fix
+						button matter.
+					</li>
+					<li>
+						Three browser behaviors around locked frames. A free one-hour test page
+						settles them before the design is locked.
+					</li>
+					<li>
+						Leaderboard numbers come from public boards. DeepSeek Flash scores 1,678 on
+						the HTML-only board and 1,656 on the overall web-building board. A separate
+						design board came from a mirror site and is less reliable.
+					</li>
+					<li>
+						Whether a light-thinking page is good enough. The public rank was earned at
+						the hardest setting.
+					</li>
+				</ul>
+			</section>
 
-<section id="unverified">
-  <div class="sec-head">
-    <span class="eyebrow">Not verified yet</span>
-    <h2>What this research could not confirm</h2>
-  </div>
-  <ul class="plain-list small">
-    <li>How fast DeepSeek Flash writes. The wait times above are estimates, and sources disagree.</li>
-    <li>How DeepSeek does on our pages specifically. Nothing was run. One outside test found about 58% of pages from any model, including the top ones, were ready without a second pass, which is why the automatic checks and Fix button matter.</li>
-    <li>Three browser behaviors around locked frames. A free one-hour test page settles them before the design is locked.</li>
-    <li>Leaderboard numbers come from public boards. DeepSeek Flash scores 1,678 on the HTML-only board and 1,656 on the overall web-building board. A separate design board came from a mirror site and is less reliable.</li>
-    <li>Whether a light-thinking page is good enough. The public rank was earned at the hardest setting.</li>
-  </ul>
-</section>
+			<footer class="small muted">
+				<span
+					>Full written report:
+					<code
+						>docs/research/model-artifacts-2026-12-15/reports/Model generated artifacts
+						for BuildOS.md</code
+					></span
+				>
+				<span
+					>Source notes with links (five files):
+					<code>docs/research/model-artifacts-2026-12-15/research_notes/</code></span
+				>
+			</footer>
+		</div>
+		<script>
+			(function () {
+				// ---------- steps ----------
+				var steps = [
+					{
+						t: 'You ask',
+						h: 'You ask in chat, in plain words',
+						b: [
+							'"Make me a status page for this project." "Turn this spreadsheet into a report." "Explain this plan to my client."',
+							'The chat decides whether a page is the right answer. A quick question still gets a normal reply.'
+						]
+					},
+					{
+						t: 'Chat writes a brief',
+						h: 'The chat model writes a short brief, not the page',
+						b: [
+							'The brief says what the page is for, who reads it, and which project data it needs.',
+							'Why: the chat model can only write a limited amount per turn, and long code stuffed inside a tool call is where cheaper models make the most mistakes.'
+						]
+					},
+					{
+						t: 'BuildOS gathers the numbers',
+						h: 'BuildOS collects the data and does the math',
+						b: [
+							"The server pulls the project's tasks, milestones or table rows, with the normal access check. Counts and totals are computed in code.",
+							'The model gets the shape of the data and a small sample. The real numbers skip the model and go straight into the page, so they cannot be mistyped or invented.'
+						]
+					},
+					{
+						t: 'A writer fills the shell',
+						h: 'A separate page writer fills in a shell we own',
+						b: [
+							'The shell already has BuildOS fonts and colors, one pinned chart library, print styles and the data block. The model writes only the content and small scripts.',
+							'It returns the page as plain text between a start and an end marker. A missing end marker tells us the page was cut off.'
+						]
+					},
+					{
+						t: 'Automatic checks',
+						h: 'Checks run before you see anything',
+						b: [
+							'Does the page open? Did it finish? Does any script throw an error? Is it blank? Does it try to load something it should not?',
+							'One automatic repair attempt. Vercel reports that this kind of checking lifts working pages to 90 to 94%.'
+						]
+					},
+					{
+						t: 'It appears, locked',
+						h: 'The page appears in chat inside a locked box',
+						b: [
+							'You get a card with the page and its buttons: Tweak, Share, Download, older versions.',
+							'The page can run its own scripts but cannot touch BuildOS, your login or the internet.'
+						]
+					}
+				];
+				var stepsEl = document.getElementById('steps');
+				var detailEl = document.getElementById('stepDetail');
+				function showStep(i) {
+					Array.prototype.forEach.call(stepsEl.children, function (b, j) {
+						b.setAttribute('aria-selected', j === i ? 'true' : 'false');
+					});
+					var s = steps[i];
+					detailEl.innerHTML = '';
+					var h = document.createElement('h3');
+					h.textContent = i + 1 + '. ' + s.h;
+					detailEl.appendChild(h);
+					s.b.forEach(function (line) {
+						var p = document.createElement('p');
+						p.textContent = line;
+						detailEl.appendChild(p);
+					});
+				}
+				steps.forEach(function (s, i) {
+					var b = document.createElement('button');
+					b.type = 'button';
+					b.className = 'step';
+					b.setAttribute('role', 'tab');
+					var n = document.createElement('span');
+					n.className = 'n';
+					n.textContent = 'STEP ' + (i + 1);
+					var t = document.createElement('span');
+					t.className = 't';
+					t.textContent = s.t;
+					b.appendChild(n);
+					b.appendChild(t);
+					b.addEventListener('click', function () {
+						showStep(i);
+					});
+					stepsEl.appendChild(b);
+				});
+				showStep(0);
 
-<footer class="small muted">
-  <span>Full written report: <code>docs/research/model-artifacts-2026-12-15/reports/Model generated artifacts for BuildOS.md</code></span>
-  <span>Source notes with links (five files): <code>docs/research/model-artifacts-2026-12-15/research_notes/</code></span>
-</footer>
+				// ---------- safety ----------
+				var prots = [
+					{
+						id: 'frame',
+						n: 'Locked frame',
+						d: 'The page runs in a sealed box. Its scripts work, but it cannot reach BuildOS, your cookies or your login, and it cannot open popups or take over the tab.'
+					},
+					{
+						id: 'net',
+						n: 'No internet from inside the page',
+						d: 'No calls to any server, no outside pictures, no form submits. Charts come from one pinned library.'
+					},
+					{
+						id: 'addr',
+						n: 'Shared pages on a separate web address',
+						d: 'A public link opens on a different domain from the app, so a coding mistake on our side cannot expose a login.'
+					},
+					{
+						id: 'data',
+						n: 'Data goes in clean',
+						d: 'BuildOS places the project numbers into the page. No keys or login tokens ever go in, and the app ignores messages from the page except a short known list.'
+					},
+					{
+						id: 'label',
+						n: 'Label, Report button, hidden from search',
+						d: 'Shared pages say they were made by a BuildOS user and can be reported and taken down.'
+					}
+				];
+				var threats = [
+					{
+						n: "Steal the viewer's BuildOS login",
+						f: function (s) {
+							if (!s.frame)
+								return [
+									'open',
+									"With no locked frame the page is part of the app and can read everything. This is what happened to DeepSeek's own chat."
+								];
+							if (!s.data)
+								return [
+									'part',
+									'The frame holds, but the app would trust messages from the page. This is the ChatGPT bug from October 2026.'
+								];
+							if (!s.addr)
+								return [
+									'part',
+									'Safe inside chat. A share link served from the BuildOS address would be one mistake away from exposed.'
+								];
+							return [
+								'safe',
+								'The page has no way to reach the app, in chat or by share link.'
+							];
+						}
+					},
+					{
+						n: 'Quietly send project data to a stranger',
+						f: function (s) {
+							if (!s.frame)
+								return [
+									'open',
+									'The page could read the whole app and send it anywhere.'
+								];
+							if (!s.net)
+								return [
+									'open',
+									'The page holds your project numbers and can post them to any server.'
+								];
+							return [
+								'safe',
+								'Nothing can leave on its own. One small gap remains in every product: a link the viewer chooses to click can carry text in its address.'
+							];
+						}
+					},
+					{
+						n: 'Pose as a sign-in page and collect passwords',
+						f: function (s) {
+							if (!s.net)
+								return [
+									'open',
+									'A fake form could send whatever people type. This is the Lovable and v0 problem.'
+								];
+							if (!s.label)
+								return [
+									'part',
+									'It cannot send what it collects, but nothing tells the viewer a user made it.'
+								];
+							return [
+								'safe',
+								'Nowhere to send anything, and the page is clearly labeled and reportable.'
+							];
+						}
+					},
+					{
+						n: 'Bounce the viewer to a scam site',
+						f: function (s) {
+							if (!s.frame) return ['open', 'The page could redirect the whole tab.'];
+							return ['safe', 'The frame blocks popups and tab takeovers.'];
+						}
+					},
+					{
+						n: 'Hidden text in a document tricks the model into writing a bad page',
+						f: function (s) {
+							if (!s.frame || !s.net)
+								return [
+									'open',
+									'Whatever the tricked model writes would run with real reach.'
+								];
+							return [
+								'safe',
+								'We assume this will happen. The box holds whatever the model writes.'
+							];
+						}
+					},
+					{
+						n: 'Freeze the tab or drain the battery',
+						f: function () {
+							return [
+								'part',
+								'Annoying, never dangerous. Closing the page ends it, and a daily page limit keeps cost bounded.'
+							];
+						}
+					}
+				];
+				var state = {};
+				var protsEl = document.getElementById('prots');
+				var threatsEl = document.getElementById('threats');
+				var labels = { safe: 'Blocked', part: 'Partly', open: 'Exposed' };
+				function renderThreats() {
+					threatsEl.innerHTML = '';
+					threats.forEach(function (t) {
+						var r = t.f(state);
+						var row = document.createElement('div');
+						row.className = 'threat';
+						var n = document.createElement('span');
+						n.className = 'tn';
+						n.textContent = t.n;
+						var c = document.createElement('span');
+						c.className = 'chip ' + r[0];
+						c.textContent = labels[r[0]];
+						var w = document.createElement('span');
+						w.className = 'why small muted';
+						w.textContent = r[1];
+						row.appendChild(n);
+						row.appendChild(c);
+						row.appendChild(w);
+						threatsEl.appendChild(row);
+					});
+				}
+				prots.forEach(function (p) {
+					state[p.id] = true;
+					var lab = document.createElement('label');
+					lab.className = 'prot';
+					lab.setAttribute('for', 'prot-' + p.id);
+					var cb = document.createElement('input');
+					cb.type = 'checkbox';
+					cb.checked = true;
+					cb.id = 'prot-' + p.id;
+					cb.addEventListener('change', function () {
+						state[p.id] = cb.checked;
+						renderThreats();
+					});
+					var txt = document.createElement('span');
+					var n = document.createElement('span');
+					n.className = 'pn';
+					n.textContent = p.n;
+					var d = document.createElement('span');
+					d.className = 'small muted';
+					d.style.display = 'block';
+					d.textContent = p.d;
+					txt.appendChild(n);
+					txt.appendChild(d);
+					lab.appendChild(cb);
+					lab.appendChild(txt);
+					protsEl.appendChild(lab);
+				});
+				renderThreats();
 
-</div>
-<script>
-(function () {
-  // ---------- steps ----------
-  var steps = [
-    { t: "You ask", h: "You ask in chat, in plain words",
-      b: ["\"Make me a status page for this project.\" \"Turn this spreadsheet into a report.\" \"Explain this plan to my client.\"",
-          "The chat decides whether a page is the right answer. A quick question still gets a normal reply."] },
-    { t: "Chat writes a brief", h: "The chat model writes a short brief, not the page",
-      b: ["The brief says what the page is for, who reads it, and which project data it needs.",
-          "Why: the chat model can only write a limited amount per turn, and long code stuffed inside a tool call is where cheaper models make the most mistakes."] },
-    { t: "BuildOS gathers the numbers", h: "BuildOS collects the data and does the math",
-      b: ["The server pulls the project's tasks, milestones or table rows, with the normal access check. Counts and totals are computed in code.",
-          "The model gets the shape of the data and a small sample. The real numbers skip the model and go straight into the page, so they cannot be mistyped or invented."] },
-    { t: "A writer fills the shell", h: "A separate page writer fills in a shell we own",
-      b: ["The shell already has BuildOS fonts and colors, one pinned chart library, print styles and the data block. The model writes only the content and small scripts.",
-          "It returns the page as plain text between a start and an end marker. A missing end marker tells us the page was cut off."] },
-    { t: "Automatic checks", h: "Checks run before you see anything",
-      b: ["Does the page open? Did it finish? Does any script throw an error? Is it blank? Does it try to load something it should not?",
-          "One automatic repair attempt. Vercel reports that this kind of checking lifts working pages to 90 to 94%."] },
-    { t: "It appears, locked", h: "The page appears in chat inside a locked box",
-      b: ["You get a card with the page and its buttons: Tweak, Share, Download, older versions.",
-          "The page can run its own scripts but cannot touch BuildOS, your login or the internet."] }
-  ];
-  var stepsEl = document.getElementById("steps");
-  var detailEl = document.getElementById("stepDetail");
-  function showStep(i) {
-    Array.prototype.forEach.call(stepsEl.children, function (b, j) {
-      b.setAttribute("aria-selected", j === i ? "true" : "false");
-    });
-    var s = steps[i];
-    detailEl.innerHTML = "";
-    var h = document.createElement("h3"); h.textContent = (i + 1) + ". " + s.h; detailEl.appendChild(h);
-    s.b.forEach(function (line) { var p = document.createElement("p"); p.textContent = line; detailEl.appendChild(p); });
-  }
-  steps.forEach(function (s, i) {
-    var b = document.createElement("button");
-    b.type = "button"; b.className = "step"; b.setAttribute("role", "tab");
-    var n = document.createElement("span"); n.className = "n"; n.textContent = "STEP " + (i + 1);
-    var t = document.createElement("span"); t.className = "t"; t.textContent = s.t;
-    b.appendChild(n); b.appendChild(t);
-    b.addEventListener("click", function () { showStep(i); });
-    stepsEl.appendChild(b);
-  });
-  showStep(0);
-
-  // ---------- safety ----------
-  var prots = [
-    { id: "frame", n: "Locked frame", d: "The page runs in a sealed box. Its scripts work, but it cannot reach BuildOS, your cookies or your login, and it cannot open popups or take over the tab." },
-    { id: "net", n: "No internet from inside the page", d: "No calls to any server, no outside pictures, no form submits. Charts come from one pinned library." },
-    { id: "addr", n: "Shared pages on a separate web address", d: "A public link opens on a different domain from the app, so a coding mistake on our side cannot expose a login." },
-    { id: "data", n: "Data goes in clean", d: "BuildOS places the project numbers into the page. No keys or login tokens ever go in, and the app ignores messages from the page except a short known list." },
-    { id: "label", n: "Label, Report button, hidden from search", d: "Shared pages say they were made by a BuildOS user and can be reported and taken down." }
-  ];
-  var threats = [
-    { n: "Steal the viewer's BuildOS login", f: function (s) {
-        if (!s.frame) return ["open", "With no locked frame the page is part of the app and can read everything. This is what happened to DeepSeek's own chat."];
-        if (!s.data) return ["part", "The frame holds, but the app would trust messages from the page. This is the ChatGPT bug from October 2026."];
-        if (!s.addr) return ["part", "Safe inside chat. A share link served from the BuildOS address would be one mistake away from exposed."];
-        return ["safe", "The page has no way to reach the app, in chat or by share link."]; } },
-    { n: "Quietly send project data to a stranger", f: function (s) {
-        if (!s.frame) return ["open", "The page could read the whole app and send it anywhere."];
-        if (!s.net) return ["open", "The page holds your project numbers and can post them to any server."];
-        return ["safe", "Nothing can leave on its own. One small gap remains in every product: a link the viewer chooses to click can carry text in its address."]; } },
-    { n: "Pose as a sign-in page and collect passwords", f: function (s) {
-        if (!s.net) return ["open", "A fake form could send whatever people type. This is the Lovable and v0 problem."];
-        if (!s.label) return ["part", "It cannot send what it collects, but nothing tells the viewer a user made it."];
-        return ["safe", "Nowhere to send anything, and the page is clearly labeled and reportable."]; } },
-    { n: "Bounce the viewer to a scam site", f: function (s) {
-        if (!s.frame) return ["open", "The page could redirect the whole tab."];
-        return ["safe", "The frame blocks popups and tab takeovers."]; } },
-    { n: "Hidden text in a document tricks the model into writing a bad page", f: function (s) {
-        if (!s.frame || !s.net) return ["open", "Whatever the tricked model writes would run with real reach."];
-        return ["safe", "We assume this will happen. The box holds whatever the model writes."]; } },
-    { n: "Freeze the tab or drain the battery", f: function () {
-        return ["part", "Annoying, never dangerous. Closing the page ends it, and a daily page limit keeps cost bounded."]; } }
-  ];
-  var state = {};
-  var protsEl = document.getElementById("prots");
-  var threatsEl = document.getElementById("threats");
-  var labels = { safe: "Blocked", part: "Partly", open: "Exposed" };
-  function renderThreats() {
-    threatsEl.innerHTML = "";
-    threats.forEach(function (t) {
-      var r = t.f(state);
-      var row = document.createElement("div"); row.className = "threat";
-      var n = document.createElement("span"); n.className = "tn"; n.textContent = t.n;
-      var c = document.createElement("span"); c.className = "chip " + r[0]; c.textContent = labels[r[0]];
-      var w = document.createElement("span"); w.className = "why small muted"; w.textContent = r[1];
-      row.appendChild(n); row.appendChild(c); row.appendChild(w);
-      threatsEl.appendChild(row);
-    });
-  }
-  prots.forEach(function (p) {
-    state[p.id] = true;
-    var lab = document.createElement("label"); lab.className = "prot"; lab.setAttribute("for", "prot-" + p.id);
-    var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true; cb.id = "prot-" + p.id;
-    cb.addEventListener("change", function () { state[p.id] = cb.checked; renderThreats(); });
-    var txt = document.createElement("span");
-    var n = document.createElement("span"); n.className = "pn"; n.textContent = p.n;
-    var d = document.createElement("span"); d.className = "small muted"; d.style.display = "block"; d.textContent = p.d;
-    txt.appendChild(n); txt.appendChild(d);
-    lab.appendChild(cb); lab.appendChild(txt);
-    protsEl.appendChild(lab);
-  });
-  renderThreats();
-
-  // ---------- switches ----------
-  var sw = [
-    ["Pages (master switch)", "Turns the whole feature off instantly, no redeploy.", 1],
-    ["Who gets it", "You first, then chosen people, then everyone.", 1],
-    ["Daily page limit per person", "Caps cost and abuse.", 1],
-    ["Which model writes pages", "Swap the page writer without touching the chat model.", 1],
-    ["How hard the writer thinks", "Better pages against cost and wait time. Not yet confirmed that OpenRouter lets us set this for DeepSeek.", 1],
-    ["Scripts inside pages", "Off means pages still work, just without interactivity.", 1],
-    ["Charts", "The one pinned chart library.", 1],
-    ["Real project data in pages", "BuildOS fills in the numbers.", 1],
-    ["Tweak by talking", "Ask for changes in chat.", 1],
-    ["Version history and restore", "Every change is saved.", 1],
-    ["Fix button", "Sends a page's error back to the model.", 1],
-    ["Download as a file", "One .html file.", 1],
-    ["Print to PDF", "Uses the browser's print dialog.", 1],
-    ["Share with invited people", "People you invite sign in to view. No new web address needed.", 1],
-    ["Public share link", "Anyone with the link can view, on the separate web address. Your call number 2.", 2],
-    ["Refresh with latest data", "Update a page's numbers without the model.", 2],
-    ["Click a section to point at it", "Then say what to change.", 2],
-    ["Slideshow", "Slide outline shown in our deck template.", 2],
-    ["PowerPoint", "Real, editable slides from the same outline.", 2],
-    ["One-click PDF", "Needs a browser on the worker.", 2],
-    ["Starter templates", "Status, weekly review, timeline, client update.", 2],
-    ["Pages built from our parts", "No model-written scripts, works in the phone app.", 2],
-    ["Send results back into BuildOS", "Turn a plan or sorted board into tasks.", 2]
-  ];
-  var grid = document.getElementById("switchGrid");
-  var blurb = document.getElementById("modeBlurb");
-  var leanBtn = document.getElementById("modeLean");
-  var ambBtn = document.getElementById("modeAmb");
-  function renderSwitches(mode) {
-    grid.innerHTML = "";
-    var onCount = 0;
-    sw.forEach(function (s) {
-      var on = s[2] <= mode; if (on) onCount++;
-      var el = document.createElement("div"); el.className = "sw" + (on ? " on" : "");
-      var k = document.createElement("span"); k.className = "knob"; k.setAttribute("aria-hidden", "true");
-      var body = document.createElement("div");
-      var n = document.createElement("div"); n.className = "sn"; n.textContent = s[0];
-      var d = document.createElement("div"); d.className = "small muted"; d.textContent = s[1];
-      var st = document.createElement("div"); st.className = "state"; st.textContent = on ? "On at launch" : "Built later, off";
-      body.appendChild(n); body.appendChild(d); body.appendChild(st);
-      el.appendChild(k); el.appendChild(body);
-      grid.appendChild(el);
-    });
-    leanBtn.setAttribute("aria-pressed", mode === 1 ? "true" : "false");
-    ambBtn.setAttribute("aria-pressed", mode === 2 ? "true" : "false");
-    blurb.textContent = mode === 1
-      ? onCount + " of " + sw.length + " on at launch. Pages in chat, on real project data, that you can tweak, download, print and share with people you invite."
-      : onCount + " of " + sw.length + " on at launch. Adds public links, slides, PowerPoint, templates, pages built from our own parts, and sending results back into BuildOS.";
-  }
-  leanBtn.addEventListener("click", function () { renderSwitches(1); });
-  ambBtn.addEventListener("click", function () { renderSwitches(2); });
-  renderSwitches(1);
-})();
-</script>
-</body>
+				// ---------- switches ----------
+				var sw = [
+					[
+						'Pages (master switch)',
+						'Turns the whole feature off instantly, no redeploy.',
+						1
+					],
+					['Who gets it', 'You first, then chosen people, then everyone.', 1],
+					['Daily page limit per person', 'Caps cost and abuse.', 1],
+					[
+						'Which model writes pages',
+						'Swap the page writer without touching the chat model.',
+						1
+					],
+					[
+						'How hard the writer thinks',
+						'Better pages against cost and wait time. Not yet confirmed that OpenRouter lets us set this for DeepSeek.',
+						1
+					],
+					[
+						'Scripts inside pages',
+						'Off means pages still work, just without interactivity.',
+						1
+					],
+					['Charts', 'The one pinned chart library.', 1],
+					['Real project data in pages', 'BuildOS fills in the numbers.', 1],
+					['Tweak by talking', 'Ask for changes in chat.', 1],
+					['Version history and restore', 'Every change is saved.', 1],
+					['Fix button', "Sends a page's error back to the model.", 1],
+					['Download as a file', 'One .html file.', 1],
+					['Print to PDF', "Uses the browser's print dialog.", 1],
+					[
+						'Share with invited people',
+						'People you invite sign in to view. No new web address needed.',
+						1
+					],
+					[
+						'Public share link',
+						'Anyone with the link can view, on the separate web address. Your call number 2.',
+						2
+					],
+					['Refresh with latest data', "Update a page's numbers without the model.", 2],
+					['Click a section to point at it', 'Then say what to change.', 2],
+					['Slideshow', 'Slide outline shown in our deck template.', 2],
+					['PowerPoint', 'Real, editable slides from the same outline.', 2],
+					['One-click PDF', 'Needs a browser on the worker.', 2],
+					['Starter templates', 'Status, weekly review, timeline, client update.', 2],
+					[
+						'Pages built from our parts',
+						'No model-written scripts, works in the phone app.',
+						2
+					],
+					['Send results back into BuildOS', 'Turn a plan or sorted board into tasks.', 2]
+				];
+				var grid = document.getElementById('switchGrid');
+				var blurb = document.getElementById('modeBlurb');
+				var leanBtn = document.getElementById('modeLean');
+				var ambBtn = document.getElementById('modeAmb');
+				function renderSwitches(mode) {
+					grid.innerHTML = '';
+					var onCount = 0;
+					sw.forEach(function (s) {
+						var on = s[2] <= mode;
+						if (on) onCount++;
+						var el = document.createElement('div');
+						el.className = 'sw' + (on ? ' on' : '');
+						var k = document.createElement('span');
+						k.className = 'knob';
+						k.setAttribute('aria-hidden', 'true');
+						var body = document.createElement('div');
+						var n = document.createElement('div');
+						n.className = 'sn';
+						n.textContent = s[0];
+						var d = document.createElement('div');
+						d.className = 'small muted';
+						d.textContent = s[1];
+						var st = document.createElement('div');
+						st.className = 'state';
+						st.textContent = on ? 'On at launch' : 'Built later, off';
+						body.appendChild(n);
+						body.appendChild(d);
+						body.appendChild(st);
+						el.appendChild(k);
+						el.appendChild(body);
+						grid.appendChild(el);
+					});
+					leanBtn.setAttribute('aria-pressed', mode === 1 ? 'true' : 'false');
+					ambBtn.setAttribute('aria-pressed', mode === 2 ? 'true' : 'false');
+					blurb.textContent =
+						mode === 1
+							? onCount +
+								' of ' +
+								sw.length +
+								' on at launch. Pages in chat, on real project data, that you can tweak, download, print and share with people you invite.'
+							: onCount +
+								' of ' +
+								sw.length +
+								' on at launch. Adds public links, slides, PowerPoint, templates, pages built from our own parts, and sending results back into BuildOS.';
+				}
+				leanBtn.addEventListener('click', function () {
+					renderSwitches(1);
+				});
+				ambBtn.addEventListener('click', function () {
+					renderSwitches(2);
+				});
+				renderSwitches(1);
+			})();
+		</script>
+	</body>
 </html>

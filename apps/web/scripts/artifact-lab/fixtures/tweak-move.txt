@@ -1,0 +1,19 @@
+<<<<<<< SEARCH
+<section id="late" data-kind="list">
+	<h2>Overdue</h2>
+	<div id="lateList" class="card"></div>
+</section>
+
+=======
+>>>>>>> REPLACE
+<<<<<<< SEARCH
+<section id="numbers" data-kind="stats">
+=======
+<section id="late" data-kind="list">
+	<h2>Needs attention</h2>
+	<div id="lateList" class="card"></div>
+</section>
+
+<section id="numbers" data-kind="stats">
+>>>>>>> REPLACE
+END_OF_PAGE
