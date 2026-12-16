@@ -4,8 +4,9 @@
 // running web server, the database it points at, the test accounts signed in as themselves,
 // and a real browser. Free: no model calls. The page on the card is written by this script
 // (a sample page from the artifact lab), so it checks everything that happens AFTER the page
-// writer: the card in the chat, the lock around the page, Save, versions, the full-size
-// page, Undo, and who is allowed to do what.
+// writer: the card in the chat, the lock around the page, Save, the saved artifact in a
+// window over the chat, the project's Artifacts shelf, versions, the full-size page, Undo,
+// and who is allowed to do what.
 //
 //   node apps/web/scripts/artifact-card-e2e.mjs [--base http://localhost:5173] [--keep]
 //        [--shots <dir>] [--body <file> --data <file>]
@@ -363,7 +364,7 @@ try {
 		(await card.getByRole('button', { name: 'Save to project' }).isVisible()) &&
 			(await card.getByRole('button', { name: 'Discard' }).isVisible()) &&
 			// The small label is shown in capitals.
-			(await card.innerText()).toLowerCase().includes('draft page')
+			(await card.innerText()).toLowerCase().includes('draft artifact')
 	);
 	check(
 		'nothing is in the project yet',
@@ -427,6 +428,34 @@ try {
 		JSON.stringify(versions[0]?.data) === DATA_JSON
 	);
 	await shot(card, 'card-saved-desktop.png');
+
+	// Open on the saved card shows it in a window over the chat; closing it leaves the chat
+	// exactly where it was.
+	const addressBefore = page.url();
+	await card.getByTestId('artifact-card-open').click();
+	const chatWindow = page.getByTestId('artifact-window');
+	await chatWindow.waitFor({ timeout: 30000 });
+	await chatWindow
+		.locator('[data-testid="artifact-frame"][data-status="ready"]')
+		.waitFor({ timeout: 30000 });
+	check(
+		'Open on the saved card shows the saved artifact in a window over the chat',
+		(await chatWindow.getByTestId('artifact-version-line').innerText()).includes(
+			'Version 1 of 1'
+		) && page.url() === addressBefore,
+		page.url()
+	);
+	check(
+		'the window offers its own page, in a new tab',
+		(await chatWindow.getByTestId('artifact-open-page').getAttribute('target')) === '_blank'
+	);
+	await shot(page, 'card-open-window.png');
+	await page.keyboard.press('Escape');
+	await chatWindow.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+	check(
+		'closing the window puts you back in the chat',
+		(await page.getByTestId('artifact-window').count()) === 0 && (await card.isVisible())
+	);
 	const again = await click(owner, first, { choice: 'apply' });
 	check(
 		'a second click saves nothing twice',
@@ -500,7 +529,9 @@ try {
 		(await pageText(page2, '#e2e-change')).includes('Changed in chat.')
 	);
 	await shot(page2, 'artifact-page-desktop.png');
-	await page2.locator('[data-testid="artifact-versions"] a', { hasText: 'Version 1' }).click();
+	await page2
+		.locator('[data-testid="artifact-versions"] button', { hasText: 'Version 1' })
+		.click();
 	await page2.locator('[data-testid="artifact-old-version"]').waitFor({ timeout: 20000 });
 	await page2
 		.locator('[data-testid="artifact-frame"][data-status="ready"]')
@@ -529,6 +560,54 @@ try {
 			versions[2].body.includes('third'),
 		versions.map((v) => v.number)
 	);
+
+	// ---- 5b. The project's Knowledge base lists it and opens it in a window ----------------
+	// A fresh tab: the dev build is heavy and a long-lived tab can crash (AGENT_GOTCHAS).
+	const projectPage = await context.newPage();
+	projectPage.on('pageerror', (error) => consoleErrors.push(String(error.message).slice(0, 200)));
+	await projectPage.goto(`${base}/?open=project:${project.id}`, {
+		waitUntil: 'domcontentloaded',
+		timeout: 90000
+	});
+	const docsTab = projectPage.locator('#workspace-tab-docs');
+	await docsTab.waitFor({ timeout: 60000 });
+	const shelfItem = projectPage.getByTestId('artifact-shelf-item').first();
+	for (let attempt = 0; attempt < 15; attempt++) {
+		await docsTab.click({ timeout: 10000 }).catch(() => {});
+		if (await shelfItem.isVisible().catch(() => false)) break;
+		await projectPage.waitForTimeout(2000);
+	}
+	const shelfText = await shelfItem.innerText().catch(() => '');
+	check(
+		'the Knowledge base lists the artifact with its current version',
+		shelfText.includes(TITLE) && shelfText.includes('Version 4'),
+		shelfText
+	);
+	await shot(projectPage, 'project-artifacts-shelf.png');
+	await shelfItem.click();
+	const projectWindow = projectPage.getByTestId('artifact-window');
+	await projectWindow
+		.locator('[data-testid="artifact-frame"][data-status="ready"]')
+		.waitFor({ timeout: 30000 });
+	check(
+		'it opens in a window over the project',
+		(await projectWindow.getByTestId('artifact-version-line').innerText()).includes(
+			'Version 4 of 4'
+		)
+	);
+	await projectWindow
+		.locator('[data-testid="artifact-versions"] button', { hasText: 'Version 2' })
+		.click();
+	await projectWindow.getByTestId('artifact-old-version').waitFor({ timeout: 20000 });
+	check(
+		'an older version opens in the same window',
+		(await projectWindow.getByTestId('artifact-version-line').innerText()).includes(
+			'Version 2 of 4'
+		)
+	);
+	await shot(projectPage, 'project-artifact-window.png');
+	await projectPage.keyboard.press('Escape');
+	await projectPage.close();
 
 	// ---- 6. Undo ------------------------------------------------------------------------
 	const lateUndo = await undo(owner, third);
@@ -603,6 +682,13 @@ try {
 	check("someone else's card cannot be clicked", elses.status === 404, elses);
 
 	// ---- 8. Remove from the project, and put back ---------------------------------------
+	await page2.goto(`${base}/artifacts/${artifactId}`, {
+		waitUntil: 'domcontentloaded',
+		timeout: 90000
+	});
+	await page2
+		.locator('[data-testid="artifact-frame"][data-status="ready"]')
+		.waitFor({ timeout: 30000 });
 	await page2.locator('[data-testid="artifact-remove"]').click();
 	await page2.getByRole('button', { name: 'Remove', exact: true }).click();
 	await page2.locator('[data-testid="artifact-removed"]').waitFor({ timeout: 20000 });

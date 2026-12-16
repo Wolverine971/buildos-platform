@@ -202,7 +202,8 @@ describe('composeFastChatHistory', () => {
 			strategy: 'compressed_history',
 			rawHistoryCount: 6,
 			tailMessagesKept: 2,
-			continuityHintUsed: true
+			continuityHintUsed: true,
+			savedTextsShownWhole: 0
 		});
 	});
 

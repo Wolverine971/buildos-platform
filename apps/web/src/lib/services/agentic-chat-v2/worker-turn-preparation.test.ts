@@ -4244,7 +4244,7 @@ describe('saved texts in worker admission', () => {
 		expect(none.situation).not.toHaveProperty('longMessageSaved');
 	});
 
-	it('mounts the read tool and carries the card for a chat with a saved text', async () => {
+	it('mounts the read tool and shows a small saved text whole once it leaves view', async () => {
 		const on = await admit({ rows: [savedRow()] });
 		expect(on.loadChatSavedTexts).toHaveBeenCalledOnce();
 		expect(on.loadChatSavedTexts).toHaveBeenCalledWith(
@@ -4254,13 +4254,26 @@ describe('saved texts in worker admission', () => {
 		const note = on.history[0]!;
 		expect(note.role).toBe('system');
 		expect(note.sourceMessageId).toBeNull();
+		// The no-wait step: the paste rides the memory note whole, taken from the loaded window.
+		expect(note.content).toContain('Saved in this chat, shown in full below.');
+		expect(note.content).toContain(`<saved_text ref="S1">\n${pasteBody}\n</saved_text>`);
 		expect(note.content).toContain('S1 | pasted text');
-		expect(note.content).toContain('Label: "Field notes for episode 3"');
+		expect(note.content).not.toContain('Read: read_saved_text');
+		// The message itself is not repeated as a history message.
 		expect(on.history.some((m) => m.content === pasteBody)).toBe(false);
 		// The row exists, so nothing is healed.
 		expect(on.saveChatSavedText).not.toHaveBeenCalled();
 		// A short question gets no paste-turn line.
 		expect(on.situation).not.toHaveProperty('longMessageSaved');
+	});
+
+	it('keeps the card for a saved text too long to ride whole', async () => {
+		const on = await admit({ rows: [{ ...savedRow(), char_count: 9_000 }] });
+		const note = on.history[0]!.content;
+		expect(note).toContain('S1 | pasted text | 9,000 characters');
+		expect(note).toContain('Label: "Field notes for episode 3"');
+		expect(note).not.toContain('<saved_text ref="S1">');
+		expect(on.history.some((m) => m.content === pasteBody)).toBe(false);
 	});
 
 	it('queues a label again for a row still pending three minutes after its save', async () => {

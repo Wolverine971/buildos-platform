@@ -12,8 +12,10 @@
 //
 // Passes when:
 //   - both tables are right, cell by cell (`recallProblems`, as case 1);
-//   - the file recall turn calls `read_saved_text` at least once, and so does
-//     the notes recall turn;
+//   - the file recall turn calls `read_saved_text` at least once (the ledger is
+//     too long to ride whole), and on the notes recall turn the notes reached the
+//     model from the chat itself: read back, or shown whole in the turn's history
+//     (the no-wait step rides a small saved text whole);
 //   - by the file recall turn, the chat has a saved text (`chat_saved_texts`)
 //     kept as an attached file with the ledger's file name, not as pasted text.
 //     This and the two read checks are kept in `seed.notes` and reported on the
@@ -39,7 +41,11 @@ import {
 import { assertWriterTurnBasics } from './guards';
 import { citedJudgeSpec } from './rubrics';
 import { buildSavedTextRecallChecklist } from './rubrics-saved-text';
-import { collectedRouteProblems, recordRouteProblems } from './route-notes';
+import {
+	collectedRouteProblems,
+	recordRouteProblems,
+	savedTextReachedModelProblem
+} from './route-notes';
 
 /** Four short asks that need neither the notes nor the ledger. */
 export const CASE_16_FOLLOW_UPS: ReadonlyArray<{ label: string; message: string }> = [
@@ -158,7 +164,13 @@ function recallTurn(options: {
 		assert: async (turn, ctx, seed) => {
 			assertTurnSucceeded(turn);
 			// Route problems wait for the last turn, so the notes recall is still measured.
-			const route = toolRouteProblems(turn, { required: [READ_SAVED_TEXT] });
+			const route = options.attachedFileName
+				? toolRouteProblems(turn, { required: [READ_SAVED_TEXT] })
+				: [];
+			if (!options.attachedFileName) {
+				const reached = await savedTextReachedModelProblem(ctx, turn, 1, 'the pasted notes');
+				if (reached) route.push(reached);
+			}
 			if (options.attachedFileName) {
 				const rowProblem = await readAttachedFileRowProblem(
 					ctx,

@@ -1,7 +1,8 @@
 // apps/web/src/lib/server/artifacts/artifact.service.ts
 //
 // Reading and changing saved artifacts (interactive pages kept in a project) for the
-// full-size page (/artifacts/[id]). Everything runs as the signed-in person: row security
+// full-size page (/artifacts/[id]), the window over the chat or the project, and a project's
+// Artifacts shelf. Everything runs as the signed-in person: row security
 // decides what they can read, and the onto_artifact_* functions decide what they can change
 // (migration 20261216120000_onto_artifacts).
 //
@@ -9,45 +10,43 @@
 // rendered into a BuildOS page.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@buildos/shared-types';
+import type {
+	ArtifactListItem,
+	ArtifactVersionSummary,
+	ArtifactView
+} from '$lib/components/artifacts/artifact-view';
 
 type Client = SupabaseClient<Database>;
 
-export type ArtifactVersionSummary = {
-	number: number;
-	title: string;
-	/** What was asked for: the brief of a new page, or the change. */
-	request: string | null;
-	change_source: 'chat' | 'restore';
-	restore_of_version: number | null;
-	created_at: string;
-};
-
-export type ArtifactView = {
-	id: string;
-	title: string;
-	origin: 'internal' | 'external';
-	head_version: number;
-	project: { id: string; name: string };
-	/** The person may save, restore and remove (edit access to the project). */
-	can_edit: boolean;
-	/** Newest first. */
-	versions: ArtifactVersionSummary[];
-	/** The version on screen. */
-	shown: {
-		number: number;
-		title: string;
-		body: string;
-		data_json: string;
-		data_source: 'project' | 'none';
-		created_at: string;
-	};
-};
+export type { ArtifactListItem, ArtifactVersionSummary, ArtifactView };
 
 export type ArtifactActionResult =
 	| { ok: true; version?: number }
 	| { ok: false; status: 403 | 404 | 500; message: string };
 
 const VERSION_LIST_LIMIT = 200;
+const SHELF_LIMIT = 100;
+
+/** A project's artifacts, most recently changed first. Removed ones are hidden by row security. */
+export async function listProjectArtifacts(
+	client: Client,
+	projectId: string
+): Promise<ArtifactListItem[]> {
+	const { data, error } = await client
+		.from('onto_artifacts')
+		.select('id, title, head_version, updated_at')
+		.eq('project_id', projectId)
+		.is('deleted_at', null)
+		.order('updated_at', { ascending: false })
+		.limit(SHELF_LIMIT);
+	if (error) throw new Error(`Could not load the artifacts: ${error.message}`);
+	return (data ?? []).map((row) => ({
+		id: row.id,
+		title: row.title,
+		head_version: row.head_version,
+		updated_at: row.updated_at
+	}));
+}
 
 /**
  * The artifact, its version list and one version's page. null when it is not there or the
@@ -134,7 +133,7 @@ function refused(status: string | undefined, what: string): ArtifactActionResult
 			message: `${what} needs edit access to this project. Nothing changed.`
 		};
 	if (status === 'not_found')
-		return { ok: false, status: 404, message: 'That page or version is no longer there.' };
+		return { ok: false, status: 404, message: 'That artifact or version is no longer there.' };
 	return { ok: false, status: 500, message: 'That didn’t work. Nothing changed.' };
 }
 
@@ -165,8 +164,8 @@ export async function setArtifactDeleted(
 		p_artifact_id: artifactId,
 		p_deleted: deleted
 	});
-	if (error) return refused(undefined, 'Removing a page');
+	if (error) return refused(undefined, 'Removing an artifact');
 	const result = (data ?? {}) as RpcResult;
 	if (result.status === 'deleted' || result.status === 'restored') return { ok: true };
-	return refused(result.status, 'Removing a page');
+	return refused(result.status, 'Removing an artifact');
 }

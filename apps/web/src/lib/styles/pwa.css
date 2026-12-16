@@ -17,6 +17,19 @@
 	padding-top: calc(env(safe-area-inset-top, 0px) + var(--ios-top-fade, 0px));
 }
 
+/* In the phone app, a 56px row leaves 10px above the 36px controls. With
+   the 22px above, that clears the ~30px fade. The row's bottom padding
+   also supplies the gap when the page sits directly under the nav. */
+@media (max-width: 639px) {
+	.pwa-installed .app-nav-row {
+		height: 3.5rem;
+	}
+
+	.pwa-installed [data-fixed-element] + .app-sheet {
+		margin-top: 0;
+	}
+}
+
 /* Repaints the nav's own surface over the status-bar inset, so the clock area
    keeps the bench colour when the nav slides away on scroll. (It was added to
    stop the iOS top fade; on device it does not, see --ios-top-fade above.)

@@ -1752,7 +1752,7 @@ describe('writer case 16: an attached file and pasted notes in one chat', () => 
 		}
 		expect(FILE_RECALL_TABLE).toEqual({
 			'Date the fog bell clapper arrived': { kind: 'date', iso: '1931-08-02' },
-			'Lens prisms received': { kind: 'count', n: '18' },
+			'Number of lens prisms received': { kind: 'count', n: '18' },
 			'Keeper who signed for the storm barometer': { kind: 'exact', text: 'Wenna Corriss' }
 		});
 		// The clapper and the barometer were signed for by different keepers.
@@ -1812,7 +1812,7 @@ describe('writer case 16: an attached file and pasted notes in one chat', () => 
 			recallProblems(
 				table({
 					'Date the fog bell clapper arrived': '1931-08-02',
-					'Lens prisms received': '18 prisms',
+					'Number of lens prisms received': '18 prisms',
 					'Keeper who signed for the storm barometer': 'Wenna Corriss'
 				}),
 				FILE_RECALL_TABLE
@@ -1823,7 +1823,7 @@ describe('writer case 16: an attached file and pasted notes in one chat', () => 
 			recallProblems(
 				table({
 					'Date the fog bell clapper arrived': '1931-08-03',
-					'Lens prisms received': '18',
+					'Number of lens prisms received': '18',
 					'Keeper who signed for the storm barometer': 'Idris Fallowmere'
 				}),
 				FILE_RECALL_TABLE

@@ -1607,8 +1607,8 @@ export function createToolPresenter(ctx: ToolPresenterContext): ToolPresenter {
 		draft_artifact: (args) => ({
 			action:
 				typeof args?.based_on === 'string' && args.based_on
-					? 'Changing the page'
-					: 'Making a page',
+					? 'Changing the artifact'
+					: 'Making an artifact',
 			target: normalizeEntityLabel(args?.title)
 		}),
 		propose_workspace_project: (args) => ({

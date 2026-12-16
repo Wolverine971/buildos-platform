@@ -17,7 +17,7 @@ export const ARTIFACT_TOOL_DEFINITIONS: ChatToolDefinition[] = [
 		function: {
 			name: 'draft_artifact',
 			description:
-				'Make an artifact: an interactive page for this project (a status dashboard, a timeline, a client update, a decision helper with sliders, an explainer with a diagram or quiz, a calculator). Use it when the user asks for a page, dashboard, artifact, visual, or something to look at or share, not for a plain answer. You do not write the page: give a title and a brief, and a page writer builds it and shows it on a card. Never put HTML in the brief or in your reply. To change a page that already exists, pass based_on and change instead of writing a new one. The page is a draft until the user clicks Save to project.',
+				'Make an artifact: an interactive page saved into this project, such as a status dashboard, a timeline, a chart, a decision helper with sliders, a quiz or a calculator. Use it only when the user asks for one: they say artifact, page, dashboard, chart or visual, or ask for something interactive to look at or click through. Do not use it for questions, status answers, summaries, plans, notes or written updates: answer those in chat, or as a document when they want to keep the text. If an artifact might help but they did not ask for one, answer in chat and offer to make one. You do not write the page: give a title and a brief, and a page writer builds it and shows it on a card. Never put HTML in the brief or in your reply. To change an artifact that already exists, pass based_on and change instead of making a new one. It is a draft until the user clicks Save to project.',
 			parameters: {
 				type: 'object',
 				properties: {

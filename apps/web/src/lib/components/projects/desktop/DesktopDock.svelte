@@ -53,7 +53,8 @@
 		};
 		publish();
 		const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
-		observer?.observe(node);
+		// A change to the home indicator inset can resize only the padding.
+		observer?.observe(node, { box: 'border-box' });
 		window.addEventListener('resize', publish);
 		return () => {
 			observer?.disconnect();
@@ -423,6 +424,15 @@
 			box-shadow: var(--shadow-ink-strong);
 			scroll-snap-type: x proximity;
 			scroll-padding-inline: 8px;
+		}
+		/* The home indicator inset already provides the dock's bottom gap.
+		   Keep room for two lines of text and the full project icons. */
+		:global(.pwa-installed) .dock {
+			padding-block: 4px max(4px, env(safe-area-inset-bottom, 0px));
+		}
+		:global(.pwa-installed) .dock-item {
+			padding-block: 4px;
+			gap: 2px;
 		}
 		.cell,
 		.slot {

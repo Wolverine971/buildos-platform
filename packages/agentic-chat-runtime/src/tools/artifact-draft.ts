@@ -487,7 +487,7 @@ export async function draftArtifact(
 		sessionId: proposal.sessionId,
 		proposedAt: writtenAt,
 		payload,
-		message: `The page “${title}” is ready on a card (${sections.length} sections) and the user can see it now. It is a draft: ${
+		message: `The artifact “${title}” is ready on a card (${sections.length} sections) and the user can see it now. It is a draft: ${
 			revision
 				? `saving it makes version ${(base!.version ?? 0) + 1} of the artifact`
 				: 'it is not in the project until the user clicks Save to project'

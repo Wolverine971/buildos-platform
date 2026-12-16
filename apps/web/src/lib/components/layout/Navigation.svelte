@@ -975,7 +975,7 @@
 		: 'translate-y-0'}"
 >
 	<div class="max-w-7xl mx-auto px-2 sm:px-4 lg:px-6">
-		<div class="flex justify-between items-center h-16 gap-2">
+		<div class="app-nav-row flex justify-between items-center h-16 gap-2">
 			<!-- Left side - Logo and Navigation -->
 			<div class="flex items-center min-w-0">
 				<!-- Logo - different styles for authenticated vs unauthenticated -->

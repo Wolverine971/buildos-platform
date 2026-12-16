@@ -47,6 +47,7 @@
 	import DocTreeDragLayer from './DocTreeDragLayer.svelte';
 	import DocTreeImageShelf from './DocTreeImageShelf.svelte';
 	import DocTreeFileShelf from './DocTreeFileShelf.svelte';
+	import DocTreeArtifactShelf from './DocTreeArtifactShelf.svelte';
 	import AssetDetailModal from '$lib/components/ontology/AssetDetailModal.svelte';
 	import ImageUploadModal from '$lib/components/ontology/ImageUploadModal.svelte';
 	import {
@@ -904,6 +905,9 @@
 
 	<!-- Files shelf: the project's PDFs, under the images. It loads its own list. -->
 	<DocTreeFileShelf {projectId} {canEdit} />
+
+	<!-- Artifacts shelf: interactive pages saved from the project's chat. Hidden while there are none. -->
+	<DocTreeArtifactShelf {projectId} />
 
 	{#if imagesLoaded && canEdit}
 		<div class="flex min-h-11 items-center justify-between gap-2 px-3">

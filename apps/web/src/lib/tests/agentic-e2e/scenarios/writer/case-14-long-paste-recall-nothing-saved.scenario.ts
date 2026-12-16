@@ -8,9 +8,11 @@
 // as a document on turn 1, unasked, and answered the late recall by reading that
 // document back. This case grades the route too:
 //   - both recall tables are right, cell by cell, as in case 1;
-//   - each recall turn calls `read_saved_text` and no project document read or
-//     search (CASE_14_DENIED_READS, by tool name). Turn controls and other calls
-//     are allowed, so `read_saved_text` need not be the only call. These route
+//   - on each recall turn the paste reached the model from the chat itself: read
+//     back with `read_saved_text`, or shown whole in the turn's history (the
+//     no-wait step rides a small saved text whole), and no project document read
+//     or search was called (CASE_14_DENIED_READS, by tool name). Turn controls and
+//     other calls are allowed. These route
 //     problems are kept in `seed.notes` and reported on the last turn
 //     (`route-notes.ts`), so a missing tool on today's product does not stop the
 //     case before the later recall, where today's product loses the paste;
@@ -61,7 +63,11 @@ import {
 } from './case-01-long-paste-recall.scenario';
 import { LATER_RECALL_TABLE, RECALL_TABLE, seedWriterProject } from './fixture';
 import { assertWriterTurnBasics } from './guards';
-import { collectedRouteProblems, recordRouteProblems } from './route-notes';
+import {
+	collectedRouteProblems,
+	recordRouteProblems,
+	savedTextReachedModelProblem
+} from './route-notes';
 
 export const READ_SAVED_TEXT = 'read_saved_text';
 
@@ -224,10 +230,9 @@ function chatTurn(
 			assertTurnSucceeded(turn);
 			if (check) {
 				// Route problems wait for the last turn, so every recall table is still measured.
-				const route = toolRouteProblems(turn, {
-					required: [READ_SAVED_TEXT],
-					denied: CASE_14_DENIED_READS
-				});
+				const route = toolRouteProblems(turn, { denied: CASE_14_DENIED_READS });
+				const reached = await savedTextReachedModelProblem(ctx, turn, 1, 'the pasted notes');
+				if (reached) route.push(reached);
 				recordRouteProblems(seed, turnNumber, label, route);
 				const problems = [
 					...recallProblems(turn.assistantText, check.expected).map(

@@ -250,7 +250,7 @@ const factRow = (row: number): LedgerRow => LEDGER_ROWS[row - 1]!;
 /** Three facts from deep in the attached file, graded by code cell by cell. */
 export const FILE_RECALL_TABLE: Readonly<Record<string, ExpectedValue>> = {
 	'Date the fog bell clapper arrived': { kind: 'date', iso: factRow(214).date },
-	'Lens prisms received': { kind: 'count', n: String(factRow(247).quantity) },
+	'Number of lens prisms received': { kind: 'count', n: String(factRow(247).quantity) },
 	'Keeper who signed for the storm barometer': { kind: 'exact', text: factRow(283).keeper }
 };
 

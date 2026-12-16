@@ -363,9 +363,10 @@ export const TOOL_METADATA: Record<string, ToolMetadata> = {
 	},
 	draft_artifact: {
 		summary:
-			'Make or change an artifact: an interactive page for this project (dashboard, status page, timeline, client update, decision helper, explainer, calculator), written by a page writer and shown on a card the user can save.',
+			'Make or change an artifact: an interactive page for this project (dashboard, status page, timeline, chart, decision helper, quiz, calculator), written by a page writer and shown on a card the user can save. Only when the user asks for one.',
 		capabilities: [
-			'For asks to make, build, create, show or visualize a page, dashboard, artifact, chart view, report page, or something to look at or share',
+			'For asks that name an artifact, page, dashboard, chart or visual, or want something interactive to look at or click through',
+			'Not for questions, summaries, plans, notes or written updates: answer in chat or use a document',
 			'For asks to change, fix, restyle or add to a page that was made earlier in this chat or saved in this project',
 			"Can build the page on this project's tasks, milestones, goals and plans, with totals worked out for it",
 			'You give a short brief or the change; you do not write the page',

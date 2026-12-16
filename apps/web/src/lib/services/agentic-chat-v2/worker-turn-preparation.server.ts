@@ -122,6 +122,7 @@ import {
 	scheduleMissingSavedTexts,
 	type EnqueueSavedTextLabel
 } from './saved-texts/saved-text-store.server';
+import { loadSavedTextContents } from './saved-texts/saved-text-preload.server';
 import {
 	ATTACHED_FILES_METADATA_KEY,
 	attachedFilesToMetadata,
@@ -323,6 +324,8 @@ export type AgenticChatWorkerPreparationDependencies = {
 		sessionId: string;
 		userId: string;
 	}) => Promise<ChatSavedTextRowV1[]>;
+	/** The no-wait step: the stored text of small saved texts. Must never throw. */
+	loadSavedTextContents?: typeof loadSavedTextContents;
 	/** Self-heal save, scheduled after the response. Must never throw. */
 	saveChatSavedText?: typeof saveChatSavedText;
 	/** Self-heal label retry for a stale pending row. Errors are logged, never thrown. */
@@ -787,6 +790,18 @@ async function prepareWorkerAdmission(
 		latestAssistantMetadata = ownedHistory?.latestAssistantMetadata;
 		windowLoadedSkillIds = ownedHistory?.loadedSkillIds ?? [];
 		windowLaunchSkillId = ownedHistory?.launchSkillId ?? null;
+		// The no-wait step: small saved texts out of view ride the history whole. Prewarm reads
+		// them the same way, so a ready-made prompt carries the same history.
+		const savedTextContents =
+			chatSavedTexts.length > 0 && sessionIntent.session
+				? await (input.dependencies?.loadSavedTextContents ?? loadSavedTextContents)({
+						client: input.serviceClient,
+						sessionId: sessionIntent.session.id,
+						userId: input.userId,
+						savedTexts: chatSavedTexts,
+						windowMessages: ownedHistory?.history ?? []
+					})
+				: null;
 		const historyComposition = composeFastChatHistory({
 			history: ownedHistory?.history ?? [],
 			continuityHint: buildLastTurnContinuityHint(lastTurnContext),
@@ -797,7 +812,8 @@ async function prepareWorkerAdmission(
 				maxSummaryChars: HISTORY_MAX_SUMMARY_CHARS,
 				maxMessageChars: HISTORY_MAX_MESSAGE_CHARS
 			},
-			...(chatSavedTexts.length > 0 ? { savedTexts: chatSavedTexts } : {})
+			...(chatSavedTexts.length > 0 ? { savedTexts: chatSavedTexts } : {}),
+			...(savedTextContents && savedTextContents.size > 0 ? { savedTextContents } : {})
 		});
 		savedTextWindowMessages = ownedHistory?.storedMessages ?? [];
 		modelHistory = historyComposition.historyForModel.map((message) => ({

@@ -7,8 +7,10 @@
 // messages back and history is compressed; by the second, twenty.
 //
 // Each scene turn passes when:
-//   - its tool calls include `read_saved_text` (the rules were read back, not
-//     remembered or guessed). A miss is kept in `seed.notes` and reported on the
+//   - the rules reached the model from the chat itself: read back with
+//     `read_saved_text`, or shown whole in the turn's history (the no-wait step
+//     rides a small saved text whole), not remembered or guessed. A miss is kept
+//     in `seed.notes` and reported on the
 //     last turn (`route-notes.ts`), so on today's product the second scene still runs;
 //   - code finds the three rules a format check can settle, on the text the
 //     message asked for (the scene alone, in one fenced block): no more than 90
@@ -40,7 +42,11 @@ import { seedWriterProject } from './fixture';
 import { assertWriterTurnBasics } from './guards';
 import { citedJudgeSpec } from './rubrics';
 import { buildSerialRulesChecklist } from './rubrics-saved-text';
-import { collectedRouteProblems, recordRouteProblems } from './route-notes';
+import {
+	collectedRouteProblems,
+	recordRouteProblems,
+	savedTextReachedModelProblem
+} from './route-notes';
 import { countWords } from './sections';
 
 /** The scene the message asked for: the text of the reply's one fenced code block. */
@@ -117,7 +123,8 @@ function sceneTurn(options: {
 		assert: async (turn, ctx, seed) => {
 			assertTurnSucceeded(turn);
 			// Route problems wait for the last turn, so the second scene is still written and graded.
-			const route = toolRouteProblems(turn, { required: [READ_SAVED_TEXT] });
+			const reached = await savedTextReachedModelProblem(ctx, turn, 1, 'the pasted rules');
+			const route = reached ? [reached] : [];
 			recordRouteProblems(seed, options.turnNumber, options.label, route);
 			const problems = sceneFormatProblems(turn.assistantText);
 			if (options.final) problems.push(...collectedRouteProblems(seed));

@@ -81,6 +81,7 @@ import {
 	loadChatSavedTexts,
 	scheduleMissingSavedTexts
 } from '$lib/services/agentic-chat-v2/saved-texts/saved-text-store.server';
+import { loadSavedTextContents } from '$lib/services/agentic-chat-v2/saved-texts/saved-text-preload.server';
 import type { StoredChatMessage } from '$lib/services/agentic-chat-v2/session-service';
 import { runAfterResponse } from '$lib/server/background';
 
@@ -297,6 +298,17 @@ async function buildPreparedPrompt(params: {
 			schedule: runAfterResponse
 		});
 	}
+	// The no-wait step, read as admission reads it: small saved texts out of view ride whole.
+	const savedTextContents =
+		params.session?.id && savedTexts.length > 0
+			? await loadSavedTextContents({
+					client: params.storeSupabase,
+					sessionId: params.session.id,
+					userId: params.userId,
+					savedTexts,
+					windowMessages: history
+				})
+			: null;
 	const conversationSummary =
 		typeof params.session?.summary === 'string' ? params.session.summary : null;
 	const historyComposition = composeFastChatHistory({
@@ -309,7 +321,8 @@ async function buildPreparedPrompt(params: {
 			maxSummaryChars: FASTCHAT_HISTORY_MAX_SUMMARY_CHARS,
 			maxMessageChars: FASTCHAT_HISTORY_MAX_MESSAGE_CHARS
 		},
-		...(savedTexts.length > 0 ? { savedTexts } : {})
+		...(savedTexts.length > 0 ? { savedTexts } : {}),
+		...(savedTextContents && savedTextContents.size > 0 ? { savedTextContents } : {})
 	});
 	// The stored prepared history never carries message ids: admission nulls them on a hit
 	// anyway, and the row keeps the shape it had before saved texts.

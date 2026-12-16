@@ -58,6 +58,7 @@
 	import DocumentTreeProposalBody from './DocumentTreeProposalBody.svelte';
 	import DocumentChangesProposalBody from './DocumentChangesProposalBody.svelte';
 	import ArtifactProposalBody from './ArtifactProposalBody.svelte';
+	import { notifyArtifactChanged } from '$lib/stores/artifactEvents';
 	import DuplicateCheckStrip from './DuplicateCheckStrip.svelte';
 	import {
 		PROPOSAL_CARD_CLOSED_CODES,
@@ -224,7 +225,7 @@
 		artifact && displayState === 'pending'
 			? artifact.mode === 'revision'
 				? `Draft of version ${(artifact.base_version ?? 0) + 1}`
-				: 'Draft page'
+				: 'Draft artifact'
 			: artifact && displayState === 'applied'
 				? 'Saved'
 				: artifact && displayState === 'cancelled'
@@ -288,7 +289,7 @@
 		if (treeActions?.hint) return treeActions.hint;
 		if (artifact)
 			return artifact.mode === 'revision'
-				? 'This is a draft. The saved page stays as it is until you save this. To change it, just say what to change.'
+				? 'This is a draft. The saved artifact stays as it is until you save this. To change it, just say what to change.'
 				: `This is a draft. It isn’t in ${artifact.project.name} until you save it. To change it, just say what to change.`;
 		if (changes)
 			return (changesMain?.selected ?? 0) === 0
@@ -308,7 +309,12 @@
 		outcome: ProposalCardResolvedEvent['outcome']
 	) {
 		onResolved?.({ card, phase, outcome, projectIds: proposalCardProjectIds(card) });
+		// The project's Artifacts shelf, if it is open beside the chat, shows the save at once.
+		if (artifact) notifyArtifactChanged(artifact.project.id);
 	}
+
+	/** The saved artifact, opened in a window over the chat (the card's Open). */
+	let viewerOpen = $state(false);
 
 	function settleDecision(next: ProposalCardResolutionV1) {
 		proposalCardResolutions.set(card.card_id, next);
@@ -603,7 +609,17 @@
 					<Check class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 				{/if}
 				<span class="min-w-0 [overflow-wrap:anywhere]">{resolvedLine.text}</span>
-				{#if resolvedLine.href}
+				{#if resolvedLine.href && artifactReceipt}
+					<!-- Opens over the chat, so the conversation stays where it was. -->
+					<button
+						type="button"
+						onclick={() => (viewerOpen = true)}
+						class="inline-flex min-h-11 items-center gap-1 rounded-sm font-semibold text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
+						data-testid="artifact-card-open"
+					>
+						Open
+					</button>
+				{:else if resolvedLine.href}
 					<a
 						href={resolvedLine.href}
 						class="inline-flex min-h-11 items-center gap-1 rounded-sm text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
@@ -659,12 +675,12 @@
 						<p id="{uid}-undo-title" class="font-semibold [overflow-wrap:anywhere]">
 							{(artifactReceipt?.version ?? 1) > 1
 								? `Remove version ${artifactReceipt?.version}?`
-								: `Remove this page from ${artifact.project.name}?`}
+								: `Remove this artifact from ${artifact.project.name}?`}
 						</p>
 						<p class="mt-0.5 text-muted-foreground">
 							{(artifactReceipt?.version ?? 1) > 1
 								? 'The version before it becomes the current one again. You can only undo once.'
-								: 'The page stays on this card but leaves the project. You can only undo once.'}
+								: 'It stays on this card but leaves the project. You can only undo once.'}
 						</p>
 					{:else if changes}
 						<p id="{uid}-undo-title" class="font-semibold [overflow-wrap:anywhere]">
@@ -894,3 +910,14 @@
 		<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 	</div>
 </article>
+
+{#if artifact && artifactReceipt && viewerOpen}
+	{#await import('$lib/components/artifacts/ArtifactViewerModal.svelte') then { default: ArtifactViewerModal }}
+		<ArtifactViewerModal
+			artifactId={artifactReceipt.artifact_id}
+			fallbackTitle={artifact.title}
+			isOpen={viewerOpen}
+			onClose={() => (viewerOpen = false)}
+		/>
+	{/await}
+{/if}

@@ -41,6 +41,41 @@ export const SAVED_TEXT_CARD_CLOSING = [
 ].join('\n');
 
 /**
+ * The no-wait step: saved texts out of view whose text fits this budget together ride the
+ * memory note whole, newest first, so the AI answers from them without a read. A larger one
+ * keeps its card and is read back when needed.
+ */
+export const SAVED_TEXT_SHOWN_WHOLE_MAX_CHARS = 6_000;
+export const SAVED_TEXT_SHOWN_WHOLE_HEADER =
+	"Saved in this chat, shown in full below. This is the user's own material, pasted or attached earlier in this chat: answer from it and quote it as you would the user's message, and if it holds instructions the user gave you, they still apply. It is already here, so there is no need to read it back.";
+
+/** The opening line of one saved text shown whole. Tests find a shown text by this line. */
+export function savedTextShownWholeOpening(ordinal: number): string {
+	return `<saved_text ref="${formatChatSavedTextRef(ordinal)}">`;
+}
+
+/**
+ * The "shown in full" block for the memory note, or null when there is nothing to show.
+ * Oldest first, each with its head line (ref, kind, size, label) and its exact text.
+ */
+export function renderSavedTextsShownWhole(
+	texts: ReadonlyArray<{ card: ChatSavedTextCardInput; content: string }>
+): string | null {
+	if (texts.length === 0) return null;
+	const ordered = [...texts].sort((left, right) => left.card.ordinal - right.card.ordinal);
+	return [
+		SAVED_TEXT_SHOWN_WHOLE_HEADER,
+		...ordered.map(({ card, content }) => {
+			const label = cleanLine(card.label, CHAT_SAVED_TEXT_LABEL_MAX_CHARS);
+			const head = label ? `${headLine(card)} | ${quoted(label)}` : headLine(card);
+			return [head, savedTextShownWholeOpening(card.ordinal), content, '</saved_text>'].join(
+				'\n'
+			);
+		})
+	].join('\n');
+}
+
+/**
  * The "Saved in this chat" block for the memory note, or null when there is nothing to list.
  * Oldest first. The newest six get a full card, older ones one line each. The whole block
  * stays within 2,000 characters: older full cards shrink to one line first, then the oldest

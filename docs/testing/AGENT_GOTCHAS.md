@@ -265,7 +265,7 @@
 - `supabase db query -f` with several statements prints only the last result. One SELECT per file.
 - **A test chat whose card was clicked cannot be deleted with the admin client** (2026-12-16).
   The click's ledger rows in `chat_turn_effects` are protected, so `admin.from('chat_sessions')
-  .delete()` fails (`agentic_chat_active_effect_cannot_be_deleted`) and the chat stays. Delete it
+.delete()` fails (`agentic_chat_active_effect_cannot_be_deleted`) and the chat stays. Delete it
   as its owner through `DELETE /api/chat/sessions/<id>` (the app's own delete). A seeded turn
   needs `finished_at` too. `apps/web/scripts/artifact-card-e2e.mjs` does both;
   `document-changes-card-e2e.mjs` still uses the admin delete and has left 8 test chats behind.
@@ -505,6 +505,18 @@
 
 ## iOS and PWA
 
+- A Home Screen web app added from Chrome runs standalone too. A Safari tab in Device Hub
+  skips the installed layout. Compare from the Home Screen with “Open as Web App” enabled.
+  Check the viewport too. On the iOS 27 iPhone 17 simulator the installed page began below
+  the clock (402×812, top inset 0). A full-screen 402×874 page with a 62px inset also gets
+  the fade allowance below, so the same header is 22px taller on screen.
+  For a quick layout check without signing in, use `/design-system/home-shots/tour?frame=project&phone=1`
+  in a fresh mobile Chromium context, set `.tour-shot.phone` to `height: 100dvh`, add
+  `pwa-installed` to the body and set CDP `Emulation.setSafeAreaInsetsOverride` to
+  `{ insets: { top: 62, bottom: 34 } }` at 402×874. This checks spacing, not the iOS fade.
+- A safe area change can resize just the dock's padding without a window resize. Observe the
+  border box when publishing `--projects-dock-height`. The default content box left a stale
+  113px reserved for an 83px dock when the bottom inset went from 34px to zero.
 - iOS 26/27 fades the top of every home-screen app (Apple behavior, not a BuildOS bug): the clock
   area plus ~30pt below it. An opaque fixed strip at the top did NOT remove it on an iPhone 16 Pro
   (iOS 27.2.1). Anything that pads for `safe-area-inset-top` must also add `var(--ios-top-fade)`

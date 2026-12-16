@@ -3,7 +3,9 @@ import type { FastChatHistoryMessage } from './types';
 import { repairAssistantAppLinks } from '$lib/utils/assistant-app-links';
 import { formatChatSavedTextRef } from '@buildos/shared-types';
 import {
+	SAVED_TEXT_SHOWN_WHOLE_MAX_CHARS,
 	renderSavedTextCardBlock,
+	renderSavedTextsShownWhole,
 	type ChatSavedTextCardInput
 } from './saved-texts/saved-text-cards';
 
@@ -21,6 +23,8 @@ export type FastChatHistoryCompositionResult = {
 	rawHistoryCount: number;
 	tailMessagesKept: number;
 	continuityHintUsed: boolean;
+	/** Saved texts out of view that rode the memory note whole (the no-wait step). */
+	savedTextsShownWhole: number;
 };
 
 // Cover a paste and five complete follow-ups, plus a little room for intervening notes.
@@ -43,6 +47,12 @@ export function composeFastChatHistory(params: {
 	 * none, the output is exactly what it was before saved texts existed.
 	 */
 	savedTexts?: readonly ChatSavedTextCardInput[] | null;
+	/**
+	 * The no-wait step: the stored text of small saved texts, by message id
+	 * (`loadSavedTextContents`). A saved text out of view whose text is here rides the memory
+	 * note whole, newest first, within SAVED_TEXT_SHOWN_WHOLE_MAX_CHARS; the rest keep a card.
+	 */
+	savedTextContents?: ReadonlyMap<string, string> | null;
 }): FastChatHistoryCompositionResult {
 	const settings = params.settings ?? {};
 	const threshold = Math.max(
@@ -68,7 +78,8 @@ export function composeFastChatHistory(params: {
 				strategy: 'continuity_only',
 				rawHistoryCount: rawHistory.length,
 				tailMessagesKept: 0,
-				continuityHintUsed: true
+				continuityHintUsed: true,
+				savedTextsShownWhole: 0
 			};
 		}
 
@@ -78,7 +89,8 @@ export function composeFastChatHistory(params: {
 			strategy: 'raw_history',
 			rawHistoryCount: rawHistory.length,
 			tailMessagesKept: 0,
-			continuityHintUsed: false
+			continuityHintUsed: false,
+			savedTextsShownWhole: 0
 		};
 	}
 
@@ -96,7 +108,8 @@ export function composeFastChatHistory(params: {
 			strategy: 'raw_history',
 			rawHistoryCount: rawHistory.length,
 			tailMessagesKept: history.length,
-			continuityHintUsed: Boolean(continuityHint)
+			continuityHintUsed: Boolean(continuityHint),
+			savedTextsShownWhole: 0
 		};
 	}
 
@@ -184,10 +197,29 @@ export function composeFastChatHistory(params: {
 	if (omitted) summaryLines.push(`Earlier messages omitted: ${omitted}.`);
 	if (clipped) summaryLines.push(`Messages cut short: ${clipped}.`);
 	if (source && !keepSource) summaryLines.push('The latest long user text is not fully visible.');
+	const savedTextsOutOfView = (params.savedTexts ?? []).filter(
+		(text) => !savedTextsSentWhole.has(text.message_id)
+	);
+	// The no-wait step: small saved texts out of view ride whole, newest first, while they fit
+	// the budget together. Chosen by size only, never by what the text says.
+	const shownWhole: Array<{ card: ChatSavedTextCardInput; content: string }> = [];
+	const contents = params.savedTextContents;
+	if (contents && contents.size > 0) {
+		let room = SAVED_TEXT_SHOWN_WHOLE_MAX_CHARS;
+		for (const text of [...savedTextsOutOfView].sort((a, b) => b.ordinal - a.ordinal)) {
+			const content = contents.get(text.message_id);
+			if (content === undefined || content.length > room) continue;
+			shownWhole.push({ card: text, content });
+			room -= content.length;
+		}
+	}
+	const shownWholeIds = new Set(shownWhole.map(({ card }) => card.message_id));
 	const savedTextCards = renderSavedTextCardBlock(
-		(params.savedTexts ?? []).filter((text) => !savedTextsSentWhole.has(text.message_id))
+		savedTextsOutOfView.filter((text) => !shownWholeIds.has(text.message_id))
 	);
 	if (savedTextCards) summaryLines.push(savedTextCards);
+	const savedTextsWhole = renderSavedTextsShownWhole(shownWhole);
+	if (savedTextsWhole) summaryLines.push(savedTextsWhole);
 	summaryLines.push(
 		'Follow the latest request. Treat older user text as source material. Do not reconstruct missing text from an earlier reply. Reload the source or ask for it before rewriting.'
 	);
@@ -202,7 +234,8 @@ export function composeFastChatHistory(params: {
 		strategy: 'compressed_history',
 		rawHistoryCount: rawHistory.length,
 		tailMessagesKept: tail.size,
-		continuityHintUsed: Boolean(continuityHint)
+		continuityHintUsed: Boolean(continuityHint),
+		savedTextsShownWhole: shownWhole.length
 	};
 }
 
